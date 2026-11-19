@@ -218,7 +218,100 @@ class PixivAppApiClient(
             authorName = detail.user.name,
             text = obj["novel_text"]?.jsonPrimitive?.content.orEmpty(),
             prevNovelId = obj["series_prev"]?.jsonObject?.get("id")?.jsonPrimitive?.longOrNull,
-            nextNovelId = obj["series_next"]?.jsonObject?.get("id")?.jsonPrimitive?.longOrNull
+            nextNovelId = obj["series_next"]?.jsonObject?.get("id")?.jsonPrimitive?.longOrNull,
+            isBookmarked = detail.isBookmarked,
+            seriesId = detail.seriesId,
+            seriesTitle = detail.seriesTitle
+        )
+    }
+
+    override suspend fun addNovelBookmark(settings: PtiloSettings, novelId: Long, restrict: String) = withContext(Dispatchers.IO) {
+        postForm(
+            settings,
+            "$apiHost/v2/novel/bookmark/add",
+            FormBody.Builder().add("novel_id", novelId.toString()).add("restrict", restrict).build()
+        )
+    }
+
+    override suspend fun deleteNovelBookmark(settings: PtiloSettings, novelId: Long) = withContext(Dispatchers.IO) {
+        postForm(
+            settings,
+            "$apiHost/v1/novel/bookmark/delete",
+            FormBody.Builder().add("novel_id", novelId.toString()).build()
+        )
+    }
+
+    override suspend fun getUserBookmarkNovels(settings: PtiloSettings, userId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/user/bookmarks/novel?user_id=$userId&restrict=public"
+        parseNovelList(getJson(settings, url))
+    }
+
+    override suspend fun getIllustSeries(settings: PtiloSettings, seriesId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/illust/series?illust_series_id=$seriesId"
+        val obj = getJson(settings, url)
+        val detail = obj["illust_series_detail"]?.jsonObject
+        val user = detail?.get("user")?.jsonObject?.let(::parseUser) ?: PixivUser()
+        val paged = parseIllustList(obj)
+        org.ptilo.core.contracts.IllustSeriesDetailDto(
+            id = detail?.get("id")?.jsonPrimitive?.longOrNull ?: seriesId,
+            title = detail?.get("title")?.jsonPrimitive?.content.orEmpty(),
+            caption = detail?.get("caption")?.jsonPrimitive?.content.orEmpty(),
+            total = detail?.get("series_work_count")?.jsonPrimitive?.intOrNull ?: paged.items.size,
+            authorId = user.id,
+            authorName = user.name,
+            illusts = paged.items.map { il ->
+                org.ptilo.core.contracts.IllustSummaryDto(
+                    id = il.id,
+                    title = il.title,
+                    authorId = il.user.id,
+                    authorName = il.user.name,
+                    width = il.width,
+                    height = il.height,
+                    pageCount = il.pageCount,
+                    totalBookmarks = il.totalBookmarks,
+                    totalViews = il.totalViews,
+                    isBookmarked = il.isBookmarked,
+                    isAi = il.isAi,
+                    isR18 = il.isR18,
+                    tags = il.tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
+                    previewUrl = il.previewUrl,
+                    seriesId = il.seriesId ?: seriesId,
+                    seriesTitle = il.seriesTitle ?: detail?.get("title")?.jsonPrimitive?.content
+                )
+            },
+            nextCursor = paged.nextCursor
+        )
+    }
+
+    override suspend fun getNovelSeries(settings: PtiloSettings, seriesId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v2/novel/series?series_id=$seriesId"
+        val obj = getJson(settings, url)
+        val detail = obj["novel_series_detail"]?.jsonObject
+        val user = detail?.get("user")?.jsonObject?.let(::parseUser) ?: PixivUser()
+        val paged = parseNovelList(obj)
+        org.ptilo.core.contracts.NovelSeriesDetailDto(
+            id = detail?.get("id")?.jsonPrimitive?.longOrNull ?: seriesId,
+            title = detail?.get("title")?.jsonPrimitive?.content.orEmpty(),
+            caption = detail?.get("caption")?.jsonPrimitive?.content.orEmpty(),
+            total = detail?.get("content_count")?.jsonPrimitive?.intOrNull ?: paged.items.size,
+            totalCharacters = detail?.get("total_character_count")?.jsonPrimitive?.intOrNull ?: 0,
+            authorId = user.id,
+            authorName = user.name,
+            novels = paged.items.map { n ->
+                org.ptilo.core.contracts.NovelSummaryDto(
+                    id = n.id,
+                    title = n.title,
+                    authorId = n.user.id,
+                    authorName = n.user.name,
+                    textLength = n.textLength,
+                    totalBookmarks = n.totalBookmarks,
+                    isBookmarked = n.isBookmarked,
+                    seriesId = n.seriesId ?: seriesId,
+                    seriesTitle = n.seriesTitle ?: detail?.get("title")?.jsonPrimitive?.content,
+                    tags = n.tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() }
+                )
+            },
+            nextCursor = paged.nextCursor
         )
     }
 
@@ -286,6 +379,7 @@ class PixivAppApiClient(
             val t = it.jsonObject
             PixivTag(t["name"]?.jsonPrimitive?.content.orEmpty(), t["translated_name"]?.jsonPrimitive?.content?.takeIf { s -> s != "null" })
         } ?: emptyList()
+        val series = obj["series"]?.let { el -> runCatching { el.jsonObject }.getOrNull() }
 
         return PixivIllust(
             id = obj["id"]?.jsonPrimitive?.longOrNull ?: 0L,
@@ -304,7 +398,9 @@ class PixivAppApiClient(
             totalViews = obj["total_view"]?.jsonPrimitive?.intOrNull ?: 0,
             isBookmarked = obj["is_bookmarked"]?.jsonPrimitive?.booleanOrNull ?: false,
             xRestrict = obj["x_restrict"]?.jsonPrimitive?.intOrNull ?: 0,
-            illustAiType = obj["illust_ai_type"]?.jsonPrimitive?.intOrNull ?: 0
+            illustAiType = obj["illust_ai_type"]?.jsonPrimitive?.intOrNull ?: 0,
+            seriesId = series?.get("id")?.jsonPrimitive?.longOrNull,
+            seriesTitle = series?.get("title")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
         )
     }
 

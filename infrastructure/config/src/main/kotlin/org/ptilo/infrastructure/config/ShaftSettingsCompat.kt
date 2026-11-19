@@ -1,17 +1,26 @@
 package org.ptilo.infrastructure.config
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.ptilo.core.domain.AiFilterMode
+import org.ptilo.core.domain.CardAspectMode
+import org.ptilo.core.domain.CardInfoStyle
+import org.ptilo.core.domain.DetailPresentationStyle
+import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DockLabelMode
+import org.ptilo.core.domain.DockStyle
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.ProxyType
@@ -92,7 +101,33 @@ object ShaftSettingsCompat {
             seedColorArgb = desktopObj["seedColorArgb"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0xFF6B5CE7L,
             blackTheme = desktopObj["blackTheme"]?.jsonPrimitive?.booleanOrNull ?: false,
             useSidebarNavigation = desktopObj["useSidebarNavigation"]?.jsonPrimitive?.booleanOrNull ?: false,
-            appLanguage = desktopObj["appLanguage"]?.jsonPrimitive?.content ?: "zh"
+            appLanguage = desktopObj["appLanguage"]?.jsonPrimitive?.content ?: "zh",
+            dockStyle = desktopObj["dockStyle"]?.jsonPrimitive?.content
+                ?.let { name -> DockStyle.entries.find { it.name == name } }
+                ?: if (desktopObj["useSidebarNavigation"]?.jsonPrimitive?.booleanOrNull == true) DockStyle.SIDE_RAIL else DockStyle.FLOATING_BOTTOM,
+            dockLabelMode = desktopObj["dockLabelMode"]?.jsonPrimitive?.content
+                ?.let { name -> DockLabelMode.entries.find { it.name == name } } ?: DockLabelMode.SELECTED_ONLY,
+            dockVibrant = desktopObj["dockVibrant"]?.jsonPrimitive?.booleanOrNull ?: true,
+            dockTabOrder = (desktopObj["dockTabOrder"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } }
+                ?.takeIf { it.isNotEmpty() } ?: listOf("DISCOVER", "SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
+            dockHiddenTabs = (desktopObj["dockHiddenTabs"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } } ?: emptyList(),
+            detailPresentationStyle = desktopObj["detailPresentationStyle"]?.jsonPrimitive?.content
+                ?.let { name -> DetailPresentationStyle.entries.find { it.name == name } } ?: DetailPresentationStyle.SIDE_PANEL,
+            detailSidebarSide = desktopObj["detailSidebarSide"]?.jsonPrimitive?.content
+                ?.let { name -> DetailSidebarSide.entries.find { it.name == name } } ?: DetailSidebarSide.RIGHT,
+            cardAspectMode = desktopObj["cardAspectMode"]?.jsonPrimitive?.content
+                ?.let { name -> CardAspectMode.entries.find { it.name == name } } ?: CardAspectMode.MASONRY,
+            cardInfoStyle = desktopObj["cardInfoStyle"]?.jsonPrimitive?.content
+                ?.let { name -> CardInfoStyle.entries.find { it.name == name } } ?: CardInfoStyle.BELOW,
+            cardMinWidthDp = (desktopObj["cardMinWidthDp"]?.jsonPrimitive?.intOrNull ?: 210).coerceIn(140, 340),
+            cardCornerRadiusDp = (desktopObj["cardCornerRadiusDp"]?.jsonPrimitive?.intOrNull ?: 18).coerceIn(8, 28),
+            cardShowTitle = desktopObj["cardShowTitle"]?.jsonPrimitive?.booleanOrNull ?: true,
+            cardShowAuthor = desktopObj["cardShowAuthor"]?.jsonPrimitive?.booleanOrNull ?: true,
+            cardShowBookmarks = desktopObj["cardShowBookmarks"]?.jsonPrimitive?.booleanOrNull ?: true,
+            cardShowBadges = desktopObj["cardShowBadges"]?.jsonPrimitive?.booleanOrNull ?: true,
+            cardShowQuickDownload = desktopObj["cardShowQuickDownload"]?.jsonPrimitive?.booleanOrNull ?: true,
+            searchHistory = (desktopObj["searchHistory"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } } ?: emptyList(),
+            pinnedSearches = (desktopObj["pinnedSearches"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } } ?: emptyList()
         )
 
         return SettingsImportResult(
@@ -125,8 +160,26 @@ object ShaftSettingsCompat {
                     put("appTheme", settings.appTheme)
                     put("seedColorArgb", settings.seedColorArgb.toString())
                     put("blackTheme", settings.blackTheme)
-                    put("useSidebarNavigation", settings.useSidebarNavigation)
+                    put("useSidebarNavigation", settings.dockStyle == DockStyle.SIDE_RAIL || settings.useSidebarNavigation)
                     put("appLanguage", settings.appLanguage)
+                    put("dockStyle", settings.dockStyle.name)
+                    put("dockLabelMode", settings.dockLabelMode.name)
+                    put("dockVibrant", settings.dockVibrant)
+                    put("dockTabOrder", buildJsonArray { settings.dockTabOrder.forEach { add(JsonPrimitive(it)) } })
+                    put("dockHiddenTabs", buildJsonArray { settings.dockHiddenTabs.forEach { add(JsonPrimitive(it)) } })
+                    put("detailPresentationStyle", settings.detailPresentationStyle.name)
+                    put("detailSidebarSide", settings.detailSidebarSide.name)
+                    put("cardAspectMode", settings.cardAspectMode.name)
+                    put("cardInfoStyle", settings.cardInfoStyle.name)
+                    put("cardMinWidthDp", settings.cardMinWidthDp)
+                    put("cardCornerRadiusDp", settings.cardCornerRadiusDp)
+                    put("cardShowTitle", settings.cardShowTitle)
+                    put("cardShowAuthor", settings.cardShowAuthor)
+                    put("cardShowBookmarks", settings.cardShowBookmarks)
+                    put("cardShowBadges", settings.cardShowBadges)
+                    put("cardShowQuickDownload", settings.cardShowQuickDownload)
+                    put("searchHistory", buildJsonArray { settings.searchHistory.take(24).forEach { add(JsonPrimitive(it)) } })
+                    put("pinnedSearches", buildJsonArray { settings.pinnedSearches.take(16).forEach { add(JsonPrimitive(it)) } })
                 })
             }
         }
