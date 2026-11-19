@@ -117,7 +117,21 @@ data class IllustSummaryDto(
     val isAi: Boolean,
     val isR18: Boolean,
     val tags: List<String>,
-    val previewUrl: String
+    val previewUrl: String,
+    val seriesId: Long? = null,
+    val seriesTitle: String? = null
+)
+
+@Serializable
+data class IllustSeriesDetailDto(
+    val id: Long,
+    val title: String,
+    val caption: String = "",
+    val total: Int = 0,
+    val authorId: Long = 0L,
+    val authorName: String = "",
+    val illusts: List<IllustSummaryDto> = emptyList(),
+    val nextCursor: String? = null
 )
 
 @Serializable
@@ -135,13 +149,29 @@ data class NovelSummaryDto(
 )
 
 @Serializable
+data class NovelSeriesDetailDto(
+    val id: Long,
+    val title: String,
+    val caption: String = "",
+    val total: Int = 0,
+    val totalCharacters: Int = 0,
+    val authorId: Long = 0L,
+    val authorName: String = "",
+    val novels: List<NovelSummaryDto> = emptyList(),
+    val nextCursor: String? = null
+)
+
+@Serializable
 data class NovelReadDto(
     val id: Long,
     val title: String,
     val authorName: String,
     val text: String,
     val prevNovelId: Long? = null,
-    val nextNovelId: Long? = null
+    val nextNovelId: Long? = null,
+    val isBookmarked: Boolean = false,
+    val seriesId: Long? = null,
+    val seriesTitle: String? = null
 )
 
 @Serializable

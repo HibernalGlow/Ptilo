@@ -49,6 +49,13 @@ interface PixivGateway {
 
     suspend fun getNovelDetail(settings: PtiloSettings, novelId: Long): PixivNovel
     suspend fun getNovelContent(settings: PtiloSettings, novelId: Long): NovelContent
+    suspend fun addNovelBookmark(settings: PtiloSettings, novelId: Long, restrict: String = "public") = Unit
+    suspend fun deleteNovelBookmark(settings: PtiloSettings, novelId: Long) = Unit
+    suspend fun getUserBookmarkNovels(settings: PtiloSettings, userId: Long, cursor: String? = null): PagedItems<PixivNovel> = PagedItems(emptyList())
+    suspend fun getIllustSeries(settings: PtiloSettings, seriesId: Long, cursor: String? = null): org.ptilo.core.contracts.IllustSeriesDetailDto =
+        org.ptilo.core.contracts.IllustSeriesDetailDto(id = seriesId, title = "")
+    suspend fun getNovelSeries(settings: PtiloSettings, seriesId: Long, cursor: String? = null): org.ptilo.core.contracts.NovelSeriesDetailDto =
+        org.ptilo.core.contracts.NovelSeriesDetailDto(id = seriesId, title = "")
 
     suspend fun getTrendingIllustTags(settings: PtiloSettings): List<org.ptilo.core.contracts.TrendingTagDto>
     suspend fun getIllustComments(settings: PtiloSettings, illustId: Long): List<org.ptilo.core.contracts.IllustCommentDto>

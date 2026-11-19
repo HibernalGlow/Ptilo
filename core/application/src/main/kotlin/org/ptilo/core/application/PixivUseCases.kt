@@ -281,7 +281,10 @@ class PixivUseCases(
                     authorName = content.authorName,
                     text = content.text,
                     prevNovelId = content.prevNovelId,
-                    nextNovelId = content.nextNovelId
+                    nextNovelId = content.nextNovelId,
+                    isBookmarked = content.isBookmarked,
+                    seriesId = content.seriesId,
+                    seriesTitle = content.seriesTitle
                 ),
                 meta = PtiloMeta(command = "novel.read", activeUserId = accountRepository.getActiveAccount()?.userId)
             )
@@ -487,6 +490,65 @@ class PixivUseCases(
         }
     }
 
+    suspend fun getIllustSeries(seriesId: Long, cursor: String? = null): PtiloResponse<org.ptilo.core.contracts.IllustSeriesDetailDto> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val detail = pixivGateway.getIllustSeries(settings, seriesId, cursor)
+            PtiloResponse.success(data = detail, meta = PtiloMeta(command = "illust.series"))
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取插画系列失败", retryable = true)
+        }
+    }
+
+    suspend fun getNovelSeries(seriesId: Long, cursor: String? = null): PtiloResponse<org.ptilo.core.contracts.NovelSeriesDetailDto> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val detail = pixivGateway.getNovelSeries(settings, seriesId, cursor)
+            PtiloResponse.success(data = detail, meta = PtiloMeta(command = "novel.series"))
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取小说系列失败", retryable = true)
+        }
+    }
+
+    suspend fun listNovelBookmarks(limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<NovelSummaryDto>> {
+        val active = accountRepository.getActiveAccount()
+            ?: return PtiloResponse.failure(ErrorCode.UNAUTHORIZED, "查看小说收藏需要先登录 Pixiv 账号")
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getUserBookmarkNovels(settings, active.userId, cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "novel.bookmarks.list", activeUserId = active.userId)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取小说收藏失败", retryable = true)
+        }
+    }
+
+    suspend fun addNovelBookmark(novelId: Long, restrict: String = "public"): PtiloResponse<Map<String, String>> {
+        val active = accountRepository.getActiveAccount()
+            ?: return PtiloResponse.failure(ErrorCode.UNAUTHORIZED, "收藏小说需要先登录 Pixiv 账号")
+        val settings = settingsRepository.load()
+        return runCatching {
+            pixivGateway.addNovelBookmark(settings, novelId, restrict)
+            PtiloResponse.success(data = mapOf("novelId" to novelId.toString(), "status" to "bookmarked"), meta = PtiloMeta(command = "novel.bookmarks.add", activeUserId = active.userId))
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "收藏小说失败", retryable = true)
+        }
+    }
+
+    suspend fun removeNovelBookmark(novelId: Long): PtiloResponse<Map<String, String>> {
+        val active = accountRepository.getActiveAccount()
+            ?: return PtiloResponse.failure(ErrorCode.UNAUTHORIZED, "取消收藏需要先登录 Pixiv 账号")
+        val settings = settingsRepository.load()
+        return runCatching {
+            pixivGateway.deleteNovelBookmark(settings, novelId)
+            PtiloResponse.success(data = mapOf("novelId" to novelId.toString(), "status" to "removed"), meta = PtiloMeta(command = "novel.bookmarks.remove", activeUserId = active.userId))
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "取消收藏小说失败", retryable = true)
+        }
+    }
+
     private fun PixivIllust.toSummaryDto() = IllustSummaryDto(
         id = id,
         title = title,
@@ -501,7 +563,9 @@ class PixivUseCases(
         isAi = isAi,
         isR18 = isR18,
         tags = tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
-        previewUrl = previewUrl
+        previewUrl = previewUrl,
+        seriesId = seriesId,
+        seriesTitle = seriesTitle
     )
 
     private fun PixivNovel.toSummaryDto() = NovelSummaryDto(

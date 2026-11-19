@@ -68,6 +68,48 @@ enum class DownloadTaskState {
 }
 
 @Serializable
+enum class CardAspectMode(val displayName: String) {
+    MASONRY("瀑布流原比例"),
+    SQUARE("1:1 方形"),
+    PORTRAIT("3:4 竖图"),
+    LANDSCAPE("4:3 横图")
+}
+
+@Serializable
+enum class CardInfoStyle(val displayName: String) {
+    BELOW("卡片下方信息栏"),
+    OVERLAY("底部渐变叠层"),
+    MINIMAL("纯图极简")
+}
+
+@Serializable
+enum class DockStyle(val displayName: String) {
+    FLOATING_BOTTOM("底部悬浮胶囊"),
+    DOCKED_BOTTOM("底部通栏导航"),
+    SIDE_RAIL("左侧边栏")
+}
+
+@Serializable
+enum class DockLabelMode(val displayName: String) {
+    SELECTED_ONLY("仅选中展开"),
+    ALWAYS("始终显示"),
+    ICON_ONLY("纯图标")
+}
+
+@Serializable
+enum class DetailPresentationStyle(val displayName: String) {
+    SIDE_PANEL("侧栏停靠"),
+    FLOATING_CENTER("悬浮居中"),
+    DOME_SHEET("圆顶展开")
+}
+
+@Serializable
+enum class DetailSidebarSide(val displayName: String) {
+    RIGHT("右侧栏"),
+    LEFT("左侧栏")
+}
+
+@Serializable
 data class PtiloSettings(
     // Shaft 兼容网络字段
     val directConnect: Boolean = false,
@@ -84,6 +126,8 @@ data class PtiloSettings(
     val r18Filter: R18FilterMode = R18FilterMode.ALL,
     val searchSizeFilter: SearchSizeFilter = SearchSizeFilter.ALL,
     val starIllustMinimum: Int = 0,
+    val searchHistory: List<String> = emptyList(),
+    val pinnedSearches: List<String> = emptyList(),
 
     // 小说偏好
     val novelFontSize: Int = 18,
@@ -105,7 +149,29 @@ data class PtiloSettings(
     val seedColorArgb: Long = 0xFF6B5CE7L,
     val blackTheme: Boolean = false,
     val useSidebarNavigation: Boolean = false,
-    val appLanguage: String = "zh"
+    val appLanguage: String = "zh",
+
+    // 自定义 Dock 配置
+    val dockStyle: DockStyle = DockStyle.FLOATING_BOTTOM,
+    val dockLabelMode: DockLabelMode = DockLabelMode.SELECTED_ONLY,
+    val dockVibrant: Boolean = true,
+    val dockTabOrder: List<String> = listOf("DISCOVER", "SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
+    val dockHiddenTabs: List<String> = emptyList(),
+
+    // 作品详情页展示样式配置（默认侧栏停靠右侧）
+    val detailPresentationStyle: DetailPresentationStyle = DetailPresentationStyle.SIDE_PANEL,
+    val detailSidebarSide: DetailSidebarSide = DetailSidebarSide.RIGHT,
+
+    // 插画卡片高度自定义配置
+    val cardAspectMode: CardAspectMode = CardAspectMode.MASONRY,
+    val cardInfoStyle: CardInfoStyle = CardInfoStyle.BELOW,
+    val cardMinWidthDp: Int = 210,
+    val cardCornerRadiusDp: Int = 18,
+    val cardShowTitle: Boolean = true,
+    val cardShowAuthor: Boolean = true,
+    val cardShowBookmarks: Boolean = true,
+    val cardShowBadges: Boolean = true,
+    val cardShowQuickDownload: Boolean = true
 )
 
 @Serializable
@@ -156,7 +222,9 @@ data class PixivIllust(
     val totalViews: Int = 0,
     val isBookmarked: Boolean = false,
     val xRestrict: Int = 0,
-    val illustAiType: Int = 0
+    val illustAiType: Int = 0,
+    val seriesId: Long? = null,
+    val seriesTitle: String? = null
 ) {
     val isAi: Boolean get() = illustAiType == 2
     val isR18: Boolean get() = xRestrict > 0
@@ -183,7 +251,10 @@ data class NovelContent(
     val authorName: String,
     val text: String,
     val prevNovelId: Long? = null,
-    val nextNovelId: Long? = null
+    val nextNovelId: Long? = null,
+    val isBookmarked: Boolean = false,
+    val seriesId: Long? = null,
+    val seriesTitle: String? = null
 )
 
 @Serializable
