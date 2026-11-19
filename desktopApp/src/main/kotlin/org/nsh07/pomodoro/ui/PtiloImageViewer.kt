@@ -27,6 +27,9 @@ import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.arrow_forward_big
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.folder
+import tomato.shared.generated.resources.gavel
+import tomato.shared.generated.resources.globe
 
 /**
  * 全屏多页图片与 Ugoira 动图查看器（Material 3 Expressive 规范）：
@@ -44,10 +47,16 @@ fun PtiloImageViewerOverlay(
     onClose: () -> Unit,
     onDownload: () -> Unit
 ) {
-    // 弹窗状态
+    // 弹窗状态与附加功能
     var showAiEnhanceDialog by remember { mutableStateOf(false) }
     var showUgoiraExportDialog by remember { mutableStateOf(false) }
     var exportFrames by remember { mutableStateOf<List<PtiloUgoiraDecodedFrame>>(emptyList()) }
+    var showMuteDialog by remember { mutableStateOf(false) }
+    var showReverseSearchDialog by remember { mutableStateOf(false) }
+    val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
+    val isWatchLater = remember(watchLaterItems, illust.id) {
+        watchLaterItems.any { it.id == illust.id }
+    }
 
     // 判断作品是否为动图 (Ugoira)
     val isUgoira = remember(illust.id) {
@@ -187,6 +196,39 @@ fun PtiloImageViewerOverlay(
                     ) {
                         Icon(painterResource(Res.drawable.arrow_down), contentDescription = "下载原图")
                     }
+
+                    FilledTonalIconButton(
+                        onClick = { PtiloWatchLaterStore.toggle(illust) },
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = if (isWatchLater) IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = colorScheme.primaryContainer,
+                            contentColor = colorScheme.onPrimaryContainer
+                        ) else IconButtonDefaults.filledTonalIconButtonColors(),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(painterResource(Res.drawable.folder), contentDescription = "稍后再看")
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = { showReverseSearchDialog = true },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(painterResource(Res.drawable.globe), contentDescription = "以图搜图")
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = { showMuteDialog = true },
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = colorScheme.errorContainer.copy(alpha = 0.5f),
+                            contentColor = colorScheme.error
+                        ),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(painterResource(Res.drawable.gavel), contentDescription = "快捷屏蔽")
+                    }
+
                     FilledTonalIconButton(
                         onClick = onClose,
                         shapes = IconButtonDefaults.shapes(),
@@ -217,8 +259,14 @@ fun PtiloImageViewerOverlay(
                     }
                 }
             }
+
+            if (showMuteDialog) {
+                PtiloMuteDialog(illust = illust, settings = settings, onDismiss = { showMuteDialog = false })
+            }
+            if (showReverseSearchDialog) {
+                PtiloReverseSearchDialog(illust = illust, settings = settings, onDismiss = { showReverseSearchDialog = false })
+            }
         }
-    }
 
     // 动图导出弹窗
     if (showUgoiraExportDialog && exportFrames.isNotEmpty()) {

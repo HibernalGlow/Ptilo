@@ -32,6 +32,7 @@ import tomato.shared.generated.resources.refresh
 
 enum class LibrarySubTab(val label: String) {
     BOOKMARKS("我的收藏"),
+    WATCH_LATER("稍后再看"),
     HISTORY("浏览历史")
 }
 
@@ -61,6 +62,7 @@ fun PtiloLibraryPage(
     onQuickDownload: (IllustSummaryDto) -> Unit
 ) {
     val motion = motionScheme
+    val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
     val isPhone = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -90,7 +92,11 @@ fun PtiloLibraryPage(
         ) {
             SingleChoiceSegmentedButtonRow {
                 LibrarySubTab.entries.forEachIndexed { index, tab ->
-                    val count = if (tab == LibrarySubTab.BOOKMARKS) bookmarkItems.size else historyItems.size
+                    val count = when (tab) {
+                        LibrarySubTab.BOOKMARKS -> bookmarkItems.size
+                        LibrarySubTab.WATCH_LATER -> watchLaterItems.size
+                        LibrarySubTab.HISTORY -> historyItems.size
+                    }
                     SegmentedButton(
                         selected = subTab == tab,
                         onClick = { onSelectSubTab(tab) },
@@ -147,6 +153,16 @@ fun PtiloLibraryPage(
         ) { currentTab ->
             val currentItems = if (currentTab == LibrarySubTab.BOOKMARKS) bookmarkItems else historyItems
             when {
+                currentTab == LibrarySubTab.WATCH_LATER -> {
+                    PtiloWatchLaterPage(
+                        selectedId = selectedId,
+                        settings = settings,
+                        windowTier = windowTier,
+                        bottomPadding = bottomPadding,
+                        onSelectIllust = onSelectIllust,
+                        onQuickDownload = onQuickDownload
+                    )
+                }
                 currentTab == LibrarySubTab.BOOKMARKS && !isLoggedIn -> {
                     ExpressiveEmptyCard(
                         title = "登录后查看你的 Pixiv 收藏",
