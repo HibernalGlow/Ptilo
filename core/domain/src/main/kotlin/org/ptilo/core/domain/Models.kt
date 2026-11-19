@@ -341,18 +341,6 @@ enum class RankingMode(val apiValue: String, val displayName: String) {
 }
 
 @Serializable
-data class UgoiraFrame(
-    val file: String,
-    val delay: Int
-)
-
-@Serializable
-data class UgoiraMetadata(
-    val zipUrl: String,
-    val frames: List<UgoiraFrame>
-)
-
-@Serializable
 data class MutedTag(
     val tagName: String,
     val createdAt: Long = System.currentTimeMillis()

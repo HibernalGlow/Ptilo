@@ -517,21 +517,4 @@ class PixivAppApiClient(
         avatarUrl = obj["profile_image_urls"]?.jsonObject?.get("medium")?.jsonPrimitive?.content.orEmpty(),
         isFollowed = obj["is_followed"]?.jsonPrimitive?.booleanOrNull ?: false
     )
-
-    override suspend fun getUgoiraMetadata(settings: PtiloSettings, illustId: Long): org.ptilo.core.domain.UgoiraMetadata? = withContext(Dispatchers.IO) {
-        runCatching {
-            val json = getJson(settings, "$apiHost/v1/ugoira/metadata?illust_id=$illustId")
-            val metaObj = json["ugoira_metadata"]?.jsonObject ?: return@withContext null
-            val zipUrl = metaObj["zip_urls"]?.jsonObject?.get("medium")?.jsonPrimitive?.content
-                ?: metaObj["zip_urls"]?.jsonObject?.get("original")?.jsonPrimitive?.content.orEmpty()
-            val frames = metaObj["frames"]?.jsonArray?.map { el ->
-                val obj = el.jsonObject
-                org.ptilo.core.domain.UgoiraFrame(
-                    file = obj["file"]?.jsonPrimitive?.content.orEmpty(),
-                    delay = obj["delay"]?.jsonPrimitive?.intOrNull ?: 100
-                )
-            } ?: emptyList()
-            org.ptilo.core.domain.UgoiraMetadata(zipUrl = zipUrl, frames = frames)
-        }.getOrNull()
-    }
 }
