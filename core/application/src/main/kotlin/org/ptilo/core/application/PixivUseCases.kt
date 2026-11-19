@@ -7,6 +7,8 @@ import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustDetailDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.TrendingTagDto
+import org.ptilo.core.contracts.UgoiraFrameDto
+import org.ptilo.core.contracts.UgoiraMetadataDto
 import org.ptilo.core.contracts.NovelReadDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.contracts.PagedResult
@@ -549,6 +551,28 @@ class PixivUseCases(
         }
     }
 
+    suspend fun getUgoiraMetadata(illustId: Long): PtiloResponse<UgoiraMetadataDto> {
+        val start = System.currentTimeMillis()
+        val settings = settingsRepository.load()
+        return runCatching {
+            val meta = pixivGateway.getUgoiraMetadata(settings, illustId)
+                ?: throw java.io.IOException("未能获取动图元数据")
+            PtiloResponse.success(
+                data = UgoiraMetadataDto(
+                    zipUrl = meta.zipUrl,
+                    frames = meta.frames.map { UgoiraFrameDto(file = it.file, delay = it.delay) }
+                ),
+                meta = PtiloMeta(command = "ugoira.metadata", durationMs = System.currentTimeMillis() - start)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(
+                code = ErrorCode.NETWORK_ERROR,
+                message = err.message ?: "获取动图元数据失败",
+                meta = PtiloMeta(command = "ugoira.metadata", durationMs = System.currentTimeMillis() - start)
+            )
+        }
+    }
+
     private fun PixivIllust.toSummaryDto() = IllustSummaryDto(
         id = id,
         title = title,
@@ -565,7 +589,8 @@ class PixivUseCases(
         tags = tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
         previewUrl = previewUrl,
         seriesId = seriesId,
-        seriesTitle = seriesTitle
+        seriesTitle = seriesTitle,
+        type = type
     )
 
     private fun PixivNovel.toSummaryDto() = NovelSummaryDto(

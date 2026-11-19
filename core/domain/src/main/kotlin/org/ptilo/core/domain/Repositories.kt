@@ -58,6 +58,7 @@ interface PixivGateway {
         org.ptilo.core.contracts.NovelSeriesDetailDto(id = seriesId, title = "")
 
     suspend fun getTrendingIllustTags(settings: PtiloSettings): List<org.ptilo.core.contracts.TrendingTagDto>
+    suspend fun getUgoiraMetadata(settings: PtiloSettings, illustId: Long): UgoiraMetadata? = null
     suspend fun getIllustComments(settings: PtiloSettings, illustId: Long): List<org.ptilo.core.contracts.IllustCommentDto>
     suspend fun postIllustComment(settings: PtiloSettings, illustId: Long, comment: String)
 }

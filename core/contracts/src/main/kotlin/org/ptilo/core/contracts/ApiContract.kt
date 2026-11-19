@@ -119,7 +119,24 @@ data class IllustSummaryDto(
     val tags: List<String>,
     val previewUrl: String,
     val seriesId: Long? = null,
-    val seriesTitle: String? = null
+    val seriesTitle: String? = null,
+    val type: String = "illust"
+) {
+    val isUgoira: Boolean get() = type.equals("ugoira", ignoreCase = true) || tags.any {
+        it.contains("うごイラ") || it.equals("ugoira", ignoreCase = true) || it.contains("动图") || it.contains("動图")
+    }
+}
+
+@Serializable
+data class UgoiraFrameDto(
+    val file: String,
+    val delay: Int
+)
+
+@Serializable
+data class UgoiraMetadataDto(
+    val zipUrl: String,
+    val frames: List<UgoiraFrameDto>
 )
 
 @Serializable
