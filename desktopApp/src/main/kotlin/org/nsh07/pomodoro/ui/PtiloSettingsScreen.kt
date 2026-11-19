@@ -41,6 +41,10 @@ import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.bottomListItemShape
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.topListItemShape
 import org.ptilo.core.contracts.DiagnosticReportDto
+import org.ptilo.core.domain.CardAspectMode
+import org.ptilo.core.domain.CardInfoStyle
+import org.ptilo.core.domain.DetailPresentationStyle
+import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.PtiloSettings
@@ -51,7 +55,9 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.backup
+import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.clear
@@ -66,6 +72,7 @@ import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.palette
 import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.restore
+import tomato.shared.generated.resources.view_day
 
 private enum class PtiloSettingSection(
     val icon: DrawableResource
@@ -108,20 +115,26 @@ fun PtiloSettingsScreen(
     seedColor: Color,
     blackTheme: Boolean,
     appLanguage: String,
+    windowTier: PtiloWindowTier,
     bottomPadding: Dp,
     onThemeChange: (String) -> Unit,
     onSeedColorChange: (Color) -> Unit,
     onBlackThemeChange: (Boolean) -> Unit,
     onLanguageChange: (String) -> Unit,
     onUpdateSettings: (PtiloSettings) -> Unit,
+    onOpenDockCustomize: () -> Unit,
     onRunDiagnostics: () -> Unit,
     onExportJson: () -> String,
     onImportJson: (String) -> Boolean
 ) {
     val strings = LocalPtiloStrings.current
+    val isCompact = windowTier == PtiloWindowTier.PHONE
+    val isTablet = windowTier == PtiloWindowTier.TABLET
     var selectedSection by remember { mutableStateOf(PtiloSettingSection.NETWORK) }
+    var showDetailOnCompact by remember { mutableStateOf(false) }
+    val compactBack: (() -> Unit)? = if (isCompact) ({ showDetailOnCompact = false }) else null
 
-    Row(modifier = Modifier.fillMaxSize().background(topBarColors.containerColor)) {
+    val categoryPane: @Composable (Modifier) -> Unit = { paneModifier ->
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -133,14 +146,14 @@ fun PtiloSettingsScreen(
                                 fontSize = 32.sp,
                                 lineHeight = 32.sp
                             ),
-                            modifier = Modifier.padding(top = if (settings.useSidebarNavigation) 0.dp else 18.dp)
+                            modifier = Modifier.padding(top = if (settings.useSidebarNavigation && !isCompact) 0.dp else 18.dp)
                         )
                     },
                     colors = topBarColors
                 )
             },
             containerColor = topBarColors.containerColor,
-            modifier = Modifier.width(340.dp).fillMaxHeight()
+            modifier = paneModifier
         ) { innerPadding ->
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -160,21 +173,23 @@ fun PtiloSettingsScreen(
                         },
                         shapes = segmentedListItemShapes(index, PtiloSettingSection.entries.size),
                         colors = listItemColors,
-                        selected = selectedSection == section,
-                        onClick = { selectedSection = section }
+                        selected = !isCompact && selectedSection == section,
+                        onClick = {
+                            selectedSection = section
+                            if (isCompact) showDetailOnCompact = true
+                        }
                     ) {
                         Text(section.title(strings))
                     }
                 }
             }
         }
+    }
 
+    val detailPane: @Composable (Modifier) -> Unit = { paneModifier ->
         Box(
             contentAlignment = Alignment.TopCenter,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .background(detailPaneTopBarColors.containerColor)
+            modifier = paneModifier.background(detailPaneTopBarColors.containerColor)
         ) {
             val motion = motionScheme
             AnimatedContent(
@@ -190,6 +205,7 @@ fun PtiloSettingsScreen(
                         diagnostics = diagnostics,
                         diagLoading = diagLoading,
                         bottomPadding = bottomPadding,
+                        onBack = compactBack,
                         onUpdateSettings = onUpdateSettings,
                         onRunDiagnostics = onRunDiagnostics
                     )
@@ -201,15 +217,18 @@ fun PtiloSettingsScreen(
                         blackTheme = blackTheme,
                         appLanguage = appLanguage,
                         bottomPadding = bottomPadding,
+                        onBack = compactBack,
                         onThemeChange = onThemeChange,
                         onSeedColorChange = onSeedColorChange,
                         onBlackThemeChange = onBlackThemeChange,
                         onLanguageChange = onLanguageChange,
-                        onUpdateSettings = onUpdateSettings
+                        onUpdateSettings = onUpdateSettings,
+                        onOpenDockCustomize = onOpenDockCustomize
                     )
 
                     PtiloSettingSection.BACKUP -> BackupRestoreDetailPane(
                         bottomPadding = bottomPadding,
+                        onBack = compactBack,
                         onExportJson = onExportJson,
                         onImportJson = onImportJson
                     )
@@ -217,14 +236,27 @@ fun PtiloSettingsScreen(
                     PtiloSettingSection.DOWNLOAD -> DownloadSettingsDetailPane(
                         settings = settings,
                         bottomPadding = bottomPadding,
+                        onBack = compactBack,
                         onUpdateSettings = onUpdateSettings
                     )
 
                     PtiloSettingSection.ABOUT -> AboutPtiloDetailPane(
-                        bottomPadding = bottomPadding
+                        bottomPadding = bottomPadding,
+                        onBack = compactBack
                     )
                 }
             }
+        }
+    }
+
+    if (isCompact) {
+        Box(modifier = Modifier.fillMaxSize().background(topBarColors.containerColor)) {
+            if (showDetailOnCompact) { detailPane(Modifier.fillMaxSize()) } else { categoryPane(Modifier.fillMaxSize()) }
+        }
+    } else {
+        Row(modifier = Modifier.fillMaxSize().background(topBarColors.containerColor)) {
+            categoryPane(Modifier.width(if (isTablet) 256.dp else 340.dp).fillMaxHeight())
+            detailPane(Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
@@ -235,6 +267,7 @@ private fun DetailPaneScaffold(
     title: String,
     subtitle: String,
     bottomPadding: Dp,
+    onBack: (() -> Unit)? = null,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -244,6 +277,13 @@ private fun DetailPaneScaffold(
                 LargeFlexibleTopAppBar(
                     title = { Text(title, fontFamily = LocalAppFonts.current.topBarTitle) },
                     subtitle = { Text(subtitle) },
+                    navigationIcon = {
+                        if (onBack != null) {
+                            FilledTonalIconButton(onClick = onBack, shapes = IconButtonDefaults.shapes(), modifier = Modifier.padding(start = 8.dp)) {
+                                Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
+                            }
+                        }
+                    },
                     colors = detailPaneTopBarColors,
                     scrollBehavior = scrollBehavior
                 )
@@ -316,11 +356,12 @@ private fun NetworkSettingsDetailPane(
     diagnostics: DiagnosticReportDto?,
     diagLoading: Boolean,
     bottomPadding: Dp,
+    onBack: (() -> Unit)? = null,
     onUpdateSettings: (PtiloSettings) -> Unit,
     onRunDiagnostics: () -> Unit
 ) {
     val s = LocalPtiloStrings.current
-    DetailPaneScaffold(title = s.catNetworkTitle, subtitle = s.networkPaneSub, bottomPadding = bottomPadding) {
+    DetailPaneScaffold(title = s.catNetworkTitle, subtitle = s.networkPaneSub, bottomPadding = bottomPadding, onBack = onBack) {
         // 第 1 组：直连 / DoH / 隔离 No-SNI / 超时滑块
         item {
             ExpressiveSwitchItem(
@@ -440,6 +481,7 @@ private fun NetworkSettingsDetailPane(
                                     onValueChange = { onUpdateSettings(settings.copy(desktopProxyHost = it)) },
                                     label = { Text(s.proxyHostLabel) },
                                     singleLine = true,
+                                    shape = shapes.large,
                                     modifier = Modifier.weight(2f)
                                 )
                                 OutlinedTextField(
@@ -451,6 +493,7 @@ private fun NetworkSettingsDetailPane(
                                     },
                                     label = { Text(s.proxyPortLabel) },
                                     singleLine = true,
+                                    shape = shapes.large,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -494,27 +537,29 @@ private fun AppearanceSettingsDetailPane(
     blackTheme: Boolean,
     appLanguage: String,
     bottomPadding: Dp,
+    onBack: (() -> Unit)? = null,
     onThemeChange: (String) -> Unit,
     onSeedColorChange: (Color) -> Unit,
     onBlackThemeChange: (Boolean) -> Unit,
     onLanguageChange: (String) -> Unit,
-    onUpdateSettings: (PtiloSettings) -> Unit
+    onUpdateSettings: (PtiloSettings) -> Unit,
+    onOpenDockCustomize: () -> Unit
 ) {
     val s = LocalPtiloStrings.current
-    DetailPaneScaffold(title = s.catAppearanceTitle, subtitle = s.appearancePaneSub, bottomPadding = bottomPadding) {
+    DetailPaneScaffold(title = s.catAppearanceTitle, subtitle = s.appearancePaneSub, bottomPadding = bottomPadding, onBack = onBack) {
         // 直接复用 Tomato 原版 ThemePickerListItem + ColorSchemePickerListItem（已持久化到 SQLite）
         item {
             ThemePickerListItem(
                 theme = appTheme,
                 onThemeChange = onThemeChange,
-                items = 5,
+                items = 6,
                 index = 0
             )
         }
         item {
             ColorSchemePickerListItem(
                 color = seedColor,
-                items = 5,
+                items = 6,
                 index = 1,
                 onColorChange = onSeedColorChange
             )
@@ -526,19 +571,57 @@ private fun AppearanceSettingsDetailPane(
                 title = s.amoledTitle,
                 description = s.amoledDesc,
                 index = 2,
-                count = 5,
+                count = 6,
                 onCheckedChange = onBlackThemeChange
             )
         }
         item {
-            ExpressiveSwitchItem(
-                checked = settings.useSidebarNavigation,
-                icon = Res.drawable.menu,
-                title = s.sidebarTitle,
-                description = s.sidebarDesc,
-                index = 3,
-                count = 5,
-                onCheckedChange = { onUpdateSettings(settings.copy(useSidebarNavigation = it)) }
+            SegmentedListItem(
+                onClick = onOpenDockCustomize,
+                leadingContent = { Icon(painterResource(Res.drawable.menu), contentDescription = null) },
+                content = { Text("自定义 Dock 导航栏") },
+                supportingContent = {
+                    Text("${settings.dockStyle.displayName} · ${settings.dockLabelMode.displayName} · 手机/平板/桌面三档自适应")
+                },
+                trailingContent = { Text("配置 >", color = colorScheme.primary, style = typography.labelMedium) },
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(3, 6)
+            )
+        }
+        item {
+            SegmentedListItem(
+                onClick = {},
+                leadingContent = { Icon(painterResource(Res.drawable.view_day), contentDescription = null) },
+                content = { Text("作品详情默认展开方式") },
+                supportingContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        Text("支持左右侧栏停靠、悬浮居中弹窗与底部圆顶展开，也可在详情页顶栏随时切换")
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            DetailPresentationStyle.entries.forEachIndexed { idx, style ->
+                                SegmentedButton(
+                                    selected = settings.detailPresentationStyle == style,
+                                    onClick = { onUpdateSettings(settings.copy(detailPresentationStyle = style)) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = DetailPresentationStyle.entries.size),
+                                    label = { Text(style.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                )
+                            }
+                        }
+                        if (settings.detailPresentationStyle == DetailPresentationStyle.SIDE_PANEL) {
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                DetailSidebarSide.entries.forEachIndexed { idx, side ->
+                                    SegmentedButton(
+                                        selected = settings.detailSidebarSide == side,
+                                        onClick = { onUpdateSettings(settings.copy(detailSidebarSide = side)) },
+                                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = DetailSidebarSide.entries.size),
+                                        label = { Text("Pin 在${side.displayName}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(4, 6)
             )
         }
         item {
@@ -549,20 +632,145 @@ private fun AppearanceSettingsDetailPane(
                 supportingContent = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                         Text(s.languageDesc)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("zh" to "简体中文", "en" to "English", "ja" to "日本語").forEach { (code, label) ->
-                                FilterChip(
+                        val langs = listOf("zh" to "简体中文", "en" to "English", "ja" to "日本語")
+                        SingleChoiceSegmentedButtonRow {
+                            langs.forEachIndexed { idx, (code, label) ->
+                                SegmentedButton(
                                     selected = appLanguage.equals(code, ignoreCase = true),
                                     onClick = { onLanguageChange(code) },
-                                    label = { Text(label) },
-                                    shape = CircleShape
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = langs.size),
+                                    label = { Text(label) }
                                 )
                             }
                         }
                     }
                 },
                 colors = listItemColors,
-                shapes = segmentedListItemShapes(4, 5)
+                shapes = segmentedListItemShapes(5, 6)
+            )
+        }
+
+        item { Spacer(Modifier.height(16.dp)) }
+        item {
+            Text(
+                "插画卡片显示自定义",
+                style = typography.titleMediumEmphasized,
+                color = colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+
+        // 卡片比例模式 + 信息栏样式
+        item {
+            SegmentedListItem(
+                onClick = {},
+                leadingContent = { Icon(painterResource(Res.drawable.grid_view), contentDescription = null) },
+                content = { Text("图片裁剪比例与信息样式") },
+                supportingContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            CardAspectMode.entries.forEachIndexed { idx, mode ->
+                                SegmentedButton(
+                                    selected = settings.cardAspectMode == mode,
+                                    onClick = { onUpdateSettings(settings.copy(cardAspectMode = mode)) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = CardAspectMode.entries.size),
+                                    label = { Text(mode.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                )
+                            }
+                        }
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            CardInfoStyle.entries.forEachIndexed { idx, style ->
+                                SegmentedButton(
+                                    selected = settings.cardInfoStyle == style,
+                                    onClick = { onUpdateSettings(settings.copy(cardInfoStyle = style)) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = CardInfoStyle.entries.size),
+                                    label = { Text(style.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                )
+                            }
+                        }
+                    }
+                },
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(0, 8)
+            )
+        }
+        item {
+            SliderListItem(
+                value = settings.cardMinWidthDp.toFloat(),
+                valueRange = 140f..320f,
+                enabled = true,
+                label = "卡片最小列宽（密度）",
+                trailingLabel = { "${it.roundToInt()} dp" },
+                trailingIcon = { Icon(painterResource(Res.drawable.grid_view), null) },
+                shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
+                onValueChangeFinished = { onUpdateSettings(settings.copy(cardMinWidthDp = it.roundToInt())) }
+            )
+        }
+        item {
+            SliderListItem(
+                value = settings.cardCornerRadiusDp.toFloat(),
+                valueRange = 8f..28f,
+                enabled = true,
+                label = "卡片圆角大小",
+                trailingLabel = { "${it.roundToInt()} dp" },
+                trailingIcon = { Icon(painterResource(Res.drawable.palette), null) },
+                shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
+                onValueChangeFinished = { onUpdateSettings(settings.copy(cardCornerRadiusDp = it.roundToInt())) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.cardShowTitle,
+                icon = Res.drawable.info,
+                title = "显示作品标题",
+                description = "在卡片下方栏或底部叠层展示插画标题",
+                index = 3,
+                count = 8,
+                onCheckedChange = { onUpdateSettings(settings.copy(cardShowTitle = it)) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.cardShowAuthor,
+                icon = Res.drawable.menu,
+                title = "显示画师名称",
+                description = "在卡片副标题展示作者昵称",
+                index = 4,
+                count = 8,
+                onCheckedChange = { onUpdateSettings(settings.copy(cardShowAuthor = it)) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.cardShowBookmarks,
+                icon = Res.drawable.bolt,
+                title = "显示收藏数量 (♥)",
+                description = "展示作品热度与收藏数",
+                index = 5,
+                count = 8,
+                onCheckedChange = { onUpdateSettings(settings.copy(cardShowBookmarks = it)) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.cardShowBadges,
+                icon = Res.drawable.contrast,
+                title = "显示左上角角标",
+                description = "显示多页 (2P+)、AI、R-18 与系列角标",
+                index = 6,
+                count = 8,
+                onCheckedChange = { onUpdateSettings(settings.copy(cardShowBadges = it)) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.cardShowQuickDownload,
+                icon = Res.drawable.folder,
+                title = "显示快捷下载按钮",
+                description = "在卡片右下角提供一键下载原图按钮",
+                index = 7,
+                count = 8,
+                onCheckedChange = { onUpdateSettings(settings.copy(cardShowQuickDownload = it)) }
             )
         }
     }
@@ -575,6 +783,7 @@ private fun AppearanceSettingsDetailPane(
 @Composable
 private fun BackupRestoreDetailPane(
     bottomPadding: Dp,
+    onBack: (() -> Unit)? = null,
     onExportJson: () -> String,
     onImportJson: (String) -> Boolean
 ) {
@@ -582,7 +791,7 @@ private fun BackupRestoreDetailPane(
     var jsonText by remember { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
-    DetailPaneScaffold(title = s.catBackupTitle, subtitle = s.backupPaneSub, bottomPadding = bottomPadding) {
+    DetailPaneScaffold(title = s.catBackupTitle, subtitle = s.backupPaneSub, bottomPadding = bottomPadding, onBack = onBack) {
         item {
             SegmentedListItem(
                 onClick = {
@@ -664,6 +873,7 @@ private fun BackupRestoreDetailPane(
                             value = jsonText,
                             onValueChange = { jsonText = it },
                             label = { Text("Shaft / Ptilo JSON") },
+                            shape = shapes.large,
                             modifier = Modifier.fillMaxWidth().height(170.dp)
                         )
                     }
@@ -700,10 +910,11 @@ private fun BackupRestoreDetailPane(
 private fun DownloadSettingsDetailPane(
     settings: PtiloSettings,
     bottomPadding: Dp,
+    onBack: (() -> Unit)? = null,
     onUpdateSettings: (PtiloSettings) -> Unit
 ) {
     val s = LocalPtiloStrings.current
-    DetailPaneScaffold(title = s.catDownloadTitle, subtitle = s.downloadPaneSub, bottomPadding = bottomPadding) {
+    DetailPaneScaffold(title = s.catDownloadTitle, subtitle = s.downloadPaneSub, bottomPadding = bottomPadding, onBack = onBack) {
         item {
             SliderListItem(
                 value = settings.downloadConcurrentTasks.toFloat(),
@@ -728,6 +939,7 @@ private fun DownloadSettingsDetailPane(
                             onValueChange = { onUpdateSettings(settings.copy(desktopDownloadDir = it)) },
                             label = { Text(s.downloadDirLabel) },
                             singleLine = true,
+                            shape = shapes.large,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -735,6 +947,7 @@ private fun DownloadSettingsDetailPane(
                             onValueChange = { onUpdateSettings(settings.copy(fileNameTemplate = it)) },
                             label = { Text(s.fileTemplateLabel) },
                             singleLine = true,
+                            shape = shapes.large,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -752,17 +965,19 @@ private fun DownloadSettingsDetailPane(
  */
 @Composable
 private fun AboutPtiloDetailPane(
-    bottomPadding: Dp
+    bottomPadding: Dp,
+    onBack: (() -> Unit)? = null
 ) {
     val s = LocalPtiloStrings.current
     val uriHandler = LocalUriHandler.current
     var showLicense by remember { mutableStateOf(false) }
 
-    DetailPaneScaffold(title = s.catAboutTitle, subtitle = s.aboutPaneSub, bottomPadding = bottomPadding) {
+    DetailPaneScaffold(title = s.catAboutTitle, subtitle = s.aboutPaneSub, bottomPadding = bottomPadding, onBack = onBack) {
         item {
             Surface(
-                shape = shapes.extraLarge,
+                shape = shapes.extraLargeIncreased,
                 color = colorScheme.surfaceBright,
+                tonalElevation = 1.dp,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
             ) {
                 Row(
@@ -774,7 +989,7 @@ private fun AboutPtiloDetailPane(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Ptilo",
-                            style = typography.headlineMedium,
+                            style = typography.headlineMediumEmphasized,
                             color = colorScheme.primary
                         )
                         Surface(shape = CircleShape, color = colorScheme.primaryContainer) {

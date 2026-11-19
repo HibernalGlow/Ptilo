@@ -37,7 +37,8 @@ enum class LibrarySubTab(val label: String) {
 
 /**
  * 独立的「收藏库」Tab（Material 3 Expressive 规范）：
- * 将个人向的「我的收藏」与「浏览历史」从公共「发现」流中彻底分离，避免 Tab 拥挤与心智混乱。
+ * 将个人向的「我的收藏」与「浏览历史」从公共「发现」流中彻底分离，自动适配桌面宽屏与移动端窄屏，
+ * 并遵循用户的自定义卡片列宽与样式配置。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -47,6 +48,7 @@ fun PtiloLibraryPage(
     historyItems: List<IllustSummaryDto>,
     selectedId: Long?,
     settings: PtiloSettings,
+    windowTier: PtiloWindowTier,
     isLoading: Boolean,
     error: String?,
     isLoggedIn: Boolean,
@@ -59,10 +61,26 @@ fun PtiloLibraryPage(
     onQuickDownload: (IllustSummaryDto) -> Unit
 ) {
     val motion = motionScheme
+    val isPhone = windowTier == PtiloWindowTier.PHONE
+    val horizontalPad = when (windowTier) {
+        PtiloWindowTier.PHONE -> 12.dp
+        PtiloWindowTier.TABLET -> 18.dp
+        PtiloWindowTier.DESKTOP -> 24.dp
+    }
+    val spacing = when (windowTier) {
+        PtiloWindowTier.PHONE -> 8.dp
+        PtiloWindowTier.TABLET -> 10.dp
+        PtiloWindowTier.DESKTOP -> 12.dp
+    }
+    val gridMinDp = when (windowTier) {
+        PtiloWindowTier.PHONE -> settings.cardMinWidthDp.coerceIn(135, 165).dp
+        PtiloWindowTier.TABLET -> settings.cardMinWidthDp.coerceIn(150, 200).dp
+        PtiloWindowTier.DESKTOP -> settings.cardMinWidthDp.coerceIn(140, 320).dp
+    }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Expressive 分段顶栏：SegmentedButton + 计数徽章 + 刷新/清空操作
         Row(
@@ -78,25 +96,38 @@ fun PtiloLibraryPage(
                         onClick = { onSelectSubTab(tab) },
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = LibrarySubTab.entries.size),
                         label = {
-                            Text(if (count > 0) "${tab.label} ($count)" else tab.label)
+                            Text(if (count > 0) "${tab.label} ($count)" else tab.label, maxLines = 1)
                         }
                     )
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (subTab == LibrarySubTab.HISTORY && historyItems.isNotEmpty()) {
-                    FilledTonalButton(
-                        onClick = onClearHistory,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colorScheme.errorContainer,
-                            contentColor = colorScheme.onErrorContainer
-                        )
-                    ) {
-                        Icon(painterResource(Res.drawable.delete), contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("清空历史")
+                    if (isPhone) {
+                        FilledTonalIconButton(
+                            onClick = onClearHistory,
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = colorScheme.errorContainer,
+                                contentColor = colorScheme.onErrorContainer
+                            )
+                        ) {
+                            Icon(painterResource(Res.drawable.delete), contentDescription = "清空历史")
+                        }
+                    } else {
+                        FilledTonalButton(
+                            onClick = onClearHistory,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colorScheme.errorContainer,
+                                contentColor = colorScheme.onErrorContainer
+                            )
+                        ) {
+                            Icon(painterResource(Res.drawable.delete), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("清空历史")
+                        }
                     }
                 }
                 FilledTonalIconButton(onClick = onRefresh, enabled = !isLoading, shapes = IconButtonDefaults.shapes()) {
@@ -153,10 +184,10 @@ fun PtiloLibraryPage(
                 }
                 else -> {
                     LazyVerticalStaggeredGrid(
-                        columns = StaggeredGridCells.Adaptive(minSize = 210.dp),
+                        columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
                         contentPadding = PaddingValues(bottom = bottomPadding),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalItemSpacing = 12.dp,
+                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                        verticalItemSpacing = spacing,
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(currentItems, key = { "${currentTab.name}_${it.id}" }) { illust ->

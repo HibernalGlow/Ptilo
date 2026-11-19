@@ -126,10 +126,10 @@ fun PtiloArtistDialog(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         val isFollowed = profile?.isFollowed == true
-                        TonalToggleButton(
+                        ToggleButton(
                             checked = isFollowed,
                             onCheckedChange = {
-                                if (followBusy) return@TonalToggleButton
+                                if (followBusy) return@ToggleButton
                                 followBusy = true
                                 scope.launch {
                                     val res = if (isFollowed) pixivUseCases.unfollowUser(userId)
@@ -144,7 +144,7 @@ fun PtiloArtistDialog(
                                 }
                             },
                             enabled = !followBusy,
-                            colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                            colors = ToggleButtonDefaults.colors(
                                 containerColor = colorScheme.primaryContainer,
                                 contentColor = colorScheme.onPrimaryContainer,
                                 checkedContainerColor = colorScheme.tertiaryContainer,

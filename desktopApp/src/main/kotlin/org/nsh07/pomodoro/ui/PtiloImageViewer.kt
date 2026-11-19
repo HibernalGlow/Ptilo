@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
@@ -28,7 +29,7 @@ import tomato.shared.generated.resources.clear
 
 /**
  * 全屏多页图片查看器（Material 3 Expressive 规范）：
- * - 顶部使用 `HorizontalFloatingToolbar` 悬浮操作条
+ * - 顶部使用紧凑胶囊悬浮操作条
  * - 缩放按钮采用 `motionScheme.fastSpatialSpec()` 弹性缩放，`graphicsLayer` 零重组变换
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -36,6 +37,7 @@ import tomato.shared.generated.resources.clear
 fun PtiloImageViewerOverlay(
     illust: IllustSummaryDto,
     pageUrls: List<String>,
+    initialPage: Int = 0,
     settings: PtiloSettings,
     onClose: () -> Unit,
     onDownload: () -> Unit
@@ -43,7 +45,7 @@ fun PtiloImageViewerOverlay(
     val urls = remember(illust.id, pageUrls) {
         pageUrls.ifEmpty { listOf(illust.previewUrl) }
     }
-    var pageIndex by remember(illust.id) { mutableIntStateOf(0) }
+    var pageIndex by remember(illust.id, initialPage) { mutableIntStateOf(initialPage.coerceIn(0, (urls.size - 1).coerceAtLeast(0))) }
     var targetScale by remember(illust.id, pageIndex) { mutableFloatStateOf(1f) }
     var offsetX by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
     var offsetY by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
@@ -85,7 +87,7 @@ fun PtiloImageViewerOverlay(
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(56.dp)
+                .padding(horizontal = 56.dp, vertical = 72.dp)
                 .graphicsLayer {
                     scaleX = animatedScale
                     scaleY = animatedScale
@@ -94,30 +96,63 @@ fun PtiloImageViewerOverlay(
                 }
         )
 
-        // 顶部 Expressive 悬浮工具栏
-        HorizontalFloatingToolbar(
-            expanded = true,
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                toolbarContainerColor = colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                toolbarContentColor = colorScheme.onSurface
-            ),
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)
+        // 顶部 Expressive 紧凑悬浮胶囊工具栏
+        Surface(
+            shape = CircleShape,
+            color = colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            contentColor = colorScheme.onSurface,
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 14.dp, start = 16.dp, end = 16.dp)
+                .height(52.dp)
         ) {
-            Text(
-                text = "${illust.title.ifBlank { "无题" }} (${pageIndex + 1}/${urls.size})",
-                style = typography.titleSmallEmphasized,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 260.dp).padding(start = 8.dp, end = 4.dp)
-            )
-            TextButton(onClick = { targetScale = (targetScale - 0.25f).coerceAtLeast(0.6f) }) { Text("-") }
-            Text("${(targetScale * 100).toInt()}%", style = typography.labelMedium)
-            TextButton(onClick = { targetScale = (targetScale + 0.25f).coerceAtMost(4.5f) }) { Text("+") }
-            FilledTonalIconButton(onClick = onDownload, shapes = IconButtonDefaults.shapes()) {
-                Icon(painterResource(Res.drawable.arrow_down), contentDescription = "下载原图")
-            }
-            FilledTonalIconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
-                Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 8.dp)
+            ) {
+                Text(
+                    text = "${illust.title.ifBlank { "无题" }} (${pageIndex + 1}/${urls.size})",
+                    style = typography.titleSmallEmphasized,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 260.dp).padding(start = 8.dp, end = 4.dp)
+                )
+                FilledTonalIconButton(
+                    onClick = { targetScale = (targetScale - 0.25f).coerceAtLeast(0.6f) },
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Text("-", style = typography.titleMedium)
+                }
+                Text(
+                    text = "${(targetScale * 100).toInt()}%",
+                    style = typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                FilledTonalIconButton(
+                    onClick = { targetScale = (targetScale + 0.25f).coerceAtMost(4.5f) },
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Text("+", style = typography.titleMedium)
+                }
+                FilledTonalIconButton(
+                    onClick = onDownload,
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(painterResource(Res.drawable.arrow_down), contentDescription = "下载原图")
+                }
+                FilledTonalIconButton(
+                    onClick = onClose,
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
+                }
             }
         }
 
