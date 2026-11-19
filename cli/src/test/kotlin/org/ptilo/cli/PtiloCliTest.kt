@@ -56,4 +56,79 @@ class PtiloCliTest {
         assertEquals(0, mcpRes.statusCode)
         assertTrue(mcpRes.stdout.contains("search_illustrations"))
     }
+
+    @Test
+    fun testAuthLoginNoInputReturnsPkceUrlAndVerifier() {
+        val res = buildPtiloCli().test("--json --no-input auth login")
+        assertEquals(0, res.statusCode)
+        assertTrue(res.stdout.contains("\"ok\": true"))
+        assertTrue(res.stdout.contains("loginUrl"))
+        assertTrue(res.stdout.contains("codeVerifier"))
+    }
+
+    @Test
+    fun testUiSettingsDotPathRoundTrip() {
+        val setSidebar = buildPtiloCli().test("--json settings set ui.sidebar true")
+        assertEquals(0, setSidebar.statusCode)
+        val getSidebar = buildPtiloCli().test("--json settings get ui.sidebar")
+        assertEquals(0, getSidebar.statusCode)
+        assertTrue(getSidebar.stdout.contains("\"value\": \"true\""))
+
+        val setLang = buildPtiloCli().test("--json settings set ui.language ja")
+        assertEquals(0, setLang.statusCode)
+        val getLang = buildPtiloCli().test("--json settings get ui.language")
+        assertEquals(0, getLang.statusCode)
+        assertTrue(getLang.stdout.contains("\"value\": \"ja\""))
+    }
+
+    @Test
+    fun testMultiAccountSwitchScopeAndRemove() {
+        val repo = org.ptilo.infrastructure.storage.SqliteAccountRepository()
+        repo.saveAndActivate(
+            org.ptilo.core.domain.AccountSession(
+                userId = 1001L,
+                userName = "Alice",
+                userAccount = "alice_pix",
+                avatarUrl = "",
+                accessToken = "tok_a",
+                refreshToken = "ref_a",
+                expiresAt = System.currentTimeMillis() + 3600_000L,
+                isActive = true
+            )
+        )
+        repo.saveAndActivate(
+            org.ptilo.core.domain.AccountSession(
+                userId = 2002L,
+                userName = "Bob",
+                userAccount = "bob_pix",
+                avatarUrl = "",
+                accessToken = "tok_b",
+                refreshToken = "ref_b",
+                expiresAt = System.currentTimeMillis() + 3600_000L,
+                isActive = true
+            )
+        )
+
+        val listRes = buildPtiloCli().test("--json auth list")
+        assertEquals(0, listRes.statusCode)
+        assertTrue(listRes.stdout.contains("Alice"))
+        assertTrue(listRes.stdout.contains("Bob"))
+
+        // 单次命令使用 --account 1001 不改变默认活跃账号 (2002)
+        val scopedRes = buildPtiloCli().test("--json --account 1001 auth status")
+        assertEquals(0, scopedRes.statusCode)
+        assertTrue(scopedRes.stdout.contains("\"userId\": 1001"))
+
+        val defaultRes = buildPtiloCli().test("--json auth status")
+        assertEquals(0, defaultRes.statusCode)
+        assertTrue(defaultRes.stdout.contains("\"userId\": 2002"))
+
+        val switchRes = buildPtiloCli().test("--json auth switch 1001")
+        assertEquals(0, switchRes.statusCode)
+        assertTrue(switchRes.stdout.contains("\"userId\": 1001"))
+
+        val historyRes = buildPtiloCli().test("--json feed history")
+        assertEquals(0, historyRes.statusCode)
+        assertTrue(historyRes.stdout.contains("\"ok\": true"))
+    }
 }

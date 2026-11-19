@@ -24,18 +24,24 @@ import org.ptilo.core.application.SettingsUseCases
 import org.ptilo.core.contracts.AccountSummaryDto
 import org.ptilo.core.contracts.AuthLoginStartDto
 import org.ptilo.core.contracts.AuthStatusDto
+import org.ptilo.core.contracts.BrowseHistoryDto
 import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.contracts.DownloadTaskDto
 import org.ptilo.core.contracts.ErrorCode
 import org.ptilo.core.contracts.ExitCodes
 import org.ptilo.core.contracts.FileOutputInfo
+import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelReadDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.contracts.PagedResult
 import org.ptilo.core.contracts.PtiloJson
 import org.ptilo.core.contracts.PtiloResponse
+import org.ptilo.core.contracts.TrendingTagDto
+import org.ptilo.core.contracts.UserDetailDto
 import org.ptilo.core.contracts.UserSummaryDto
+import org.ptilo.core.domain.AccountRepository
+import org.ptilo.core.domain.AccountSession
 import org.ptilo.core.domain.AiFilterMode
 import org.ptilo.core.domain.R18FilterMode
 import org.ptilo.core.domain.SearchSizeFilter
@@ -49,7 +55,9 @@ import org.ptilo.infrastructure.storage.SqliteHistoryRepository
 import org.ptilo.infrastructure.storage.SqliteSettingsRepository
 import org.ptilo.infrastructure.storage.SqliteTaskRepository
 import org.ptilo.mcp.PtiloMcpToolRegistry
+import java.awt.Desktop
 import java.io.File
+import java.net.URI
 
 data class CliRuntime(
     val jsonOutput: Boolean,
@@ -90,6 +98,17 @@ data class CliRuntime(
     }
 }
 
+/**
+ * 支持单次命令通过 `--account <uid>` 指定目标账号运行，不篡改全局默认活跃账号（适合多账号并发与 Agent 编排）。
+ */
+private class ScopedAccountRepository(
+    private val delegate: AccountRepository,
+    private val targetUserId: Long
+) : AccountRepository by delegate {
+    override fun getActiveAccount(): AccountSession? =
+        delegate.getAllAccounts().firstOrNull { it.userId == targetUserId }
+}
+
 class PtiloRootCommand : CliktCommand(name = "ptilo") {
     override fun help(context: Context) = "Ptilo — Agent-First Pixiv CLI & Desktop Client (Tomato + Shaft Core)"
 
@@ -97,9 +116,22 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
     private val quiet by option("--quiet", "-q", help = "安静模式，不输出装饰文本").flag(default = false)
     private val noInput by option("--no-input", help = "禁止交互式等待输入（Agent 模式必备）").flag(default = false)
     private val yes by option("--yes", "-y", help = "自动确认变更或批量操作").flag(default = false)
+    private val accountUid by option("--account", "-u", help = "指定本次命令使用的已保存 Pixiv 账号 UID（多账号隔离）").long()
 
     override fun run() {
-        val accountRepo = SqliteAccountRepository()
+        val baseAccountRepo = SqliteAccountRepository()
+        val accountRepo: AccountRepository = accountUid?.let { uid ->
+            if (baseAccountRepo.getAllAccounts().none { it.userId == uid }) {
+                val errResp = PtiloResponse.failure<Map<String, String>>(ErrorCode.NOT_FOUND, "未找到指定账号 UID=$uid，请先运行 ptilo auth list 查看")
+                if (json) {
+                    echo(PtiloJson.instance.encodeToString(PtiloResponse.serializer(MapSerializer(String.serializer(), String.serializer())), errResp))
+                } else {
+                    echo("[NOT_FOUND] 未找到指定账号 UID=$uid", err = true)
+                }
+                throw ProgramResult(ExitCodes.NOT_FOUND)
+            }
+            ScopedAccountRepository(baseAccountRepo, uid)
+        } ?: baseAccountRepo
         val taskRepo = SqliteTaskRepository()
         val settingsRepo = SqliteSettingsRepository()
         val historyRepo = SqliteHistoryRepository()
@@ -149,10 +181,12 @@ class AuthStatusCommand : CliktCommand(name = "status") {
 }
 
 class AuthLoginCommand : CliktCommand(name = "login") {
+    override fun help(context: Context) = "支持交互式浏览器 PKCE 登录、--refresh-token 或 --code + --verifier 登录"
     private val rt by requireObject<CliRuntime>()
     private val refreshToken by option("--refresh-token", help = "使用已有 Refresh Token 登录")
     private val code by option("--code", help = "OAuth 回调链接或授权码")
     private val verifier by option("--verifier", help = "配合 --code 使用的 PKCE code_verifier")
+    private val openBrowser by option("--open-browser", help = "自动唤起系统浏览器打开 Pixiv 登录页").flag(default = false)
 
     override fun run() {
         when {
@@ -167,8 +201,35 @@ class AuthLoginCommand : CliktCommand(name = "login") {
                 }
             }
             else -> {
-                rt.emit(rt.auth.startPkceLogin(), AuthLoginStartDto.serializer()) {
-                    "请在浏览器打开以下链接登录，然后使用 --code 和 --verifier 完成登录：\nURL: ${it.loginUrl}\nVERIFIER: ${it.codeVerifier}"
+                val startResp = rt.auth.startPkceLogin()
+                val startData = startResp.data
+                if (startData != null && (openBrowser || (!rt.noInput && !rt.jsonOutput))) {
+                    runCatching {
+                        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                            Desktop.getDesktop().browse(URI(startData.loginUrl))
+                        }
+                    }
+                }
+                // Agent / JSON / --no-input 模式：直接返回 URL 与 Verifier 供两步式脚本调用
+                if (rt.noInput || rt.jsonOutput || startData == null) {
+                    rt.emit(startResp, AuthLoginStartDto.serializer()) {
+                        "请在浏览器打开以下链接登录，然后使用 --code 和 --verifier 完成登录：\nURL: ${it.loginUrl}\nVERIFIER: ${it.codeVerifier}"
+                    }
+                    return
+                }
+                // 交互式命令行登录：一步粘贴回调链接或 code 直接完成 OAuth 交换
+                rt.echo("请在浏览器中完成 Pixiv 登录：\n${startData.loginUrl}\n", false)
+                rt.echo("请粘贴回调链接 (pixiv://account/login?code=...) 或直接粘贴 code，留空取消：", false)
+                val pasted = readlnOrNull()?.trim().orEmpty()
+                if (pasted.isBlank()) {
+                    rt.emit(
+                        PtiloResponse.failure<AccountSummaryDto>(ErrorCode.INVALID_ARGUMENT, "已取消命令行登录"),
+                        AccountSummaryDto.serializer()
+                    ) { "" }
+                    return
+                }
+                rt.emit(rt.auth.completePkceLogin(pasted, startData.codeVerifier), AccountSummaryDto.serializer()) {
+                    "命令行 PKCE 登录成功: ${it.userName} (UID=${it.userId})"
                 }
             }
         }
@@ -181,6 +242,28 @@ class AuthListCommand : CliktCommand(name = "list") {
         rt.emit(rt.auth.listAccounts(), ListSerializer(AccountSummaryDto.serializer())) { list ->
             if (list.isEmpty()) "无已保存账号"
             else list.joinToString("\n") { "${if (it.isActive) "*" else " "} ${it.userId} ${it.userName} (@${it.userAccount})" }
+        }
+    }
+}
+
+class AuthSwitchCommand : CliktCommand(name = "switch") {
+    override fun help(context: Context) = "切换当前活跃 Pixiv 账号"
+    private val rt by requireObject<CliRuntime>()
+    private val userId by argument(help = "目标账号 UID").long()
+    override fun run() {
+        rt.emit(rt.auth.switchAccount(userId), AuthStatusDto.serializer()) {
+            "已切换至账号: ${it.activeAccount?.userName} (UID=${it.activeAccount?.userId})"
+        }
+    }
+}
+
+class AuthRemoveCommand : CliktCommand(name = "remove") {
+    override fun help(context: Context) = "移除已保存的 Pixiv 账号"
+    private val rt by requireObject<CliRuntime>()
+    private val userId by argument(help = "要移除的账号 UID").long()
+    override fun run() {
+        rt.emit(rt.auth.removeAccount(userId), AuthStatusDto.serializer()) {
+            "已移除账号 UID=$userId (剩余 ${it.totalAccounts} 个账号)"
         }
     }
 }
@@ -244,9 +327,120 @@ class SearchUsersCommand : CliktCommand(name = "users") {
     }
 }
 
+class SearchTrendingCommand : CliktCommand(name = "trending") {
+    override fun help(context: Context) = "获取 Pixiv 热门标签趋势"
+    private val rt by requireObject<CliRuntime>()
+    override fun run() = runBlocking {
+        rt.emit(rt.pixiv.getTrendingTags(), ListSerializer(TrendingTagDto.serializer())) { list ->
+            list.joinToString("\n") { t -> t.translatedName?.let { "${t.tag} ($it)" } ?: t.tag }
+        }
+    }
+}
+
+// ==================== feed ====================
+class FeedCommand : CliktCommand(name = "feed") {
+    override fun help(context: Context) = "查看首页排行、推荐、关注动态与浏览历史"
+    override fun run() = Unit
+}
+
+class FeedHomeCommand : CliktCommand(name = "home") {
+    private val rt by requireObject<CliRuntime>()
+    private val mode by option("--mode", help = "day/recommended/week/month/week_original/week_rookie").default("day")
+    private val limit by option("--limit").int().default(20)
+    private val cursor by option("--cursor")
+    override fun run() = runBlocking {
+        rt.emit(rt.pixiv.getHomeFeed(mode, limit, cursor), PagedResult.serializer(IllustSummaryDto.serializer())) { page ->
+            page.items.joinToString("\n") { "#${it.id} | ${it.title} | by ${it.authorName} | ♥${it.totalBookmarks}" }
+        }
+    }
+}
+
+class FeedFollowingCommand : CliktCommand(name = "following") {
+    private val rt by requireObject<CliRuntime>()
+    private val restrict by option("--restrict", help = "all/public/private").default("all")
+    private val limit by option("--limit").int().default(20)
+    private val cursor by option("--cursor")
+    override fun run() = runBlocking {
+        rt.emit(rt.pixiv.getFollowingFeed(restrict, limit, cursor), PagedResult.serializer(IllustSummaryDto.serializer())) { page ->
+            page.items.joinToString("\n") { "#${it.id} | ${it.title} | by ${it.authorName} | ♥${it.totalBookmarks}" }
+        }
+    }
+}
+
+class FeedHistoryCommand : CliktCommand(name = "history") {
+    private val rt by requireObject<CliRuntime>()
+    private val limit by option("--limit").int().default(30)
+    override fun run() {
+        rt.emit(rt.pixiv.getBrowseHistory(limit), ListSerializer(BrowseHistoryDto.serializer())) { list ->
+            if (list.isEmpty()) "暂无浏览历史"
+            else list.joinToString("\n") { "[${it.workType}] #${it.workId} | ${it.title} | by ${it.authorName}" }
+        }
+    }
+}
+
+// ==================== user ====================
+class UserCommand : CliktCommand(name = "user") {
+    override fun help(context: Context) = "查看画师主页、作品、收藏及关注/取关"
+    override fun run() = Unit
+}
+
+class UserInfoCommand : CliktCommand(name = "info") {
+    private val rt by requireObject<CliRuntime>()
+    private val userId by argument(help = "画师 UID").long()
+    override fun run() = runBlocking {
+        rt.emit(rt.pixiv.getUserProfile(userId), UserDetailDto.serializer()) {
+            "UID ${it.id} | ${it.name} (@${it.account}) | 插画 ${it.totalIllusts} | 关注 ${it.totalFollowUsers} | ${if (it.isFollowed) "已关注" else "未关注"}"
+        }
+    }
+}
+
+class UserWorksCommand : CliktCommand(name = "works") {
+    private val rt by requireObject<CliRuntime>()
+    private val userId by argument(help = "画师 UID").long()
+    private val limit by option("--limit").int().default(20)
+    private val cursor by option("--cursor")
+    override fun run() = runBlocking {
+        rt.emit(rt.pixiv.getUserIllustrations(userId, limit, cursor), PagedResult.serializer(IllustSummaryDto.serializer())) { page ->
+            page.items.joinToString("\n") { "#${it.id} | ${it.title} | ♥${it.totalBookmarks} | ${it.pageCount}P" }
+        }
+    }
+}
+
+class UserBookmarksCommand : CliktCommand(name = "bookmarks") {
+    private val rt by requireObject<CliRuntime>()
+    private val userId by argument(help = "画师 UID").long()
+    private val limit by option("--limit").int().default(20)
+    override fun run() = runBlocking {
+        rt.emit(rt.pixiv.getUserBookmarks(userId, limit), PagedResult.serializer(IllustSummaryDto.serializer())) { page ->
+            page.items.joinToString("\n") { "#${it.id} | ${it.title} | by ${it.authorName}" }
+        }
+    }
+}
+
+class UserFollowCommand : CliktCommand(name = "follow") {
+    private val rt by requireObject<CliRuntime>()
+    private val userId by argument(help = "画师 UID").long()
+    private val restrict by option("--restrict", help = "public/private").default("public")
+    override fun run() = runBlocking {
+        rt.emit(rt.pixiv.followUser(userId, restrict), MapSerializer(String.serializer(), String.serializer())) {
+            "已关注画师 UID=$userId ($restrict)"
+        }
+    }
+}
+
+class UserUnfollowCommand : CliktCommand(name = "unfollow") {
+    private val rt by requireObject<CliRuntime>()
+    private val userId by argument(help = "画师 UID").long()
+    override fun run() = runBlocking {
+        rt.emit(rt.pixiv.unfollowUser(userId), MapSerializer(String.serializer(), String.serializer())) {
+            "已取消关注画师 UID=$userId"
+        }
+    }
+}
+
 // ==================== illustration ====================
 class IllustrationCommand : CliktCommand(name = "illustration") {
-    override fun help(context: Context) = "查询单张插画详细信息"
+    override fun help(context: Context) = "查询插画详情、相关作品与评论"
     override fun run() = Unit
 }
 
@@ -256,6 +450,39 @@ class IllustrationInfoCommand : CliktCommand(name = "info") {
     override fun run() = runBlocking {
         rt.emit(rt.pixiv.getIllustrationInfo(illustId), IllustSummaryDto.serializer()) {
             "#${it.id} ${it.title} — ${it.authorName} (${it.width}x${it.height}, ${it.pageCount}P, ♥${it.totalBookmarks})"
+        }
+    }
+}
+
+class IllustrationRelatedCommand : CliktCommand(name = "related") {
+    private val rt by requireObject<CliRuntime>()
+    private val illustId by argument(help = "插画 ID").long()
+    private val limit by option("--limit").int().default(12)
+    override fun run() = runBlocking {
+        rt.emit(rt.pixiv.getRelatedIllustrations(illustId, limit), PagedResult.serializer(IllustSummaryDto.serializer())) { page ->
+            page.items.joinToString("\n") { "#${it.id} | ${it.title} | by ${it.authorName} | ♥${it.totalBookmarks}" }
+        }
+    }
+}
+
+class IllustrationCommentsCommand : CliktCommand(name = "comments") {
+    private val rt by requireObject<CliRuntime>()
+    private val illustId by argument(help = "插画 ID").long()
+    override fun run() = runBlocking {
+        rt.emit(rt.pixiv.getIllustComments(illustId), ListSerializer(IllustCommentDto.serializer())) { list ->
+            if (list.isEmpty()) "暂无评论"
+            else list.joinToString("\n") { "${it.userName}: ${it.comment}" }
+        }
+    }
+}
+
+class IllustrationCommentAddCommand : CliktCommand(name = "comment") {
+    private val rt by requireObject<CliRuntime>()
+    private val illustId by argument(help = "插画 ID").long()
+    private val text by argument(help = "评论内容")
+    override fun run() = runBlocking {
+        rt.emit(rt.pixiv.postIllustComment(illustId, text), MapSerializer(String.serializer(), String.serializer())) {
+            "已对作品 #$illustId 发表评论"
         }
     }
 }
@@ -501,9 +728,11 @@ class McpToolsCommand : CliktCommand(name = "tools") {
 }
 
 fun buildPtiloCli(): CliktCommand = PtiloRootCommand().subcommands(
-    AuthCommand().subcommands(AuthStatusCommand(), AuthLoginCommand(), AuthListCommand()),
-    SearchCommand().subcommands(SearchIllustrationsCommand(), SearchNovelsCommand(), SearchUsersCommand()),
-    IllustrationCommand().subcommands(IllustrationInfoCommand()),
+    AuthCommand().subcommands(AuthStatusCommand(), AuthLoginCommand(), AuthListCommand(), AuthSwitchCommand(), AuthRemoveCommand()),
+    FeedCommand().subcommands(FeedHomeCommand(), FeedFollowingCommand(), FeedHistoryCommand()),
+    SearchCommand().subcommands(SearchIllustrationsCommand(), SearchNovelsCommand(), SearchUsersCommand(), SearchTrendingCommand()),
+    UserCommand().subcommands(UserInfoCommand(), UserWorksCommand(), UserBookmarksCommand(), UserFollowCommand(), UserUnfollowCommand()),
+    IllustrationCommand().subcommands(IllustrationInfoCommand(), IllustrationRelatedCommand(), IllustrationCommentsCommand(), IllustrationCommentAddCommand()),
     BookmarksCommand().subcommands(BookmarksListCommand(), BookmarksAddCommand(), BookmarksRemoveCommand()),
     DownloadCommand().subcommands(DownloadIllustrationCommand(), DownloadUserCommand(), DownloadNovelCommand()),
     NovelCommand().subcommands(NovelReadCommand(), NovelExportCommand()),
