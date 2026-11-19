@@ -74,6 +74,7 @@ import java.io.File
 import java.net.URI
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.menu
@@ -83,6 +84,7 @@ import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.settings_filled
+import tomato.shared.generated.resources.view_day
 
 private enum class PtiloTab(
     val icon: DrawableResource,
@@ -90,6 +92,7 @@ private enum class PtiloTab(
 ) {
     DISCOVER(Res.drawable.grid_view),
     SEARCH(Res.drawable.query_stats),
+    LIBRARY(Res.drawable.view_day),
     NOVELS(Res.drawable.mobile_text),
     DOWNLOADS(Res.drawable.arrow_down),
     SETTINGS(Res.drawable.settings, Res.drawable.settings_filled);
@@ -97,23 +100,31 @@ private enum class PtiloTab(
     fun label(s: PtiloStrings): String = when (this) {
         DISCOVER -> s.tabDiscover
         SEARCH -> s.tabSearch
+        LIBRARY -> s.tabLibrary
         NOVELS -> s.tabNovels
         DOWNLOADS -> s.tabDownloads
         SETTINGS -> s.tabSettings
     }
 }
 
-private enum class FeedCategory(val label: String, val apiMode: String) {
-    DAY("今日榜", "day"),
-    RECOMMENDED("为你推荐", "recommended"),
-    FOLLOWING("关注动态", "following"),
-    BOOKMARKS("我的收藏", "bookmarks"),
-    HISTORY("浏览历史", "history"),
-    WEEK("本周榜", "week"),
-    MONTH("本月榜", "month"),
-    ORIGINAL("原创榜", "week_original"),
-    ROOKIE("新人榜", "week_rookie")
+private enum class DiscoverChannel(val label: String) {
+    RANKING("排行榜"),
+    RECOMMENDED("为你推荐"),
+    FOLLOWING("关注动态")
 }
+
+private enum class RankingPeriod(val label: String, val apiMode: String) {
+    DAY("今日", "day"),
+    WEEK("本周", "week"),
+    MONTH("本月", "month"),
+    ORIGINAL("原创", "week_original"),
+    ROOKIE("新人", "week_rookie")
+}
+
+private data class CachedFeed(
+    val items: List<IllustSummaryDto>,
+    val nextCursor: String?
+)
 
 /**
  * 完整复用 Tomato 的 MD3 Expressive 底座（MaterialExpressiveTheme、HorizontalFloatingToolbar Dock、
@@ -149,11 +160,21 @@ fun PtiloMainScreen(
     var accounts by remember { mutableStateOf(authUseCases.listAccounts().data.orEmpty()) }
     var showAuthDialog by remember { mutableStateOf(false) }
 
-    var feedCategory by remember { mutableStateOf(FeedCategory.DAY) }
+    var discoverChannel by remember { mutableStateOf(DiscoverChannel.RANKING) }
+    var rankingPeriod by remember { mutableStateOf(RankingPeriod.DAY) }
+    var feedCache by remember { mutableStateOf<Map<String, CachedFeed>>(emptyMap()) }
     var discoverItems by remember { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
     var discoverNextCursor by remember { mutableStateOf<String?>(null) }
     var discoverLoading by remember { mutableStateOf(false) }
     var discoverError by remember { mutableStateOf<String?>(null) }
+
+    // 独立「收藏库」状态（与发现流彻底解耦，切换零重复请求）
+    var librarySubTab by remember { mutableStateOf(LibrarySubTab.BOOKMARKS) }
+    var libraryBookmarks by remember { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
+    var libraryHistory by remember { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
+    var libraryBookmarksLoaded by remember { mutableStateOf(false) }
+    var libraryLoading by remember { mutableStateOf(false) }
+    var libraryError by remember { mutableStateOf<String?>(null) }
 
     var searchMode by remember { mutableIntStateOf(0) } // 0 = 插画, 1 = 画师
     var searchQuery by remember { mutableStateOf("") }
@@ -176,63 +197,105 @@ fun PtiloMainScreen(
     var diagLoading by remember { mutableStateOf(false) }
     var snackbarMessage by remember { mutableStateOf<String?>(null) }
 
+    fun cacheKeyFor(channel: DiscoverChannel, period: RankingPeriod): String = when (channel) {
+        DiscoverChannel.RANKING -> "ranking:${period.apiMode}"
+        DiscoverChannel.RECOMMENDED -> "recommended"
+        DiscoverChannel.FOLLOWING -> "following"
+    }
+
     fun refreshAuth() {
         authStatus = authUseCases.status().data
         accounts = authUseCases.listAccounts().data.orEmpty()
+        feedCache = emptyMap()
+        libraryBookmarksLoaded = false
     }
 
-    fun loadDiscover(cat: FeedCategory = feedCategory, append: Boolean = false) {
-        feedCategory = cat
-        discoverLoading = true
+    fun loadLibraryHistory() {
+        val hist = pixivUseCases.getBrowseHistory(limit = 60).data.orEmpty()
+        libraryHistory = hist.filter { it.workType != "novel" }.map {
+            IllustSummaryDto(
+                id = it.workId,
+                title = it.title,
+                authorId = it.authorId,
+                authorName = it.authorName,
+                width = 0,
+                height = 0,
+                pageCount = 1,
+                totalBookmarks = 0,
+                totalViews = 0,
+                isBookmarked = false,
+                isAi = false,
+                isR18 = false,
+                tags = emptyList(),
+                previewUrl = it.coverUrl
+            )
+        }
+        PtiloDesktopImageCache.prefetch(libraryHistory.map { it.previewUrl }, settings, maxCount = 12)
+    }
+
+    fun loadLibrary(tab: LibrarySubTab = librarySubTab, forceRefresh: Boolean = false) {
+        librarySubTab = tab
+        if (tab == LibrarySubTab.HISTORY) {
+            loadLibraryHistory()
+            return
+        }
+        if (!forceRefresh && libraryBookmarksLoaded && libraryBookmarks.isNotEmpty()) return
+        libraryLoading = true
+        libraryError = null
+        scope.launch {
+            val resp = pixivUseCases.listBookmarks(limit = 40)
+            if (resp.ok) {
+                val list = resp.data?.items.orEmpty()
+                libraryBookmarks = list
+                libraryBookmarksLoaded = true
+                PtiloDesktopImageCache.prefetch(list.map { it.previewUrl }, settings, maxCount = 16)
+            } else {
+                libraryError = resp.error?.message ?: "加载收藏夹失败"
+            }
+            libraryLoading = false
+        }
+    }
+
+    fun loadDiscover(
+        channel: DiscoverChannel = discoverChannel,
+        period: RankingPeriod = rankingPeriod,
+        append: Boolean = false,
+        forceRefresh: Boolean = false
+    ) {
+        discoverChannel = channel
+        rankingPeriod = period
+        val key = cacheKeyFor(channel, period)
         discoverError = null
+
+        // 命中内存缓存直接 0ms 秒切，不重复请求接口也不闪烁图片
+        if (!append && !forceRefresh) {
+            feedCache[key]?.let { cached ->
+                discoverItems = cached.items
+                discoverNextCursor = cached.nextCursor
+                discoverLoading = false
+                PtiloDesktopImageCache.prefetch(cached.items.map { it.previewUrl }, settings, maxCount = 12)
+                return
+            }
+        }
+
+        discoverLoading = true
         val cursorToUse = if (append) discoverNextCursor else null
         scope.launch {
-            when (cat) {
-                FeedCategory.FOLLOWING -> {
-                    val resp = pixivUseCases.getFollowingFeed(limit = 40, cursor = cursorToUse)
-                    if (resp.ok) {
-                        val incoming = resp.data?.items.orEmpty()
-                        discoverItems = if (append) (discoverItems + incoming).distinctBy { it.id } else incoming
-                        discoverNextCursor = resp.data?.nextCursor
-                    } else discoverError = resp.error?.message ?: "加载关注动态失败"
-                }
-                FeedCategory.BOOKMARKS -> {
-                    val resp = pixivUseCases.listBookmarks(limit = 40)
-                    if (resp.ok) {
-                        discoverItems = resp.data?.items.orEmpty()
-                        discoverNextCursor = null
-                    } else discoverError = resp.error?.message ?: "加载收藏失败"
-                }
-                FeedCategory.HISTORY -> {
-                    val hist = pixivUseCases.getBrowseHistory(limit = 60).data.orEmpty()
-                    discoverNextCursor = null
-                    discoverItems = hist.filter { it.workType != "novel" }.map {
-                        IllustSummaryDto(
-                            id = it.workId,
-                            title = it.title,
-                            authorId = it.authorId,
-                            authorName = it.authorName,
-                            width = 0,
-                            height = 0,
-                            pageCount = 1,
-                            totalBookmarks = 0,
-                            totalViews = 0,
-                            isBookmarked = false,
-                            isAi = false,
-                            isR18 = false,
-                            tags = emptyList(),
-                            previewUrl = it.coverUrl
-                        )
-                    }
-                }
-                else -> {
-                    val resp = pixivUseCases.getHomeFeed(mode = cat.apiMode, limit = 40, cursor = cursorToUse)
-                    if (resp.ok) {
-                        val incoming = resp.data?.items.orEmpty()
-                        discoverItems = if (append) (discoverItems + incoming).distinctBy { it.id } else incoming
-                        discoverNextCursor = resp.data?.nextCursor
-                    } else discoverError = resp.error?.message ?: "加载失败"
-                }
+            val resp = when (channel) {
+                DiscoverChannel.FOLLOWING -> pixivUseCases.getFollowingFeed(limit = 40, cursor = cursorToUse)
+                DiscoverChannel.RECOMMENDED -> pixivUseCases.getHomeFeed(mode = "recommended", limit = 40, cursor = cursorToUse)
+                DiscoverChannel.RANKING -> pixivUseCases.getHomeFeed(mode = period.apiMode, limit = 40, cursor = cursorToUse)
+            }
+            if (resp.ok) {
+                val incoming = resp.data?.items.orEmpty()
+                val merged = if (append) (discoverItems + incoming).distinctBy { it.id } else incoming
+                val next = resp.data?.nextCursor
+                discoverItems = merged
+                discoverNextCursor = next
+                feedCache = feedCache + (key to CachedFeed(merged, next))
+                PtiloDesktopImageCache.prefetch(incoming.map { it.previewUrl }, settings, maxCount = 16)
+            } else {
+                discoverError = resp.error?.message ?: "加载失败"
             }
             discoverLoading = false
         }
@@ -247,8 +310,11 @@ fun PtiloMainScreen(
         scope.launch {
             if (searchMode == 1) {
                 val resp = pixivUseCases.searchUsers(query = query, limit = 30)
-                if (resp.ok) userSearchItems = resp.data?.items.orEmpty()
-                else searchError = resp.error?.message ?: "搜索画师失败"
+                if (resp.ok) {
+                    val users = resp.data?.items.orEmpty()
+                    userSearchItems = users
+                    PtiloDesktopImageCache.prefetch(users.map { it.avatarUrl }, settings, maxCount = 16)
+                } else searchError = resp.error?.message ?: "搜索画师失败"
                 searchNextCursor = null
             } else {
                 val resp = pixivUseCases.searchIllustrations(
@@ -263,6 +329,7 @@ fun PtiloMainScreen(
                     val incoming = resp.data?.items.orEmpty()
                     searchItems = if (append) (searchItems + incoming).distinctBy { it.id } else incoming
                     searchNextCursor = resp.data?.nextCursor
+                    PtiloDesktopImageCache.prefetch(incoming.map { it.previewUrl }, settings, maxCount = 16)
                 } else {
                     searchError = resp.error?.message ?: "搜索失败"
                 }
@@ -272,8 +339,10 @@ fun PtiloMainScreen(
     }
 
     LaunchedEffect(Unit) {
-        loadDiscover(FeedCategory.DAY)
-        trendingTags = pixivUseCases.getTrendingTags().data.orEmpty()
+        loadDiscover(DiscoverChannel.RANKING, RankingPeriod.DAY)
+        val tags = pixivUseCases.getTrendingTags().data.orEmpty()
+        trendingTags = tags
+        PtiloDesktopImageCache.prefetch(tags.map { it.previewUrl }, settings, maxCount = 16)
     }
 
     Box(modifier = Modifier.fillMaxSize().background(topBarColors.containerColor)) {
@@ -305,6 +374,8 @@ fun PtiloMainScreen(
                                 activeTab = tab
                                 if (tab == PtiloTab.DOWNLOADS) {
                                     tasks = downloadUseCases.listTasks().data?.items.orEmpty()
+                                } else if (tab == PtiloTab.LIBRARY) {
+                                    loadLibrary(librarySubTab)
                                 }
                             },
                             icon = {
@@ -408,6 +479,8 @@ fun PtiloMainScreen(
                                             activeTab = tab
                                             if (tab == PtiloTab.DOWNLOADS) {
                                                 tasks = downloadUseCases.listTasks().data?.items.orEmpty()
+                                            } else if (tab == PtiloTab.LIBRARY) {
+                                                loadLibrary(librarySubTab)
                                             }
                                         },
                                         colors = ToggleButtonDefaults.colors(
@@ -456,7 +529,8 @@ fun PtiloMainScreen(
                         ) { tab ->
                             when (tab) {
                                 PtiloTab.DISCOVER -> DiscoverPage(
-                                    category = feedCategory,
+                                    channel = discoverChannel,
+                                    period = rankingPeriod,
                                     items = discoverItems,
                                     hasMore = discoverNextCursor != null,
                                     selectedId = selectedIllust?.id,
@@ -465,9 +539,10 @@ fun PtiloMainScreen(
                                     error = discoverError,
                                     isLoggedIn = authStatus?.authenticated == true,
                                     bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
-                                    onSelectCategory = { loadDiscover(it, append = false) },
-                                    onRefresh = { loadDiscover(feedCategory, append = false) },
-                                    onLoadMore = { loadDiscover(feedCategory, append = true) },
+                                    onSelectChannel = { loadDiscover(channel = it, period = rankingPeriod) },
+                                    onSelectPeriod = { loadDiscover(channel = DiscoverChannel.RANKING, period = it) },
+                                    onRefresh = { loadDiscover(discoverChannel, rankingPeriod, append = false, forceRefresh = true) },
+                                    onLoadMore = { loadDiscover(discoverChannel, rankingPeriod, append = true) },
                                     onOpenLogin = { showAuthDialog = true },
                                     onSelectIllust = { selectedIllust = it },
                                     onQuickDownload = { illust ->
@@ -508,6 +583,35 @@ fun PtiloMainScreen(
                                     onOpenLogin = { showAuthDialog = true },
                                     onSelectIllust = { selectedIllust = it },
                                     onOpenArtist = { user -> artistTarget = user.id to user.name },
+                                    onQuickDownload = { illust ->
+                                        scope.launch {
+                                            snackbarMessage = "开始下载 #${illust.id}..."
+                                            val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                                            tasks = downloadUseCases.listTasks().data?.items.orEmpty()
+                                            snackbarMessage = if (res.ok) "已下载 #${illust.id}" else res.error?.message
+                                        }
+                                    }
+                                )
+
+                                PtiloTab.LIBRARY -> PtiloLibraryPage(
+                                    subTab = librarySubTab,
+                                    bookmarkItems = libraryBookmarks,
+                                    historyItems = libraryHistory,
+                                    selectedId = selectedIllust?.id,
+                                    settings = settings,
+                                    isLoading = libraryLoading,
+                                    error = libraryError,
+                                    isLoggedIn = authStatus?.authenticated == true,
+                                    bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
+                                    onSelectSubTab = { loadLibrary(it) },
+                                    onRefresh = { loadLibrary(librarySubTab, forceRefresh = true) },
+                                    onClearHistory = {
+                                        pixivUseCases.clearBrowseHistory()
+                                        libraryHistory = emptyList()
+                                        snackbarMessage = "已清空浏览历史"
+                                    },
+                                    onOpenLogin = { showAuthDialog = true },
+                                    onSelectIllust = { selectedIllust = it },
                                     onQuickDownload = { illust ->
                                         scope.launch {
                                             snackbarMessage = "开始下载 #${illust.id}..."
@@ -590,7 +694,7 @@ fun PtiloMainScreen(
                     }
 
                     AnimatedVisibility(
-                        visible = selectedIllust != null && (activeTab == PtiloTab.DISCOVER || activeTab == PtiloTab.SEARCH),
+                        visible = selectedIllust != null && (activeTab == PtiloTab.DISCOVER || activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.LIBRARY),
                         enter = slideInHorizontally(motion.defaultSpatialSpec()) { it },
                         exit = slideOutHorizontally(motion.defaultSpatialSpec()) { it }
                     ) {
@@ -689,7 +793,7 @@ fun PtiloMainScreen(
                     val res = withContext(Dispatchers.IO) { authUseCases.completePkceLogin(code, verifier) }
                     if (res.ok) {
                         refreshAuth()
-                        loadDiscover(feedCategory)
+                        loadDiscover(discoverChannel, rankingPeriod, forceRefresh = true)
                         snackbarMessage = "登录成功：${res.data?.userName}"
                     }
                     res.ok to (res.error?.message ?: "登录成功：${res.data?.userName}")
@@ -698,7 +802,7 @@ fun PtiloMainScreen(
                     val res = withContext(Dispatchers.IO) { authUseCases.loginWithRefreshToken(token) }
                     if (res.ok) {
                         refreshAuth()
-                        loadDiscover(feedCategory)
+                        loadDiscover(discoverChannel, rankingPeriod, forceRefresh = true)
                         snackbarMessage = "登录成功：${res.data?.userName}"
                     }
                     res.ok to (res.error?.message ?: "登录成功：${res.data?.userName}")
@@ -706,7 +810,7 @@ fun PtiloMainScreen(
                 onSwitch = { uid ->
                     authUseCases.switchAccount(uid)
                     refreshAuth()
-                    loadDiscover(feedCategory)
+                    loadDiscover(discoverChannel, rankingPeriod, forceRefresh = true)
                 },
                 onRemove = { uid ->
                     authUseCases.removeAccount(uid)
@@ -718,9 +822,11 @@ fun PtiloMainScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DiscoverPage(
-    category: FeedCategory,
+    channel: DiscoverChannel,
+    period: RankingPeriod,
     items: List<IllustSummaryDto>,
     hasMore: Boolean,
     selectedId: Long?,
@@ -729,51 +835,66 @@ private fun DiscoverPage(
     error: String?,
     isLoggedIn: Boolean,
     bottomPadding: Dp,
-    onSelectCategory: (FeedCategory) -> Unit,
+    onSelectChannel: (DiscoverChannel) -> Unit,
+    onSelectPeriod: (RankingPeriod) -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenLogin: () -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // 一级 Expressive 分段导航（排行榜 / 为你推荐 / 关注动态），彻底告别 9 个杂乱 Chip
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FeedCategory.entries.forEach { cat ->
-                    FilterChip(
-                        selected = cat == category,
-                        onClick = { onSelectCategory(cat) },
-                        label = { Text(cat.label) },
-                        shape = CircleShape
+            SingleChoiceSegmentedButtonRow {
+                DiscoverChannel.entries.forEachIndexed { index, ch ->
+                    SegmentedButton(
+                        selected = channel == ch,
+                        onClick = { onSelectChannel(ch) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = DiscoverChannel.entries.size),
+                        label = { Text(ch.label) }
                     )
                 }
             }
-            if (!isLoggedIn) {
-                FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) { Text("登录解锁完整排行") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!isLoggedIn) {
+                    FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) { Text("登录解锁完整排行") }
+                }
+                FilledTonalIconButton(onClick = onRefresh, enabled = !isLoading, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
+                }
             }
-            FilledTonalIconButton(onClick = onRefresh, enabled = !isLoading, shapes = IconButtonDefaults.shapes()) {
-                Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
+        }
+
+        // 二级榜单周期条：仅在「排行榜」频道下展开
+        AnimatedVisibility(visible = channel == DiscoverChannel.RANKING) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                RankingPeriod.entries.forEach { p ->
+                    FilterChip(
+                        selected = p == period,
+                        onClick = { onSelectPeriod(p) },
+                        label = { Text("${p.label}榜") },
+                        shape = CircleShape
+                    )
+                }
             }
         }
 
         when {
             isLoading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            error != null && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(error, color = colorScheme.error, style = typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onRefresh, shape = CircleShape) { Text("重试") }
-                        FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) { Text("登录账号") }
-                    }
-                }
-            }
+            error != null && items.isEmpty() -> ExpressiveEmptyCard(
+                title = "内容加载失败",
+                subtitle = error,
+                actionLabel = if (!isLoggedIn) "登录账号" else "重试",
+                onAction = if (!isLoggedIn) onOpenLogin else onRefresh
+            )
             else -> LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Adaptive(minSize = 210.dp),
                 contentPadding = PaddingValues(bottom = bottomPadding),
@@ -782,7 +903,7 @@ private fun DiscoverPage(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(items, key = { it.id }) { illust ->
-                    IllustMasonryCard(
+                    PtiloIllustMasonryCard(
                         illust = illust,
                         settings = settings,
                         selected = illust.id == selectedId,
@@ -804,7 +925,7 @@ private fun DiscoverPage(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchPage(
     mode: Int,
@@ -833,24 +954,55 @@ private fun SearchPage(
     onOpenArtist: (UserSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(selected = mode == 0, onClick = { onModeChange(0) }, label = { Text("插画") }, shape = CircleShape)
-            FilterChip(selected = mode == 1, onClick = { onModeChange(1) }, label = { Text("画师") }, shape = CircleShape)
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                placeholder = { Text(if (mode == 0) "输入 Pixiv 标签或关键词" else "输入画师昵称或账号") },
-                singleLine = true,
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Expressive 胶囊式 SearchBar + 分段「插画/画师」切换
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            SingleChoiceSegmentedButtonRow {
+                listOf("插画", "画师").forEachIndexed { idx, label ->
+                    SegmentedButton(
+                        selected = mode == idx,
+                        onClick = { onModeChange(idx) },
+                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
+                        label = { Text(label) }
+                    )
+                }
+            }
+            Surface(
                 shape = CircleShape,
+                color = colorScheme.surfaceContainerHigh,
                 modifier = Modifier.weight(1f)
-            )
-            Button(
-                onClick = { onSearch(query) },
-                enabled = !isLoading && query.isNotBlank(),
-                shape = CircleShape,
-                modifier = Modifier.height(52.dp)
-            ) { Text("搜索") }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(painterResource(Res.drawable.query_stats), contentDescription = null, tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    TextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        placeholder = { Text(if (mode == 0) "搜索 Pixiv 标签、作品名或角色..." else "搜索画师昵称或账号...") },
+                        singleLine = true,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = colorScheme.surfaceContainerHigh,
+                            focusedIndicatorColor = colorScheme.surfaceContainerHigh,
+                            unfocusedIndicatorColor = colorScheme.surfaceContainerHigh
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
+                            Icon(painterResource(Res.drawable.clear), contentDescription = "清空", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Button(
+                        onClick = { onSearch(query) },
+                        enabled = !isLoading && query.isNotBlank(),
+                        shape = CircleShape
+                    ) { Text("搜索") }
+                }
+            }
         }
 
         if (mode == 0) {
@@ -876,20 +1028,20 @@ private fun SearchPage(
         when {
             isLoading && (if (mode == 0) items.isEmpty() else userItems.isEmpty()) ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(error, color = colorScheme.error, style = typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onOpenLogin, shape = CircleShape) { Text("登录 Pixiv 账号") }
-                        OutlinedButton(onClick = { onSearch(query) }, shape = CircleShape) { Text("重试") }
-                    }
-                }
-            }
+            error != null -> ExpressiveEmptyCard(
+                title = "搜索失败",
+                subtitle = error,
+                actionLabel = "登录 Pixiv 账号",
+                onAction = onOpenLogin
+            )
             mode == 1 -> {
                 if (userItems.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("输入画师名称搜索，点击画师卡片可直接进入主页", color = colorScheme.onSurfaceVariant)
-                    }
+                    ExpressiveEmptyCard(
+                        title = "搜索画师",
+                        subtitle = "输入画师名称或账号，点击结果卡片可直接进入画师主页与作品集。",
+                        actionLabel = null,
+                        onAction = {}
+                    )
                 } else {
                     LazyColumn(
                         contentPadding = PaddingValues(bottom = bottomPadding),
@@ -900,7 +1052,7 @@ private fun SearchPage(
                             SegmentedListItem(
                                 onClick = { onOpenArtist(user) },
                                 leadingContent = {
-                                    Box(modifier = Modifier.size(40.dp).clip(CircleShape)) {
+                                    Box(modifier = Modifier.size(44.dp).clip(CircleShape)) {
                                         PtiloAsyncImage(
                                             url = user.avatarUrl,
                                             settings = settings,
@@ -921,28 +1073,60 @@ private fun SearchPage(
                 }
             }
             items.isEmpty() -> {
-                Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomPadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (trendingTags.isNotEmpty()) {
-                        Text("热门标签趋势 (Pixiv Trending Tags)", style = typography.titleMedium, color = colorScheme.primary)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            trendingTags.take(24).forEach { tag ->
-                                AssistChip(
-                                    onClick = { onSearch(tag.tag) },
-                                    label = {
-                                        Text(tag.translatedName?.let { "${tag.tag} · $it" } ?: tag.tag)
-                                    },
-                                    shape = CircleShape
-                                )
+                if (trendingTags.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
+                        Text("热门标签趋势 · Pixiv Trending", style = typography.titleMedium, color = colorScheme.primary)
+                        LazyVerticalStaggeredGrid(
+                            columns = StaggeredGridCells.Adaptive(minSize = 168.dp),
+                            contentPadding = PaddingValues(bottom = bottomPadding),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalItemSpacing = 10.dp,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(trendingTags.take(24), key = { it.tag }) { tag ->
+                                Surface(
+                                    shape = TomatoShapeDefaults.cardShape,
+                                    color = colorScheme.surfaceBright,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1.1f)
+                                        .clip(TomatoShapeDefaults.cardShape)
+                                        .clickable { onSearch(tag.tag) }
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        PtiloAsyncImage(
+                                            url = tag.previewUrl,
+                                            settings = settings,
+                                            contentDescription = tag.tag,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .align(Alignment.BottomStart)
+                                                .background(Color.Black.copy(alpha = 0.56f))
+                                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                        ) {
+                                            Column {
+                                                Text("#${tag.tag}", style = typography.labelLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                tag.translatedName?.let { tr ->
+                                                    Text(tr, style = typography.labelSmall, color = Color.White.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
-                    } else {
-                        Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
-                            Text("输入关键词搜索 Pixiv 插画，或从发现页点击标签跳转", color = colorScheme.onSurfaceVariant)
-                        }
                     }
+                } else {
+                    ExpressiveEmptyCard(
+                        title = "发现灵感",
+                        subtitle = "输入关键词搜索 Pixiv 插画，或从发现页点击任意作品标签跳转。",
+                        actionLabel = null,
+                        onAction = {}
+                    )
                 }
             }
             else -> LazyVerticalStaggeredGrid(
@@ -953,7 +1137,7 @@ private fun SearchPage(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(items, key = { it.id }) { illust ->
-                    IllustMasonryCard(
+                    PtiloIllustMasonryCard(
                         illust = illust,
                         settings = settings,
                         selected = illust.id == selectedId,
@@ -976,7 +1160,7 @@ private fun SearchPage(
 }
 
 @Composable
-private fun IllustMasonryCard(
+internal fun PtiloIllustMasonryCard(
     illust: IllustSummaryDto,
     settings: PtiloSettings,
     selected: Boolean,
@@ -1233,13 +1417,26 @@ private fun DownloadsPage(
     onCancel: (String) -> Unit,
     onOpenFolder: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var filterIndex by remember { mutableIntStateOf(0) } // 0=全部, 1=进行中, 2=已完成, 3=失败/取消
+    val runningCount = tasks.count { it.state == "QUEUED" || it.state == "RUNNING" }
+    val completedCount = tasks.count { it.state == "COMPLETED" }
+    val failedCount = tasks.count { it.state == "FAILED" || it.state == "CANCELLED" }
+    val filteredTasks = remember(tasks, filterIndex) {
+        when (filterIndex) {
+            1 -> tasks.filter { it.state == "QUEUED" || it.state == "RUNNING" }
+            2 -> tasks.filter { it.state == "COMPLETED" }
+            3 -> tasks.filter { it.state == "FAILED" || it.state == "CANCELLED" }
+            else -> tasks
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("GUI / CLI 共享下载队列 (${tasks.size})", style = typography.titleLarge)
+            Text("下载中心", style = typography.headlineSmall, color = colorScheme.onSurface)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalIconButton(onClick = onRefresh, shapes = IconButtonDefaults.shapes()) {
                     Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
@@ -1252,35 +1449,78 @@ private fun DownloadsPage(
             }
         }
 
-        if (tasks.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("暂无下载任务；通过本界面或 `ptilo download` 创建的任务都会实时同步在此", color = colorScheme.onSurfaceVariant)
+        // Expressive 顶部三联统计卡片（仿 Tomato StatsScreen）
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DownloadMetricCard("进行中", runningCount, colorScheme.primaryContainer, colorScheme.onPrimaryContainer, Modifier.weight(1f))
+            DownloadMetricCard("已完成", completedCount, colorScheme.secondaryContainer, colorScheme.onSecondaryContainer, Modifier.weight(1f))
+            DownloadMetricCard("失败 / 取消", failedCount, colorScheme.surfaceContainerHigh, colorScheme.onSurfaceVariant, Modifier.weight(1f))
+        }
+
+        SingleChoiceSegmentedButtonRow {
+            listOf("全部 (${tasks.size})", "进行中 ($runningCount)", "已完成 ($completedCount)", "失败 ($failedCount)").forEachIndexed { idx, label ->
+                SegmentedButton(
+                    selected = filterIndex == idx,
+                    onClick = { filterIndex = idx },
+                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = 4),
+                    label = { Text(label) }
+                )
             }
+        }
+
+        if (filteredTasks.isEmpty()) {
+            ExpressiveEmptyCard(
+                title = if (tasks.isEmpty()) "暂无下载任务" else "当前筛选下无任务",
+                subtitle = "通过桌面端或命令行 `ptilo download` 创建的任务都会实时同步在此。",
+                actionLabel = null,
+                onAction = {}
+            )
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                itemsIndexed(tasks, key = { _, t -> t.taskId }) { index, t ->
+                itemsIndexed(filteredTasks, key = { _, t -> t.taskId }) { index, t ->
+                    val progress = if (t.totalBytes > 0L) (t.downloadedBytes.toFloat() / t.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
                     SegmentedListItem(
                         onClick = {},
                         leadingContent = { Icon(painterResource(Res.drawable.arrow_down), contentDescription = null) },
-                        content = { Text("${t.title}  [${t.state}]") },
+                        content = { Text("${t.title}  [${t.state}]", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
-                            Text(
-                                "#${t.workId} • ${t.downloadedBytes} / ${t.totalBytes} B" +
-                                    (t.errorMessage?.let { " • $it" } ?: "")
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "#${t.workId} • ${t.downloadedBytes / 1024} / ${(t.totalBytes.coerceAtLeast(t.downloadedBytes)) / 1024} KB" +
+                                        (t.errorMessage?.let { " • $it" } ?: "")
+                                )
+                                if (t.state == "RUNNING" || t.state == "QUEUED") {
+                                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                                }
+                            }
                         },
                         trailingContent = if (t.state == "QUEUED" || t.state == "RUNNING") {
                             { TextButton(onClick = { onCancel(t.taskId) }) { Text("取消") } }
                         } else null,
                         colors = listItemColors,
-                        shapes = segmentedListItemShapes(index, tasks.size)
+                        shapes = segmentedListItemShapes(index, filteredTasks.size)
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DownloadMetricCard(
+    label: String,
+    value: Int,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(shape = shapes.extraLarge, color = containerColor, modifier = modifier) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = typography.labelMedium, color = contentColor.copy(alpha = 0.85f))
+            Text(value.toString(), style = typography.headlineMedium, color = contentColor)
         }
     }
 }

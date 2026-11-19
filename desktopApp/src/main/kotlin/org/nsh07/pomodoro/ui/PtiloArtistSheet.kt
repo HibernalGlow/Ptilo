@@ -1,6 +1,9 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -8,6 +11,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
@@ -15,13 +19,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
-import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults
 import org.ptilo.core.application.DownloadAndTaskUseCases
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -32,9 +37,11 @@ import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.clear
 
 /**
- * 迁移自 Pixiv-Shaft 的画师主页（User Profile）视图：
- * 支持展示画师简介、统计、关注/取消关注、TA 的插画 / TA 的收藏切换，以及一键批量下载画师作品。
+ * 迁移自 Pixiv-Shaft 的画师主页（User Profile）视图（Material 3 Expressive 规范）：
+ * - `extraLargeIncreased` 弹窗容器 + `TonalToggleButton`（关注状态形状形变 + tertiaryContainer 强调色）
+ * - `SingleChoiceSegmentedButtonRow` 切换画师作品 / 收藏，复用 `PtiloIllustMasonryCard` 与缓存预加载
  */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PtiloArtistDialog(
     userId: Long,
@@ -47,6 +54,7 @@ fun PtiloArtistDialog(
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val motion = motionScheme
     var profile by remember(userId) { mutableStateOf<UserDetailDto?>(null) }
     var tab by remember(userId) { mutableIntStateOf(0) } // 0 = 作品, 1 = 收藏
     var works by remember(userId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
@@ -57,14 +65,18 @@ fun PtiloArtistDialog(
     LaunchedEffect(userId) {
         loading = true
         profile = pixivUseCases.getUserProfile(userId).data
-        works = pixivUseCases.getUserIllustrations(userId, limit = 40).data?.items.orEmpty()
+        val loadedWorks = pixivUseCases.getUserIllustrations(userId, limit = 40).data?.items.orEmpty()
+        works = loadedWorks
+        PtiloDesktopImageCache.prefetch(loadedWorks.map { it.previewUrl }, settings, maxCount = 16)
         loading = false
     }
 
     LaunchedEffect(userId, tab) {
         if (tab == 1 && bookmarks.isEmpty()) {
             loading = true
-            bookmarks = pixivUseCases.getUserBookmarks(userId, limit = 40).data?.items.orEmpty()
+            val loadedBookmarks = pixivUseCases.getUserBookmarks(userId, limit = 40).data?.items.orEmpty()
+            bookmarks = loadedBookmarks
+            PtiloDesktopImageCache.prefetch(loadedBookmarks.map { it.previewUrl }, settings, maxCount = 16)
             loading = false
         }
     }
@@ -74,20 +86,20 @@ fun PtiloArtistDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = shapes.extraLarge,
+            shape = shapes.extraLargeIncreased,
             color = colorScheme.surface,
             tonalElevation = 6.dp,
             modifier = Modifier.fillMaxWidth(0.84f).fillMaxHeight(0.86f)
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // 头部：画师头像、昵称、统计、关注按钮与批量下载
+            Column(modifier = Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // 头部：画师头像、昵称、统计、Expressive 关注切换与批量下载
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(modifier = Modifier.size(56.dp).clip(CircleShape)) {
+                        Box(modifier = Modifier.size(58.dp).clip(CircleShape)) {
                             PtiloAsyncImage(
                                 url = profile?.avatarUrl.orEmpty(),
                                 settings = settings,
@@ -97,7 +109,7 @@ fun PtiloArtistDialog(
                             )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(profile?.name ?: initialUserName, style = typography.titleLarge)
+                            Text(profile?.name ?: initialUserName, style = typography.titleLargeEmphasized)
                             Text(
                                 text = buildString {
                                     append("UID $userId")
@@ -114,9 +126,10 @@ fun PtiloArtistDialog(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         val isFollowed = profile?.isFollowed == true
-                        Button(
-                            onClick = {
-                                if (followBusy) return@Button
+                        TonalToggleButton(
+                            checked = isFollowed,
+                            onCheckedChange = {
+                                if (followBusy) return@TonalToggleButton
                                 followBusy = true
                                 scope.launch {
                                     val res = if (isFollowed) pixivUseCases.unfollowUser(userId)
@@ -131,7 +144,17 @@ fun PtiloArtistDialog(
                                 }
                             },
                             enabled = !followBusy,
-                            shape = CircleShape
+                            colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                                containerColor = colorScheme.primaryContainer,
+                                contentColor = colorScheme.onPrimaryContainer,
+                                checkedContainerColor = colorScheme.tertiaryContainer,
+                                checkedContentColor = colorScheme.onTertiaryContainer
+                            ),
+                            shapes = ToggleButtonShapes(
+                                shape = shapes.medium,
+                                pressedShape = shapes.small,
+                                checkedShape = CircleShape
+                            )
                         ) {
                             Text(if (isFollowed) "已关注 ✓" else "+ 关注画师")
                         }
@@ -167,51 +190,63 @@ fun PtiloArtistDialog(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("画师作品 (${works.size})") }, shape = CircleShape)
-                    FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("画师收藏 (${bookmarks.size})") }, shape = CircleShape)
+                SingleChoiceSegmentedButtonRow {
+                    listOf("画师作品 (${works.size})", "画师收藏 (${bookmarks.size})").forEachIndexed { idx, label ->
+                        SegmentedButton(
+                            selected = tab == idx,
+                            onClick = { tab = idx },
+                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
+                            label = { Text(label) }
+                        )
+                    }
                 }
 
-                val currentItems = if (tab == 0) works else bookmarks
-                if (loading && currentItems.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                } else if (currentItems.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("暂无公开作品", color = colorScheme.onSurfaceVariant)
-                    }
-                } else {
-                    LazyVerticalStaggeredGrid(
-                        columns = StaggeredGridCells.Adaptive(minSize = 185.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalItemSpacing = 12.dp,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(currentItems, key = { it.id }) { illust ->
-                            Surface(
-                                shape = TomatoShapeDefaults.cardShape,
-                                color = colorScheme.surfaceBright,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(TomatoShapeDefaults.cardShape)
-                                    .clickable {
-                                        onSelectIllust(illust)
-                                        onDismiss()
-                                    }
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) { currentTab ->
+                    val currentItems = if (currentTab == 0) works else bookmarks
+                    when {
+                        loading && currentItems.isEmpty() -> {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载画师作品" })
+                            }
+                        }
+                        currentItems.isEmpty() -> {
+                            ExpressiveEmptyCard(
+                                title = "暂无公开作品",
+                                subtitle = if (currentTab == 0) "该画师尚未发布公开插画。" else "该画师未公开收藏列表。",
+                                actionLabel = null,
+                                onAction = {}
+                            )
+                        }
+                        else -> {
+                            LazyVerticalStaggeredGrid(
+                                columns = StaggeredGridCells.Adaptive(minSize = 185.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalItemSpacing = 12.dp,
+                                modifier = Modifier.fillMaxSize()
                             ) {
-                                Column {
-                                    Box(modifier = Modifier.fillMaxWidth().aspectRatio(0.85f)) {
-                                        PtiloAsyncImage(
-                                            url = illust.previewUrl,
-                                            settings = settings,
-                                            contentDescription = illust.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(illust.title.ifBlank { "无题" }, style = typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("♥ ${illust.totalBookmarks} · ${illust.pageCount}P", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
-                                    }
+                                items(currentItems, key = { "${currentTab}_${it.id}" }) { illust ->
+                                    PtiloIllustMasonryCard(
+                                        illust = illust,
+                                        settings = settings,
+                                        selected = false,
+                                        onClick = {
+                                            onSelectIllust(illust)
+                                            onDismiss()
+                                        },
+                                        onDownload = {
+                                            scope.launch {
+                                                onShowMessage("开始下载 #${illust.id}...")
+                                                val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                                                onShowMessage(if (res.ok) "已下载 #${illust.id}" else (res.error?.message ?: "下载失败"))
+                                            }
+                                        }
+                                    )
                                 }
                             }
                         }

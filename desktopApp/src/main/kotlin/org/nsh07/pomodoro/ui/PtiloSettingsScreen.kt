@@ -132,7 +132,8 @@ fun PtiloSettingsScreen(
                                 fontFamily = LocalAppFonts.current.topBarTitle,
                                 fontSize = 32.sp,
                                 lineHeight = 32.sp
-                            )
+                            ),
+                            modifier = Modifier.padding(top = if (settings.useSidebarNavigation) 0.dp else 18.dp)
                         )
                     },
                     colors = topBarColors
@@ -402,6 +403,7 @@ private fun NetworkSettingsDetailPane(
                                 onValueChange = { onUpdateSettings(settings.copy(customImageHost = it)) },
                                 label = { Text(s.customImageHostLabel) },
                                 singleLine = true,
+                                shape = shapes.large,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -410,6 +412,7 @@ private fun NetworkSettingsDetailPane(
                             onValueChange = { onUpdateSettings(settings.copy(appApiProxy = it)) },
                             label = { Text(s.appApiProxyLabel) },
                             singleLine = true,
+                            shape = shapes.large,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -417,6 +420,7 @@ private fun NetworkSettingsDetailPane(
                             onValueChange = { onUpdateSettings(settings.copy(githubProxy = it)) },
                             label = { Text(s.githubProxyLabel) },
                             singleLine = true,
+                            shape = shapes.large,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

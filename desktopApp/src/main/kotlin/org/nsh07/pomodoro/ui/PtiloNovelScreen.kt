@@ -9,10 +9,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -30,12 +33,14 @@ import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.mobile_text
+import tomato.shared.generated.resources.query_stats
 
 /**
- * 桌面端双栏小说阅读工作区（复用 Tomato 分组列表与版心设计，直接调用共享 PixivUseCases）：
- * - 左栏：小说搜索与列表（SegmentedListItem）
- * - 右栏：大屏阅读排版（可调字号、行距、上下章跳转、一键导出 TXT / Markdown）
+ * 桌面端双栏小说阅读工作区（Material 3 Expressive 规范）：
+ * - 左栏：胶囊式搜索栏 + Tomato `SegmentedListItem` 目录列表
+ * - 右栏：Expressive `extraLargeIncreased` 纸感阅读卡片 + 悬浮胶囊工具栏 + TXT / Markdown 导出
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PtiloNovelScreen(
     pixivUseCases: PixivUseCases,
@@ -84,44 +89,63 @@ fun PtiloNovelScreen(
     }
 
     Row(modifier = Modifier.fillMaxSize().background(topBarColors.containerColor)) {
-        // 左栏：搜索 + 小说目录列表
+        // 左栏：Expressive 胶囊搜索 + 分段目录
         Column(
             modifier = Modifier
                 .width(360.dp)
                 .fillMaxHeight()
-                .padding(start = 16.dp, end = 12.dp, bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(start = 20.dp, end = 12.dp, bottom = bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("搜索 Pixiv 小说关键词") },
-                    singleLine = true,
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f)
-                )
-                Button(
-                    onClick = { doSearch() },
-                    enabled = !isSearching && query.isNotBlank(),
-                    shape = CircleShape
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("搜")
+                    Icon(painterResource(Res.drawable.query_stats), contentDescription = null, tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    TextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("搜索 Pixiv 小说...", style = typography.bodyMedium) },
+                        singleLine = true,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = colorScheme.surfaceContainerHigh,
+                            focusedIndicatorColor = colorScheme.surfaceContainerHigh,
+                            unfocusedIndicatorColor = colorScheme.surfaceContainerHigh
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = { doSearch() },
+                        enabled = !isSearching && query.isNotBlank(),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    ) { Text("搜索") }
                 }
             }
 
             when {
-                isSearching -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                errorMsg != null -> Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(errorMsg!!, color = colorScheme.error, style = typography.bodySmall)
-                    FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) { Text("登录 Pixiv 账号") }
+                isSearching -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在搜索小说" })
                 }
-                novels.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("输入关键词搜索 Pixiv 小说", color = colorScheme.onSurfaceVariant, style = typography.bodyMedium)
-                }
+                errorMsg != null -> ExpressiveEmptyCard(
+                    title = "搜索失败",
+                    subtitle = errorMsg!!,
+                    actionLabel = "登录 Pixiv 账号",
+                    onAction = onOpenLogin
+                )
+                novels.isEmpty() -> ExpressiveEmptyCard(
+                    title = "探索 Pixiv 小说",
+                    subtitle = "输入作品名、角色名或标签关键词即可开始搜索与沉浸阅读。",
+                    actionLabel = null,
+                    onAction = {}
+                )
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxSize()) {
                     itemsIndexed(novels, key = { _, n -> n.id }) { index, novel ->
                         SegmentedListItem(
@@ -144,101 +168,127 @@ fun PtiloNovelScreen(
             }
         }
 
-        // 右栏：大屏阅读器
+        // 右栏：Expressive 大屏沉浸阅读器
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .background(detailPaneTopBarColors.containerColor),
+                .background(detailPaneTopBarColors.containerColor)
+                .padding(horizontal = 24.dp),
             contentAlignment = Alignment.TopCenter
         ) {
             when {
-                isReading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                readingContent == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("在左侧选择一篇小说开始大屏阅读", color = colorScheme.onSurfaceVariant)
+                isReading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    LoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载正文" })
                 }
+                readingContent == null -> ExpressiveEmptyCard(
+                    title = "大屏小说阅读器",
+                    subtitle = "在左侧选择任意一篇小说，支持自定义字号、上下章跳转以及导出 TXT / Markdown。",
+                    actionLabel = null,
+                    onAction = {}
+                )
                 else -> {
                     val content = readingContent!!
                     Column(
                         modifier = Modifier
-                            .widthIn(max = 760.dp)
+                            .widthIn(max = 780.dp)
                             .fillMaxSize()
-                            .padding(horizontal = 32.dp)
                     ) {
-                        // 阅读工具栏：字号 / 行距 / 导出
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        // 悬浮胶囊阅读工具栏
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.surfaceBright,
+                            tonalElevation = 2.dp,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedButton(
-                                    onClick = { onUpdateSettings(settings.copy(novelFontSize = (settings.novelFontSize - 2).coerceAtLeast(14))) },
-                                    shape = CircleShape
-                                ) { Text("A-") }
-                                Text("${settings.novelFontSize}sp", style = typography.labelMedium)
-                                OutlinedButton(
-                                    onClick = { onUpdateSettings(settings.copy(novelFontSize = (settings.novelFontSize + 2).coerceAtMost(30))) },
-                                    shape = CircleShape
-                                ) { Text("A+") }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        scope.launch {
-                                            val res = pixivUseCases.exportNovel(content.id, "txt")
-                                            onShowMessage(if (res.ok) "已导出 TXT: ${res.data?.path}" else (res.error?.message ?: "导出失败"))
-                                        }
-                                    },
-                                    shape = CircleShape
-                                ) {
-                                    Icon(painterResource(Res.drawable.arrow_down), contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("导出 TXT")
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    FilledTonalButton(
+                                        onClick = { onUpdateSettings(settings.copy(novelFontSize = (settings.novelFontSize - 2).coerceAtLeast(14))) },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) { Text("A-") }
+                                    Text("${settings.novelFontSize} sp", style = typography.labelLargeEmphasized, color = colorScheme.primary)
+                                    FilledTonalButton(
+                                        onClick = { onUpdateSettings(settings.copy(novelFontSize = (settings.novelFontSize + 2).coerceAtMost(30))) },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) { Text("A+") }
                                 }
-                                OutlinedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            val res = pixivUseCases.exportNovel(content.id, "md")
-                                            onShowMessage(if (res.ok) "已导出 MD: ${res.data?.path}" else (res.error?.message ?: "导出失败"))
-                                        }
-                                    },
-                                    shape = CircleShape
-                                ) { Text("导出 MD") }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val res = pixivUseCases.exportNovel(content.id, "txt")
+                                                onShowMessage(if (res.ok) "已导出 TXT: ${res.data?.path}" else (res.error?.message ?: "导出失败"))
+                                            }
+                                        },
+                                        shape = CircleShape
+                                    ) {
+                                        Icon(painterResource(Res.drawable.arrow_down), contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("导出 TXT")
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val res = pixivUseCases.exportNovel(content.id, "md")
+                                                onShowMessage(if (res.ok) "已导出 MD: ${res.data?.path}" else (res.error?.message ?: "导出失败"))
+                                            }
+                                        },
+                                        shape = CircleShape
+                                    ) { Text("导出 MD") }
+                                }
                             }
                         }
 
-                        HorizontalDivider()
-
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .padding(top = 20.dp, bottom = bottomPadding),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        // 纸感 Expressive 正文卡片
+                        Surface(
+                            shape = shapes.extraLargeIncreased,
+                            color = colorScheme.surfaceBright,
+                            modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = bottomPadding)
                         ) {
-                            Text(content.title, style = typography.headlineMedium)
-                            Text("作者：${content.authorName} · ID #${content.id}", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
-                            Text(
-                                text = content.text,
-                                fontSize = settings.novelFontSize.sp,
-                                lineHeight = (settings.novelFontSize * settings.novelLineSpacing).sp,
-                                color = colorScheme.onSurface
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 32.dp, vertical = 28.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                if (content.prevNovelId != null) {
-                                    OutlinedButton(onClick = { loadNovel(content.prevNovelId!!) }, shape = CircleShape) {
-                                        Text("← 上一章")
-                                    }
-                                } else Spacer(Modifier.width(1.dp))
+                                Text(content.title, style = typography.headlineMediumEmphasized, color = colorScheme.onSurface)
+                                Surface(shape = CircleShape, color = colorScheme.surfaceContainerHigh) {
+                                    Text(
+                                        "作者：${content.authorName} · ID #${content.id}",
+                                        style = typography.labelMedium,
+                                        color = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                    )
+                                }
+                                HorizontalDivider()
+                                Text(
+                                    text = content.text,
+                                    fontSize = settings.novelFontSize.sp,
+                                    lineHeight = (settings.novelFontSize * settings.novelLineSpacing).sp,
+                                    color = colorScheme.onSurface
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    if (content.prevNovelId != null) {
+                                        FilledTonalButton(onClick = { loadNovel(content.prevNovelId!!) }, shape = CircleShape) {
+                                            Text("← 上一章")
+                                        }
+                                    } else Spacer(Modifier.width(1.dp))
 
-                                if (content.nextNovelId != null) {
-                                    Button(onClick = { loadNovel(content.nextNovelId!!) }, shape = CircleShape) {
-                                        Text("下一章 →")
+                                    if (content.nextNovelId != null) {
+                                        Button(onClick = { loadNovel(content.nextNovelId!!) }, shape = CircleShape) {
+                                            Text("下一章 →")
+                                        }
                                     }
                                 }
                             }
