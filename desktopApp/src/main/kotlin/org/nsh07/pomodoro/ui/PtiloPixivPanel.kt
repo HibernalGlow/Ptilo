@@ -403,6 +403,72 @@ fun PtiloMainScreen(
                 .filter { it == PtiloTab.DISCOVER || it == PtiloTab.SETTINGS || it.name !in settings.dockHiddenTabs }
         }
 
+        val showIllustDetail = selectedIllust != null && (activeTab == PtiloTab.DISCOVER || activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.LIBRARY)
+        val effectiveDetailStyle = if (isPhone) DetailPresentationStyle.DOME_SHEET else settings.detailPresentationStyle
+        val showPinnedLeft = showIllustDetail && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.LEFT
+        val showPinnedRight = showIllustDetail && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.RIGHT
+
+        @Composable
+        fun renderInspector(presentationStyle: DetailPresentationStyle, isWideOverlay: Boolean, bottomPadding: Dp = 16.dp) {
+            selectedIllust?.let { illust ->
+                IllustInspectorPane(
+                    illust = illust,
+                    settings = settings,
+                    pixivUseCases = pixivUseCases,
+                    bottomPadding = bottomPadding,
+                    presentationStyle = presentationStyle,
+                    sidebarSide = settings.detailSidebarSide,
+                    isPhone = isPhone,
+                    isWideOverlay = isWideOverlay,
+                    onChangeStyle = { nextStyle, nextSide ->
+                        val updated = settings.copy(detailPresentationStyle = nextStyle, detailSidebarSide = nextSide)
+                        settings = updated
+                        settingsRepository.save(updated)
+                    },
+                    onClose = { selectedIllust = null },
+                    onOpenArtist = {
+                        if (illust.authorId > 0L) artistTarget = illust.authorId to illust.authorName
+                    },
+                    onOpenSeries = { sid, stitle -> seriesTarget = sid to stitle },
+                    onSelectRelated = { related -> selectedIllust = related },
+                    onOpenViewer = { pages, initialIdx ->
+                        viewerPageUrls = pages.ifEmpty { listOf(illust.previewUrl) }
+                        viewerInitialPage = initialIdx
+                        viewerIllust = illust
+                    },
+                    onTagClick = { tag ->
+                        if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) selectedIllust = null
+                        activeTab = PtiloTab.SEARCH
+                        executeSearch(tag)
+                    },
+                    onBookmark = {
+                        scope.launch {
+                            val res = if (illust.isBookmarked) pixivUseCases.removeBookmark(illust.id)
+                            else pixivUseCases.addBookmark(illust.id)
+                            if (res.ok) {
+                                val toggled = illust.copy(isBookmarked = !illust.isBookmarked)
+                                selectedIllust = toggled
+                                discoverItems = discoverItems.map { if (it.id == illust.id) toggled else it }
+                                searchItems = searchItems.map { if (it.id == illust.id) toggled else it }
+                                snackbarMessage = if (toggled.isBookmarked) "已收藏 #${illust.id}" else "已取消收藏"
+                            } else {
+                                snackbarMessage = res.error?.message
+                                if (res.error?.code?.name == "UNAUTHORIZED") showAuthDialog = true
+                            }
+                        }
+                    },
+                    onDownload = {
+                        scope.launch {
+                            snackbarMessage = "开始下载 #${illust.id}..."
+                            val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                            tasks = downloadUseCases.listTasks().data?.items.orEmpty()
+                            snackbarMessage = if (res.ok) "已下载 #${illust.id}" else res.error?.message
+                        }
+                    }
+                )
+            }
+        }
+
         Row(modifier = Modifier.fillMaxSize()) {
             // 平板/桌面可选左侧 Expressive 导航栏（手机档自动收起不常驻）
             AnimatedVisibility(
@@ -634,72 +700,6 @@ fun PtiloMainScreen(
                     }
                 }
             ) { contentPadding ->
-                val showIllustDetail = selectedIllust != null && (activeTab == PtiloTab.DISCOVER || activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.LIBRARY)
-                val effectiveDetailStyle = if (isPhone) DetailPresentationStyle.DOME_SHEET else settings.detailPresentationStyle
-                val showPinnedLeft = showIllustDetail && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.LEFT
-                val showPinnedRight = showIllustDetail && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.RIGHT
-
-                @Composable
-                fun renderInspector(presentationStyle: DetailPresentationStyle, isWideOverlay: Boolean) {
-                    selectedIllust?.let { illust ->
-                        IllustInspectorPane(
-                            illust = illust,
-                            settings = settings,
-                            pixivUseCases = pixivUseCases,
-                            bottomPadding = if (presentationStyle == DetailPresentationStyle.SIDE_PANEL) contentPadding.calculateBottomPadding() + 16.dp else 16.dp,
-                            presentationStyle = presentationStyle,
-                            sidebarSide = settings.detailSidebarSide,
-                            isPhone = isPhone,
-                            isWideOverlay = isWideOverlay,
-                            onChangeStyle = { nextStyle, nextSide ->
-                                val updated = settings.copy(detailPresentationStyle = nextStyle, detailSidebarSide = nextSide)
-                                settings = updated
-                                settingsRepository.save(updated)
-                            },
-                            onClose = { selectedIllust = null },
-                            onOpenArtist = {
-                                if (illust.authorId > 0L) artistTarget = illust.authorId to illust.authorName
-                            },
-                            onOpenSeries = { sid, stitle -> seriesTarget = sid to stitle },
-                            onSelectRelated = { related -> selectedIllust = related },
-                            onOpenViewer = { pages, initialIdx ->
-                                viewerPageUrls = pages.ifEmpty { listOf(illust.previewUrl) }
-                                viewerInitialPage = initialIdx
-                                viewerIllust = illust
-                            },
-                            onTagClick = { tag ->
-                                if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) selectedIllust = null
-                                activeTab = PtiloTab.SEARCH
-                                executeSearch(tag)
-                            },
-                            onBookmark = {
-                                scope.launch {
-                                    val res = if (illust.isBookmarked) pixivUseCases.removeBookmark(illust.id)
-                                    else pixivUseCases.addBookmark(illust.id)
-                                    if (res.ok) {
-                                        val toggled = illust.copy(isBookmarked = !illust.isBookmarked)
-                                        selectedIllust = toggled
-                                        discoverItems = discoverItems.map { if (it.id == illust.id) toggled else it }
-                                        searchItems = searchItems.map { if (it.id == illust.id) toggled else it }
-                                        snackbarMessage = if (toggled.isBookmarked) "已收藏 #${illust.id}" else "已取消收藏"
-                                    } else {
-                                        snackbarMessage = res.error?.message
-                                        if (res.error?.code?.name == "UNAUTHORIZED") showAuthDialog = true
-                                    }
-                                }
-                            },
-                            onDownload = {
-                                scope.launch {
-                                    snackbarMessage = "开始下载 #${illust.id}..."
-                                    val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
-                                    tasks = downloadUseCases.listTasks().data?.items.orEmpty()
-                                    snackbarMessage = if (res.ok) "已下载 #${illust.id}" else res.error?.message
-                                }
-                            }
-                        )
-                    }
-                }
-
                 Row(modifier = Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
                     // 左侧栏 Pin 样式
                     AnimatedVisibility(
@@ -707,7 +707,7 @@ fun PtiloMainScreen(
                         enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { -it },
                         exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { -it }
                     ) {
-                        renderInspector(DetailPresentationStyle.SIDE_PANEL, isWideOverlay = false)
+                        renderInspector(DetailPresentationStyle.SIDE_PANEL, isWideOverlay = false, bottomPadding = contentPadding.calculateBottomPadding() + 16.dp)
                     }
 
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -906,7 +906,7 @@ fun PtiloMainScreen(
                         enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { it },
                         exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { it }
                     ) {
-                        renderInspector(DetailPresentationStyle.SIDE_PANEL, isWideOverlay = false)
+                        renderInspector(DetailPresentationStyle.SIDE_PANEL, isWideOverlay = false, bottomPadding = contentPadding.calculateBottomPadding() + 16.dp)
                     }
                 }
             }
