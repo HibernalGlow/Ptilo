@@ -1,0 +1,43 @@
+package org.ptilo.infrastructure.config
+
+import org.junit.Assert.*
+import org.junit.Test
+import org.ptilo.core.domain.ImageHostMode
+import org.ptilo.core.domain.PtiloSettings
+
+class ShaftSettingsCompatTest {
+
+    @Test
+    fun testImportStripsSensitiveKeysAndPreservesUnknown() {
+        val raw = """
+            {
+              "autoFuckChina": true,
+              "useSecureDns": false,
+              "imageHostMode": 2,
+              "appApiProxy": "https://proxy.example.com",
+              "accessToken": "secret_value",
+              "cookie": "PHPSESSID=123",
+              "unknownFutureFlag": 42
+            }
+        """.trimIndent()
+
+        val result = ShaftSettingsCompat.importFromJson(raw)
+        assertTrue(result.settings.directConnect)
+        assertFalse(result.settings.useSecureDns)
+        assertEquals(ImageHostMode.PIXIV_RE, result.settings.imageHostMode)
+        assertEquals("https://proxy.example.com", result.settings.appApiProxy)
+        assertEquals(1, result.preservedUnknownFields)
+        assertEquals(2, result.strippedSensitiveKeys)
+    }
+
+    @Test
+    fun testDotPathGetAndSet() {
+        val initial = PtiloSettings()
+        assertEquals("PIXIV", ShaftSettingsCompat.getByKey(initial, "network.imageHostMode"))
+
+        val updated = ShaftSettingsCompat.setByKey(initial, "network.imageHostMode", "PIXIV_NL")
+        assertNotNull(updated)
+        assertEquals(ImageHostMode.PIXIV_NL, updated!!.imageHostMode)
+        assertNull(ShaftSettingsCompat.setByKey(initial, "network.imageHostMode", "INVALID_MODE"))
+    }
+}
