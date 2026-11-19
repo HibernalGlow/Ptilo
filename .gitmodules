@@ -1,0 +1,3 @@
+[submodule "upstream/pixiv-shaft"]
+	path = upstream/pixiv-shaft
+	url = https://github.com/CeuiLiSA/Pixiv-Shaft.git
