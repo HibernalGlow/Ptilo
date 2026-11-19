@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="220" viewBox="0 0 1200 220"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Ptilo Color Impression — Amidst the Clouds (抚云间)</title>
+  <desc id="desc">Six-color palette specimen inspired by Arknights Ptilopsis Amidst the Clouds: Ink Peak #1B2332, Cloud Xuan #F5F6FA, Iris Mist #6D77B0, Cloud Slate #99A3C4, Crescent Gold #DEC27A, and Rosy Seal #CF7B88.</desc>
+
+  <defs>
+    <clipPath id="palClip">
+      <rect width="1200" height="220" rx="20"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#palClip)">
+    <rect width="1200" height="220" fill="#F5F6FA"/>
+
+    <!-- Header bar -->
+    <g transform="translate(44 36)">
+      <text x="0" y="0" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="22" font-weight="700">Color Impression · 「抚云间」视觉色板</text>
+      <text x="1112" y="0" text-anchor="end" fill="#5B6580" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">Ptilopsis · Amidst the Clouds</text>
+      <line x1="0" y1="16" x2="1112" y2="16" stroke="#D7DCEB" stroke-width="1.2"/>
+    </g>
+
+    <!-- Six Swatches -->
+    <g transform="translate(44 68)">
+      <!-- 1. Ink Peak -->
+      <g transform="translate(0 0)">
+        <rect width="174" height="72" rx="12" fill="#1B2332"/>
+        <text x="12" y="56" fill="#F5F6FA" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">#1B2332</text>
+        <text x="0" y="98" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18" font-weight="700">墨嶂青</text>
+        <text x="0" y="122" fill="#5B6580" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16">Ink Peak · Canvas</text>
+      </g>
+
+      <!-- 2. Cloud Xuan -->
+      <g transform="translate(188 0)">
+        <rect width="174" height="72" rx="12" fill="#FFFFFF" stroke="#D7DCEB" stroke-width="1.5"/>
+        <text x="12" y="56" fill="#1B2332" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">#F5F6FA</text>
+        <text x="0" y="98" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18" font-weight="700">云宣白</text>
+        <text x="0" y="122" fill="#5B6580" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16">Cloud Xuan · Surface</text>
+      </g>
+
+      <!-- 3. Iris Mist -->
+      <g transform="translate(376 0)">
+        <rect width="174" height="72" rx="12" fill="#6D77B0"/>
+        <text x="12" y="56" fill="#F5F6FA" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">#6D77B0</text>
+        <text x="0" y="98" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18" font-weight="700">鸢尾岚</text>
+        <text x="0" y="122" fill="#5B6580" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16">Iris Mist · Primary</text>
+      </g>
+
+      <!-- 4. Cloud Slate -->
+      <g transform="translate(564 0)">
+        <rect width="174" height="72" rx="12" fill="#99A3C4"/>
+        <text x="12" y="56" fill="#1B2332" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">#99A3C4</text>
+        <text x="0" y="98" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18" font-weight="700">烟云灰</text>
+        <text x="0" y="122" fill="#5B6580" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16">Cloud Slate · Muted</text>
+      </g>
+
+      <!-- 5. Crescent Gold -->
+      <g transform="translate(752 0)">
+        <rect width="174" height="72" rx="12" fill="#DEC27A"/>
+        <text x="12" y="56" fill="#1B2332" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">#DEC27A</text>
+        <text x="0" y="98" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18" font-weight="700">弦月金</text>
+        <text x="0" y="122" fill="#5B6580" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16">Crescent · Accent</text>
+      </g>
+
+      <!-- 6. Rosy Seal -->
+      <g transform="translate(940 0)">
+        <rect width="172" height="72" rx="12" fill="#CF7B88"/>
+        <text x="12" y="56" fill="#F5F6FA" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">#CF7B88</text>
+        <text x="0" y="98" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18" font-weight="700">霞落绯</text>
+        <text x="0" y="122" fill="#5B6580" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16">Rosy Seal · Mark</text>
+      </g>
+    </g>
+
+    <rect x="0.75" y="0.75" width="1198.5" height="218.5" rx="19.25" fill="none" stroke="#D7DCEB" stroke-width="1.5"/>
+  </g>
+</svg>
