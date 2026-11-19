@@ -649,7 +649,8 @@ class PixivUseCases(
         tags = tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
         previewUrl = previewUrl,
         seriesId = seriesId,
-        seriesTitle = seriesTitle
+        seriesTitle = seriesTitle,
+        type = type
     )
 
     internal fun PixivNovel.toSummaryDto() = NovelSummaryDto(

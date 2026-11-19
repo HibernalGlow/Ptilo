@@ -119,8 +119,11 @@ data class IllustSummaryDto(
     val tags: List<String>,
     val previewUrl: String,
     val seriesId: Long? = null,
-    val seriesTitle: String? = null
-)
+    val seriesTitle: String? = null,
+    val type: String = "illust"
+) {
+    val isUgoira: Boolean get() = type.equals("ugoira", ignoreCase = true)
+}
 
 @Serializable
 data class IllustSeriesDetailDto(
