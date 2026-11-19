@@ -49,6 +49,9 @@ koinCompiler {
 
 compose.resources {
     publicResClass = true
+    // Keep the historical package so existing `tomato.shared.generated.resources` imports stay valid
+    // after the root project was renamed to Ptilo.
+    packageOfResClass = "tomato.shared.generated.resources"
 }
 
 kotlin {

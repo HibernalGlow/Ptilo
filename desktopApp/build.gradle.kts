@@ -25,11 +25,21 @@ plugins {
 
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":core:contracts"))
+    implementation(project(":core:domain"))
+    implementation(project(":core:application"))
+    implementation(project(":infrastructure:config"))
+    implementation(project(":infrastructure:storage"))
+    implementation(project(":infrastructure:pixiv-network"))
     implementation(libs.compose.ui)
     implementation(libs.androidx.material3)
+    implementation(libs.androidx.adaptive)
+    implementation(libs.components.resources)
+    implementation(compose.desktop.currentOs)
 
     implementation(project.dependencies.platform(libs.koin.bom))
     implementation(libs.koin.core)
+    implementation(libs.koin.compose)
     implementation(libs.filekit.core)
 }
 

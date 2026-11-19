@@ -41,7 +41,19 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Tomato"
+rootProject.name = "Ptilo"
 include(":androidApp")
 include(":desktopApp")
 include(":shared")
+
+// Ptilo Core & Clean-room Infrastructure
+include(":core:contracts")
+include(":core:domain")
+include(":core:application")
+include(":infrastructure:config")
+include(":infrastructure:pixiv-network")
+include(":infrastructure:storage")
+
+// Ptilo Agent-First CLI & Optional MCP Boundary
+include(":cli")
+include(":mcp")
