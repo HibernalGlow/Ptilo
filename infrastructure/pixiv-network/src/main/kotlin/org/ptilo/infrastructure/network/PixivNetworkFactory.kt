@@ -1,6 +1,8 @@
 package org.ptilo.infrastructure.network
 
 import ceui.lisa.http.AppApiTimeouts
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -109,7 +111,14 @@ object PixivNetworkFactory {
 
     fun createImageClient(settings: PtiloSettings): OkHttpClient {
         val timeout = settings.imageReadTimeout.coerceIn(5, 120).toLong()
+        // 桌面瀑布流同时展示 16~24 张缩略图，默认 maxRequestsPerHost=5 会导致严重排队；提升单域名并发与连接池复用
+        val imageDispatcher = Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 16
+        }
         val builder = OkHttpClient.Builder()
+            .dispatcher(imageDispatcher)
+            .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(timeout, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
