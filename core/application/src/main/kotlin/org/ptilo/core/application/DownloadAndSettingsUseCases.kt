@@ -147,6 +147,26 @@ class DownloadAndTaskUseCases(
         return PtiloResponse.success(updated.toDto(), PtiloMeta(command = "tasks.cancel"))
     }
 
+    suspend fun retryTask(taskId: String? = null): PtiloResponse<List<DownloadTaskDto>> {
+        val tasksToRetry = if (!taskId.isNullOrBlank()) {
+            val task = taskRepository.getTask(taskId)
+                ?: return PtiloResponse.failure(ErrorCode.NOT_FOUND, "未找到任务: $taskId")
+            listOf(task)
+        } else {
+            taskRepository.listTasks(100, 0).filter {
+                it.state == DownloadTaskState.FAILED || it.state == DownloadTaskState.CANCELLED
+            }
+        }
+        val retried = mutableListOf<DownloadTaskDto>()
+        for (t in tasksToRetry) {
+            val reset = t.copy(state = DownloadTaskState.QUEUED, errorMessage = null)
+            taskRepository.saveTask(reset)
+            val res = downloadIllustration(t.workId, File(t.destFilePath).parent, executeNow = true)
+            retried.add(res.data ?: reset.toDto())
+        }
+        return PtiloResponse.success(retried, PtiloMeta(command = "tasks.retry"))
+    }
+
     private fun resolveDownloadDir(settings: PtiloSettings, overrideDir: String?): File {
         val dir = when {
             !overrideDir.isNullOrBlank() -> File(overrideDir)

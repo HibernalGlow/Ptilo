@@ -83,6 +83,39 @@ object PtiloDatabase {
                                 visited_at INTEGER NOT NULL
                             );
                         """.trimIndent())
+                        stmt.execute("""
+                            CREATE TABLE IF NOT EXISTS muted_tags (
+                                tag_name TEXT PRIMARY KEY,
+                                created_at INTEGER NOT NULL
+                            );
+                        """.trimIndent())
+                        stmt.execute("""
+                            CREATE TABLE IF NOT EXISTS muted_users (
+                                user_id INTEGER PRIMARY KEY,
+                                user_name TEXT NOT NULL DEFAULT '',
+                                created_at INTEGER NOT NULL
+                            );
+                        """.trimIndent())
+                        stmt.execute("""
+                            CREATE TABLE IF NOT EXISTS muted_works (
+                                work_id INTEGER NOT NULL,
+                                work_type TEXT NOT NULL,
+                                title TEXT NOT NULL DEFAULT '',
+                                created_at INTEGER NOT NULL,
+                                PRIMARY KEY (work_id, work_type)
+                            );
+                        """.trimIndent())
+                        stmt.execute("""
+                            CREATE TABLE IF NOT EXISTS watch_later (
+                                work_id INTEGER NOT NULL,
+                                work_type TEXT NOT NULL,
+                                title TEXT NOT NULL,
+                                author_name TEXT NOT NULL,
+                                cover_url TEXT NOT NULL,
+                                added_at INTEGER NOT NULL,
+                                PRIMARY KEY (work_id, work_type)
+                            );
+                        """.trimIndent())
                     }
                     initialized = true
                 }

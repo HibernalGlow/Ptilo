@@ -17,7 +17,9 @@ import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.AiFilterMode
 import org.ptilo.core.domain.BrowseHistoryEntry
+import org.ptilo.core.domain.DownloadGateway
 import org.ptilo.core.domain.HistoryRepository
+import org.ptilo.core.domain.MuteRepository
 import org.ptilo.core.domain.PixivGateway
 import org.ptilo.core.domain.PixivIllust
 import org.ptilo.core.domain.PixivNovel
@@ -26,15 +28,43 @@ import org.ptilo.core.domain.R18FilterMode
 import org.ptilo.core.domain.SearchSizeFilter
 import org.ptilo.core.domain.SearchSortType
 import org.ptilo.core.domain.SettingsRepository
+import org.ptilo.core.domain.WatchLaterRepository
 import java.io.File
 
 class PixivUseCases(
-    private val pixivGateway: PixivGateway,
-    private val accountRepository: AccountRepository,
-    private val settingsRepository: SettingsRepository,
-    private val historyRepository: HistoryRepository
+    val pixivGateway: PixivGateway,
+    val accountRepository: AccountRepository,
+    val settingsRepository: SettingsRepository,
+    val historyRepository: HistoryRepository,
+    val muteRepository: MuteRepository? = null,
+    val watchLaterRepository: WatchLaterRepository? = null,
+    val downloadGateway: DownloadGateway? = null
 ) {
-    suspend fun getHomeFeed(mode: String = "day", limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<IllustSummaryDto>> {
+    fun isIllustMuted(illust: PixivIllust): Boolean {
+        val repo = muteRepository ?: return false
+        if (repo.isWorkMuted(illust.id, "illust")) return true
+        if (repo.isUserMuted(illust.user.id)) return true
+        return illust.tags.any { tag ->
+            repo.isTagMuted(tag.name) || (tag.translatedName?.let { repo.isTagMuted(it) } == true)
+        }
+    }
+
+    fun isNovelMuted(novel: PixivNovel): Boolean {
+        val repo = muteRepository ?: return false
+        if (repo.isWorkMuted(novel.id, "novel")) return true
+        if (repo.isUserMuted(novel.user.id)) return true
+        return novel.tags.any { tag ->
+            repo.isTagMuted(tag.name) || (tag.translatedName?.let { repo.isTagMuted(it) } == true)
+        }
+    }
+
+    suspend fun getHomeFeed(
+        mode: String = "day",
+        date: String? = null,
+        limit: Int = 30,
+        cursor: String? = null,
+        filterMuted: Boolean = false
+    ): PtiloResponse<PagedResult<IllustSummaryDto>> {
         val start = System.currentTimeMillis()
         val settings = settingsRepository.load()
         val active = accountRepository.getActiveAccount()
@@ -42,9 +72,14 @@ class PixivUseCases(
             val paged = when {
                 active == null -> pixivGateway.getWalkthroughIllusts(settings)
                 mode == "recommended" -> pixivGateway.getRecommendedIllusts(settings, cursor)
-                else -> pixivGateway.getIllustRanking(settings, mode = mode, cursor = cursor)
+                else -> pixivGateway.getIllustRanking(settings, mode = mode, date = date, cursor = cursor)
             }
-            val items = paged.items.take(limit).map { it.toSummaryDto() }
+            val filtered = if (filterMuted || settings.filterMutedInFeeds) {
+                paged.items.filterNot { isIllustMuted(it) }
+            } else {
+                paged.items
+            }
+            val items = filtered.take(limit).map { it.toSummaryDto() }
             PtiloResponse.success(
                 data = PagedResult(items = items, nextCursor = paged.nextCursor),
                 meta = PtiloMeta(
@@ -63,6 +98,43 @@ class PixivUseCases(
         }
     }
 
+    suspend fun getRankingFeed(
+        mode: String = "day",
+        date: String? = null,
+        limit: Int = 30,
+        offset: Int = 0,
+        cursor: String? = null,
+        filterMuted: Boolean = false
+    ): PtiloResponse<PagedResult<IllustSummaryDto>> {
+        val start = System.currentTimeMillis()
+        val settings = settingsRepository.load()
+        val active = accountRepository.getActiveAccount()
+        return runCatching {
+            val paged = pixivGateway.getIllustRanking(settings, mode = mode, date = date, offset = offset, cursor = cursor)
+            val filtered = if (filterMuted || settings.filterMutedInFeeds) {
+                paged.items.filterNot { isIllustMuted(it) }
+            } else {
+                paged.items
+            }
+            val items = filtered.take(limit).map { it.toSummaryDto() }
+            PtiloResponse.success(
+                data = PagedResult(items = items, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(
+                    command = "ranking.feed",
+                    durationMs = System.currentTimeMillis() - start,
+                    activeUserId = active?.userId
+                )
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(
+                code = ErrorCode.NETWORK_ERROR,
+                message = err.message ?: "获取排行榜失败",
+                retryable = true,
+                meta = PtiloMeta(command = "ranking.feed", durationMs = System.currentTimeMillis() - start)
+            )
+        }
+    }
+
     suspend fun searchIllustrations(
         query: String,
         sort: SearchSortType? = null,
@@ -71,7 +143,8 @@ class PixivUseCases(
         sizeFilter: SearchSizeFilter? = null,
         limit: Int = 20,
         offset: Int = 0,
-        cursor: String? = null
+        cursor: String? = null,
+        filterMuted: Boolean = false
     ): PtiloResponse<PagedResult<IllustSummaryDto>> {
         val start = System.currentTimeMillis()
         if (query.isBlank() && cursor.isNullOrBlank()) {
@@ -86,6 +159,9 @@ class PixivUseCases(
         return runCatching {
             val paged = pixivGateway.searchIllusts(settings, query.trim(), effectiveSort, offset, cursor)
             val filtered = paged.items.filter { illust ->
+                if ((filterMuted || settings.filterMutedInFeeds) && isIllustMuted(illust)) {
+                    return@filter false
+                }
                 val aiOk = when (effectiveAi) {
                     AiFilterMode.DO_NOT_FILTER -> true
                     AiFilterMode.HIDE_AI -> !illust.isAi
@@ -129,7 +205,8 @@ class PixivUseCases(
         sort: SearchSortType? = null,
         limit: Int = 20,
         offset: Int = 0,
-        cursor: String? = null
+        cursor: String? = null,
+        filterMuted: Boolean = false
     ): PtiloResponse<PagedResult<NovelSummaryDto>> {
         val start = System.currentTimeMillis()
         if (query.isBlank() && cursor.isNullOrBlank()) {
@@ -138,8 +215,13 @@ class PixivUseCases(
         val settings = settingsRepository.load()
         return runCatching {
             val paged = pixivGateway.searchNovels(settings, query.trim(), sort ?: settings.searchSortType, offset, cursor)
+            val filtered = if (filterMuted || settings.filterMutedInFeeds) {
+                paged.items.filterNot { isNovelMuted(it) }
+            } else {
+                paged.items
+            }
             PtiloResponse.success(
-                data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                data = PagedResult(items = filtered.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
                 meta = PtiloMeta(
                     command = "search.novels",
                     durationMs = System.currentTimeMillis() - start,
@@ -549,7 +631,7 @@ class PixivUseCases(
         }
     }
 
-    private fun PixivIllust.toSummaryDto() = IllustSummaryDto(
+    internal fun PixivIllust.toSummaryDto() = IllustSummaryDto(
         id = id,
         title = title,
         authorId = user.id,
@@ -568,7 +650,7 @@ class PixivUseCases(
         seriesTitle = seriesTitle
     )
 
-    private fun PixivNovel.toSummaryDto() = NovelSummaryDto(
+    internal fun PixivNovel.toSummaryDto() = NovelSummaryDto(
         id = id,
         title = title,
         authorId = user.id,
@@ -581,7 +663,7 @@ class PixivUseCases(
         tags = tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() }
     )
 
-    private fun PixivUser.toSummaryDto() = UserSummaryDto(
+    internal fun PixivUser.toSummaryDto() = UserSummaryDto(
         id = id,
         name = name,
         account = account,

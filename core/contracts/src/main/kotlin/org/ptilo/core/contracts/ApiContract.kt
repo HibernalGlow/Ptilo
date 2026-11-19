@@ -262,6 +262,78 @@ data class DiagnosticReportDto(
     val items: List<DiagnosticItemDto>
 )
 
+@Serializable
+data class UgoiraFrameDto(
+    val file: String,
+    val delay: Int
+)
+
+@Serializable
+data class UgoiraMetadataDto(
+    val zipUrl: String,
+    val frames: List<UgoiraFrameDto>
+)
+
+@Serializable
+data class MutedTagDto(
+    val tagName: String,
+    val createdAt: Long
+)
+
+@Serializable
+data class MutedUserDto(
+    val userId: Long,
+    val userName: String = "",
+    val createdAt: Long
+)
+
+@Serializable
+data class MutedWorkDto(
+    val workId: Long,
+    val workType: String = "illust",
+    val title: String = "",
+    val createdAt: Long
+)
+
+@Serializable
+data class WatchLaterEntryDto(
+    val workId: Long,
+    val workType: String = "illust",
+    val title: String = "",
+    val authorName: String = "",
+    val coverUrl: String = "",
+    val addedAt: Long
+)
+
+@Serializable
+data class NovelMarkerDto(
+    val novelId: Long,
+    val page: Int,
+    val isCancelled: Boolean = false
+)
+
+@Serializable
+data class MarkedNovelDto(
+    val novel: NovelSummaryDto,
+    val marker: NovelMarkerDto
+)
+
+@Serializable
+data class ParsedNovelChapterDto(
+    val title: String,
+    val text: String,
+    val pageIndex: Int
+)
+
+@Serializable
+data class ParsedNovelDocumentDto(
+    val title: String,
+    val author: String,
+    val chapters: List<ParsedNovelChapterDto>,
+    val rawText: String,
+    val plainText: String
+)
+
 object PtiloJson {
     val instance = Json {
         prettyPrint = true

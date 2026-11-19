@@ -94,14 +94,38 @@ class PixivAppApiClient(
         parseIllustList(getJson(settings, url))
     }
 
-    override suspend fun getIllustRanking(settings: PtiloSettings, mode: String, offset: Int, cursor: String?) = withContext(Dispatchers.IO) {
-        val url = cursor ?: "$apiHost/v1/illust/ranking?mode=$mode&offset=$offset"
+    override suspend fun getIllustRanking(
+        settings: PtiloSettings,
+        mode: String,
+        date: String?,
+        offset: Int,
+        cursor: String?
+    ) = withContext(Dispatchers.IO) {
+        val url = cursor ?: buildString {
+            append("$apiHost/v1/illust/ranking?mode=$mode&offset=$offset")
+            if (!date.isNullOrBlank()) append("&date=$date")
+        }
         parseIllustList(getJson(settings, url))
     }
 
     override suspend fun getIllustDetail(settings: PtiloSettings, illustId: Long) = withContext(Dispatchers.IO) {
         val obj = getJson(settings, "$apiHost/v1/illust/detail?illust_id=$illustId")
         parseIllust(obj["illust"]?.jsonObject ?: throw IOException("Illust #$illustId not found"))
+    }
+
+    override suspend fun getUgoiraMetadata(settings: PtiloSettings, illustId: Long) = withContext(Dispatchers.IO) {
+        val obj = getJson(settings, "$apiHost/v1/ugoira/metadata?illust_id=$illustId")
+        val meta = obj["ugoira_metadata"]?.jsonObject
+            ?: throw IOException("Ugoira metadata for illust #$illustId not found")
+        val zipUrl = meta["zip_urls"]?.jsonObject?.get("medium")?.jsonPrimitive?.content.orEmpty()
+        val framesArray = meta["frames"]?.jsonArray ?: JsonArray(emptyList())
+        val frames = framesArray.mapNotNull { el ->
+            val f = el.jsonObject
+            val file = f["file"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val delay = f["delay"]?.jsonPrimitive?.intOrNull ?: 60
+            org.ptilo.core.domain.UgoiraFrame(file = file, delay = delay)
+        }
+        org.ptilo.core.domain.UgoiraMetadata(zipUrl = zipUrl, frames = frames)
     }
 
     override suspend fun searchIllusts(
@@ -183,6 +207,25 @@ class PixivAppApiClient(
         )
     }
 
+    override suspend fun getUserFollowing(
+        settings: PtiloSettings,
+        userId: Long,
+        restrict: String,
+        offset: Int,
+        cursor: String?
+    ) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/user/following".toHttpUrlOrNull()!!.newBuilder()
+            .addQueryParameter("user_id", userId.toString())
+            .addQueryParameter("restrict", restrict)
+            .addQueryParameter("offset", offset.toString())
+            .build().toString()
+        val obj = getJson(settings, url)
+        val previews = obj["user_previews"]?.jsonArray ?: JsonArray(emptyList())
+        val users = previews.mapNotNull { it.jsonObject["user"]?.jsonObject?.let(::parseUser) }
+        val next = obj["next_url"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+        PagedItems(users, next)
+    }
+
     override suspend fun getUserIllusts(settings: PtiloSettings, userId: Long, offset: Int, cursor: String?) = withContext(Dispatchers.IO) {
         val url = cursor ?: "$apiHost/v1/user/illusts?user_id=$userId&type=illust&offset=$offset"
         parseIllustList(getJson(settings, url))
@@ -244,6 +287,42 @@ class PixivAppApiClient(
     override suspend fun getUserBookmarkNovels(settings: PtiloSettings, userId: Long, cursor: String?) = withContext(Dispatchers.IO) {
         val url = cursor ?: "$apiHost/v1/user/bookmarks/novel?user_id=$userId&restrict=public"
         parseNovelList(getJson(settings, url))
+    }
+
+    override suspend fun getNovelMarkers(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v2/novel/markers"
+        val obj = getJson(settings, url)
+        val arr = obj["marked_novels"]?.jsonArray ?: JsonArray(emptyList())
+        val next = obj["next_url"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+        val items = arr.mapNotNull { el ->
+            val o = el.jsonObject
+            val novelObj = o["novel"]?.jsonObject ?: return@mapNotNull null
+            val markerObj = o["novel_marker"]?.jsonObject ?: return@mapNotNull null
+            val novel = parseNovel(novelObj)
+            val marker = org.ptilo.core.domain.NovelMarker(
+                novelId = novel.id,
+                page = markerObj["page"]?.jsonPrimitive?.intOrNull ?: 1,
+                isCancelled = markerObj["is_cancelled"]?.jsonPrimitive?.booleanOrNull ?: false
+            )
+            org.ptilo.core.domain.MarkedNovel(novel = novel, marker = marker)
+        }
+        PagedItems(items, next)
+    }
+
+    override suspend fun addNovelMarker(settings: PtiloSettings, novelId: Long, page: Int) = withContext(Dispatchers.IO) {
+        postForm(
+            settings,
+            "$apiHost/v1/novel/marker/add",
+            FormBody.Builder().add("novel_id", novelId.toString()).add("page", page.toString()).build()
+        )
+    }
+
+    override suspend fun deleteNovelMarker(settings: PtiloSettings, novelId: Long) = withContext(Dispatchers.IO) {
+        postForm(
+            settings,
+            "$apiHost/v1/novel/marker/delete",
+            FormBody.Builder().add("novel_id", novelId.toString()).build()
+        )
     }
 
     override suspend fun getIllustSeries(settings: PtiloSettings, seriesId: Long, cursor: String?) = withContext(Dispatchers.IO) {

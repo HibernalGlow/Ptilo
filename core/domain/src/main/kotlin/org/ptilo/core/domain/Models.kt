@@ -171,7 +171,16 @@ data class PtiloSettings(
     val cardShowAuthor: Boolean = true,
     val cardShowBookmarks: Boolean = true,
     val cardShowBadges: Boolean = true,
-    val cardShowQuickDownload: Boolean = true
+    val cardShowQuickDownload: Boolean = true,
+
+    // Aria2 远程下载设置 (NAS)
+    val aria2Enabled: Boolean = false,
+    val aria2RpcUrl: String = "",
+    val aria2RpcSecret: String = "",
+    val aria2RemoteDir: String = "",
+
+    // 屏蔽系统过滤偏好
+    val filterMutedInFeeds: Boolean = false
 )
 
 @Serializable
@@ -291,3 +300,100 @@ data class PagedItems<T>(
     val items: List<T>,
     val nextCursor: String? = null
 )
+
+@Serializable
+enum class RankingMode(val apiValue: String, val displayName: String) {
+    DAY("day", "今日"),
+    WEEK("week", "本周"),
+    MONTH("month", "本月"),
+    DAY_MALE("day_male", "男性向"),
+    DAY_FEMALE("day_female", "女性向"),
+    WEEK_ROOKIE("week_rookie", "新人"),
+    DAY_MANGA("day_manga", "漫画今日"),
+    WEEK_MANGA("week_manga", "漫画本周"),
+    MONTH_MANGA("month_manga", "漫画本月"),
+    WEEK_ROOKIE_MANGA("week_rookie_manga", "漫画新人"),
+    DAY_R18("day_r18", "R-18今日"),
+    DAY_MALE_R18("day_male_r18", "R-18男性向"),
+    DAY_FEMALE_R18("day_female_r18", "R-18女性向"),
+    WEEK_R18("week_r18", "R-18本周"),
+    WEEK_R18G("week_r18g", "R-18G本周");
+
+    companion object {
+        fun fromApiValue(value: String): RankingMode =
+            entries.find { it.apiValue.equals(value, ignoreCase = true) } ?: DAY
+    }
+}
+
+@Serializable
+data class UgoiraFrame(
+    val file: String,
+    val delay: Int
+)
+
+@Serializable
+data class UgoiraMetadata(
+    val zipUrl: String,
+    val frames: List<UgoiraFrame>
+)
+
+@Serializable
+data class MutedTag(
+    val tagName: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class MutedUser(
+    val userId: Long,
+    val userName: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class MutedWork(
+    val workId: Long,
+    val workType: String = "illust",
+    val title: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class WatchLaterEntry(
+    val workId: Long,
+    val workType: String = "illust",
+    val title: String = "",
+    val authorName: String = "",
+    val coverUrl: String = "",
+    val addedAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class NovelMarker(
+    val novelId: Long,
+    val page: Int,
+    val isCancelled: Boolean = false
+)
+
+@Serializable
+data class MarkedNovel(
+    val novel: PixivNovel,
+    val marker: NovelMarker
+)
+
+@Serializable
+data class ParsedNovelChapter(
+    val title: String,
+    val text: String,
+    val pageIndex: Int
+)
+
+@Serializable
+data class ParsedNovelDocument(
+    val title: String,
+    val author: String,
+    val chapters: List<ParsedNovelChapter>,
+    val rawText: String,
+    val plainText: String
+)
+
