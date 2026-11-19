@@ -80,12 +80,15 @@ ptilo mcp tools --json
 | `search` | `illustrations` / `novels` / `users` / `trending` | Artwork, novel, and artist search plus trending tags |
 | `user` | `info` / `works` / `bookmarks` / `follow` / `unfollow` | Artist profiles, works/bookmarks, and follow actions |
 | `illustration` | `info` / `related` / `comments` / `comment` | Illustration metadata, related works, and comments |
+| `ugoira` | `export` | Ugoira frame sequence extraction and high-quality GIF / ZIP export |
+| `mute` | `list` / `add` / `remove` | Muted tags, artists, and works filtering rules |
+| `watchlater` | `list` / `add` / `remove` | Local purely offline 'Watch Later' gallery management |
 | `bookmarks` | `list` / `add` / `remove` | Manage personal Pixiv bookmarks |
 | `download` | `illustration` / `user` / `novel` | Original artwork, batch artist download, and novel export |
 | `novel` | `read` / `export` | Read novel text and export to TXT / Markdown |
 | `settings` | `get` / `set` / `export` / `import` / `diagnostics` | Shaft JSON round-trip config (auto-sanitized) &amp; diagnostics |
-| `tasks` | `list` / `status` / `cancel` | Inspect and cancel shared GUI/CLI download tasks |
-| `mcp` | `tools` | List the 10 core MCP tool specs in `PtiloMcpToolRegistry` |
+| `tasks` | `list` / `status` / `cancel` / `retry` | Inspect, cancel, and one-click retry download tasks |
+| `mcp` | `tools` | List the 18 MCP tool specs in `PtiloMcpToolRegistry` |
 
 </details>
 
@@ -95,12 +98,12 @@ For detailed migration tracking, see [`docs/SHAFT_MIGRATION_PROGRESS.md`](./docs
 
 | Area | Status | Current Coverage |
 | --- | --- | --- |
-| Auth & Multi-Account | Done | Embedded WebView PKCE interception, external `pixiv://` callback, Refresh Token, per-command `--account` isolation |
-| Shaft Network Engine | Done | Direct connection, DoH, No-SNI TLS, 5 image mirrors, HTTP/SOCKS5 proxy, 4D diagnostics |
-| Discovery & Search | Done | Rankings/recommended/following/bookmarks/history, illustration & artist search, trending tags, AI / R-18 / size filters |
-| Details, Artists & Novels | Done | Detail side drawer, multi-page original viewer, related works & comments, artist dialog, dual-pane novel reader & TXT/MD export |
-| Downloads & Expressive UI | Done | Resumable SQLite queue, Tomato floating dock / rail toggle, dynamic themes, ZH / EN / JA i18n |
-| Ugoira & Mute System | Planned | Ugoira frame playback & GIF export, muted tags/users/works manager, persistent search history |
+| Auth & Multi-Account | ✅ Done | Embedded WebView PKCE interception, external `pixiv://` callback, Refresh Token, per-command `--account` isolation |
+| Shaft Network Engine | ✅ Done | Direct connection, DoH, No-SNI TLS, 5 image mirrors, HTTP/SOCKS5 proxy, 4D diagnostics, Aria2 RPC remote integration |
+| Discovery & Search | ✅ Done | Rankings/recommended/following/bookmarks/history, historical date travel picker, illustration & artist search, trending tags, AI / R-18 / size filters |
+| Details, Artists & Readers | ✅ Done | Detail side drawer, multi-page original viewer, artist dialog, RTL/spread/webtoon manga reader, dual-pane novel reader, marker sync & local TXT import |
+| Ugoira & Mute System | ✅ Done | Interactive Canvas Ugoira player & GIF/WebP export; SQLite mute system with blur/tap-to-reveal; 4D reverse image search; Watch Later |
+| Downloads & Expressive UI | ✅ Done | Resumable SQLite queue, batch task retry, Tomato floating dock / rail toggle, dynamic themes, ZH / EN / JA i18n, 100% AGENTS.md compliance (≤ 1000 lines) |
 
 ## Color Impression: Amidst the Clouds
 

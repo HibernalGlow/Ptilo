@@ -80,12 +80,15 @@ ptilo mcp tools --json
 | `search` | `illustrations` / `novels` / `users` / `trending` | 插画/小说/画师搜索与热门标签趋势 |
 | `user` | `info` / `works` / `bookmarks` / `follow` / `unfollow` | 画师主页信息、作品/收藏列表与关注操作 |
 | `illustration` | `info` / `related` / `comments` / `comment` | 插画元数据、相关作品与评论区读写 |
+| `ugoira` | `export` | 动图帧序列解包与高质量 GIF / ZIP 导出 |
+| `mute` | `list` / `add` / `remove` | 标签、画师与单作品屏蔽规则管理 |
+| `watchlater` | `list` / `add` / `remove` | 本地「稍后再看」离线画廊管理 |
 | `bookmarks` | `list` / `add` / `remove` | 个人收藏管理 |
 | `download` | `illustration` / `user` / `novel` | 原图/批量画师作品下载与小说导出 |
 | `novel` | `read` / `export` | 小说正文读取与 TXT / Markdown 导出 |
 | `settings` | `get` / `set` / `export` / `import` / `diagnostics` | Shaft JSON 兼容配置往返（自动脱敏）与四维网络诊断 |
-| `tasks` | `list` / `status` / `cancel` | 查看与取消 GUI/CLI 共享下载任务 |
-| `mcp` | `tools` | 列出 `PtiloMcpToolRegistry` 中的 10 项 MCP 工具规范 |
+| `tasks` | `list` / `status` / `cancel` / `retry` | 查看、取消与一键批量重试下载任务 |
+| `mcp` | `tools` | 列出 `PtiloMcpToolRegistry` 中的 18 项 MCP 工具规范 |
 
 </details>
 
@@ -95,12 +98,12 @@ ptilo mcp tools --json
 
 | 模块 | 状态 | 当前覆盖范围 |
 | --- | --- | --- |
-| 认证与多账号 | 已完成 | 内置 WebView PKCE 拦截、外部浏览器 `pixiv://` 回调、Refresh Token、多账号切换与 CLI `--account` 隔离 |
-| Shaft 网络引擎 | 已完成 | 直连、DoH、No-SNI TLS、5 档图床镜像、HTTP/SOCKS5 代理、四维网络诊断 |
-| 发现与搜索 | 已完成 | 排行榜/推荐/关注/收藏/历史、插画与画师双搜、热门标签趋势、AI / R-18 / 尺寸筛选 |
-| 详情、画师与小说 | 已完成 | 侧边详情抽屉、多页原图翻页、相关作品与评论区、画师主页、双栏小说阅读与 TXT/MD 导出 |
-| 下载中心与 Expressive UI | 已完成 | 断点续传持久化队列、Tomato 悬浮 Dock / 侧边栏切换、动态配色与中/英/日三语 |
-| 动图与屏蔽系统 | 计划中 | Ugoira 动图逐帧播放与 GIF 导出、标签/画师/作品屏蔽管理、搜索历史持久化 |
+| 认证与多账号 | ✅ 已完成 | 内置 WebView PKCE 拦截、外部浏览器 `pixiv://` 回调、Refresh Token、多账号切换与 CLI `--account` 隔离 |
+| Shaft 网络引擎 | ✅ 已完成 | 直连、DoH、No-SNI TLS、5 档图床镜像、HTTP/SOCKS5 代理、四维网络诊断、Aria2 RPC 远程下载联动 |
+| 发现与搜索 | ✅ 已完成 | 排行榜/推荐/关注/收藏/历史、历史榜单日期选择器（时间旅行回溯）、插画/画师双搜、热门标签趋势、AI / R-18 / 尺寸筛选 |
+| 详情、画师与阅读器 | ✅ 已完成 | 侧边详情抽屉、多页原图翻页、画师主页、关注管理弹窗、日漫右起/条漫/双页跨页漫画阅读器、双栏小说阅读、断点书签同步与本地 TXT 导入 |
+| 动图与屏蔽系统 | ✅ 已完成 | Ugoira 动图交互式 Canvas 逐帧播放器与 GIF/WebP/Zip 导出；SQLite 屏蔽系统与卡片毛玻璃「点击揭晓」、设置页独立屏蔽面板；四维以图搜图；本地「稍后再看」 |
+| 下载中心与 Expressive UI | ✅ 已完成 | 断点续传持久化队列、任务失败一键重试、Tomato 悬浮 Dock / 侧边栏切换、动态配色与中/英/日三语、全量单文件 ≤ 1000 行架构审计 |
 
 ## 视觉印象：抚云间
 
