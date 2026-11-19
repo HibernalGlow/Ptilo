@@ -40,4 +40,25 @@ class ShaftSettingsCompatTest {
         assertEquals(ImageHostMode.PIXIV_NL, updated!!.imageHostMode)
         assertNull(ShaftSettingsCompat.setByKey(initial, "network.imageHostMode", "INVALID_MODE"))
     }
+
+    @Test
+    fun testAppearanceAndSidebarExportImportRoundTrip() {
+        val custom = PtiloSettings(
+            appTheme = "dark",
+            seedColorArgb = 0xFF336699L,
+            blackTheme = true,
+            useSidebarNavigation = true,
+            appLanguage = "en",
+            githubProxy = "https://gh.example.com/"
+        )
+        val exported = ShaftSettingsCompat.exportToJson(custom)
+        val imported = ShaftSettingsCompat.importFromJson(exported).settings
+
+        assertEquals("dark", imported.appTheme)
+        assertEquals(0xFF336699L, imported.seedColorArgb)
+        assertTrue(imported.blackTheme)
+        assertTrue(imported.useSidebarNavigation)
+        assertEquals("en", imported.appLanguage)
+        assertEquals("https://gh.example.com/", imported.githubProxy)
+    }
 }

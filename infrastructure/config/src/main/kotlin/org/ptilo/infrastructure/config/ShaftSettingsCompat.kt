@@ -87,7 +87,12 @@ object ShaftSettingsCompat {
                 ?: ProxyType.SYSTEM,
             desktopProxyHost = desktopObj["desktopProxyHost"]?.jsonPrimitive?.content ?: "127.0.0.1",
             desktopProxyPort = desktopObj["desktopProxyPort"]?.jsonPrimitive?.intOrNull ?: 7890,
-            allowInsecureNoSniImageTls = desktopObj["allowInsecureNoSniImageTls"]?.jsonPrimitive?.booleanOrNull ?: false
+            allowInsecureNoSniImageTls = desktopObj["allowInsecureNoSniImageTls"]?.jsonPrimitive?.booleanOrNull ?: false,
+            appTheme = desktopObj["appTheme"]?.jsonPrimitive?.content ?: "auto",
+            seedColorArgb = desktopObj["seedColorArgb"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0xFF6B5CE7L,
+            blackTheme = desktopObj["blackTheme"]?.jsonPrimitive?.booleanOrNull ?: false,
+            useSidebarNavigation = desktopObj["useSidebarNavigation"]?.jsonPrimitive?.booleanOrNull ?: false,
+            appLanguage = desktopObj["appLanguage"]?.jsonPrimitive?.content ?: "zh"
         )
 
         return SettingsImportResult(
@@ -117,6 +122,11 @@ object ShaftSettingsCompat {
                     put("desktopProxyHost", settings.desktopProxyHost)
                     put("desktopProxyPort", settings.desktopProxyPort)
                     put("allowInsecureNoSniImageTls", settings.allowInsecureNoSniImageTls)
+                    put("appTheme", settings.appTheme)
+                    put("seedColorArgb", settings.seedColorArgb.toString())
+                    put("blackTheme", settings.blackTheme)
+                    put("useSidebarNavigation", settings.useSidebarNavigation)
+                    put("appLanguage", settings.appLanguage)
                 })
             }
         }
@@ -143,6 +153,11 @@ object ShaftSettingsCompat {
             "search.ai" -> settings.aiFilter.name
             "search.r18" -> settings.r18Filter.name
             "search.size" -> settings.searchSizeFilter.name
+            "ui.theme" -> settings.appTheme
+            "ui.seedcolor" -> "0x${settings.seedColorArgb.toString(16).uppercase()}"
+            "ui.blacktheme" -> settings.blackTheme.toString()
+            "ui.sidebar" -> settings.useSidebarNavigation.toString()
+            "ui.language" -> settings.appLanguage
             else -> null
         }
     }
@@ -186,6 +201,23 @@ object ShaftSettingsCompat {
             "search.size" -> {
                 val size = SearchSizeFilter.entries.find { it.name.equals(value, ignoreCase = true) } ?: return null
                 settings.copy(searchSizeFilter = size)
+            }
+            "ui.theme" -> {
+                val norm = value.trim().lowercase()
+                if (norm !in setOf("auto", "light", "dark")) return null
+                settings.copy(appTheme = norm)
+            }
+            "ui.seedcolor" -> {
+                val cleaned = value.trim().removePrefix("#").removePrefix("0x").removePrefix("0X")
+                val parsed = cleaned.toLongOrNull(16) ?: value.trim().toLongOrNull() ?: return null
+                settings.copy(seedColorArgb = parsed)
+            }
+            "ui.blacktheme" -> settings.copy(blackTheme = value.toBooleanStrictOrNull() ?: return null)
+            "ui.sidebar" -> settings.copy(useSidebarNavigation = value.toBooleanStrictOrNull() ?: return null)
+            "ui.language" -> {
+                val lang = value.trim().lowercase()
+                if (lang !in setOf("zh", "en", "ja")) return null
+                settings.copy(appLanguage = lang)
             }
             else -> null
         }

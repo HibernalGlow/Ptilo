@@ -84,6 +84,16 @@ class PixivAppApiClient(
         parseIllustList(getJson(settings, url))
     }
 
+    override suspend fun getFollowingIllusts(settings: PtiloSettings, restrict: String, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v2/illust/follow?restrict=$restrict"
+        parseIllustList(getJson(settings, url))
+    }
+
+    override suspend fun getRelatedIllusts(settings: PtiloSettings, illustId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v2/illust/related?illust_id=$illustId"
+        parseIllustList(getJson(settings, url))
+    }
+
     override suspend fun getIllustRanking(settings: PtiloSettings, mode: String, offset: Int, cursor: String?) = withContext(Dispatchers.IO) {
         val url = cursor ?: "$apiHost/v1/illust/ranking?mode=$mode&offset=$offset"
         parseIllustList(getJson(settings, url))
@@ -138,6 +148,41 @@ class PixivAppApiClient(
         PagedItems(users, next)
     }
 
+    override suspend fun getUserDetail(settings: PtiloSettings, userId: Long) = withContext(Dispatchers.IO) {
+        val obj = getJson(settings, "$apiHost/v1/user/detail?user_id=$userId")
+        val userObj = obj["user"]?.jsonObject ?: throw IOException("User #$userId not found")
+        val profileObj = obj["profile"]?.jsonObject
+        val user = parseUser(userObj)
+        org.ptilo.core.contracts.UserDetailDto(
+            id = user.id,
+            name = user.name,
+            account = user.account,
+            avatarUrl = user.avatarUrl,
+            comment = userObj["comment"]?.jsonPrimitive?.content.orEmpty(),
+            isFollowed = user.isFollowed,
+            totalIllusts = profileObj?.get("total_illusts")?.jsonPrimitive?.intOrNull ?: 0,
+            totalManga = profileObj?.get("total_manga")?.jsonPrimitive?.intOrNull ?: 0,
+            totalNovels = profileObj?.get("total_novels")?.jsonPrimitive?.intOrNull ?: 0,
+            totalFollowUsers = profileObj?.get("total_follow_users")?.jsonPrimitive?.intOrNull ?: 0
+        )
+    }
+
+    override suspend fun followUser(settings: PtiloSettings, userId: Long, restrict: String) = withContext(Dispatchers.IO) {
+        postForm(
+            settings,
+            "$apiHost/v1/user/follow/add",
+            FormBody.Builder().add("user_id", userId.toString()).add("restrict", restrict).build()
+        )
+    }
+
+    override suspend fun unfollowUser(settings: PtiloSettings, userId: Long) = withContext(Dispatchers.IO) {
+        postForm(
+            settings,
+            "$apiHost/v1/user/follow/delete",
+            FormBody.Builder().add("user_id", userId.toString()).build()
+        )
+    }
+
     override suspend fun getUserIllusts(settings: PtiloSettings, userId: Long, offset: Int, cursor: String?) = withContext(Dispatchers.IO) {
         val url = cursor ?: "$apiHost/v1/user/illusts?user_id=$userId&type=illust&offset=$offset"
         parseIllustList(getJson(settings, url))
@@ -174,6 +219,46 @@ class PixivAppApiClient(
             text = obj["novel_text"]?.jsonPrimitive?.content.orEmpty(),
             prevNovelId = obj["series_prev"]?.jsonObject?.get("id")?.jsonPrimitive?.longOrNull,
             nextNovelId = obj["series_next"]?.jsonObject?.get("id")?.jsonPrimitive?.longOrNull
+        )
+    }
+
+    override suspend fun getTrendingIllustTags(settings: PtiloSettings) = withContext(Dispatchers.IO) {
+        val obj = getJson(settings, "$apiHost/v1/trending-tags/illust")
+        val arr = obj["trend_tags"]?.jsonArray ?: JsonArray(emptyList())
+        arr.mapNotNull { el ->
+            val t = el.jsonObject
+            val tag = t["tag"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val translated = t["translated_name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+            val preview = t["illust"]?.jsonObject?.get("image_urls")?.jsonObject?.get("square_medium")?.jsonPrimitive?.content.orEmpty()
+            org.ptilo.core.contracts.TrendingTagDto(tag = tag, translatedName = translated, previewUrl = preview)
+        }
+    }
+
+    override suspend fun getIllustComments(settings: PtiloSettings, illustId: Long) = withContext(Dispatchers.IO) {
+        val obj = getJson(settings, "$apiHost/v3/illust/comments?illust_id=$illustId")
+        val arr = obj["comments"]?.jsonArray ?: JsonArray(emptyList())
+        arr.map { el ->
+            val c = el.jsonObject
+            val userObj = c["user"]?.jsonObject
+            org.ptilo.core.contracts.IllustCommentDto(
+                id = c["id"]?.jsonPrimitive?.longOrNull ?: 0L,
+                comment = c["comment"]?.jsonPrimitive?.content.orEmpty(),
+                date = c["date"]?.jsonPrimitive?.content.orEmpty(),
+                userId = userObj?.get("id")?.jsonPrimitive?.longOrNull ?: 0L,
+                userName = userObj?.get("name")?.jsonPrimitive?.content ?: "Pixiv User",
+                userAvatarUrl = userObj?.get("profile_image_urls")?.jsonObject?.get("medium")?.jsonPrimitive?.content.orEmpty()
+            )
+        }
+    }
+
+    override suspend fun postIllustComment(settings: PtiloSettings, illustId: Long, comment: String) = withContext(Dispatchers.IO) {
+        postForm(
+            settings,
+            "$apiHost/v1/illust/comment/add",
+            FormBody.Builder()
+                .add("illust_id", illustId.toString())
+                .add("comment", comment.trim())
+                .build()
         )
     }
 

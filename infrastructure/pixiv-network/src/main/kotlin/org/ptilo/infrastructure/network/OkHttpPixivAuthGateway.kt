@@ -18,8 +18,8 @@ import java.security.SecureRandom
 import java.util.Base64
 
 class OkHttpPixivAuthGateway(
-    private val oauthAppId: String = System.getenv("PTILO_OAUTH_APP_ID").orEmpty(),
-    private val oauthAppKey: String = System.getenv("PTILO_OAUTH_APP_KEY").orEmpty()
+    private val oauthAppIdProvider: () -> String = { OAuthConfigStore.loadAppId() },
+    private val oauthAppKeyProvider: () -> String = { OAuthConfigStore.loadAppKey() }
 ) : AuthGateway {
 
     private val redirectUri = "https://app-api.pixiv.net/web/v1/users/auth/pixiv/callback"
@@ -41,9 +41,17 @@ class OkHttpPixivAuthGateway(
         val code = extractCode(codeOrUrl)
             ?: return Result.failure(IllegalArgumentException("未能从输入中解析出有效授权码 (code)"))
 
+        val appId = oauthAppIdProvider()
+        val appKey = oauthAppKeyProvider()
+        if (appId.isBlank() || appKey.isBlank()) {
+            return Result.failure(
+                IllegalStateException("尚未配置 Pixiv OAuth Client ID / Secret，请在登录弹窗下方填写一次（自动保存至 ~/.ptilo/oauth.properties）")
+            )
+        }
+
         val form = FormBody.Builder()
-            .add("client_id", oauthAppId)
-            .add("client_secret", oauthAppKey)
+            .add("client_id", appId)
+            .add("client_secret", appKey)
             .add("code", code)
             .add("code_verifier", codeVerifier)
             .add("grant_type", "authorization_code")
@@ -58,9 +66,17 @@ class OkHttpPixivAuthGateway(
         val clean = refreshToken.trim()
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("refresh_token 不能为空"))
 
+        val appId = oauthAppIdProvider()
+        val appKey = oauthAppKeyProvider()
+        if (appId.isBlank() || appKey.isBlank()) {
+            return Result.failure(
+                IllegalStateException("尚未配置 Pixiv OAuth Client ID / Secret，请在登录弹窗下方填写一次（自动保存至 ~/.ptilo/oauth.properties）")
+            )
+        }
+
         val form = FormBody.Builder()
-            .add("client_id", oauthAppId)
-            .add("client_secret", oauthAppKey)
+            .add("client_id", appId)
+            .add("client_secret", appKey)
             .add("grant_type", "refresh_token")
             .add("include_policy", "true")
             .add("refresh_token", clean)
@@ -72,9 +88,16 @@ class OkHttpPixivAuthGateway(
     private fun extractCode(input: String): String? {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return null
-        if (!trimmed.contains("://") && !trimmed.contains("?")) return trimmed
-        val normalized = if (trimmed.startsWith("pixiv://")) "https://" + trimmed.removePrefix("pixiv://") else trimmed
-        return normalized.toHttpUrlOrNull()?.queryParameter("code")?.takeIf { it.isNotBlank() }
+        if (!trimmed.contains("://") && !trimmed.contains("?") && !trimmed.contains(" ")) {
+            return trimmed.removePrefix("code=").takeIf { it.isNotBlank() }
+        }
+        val normalized = when {
+            trimmed.startsWith("pixiv://", ignoreCase = true) -> "https://" + trimmed.substring("pixiv://".length)
+            trimmed.startsWith("?") -> "https://localhost/$trimmed"
+            else -> trimmed
+        }
+        normalized.toHttpUrlOrNull()?.queryParameter("code")?.takeIf { it.isNotBlank() }?.let { return it }
+        return Regex("""[?&]code=([A-Za-z0-9_\-.~]+)""").find(trimmed)?.groupValues?.getOrNull(1)
     }
 
     private fun executeTokenRequest(settings: PtiloSettings, form: FormBody): Result<AccountSession> {
