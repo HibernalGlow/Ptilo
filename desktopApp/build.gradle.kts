@@ -41,6 +41,24 @@ dependencies {
     implementation(libs.koin.core)
     implementation(libs.koin.compose)
     implementation(libs.filekit.core)
+
+    // 内置浏览器（JavaFX WebView）用于桌面端原生拦截 Pixiv OAuth PKCE 回调
+    val jfxVersion = "21.0.5"
+    val osName = System.getProperty("os.name").lowercase()
+    val osArch = System.getProperty("os.arch").lowercase()
+    val jfxClassifier = when {
+        osName.contains("mac") && (osArch.contains("aarch64") || osArch.contains("arm")) -> "mac-aarch64"
+        osName.contains("mac") -> "mac"
+        osName.contains("win") -> "win"
+        osArch.contains("aarch64") || osArch.contains("arm") -> "linux-aarch64"
+        else -> "linux"
+    }
+    implementation("org.openjfx:javafx-base:$jfxVersion:$jfxClassifier")
+    implementation("org.openjfx:javafx-graphics:$jfxVersion:$jfxClassifier")
+    implementation("org.openjfx:javafx-controls:$jfxVersion:$jfxClassifier")
+    implementation("org.openjfx:javafx-media:$jfxVersion:$jfxClassifier")
+    implementation("org.openjfx:javafx-web:$jfxVersion:$jfxClassifier")
+    implementation("org.openjfx:javafx-swing:$jfxVersion:$jfxClassifier")
 }
 
 compose.desktop {
@@ -48,11 +66,11 @@ compose.desktop {
         mainClass = "org.nsh07.pomodoro.MainKt"
 
         nativeDistributions {
-            packageName = "Tomato"
+            packageName = "Ptilo"
             packageVersion = libs.versions.app.versionName.get()
-            description = "Minimalist, data-oriented pomodoro timer"
-            copyright = "Copyright (c) 2025-2026 Nishant Mishra"
-            vendor = "Nishant Mishra"
+            description = "Ptilo — Material 3 Expressive Pixiv Desktop & CLI Client"
+            copyright = "Copyright (c) 2025-2026 Ptilo & Tomato Contributors"
+            vendor = "Ptilo"
             licenseFile.set(project.file("../LICENSE"))
 
             targetFormats(
@@ -69,11 +87,11 @@ compose.desktop {
             linux {
                 iconFile = project.file("../shared/src/jvmMain/composeResources/drawable/logo.png")
                 shortcut = true
-                menuGroup = "Utility;Clock;"
+                menuGroup = "Graphics;Network;"
                 appRelease = ogVersionCode
-                appCategory = "TIMER"
+                appCategory = "GRAPHICS"
 
-                debMaintainer = "nishant.28@outlook.com"
+                debMaintainer = "ptilo@example.com"
                 debPackageVersion = ogVersionName.replace('-', '~')
 
                 rpmLicenseType = "GPLv3"
@@ -81,13 +99,28 @@ compose.desktop {
             }
             macOS {
                 iconFile = project.file("src/main/logo.icns")
-                bundleID = "org.nsh07.pomodoro"
-                appCategory = "public.app-category.productivity"
+                bundleID = "org.ptilo.desktop"
+                appCategory = "public.app-category.graphics-design"
                 packageVersion = getNativePackageVersion(ogVersionName, ogVersionCode)
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>CFBundleURLTypes</key>
+                        <array>
+                            <dict>
+                                <key>CFBundleURLName</key>
+                                <string>org.ptilo.pixiv.oauth</string>
+                                <key>CFBundleURLSchemes</key>
+                                <array>
+                                    <string>pixiv</string>
+                                </array>
+                            </dict>
+                        </array>
+                    """.trimIndent()
+                }
             }
             windows {
                 iconFile = project.file("src/main/logo.ico")
-                description = "Tomato"
+                description = "Ptilo"
                 console = false
                 dirChooser = true
                 perUserInstall = true
