@@ -1,0 +1,87 @@
+package org.ptilo.core.domain
+
+import org.ptilo.core.contracts.DiagnosticReportDto
+import java.io.File
+
+interface AuthGateway {
+    fun createPkceSession(): Pair<String, String> // (loginUrl, codeVerifier)
+    fun exchangeCode(settings: PtiloSettings, codeOrUrl: String, codeVerifier: String): Result<AccountSession>
+    fun refreshToken(settings: PtiloSettings, refreshToken: String): Result<AccountSession>
+}
+
+interface PixivGateway {
+    suspend fun getWalkthroughIllusts(settings: PtiloSettings): PagedItems<PixivIllust>
+    suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String? = null): PagedItems<PixivIllust>
+    suspend fun getIllustRanking(settings: PtiloSettings, mode: String = "day", offset: Int = 0, cursor: String? = null): PagedItems<PixivIllust>
+    suspend fun getIllustDetail(settings: PtiloSettings, illustId: Long): PixivIllust
+    suspend fun searchIllusts(
+        settings: PtiloSettings,
+        query: String,
+        sort: SearchSortType = SearchSortType.DATE_DESC,
+        offset: Int = 0,
+        cursor: String? = null
+    ): PagedItems<PixivIllust>
+
+    suspend fun searchNovels(
+        settings: PtiloSettings,
+        query: String,
+        sort: SearchSortType = SearchSortType.DATE_DESC,
+        offset: Int = 0,
+        cursor: String? = null
+    ): PagedItems<PixivNovel>
+
+    suspend fun searchUsers(
+        settings: PtiloSettings,
+        query: String,
+        offset: Int = 0
+    ): PagedItems<PixivUser>
+
+    suspend fun getUserIllusts(settings: PtiloSettings, userId: Long, offset: Int = 0, cursor: String? = null): PagedItems<PixivIllust>
+
+    suspend fun addIllustBookmark(settings: PtiloSettings, illustId: Long, restrict: String = "public")
+    suspend fun deleteIllustBookmark(settings: PtiloSettings, illustId: Long)
+    suspend fun getUserBookmarkIllusts(settings: PtiloSettings, userId: Long, maxBookmarkId: Long? = null): PagedItems<PixivIllust>
+
+    suspend fun getNovelDetail(settings: PtiloSettings, novelId: Long): PixivNovel
+    suspend fun getNovelContent(settings: PtiloSettings, novelId: Long): NovelContent
+}
+
+interface DownloadGateway {
+    suspend fun downloadFile(
+        url: String,
+        destFile: File,
+        settings: PtiloSettings,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
+    ): Result<Long>
+}
+
+interface NetworkDiagnosticsGateway {
+    suspend fun runDiagnostics(settings: PtiloSettings): DiagnosticReportDto
+}
+
+interface AccountRepository {
+    fun getActiveAccount(): AccountSession?
+    fun getAllAccounts(): List<AccountSession>
+    fun saveAndActivate(account: AccountSession)
+    fun switchAccount(userId: Long): Boolean
+    fun updateTokens(userId: Long, accessToken: String, refreshToken: String, expiresAt: Long)
+    fun removeAccount(userId: Long): Boolean
+}
+
+interface TaskRepository {
+    fun saveTask(task: DownloadTask)
+    fun getTask(taskId: String): DownloadTask?
+    fun listTasks(limit: Int = 100, offset: Int = 0): List<DownloadTask>
+    fun deleteTask(taskId: String): Boolean
+}
+
+interface SettingsRepository {
+    fun load(): PtiloSettings
+    fun save(settings: PtiloSettings)
+}
+
+interface HistoryRepository {
+    fun recordVisit(entry: BrowseHistoryEntry)
+    fun listRecent(limit: Int = 100): List<BrowseHistoryEntry>
+    fun clearAll()
+}

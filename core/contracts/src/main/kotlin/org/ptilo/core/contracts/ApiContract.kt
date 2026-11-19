@@ -1,0 +1,192 @@
+package org.ptilo.core.contracts
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+object ExitCodes {
+    const val SUCCESS = 0
+    const val INTERNAL_ERROR = 1
+    const val INVALID_ARGS = 2
+    const val UNAUTHORIZED = 3
+    const val NETWORK_ERROR = 4
+    const val NOT_FOUND = 5
+    const val CONFIRMATION_REQUIRED = 6
+}
+
+@Serializable
+enum class ErrorCode(val exitCode: Int) {
+    INVALID_ARGUMENT(ExitCodes.INVALID_ARGS),
+    UNAUTHORIZED(ExitCodes.UNAUTHORIZED),
+    TOKEN_EXPIRED(ExitCodes.UNAUTHORIZED),
+    NETWORK_ERROR(ExitCodes.NETWORK_ERROR),
+    NOT_FOUND(ExitCodes.NOT_FOUND),
+    CONFIRMATION_REQUIRED(ExitCodes.CONFIRMATION_REQUIRED),
+    IO_ERROR(ExitCodes.INTERNAL_ERROR),
+    INTERNAL_ERROR(ExitCodes.INTERNAL_ERROR)
+}
+
+@Serializable
+data class PtiloError(
+    val code: ErrorCode,
+    val message: String,
+    val retryable: Boolean = false,
+    val details: String? = null
+)
+
+@Serializable
+data class PtiloMeta(
+    val command: String? = null,
+    val durationMs: Long = 0L,
+    val activeUserId: Long? = null
+)
+
+@Serializable
+data class PtiloResponse<T>(
+    val ok: Boolean,
+    val data: T? = null,
+    val error: PtiloError? = null,
+    val meta: PtiloMeta? = null
+) {
+    companion object {
+        fun <T> success(data: T, meta: PtiloMeta? = null): PtiloResponse<T> =
+            PtiloResponse(ok = true, data = data, error = null, meta = meta)
+
+        fun <T> failure(
+            code: ErrorCode,
+            message: String,
+            retryable: Boolean = false,
+            details: String? = null,
+            meta: PtiloMeta? = null
+        ): PtiloResponse<T> = PtiloResponse(
+            ok = false,
+            data = null,
+            error = PtiloError(code = code, message = message, retryable = retryable, details = details),
+            meta = meta
+        )
+    }
+}
+
+@Serializable
+data class PagedResult<T>(
+    val items: List<T>,
+    val nextCursor: String? = null,
+    val count: Int = items.size
+)
+
+@Serializable
+data class FileOutputInfo(
+    val path: String,
+    val format: String,
+    val sizeBytes: Long
+)
+
+@Serializable
+data class AccountSummaryDto(
+    val userId: Long,
+    val userName: String,
+    val userAccount: String,
+    val isPremium: Boolean,
+    val isActive: Boolean
+)
+
+@Serializable
+data class AuthStatusDto(
+    val authenticated: Boolean,
+    val activeAccount: AccountSummaryDto? = null,
+    val totalAccounts: Int = 0
+)
+
+@Serializable
+data class AuthLoginStartDto(
+    val loginUrl: String,
+    val codeVerifier: String
+)
+
+@Serializable
+data class IllustSummaryDto(
+    val id: Long,
+    val title: String,
+    val authorId: Long,
+    val authorName: String,
+    val width: Int,
+    val height: Int,
+    val pageCount: Int,
+    val totalBookmarks: Int,
+    val totalViews: Int,
+    val isBookmarked: Boolean,
+    val isAi: Boolean,
+    val isR18: Boolean,
+    val tags: List<String>,
+    val previewUrl: String
+)
+
+@Serializable
+data class NovelSummaryDto(
+    val id: Long,
+    val title: String,
+    val authorId: Long,
+    val authorName: String,
+    val textLength: Int,
+    val totalBookmarks: Int,
+    val isBookmarked: Boolean,
+    val seriesId: Long? = null,
+    val seriesTitle: String? = null,
+    val tags: List<String>
+)
+
+@Serializable
+data class NovelReadDto(
+    val id: Long,
+    val title: String,
+    val authorName: String,
+    val text: String,
+    val prevNovelId: Long? = null,
+    val nextNovelId: Long? = null
+)
+
+@Serializable
+data class UserSummaryDto(
+    val id: Long,
+    val name: String,
+    val account: String,
+    val avatarUrl: String,
+    val isFollowed: Boolean = false
+)
+
+@Serializable
+data class DownloadTaskDto(
+    val taskId: String,
+    val workId: Long,
+    val title: String,
+    val workType: String,
+    val state: String,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val files: List<FileOutputInfo> = emptyList(),
+    val errorMessage: String? = null,
+    val createdAt: Long
+)
+
+@Serializable
+data class DiagnosticItemDto(
+    val name: String,
+    val targetUrl: String,
+    val success: Boolean,
+    val latencyMs: Long,
+    val httpStatus: Int? = null,
+    val message: String
+)
+
+@Serializable
+data class DiagnosticReportDto(
+    val allSuccess: Boolean,
+    val items: List<DiagnosticItemDto>
+)
+
+object PtiloJson {
+    val instance = Json {
+        prettyPrint = true
+        encodeDefaults = true
+        ignoreUnknownKeys = true
+    }
+}
