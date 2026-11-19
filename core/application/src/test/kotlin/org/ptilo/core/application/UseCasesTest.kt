@@ -45,9 +45,13 @@ class UseCasesTest {
         override suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String?) = PagedItems(listOf(PixivIllust(id = 2L, title = "Rec")))
         override suspend fun getFollowingIllusts(settings: PtiloSettings, restrict: String, cursor: String?) = PagedItems(listOf(PixivIllust(id = 4L, title = "Follow")))
         override suspend fun getRelatedIllusts(settings: PtiloSettings, illustId: Long, cursor: String?) = PagedItems(listOf(PixivIllust(id = 5L, title = "Related")))
-        override suspend fun getIllustRanking(settings: PtiloSettings, mode: String, offset: Int, cursor: String?) = PagedItems(listOf(PixivIllust(id = 3L, title = "Rank")))
+        override suspend fun getIllustRanking(settings: PtiloSettings, mode: String, date: String?, offset: Int, cursor: String?) = PagedItems(listOf(PixivIllust(id = 3L, title = "Rank")))
         override suspend fun getIllustDetail(settings: PtiloSettings, illustId: Long) =
             PixivIllust(id = illustId, title = "Detail", pageUrls = listOf("https://example.com/${illustId}_p0.jpg"))
+        override suspend fun getUgoiraMetadata(settings: PtiloSettings, illustId: Long) =
+            UgoiraMetadata(zipUrl = "https://example.com/ugoira.zip", frames = listOf(UgoiraFrame("000000.jpg", 100)))
+        override suspend fun getUserFollowing(settings: PtiloSettings, userId: Long, restrict: String, offset: Int, cursor: String?) =
+            PagedItems(listOf(PixivUser(id = 50L, name = "FollowedArtist")))
         override suspend fun searchIllusts(settings: PtiloSettings, query: String, sort: SearchSortType, offset: Int, cursor: String?) =
             PagedItems(listOf(
                 PixivIllust(id = 10L, title = "Human Safe", illustAiType = 1, xRestrict = 0, width = 2000, height = 1000),

@@ -45,7 +45,8 @@ class PixivUseCases(
         if (repo.isWorkMuted(illust.id, "illust")) return true
         if (repo.isUserMuted(illust.user.id)) return true
         return illust.tags.any { tag ->
-            repo.isTagMuted(tag.name) || (tag.translatedName?.let { repo.isTagMuted(it) } == true)
+            val trans = tag.translatedName
+            repo.isTagMuted(tag.name) || (trans != null && repo.isTagMuted(trans))
         }
     }
 
@@ -54,7 +55,8 @@ class PixivUseCases(
         if (repo.isWorkMuted(novel.id, "novel")) return true
         if (repo.isUserMuted(novel.user.id)) return true
         return novel.tags.any { tag ->
-            repo.isTagMuted(tag.name) || (tag.translatedName?.let { repo.isTagMuted(it) } == true)
+            val trans = tag.translatedName
+            repo.isTagMuted(tag.name) || (trans != null && repo.isTagMuted(trans))
         }
     }
 
@@ -647,7 +649,8 @@ class PixivUseCases(
         tags = tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
         previewUrl = previewUrl,
         seriesId = seriesId,
-        seriesTitle = seriesTitle
+        seriesTitle = seriesTitle,
+        type = type
     )
 
     internal fun PixivNovel.toSummaryDto() = NovelSummaryDto(

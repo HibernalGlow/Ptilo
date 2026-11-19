@@ -355,7 +355,8 @@ class PixivAppApiClient(
                     tags = il.tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
                     previewUrl = il.previewUrl,
                     seriesId = il.seriesId ?: seriesId,
-                    seriesTitle = il.seriesTitle ?: detail?.get("title")?.jsonPrimitive?.content
+                    seriesTitle = il.seriesTitle ?: detail?.get("title")?.jsonPrimitive?.content,
+                    type = il.type
                 )
             },
             nextCursor = paged.nextCursor
