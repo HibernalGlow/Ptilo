@@ -1,45 +1,77 @@
 /*
- * Copyright (c) 2026 Nishant Mishra
+ * Copyright (c) 2026 Nishant Mishra / Ptilo Contributors
  *
- * This file is part of Tomato - a minimalist pomodoro timer for Android.
- *
- * Tomato is free software: you can redistribute it and/or modify it under the terms of the GNU
- * General Public License as published by the Free Software Foundation, either version 3 of the
- * License, or (at your option) any later version.
- *
- * Tomato is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even
- * the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
- * Public License for more details.
- *
- * You should have received a copy of the GNU General Public License along with Tomato.
- * If not, see <https://www.gnu.org/licenses/>.
+ * Licensed under the GNU General Public License v3.0 or later.
  */
 
 package org.nsh07.pomodoro
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
 import io.github.vinceglb.filekit.FileKit
 import org.koin.core.context.startKoin
-import org.nsh07.pomodoro.di.dbModule
-import org.nsh07.pomodoro.di.desktopModule
-import org.nsh07.pomodoro.di.flavorModule
-import org.nsh07.pomodoro.di.flavorUiModule
-import org.nsh07.pomodoro.di.servicesModule
-import org.nsh07.pomodoro.di.viewModels
+import org.nsh07.pomodoro.di.ptiloCoreModule
+import org.nsh07.pomodoro.ui.LocalIsPlus
+import org.nsh07.pomodoro.ui.PtiloMainScreen
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
+import org.nsh07.pomodoro.utils.OS
+import org.nsh07.pomodoro.utils.currentOS
 
 fun main() = application {
-    FileKit.init(appId = "org.nsh07.pomodoro")
+    FileKit.init(appId = "org.ptilo.desktop")
 
     startKoin {
-        modules(
-            dbModule,
-            servicesModule,
-            desktopModule,
-            viewModels,
-            flavorModule,
-            flavorUiModule
-        )
+        modules(ptiloCoreModule)
     }
 
-    AppWindow()
+    val windowState = rememberWindowState(width = 1280.dp, height = 840.dp)
+    var appTheme by remember { mutableStateOf("auto") }
+    var seedColor by remember { mutableStateOf(Color.White) }
+    var blackTheme by remember { mutableStateOf(false) }
+
+    Window(
+        onCloseRequest = ::exitApplication,
+        state = windowState,
+        title = "Ptilo — Pixiv Client"
+    ) {
+        if (currentOS == OS.MACOS) {
+            window.rootPane.apply {
+                putClientProperty("apple.awt.fullWindowContent", true)
+                putClientProperty("apple.awt.transparentTitleBar", true)
+                putClientProperty("apple.awt.windowTitleVisible", false)
+            }
+        }
+
+        val darkTheme = when (appTheme) {
+            "dark" -> true
+            "light" -> false
+            else -> isSystemInDarkTheme()
+        }
+
+        CompositionLocalProvider(LocalIsPlus provides true) {
+            TomatoTheme(
+                darkTheme = darkTheme,
+                seedColor = seedColor,
+                blackTheme = blackTheme
+            ) {
+                PtiloMainScreen(
+                    appTheme = appTheme,
+                    seedColor = seedColor,
+                    blackTheme = blackTheme,
+                    onThemeChange = { appTheme = it },
+                    onSeedColorChange = { seedColor = it },
+                    onBlackThemeChange = { blackTheme = it }
+                )
+            }
+        }
+    }
 }
