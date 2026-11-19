@@ -26,6 +26,9 @@ import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.arrow_forward_big
 import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.folder
+import tomato.shared.generated.resources.gavel
+import tomato.shared.generated.resources.globe
 
 /**
  * 全屏多页图片查看器（Material 3 Expressive 规范）：
@@ -49,6 +52,12 @@ fun PtiloImageViewerOverlay(
     var targetScale by remember(illust.id, pageIndex) { mutableFloatStateOf(1f) }
     var offsetX by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
     var offsetY by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
+    var showMuteDialog by remember { mutableStateOf(false) }
+    var showReverseSearchDialog by remember { mutableStateOf(false) }
+    val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
+    val isWatchLater = remember(watchLaterItems, illust.id) {
+        watchLaterItems.any { it.id == illust.id }
+    }
 
     val animatedScale by animateFloatAsState(
         targetValue = targetScale,
@@ -147,6 +156,35 @@ fun PtiloImageViewerOverlay(
                     Icon(painterResource(Res.drawable.arrow_down), contentDescription = "下载原图")
                 }
                 FilledTonalIconButton(
+                    onClick = { PtiloWatchLaterStore.toggle(illust) },
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = if (isWatchLater) IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = colorScheme.primaryContainer,
+                        contentColor = colorScheme.onPrimaryContainer
+                    ) else IconButtonDefaults.filledTonalIconButtonColors(),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(painterResource(Res.drawable.folder), contentDescription = "稍后再看")
+                }
+                FilledTonalIconButton(
+                    onClick = { showReverseSearchDialog = true },
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(painterResource(Res.drawable.globe), contentDescription = "以图搜图")
+                }
+                FilledTonalIconButton(
+                    onClick = { showMuteDialog = true },
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = colorScheme.errorContainer.copy(alpha = 0.5f),
+                        contentColor = colorScheme.error
+                    ),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(painterResource(Res.drawable.gavel), contentDescription = "快捷屏蔽")
+                }
+                FilledTonalIconButton(
                     onClick = onClose,
                     shapes = IconButtonDefaults.shapes(),
                     modifier = Modifier.size(38.dp)
@@ -175,6 +213,13 @@ fun PtiloImageViewerOverlay(
                     Icon(painterResource(Res.drawable.arrow_forward_big), contentDescription = "下一页")
                 }
             }
+        }
+
+        if (showMuteDialog) {
+            PtiloMuteDialog(illust = illust, settings = settings, onDismiss = { showMuteDialog = false })
+        }
+        if (showReverseSearchDialog) {
+            PtiloReverseSearchDialog(illust = illust, settings = settings, onDismiss = { showReverseSearchDialog = false })
         }
     }
 }

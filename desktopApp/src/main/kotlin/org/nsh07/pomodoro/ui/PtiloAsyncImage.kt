@@ -139,7 +139,7 @@ private sealed interface ImgState {
 @Composable
 fun PtiloAsyncImage(
     url: String,
-    settings: PtiloSettings,
+    settings: PtiloSettings = PtiloSettings(),
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop
