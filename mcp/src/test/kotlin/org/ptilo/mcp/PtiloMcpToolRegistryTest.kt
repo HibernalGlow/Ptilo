@@ -1,0 +1,75 @@
+package org.ptilo.mcp
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.ptilo.core.application.*
+import org.ptilo.core.contracts.DiagnosticReportDto
+import org.ptilo.core.domain.*
+import java.io.File
+
+class PtiloMcpToolRegistryTest {
+
+    @Test
+    fun testMcpToolRegistryListsCoreTools() {
+        val settingsRepo = object : SettingsRepository {
+            override fun load() = PtiloSettings()
+            override fun save(settings: PtiloSettings) {}
+        }
+        val accountRepo = object : AccountRepository {
+            override fun getActiveAccount(): AccountSession? = null
+            override fun getAllAccounts(): List<AccountSession> = emptyList()
+            override fun saveAndActivate(account: AccountSession) {}
+            override fun switchAccount(userId: Long) = false
+            override fun updateTokens(userId: Long, accessToken: String, refreshToken: String, expiresAt: Long) {}
+            override fun removeAccount(userId: Long) = false
+        }
+        val taskRepo = object : TaskRepository {
+            override fun saveTask(task: DownloadTask) {}
+            override fun getTask(taskId: String): DownloadTask? = null
+            override fun listTasks(limit: Int, offset: Int): List<DownloadTask> = emptyList()
+            override fun deleteTask(taskId: String) = false
+        }
+        val historyRepo = object : HistoryRepository {
+            override fun recordVisit(entry: BrowseHistoryEntry) {}
+            override fun listRecent(limit: Int): List<BrowseHistoryEntry> = emptyList()
+            override fun clearAll() {}
+        }
+        val authGateway = object : AuthGateway {
+            override fun createPkceSession() = "" to ""
+            override fun exchangeCode(settings: PtiloSettings, codeOrUrl: String, codeVerifier: String) = Result.failure<AccountSession>(UnsupportedOperationException())
+            override fun refreshToken(settings: PtiloSettings, refreshToken: String) = Result.failure<AccountSession>(UnsupportedOperationException())
+        }
+        val pixivGateway = object : PixivGateway {
+            override suspend fun getWalkthroughIllusts(settings: PtiloSettings) = PagedItems<PixivIllust>(emptyList())
+            override suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String?) = PagedItems<PixivIllust>(emptyList())
+            override suspend fun getIllustRanking(settings: PtiloSettings, mode: String, offset: Int, cursor: String?) = PagedItems<PixivIllust>(emptyList())
+            override suspend fun getIllustDetail(settings: PtiloSettings, illustId: Long) = PixivIllust()
+            override suspend fun searchIllusts(settings: PtiloSettings, query: String, sort: SearchSortType, offset: Int, cursor: String?) = PagedItems<PixivIllust>(emptyList())
+            override suspend fun searchNovels(settings: PtiloSettings, query: String, sort: SearchSortType, offset: Int, cursor: String?) = PagedItems<PixivNovel>(emptyList())
+            override suspend fun searchUsers(settings: PtiloSettings, query: String, offset: Int) = PagedItems<PixivUser>(emptyList())
+            override suspend fun getUserIllusts(settings: PtiloSettings, userId: Long, offset: Int, cursor: String?) = PagedItems<PixivIllust>(emptyList())
+            override suspend fun addIllustBookmark(settings: PtiloSettings, illustId: Long, restrict: String) {}
+            override suspend fun deleteIllustBookmark(settings: PtiloSettings, illustId: Long) {}
+            override suspend fun getUserBookmarkIllusts(settings: PtiloSettings, userId: Long, maxBookmarkId: Long?) = PagedItems<PixivIllust>(emptyList())
+            override suspend fun getNovelDetail(settings: PtiloSettings, novelId: Long) = PixivNovel()
+            override suspend fun getNovelContent(settings: PtiloSettings, novelId: Long) = NovelContent(0L, "", "", "")
+        }
+        val dlGateway = object : DownloadGateway {
+            override suspend fun downloadFile(url: String, destFile: File, settings: PtiloSettings, onProgress: (Long, Long) -> Unit) = Result.success(0L)
+        }
+        val diagGateway = object : NetworkDiagnosticsGateway {
+            override suspend fun runDiagnostics(settings: PtiloSettings) = DiagnosticReportDto(true, emptyList())
+        }
+
+        val registry = PtiloMcpToolRegistry(
+            AuthUseCases(authGateway, accountRepo, settingsRepo),
+            PixivUseCases(pixivGateway, accountRepo, settingsRepo, historyRepo),
+            DownloadAndTaskUseCases(pixivGateway, dlGateway, taskRepo, settingsRepo),
+            SettingsUseCases(settingsRepo, diagGateway)
+        )
+        val names = registry.listToolSpecs().map { it.name }
+        assertTrue("search_illustrations" in names)
+        assertTrue("download_illustration" in names)
+        assertTrue("read_novel" in names)
+    }
+}
