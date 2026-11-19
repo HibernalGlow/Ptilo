@@ -14,8 +14,15 @@ interface PixivGateway {
     suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String? = null): PagedItems<PixivIllust>
     suspend fun getFollowingIllusts(settings: PtiloSettings, restrict: String = "all", cursor: String? = null): PagedItems<PixivIllust>
     suspend fun getRelatedIllusts(settings: PtiloSettings, illustId: Long, cursor: String? = null): PagedItems<PixivIllust>
-    suspend fun getIllustRanking(settings: PtiloSettings, mode: String = "day", offset: Int = 0, cursor: String? = null): PagedItems<PixivIllust>
+    suspend fun getIllustRanking(
+        settings: PtiloSettings,
+        mode: String = "day",
+        date: String? = null,
+        offset: Int = 0,
+        cursor: String? = null
+    ): PagedItems<PixivIllust>
     suspend fun getIllustDetail(settings: PtiloSettings, illustId: Long): PixivIllust
+    suspend fun getUgoiraMetadata(settings: PtiloSettings, illustId: Long): UgoiraMetadata
     suspend fun searchIllusts(
         settings: PtiloSettings,
         query: String,
@@ -60,6 +67,44 @@ interface PixivGateway {
     suspend fun getTrendingIllustTags(settings: PtiloSettings): List<org.ptilo.core.contracts.TrendingTagDto>
     suspend fun getIllustComments(settings: PtiloSettings, illustId: Long): List<org.ptilo.core.contracts.IllustCommentDto>
     suspend fun postIllustComment(settings: PtiloSettings, illustId: Long, comment: String)
+
+    suspend fun getUserFollowing(
+        settings: PtiloSettings,
+        userId: Long,
+        restrict: String = "public",
+        offset: Int = 0,
+        cursor: String? = null
+    ): PagedItems<PixivUser>
+
+    suspend fun getNovelMarkers(settings: PtiloSettings, cursor: String? = null): PagedItems<MarkedNovel> =
+        PagedItems(emptyList())
+    suspend fun addNovelMarker(settings: PtiloSettings, novelId: Long, page: Int) = Unit
+    suspend fun deleteNovelMarker(settings: PtiloSettings, novelId: Long) = Unit
+}
+
+interface MuteRepository {
+    fun addMuteTag(tag: String)
+    fun removeMuteTag(tag: String): Boolean
+    fun getMutedTags(): List<MutedTag>
+    fun isTagMuted(tag: String): Boolean
+
+    fun addMuteUser(userId: Long, userName: String = "")
+    fun removeMuteUser(userId: Long): Boolean
+    fun getMutedUsers(): List<MutedUser>
+    fun isUserMuted(userId: Long): Boolean
+
+    fun addMuteWork(workId: Long, workType: String = "illust", title: String = "")
+    fun removeMuteWork(workId: Long, workType: String = "illust"): Boolean
+    fun getMutedWorks(workType: String? = null): List<MutedWork>
+    fun isWorkMuted(workId: Long, workType: String = "illust"): Boolean
+}
+
+interface WatchLaterRepository {
+    fun addWatchLater(entry: WatchLaterEntry)
+    fun removeWatchLater(workId: Long, workType: String = "illust"): Boolean
+    fun listWatchLater(limit: Int = 100, offset: Int = 0): List<WatchLaterEntry>
+    fun isWatchLater(workId: Long, workType: String = "illust"): Boolean
+    fun clearAll()
 }
 
 interface DownloadGateway {
