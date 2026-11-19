@@ -122,7 +122,9 @@ data class IllustSummaryDto(
     val seriesTitle: String? = null,
     val type: String = "illust"
 ) {
-    val isUgoira: Boolean get() = type.equals("ugoira", ignoreCase = true)
+    val isUgoira: Boolean get() = type.equals("ugoira", ignoreCase = true) || tags.any {
+        it.contains("うごイラ") || it.equals("ugoira", ignoreCase = true) || it.contains("动图") || it.contains("動图")
+    }
 }
 
 @Serializable

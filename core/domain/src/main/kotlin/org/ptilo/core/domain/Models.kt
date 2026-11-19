@@ -237,7 +237,22 @@ data class PixivIllust(
 ) {
     val isAi: Boolean get() = illustAiType == 2
     val isR18: Boolean get() = xRestrict > 0
+    val isUgoira: Boolean get() = type.equals("ugoira", ignoreCase = true) || tags.any {
+        it.name.contains("うごイラ") || it.name.equals("ugoira", ignoreCase = true) || it.name.contains("动图") || it.name.contains("動图")
+    }
 }
+
+@Serializable
+data class UgoiraFrame(
+    val file: String = "",
+    val delay: Int = 100
+)
+
+@Serializable
+data class UgoiraMetadata(
+    val zipUrl: String = "",
+    val frames: List<UgoiraFrame> = emptyList()
+)
 
 @Serializable
 data class PixivNovel(

@@ -7,6 +7,8 @@ import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustDetailDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.TrendingTagDto
+import org.ptilo.core.contracts.UgoiraFrameDto
+import org.ptilo.core.contracts.UgoiraMetadataDto
 import org.ptilo.core.contracts.NovelReadDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.contracts.PagedResult
