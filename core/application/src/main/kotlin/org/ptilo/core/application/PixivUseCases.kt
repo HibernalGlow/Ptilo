@@ -64,9 +64,9 @@ class PixivUseCases(
 
     suspend fun getHomeFeed(
         mode: String = "day",
-        date: String? = null,
         limit: Int = 30,
         cursor: String? = null,
+        date: String? = null,
         filterMuted: Boolean = false
     ): PtiloResponse<PagedResult<IllustSummaryDto>> {
         val start = System.currentTimeMillis()

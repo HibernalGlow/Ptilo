@@ -44,8 +44,9 @@ class PtiloMcpToolRegistryTest {
             override suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String?) = PagedItems<PixivIllust>(emptyList())
             override suspend fun getFollowingIllusts(settings: PtiloSettings, restrict: String, cursor: String?) = PagedItems<PixivIllust>(emptyList())
             override suspend fun getRelatedIllusts(settings: PtiloSettings, illustId: Long, cursor: String?) = PagedItems<PixivIllust>(emptyList())
-            override suspend fun getIllustRanking(settings: PtiloSettings, mode: String, offset: Int, cursor: String?) = PagedItems<PixivIllust>(emptyList())
+            override suspend fun getIllustRanking(settings: PtiloSettings, mode: String, date: String?, offset: Int, cursor: String?) = PagedItems<PixivIllust>(emptyList())
             override suspend fun getIllustDetail(settings: PtiloSettings, illustId: Long) = PixivIllust()
+            override suspend fun getUgoiraMetadata(settings: PtiloSettings, illustId: Long) = UgoiraMetadata("", emptyList())
             override suspend fun searchIllusts(settings: PtiloSettings, query: String, sort: SearchSortType, offset: Int, cursor: String?) = PagedItems<PixivIllust>(emptyList())
             override suspend fun searchNovels(settings: PtiloSettings, query: String, sort: SearchSortType, offset: Int, cursor: String?) = PagedItems<PixivNovel>(emptyList())
             override suspend fun searchUsers(settings: PtiloSettings, query: String, offset: Int) = PagedItems<PixivUser>(emptyList())
@@ -62,6 +63,7 @@ class PtiloMcpToolRegistryTest {
             override suspend fun getTrendingIllustTags(settings: PtiloSettings) = emptyList<org.ptilo.core.contracts.TrendingTagDto>()
             override suspend fun getIllustComments(settings: PtiloSettings, illustId: Long) = emptyList<org.ptilo.core.contracts.IllustCommentDto>()
             override suspend fun postIllustComment(settings: PtiloSettings, illustId: Long, comment: String) {}
+            override suspend fun getUserFollowing(settings: PtiloSettings, userId: Long, restrict: String, offset: Int, cursor: String?) = PagedItems<PixivUser>(emptyList())
         }
         val dlGateway = object : DownloadGateway {
             override suspend fun downloadFile(url: String, destFile: File, settings: PtiloSettings, onProgress: (Long, Long) -> Unit) = Result.success(0L)
@@ -80,5 +82,14 @@ class PtiloMcpToolRegistryTest {
         assertTrue("search_illustrations" in names)
         assertTrue("download_illustration" in names)
         assertTrue("read_novel" in names)
+        // Verify new MCP tools
+        assertTrue("export_ugoira" in names)
+        assertTrue("list_mutes" in names)
+        assertTrue("add_mute" in names)
+        assertTrue("remove_mute" in names)
+        assertTrue("get_following_users" in names)
+        assertTrue("list_watch_later" in names)
+        assertTrue("add_watch_later" in names)
+        assertTrue("remove_watch_later" in names)
     }
 }
