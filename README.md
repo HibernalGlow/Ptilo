@@ -1,162 +1,117 @@
-<div align="center">
-  <img src="fastlane/metadata/android/en-US/images/featureGraphic.png">
-
-## About
-
-Tomato is a minimalist Pomodoro timer for Android based on Material 3 Expressive.
-
-</div>
-
-<div align="center">
-
-<a href="https://hosted.weblate.org/engage/tomato/?utm_source=widget">
-  <img src="https://img.shields.io/weblate/progress/tomato?logo=weblate&labelColor=1a1a1a&color=2ecba9">
-</a>
-<a href="https://github.com/nsh07/tomato/releases/latest">
-  <img src="https://img.shields.io/github/v/release/nsh07/tomato?logo=github&labelColor=1a1a1a">
-</a>
-<a href="https://f-droid.org/packages/org.nsh07.pomodoro">
-  <img src="https://img.shields.io/f-droid/v/org.nsh07.pomodoro?logo=f-droid&labelColor=1a1a1a">
-</a>
-<a href="https://github.com/nsh07/tomato/blob/main/LICENSE">
-  <img src="https://img.shields.io/github/license/nsh07/tomato?logo=gnu&color=blue&labelColor=1a1a1a">
-</a>
-<a href="https://discord.gg/MHhBQcxHu6">
-  <img src=https://img.shields.io/discord/1455603400254292196?logo=discord&label=Discord&labelColor=1a1a1a&color=5865F2>
-</a>
-
-<p>
-  <a href="https://play.google.com/store/apps/details?id=org.nsh07.pomodoro">
-    <img src=".github/repo_photos/googleplay.png" width="200">
-  </a>
-  <a href="https://f-droid.org/packages/org.nsh07.pomodoro">
-      <img src="https://f-droid.org/badge/get-it-on.png" width="200">
-  </a>
-  <a href="https://apt.izzysoft.de/fdroid/index/apk/org.nsh07.pomodoro">
-    <img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" width="200">
-  </a>
-</p>
-<p>
-  <a href="https://hosted.weblate.org/engage/tomato/">
-    <img src="https://hosted.weblate.org/widget/tomato/287x66-black.png" alt="Translation status" />
-  </a>
+<p align="right">
+  <strong>中文</strong> · <a href="./README.en.md">English</a>
 </p>
 
-<br/>
-
-> *"It just might be the best looking timer app that I've ever seen"*
-
-\- [*HowToMen* on YouTube](https://www.youtube.com/watch?v=iwvHk4SUrMQ&t=280s)
-
-<br/>
-
-> *"... an app to support this habit helps me stay focused and get things done. Currently, that app
-is Tomato."*
-
-\- [*Android
-Authority*](https://www.androidauthority.com/best-new-android-apps-october-2025-3602966/)
-
-<br/>
-
-</div>
-
-## Screenshots
-
-<p align="center" width="100%">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="25%">
+<p align="center">
+  <img src="./assets/readme/hero-zh.svg" width="100%" alt="Ptilo — Material 3 Expressive 跨平台 Pixiv 桌面端与 Agent-First 原生 CLI / MCP 客户端">
 </p>
 
-### Features
+**Ptilo** 是一个基于 Kotlin Multiplatform 与 Compose Multiplatform 构建的 Pixiv 桌面端及 Agent-First CLI / MCP 客户端。UI 底座复用 [Tomato](https://github.com/nsh07/Tomato) 的 Material 3 Expressive 组件体系，网络引擎对齐 [Pixiv-Shaft](https://github.com/CeuiLiSA/Pixiv-Shaft)，桌面 GUI、命令行工具 `ptilo` 与 MCP 工具边界共用同一套核心用例和 `~/.ptilo/ptilo.db`（SQLite WAL）本地数据库。
 
-- Minimalist UI based on the latest Material 3 Expressive guidelines
-- Detailed statistics of work/study times in an easy to understand manner
-    - Stats for the current day visible at a glance
-    - Stats for the last week and last month shown in an easy to read, clean graph
-    - Additional stats for last week and month showing at what time of the day you're the most
-      productive
-- Customizable timer parameters
-- Support for Now Bar/Live Updates on Android 16 and later
+---
 
-## Translation
+## 核心架构
 
-This project is [available on Hosted Weblate](https://hosted.weblate.org/engage/tomato/) for
-translation.
+<p align="center">
+  <img src="./assets/readme/architecture.svg" width="100%" alt="Ptilo 三端共享核心架构：Desktop GUI、Agent-First CLI 与 MCP 共用 Core Use Cases、Shaft 网络引擎与 SQLite WAL 存储">
+</p>
 
-You can contribute to this project even if you are not a developer by helping in
-translating this project into languages you know.
+- **三端状态同步**：在桌面端登录的多账号、收藏、浏览历史与下载任务队列，在 CLI 和 MCP 中实时共享；支持 `--account <uid>` 单次命令账号隔离，不篡改全局活跃账号。
+- **Shaft 网络引擎**：支持免翻直连（`autoFuckChina`）、DoH（`useSecureDns`）、隔离 No-SNI TLS、5 档图床镜像、自定义代理（HTTP/SOCKS5/PxveAPI）以及四维网络诊断。
+- **Agent-First CLI & MCP**：所有 CLI 命令支持 `--json` 结构化 Envelope 输出、`--no-input` 无头执行和确定性退出码；`:mcp` 模块已暴露 10 项核心工具契约供 AI Agent 直接编排。
 
-<a href="https://hosted.weblate.org/engage/tomato/">
-<img src="https://hosted.weblate.org/widget/tomato/horizontal-auto.svg" alt="Translation status" />
-</a>
+## 快速开始
 
-## Download
+需要 **JDK 17+**（Gradle 会自动管理 Kotlin 与 Compose Multiplatform 依赖）。
 
-- **Google Play Store** (recommended): Tomato is available on the Google Play Store.
-  [You can download it through this link](https://play.google.com/store/apps/details?id=org.nsh07.pomodoro).
-- **F-Droid** (recommended): Tomato is available on the official F-Droid repository. Simply open
-  your preferred F-Droid app and search for Tomato. Updates on F-Droid are generally a week late. To
-  get faster updates, you can install it through
-  the [IzzyOnDroid repository](https://apt.izzysoft.de/fdroid/).
-- **GitHub releases**: Alternatively, you can manually download and install APKs from
-  the [Releases](https://github.com/nsh07/Tomato/releases/latest) section of this repo (This method
-  is not recommended, use Google Play/F-Droid instead).
+### 1. 运行桌面端 GUI
 
-> [!TIP]
-> To [verify](https://developer.android.com/studio/command-line/apksigner#usage-verify) the APK
-> downloaded from GitHub, use the following signing certificate fingerprints:
-> ```
->   SHA1: B1:4E:17:93:11:E8:DB:D5:35:EF:8D:E9:FB:8F:FF:08:F8:EC:65:08
-> SHA256: 07:BE:F3:05:81:BA:EE:8F:45:EC:93:E4:7E:E6:8E:F2:08:74:E5:0E:F5:70:9C:78:B2:EE:67:AC:86:BE:4C:3D
-> ```
-> The SHA256 and MD5 hashes of the individual APK files are also available in the `checksum.txt`
-> file for each release.
+```bash
+./gradlew :desktopApp:run
+```
 
-## Donate
+打包原生安装包（支持 macOS `.dmg`、Windows `.exe`、Linux `.AppImage` / `.deb` / `.rpm`）：
 
-You can support Tomato's development
-through [my GitHub Sponsors page](https://github.com/sponsors/nsh07)
-or [my BuyMeACoffee page](https://coff.ee/nsh07):
+```bash
+./gradlew :desktopApp:packageDistributionForCurrentOS
+```
 
-<a href="https://github.com/sponsors/nsh07">
-  <img src=".github/repo_photos/sponsors.png" width="128px">
-</a>
-<a href="https://coff.ee/nsh07">
-  <img src=".github/repo_photos/bmc_qr.png" width="128px">
-</a>
+### 2. 使用 Agent-First CLI (`ptilo`)
 
-### Members and Sponsors
+安装到本地分发目录，或直接通过 Gradle 运行：
 
-- Shun Min Chang ([@jack24254029](https://github.com/jack24254029) on GitHub)
-- Chinedu Oji (on BuyMeACoffee)
-- Zach Alden (on BuyMeACoffee)
+```bash
+./gradlew :cli:installDist
+alias ptilo="./cli/build/install/ptilo/bin/ptilo"
+```
 
-## Special Thanks
+常用命令示例：
 
-Many thanks to Dimu ([@pdimu](https://github.com/pdimu) on GitHub) for helping design multiple features starting with version 2.0.
+```bash
+# 1. 登录 Pixiv（支持交互式浏览器 PKCE、--refresh-token 或无头 --no-input 两步登录）
+ptilo auth login
+ptilo auth list
 
-This app was made possible by these awesome libraries:
+# 2. 搜索插画并输出结构化 JSON（支持 6 档排序、AI / R-18 / 尺寸筛选）
+ptilo search illustrations "白面鸮" --sort POPULAR_DESC --ai HIDE_AI --limit 20 --json
 
-### All platforms
+# 3. 查看首页排行、画师作品与热门标签
+ptilo feed home --mode day
+ptilo search trending
+ptilo user works <artist_uid>
 
-- [FileKit](https://filekit.mintlify.app/introduction) - Cross-platform file operations for Kotlin
-  Multiplatform
-- [MaterialKolor](https://github.com/jordond/materialkolor) - Dynamic Material 3 color schemes
-- [Room](https://developer.android.com/jetpack/androidx/releases/room) - SQLite Database
-- [Vico](https://guide.vico.patrykandpatrick.com/) - Powerful and extensible multiplatform chart
-  library
+# 4. 下载插画原图或导出小说（写入与 GUI 共享的持久化任务队列）
+ptilo download illustration <illust_id> -o ./downloads
+ptilo novel export <novel_id> --format md -o ./novels
+ptilo tasks list
 
-### Desktop
+# 5. 查看网络诊断与已注册的 MCP 工具清单
+ptilo settings diagnostics
+ptilo mcp tools --json
+```
 
-- [Java Audio Stack](https://github.com/bowbahdoe/java-audio-stack) - Repackaged and modularized
-  com.googlecode.soundlibs libraries
+<details>
+<summary>查看完整 CLI 命令组与 MCP 工具契约</summary>
 
-### Fonts
+| 命令组 | 核心子命令 | 说明 |
+| --- | --- | --- |
+| `auth` | `status` / `login` / `list` / `switch` / `remove` | 多账号认证、PKCE / Refresh Token 登录与切换 |
+| `feed` | `home` / `following` / `history` | 今日/周/月/原创/新人榜、关注动态与浏览历史 |
+| `search` | `illustrations` / `novels` / `users` / `trending` | 插画/小说/画师搜索与热门标签趋势 |
+| `user` | `info` / `works` / `bookmarks` / `follow` / `unfollow` | 画师主页信息、作品/收藏列表与关注操作 |
+| `illustration` | `info` / `related` / `comments` / `comment` | 插画元数据、相关作品与评论区读写 |
+| `bookmarks` | `list` / `add` / `remove` | 个人收藏管理 |
+| `download` | `illustration` / `user` / `novel` | 原图/批量画师作品下载与小说导出 |
+| `novel` | `read` / `export` | 小说正文读取与 TXT / Markdown 导出 |
+| `settings` | `get` / `set` / `export` / `import` / `diagnostics` | Shaft JSON 兼容配置往返（自动脱敏）与四维网络诊断 |
+| `tasks` | `list` / `status` / `cancel` | 查看与取消 GUI/CLI 共享下载任务 |
+| `mcp` | `tools` | 列出 `PtiloMcpToolRegistry` 中的 10 项 MCP 工具规范 |
 
-- [Google Sans Flex](https://fonts.google.com/specimen/Google+Sans+Flex) by
-  Google<br/><img src=".github/repo_photos/google-sans-flex.jpg" width="400">
+</details>
 
-## Star History
+## 功能进度与路线图
 
-Please give this repo a star if you liked my work
+详细迁移记录见 [`docs/SHAFT_MIGRATION_PROGRESS.md`](./docs/SHAFT_MIGRATION_PROGRESS.md)：
 
-[![Star History Chart](https://app.repohistory.com/api/svg?repo=nsh07/Tomato&type=Date&background=F9FAEF&color=4C662B)](https://app.repohistory.com/star-history)
+| 模块 | 状态 | 当前覆盖范围 |
+| --- | --- | --- |
+| 认证与多账号 | 已完成 | 内置 WebView PKCE 拦截、外部浏览器 `pixiv://` 回调、Refresh Token、多账号切换与 CLI `--account` 隔离 |
+| Shaft 网络引擎 | 已完成 | 直连、DoH、No-SNI TLS、5 档图床镜像、HTTP/SOCKS5 代理、四维网络诊断 |
+| 发现与搜索 | 已完成 | 排行榜/推荐/关注/收藏/历史、插画与画师双搜、热门标签趋势、AI / R-18 / 尺寸筛选 |
+| 详情、画师与小说 | 已完成 | 侧边详情抽屉、多页原图翻页、相关作品与评论区、画师主页、双栏小说阅读与 TXT/MD 导出 |
+| 下载中心与 Expressive UI | 已完成 | 断点续传持久化队列、Tomato 悬浮 Dock / 侧边栏切换、动态配色与中/英/日三语 |
+| 动图与屏蔽系统 | 计划中 | Ugoira 动图逐帧播放与 GIF 导出、标签/画师/作品屏蔽管理、搜索历史持久化 |
+
+## 视觉印象：抚云间
+
+项目名 **Ptilo** 源自白面鸮（*Ptilopsis*），视觉配色以《明日方舟》0011 韵系列皮肤「抚云间」为灵感——取墨嶂青与云宣白构筑阅读对比，以鸢尾岚衔接羽毛徽标 `assets/ptilo_icon.svg`，并以弦月金与霞落绯作克制点缀。
+
+<p align="center">
+  <img src="./assets/readme/palette-strip.svg" width="100%" alt="抚云间视觉色板：墨嶂青 #1B2332、云宣白 #F5F6FA、鸢尾岚 #6D77B0、烟云灰 #99A3C4、弦月金 #DEC27A、霞落绯 #CF7B88">
+</p>
+
+## 致谢与协议
+
+- UI 底座与 Material 3 Expressive 组件设计基于 [nsh07/Tomato](https://github.com/nsh07/Tomato)。
+- 网络直连、图床路由与配置兼容层对齐 [CeuiLiSA/Pixiv-Shaft](https://github.com/CeuiLiSA/Pixiv-Shaft)。
+- 本项目遵循 [GNU General Public License v3.0](./LICENSE) 开源协议。

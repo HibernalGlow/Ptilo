@@ -64,7 +64,7 @@
     <g transform="translate(52 276)">
       <rect x="0" y="0" width="1096" height="72" rx="16" fill="#1B2332"/>
       <text x="28" y="32" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="700">Clean-Room Core Use Cases</text>
-      <text x="28" y="56" fill="#CBD2EC" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17">:core:contracts · :core:domain · :core:application  (Auth / Pixiv / Download / Settings)</text>
+      <text x="28" y="56" fill="#CBD2EC" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">:core:contracts · :core:domain · :core:application  (Auth / Pixiv / Download / Settings)</text>
       <rect x="936" y="18" width="134" height="36" rx="10" fill="#DEC27A" fill-opacity="0.18" stroke="#DEC27A" stroke-opacity="0.7" stroke-width="1"/>
       <text x="1003" y="42" text-anchor="middle" fill="#DEC27A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="700">100% SHARED</text>
     </g>
@@ -82,12 +82,12 @@
       <!-- Shaft Network Engine -->
       <rect x="0" y="0" width="534" height="82" rx="14" fill="#FFFFFF" stroke="#99A3C4" stroke-width="1.5"/>
       <text x="24" y="34" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="21" font-weight="700">Shaft Network Engine</text>
-      <text x="24" y="62" fill="#5B6580" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17">DoH · No-SNI TLS · 5 Mirrors · Proxy · Diagnostics</text>
+      <text x="24" y="62" fill="#5B6580" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">DoH · No-SNI TLS · 5 Mirrors · Proxy · 4D Diag</text>
 
       <!-- SQLite WAL Storage -->
       <rect x="562" y="0" width="534" height="82" rx="14" fill="#FFFFFF" stroke="#99A3C4" stroke-width="1.5"/>
       <text x="586" y="34" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="21" font-weight="700">SQLite WAL Persistence</text>
-      <text x="586" y="62" fill="#5B6580" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17">~/.ptilo/ptilo.db · Multi-Account · Task Queue</text>
+      <text x="586" y="62" fill="#5B6580" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">~/.ptilo/ptilo.db · Multi-Account · Task Queue</text>
     </g>
 
     <rect x="0.75" y="0.75" width="1198.5" height="488.5" rx="21.25" fill="none" stroke="#D7DCEB" stroke-width="1.5"/>
