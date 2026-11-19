@@ -154,6 +154,55 @@ data class UserSummaryDto(
 )
 
 @Serializable
+data class UserDetailDto(
+    val id: Long,
+    val name: String,
+    val account: String,
+    val avatarUrl: String,
+    val comment: String = "",
+    val isFollowed: Boolean = false,
+    val totalIllusts: Int = 0,
+    val totalManga: Int = 0,
+    val totalNovels: Int = 0,
+    val totalFollowUsers: Int = 0
+)
+
+@Serializable
+data class IllustDetailDto(
+    val summary: IllustSummaryDto,
+    val caption: String = "",
+    val pageUrls: List<String> = emptyList()
+)
+
+@Serializable
+data class BrowseHistoryDto(
+    val workId: Long,
+    val title: String,
+    val authorId: Long,
+    val authorName: String,
+    val coverUrl: String,
+    val workType: String,
+    val visitedAt: Long
+)
+
+@Serializable
+data class TrendingTagDto(
+    val tag: String,
+    val translatedName: String? = null,
+    val previewUrl: String = ""
+)
+
+@Serializable
+data class IllustCommentDto(
+    val id: Long,
+    val comment: String,
+    val date: String,
+    val userId: Long,
+    val userName: String,
+    val userAvatarUrl: String = ""
+)
+
+@Serializable
 data class DownloadTaskDto(
     val taskId: String,
     val workId: Long,

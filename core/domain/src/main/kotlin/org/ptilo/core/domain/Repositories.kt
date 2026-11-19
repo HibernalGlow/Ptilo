@@ -12,6 +12,8 @@ interface AuthGateway {
 interface PixivGateway {
     suspend fun getWalkthroughIllusts(settings: PtiloSettings): PagedItems<PixivIllust>
     suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String? = null): PagedItems<PixivIllust>
+    suspend fun getFollowingIllusts(settings: PtiloSettings, restrict: String = "all", cursor: String? = null): PagedItems<PixivIllust>
+    suspend fun getRelatedIllusts(settings: PtiloSettings, illustId: Long, cursor: String? = null): PagedItems<PixivIllust>
     suspend fun getIllustRanking(settings: PtiloSettings, mode: String = "day", offset: Int = 0, cursor: String? = null): PagedItems<PixivIllust>
     suspend fun getIllustDetail(settings: PtiloSettings, illustId: Long): PixivIllust
     suspend fun searchIllusts(
@@ -36,6 +38,9 @@ interface PixivGateway {
         offset: Int = 0
     ): PagedItems<PixivUser>
 
+    suspend fun getUserDetail(settings: PtiloSettings, userId: Long): org.ptilo.core.contracts.UserDetailDto
+    suspend fun followUser(settings: PtiloSettings, userId: Long, restrict: String = "public")
+    suspend fun unfollowUser(settings: PtiloSettings, userId: Long)
     suspend fun getUserIllusts(settings: PtiloSettings, userId: Long, offset: Int = 0, cursor: String? = null): PagedItems<PixivIllust>
 
     suspend fun addIllustBookmark(settings: PtiloSettings, illustId: Long, restrict: String = "public")
@@ -44,6 +49,10 @@ interface PixivGateway {
 
     suspend fun getNovelDetail(settings: PtiloSettings, novelId: Long): PixivNovel
     suspend fun getNovelContent(settings: PtiloSettings, novelId: Long): NovelContent
+
+    suspend fun getTrendingIllustTags(settings: PtiloSettings): List<org.ptilo.core.contracts.TrendingTagDto>
+    suspend fun getIllustComments(settings: PtiloSettings, illustId: Long): List<org.ptilo.core.contracts.IllustCommentDto>
+    suspend fun postIllustComment(settings: PtiloSettings, illustId: Long, comment: String)
 }
 
 interface DownloadGateway {

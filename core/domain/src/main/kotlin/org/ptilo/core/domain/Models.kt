@@ -98,7 +98,14 @@ data class PtiloSettings(
     val desktopProxyType: ProxyType = ProxyType.SYSTEM,
     val desktopProxyHost: String = "127.0.0.1",
     val desktopProxyPort: Int = 7890,
-    val allowInsecureNoSniImageTls: Boolean = false
+    val allowInsecureNoSniImageTls: Boolean = false,
+
+    // Tomato Expressive 外观、侧栏与多语言持久化
+    val appTheme: String = "auto",
+    val seedColorArgb: Long = 0xFF6B5CE7L,
+    val blackTheme: Boolean = false,
+    val useSidebarNavigation: Boolean = false,
+    val appLanguage: String = "zh"
 )
 
 @Serializable
