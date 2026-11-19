@@ -42,17 +42,26 @@ class PtiloMcpToolRegistryTest {
         val pixivGateway = object : PixivGateway {
             override suspend fun getWalkthroughIllusts(settings: PtiloSettings) = PagedItems<PixivIllust>(emptyList())
             override suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String?) = PagedItems<PixivIllust>(emptyList())
+            override suspend fun getFollowingIllusts(settings: PtiloSettings, restrict: String, cursor: String?) = PagedItems<PixivIllust>(emptyList())
+            override suspend fun getRelatedIllusts(settings: PtiloSettings, illustId: Long, cursor: String?) = PagedItems<PixivIllust>(emptyList())
             override suspend fun getIllustRanking(settings: PtiloSettings, mode: String, offset: Int, cursor: String?) = PagedItems<PixivIllust>(emptyList())
             override suspend fun getIllustDetail(settings: PtiloSettings, illustId: Long) = PixivIllust()
             override suspend fun searchIllusts(settings: PtiloSettings, query: String, sort: SearchSortType, offset: Int, cursor: String?) = PagedItems<PixivIllust>(emptyList())
             override suspend fun searchNovels(settings: PtiloSettings, query: String, sort: SearchSortType, offset: Int, cursor: String?) = PagedItems<PixivNovel>(emptyList())
             override suspend fun searchUsers(settings: PtiloSettings, query: String, offset: Int) = PagedItems<PixivUser>(emptyList())
+            override suspend fun getUserDetail(settings: PtiloSettings, userId: Long) =
+                org.ptilo.core.contracts.UserDetailDto(id = userId, name = "", account = "", avatarUrl = "")
+            override suspend fun followUser(settings: PtiloSettings, userId: Long, restrict: String) {}
+            override suspend fun unfollowUser(settings: PtiloSettings, userId: Long) {}
             override suspend fun getUserIllusts(settings: PtiloSettings, userId: Long, offset: Int, cursor: String?) = PagedItems<PixivIllust>(emptyList())
             override suspend fun addIllustBookmark(settings: PtiloSettings, illustId: Long, restrict: String) {}
             override suspend fun deleteIllustBookmark(settings: PtiloSettings, illustId: Long) {}
             override suspend fun getUserBookmarkIllusts(settings: PtiloSettings, userId: Long, maxBookmarkId: Long?) = PagedItems<PixivIllust>(emptyList())
             override suspend fun getNovelDetail(settings: PtiloSettings, novelId: Long) = PixivNovel()
             override suspend fun getNovelContent(settings: PtiloSettings, novelId: Long) = NovelContent(0L, "", "", "")
+            override suspend fun getTrendingIllustTags(settings: PtiloSettings) = emptyList<org.ptilo.core.contracts.TrendingTagDto>()
+            override suspend fun getIllustComments(settings: PtiloSettings, illustId: Long) = emptyList<org.ptilo.core.contracts.IllustCommentDto>()
+            override suspend fun postIllustComment(settings: PtiloSettings, illustId: Long, comment: String) {}
         }
         val dlGateway = object : DownloadGateway {
             override suspend fun downloadFile(url: String, destFile: File, settings: PtiloSettings, onProgress: (Long, Long) -> Unit) = Result.success(0L)
