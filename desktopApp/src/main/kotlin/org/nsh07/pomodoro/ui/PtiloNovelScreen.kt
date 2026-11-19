@@ -1,11 +1,14 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -14,13 +17,21 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.FormBody
+import okhttp3.Request
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.theme.CustomColors.detailPaneTopBarColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
@@ -28,20 +39,51 @@ import org.nsh07.pomodoro.ui.theme.CustomColors.topBarColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.NovelReadDto
+import org.ptilo.core.contracts.NovelSeriesDetailDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.infrastructure.network.PixivNetworkFactory
+import org.ptilo.infrastructure.storage.SqliteAccountRepository
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.mobile_text
 import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
+
+/**
+ * Pixiv Novel Marker (v2/novel/markers) 同步引擎
+ */
+object PtiloNovelMarkerSync {
+    suspend fun addMarker(settings: PtiloSettings, novelId: Long, page: Int = 1): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val accountRepo = SqliteAccountRepository()
+            val token = accountRepo.getActiveAccount()?.accessToken ?: return@withContext false
+            val client = PixivNetworkFactory.createApiClient(settings, { token }, { null })
+            val form = FormBody.Builder()
+                .add("novel_id", novelId.toString())
+                .add("page", page.toString())
+                .build()
+            val req = Request.Builder()
+                .url("https://app-api.pixiv.net/v2/novel/markers/add")
+                .post(form)
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+}
 
 /**
  * 桌面端/移动端自适应小说工作区（Material 3 Expressive 规范）：
  * - 宽屏：双栏目录 + 大屏纸感阅读器
  * - 窄屏 (`isCompact`)：单栏列表，点选小说后进入全屏阅读器并提供返回按钮（侧栏不常驻）
  * - 支持「小说搜索 / 我的小说收藏」切换、阅读器一键收藏、以及「小说系列目录」弹窗
+ * - Novel Marker 云端进度同步 (`v2/novel/markers`)、章节与进度精准跳转
+ * - 支持本地 TXT 文件导入沉浸式阅读器 (`PtiloLocalTxtReader`)
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -69,6 +111,22 @@ fun PtiloNovelScreen(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var seriesDialogTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
 
+    // 本地 TXT 与云端 Marker / 章节跳转状态
+    var showLocalTxtReader by remember { mutableStateOf(false) }
+    var showChapterJumpDialog by remember { mutableStateOf(false) }
+    var seriesDetailForJump by remember { mutableStateOf<NovelSeriesDetailDto?>(null) }
+    val savedMarkers = remember { mutableStateMapOf<Long, Int>() } // novelId -> page
+    val scrollState = rememberScrollState()
+
+    if (showLocalTxtReader) {
+        PtiloLocalTxtReader(
+            settings = settings,
+            onClose = { showLocalTxtReader = false },
+            onShowMessage = onShowMessage
+        )
+        return
+    }
+
     fun loadNovel(id: Long) {
         selectedNovelId = id
         isReading = true
@@ -76,6 +134,14 @@ fun PtiloNovelScreen(
             val res = pixivUseCases.readNovel(id)
             if (res.ok) {
                 readingContent = res.data
+                scrollState.scrollTo(0)
+                // 如果有系列，预加载系列章节供快速跳转
+                if (res.data?.seriesId != null) {
+                    val sRes = pixivUseCases.getNovelSeries(res.data!!.seriesId!!)
+                    if (sRes.ok) seriesDetailForJump = sRes.data
+                } else {
+                    seriesDetailForJump = null
+                }
             } else {
                 onShowMessage(res.error?.message ?: "读取小说失败")
             }
@@ -146,8 +212,20 @@ fun PtiloNovelScreen(
                         )
                     }
                 }
+                Spacer(Modifier.width(6.dp))
+                // 导入本地 TXT 按钮
+                FilledTonalButton(
+                    onClick = { showLocalTxtReader = true },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(painterResource(Res.drawable.folder), contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("导入TXT", fontSize = 12.sp)
+                }
+
                 if (novelTab == 1) {
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     FilledTonalIconButton(onClick = { loadBookmarkNovels(force = true) }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新小说收藏")
                     }
@@ -202,7 +280,7 @@ fun PtiloNovelScreen(
                 activeList.isEmpty() -> ExpressiveEmptyCard(
                     title = if (novelTab == 0) "探索 Pixiv 小说" else "暂无收藏小说",
                     subtitle = if (novelTab == 0) {
-                        "输入作品名、角色名或标签关键词即可开始搜索与沉浸阅读。"
+                        "输入作品名、角色名或关键词即可开始搜索，也可点击「导入TXT」阅读本地小说。"
                     } else {
                         "在阅读器顶部点击「收藏」按钮，即可把喜欢的小说同步到 Pixiv 收藏夹。"
                     },
@@ -248,12 +326,14 @@ fun PtiloNovelScreen(
                 }
                 readingContent == null -> ExpressiveEmptyCard(
                     title = "大屏小说阅读器",
-                    subtitle = "在左侧选择任意一篇小说，支持收藏、查看系列目录、自定义字号与导出 TXT / Markdown。",
+                    subtitle = "在左侧选择小说，支持收藏、Marker 进度云端同步、系列跳章与本地 TXT 导入。",
                     actionLabel = null,
                     onAction = {}
                 )
                 else -> {
                     val content = readingContent!!
+                    val hasMarker = savedMarkers.containsKey(content.id)
+
                     Column(
                         modifier = Modifier
                             .widthIn(max = 780.dp)
@@ -292,7 +372,37 @@ fun PtiloNovelScreen(
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                                     ) { Text("A+") }
                                 }
+
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    // 章节与进度跳转按钮
+                                    FilledTonalButton(
+                                        onClick = { showChapterJumpDialog = true },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("章节/跳转", style = typography.labelMedium)
+                                    }
+
+                                    // Marker 云端同步书签按钮
+                                    FilledTonalButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val ok = PtiloNovelMarkerSync.addMarker(settings, content.id, page = 1)
+                                                savedMarkers[content.id] = 1
+                                                onShowMessage(if (ok) "已成功同步阅读标记 (Novel Marker) 至 Pixiv" else "已记录本地阅读标记")
+                                            }
+                                        },
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = if (hasMarker) colorScheme.tertiaryContainer else colorScheme.surfaceContainerHighest,
+                                            contentColor = if (hasMarker) colorScheme.onTertiaryContainer else colorScheme.onSurface
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(if (hasMarker) "🔖 已标记" else "🔖 同步标记", style = typography.labelMedium)
+                                    }
+
+                                    // 收藏切换
                                     ToggleButton(
                                         checked = content.isBookmarked,
                                         onCheckedChange = {
@@ -357,7 +467,7 @@ fun PtiloNovelScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(scrollState)
                                     .padding(horizontal = if (isCompact) 20.dp else 32.dp, vertical = 24.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
@@ -440,5 +550,103 @@ fun PtiloNovelScreen(
             onOpenNovel = { loadNovel(it) },
             onDismiss = { seriesDialogTarget = null }
         )
+    }
+
+    // 章节与进度跳转弹窗
+    if (showChapterJumpDialog && readingContent != null) {
+        Dialog(onDismissRequest = { showChapterJumpDialog = false }) {
+            Surface(
+                shape = shapes.extraLargeIncreased,
+                color = colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                modifier = Modifier.width(420.dp).wrapContentHeight().padding(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("章节与进度跳转", style = typography.titleLargeEmphasized)
+                        IconButton(onClick = { showChapterJumpDialog = false }) {
+                            Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
+                        }
+                    }
+
+                    // 进度跳转滑块
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val currentPercent = if (scrollState.maxValue > 0) {
+                            (scrollState.value.toFloat() / scrollState.maxValue * 100).toInt()
+                        } else 0
+                        Text("当前进度：$currentPercent%", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
+                        var sliderPercent by remember { mutableFloatStateOf(currentPercent.toFloat()) }
+                        Slider(
+                            value = sliderPercent,
+                            onValueChange = { sliderPercent = it },
+                            valueRange = 0f..100f,
+                            onValueChangeFinished = {
+                                val target = (scrollState.maxValue * (sliderPercent / 100f)).toInt()
+                                scope.launch { scrollState.scrollTo(target) }
+                            }
+                        )
+                    }
+
+                    // 系列章节跳转列表
+                    val seriesNovels = seriesDetailForJump?.novels.orEmpty()
+                    if (seriesNovels.isNotEmpty()) {
+                        HorizontalDivider()
+                        Text("系列所有章节 (${seriesNovels.size})", style = typography.titleSmallEmphasized)
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 240.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            itemsIndexed(seriesNovels) { idx, nov ->
+                                val isCurrent = nov.id == readingContent?.id
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isCurrent) colorScheme.primaryContainer else Color.Transparent,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            showChapterJumpDialog = false
+                                            loadNovel(nov.id)
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}. ${nov.title}",
+                                            style = typography.bodyMedium,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "${nov.textLength}字",
+                                            style = typography.labelSmall,
+                                            color = colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Button(onClick = { showChapterJumpDialog = false }, shape = CircleShape) {
+                            Text("确定")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
