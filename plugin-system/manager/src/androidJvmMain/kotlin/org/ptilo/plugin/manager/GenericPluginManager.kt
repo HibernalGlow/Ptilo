@@ -60,6 +60,10 @@ class GenericPluginManager(
     private val signatureVerifier: PluginSignatureVerifier = PluginSignatureVerifier { _, _ -> Result.success(Unit) },
     private val extraHostBindings: (PluginManifest, List<PluginPermission>, Zipline) -> Unit = { _, _, _ -> }
 ) {
+    /** 插件安装根目录，供设置页展示与外部排查。 */
+    val pluginsRootDir: File
+        get() = environment.pluginsRootDir
+
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
