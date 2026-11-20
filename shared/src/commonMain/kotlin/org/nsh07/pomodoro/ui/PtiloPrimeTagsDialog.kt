@@ -118,7 +118,7 @@ fun PtiloPrimeTagsDialog(
                         columns = GridCells.Adaptive(minSize = 145.dp),
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalItemSpacing = 10.dp,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 12.dp)
                     ) {
                         items(filteredTags, key = { it.tag.name }) { item ->

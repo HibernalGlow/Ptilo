@@ -391,10 +391,12 @@ data class PtiloSettings(
     // 小说偏好（Ptilo 拓展）
     val novelFontSize: Int = 18,
     val novelLineSpacing: Float = 1.6f,
+    val defaultNovelExportFormat: String = "",
 
     // 下载偏好（Ptilo 拓展）
     val downloadConcurrentTasks: Int = 3,
     val fileNameTemplate: String = "{id}_{title}_p{page}",
+    val ugoiraSaveFormat: Int = 1,
 
     // 桌面与 CLI 专属命名空间（Ptilo 拓展）
     val desktopDownloadDir: String = "",

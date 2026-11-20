@@ -236,6 +236,7 @@ object ShaftSettingsCompat {
             novelPath = sanitized["novelPath"]?.jsonPrimitive?.content.orEmpty(),
             gifResultPath = sanitized["gifResultPath"]?.jsonPrimitive?.content.orEmpty(),
             gifZipPath = sanitized["gifZipPath"]?.jsonPrimitive?.content.orEmpty(),
+            ugoiraSaveFormat = sanitized["ugoiraSaveFormat"]?.jsonPrimitive?.intOrNull ?: 1,
             gifUnzipPath = sanitized["gifUnzipPath"]?.jsonPrimitive?.content.orEmpty(),
             webDownloadPath = sanitized["webDownloadPath"]?.jsonPrimitive?.content.orEmpty(),
             novelHolderColor = sanitized["novelHolderColor"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -613,7 +614,7 @@ object ShaftSettingsCompat {
             put("autoPlayUgoira", settings.shaftNative.autoPlayUgoira)
             put("ugoiraPlayButtonPosition", settings.shaftNative.ugoiraPlayButtonPosition)
             put("viewerViewportLinkMode", settings.shaftNative.viewerViewportLinkMode)
-            put("ugoiraSaveFormat", settings.shaftNative.ugoiraSaveFormat)
+            put("ugoiraSaveFormat", settings.ugoiraSaveFormat)
             put("autoRefreshHomeFeed", settings.shaftNative.autoRefreshHomeFeed)
             put("recommendHotTagsFirst", settings.shaftNative.recommendHotTagsFirst)
             put("doubleTapZoomMode", settings.shaftNative.doubleTapZoomMode)

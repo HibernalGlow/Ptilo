@@ -36,6 +36,7 @@ import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.bolt
+import tomato.shared.generated.resources.bookmark
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.gavel
@@ -51,6 +52,7 @@ private enum class PtiloSettingSection(
     NETWORK(Res.drawable.globe),
     THEME(Res.drawable.palette),
     APPEARANCE(Res.drawable.grid_view),
+    BROWSE(Res.drawable.bookmark),
     AI_TRANSLATE(Res.drawable.bolt),
     MUTE(Res.drawable.gavel),
     BACKUP(Res.drawable.backup),
@@ -61,6 +63,7 @@ private enum class PtiloSettingSection(
         NETWORK -> s.catNetworkTitle
         THEME -> s.catThemeTitle
         APPEARANCE -> s.catAppearanceTitle
+        BROWSE -> "浏览与过滤"
         AI_TRANSLATE -> "翻译与 AI"
         MUTE -> s.catMuteTitle
         BACKUP -> "同步与备份"
@@ -72,6 +75,7 @@ private enum class PtiloSettingSection(
         NETWORK -> s.catNetworkSub
         THEME -> s.catThemeSub
         APPEARANCE -> s.catAppearanceSub
+        BROWSE -> "足迹历史、私密收藏与关注、已收藏过滤、小说字数与评论过滤"
         AI_TRANSLATE -> "漫画/小说云端翻译、AI 标签识别规则与就地过滤"
         MUTE -> s.catMuteSub
         BACKUP -> "WebDAV / GitHub 仓库云同步、ZIP 打包导出与恢复"
@@ -106,6 +110,9 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("网络直连、DoH 与图床镜像", "免翻直连、安全 DNS、5 档图床与代理设置", "network doh proxy image host 直连 代理 图床 诊断", PtiloSettingSection.NETWORK, 0),
     SettingSearchEntry("屏蔽管理", "标签、画师与作品黑名单", "mute block blacklist 屏蔽 黑名单", PtiloSettingSection.MUTE, 0),
     SettingSearchEntry("下载目录与并发线程", "下载路径、命名模板与 Aria2 远程下载", "download dir template aria2 下载 目录 并发", PtiloSettingSection.DOWNLOAD, 0),
+    SettingSearchEntry("足迹记录与私密收藏", "记录足迹历史、默认私密收藏/关注与取消收藏", "history bookmark star private 足迹 历史 收藏 私密 关注 取消", PtiloSettingSection.BROWSE, 0),
+    SettingSearchEntry("已收藏作品过滤", "榜单、推荐流与搜索结果中过滤已收藏作品", "filter bookmark star 过滤 收藏 榜单 推荐 搜索", PtiloSettingSection.BROWSE, 5),
+    SettingSearchEntry("小说与评论过滤规则", "小说最小/最大字数限制、标签广告过滤与评论反垃圾", "novel comment filter 小说 评论 过滤 字数 垃圾 广告", PtiloSettingSection.BROWSE, 9),
     SettingSearchEntry("关于 Ptilo 与开源协议", "版本号、Tomato / Shaft / NeriPlayer 致谢与 GPL-3.0", "about version license gpl 关于 协议", PtiloSettingSection.ABOUT, 0)
 )
 
@@ -360,6 +367,13 @@ fun PtiloSettingsScreen(
                         onUpdateSettings = onUpdateSettings,
                         onOpenDockCustomize = onOpenDockCustomize,
                         onOpenCardCustomize = onOpenCardCustomize
+                    )
+
+                    PtiloSettingSection.BROWSE -> BrowseSettingsDetailPane(
+                        settings = settings,
+                        bottomPadding = bottomPadding,
+                        onBack = compactBack,
+                        onUpdateSettings = onUpdateSettings
                     )
 
                     PtiloSettingSection.AI_TRANSLATE -> PtiloAiAndTranslateSettingsPane(
