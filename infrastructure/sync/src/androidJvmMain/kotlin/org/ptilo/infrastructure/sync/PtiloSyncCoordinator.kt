@@ -44,7 +44,8 @@ class PtiloSyncCoordinator(
             watchLater = if (settings.syncIncludeWatchLater) watchLaterRepository?.listWatchLater(300, 0).orEmpty() else emptyList(),
             mutedTags = if (settings.syncIncludeMutes) muteRepository?.getMutedTags().orEmpty() else emptyList(),
             mutedUsers = if (settings.syncIncludeMutes) muteRepository?.getMutedUsers().orEmpty() else emptyList(),
-            mutedWorks = if (settings.syncIncludeMutes) muteRepository?.getMutedWorks().orEmpty() else emptyList()
+            mutedWorks = if (settings.syncIncludeMutes) muteRepository?.getMutedWorks().orEmpty() else emptyList(),
+            pinnedAuthors = settings.pinnedAuthors
         )
     }
 
@@ -67,6 +68,12 @@ class PtiloSyncCoordinator(
         }
         if (currentSettings.syncIncludeSearchPresets && envelope.searchPresets.isNotEmpty()) {
             nextSettings = nextSettings.copy(searchPresets = envelope.searchPresets)
+        }
+        if (envelope.pinnedAuthors.isNotEmpty()) {
+            nextSettings = nextSettings.copy(pinnedAuthors = envelope.pinnedAuthors)
+        }
+        if (envelope.pinnedAuthors.isNotEmpty()) {
+            nextSettings = nextSettings.copy(pinnedAuthors = envelope.pinnedAuthors)
         }
         settingsRepository.save(nextSettings)
 

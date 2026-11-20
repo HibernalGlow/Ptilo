@@ -1,0 +1,261 @@
+/*
+ * Cross-platform Translation Engine for Ptilo CMP
+ * - GoogleWebTranslator: directly ported from CeuiLiSA/Pixiv-Shaft (GoogleWebTranslator.kt, commit 81294d9, GPL-3.0)
+ * - OpenAiCompatTranslator: supports OpenAI / DeepSeek / Gemini / Ollama for text, bilingual novel & multimodal manga page translation
+ */
+package org.ptilo.infrastructure.sync
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.TranslateEngineType
+import java.io.IOException
+import java.util.Base64
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.coroutineContext
+
+data class MangaBubbleTranslation(
+    val index: Int,
+    val original: String,
+    val translated: String
+)
+
+/**
+ * 跨平台统一翻译引擎：
+ * 1. 默认提供免密钥 `GoogleWebTranslator`（直接复用 Shaft v4.9.9 的 POST 批处理与逐条回退逻辑），开箱即用。
+ * 2. 支持 OpenAI 兼容接口（可配置自定义 BaseURL / Model / API Key），用于高质量小说全文双语翻译与多模态漫画页面直接识图翻译。
+ */
+class PtiloTranslatorEngine(
+    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private val googleEndpoint = "https://translate.googleapis.com/translate_a/single"
+
+    suspend fun translateText(
+        text: String,
+        settings: PtiloSettings,
+        apiKey: String = ""
+    ): Result<String> = runCatching {
+        if (text.isBlank()) return@runCatching text
+        val targetLang = settings.translateTargetLang.ifBlank { "zh-CN" }
+        if (settings.translateEngine == TranslateEngineType.OPENAI_COMPAT && apiKey.isNotBlank()) {
+            callOpenAiText(
+                baseUrl = settings.aiTranslateBaseUrl,
+                model = settings.aiTranslateModel,
+                apiKey = apiKey,
+                prompt = "请将以下日文/外文内容准确自然地翻译为 $targetLang，保留原有分段与语气，仅输出译文：\n\n$text"
+            )
+        } else {
+            callGoogleWebSingle(text, targetLang)
+        }
+    }
+
+    /**
+     * 批量翻译（用于小说段落双语对照与评论批量翻译，移植自 Shaft GoogleWebTranslator 批处理 + 逐条兜底机制）。
+     */
+    suspend fun translateParagraphs(
+        paragraphs: List<String>,
+        settings: PtiloSettings,
+        apiKey: String = "",
+        onProgress: ((done: Int, total: Int) -> Unit)? = null
+    ): Result<List<String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (paragraphs.isEmpty()) return@runCatching emptyList()
+            val results = MutableList(paragraphs.size) { "" }
+            val targetLang = settings.translateTargetLang.ifBlank { "zh-CN" }
+
+            var idx = 0
+            while (idx < paragraphs.size) {
+                coroutineContext.ensureActive()
+                val batch = mutableListOf<Pair<Int, String>>()
+                var chars = 0
+                while (idx < paragraphs.size && batch.size < 12 && (chars + paragraphs[idx].length <= 2800 || batch.isEmpty())) {
+                    val text = paragraphs[idx]
+                    if (text.isNotBlank()) {
+                        batch.add(idx to text)
+                        chars += text.length
+                    }
+                    idx++
+                }
+                if (batch.isNotEmpty()) {
+                    val joined = batch.joinToString("\n") { it.second.replace('\n', ' ') }
+                    val translatedBatch = runCatching {
+                        if (settings.translateEngine == TranslateEngineType.OPENAI_COMPAT && apiKey.isNotBlank()) {
+                            callOpenAiText(
+                                baseUrl = settings.aiTranslateBaseUrl,
+                                model = settings.aiTranslateModel,
+                                apiKey = apiKey,
+                                prompt = "请逐行将以下 ${batch.size} 段小说文本翻译为 $targetLang，严格保持恰好 ${batch.size} 行一一对应，不要添加编号或额外说明：\n\n$joined"
+                            )
+                        } else {
+                            callGoogleWebSingle(joined, targetLang)
+                        }
+                    }.getOrNull()
+
+                    val lines = translatedBatch?.split("\n")?.map { it.trim() }
+                    if (lines != null && lines.size == batch.size) {
+                        batch.forEachIndexed { j, (origIdx, _) -> results[origIdx] = lines[j] }
+                    } else {
+                        for ((origIdx, origText) in batch) {
+                            coroutineContext.ensureActive()
+                            results[origIdx] = runCatching { callGoogleWebSingle(origText, targetLang) }.getOrDefault(origText)
+                        }
+                    }
+                }
+                onProgress?.invoke(idx, paragraphs.size)
+            }
+            results
+        }
+    }
+
+    /**
+     * 漫画页面翻译（跨平台 CMP 方案）：
+     * - 当配置了 OpenAI 兼容多模态 API Key（如 GPT-4o / Gemini / Qwen-VL）时，直接上传漫画图片字节，
+     *   一次性完成气泡 OCR 识别与翻译，返回结构化气泡对照列表，无需 Android 端 ONNX 模型。
+     * - 未配置 AI Key 时，降级返回提示并允许用户手动输入/粘贴气泡日文走免密钥 Google Web 翻译。
+     */
+    suspend fun translateMangaImage(
+        imageBytes: ByteArray,
+        mimeType: String = "image/jpeg",
+        settings: PtiloSettings,
+        apiKey: String
+    ): Result<List<MangaBubbleTranslation>> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(apiKey.isNotBlank()) {
+                "漫画识图翻译需要配置 OpenAI 兼容多模态 API Key（如 GPT-4o-mini / Gemini / Qwen-VL），可在「设置 → 翻译与 AI」中填写"
+            }
+            val targetLang = settings.translateTargetLang.ifBlank { "zh-CN" }
+            val b64 = Base64.getEncoder().encodeToString(imageBytes)
+            val dataUrl = "data:$mimeType;base64,$b64"
+            val endpoint = "${settings.aiTranslateBaseUrl.trim().trimEnd('/')}/chat/completions"
+
+            val bodyObj = buildJsonObject {
+                put("model", settings.aiTranslateModel.ifBlank { "gpt-4o-mini" })
+                put("temperature", 0.2)
+                put("messages", buildJsonArray {
+                    add(buildJsonObject {
+                        put("role", "user")
+                        put("content", buildJsonArray {
+                            add(buildJsonObject {
+                                put("type", "text")
+                                put(
+                                    "text",
+                                    "请按漫画阅读顺序（从右到左、从上到下）识别图片中的所有日文/外文对话气泡与拟声词，并翻译为 $targetLang。严格按每行一条「原文 ||| 译文」的格式输出，不要输出其他解释。"
+                                )
+                            })
+                            add(buildJsonObject {
+                                put("type", "image_url")
+                                put("image_url", buildJsonObject { put("url", dataUrl) })
+                            })
+                        })
+                    })
+                })
+            }.toString()
+
+            val req = Request.Builder()
+                .url(endpoint)
+                .header("Authorization", "Bearer ${apiKey.trim()}")
+                .post(bodyObj.toRequestBody(jsonMediaType))
+                .build()
+
+            httpClient.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw IOException("漫画翻译 API HTTP ${resp.code}: ${raw.take(160)}")
+                val root = json.parseToJsonElement(raw).jsonObject
+                val content = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+                    ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.content.orEmpty()
+
+                content.lines()
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .mapIndexed { idx, line ->
+                        val parts = line.split("|||", limit = 2)
+                        if (parts.size == 2) {
+                            MangaBubbleTranslation(idx + 1, parts[0].trim(), parts[1].trim())
+                        } else {
+                            MangaBubbleTranslation(idx + 1, "", line)
+                        }
+                    }
+            }
+        }
+    }
+
+    private suspend fun callGoogleWebSingle(text: String, targetLang: String): String = withContext(Dispatchers.IO) {
+        val form = FormBody.Builder()
+            .add("client", "gtx")
+            .add("sl", "auto")
+            .add("tl", targetLang)
+            .add("dt", "t")
+            .add("q", text)
+            .build()
+        val req = Request.Builder()
+            .url(googleEndpoint)
+            .header("User-Agent", "Mozilla/5.0")
+            .post(form)
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("Google 翻译返回 HTTP ${resp.code}")
+            val root = json.parseToJsonElement(body).jsonArray
+            val sentences = root.firstOrNull() as? JsonArray ?: return@use text
+            buildString {
+                for (el in sentences) {
+                    val seg = (el as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content
+                    if (seg != null) append(seg)
+                }
+            }.ifBlank { text }
+        }
+    }
+
+    private suspend fun callOpenAiText(
+        baseUrl: String,
+        model: String,
+        apiKey: String,
+        prompt: String
+    ): String = withContext(Dispatchers.IO) {
+        val endpoint = "${baseUrl.trim().trimEnd('/')}/chat/completions"
+        val payload = buildJsonObject {
+            put("model", model.ifBlank { "gpt-4o-mini" })
+            put("temperature", 0.3)
+            put("messages", buildJsonArray {
+                add(buildJsonObject {
+                    put("role", "user")
+                    put("content", prompt)
+                })
+            })
+        }.toString()
+        val req = Request.Builder()
+            .url(endpoint)
+            .header("Authorization", "Bearer ${apiKey.trim()}")
+            .post(payload.toRequestBody(jsonMediaType))
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("AI 翻译返回 HTTP ${resp.code}: ${raw.take(160)}")
+            val root = json.parseToJsonElement(raw).jsonObject
+            root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+                ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.content?.trim()
+                ?: throw IOException("AI 翻译未返回有效文本")
+        }
+    }
+}

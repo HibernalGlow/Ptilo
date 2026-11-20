@@ -83,4 +83,39 @@ class ShaftSettingsCompatTest {
         val exitToggled = ShaftSettingsCompat.setByKey(toggled, "ui.confirmexit", "false")!!
         assertFalse(exitToggled.confirmExitEnabled)
     }
+
+    @Test
+    fun testUpstreamShaftRootFieldsAndPtiloExtensionsIsolation() {
+        val custom = PtiloSettings(
+            directConnect = true,
+            legacyShaftAppLanguage = "ja",
+            imageReadTimeoutSeconds = 18,
+            maxConcurrentDownloads = 5,
+            aiBlockStrength = 2,
+            aiBlockExemptAuthorIds = listOf(1001L, 2002L),
+            appLanguage = "zh",
+            appTheme = "dark",
+            useSidebarNavigation = true
+        )
+        val exported = ShaftSettingsCompat.exportToJson(custom)
+        // 验证根字段与 Shaft 原生字段 1:1 一致
+        assertTrue(exported.contains("\"autoFuckChina\": true"))
+        assertTrue(exported.contains("\"imageReadTimeoutSeconds\": 18"))
+        assertTrue(exported.contains("\"maxConcurrentDownloads\": 5"))
+        assertTrue(exported.contains("\"aiBlockStrength\": 2"))
+        assertTrue(exported.contains("\"appLanguage\": \"ja\""))
+        // 验证 Ptilo 专属设置隔离在 ptiloExtensions 下
+        assertTrue(exported.contains("\"ptiloExtensions\""))
+
+        val imported = ShaftSettingsCompat.importFromJson(exported).settings
+        assertTrue(imported.directConnect)
+        assertEquals("ja", imported.legacyShaftAppLanguage)
+        assertEquals(18, imported.imageReadTimeoutSeconds)
+        assertEquals(5, imported.maxConcurrentDownloads)
+        assertEquals(2, imported.aiBlockStrength)
+        assertEquals(listOf(1001L, 2002L), imported.aiBlockExemptAuthorIds)
+        assertEquals("zh", imported.appLanguage)
+        assertEquals("dark", imported.appTheme)
+        assertTrue(imported.useSidebarNavigation)
+    }
 }

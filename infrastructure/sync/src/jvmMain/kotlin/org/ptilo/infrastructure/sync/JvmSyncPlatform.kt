@@ -27,7 +27,8 @@ class DesktopSyncCredentialStore(
             PtiloSyncCredentials(
                 webDavUsername = props.getProperty("webdav.username", ""),
                 webDavPassword = props.getProperty("webdav.password", ""),
-                githubToken = props.getProperty("github.token", "")
+                githubToken = props.getProperty("github.token", ""),
+                aiTranslateApiKey = props.getProperty("ai.translate.api_key", "")
             )
         }.getOrDefault(PtiloSyncCredentials())
     }
@@ -38,6 +39,7 @@ class DesktopSyncCredentialStore(
             setProperty("webdav.username", credentials.webDavUsername.trim())
             setProperty("webdav.password", credentials.webDavPassword)
             setProperty("github.token", credentials.githubToken.trim())
+            setProperty("ai.translate.api_key", credentials.aiTranslateApiKey.trim())
         }
         file.outputStream().use { props.store(it, "Ptilo Sync Credentials (Local Only - Never Export)") }
         runCatching {

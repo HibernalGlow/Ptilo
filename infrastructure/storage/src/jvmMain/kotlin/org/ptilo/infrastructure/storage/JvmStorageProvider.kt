@@ -18,6 +18,7 @@ class JvmPtiloStorageProvider(
         }
     }
 
+    override val recommendationHistoryRepository = SqlRecommendationHistoryRepository(JdbcRecommendationHistoryStore())
     override val accountRepository: AccountRepository = SqliteAccountRepository()
     override val taskRepository: TaskRepository = SqliteTaskRepository()
     override val settingsRepository: SettingsRepository = SqliteSettingsRepository()

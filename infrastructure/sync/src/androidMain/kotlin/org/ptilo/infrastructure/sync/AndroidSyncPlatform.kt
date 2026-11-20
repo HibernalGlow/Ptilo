@@ -47,7 +47,8 @@ class AndroidSyncCredentialStore(
         return PtiloSyncCredentials(
             webDavUsername = prefs.getString("webdav_username", "").orEmpty(),
             webDavPassword = prefs.getString("webdav_password", "").orEmpty(),
-            githubToken = prefs.getString("github_token", "").orEmpty()
+            githubToken = prefs.getString("github_token", "").orEmpty(),
+            aiTranslateApiKey = prefs.getString("ai_translate_api_key", "").orEmpty()
         )
     }
 
@@ -57,6 +58,7 @@ class AndroidSyncCredentialStore(
             .putString("webdav_username", credentials.webDavUsername.trim())
             .putString("webdav_password", credentials.webDavPassword)
             .putString("github_token", credentials.githubToken.trim())
+            .putString("ai_translate_api_key", credentials.aiTranslateApiKey.trim())
             .apply()
     }
 

@@ -10,6 +10,7 @@ import org.ptilo.core.domain.BrowseHistoryEntry
 import org.ptilo.core.domain.MutedTag
 import org.ptilo.core.domain.MutedUser
 import org.ptilo.core.domain.MutedWork
+import org.ptilo.core.domain.PinnedAuthor
 import org.ptilo.core.domain.SearchPreset
 import org.ptilo.core.domain.SyncConflictPolicy
 import org.ptilo.core.domain.WatchLaterEntry
@@ -31,17 +32,19 @@ data class PtiloSyncEnvelope(
     val mutedTags: List<MutedTag> = emptyList(),
     val mutedUsers: List<MutedUser> = emptyList(),
     val mutedWorks: List<MutedWork> = emptyList(),
+    val pinnedAuthors: List<PinnedAuthor> = emptyList(),
     val deletedWatchLaterKeys: List<String> = emptyList(),
     val deletedHistoryIds: List<Long> = emptyList()
 )
 
 /**
- * 同步凭据对象（仅驻留于本机安全存储，严禁写入 PtiloSyncEnvelope 或导出 JSON）。
+ * 同步与云端翻译凭据对象（仅驻留于本机安全存储，严禁写入 PtiloSyncEnvelope 或导出 JSON）。
  */
 data class PtiloSyncCredentials(
     val webDavUsername: String = "",
     val webDavPassword: String = "",
-    val githubToken: String = ""
+    val githubToken: String = "",
+    val aiTranslateApiKey: String = ""
 )
 
 enum class SyncDirection(val label: String) {
@@ -137,6 +140,12 @@ object PtiloSyncMergeEngine {
             mutedTags = mergedMutedTags,
             mutedUsers = mergedMutedUsers,
             mutedWorks = mergedMutedWorks,
+            pinnedAuthors = (local.pinnedAuthors + remote.pinnedAuthors)
+                .groupBy { it.userId }
+                .values
+                .map { group -> group.maxBy { it.pinnedAt } }
+                .sortedByDescending { it.pinnedAt }
+                .take(60),
             deletedWatchLaterKeys = deletedWatchLaterSet.toList(),
             deletedHistoryIds = deletedHistorySet.toList()
         )

@@ -110,7 +110,8 @@ object PixivNetworkFactory {
     }
 
     fun createImageClient(settings: PtiloSettings): OkHttpClient {
-        val timeout = settings.imageReadTimeout.coerceIn(5, 120).toLong()
+        val rawTimeout = if (settings.imageReadTimeoutSeconds > 0) settings.imageReadTimeoutSeconds else settings.imageReadTimeout
+        val timeout = ceui.lisa.http.ImageReadTimeout.clampSeconds(rawTimeout, settings.directConnect).toLong()
         // 桌面瀑布流同时展示 16~24 张缩略图，默认 maxRequestsPerHost=5 会导致严重排队；提升单域名并发与连接池复用
         val imageDispatcher = Dispatcher().apply {
             maxRequests = 64
@@ -123,6 +124,7 @@ object PixivNetworkFactory {
             .readTimeout(timeout, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect))
+            .addNetworkInterceptor(BufferCorruptionGuardInterceptor())
 
         configureProxy(builder, settings)
 
@@ -211,5 +213,23 @@ object PixivNetworkFactory {
         override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket = throw UnsupportedOperationException()
         override fun createSocket(host: InetAddress?, port: Int): Socket = throw UnsupportedOperationException()
         override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket = throw UnsupportedOperationException()
+    }
+
+    /**
+     * 对齐上游 `ceui.lisa.http.BufferCorruptionGuardInterceptor`：
+     * 将 OkHttp/Okio 并发写缓冲导致的 RuntimeException 降级为 IOException，
+     * 挂载于 networkInterceptor 以便触发连接的暴力拆除与重试。
+     */
+    private class BufferCorruptionGuardInterceptor : Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val request = chain.request()
+            return try {
+                chain.proceed(request)
+            } catch (e: java.util.concurrent.CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                throw IOException("okhttp internal state corrupted for ${request.url}", e)
+            }
+        }
     }
 }

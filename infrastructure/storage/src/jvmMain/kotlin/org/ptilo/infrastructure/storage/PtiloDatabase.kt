@@ -27,6 +27,7 @@ object PtiloDatabase {
             it.parentFile?.mkdirs()
         }
         val conn = DriverManager.getConnection("jdbc:sqlite:${target.absolutePath}")
+        conn.createStatement().use { it.execute("PRAGMA busy_timeout=5000;") }
         if (!initialized) {
             synchronized(this) {
                 if (!initialized) {
@@ -116,6 +117,18 @@ object PtiloDatabase {
                                 PRIMARY KEY (work_id, work_type)
                             );
                         """.trimIndent())
+                    }
+                    conn.autoCommit = false
+                    try {
+                        conn.createStatement().use { statement ->
+                            RecommendationHistorySchema.statements.forEach { statement.execute(it) }
+                        }
+                        conn.commit()
+                    } catch (error: Throwable) {
+                        conn.rollback()
+                        throw error
+                    } finally {
+                        conn.autoCommit = true
                     }
                     initialized = true
                 }

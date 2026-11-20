@@ -43,7 +43,7 @@ val extractPixivLoginClasses = tasks.register("extractPixivLoginClasses") {
     }
 }
 
-// 仅同步 upstream/pixiv-shaft 中 5 个零 Android 依赖的网络源码到独立构建目录，
+// 直接同步 upstream/pixiv-shaft 中零 Android 依赖的网络与诊断源码到独立构建目录，
 // 既保留 `git submodule update --remote` 上游自动同步能力，又彻底隔离 Android KMP target 不扫描其余上游 UI 源码。
 val syncUpstreamShaftNetworkSources = tasks.register<Sync>("syncUpstreamShaftNetworkSources") {
     val upstreamRoot = rootProject.file("upstream/pixiv-shaft/app/src/main/java")
@@ -53,7 +53,11 @@ val syncUpstreamShaftNetworkSources = tasks.register<Sync>("syncUpstreamShaftNet
             "ceui/lisa/http/AppApiTimeouts.kt",
             "ceui/lisa/http/WebApiTimeouts.kt",
             "ceui/lisa/http/IPv4OnlyDns.kt",
-            "ceui/lisa/http/PixivHeaders.kt"
+            "ceui/lisa/http/PixivHeaders.kt",
+            "ceui/lisa/http/ImageReadTimeout.kt",
+            "ceui/lisa/http/NetworkFailureClassifier.kt",
+            "ceui/pixiv/cache/ImageCacheQuota.kt",
+            "ceui/pixiv/cache/OriginalImageCacheQuota.kt"
         )
     }
     includeEmptyDirs = false

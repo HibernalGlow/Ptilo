@@ -17,4 +17,5 @@ interface PtiloStorageProvider {
     val historyRepository: HistoryRepository
     val muteRepository: MuteRepository
     val watchLaterRepository: WatchLaterRepository
+    val recommendationHistoryRepository: org.ptilo.core.domain.RecommendationHistoryRepository
 }

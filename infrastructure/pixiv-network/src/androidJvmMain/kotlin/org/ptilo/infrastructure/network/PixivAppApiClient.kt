@@ -37,8 +37,8 @@ class PixivAppApiClient(
     private val json = Json { ignoreUnknownKeys = true }
     private val refreshLock = Any()
 
-    private fun getJson(settings: PtiloSettings, url: String): JsonObject {
-        val client = createClient(settings)
+    private fun getJson(settings: PtiloSettings, url: String, boundAccount: org.ptilo.core.domain.AccountSession? = null): JsonObject {
+        val client = createClient(settings, boundAccount)
         val req = Request.Builder().url(url).get().build()
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
@@ -57,12 +57,12 @@ class PixivAppApiClient(
         }
     }
 
-    private fun createClient(settings: PtiloSettings) = PixivNetworkFactory.createApiClient(
+    private fun createClient(settings: PtiloSettings, boundAccount: org.ptilo.core.domain.AccountSession? = null) = PixivNetworkFactory.createApiClient(
         settings = settings,
-        bearerTokenProvider = { accountRepository.getActiveAccount()?.accessToken },
+        bearerTokenProvider = { boundAccount?.accessToken ?: accountRepository.getActiveAccount()?.accessToken },
         onRefreshToken = {
             synchronized(refreshLock) {
-                val active = accountRepository.getActiveAccount() ?: return@synchronized null
+                val active = boundAccount ?: accountRepository.getActiveAccount() ?: return@synchronized null
                 authGateway.refreshToken(settings, active.refreshToken).getOrNull()?.let { refreshed ->
                     accountRepository.updateTokens(
                         active.userId,
@@ -80,9 +80,20 @@ class PixivAppApiClient(
         parseIllustList(getJson(settings, "$apiHost/v1/walkthrough/illusts"))
     }
 
-    override suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
-        val url = cursor ?: "$apiHost/v1/illust/recommended?content_type=illust&include_ranking_illusts=true"
-        parseIllustList(getJson(settings, url))
+    override suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String?): PagedItems<PixivIllust> {
+        // Freeze the requesting account before the IO dispatch; retries must not pick up a newly active account.
+        val account = accountRepository.getActiveAccount()
+        return withContext(Dispatchers.IO) {
+            if (cursor != null) {
+                val parsed = cursor.toHttpUrlOrNull()
+                require(parsed != null && parsed.isHttps && parsed.host == "app-api.pixiv.net" &&
+                    parsed.encodedPath == "/v1/illust/recommended" && parsed.username.isEmpty() && parsed.password.isEmpty()) {
+                    "推荐分页地址无效，已保存的历史仍可离线查看"
+                }
+            }
+            val url = cursor ?: "$apiHost/v1/illust/recommended?content_type=illust&include_ranking_illusts=true"
+            parseIllustList(getJson(settings, url, account))
+        }
     }
 
     override suspend fun getFollowingIllusts(settings: PtiloSettings, restrict: String, cursor: String?) = withContext(Dispatchers.IO) {
@@ -262,6 +273,10 @@ class PixivAppApiClient(
 
     override suspend fun deleteIllustBookmark(settings: PtiloSettings, illustId: Long) = withContext(Dispatchers.IO) {
         postForm(settings, "$apiHost/v1/illust/bookmark/delete", FormBody.Builder().add("illust_id", illustId.toString()).build())
+    }
+
+    override suspend fun postLike(settings: PtiloSettings, illustId: Long) = withContext(Dispatchers.IO) {
+        postForm(settings, "$apiHost/v1/illust/like", FormBody.Builder().add("illust_id", illustId.toString()).build())
     }
 
     override suspend fun getUserBookmarkIllusts(settings: PtiloSettings, userId: Long, maxBookmarkId: Long?) = withContext(Dispatchers.IO) {
@@ -458,6 +473,325 @@ class PixivAppApiClient(
                 .add("comment", comment.trim())
                 .build()
         )
+    }
+
+    // ── 上游 Shaft 完整迁移扩展端点实现 ──
+
+    override suspend fun getNewIllusts(settings: PtiloSettings, contentType: String, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/illust/new?filter=for_ios&content_type=$contentType"
+        parseIllustList(getJson(settings, url))
+    }
+
+    override suspend fun getNewNovels(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/novel/new"
+        parseNovelList(getJson(settings, url))
+    }
+
+    override suspend fun getRecommendedNovels(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/novel/recommended?include_privacy_policy=true&filter=for_ios&include_ranking_novels=true"
+        parseNovelList(getJson(settings, url))
+    }
+
+    override suspend fun getFollowingNovels(settings: PtiloSettings, restrict: String, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/novel/follow?restrict=$restrict"
+        parseNovelList(getJson(settings, url))
+    }
+
+    override suspend fun getNovelRanking(settings: PtiloSettings, mode: String, date: String?, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: buildString {
+            append("$apiHost/v1/novel/ranking?filter=for_ios&mode=$mode")
+            if (!date.isNullOrBlank()) append("&date=$date")
+        }
+        parseNovelList(getJson(settings, url))
+    }
+
+    override suspend fun getNiceFriendIllusts(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v2/illust/mypixiv"
+        parseIllustList(getJson(settings, url))
+    }
+
+    override suspend fun getSpotlightArticles(settings: PtiloSettings, category: String, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/spotlight/articles?filter=for_ios&category=$category"
+        val obj = getJson(settings, url)
+        val arr = obj["spotlight_articles"]?.jsonArray ?: JsonArray(emptyList())
+        val next = obj["next_url"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+        val items = arr.mapNotNull { el ->
+            val a = el.jsonObject
+            val id = a["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+            org.ptilo.core.contracts.SpotlightArticleDto(
+                id = id,
+                title = a["title"]?.jsonPrimitive?.content.orEmpty(),
+                category = a["category"]?.jsonPrimitive?.content.orEmpty(),
+                subcategoryLabel = a["subcategory_label"]?.jsonPrimitive?.content.orEmpty(),
+                publishDate = a["publish_date"]?.jsonPrimitive?.content.orEmpty(),
+                thumbnailUrl = a["thumbnail"]?.jsonPrimitive?.content.orEmpty(),
+                articleUrl = a["article_url"]?.jsonPrimitive?.content.orEmpty()
+            )
+        }
+        PagedItems(items, next)
+    }
+
+    override suspend fun searchAutocomplete(settings: PtiloSettings, word: String) = withContext(Dispatchers.IO) {
+        val url = "$apiHost/v2/search/autocomplete?merge_plain_keyword_results=true".toHttpUrlOrNull()!!.newBuilder()
+            .addQueryParameter("word", word)
+            .build().toString()
+        val obj = getJson(settings, url)
+        val arr = obj["tags"]?.jsonArray ?: JsonArray(emptyList())
+        arr.mapNotNull { el ->
+            val t = el.jsonObject
+            val name = t["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val tr = t["translated_name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+            org.ptilo.core.contracts.SearchAutocompleteTagDto(name = name, translatedName = tr)
+        }
+    }
+
+    override suspend fun getTrendingNovelTags(settings: PtiloSettings) = withContext(Dispatchers.IO) {
+        val obj = getJson(settings, "$apiHost/v1/trending-tags/novel?filter=for_ios")
+        val arr = obj["trend_tags"]?.jsonArray ?: JsonArray(emptyList())
+        arr.mapNotNull { el ->
+            val t = el.jsonObject
+            val tag = t["tag"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val translated = t["translated_name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+            org.ptilo.core.contracts.TrendingTagDto(tag = tag, translatedName = translated, previewUrl = "")
+        }
+    }
+
+    override suspend fun getUserFans(settings: PtiloSettings, userId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/user/follower?filter=for_ios&user_id=$userId"
+        parseUserPreviewList(getJson(settings, url))
+    }
+
+    override suspend fun getUserPixivFriends(settings: PtiloSettings, userId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/user/mypixiv?filter=for_android&user_id=$userId"
+        parseUserPreviewList(getJson(settings, url))
+    }
+
+    override suspend fun getRecommendedUsers(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/user/recommended?filter=for_ios"
+        parseUserPreviewList(getJson(settings, url))
+    }
+
+    override suspend fun getRelatedUsers(settings: PtiloSettings, seedUserId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/user/related?filter=for_android&seed_user_id=$seedUserId"
+        parseUserPreviewList(getJson(settings, url))
+    }
+
+    override suspend fun getUserNovels(settings: PtiloSettings, userId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/user/novels?user_id=$userId"
+        parseNovelList(getJson(settings, url))
+    }
+
+    override suspend fun addIllustBookmarkWithTags(settings: PtiloSettings, illustId: Long, restrict: String, tags: List<String>) = withContext(Dispatchers.IO) {
+        val builder = FormBody.Builder().add("illust_id", illustId.toString()).add("restrict", restrict)
+        tags.filter { it.isNotBlank() }.forEach { builder.add("tags[]", it) }
+        postForm(settings, "$apiHost/v2/illust/bookmark/add", builder.build())
+    }
+
+    override suspend fun addNovelBookmarkWithTags(settings: PtiloSettings, novelId: Long, restrict: String, tags: List<String>) = withContext(Dispatchers.IO) {
+        val builder = FormBody.Builder().add("novel_id", novelId.toString()).add("restrict", restrict)
+        tags.filter { it.isNotBlank() }.forEach { builder.add("tags[]", it) }
+        postForm(settings, "$apiHost/v2/novel/bookmark/add", builder.build())
+    }
+
+    override suspend fun getAllIllustBookmarkTags(settings: PtiloSettings, userId: Long, restrict: String, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/user/bookmark-tags/illust?user_id=$userId&restrict=$restrict"
+        parseBookmarkTagsPage(getJson(settings, url))
+    }
+
+    override suspend fun getAllNovelBookmarkTags(settings: PtiloSettings, userId: Long, restrict: String, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/user/bookmark-tags/novel?user_id=$userId&restrict=$restrict"
+        parseBookmarkTagsPage(getJson(settings, url))
+    }
+
+    override suspend fun getIllustBookmarkDetailTags(settings: PtiloSettings, illustId: Long) = withContext(Dispatchers.IO) {
+        val obj = getJson(settings, "$apiHost/v2/illust/bookmark/detail?illust_id=$illustId")
+        val arr = obj["bookmark_detail"]?.jsonObject?.get("tags")?.jsonArray ?: JsonArray(emptyList())
+        arr.mapNotNull { el ->
+            val t = el.jsonObject
+            val name = t["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            org.ptilo.core.contracts.BookmarkTagDto(
+                name = name,
+                isRegistered = t["is_registered"]?.jsonPrimitive?.booleanOrNull ?: false
+            )
+        }
+    }
+
+    override suspend fun getNovelBookmarkDetailTags(settings: PtiloSettings, novelId: Long) = withContext(Dispatchers.IO) {
+        val obj = getJson(settings, "$apiHost/v2/novel/bookmark/detail?novel_id=$novelId")
+        val arr = obj["bookmark_detail"]?.jsonObject?.get("tags")?.jsonArray ?: JsonArray(emptyList())
+        arr.mapNotNull { el ->
+            val t = el.jsonObject
+            val name = t["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            org.ptilo.core.contracts.BookmarkTagDto(
+                name = name,
+                isRegistered = t["is_registered"]?.jsonPrimitive?.booleanOrNull ?: false
+            )
+        }
+    }
+
+    override suspend fun getWatchlistManga(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/watchlist/manga"
+        parseWatchlist(getJson(settings, url), "manga")
+    }
+
+    override suspend fun getWatchlistNovel(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/watchlist/novel"
+        parseWatchlist(getJson(settings, url), "novel")
+    }
+
+    override suspend fun addWatchlistManga(settings: PtiloSettings, seriesId: Long) = withContext(Dispatchers.IO) {
+        postForm(settings, "$apiHost/v1/watchlist/manga/add", FormBody.Builder().add("series_id", seriesId.toString()).build())
+    }
+
+    override suspend fun deleteWatchlistManga(settings: PtiloSettings, seriesId: Long) = withContext(Dispatchers.IO) {
+        postForm(settings, "$apiHost/v1/watchlist/manga/delete", FormBody.Builder().add("series_id", seriesId.toString()).build())
+    }
+
+    override suspend fun addWatchlistNovel(settings: PtiloSettings, seriesId: Long) = withContext(Dispatchers.IO) {
+        postForm(settings, "$apiHost/v1/watchlist/novel/add", FormBody.Builder().add("series_id", seriesId.toString()).build())
+    }
+
+    override suspend fun deleteWatchlistNovel(settings: PtiloSettings, seriesId: Long) = withContext(Dispatchers.IO) {
+        postForm(settings, "$apiHost/v1/watchlist/novel/delete", FormBody.Builder().add("series_id", seriesId.toString()).build())
+    }
+
+    override suspend fun getNovelComments(settings: PtiloSettings, novelId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v3/novel/comments?novel_id=$novelId"
+        parseCommentPage(getJson(settings, url))
+    }
+
+    override suspend fun postNovelComment(settings: PtiloSettings, novelId: Long, comment: String, parentCommentId: Long?, stampId: Long?) = withContext(Dispatchers.IO) {
+        val builder = FormBody.Builder().add("novel_id", novelId.toString()).add("comment", comment.trim())
+        parentCommentId?.let { builder.add("parent_comment_id", it.toString()) }
+        stampId?.let { builder.add("stamp_id", it.toString()) }
+        postForm(settings, "$apiHost/v1/novel/comment/add", builder.build())
+    }
+
+    override suspend fun getCommentReplies(settings: PtiloSettings, type: String, commentId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v2/$type/comment/replies?comment_id=$commentId"
+        parseCommentPage(getJson(settings, url))
+    }
+
+    override suspend fun deleteComment(settings: PtiloSettings, type: String, commentId: Long) = withContext(Dispatchers.IO) {
+        postForm(settings, "$apiHost/v1/$type/comment/delete", FormBody.Builder().add("comment_id", commentId.toString()).build())
+    }
+
+    override suspend fun getCommentStamps(settings: PtiloSettings) = withContext(Dispatchers.IO) {
+        val obj = getJson(settings, "$apiHost/v1/stamps")
+        val arr = obj["stamps"]?.jsonArray ?: JsonArray(emptyList())
+        arr.mapNotNull { el ->
+            val s = el.jsonObject
+            val id = s["stamp_id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+            val url = s["stamp_url"]?.jsonPrimitive?.content.orEmpty()
+            org.ptilo.core.contracts.CommentStampDto(stampId = id, stampUrl = url)
+        }
+    }
+
+    override suspend fun getIllustReportTopics(settings: PtiloSettings) = withContext(Dispatchers.IO) {
+        val obj = getJson(settings, "$apiHost/v1/illust/report/topic-list")
+        val arr = obj["topics"]?.jsonArray ?: JsonArray(emptyList())
+        arr.mapNotNull { el ->
+            val t = el.jsonObject
+            val id = t["topic_id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+            org.ptilo.core.contracts.ReportTopicDto(
+                topicId = id,
+                name = t["name"]?.jsonPrimitive?.content.orEmpty(),
+                description = t["description"]?.jsonPrimitive?.content.orEmpty()
+            )
+        }
+    }
+
+    override suspend fun postIllustReport(settings: PtiloSettings, illustId: Long, topicId: Int, description: String) = withContext(Dispatchers.IO) {
+        postForm(
+            settings,
+            "$apiHost/v2/illust/report",
+            FormBody.Builder()
+                .add("illust_id", illustId.toString())
+                .add("topic_id", topicId.toString())
+                .add("description", description.trim())
+                .build()
+        )
+    }
+
+    override suspend fun getNotifications(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/notification/list"
+        val obj = getJson(settings, url)
+        val arr = obj["notifications"]?.jsonArray ?: JsonArray(emptyList())
+        val next = obj["next_url"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+        val items = arr.mapNotNull { el ->
+            val n = el.jsonObject
+            val id = n["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+            org.ptilo.core.contracts.NotificationItemDto(
+                id = id,
+                title = n["title"]?.jsonPrimitive?.content.orEmpty(),
+                message = n["message"]?.jsonPrimitive?.content.orEmpty(),
+                createdAt = n["created_at"]?.jsonPrimitive?.content.orEmpty(),
+                targetUrl = n["target_url"]?.jsonPrimitive?.content.orEmpty(),
+                thumbnailUrl = n["thumbnail_url"]?.jsonPrimitive?.content.orEmpty()
+            )
+        }
+        PagedItems(items, next)
+    }
+
+    private fun parseUserPreviewList(obj: JsonObject): PagedItems<PixivUser> {
+        val previews = obj["user_previews"]?.jsonArray ?: JsonArray(emptyList())
+        val users = previews.mapNotNull { it.jsonObject["user"]?.jsonObject?.let(::parseUser) }
+        val next = obj["next_url"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+        return PagedItems(users, next)
+    }
+
+    private fun parseBookmarkTagsPage(obj: JsonObject): PagedItems<org.ptilo.core.contracts.BookmarkTagDto> {
+        val arr = obj["bookmark_tags"]?.jsonArray ?: JsonArray(emptyList())
+        val next = obj["next_url"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+        val items = arr.mapNotNull { el ->
+            val t = el.jsonObject
+            val name = t["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            org.ptilo.core.contracts.BookmarkTagDto(
+                name = name,
+                count = t["count"]?.jsonPrimitive?.intOrNull ?: 0
+            )
+        }
+        return PagedItems(items, next)
+    }
+
+    private fun parseWatchlist(obj: JsonObject, contentType: String): PagedItems<org.ptilo.core.contracts.WatchlistSeriesDto> {
+        val arr = obj["series"]?.jsonArray ?: JsonArray(emptyList())
+        val next = obj["next_url"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+        val items = arr.mapNotNull { el ->
+            val s = el.jsonObject
+            val id = s["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+            val userObj = s["user"]?.jsonObject
+            org.ptilo.core.contracts.WatchlistSeriesDto(
+                id = id,
+                title = s["title"]?.jsonPrimitive?.content.orEmpty(),
+                maskText = s["mask_text"]?.jsonPrimitive?.content.orEmpty(),
+                url = s["url"]?.jsonPrimitive?.content.orEmpty(),
+                contentType = contentType,
+                lastPublishedContentTitle = s["last_published_content_datetime"]?.jsonPrimitive?.content.orEmpty(),
+                publishedContentCount = s["published_content_count"]?.jsonPrimitive?.intOrNull ?: 0,
+                userId = userObj?.get("id")?.jsonPrimitive?.longOrNull ?: 0L,
+                userName = userObj?.get("name")?.jsonPrimitive?.content.orEmpty()
+            )
+        }
+        return PagedItems(items, next)
+    }
+
+    private fun parseCommentPage(obj: JsonObject): PagedItems<org.ptilo.core.contracts.IllustCommentDto> {
+        val arr = obj["comments"]?.jsonArray ?: JsonArray(emptyList())
+        val next = obj["next_url"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+        val items = arr.map { el ->
+            val c = el.jsonObject
+            val userObj = c["user"]?.jsonObject
+            org.ptilo.core.contracts.IllustCommentDto(
+                id = c["id"]?.jsonPrimitive?.longOrNull ?: 0L,
+                comment = c["comment"]?.jsonPrimitive?.content.orEmpty(),
+                date = c["date"]?.jsonPrimitive?.content.orEmpty(),
+                userId = userObj?.get("id")?.jsonPrimitive?.longOrNull ?: 0L,
+                userName = userObj?.get("name")?.jsonPrimitive?.content ?: "Pixiv User",
+                userAvatarUrl = userObj?.get("profile_image_urls")?.jsonObject?.get("medium")?.jsonPrimitive?.content.orEmpty()
+            )
+        }
+        return PagedItems(items, next)
     }
 
     private fun parseIllustList(obj: JsonObject): PagedItems<PixivIllust> {

@@ -111,6 +111,19 @@ class WebDavSyncClient(
         }
     }
 
+    /** 以 PROPFIND Depth:0 复核目标是否真实存在，用于区分「父目录缺失」与真实错误。 */
+    private fun remoteEntryExists(targetUrl: String, credentials: PtiloSyncCredentials): Boolean {
+        val req = Request.Builder()
+            .url(targetUrl)
+            .method("PROPFIND", ByteArray(0).toRequestBody(null))
+            .header("Depth", "0")
+            .apply { authHeader(credentials)?.let { header("Authorization", it) } }
+            .build()
+        return runCatching {
+            httpClient.newCall(req).execute().use { it.code == 207 }
+        }.getOrDefault(false)
+    }
+
     suspend fun pull(
         baseUrl: String,
         remotePath: String,
@@ -126,6 +139,13 @@ class WebDavSyncClient(
             httpClient.newCall(req).execute().use { resp ->
                 when (resp.code) {
                     404 -> RemoteSyncPayload(envelope = null, revision = null, exists = false)
+                    // 坚果云等部分服务在父目录不存在时对 GET 返回 409 而非 404，
+                    // 用 PROPFIND 复核，避免把真实的 409 冲突误判为「远端为空」而覆盖远端数据。
+                    409 -> if (remoteEntryExists(targetUrl, credentials)) {
+                        throw IOException("WebDAV 拉取失败 HTTP ${resp.code}: ${resp.message}")
+                    } else {
+                        RemoteSyncPayload(envelope = null, revision = null, exists = false)
+                    }
                     in 200..299 -> {
                         val body = resp.body?.string().orEmpty()
                         val env = if (body.isBlank()) null else json.decodeFromString(PtiloSyncEnvelope.serializer(), body)

@@ -38,6 +38,7 @@ kotlin {
             implementation(libs.kotlin.test)
         }
         jvmTest.dependencies {
+            implementation(project(":core:application"))
             implementation(libs.junit4)
         }
     }
