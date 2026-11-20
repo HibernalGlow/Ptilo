@@ -25,6 +25,7 @@ import org.ptilo.core.domain.PixivTag
 import org.ptilo.core.domain.PixivUser
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SearchSortType
+import org.ptilo.core.domain.SearchTargetType
 import java.io.IOException
 
 class PixivAppApiClient(
@@ -134,12 +135,36 @@ class PixivAppApiClient(
         sort: SearchSortType,
         offset: Int,
         cursor: String?
+    ) = searchIllustsAdvanced(
+        settings = settings,
+        query = query,
+        sort = sort,
+        searchTarget = SearchTargetType.PARTIAL_MATCH_FOR_TAGS,
+        startDate = null,
+        endDate = null,
+        offset = offset,
+        cursor = cursor
+    )
+
+    override suspend fun searchIllustsAdvanced(
+        settings: PtiloSettings,
+        query: String,
+        sort: SearchSortType,
+        searchTarget: SearchTargetType,
+        startDate: String?,
+        endDate: String?,
+        offset: Int,
+        cursor: String?
     ) = withContext(Dispatchers.IO) {
         val url = cursor ?: "$apiHost/v1/search/illust".toHttpUrlOrNull()!!.newBuilder()
             .addQueryParameter("word", query)
             .addQueryParameter("sort", sort.apiValue)
-            .addQueryParameter("search_target", "partial_match_for_tags")
+            .addQueryParameter("search_target", searchTarget.apiValue)
             .addQueryParameter("offset", offset.toString())
+            .apply {
+                if (!startDate.isNullOrBlank()) addQueryParameter("start_date", startDate)
+                if (!endDate.isNullOrBlank()) addQueryParameter("end_date", endDate)
+            }
             .build().toString()
         parseIllustList(getJson(settings, url))
     }

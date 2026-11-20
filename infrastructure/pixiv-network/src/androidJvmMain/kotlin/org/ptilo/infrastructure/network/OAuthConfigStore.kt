@@ -1,20 +1,24 @@
 package org.ptilo.infrastructure.network
 
+import org.ptilo.core.domain.defaultPlatformFileSystem
 import java.io.File
 import java.util.Properties
 
 /**
- * 读取与持久化 Pixiv OAuth 客户端参数（供桌面 GUI 与 CLI 共用）。
+ * 读取与持久化 Pixiv OAuth 客户端参数（供 Android / Desktop GUI 与 CLI 共用）。
  * 优先级：
  * 1. 环境变量 PTILO_OAUTH_APP_ID / PTILO_OAUTH_APP_KEY
  * 2. JVM 属性 ptilo.oauth.appId / ptilo.oauth.appKey
- * 3. 本地 ~/.ptilo/oauth.properties
+ * 3. 本地配置目录下的 oauth.properties
  * 4. 自动复用 Shaft 官方依赖 `com.github.SoxiaLiSA:pixiv-login` 中的 `PixivOAuthConfig.PIXIV_ANDROID`
  */
 object OAuthConfigStore {
 
     private val configFile: File
-        get() = File(System.getProperty("user.home"), ".ptilo/oauth.properties")
+        get() {
+            val fs = defaultPlatformFileSystem()
+            return File(fs.joinPath(fs.defaultConfigDir(), "oauth.properties"))
+        }
 
     private val shaftDefaultPair: Pair<String, String> by lazy {
         runCatching {

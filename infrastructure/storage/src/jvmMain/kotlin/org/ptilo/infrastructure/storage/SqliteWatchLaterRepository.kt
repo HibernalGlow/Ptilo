@@ -40,7 +40,7 @@ class SqliteWatchLaterRepository : WatchLaterRepository {
 
     override fun listWatchLater(limit: Int, offset: Int): List<WatchLaterEntry> {
         val list = mutableListOf<WatchLaterEntry>()
-        val sql = "SELECT work_id, work_type, title, author_name, cover_url, added_at FROM watch_later ORDER BY added_at DESC LIMIT ? OFFSET ?;"
+        val sql = "SELECT work_id, work_type, title, author_name, cover_url, added_at FROM watch_later ORDER BY added_at DESC, rowid DESC LIMIT ? OFFSET ?;"
         PtiloDatabase.getConnection().use { conn ->
             conn.prepareStatement(sql).use { stmt ->
                 stmt.setInt(1, limit)

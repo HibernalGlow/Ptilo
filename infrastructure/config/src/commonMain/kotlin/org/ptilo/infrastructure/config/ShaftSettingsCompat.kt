@@ -24,9 +24,13 @@ import org.ptilo.core.domain.DockStyle
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.ProxyType
+import kotlinx.serialization.builtins.ListSerializer
 import org.ptilo.core.domain.R18FilterMode
+import org.ptilo.core.domain.SearchPreset
 import org.ptilo.core.domain.SearchSizeFilter
 import org.ptilo.core.domain.SearchSortType
+import org.ptilo.core.domain.ShapeRandomTrigger
+import org.ptilo.core.domain.ThemePaletteStyle
 
 data class SettingsImportResult(
     val settings: PtiloSettings,
@@ -100,8 +104,21 @@ object ShaftSettingsCompat {
             appTheme = desktopObj["appTheme"]?.jsonPrimitive?.content ?: "auto",
             seedColorArgb = desktopObj["seedColorArgb"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0xFF6B5CE7L,
             blackTheme = desktopObj["blackTheme"]?.jsonPrimitive?.booleanOrNull ?: false,
+            themePaletteStyle = desktopObj["themePaletteStyle"]?.jsonPrimitive?.content
+                ?.let { name -> ThemePaletteStyle.entries.find { it.name == name } } ?: ThemePaletteStyle.TONAL_SPOT,
+            themeContrastLevel = (desktopObj["themeContrastLevel"]?.jsonPrimitive?.floatOrNull ?: 0.0f).coerceIn(-1.0f, 1.0f),
             useSidebarNavigation = desktopObj["useSidebarNavigation"]?.jsonPrimitive?.booleanOrNull ?: false,
             appLanguage = desktopObj["appLanguage"]?.jsonPrimitive?.content ?: "zh",
+            shapeRandomTrigger = desktopObj["shapeRandomTrigger"]?.jsonPrimitive?.content
+                ?.let { name -> ShapeRandomTrigger.entries.find { it.name == name } } ?: ShapeRandomTrigger.ON_LAUNCH,
+            shapeRandomIntervalSeconds = (desktopObj["shapeRandomIntervalSeconds"]?.jsonPrimitive?.intOrNull ?: 30).coerceIn(10, 300),
+            shapeMorphEnabled = desktopObj["shapeMorphEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+            shapeFixedHeroPreset = desktopObj["shapeFixedHeroPreset"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: "COOKIE_12_SIDED",
+            shapeApplyAvatars = desktopObj["shapeApplyAvatars"]?.jsonPrimitive?.booleanOrNull ?: true,
+            shapeApplyHero = desktopObj["shapeApplyHero"]?.jsonPrimitive?.booleanOrNull ?: true,
+            shapeApplyEmptyStates = desktopObj["shapeApplyEmptyStates"]?.jsonPrimitive?.booleanOrNull ?: true,
+            shapeApplyBadges = desktopObj["shapeApplyBadges"]?.jsonPrimitive?.booleanOrNull ?: true,
+            shapeApplyMediaAccents = desktopObj["shapeApplyMediaAccents"]?.jsonPrimitive?.booleanOrNull ?: true,
             dockStyle = desktopObj["dockStyle"]?.jsonPrimitive?.content
                 ?.let { name -> DockStyle.entries.find { it.name == name } }
                 ?: if (desktopObj["useSidebarNavigation"]?.jsonPrimitive?.booleanOrNull == true) DockStyle.SIDE_RAIL else DockStyle.FLOATING_BOTTOM,
@@ -109,8 +126,18 @@ object ShaftSettingsCompat {
                 ?.let { name -> DockLabelMode.entries.find { it.name == name } } ?: DockLabelMode.SELECTED_ONLY,
             dockVibrant = desktopObj["dockVibrant"]?.jsonPrimitive?.booleanOrNull ?: true,
             dockTabOrder = (desktopObj["dockTabOrder"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } }
-                ?.takeIf { it.isNotEmpty() } ?: listOf("DISCOVER", "SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
-            dockHiddenTabs = (desktopObj["dockHiddenTabs"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } } ?: emptyList(),
+                ?.takeIf { it.isNotEmpty() } ?: listOf("DISCOVER", "RANKING", "FOLLOWING", "ME", "SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
+            dockHiddenTabs = (desktopObj["dockHiddenTabs"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } }
+                ?: listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
+            searchAsTab = desktopObj["searchAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
+            topBarShowLogo = desktopObj["topBarShowLogo"]?.jsonPrimitive?.booleanOrNull ?: true,
+            topBarShowSearch = desktopObj["topBarShowSearch"]?.jsonPrimitive?.booleanOrNull ?: true,
+            topBarShowAccount = desktopObj["topBarShowAccount"]?.jsonPrimitive?.booleanOrNull ?: false,
+            topBarShowHostBadge = desktopObj["topBarShowHostBadge"]?.jsonPrimitive?.booleanOrNull ?: false,
+            tabOrders = (desktopObj["tabOrders"] as? JsonObject)?.mapNotNull { (k, v) ->
+                val list = (v as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } }
+                if (k.isNotBlank() && !list.isNullOrEmpty()) k to list else null
+            }?.toMap() ?: emptyMap(),
             detailPresentationStyle = desktopObj["detailPresentationStyle"]?.jsonPrimitive?.content
                 ?.let { name -> DetailPresentationStyle.entries.find { it.name == name } } ?: DetailPresentationStyle.SIDE_PANEL,
             detailSidebarSide = desktopObj["detailSidebarSide"]?.jsonPrimitive?.content
@@ -127,7 +154,10 @@ object ShaftSettingsCompat {
             cardShowBadges = desktopObj["cardShowBadges"]?.jsonPrimitive?.booleanOrNull ?: true,
             cardShowQuickDownload = desktopObj["cardShowQuickDownload"]?.jsonPrimitive?.booleanOrNull ?: true,
             searchHistory = (desktopObj["searchHistory"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } } ?: emptyList(),
-            pinnedSearches = (desktopObj["pinnedSearches"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } } ?: emptyList()
+            pinnedSearches = (desktopObj["pinnedSearches"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } } ?: emptyList(),
+            searchPresets = desktopObj["searchPresets"]?.let { el ->
+                runCatching { json.decodeFromJsonElement(ListSerializer(SearchPreset.serializer()), el) }.getOrNull()
+            } ?: emptyList()
         )
 
         return SettingsImportResult(
@@ -160,13 +190,34 @@ object ShaftSettingsCompat {
                     put("appTheme", settings.appTheme)
                     put("seedColorArgb", settings.seedColorArgb.toString())
                     put("blackTheme", settings.blackTheme)
+                    put("themePaletteStyle", settings.themePaletteStyle.name)
+                    put("themeContrastLevel", settings.themeContrastLevel)
                     put("useSidebarNavigation", settings.dockStyle == DockStyle.SIDE_RAIL || settings.useSidebarNavigation)
                     put("appLanguage", settings.appLanguage)
+                    put("shapeRandomTrigger", settings.shapeRandomTrigger.name)
+                    put("shapeRandomIntervalSeconds", settings.shapeRandomIntervalSeconds)
+                    put("shapeMorphEnabled", settings.shapeMorphEnabled)
+                    put("shapeFixedHeroPreset", settings.shapeFixedHeroPreset)
+                    put("shapeApplyAvatars", settings.shapeApplyAvatars)
+                    put("shapeApplyHero", settings.shapeApplyHero)
+                    put("shapeApplyEmptyStates", settings.shapeApplyEmptyStates)
+                    put("shapeApplyBadges", settings.shapeApplyBadges)
+                    put("shapeApplyMediaAccents", settings.shapeApplyMediaAccents)
                     put("dockStyle", settings.dockStyle.name)
                     put("dockLabelMode", settings.dockLabelMode.name)
                     put("dockVibrant", settings.dockVibrant)
                     put("dockTabOrder", buildJsonArray { settings.dockTabOrder.forEach { add(JsonPrimitive(it)) } })
                     put("dockHiddenTabs", buildJsonArray { settings.dockHiddenTabs.forEach { add(JsonPrimitive(it)) } })
+                    put("searchAsTab", settings.searchAsTab)
+                    put("topBarShowLogo", settings.topBarShowLogo)
+                    put("topBarShowSearch", settings.topBarShowSearch)
+                    put("topBarShowAccount", settings.topBarShowAccount)
+                    put("topBarShowHostBadge", settings.topBarShowHostBadge)
+                    put("tabOrders", buildJsonObject {
+                        settings.tabOrders.forEach { (group, order) ->
+                            put(group, buildJsonArray { order.forEach { add(JsonPrimitive(it)) } })
+                        }
+                    })
                     put("detailPresentationStyle", settings.detailPresentationStyle.name)
                     put("detailSidebarSide", settings.detailSidebarSide.name)
                     put("cardAspectMode", settings.cardAspectMode.name)
@@ -180,6 +231,7 @@ object ShaftSettingsCompat {
                     put("cardShowQuickDownload", settings.cardShowQuickDownload)
                     put("searchHistory", buildJsonArray { settings.searchHistory.take(24).forEach { add(JsonPrimitive(it)) } })
                     put("pinnedSearches", buildJsonArray { settings.pinnedSearches.take(16).forEach { add(JsonPrimitive(it)) } })
+                    put("searchPresets", json.encodeToJsonElement(ListSerializer(SearchPreset.serializer()), settings.searchPresets.take(30)))
                 })
             }
         }
@@ -209,6 +261,12 @@ object ShaftSettingsCompat {
             "ui.theme" -> settings.appTheme
             "ui.seedcolor" -> "0x${settings.seedColorArgb.toString(16).uppercase()}"
             "ui.blacktheme" -> settings.blackTheme.toString()
+            "ui.palettestyle" -> settings.themePaletteStyle.name
+            "ui.contrast" -> settings.themeContrastLevel.toString()
+            "ui.shapetrigger" -> settings.shapeRandomTrigger.name
+            "ui.shapeinterval" -> settings.shapeRandomIntervalSeconds.toString()
+            "ui.shapemorph" -> settings.shapeMorphEnabled.toString()
+            "ui.shapehero" -> settings.shapeFixedHeroPreset
             "ui.sidebar" -> settings.useSidebarNavigation.toString()
             "ui.language" -> settings.appLanguage
             else -> null
@@ -266,6 +324,18 @@ object ShaftSettingsCompat {
                 settings.copy(seedColorArgb = parsed)
             }
             "ui.blacktheme" -> settings.copy(blackTheme = value.toBooleanStrictOrNull() ?: return null)
+            "ui.palettestyle" -> {
+                val style = ThemePaletteStyle.entries.find { it.name.equals(value, ignoreCase = true) } ?: return null
+                settings.copy(themePaletteStyle = style)
+            }
+            "ui.contrast" -> settings.copy(themeContrastLevel = value.toFloatOrNull()?.coerceIn(-1.0f, 1.0f) ?: return null)
+            "ui.shapetrigger" -> {
+                val trigger = ShapeRandomTrigger.entries.find { it.name.equals(value, ignoreCase = true) } ?: return null
+                settings.copy(shapeRandomTrigger = trigger)
+            }
+            "ui.shapeinterval" -> settings.copy(shapeRandomIntervalSeconds = value.toIntOrNull()?.coerceIn(10, 300) ?: return null)
+            "ui.shapemorph" -> settings.copy(shapeMorphEnabled = value.toBooleanStrictOrNull() ?: return null)
+            "ui.shapehero" -> settings.copy(shapeFixedHeroPreset = value.trim().uppercase())
             "ui.sidebar" -> settings.copy(useSidebarNavigation = value.toBooleanStrictOrNull() ?: return null)
             "ui.language" -> {
                 val lang = value.trim().lowercase()

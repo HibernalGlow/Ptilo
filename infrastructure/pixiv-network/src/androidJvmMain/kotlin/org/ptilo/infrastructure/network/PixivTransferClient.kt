@@ -17,10 +17,11 @@ class PixivDownloadClient : DownloadGateway {
 
     override suspend fun downloadFile(
         url: String,
-        destFile: File,
+        destPath: String,
         settings: PtiloSettings,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
     ): Result<Long> = withContext(Dispatchers.IO) {
+        val destFile = File(destPath)
         destFile.parentFile?.mkdirs()
         val partFile = File(destFile.parentFile, "${destFile.name}.part")
         val existingBytes = if (partFile.exists()) partFile.length() else 0L
