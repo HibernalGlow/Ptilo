@@ -30,6 +30,7 @@ import org.ptilo.infrastructure.storage.SqliteSettingsRepository
 import org.ptilo.infrastructure.storage.SqliteTaskRepository
 import org.ptilo.infrastructure.storage.SqliteWatchLaterRepository
 import org.ptilo.mcp.PtiloMcpToolRegistry
+import org.ptilo.plugins.host.PtiloPluginHost
 
 class PtiloRootCommand : CliktCommand(name = "ptilo") {
     override fun help(context: Context) = "Ptilo — Agent-First Pixiv CLI & Desktop Client (Tomato + Shaft Core)"
@@ -77,7 +78,13 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
         )
         val downloadUseCases = DownloadAndTaskUseCases(apiGateway, downloadGateway, taskRepo, settingsRepo)
         val settingsUseCases = SettingsUseCases(settingsRepo, diagnosticsGateway)
-        val mcpRegistry = PtiloMcpToolRegistry(authUseCases, pixivUseCases, downloadUseCases, settingsUseCases)
+        val pluginHostLazy = lazy {
+            PtiloPluginHost(
+                pixivUseCases = pixivUseCases,
+                platformName = "cli"
+            )
+        }
+        val mcpRegistry = PtiloMcpToolRegistry(authUseCases, pixivUseCases, downloadUseCases, settingsUseCases, pluginHostLazy.value)
 
         currentContext.findOrSetObject {
             CliRuntime(
@@ -90,6 +97,7 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
                 download = downloadUseCases,
                 settings = settingsUseCases,
                 mcp = mcpRegistry,
+                pluginHostProvider = { pluginHostLazy.value },
                 echo = { message, isError -> echo(message, err = isError) }
             )
         }
@@ -116,7 +124,17 @@ fun buildPtiloCli(): CliktCommand = PtiloRootCommand().subcommands(
     UgoiraCommand().subcommands(UgoiraExportCommand()),
     MuteCommand().subcommands(MuteListCommand(), MuteAddCommand(), MuteRemoveCommand()),
     WatchLaterCommand().subcommands(WatchLaterListCommand(), WatchLaterAddCommand(), WatchLaterRemoveCommand()),
-    McpCommand().subcommands(McpToolsCommand())
+    McpCommand().subcommands(McpToolsCommand()),
+    PluginCommand().subcommands(
+        PluginListCommand(),
+        PluginInstallCommand(),
+        PluginEnableCommand(),
+        PluginDisableCommand(),
+        PluginApproveCommand(),
+        PluginUninstallCommand(),
+        PluginCommandsListCommand(),
+        PluginRunCommand()
+    )
 )
 
 fun main(args: Array<String>) = buildPtiloCli().main(args)

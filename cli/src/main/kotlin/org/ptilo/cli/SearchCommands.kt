@@ -41,7 +41,16 @@ class SearchIllustrationsCommand : CliktCommand(name = "illustrations") {
         val r18Enum = r18?.let { v -> R18FilterMode.entries.find { it.name.equals(v, true) } }
         val sizeEnum = size?.let { v -> SearchSizeFilter.entries.find { it.name.equals(v, true) } }
 
-        val resp = rt.pixiv.searchIllustrations(keyword, sortEnum, aiEnum, r18Enum, sizeEnum, limit, offset, cursor)
+        val resp = rt.pixiv.searchIllustrations(
+            query = keyword,
+            sort = sortEnum,
+            aiFilter = aiEnum,
+            r18Filter = r18Enum,
+            sizeFilter = sizeEnum,
+            limit = limit,
+            offset = offset,
+            cursor = cursor
+        )
         rt.emit(resp, PagedResult.serializer(IllustSummaryDto.serializer())) { page ->
             page.items.joinToString("\n") { "#${it.id} | ${it.title} | by ${it.authorName} | ♥${it.totalBookmarks} | ${it.pageCount}P" }
         }

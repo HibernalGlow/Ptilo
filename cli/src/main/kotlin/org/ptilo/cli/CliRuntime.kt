@@ -13,6 +13,7 @@ import org.ptilo.core.contracts.PtiloResponse
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.AccountSession
 import org.ptilo.mcp.PtiloMcpToolRegistry
+import org.ptilo.plugins.host.PtiloPluginHost
 
 data class CliRuntime(
     val jsonOutput: Boolean,
@@ -24,6 +25,7 @@ data class CliRuntime(
     val download: DownloadAndTaskUseCases,
     val settings: SettingsUseCases,
     val mcp: PtiloMcpToolRegistry,
+    val pluginHostProvider: () -> PtiloPluginHost = { error("PluginHost 未配置") },
     val startedAtNanos: Long = System.nanoTime(),
     /** Output sink provided by Clikt so tests can capture stdout/stderr via `command.test(...)`. */
     val echo: (String, Boolean) -> Unit
