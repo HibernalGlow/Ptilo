@@ -332,6 +332,7 @@ fun PtiloMainScreen(
     val shapeProvider = LocalExpressiveShapeProvider.current
     var tabSwitchInitialized by remember { mutableStateOf(false) }
     LaunchedEffect(activeTab) {
+        showRecommendationHistory = false
         if (tabSwitchInitialized) {
             shapeProvider.onTabSwitched()
         } else {
@@ -462,7 +463,12 @@ fun PtiloMainScreen(
                     settings = settings,
                     windowTier = windowTier,
                     onTabSelect = ::handleSelectTab,
-                    onOpenDockCustomize = { showDockCustomize = true }
+                    onOpenDockCustomize = { showDockCustomize = true },
+                    onToggleExpand = {
+                        val updated = settings.copy(sidebarExpanded = !settings.sidebarExpanded)
+                        settings = updated
+                        settingsRepository.save(updated)
+                    }
                 )
             }
 

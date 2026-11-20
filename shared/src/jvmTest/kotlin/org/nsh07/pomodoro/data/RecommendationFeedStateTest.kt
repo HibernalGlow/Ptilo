@@ -36,7 +36,7 @@ class RecommendationFeedStateTest {
     @BeforeTest fun setup() { activate(1) }
     @AfterTest fun cleanup() { directory.deleteRecursively() }
 
-    @Test fun `cold restore reads local chunks in order without replaying remote cursor until explicit load`() = runBlocking {
+    @Test fun `cold restore reads local chunks in order without replaying remote cursor until explicit load`(): Unit = runBlocking {
         val batch = RecommendationBatch("saved", 1, "illust", currentTimeMillis(), currentTimeMillis(), null, RecommendationStatus.PARTIAL, "expired")
         repository.createBatch(batch, (1L..130L).map(::card))
         val state = state(this)
@@ -111,6 +111,19 @@ class RecommendationFeedStateTest {
         state.load(); idle(state)
         assertEquals(listOf(99L), state.items.value.map { it.id })
         assertEquals(1, repository.listBatches(1).size)
+    }
+
+    @Test fun `many newer manga batches do not hide the latest saved illustration batch`() = runBlocking {
+        val now = currentTimeMillis()
+        val original = RecommendationBatch("illust", 1, "illust", now - 100, now - 100, null, RecommendationStatus.COMPLETE, null)
+        repository.createBatch(original, listOf(card(7)))
+        repeat(35) { index ->
+            repository.createBatch(original.copy(id = "manga-$index", recommendationType = "manga", createdAt = now), listOf(card(8)))
+        }
+        val state = state(this)
+        state.load(); idle(state)
+        assertEquals(listOf(7L), state.items.value.map { it.id })
+        assertEquals(0, networkCalls)
     }
 
     private fun state(scope: CoroutineScope) = PtiloDiscoverFeedState(DiscoverChannel.RECOMMENDED, RankingPeriod.DAY, scope, pixiv, source, {})

@@ -97,6 +97,36 @@ fun PtiloDockCustomizeDialog(
                         }
                     }
 
+                    if (settings.dockStyle == DockStyle.SIDE_RAIL) {
+                        Text("侧栏展开状态", style = typography.labelLarge, color = colorScheme.primary)
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            listOf(
+                                false to "收起 (窄轨)",
+                                true to "展开 (宽栏)"
+                            ).forEachIndexed { idx, (expanded, label) ->
+                                SegmentedButton(
+                                    selected = settings.sidebarExpanded == expanded,
+                                    onClick = { onUpdateSettings(settings.copy(sidebarExpanded = expanded)) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
+                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = shapes.medium,
+                            color = colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "💡 提示：侧栏底部 ☰ 按钮单击可快速展开或收起侧栏，长按可直接打开此自定义弹窗。",
+                                style = typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+
                     Text("标签文字显示策略", style = typography.labelLarge, color = colorScheme.primary)
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         listOf(

@@ -6,7 +6,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
-
 import org.ptilo.infrastructure.storage.ShaftRecommendationCacheAdapter
 import org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource
 
@@ -79,13 +78,15 @@ class PtiloDiscoverFeedState(
                     catch (_: Exception) { /* Legacy caches are optional; the history database is independent. */ }
                     try {
                         history.prune(account)
-                        val latest = history.listBatches(account).firstOrNull { it.recommendationType == "illust" }
+                        val latest = history.repository.latestBatch(account, "illust")
                         if (latest != null) {
                             val restored = history.listItems(account, latest.id).map { it.snapshot }
                             if (isCurrent(account, requestGeneration)) {
                                 // Only the first local chunk is in memory; don't skip saved items to replay a remote cursor.
-                                val cached = CachedFeed(restored, if (restored.size < latest.itemCount) LOCAL_CURSOR else latest.nextCursor,
-                                                                    latest.id, restored.size, latest.itemCount, latest.nextCursor)
+                                val cached = CachedFeed(
+                                    restored, if (restored.size < latest.itemCount) LOCAL_CURSOR else latest.nextCursor,
+                                    latest.id, restored.size, latest.itemCount, latest.nextCursor
+                                )
                                 cache[key] = cached
                                 show(cached)
                             }
@@ -93,8 +94,8 @@ class PtiloDiscoverFeedState(
                         }
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) {
-                                            if (isCurrent(account, requestGeneration)) error.value = "本地推荐恢复失败：${failure.message}"
-                                        }
+                        if (isCurrent(account, requestGeneration)) error.value = "本地推荐恢复失败：${failure.message}"
+                    }
                 }
                 // A restored batch is read locally to its end before any explicit remote continuation.
                 if (append && previous != null && previous.localOffset < previous.localCount && account != null && history != null) {
@@ -107,7 +108,7 @@ class PtiloDiscoverFeedState(
                 }
                 val response = when (channel) {
                     DiscoverChannel.FOLLOWING -> pixiv.getFollowingFeed(limit = 40, cursor = cursor)
-                    DiscoverChannel.RECOMMENDED -> pixiv.getHomeFeed(mode = "recommended", limit = 40, cursor = cursor, recommendationBatchId = previous?.batchId)
+                    DiscoverChannel.RECOMMENDED -> pixiv.getHomeFeed(mode = "recommended", limit = 40, cursor = cursor, recommendationBatchId = previous?.batchId.takeIf { append })
                     DiscoverChannel.RANKING -> pixiv.getHomeFeed(mode = period.apiMode, limit = 40, cursor = cursor)
                     DiscoverChannel.NEW_ILLUSTS -> pixiv.getNewIllusts(limit = 40, cursor = cursor)
                     DiscoverChannel.MYPIXIV -> pixiv.getNiceFriendIllusts(limit = 40, cursor = cursor)

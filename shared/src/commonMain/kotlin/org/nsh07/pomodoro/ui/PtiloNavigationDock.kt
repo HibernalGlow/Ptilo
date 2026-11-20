@@ -1,18 +1,31 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.MaterialTheme.shapes
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +74,7 @@ enum class PtiloTab(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun PtiloNavigationRailBar(
     visibleTabs: List<PtiloTab>,
@@ -68,45 +82,214 @@ fun PtiloNavigationRailBar(
     settings: PtiloSettings,
     windowTier: PtiloWindowTier,
     onTabSelect: (PtiloTab) -> Unit,
-    onOpenDockCustomize: () -> Unit
+    onOpenDockCustomize: () -> Unit,
+    onToggleExpand: (() -> Unit)? = null
 ) {
     val strings = LocalPtiloStrings.current
+    val motion = motionScheme
+    val haptic = LocalHapticFeedback.current
     val isTablet = windowTier == PtiloWindowTier.TABLET
 
-    NavigationRail(
-        containerColor = if (settings.dockVibrant) colorScheme.surfaceContainerLow else colorScheme.surfaceContainer,
-        header = {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 34.dp, bottom = 12.dp)
-            ) {
-                PtiloExpressiveLogo(size = if (isTablet) 34.dp else 40.dp)
-            }
-        },
-        modifier = Modifier.fillMaxHeight()
+    var localExpanded by remember(settings.sidebarExpanded) { mutableStateOf(settings.sidebarExpanded) }
+    val isExpanded = localExpanded
+
+    val toggleExpand: () -> Unit = {
+        localExpanded = !localExpanded
+        onToggleExpand?.invoke()
+    }
+
+    val targetWidth = if (isExpanded) {
+        if (isTablet) 200.dp else 220.dp
+    } else {
+        80.dp
+    }
+    val animatedWidth by animateDpAsState(
+        targetValue = targetWidth,
+        animationSpec = motion.defaultSpatialSpec()
+    )
+
+    Surface(
+        color = if (settings.dockVibrant) colorScheme.surfaceContainerLow else colorScheme.surfaceContainer,
+        tonalElevation = 2.dp,
+        modifier = Modifier.width(animatedWidth).fillMaxHeight()
     ) {
-        visibleTabs.forEach { tab ->
-            val selected = activeTab == tab
-            val tabLabel = tab.label(strings)
-            NavigationRailItem(
-                selected = selected,
-                onClick = { onTabSelect(tab) },
-                icon = {
-                    Icon(
-                        painter = painterResource(if (selected) tab.selectedIcon else tab.icon),
-                        contentDescription = tabLabel
-                    )
-                },
-                label = if (settings.dockLabelMode == DockLabelMode.ICON_ONLY) null else ({ Text(tabLabel, maxLines = 1) }),
-                alwaysShowLabel = settings.dockLabelMode == DockLabelMode.ALWAYS
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        IconButton(
-            onClick = onOpenDockCustomize,
-            modifier = Modifier.padding(bottom = 14.dp)
+        Column(
+            modifier = Modifier.fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(painterResource(Res.drawable.menu), contentDescription = "自定义 Dock")
+            // 顶部 Logo 与应用名称（展开时呈现标题，收起时居中图标）
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 32.dp, bottom = 12.dp),
+                contentAlignment = if (isExpanded) Alignment.CenterStart else Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = if (isExpanded) 18.dp else 0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    PtiloExpressiveLogo(size = if (isTablet) 32.dp else 36.dp)
+                    AnimatedVisibility(
+                        visible = isExpanded,
+                        enter = expandHorizontally(motion.defaultSpatialSpec()) + fadeIn(),
+                        exit = shrinkHorizontally(motion.defaultSpatialSpec()) + fadeOut()
+                    ) {
+                        Text(
+                            text = "Ptilo",
+                            style = typography.titleLargeEmphasized,
+                            color = colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            // 导航项列表（展开时为带有横向文本的抽屉项，收起时为标准 Rail 项）
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                visibleTabs.forEach { tab ->
+                    val selected = activeTab == tab
+                    val tabLabel = tab.label(strings)
+                    if (isExpanded) {
+                        NavigationDrawerItem(
+                            selected = selected,
+                            onClick = { onTabSelect(tab) },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(if (selected) tab.selectedIcon else tab.icon),
+                                    contentDescription = tabLabel
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = tabLabel,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = typography.labelLarge
+                                )
+                            },
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp, vertical = 2.dp)
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            colors = NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor = if (settings.dockVibrant) colorScheme.primaryContainer else colorScheme.secondaryContainer,
+                                selectedIconColor = if (settings.dockVibrant) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer,
+                                selectedTextColor = if (settings.dockVibrant) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer,
+                                unselectedContainerColor = Color.Transparent,
+                                unselectedIconColor = colorScheme.onSurfaceVariant,
+                                unselectedTextColor = colorScheme.onSurfaceVariant
+                            ),
+                            shape = CircleShape
+                        )
+                    } else {
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = { onTabSelect(tab) },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(if (selected) tab.selectedIcon else tab.icon),
+                                    contentDescription = tabLabel
+                                )
+                            },
+                            label = if (settings.dockLabelMode == DockLabelMode.ICON_ONLY) null else ({ Text(tabLabel, maxLines = 1) }),
+                            alwaysShowLabel = settings.dockLabelMode == DockLabelMode.ALWAYS
+                        )
+                    }
+                }
+            }
+
+            // 底部操作区：单击展开/收起侧栏，长按进入自定义 Dock
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isExpanded) {
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.End),
+                        tooltip = { PlainTooltip { Text(strings.sidebarCollapseTip) } },
+                        state = rememberTooltipState()
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Transparent,
+                            contentColor = colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp)
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    onClick = toggleExpand,
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onOpenDockCustomize()
+                                    }
+                                )
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.menu),
+                                    contentDescription = strings.sidebarCollapseTip,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Text(
+                                    text = strings.sidebarCollapse,
+                                    style = typography.labelLarge,
+                                    color = colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.End),
+                        tooltip = { PlainTooltip { Text(strings.sidebarExpandTip) } },
+                        state = rememberTooltipState()
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Transparent,
+                            contentColor = colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    onClick = toggleExpand,
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onOpenDockCustomize()
+                                    }
+                                )
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.menu),
+                                    contentDescription = strings.sidebarExpandTip,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
