@@ -74,7 +74,11 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
             historyRepository = historyRepo,
             muteRepository = muteRepo,
             watchLaterRepository = watchLaterRepo,
-            downloadGateway = downloadGateway
+            downloadGateway = downloadGateway,
+            recommendationHistory = org.ptilo.core.application.RecommendationHistoryUseCase(
+                org.ptilo.infrastructure.storage.SqlRecommendationHistoryRepository(org.ptilo.infrastructure.storage.JdbcRecommendationHistoryStore()),
+                accountRepo, settingsRepo
+            )
         )
         val downloadUseCases = DownloadAndTaskUseCases(apiGateway, downloadGateway, taskRepo, settingsRepo)
         val settingsUseCases = SettingsUseCases(settingsRepo, diagnosticsGateway)
@@ -106,13 +110,29 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
 
 fun buildPtiloCli(): CliktCommand = PtiloRootCommand().subcommands(
     AuthCommand().subcommands(AuthStatusCommand(), AuthLoginCommand(), AuthListCommand(), AuthSwitchCommand(), AuthRemoveCommand()),
-    FeedCommand().subcommands(FeedHomeCommand(), FeedFollowingCommand(), FeedFollowingUsersCommand(), FeedHistoryCommand()),
+    FeedCommand().subcommands(
+        FeedHomeCommand(),
+        FeedFollowingCommand(),
+        FeedFollowingUsersCommand(),
+        FeedHistoryCommand(),
+        FeedNewCommand(),
+        FeedMyPixivCommand(),
+        FeedSpotlightCommand(),
+        FeedNotificationsCommand()
+    ),
     SearchCommand().subcommands(SearchIllustrationsCommand(), SearchNovelsCommand(), SearchUsersCommand(), SearchTrendingCommand()),
     UserCommand().subcommands(UserInfoCommand(), UserWorksCommand(), UserBookmarksCommand(), UserFollowCommand(), UserUnfollowCommand()),
     IllustrationCommand().subcommands(IllustrationInfoCommand(), IllustrationRelatedCommand(), IllustrationCommentsCommand(), IllustrationCommentAddCommand()),
     BookmarksCommand().subcommands(BookmarksListCommand(), BookmarksAddCommand(), BookmarksRemoveCommand()),
     DownloadCommand().subcommands(DownloadIllustrationCommand(), DownloadUserCommand(), DownloadNovelCommand()),
-    NovelCommand().subcommands(NovelReadCommand(), NovelExportCommand()),
+    NovelCommand().subcommands(
+        NovelReadCommand(),
+        NovelExportCommand(),
+        NovelRecommendedCommand(),
+        NovelNewCommand(),
+        NovelRankingCommand(),
+        NovelFollowingCommand()
+    ),
     SettingsCommand().subcommands(
         SettingsGetCommand(),
         SettingsSetCommand(),
