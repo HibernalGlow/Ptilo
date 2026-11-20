@@ -92,6 +92,17 @@ ptilo mcp tools --json
 
 </details>
 
+### 3. Homebrew 安装（macOS）
+
+通过自建 tap 安装桌面端（当前仓库为私有且尚无 Release，安装前请先阅读说明）：
+
+```bash
+brew tap HibernalGlow/ptilo
+brew install --cask ptilo
+```
+
+详见 [`homebrew/README.md`](./homebrew/README.md)：分架构 DMG、升级/卸载方法，以及发版后更新 Cask 的步骤。
+
 ## 功能进度与路线图
 
 详细迁移记录见 [`docs/SHAFT_MIGRATION_PROGRESS.md`](./docs/SHAFT_MIGRATION_PROGRESS.md)：

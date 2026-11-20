@@ -92,6 +92,17 @@ ptilo mcp tools --json
 
 </details>
 
+### 3. Homebrew install (macOS)
+
+Install the desktop app through our self-hosted tap (the repo is currently private and has no published Release — read the notes first):
+
+```bash
+brew tap HibernalGlow/ptilo
+brew install --cask ptilo
+```
+
+See [`homebrew/README.md`](./homebrew/README.md) for per-architecture DMGs, upgrade/uninstall commands, and how to update the cask after a release.
+
 ## Feature Status & Roadmap
 
 For detailed migration tracking, see [`docs/SHAFT_MIGRATION_PROGRESS.md`](./docs/SHAFT_MIGRATION_PROGRESS.md):
