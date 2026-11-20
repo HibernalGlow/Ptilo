@@ -174,6 +174,21 @@ enum class SyncConflictPolicy(val displayName: String) {
 }
 
 @Serializable
+enum class TranslateEngineType(val displayName: String) {
+    GOOGLE_WEB("Google 网页翻译（免密钥）"),
+    OPENAI_COMPAT("OpenAI 兼容 AI（文本/漫画识图）")
+}
+
+@Serializable
+data class PinnedAuthor(
+    val userId: Long,
+    val name: String,
+    val account: String = "",
+    val avatarUrl: String = "",
+    val pinnedAt: Long = currentTimeMillis()
+)
+
+@Serializable
 data class ThemePreset(
     val id: String,
     val name: String,
@@ -186,17 +201,184 @@ data class ThemePreset(
 )
 
 @Serializable
+data class PtiloExtensionSettings(
+    val languageCode: String = "zh",
+    val desktopDownloadDir: String = "",
+    val desktopProxyType: ProxyType = ProxyType.SYSTEM,
+    val desktopProxyHost: String = "127.0.0.1",
+    val desktopProxyPort: Int = 7890,
+    val allowInsecureNoSniImageTls: Boolean = false
+)
+
+@Serializable
+data class ShaftNativeSettings(
+    // 上游 Shaft 原生字段：仅由 ShaftSettingsCompat 以根 JSON 键名读写，
+    // 从 PtiloSettings 构造器中抽出以规避 JVM 单方法 255 槽位上限。
+    val aiTranslatePrompt: String = "",
+    val aiTranslateThinkingMode: Int = 0,
+    val aiTranslateStreaming: Boolean = true,
+    val aiTranslateReadTimeoutSeconds: Int = 120,
+    val cloudTranslateEnabled: Boolean = true,
+    val doneListLayoutMode: Int = 1,
+    val illustDetailKeepScreenOn: Boolean = false,
+    val keepStatusBarWhenViewImage: Boolean = false,
+    val immersiveWhenViewImage: Boolean = false,
+    val filterInvalidBookmarks: Boolean = false,
+    val bookmarkMirrorEnabled: Boolean = true,
+    val synonymDictEnabled: Boolean = false,
+    val autoPlayUgoira: Boolean = true,
+    val ugoiraPlayButtonPosition: Int = 0,
+    val viewerViewportLinkMode: Int = 0,
+    val ugoiraSaveFormat: Int = 1,
+    val autoRefreshHomeFeed: Boolean = true,
+    val recommendHotTagsFirst: Boolean = false,
+    val doubleTapZoomMode: Int = 0,
+    val customZoomAddScale: Float = 1.8f,
+    val longPressBehavior: Int = 0,
+    val viewerDismissDistance: Float = 0.18f,
+    val viewerDismissVelocity: Float = 1200f,
+    val viewerDismissScaleShrink: Float = 0.3f,
+    val viewerDismissOnlyAtMinScale: Boolean = false,
+    val artworkV3FabDownloadOnLeft: Boolean = true,
+    val artworkV3ShowComments: Boolean = true,
+    val artworkV3ShowCommentJumpFab: Boolean = false,
+    val artworkV3AutoExpandMultiPage: Boolean = false,
+    val artworkV3FabPosition: Int = 0,
+    val defaultUpscaleModel: String = "",
+    val defaultRembgModel: String = "",
+    val defaultNovelExportFormat: String = "",
+    val defaultNovelExportEpubOnImages: Boolean = false,
+    val defaultImageResolution: String = "",
+    val showChatRoomPushBanner: Boolean = false,
+    val lineCount: Int = 2,
+    val useStaggeredLayout: Boolean = true,
+    val illustListLayout: Int = 0,
+    val themeIndex: Int = 0,
+    val customThemeColor: String? = null,
+    val tagTranslationColorIndex: Int? = null,
+    val tagTranslationColorCustomHex: String? = null,
+    val relatedIllustNoLimit: Boolean = true,
+    val trendsForPrivate: Boolean = false,
+    val viewHistoryAnimate: Boolean = true,
+    val settingsAnimate: Boolean = true,
+    val moonAppliedVersions: Map<String, Int> = emptyMap(),
+)
+
+@Serializable
 data class PtiloSettings(
-    // Shaft 兼容网络字段
-    val directConnect: Boolean = false,
+    // ── 上游 Shaft 原生网络字段（Settings.java 1:1 对齐） ──
+    val directConnect: Boolean = false, // Shaft @SerializedName("autoFuckChina")
     val useSecureDns: Boolean = true,
     val imageHostMode: ImageHostMode = ImageHostMode.PIXIV,
     val customImageHost: String = "",
     val appApiProxy: String = "",
     val githubProxy: String = "",
     val imageReadTimeout: Int = 15,
+    val imageReadTimeoutSeconds: Int = 0,
+    val imageLoadRetryOnStall: Boolean = false,
 
-    // 搜索与筛选偏好
+    // ── 上游 Shaft 原生浏览、过滤、AI 屏蔽与收藏字段（Settings.java 1:1 对齐） ──
+    val mainViewR18: Boolean = false,
+    val privateStar: Boolean = false,
+    val privateFollow: Boolean = false,
+    val deleteStarIllust: Boolean = false,
+    val filterRankBookmarked: Boolean = true,
+    val searchFilterBookmarked: Boolean = false,
+    val filterRecmdBookmarked: Boolean = false,
+    val deleteAIIllust: Boolean = false,
+    val aiBlockStrength: Int = 0,
+    val aiBlockExemptAuthorIds: List<Long> = emptyList(),
+    val aiBlockExemptDisabledIds: List<Long> = emptyList(),
+    val aiBlockExemptFollowedAuthors: Boolean = true,
+    val aiTagUserTags: List<String> = emptyList(),
+    val aiTagDisabledTags: List<String> = emptyList(),
+    val showLargeThumbnailImage: Boolean = false,
+    val showOriginalPreviewImage: Boolean = false,
+    val showPixivDialog: Boolean = true,
+    val showLikeButton: Boolean = true,
+    val likeHapticEnable: Boolean = true,
+    val scrollEdgeHapticEnable: Boolean = true,
+    val showIllustCardBookmarkButton: Boolean = true,
+    val showNovelCardTags: Boolean = true,
+    val showNovelCardTagTranslations: Boolean = false,
+    val collapseNovelCardTags: Boolean = true,
+    val directDownloadAllImage: Boolean = true,
+    val writeTagsToImageExif: Boolean = false,
+    val silentDownload: Boolean = false,
+    val saveViewHistory: Boolean = true,
+    val cloudHistorySync: Boolean = true,
+    val cloudHistoryConsentShown: Boolean = false,
+    val cloudHistoryBackfillDoneUid: Long = 0L,
+    val r18DivideSave: Boolean = false,
+    val AIDivideSave: Boolean = false,
+    val hideStarButtonAtMyCollection: Boolean = false,
+    val starWithTagSelectAll: Boolean = false,
+    val hasP0: Boolean = false,
+    val useArtworkV3: Boolean = false,
+    val novelListDirectToReader: Boolean = false,
+    val detailPanelCollapsedByDefault: Boolean = false,
+    val novelFilterMinTextLength: Int = 0,
+    val novelFilterMaxTextLength: Int = 0,
+    val novelFilterMaxTagNameLength: Int = 0,
+    val illustPath: String = "",
+    val novelPath: String = "",
+    val gifResultPath: String = "",
+    val gifZipPath: String = "",
+    val gifUnzipPath: String = "",
+    val webDownloadPath: String = "",
+    val novelHolderColor: Int = 0,
+    val novelHolderTextColor: Int = 0,
+    val novelHolderTextSize: Int = 16,
+    val bottomBarOrder: Int = 0,
+    val reverseDialogNeverShowAgain: Boolean = false,
+    val legacyShaftAppLanguage: String = "",
+    val fileNameJson: String = "",
+    val rootPathUri: String = "",
+    val downloadWay: Int = 0,
+    val filterComment: Boolean = false,
+    val transformerType: Int = 5,
+    val showRelatedWhenStar: Boolean = true,
+    val illustLongPressDownload: Boolean = false,
+    val saveForSeparateAuthorStatus: Int = 0,
+    val autoPostLikeWhenDownload: Boolean = false,
+    val autoFollowAfterStar: Boolean = false,
+    val autoDownloadAfterStar: Boolean = false,
+    val autoSnapshotOnBookmark: Boolean = false,
+    val autoSnapshotOnIllustManga: Boolean = false,
+    val autoSnapshotPreferCachedOriginal: Boolean = false,
+    val autoSnapshotMaxMb: Int = 200,
+    val imageCacheMaxMb: Int = 250,
+    val originalImageCacheMaxMb: Int = 1024,
+    val r18FilterDefaultEnable: Boolean = false,
+    val toastDownloadResult: Boolean = true,
+    val mutedDownloadToasts: List<String> = emptyList(),
+    val downloadToastsMigrated: Boolean = false,
+    val autoExportIllustCaption: Boolean = false,
+    val autoExportCaptionMinLength: Int = 1,
+    val searchDefaultSortType: String = "",
+    val searchExitConfirm: Boolean = false,
+    val feedBackToTopFab: Boolean = false,
+    val searchRememberedAiMode: String? = null,
+    val searchRememberedBookmarkFilter: String? = null,
+    val searchRememberedR18Mode: String? = null,
+    val searchRememberedPotentialViolation: String? = null,
+    val navigationInitPosition: String = "TUIJIAN",
+    val downloadLimitType: Int = 0,
+    val maxConcurrentDownloads: Int = 3,
+    val widgetRefreshIntervalMinutes: Int = 30,
+    val tabletLayout: Boolean = false,
+    val tabletDetailSwapSides: Boolean = false,
+    val bottomBarHideOnScroll: Boolean = true,
+    val topBarHideOnScroll: Boolean = true,
+    val useAccountAvatarAsDrawerIcon: Boolean = false,
+    val widgetHideBookmarkButton: Boolean = false,
+    val widgetHideRefreshButton: Boolean = false,
+    val aiTranslateEnabled: Boolean = false,
+    val aiTranslateApiKey: String = "",
+    // 上游 Shaft 原生字段容器（导出时由 ShaftSettingsCompat 拍平到根 JSON）
+    val shaftNative: ShaftNativeSettings = ShaftNativeSettings(),
+
+    // 搜索与筛选偏好（Ptilo 拓展）
     val searchSortType: SearchSortType = SearchSortType.DATE_DESC,
     val aiFilter: AiFilterMode = AiFilterMode.DO_NOT_FILTER,
     val r18Filter: R18FilterMode = R18FilterMode.ALL,
@@ -206,22 +388,22 @@ data class PtiloSettings(
     val pinnedSearches: List<String> = emptyList(),
     val searchPresets: List<SearchPreset> = emptyList(),
 
-    // 小说偏好
+    // 小说偏好（Ptilo 拓展）
     val novelFontSize: Int = 18,
     val novelLineSpacing: Float = 1.6f,
 
-    // 下载偏好
+    // 下载偏好（Ptilo 拓展）
     val downloadConcurrentTasks: Int = 3,
     val fileNameTemplate: String = "{id}_{title}_p{page}",
 
-    // 桌面与 CLI 专属命名空间
+    // 桌面与 CLI 专属命名空间（Ptilo 拓展）
     val desktopDownloadDir: String = "",
     val desktopProxyType: ProxyType = ProxyType.SYSTEM,
     val desktopProxyHost: String = "127.0.0.1",
     val desktopProxyPort: Int = 7890,
     val allowInsecureNoSniImageTls: Boolean = false,
 
-    // Tomato Expressive 外观、主题色板、对比度与多语言持久化
+    // Tomato Expressive 外观、主题色板、对比度与多语言持久化（Ptilo 拓展）
     val appTheme: String = "auto",
     val seedColorArgb: Long = 0xFF6B5CE7L,
     val blackTheme: Boolean = false,
@@ -232,7 +414,7 @@ data class PtiloSettings(
     val useSidebarNavigation: Boolean = false,
     val appLanguage: String = "zh",
 
-    // Material 3 Expressive 随机形状系统与形状变形配置
+    // Material 3 Expressive 随机形状系统与形状变形配置（Ptilo 拓展）
     val shapeRandomTrigger: ShapeRandomTrigger = ShapeRandomTrigger.ON_LAUNCH,
     val shapeRandomIntervalSeconds: Int = 30,
     val shapeMorphEnabled: Boolean = true,
@@ -243,7 +425,7 @@ data class PtiloSettings(
     val shapeApplyBadges: Boolean = true,
     val shapeApplyMediaAccents: Boolean = true,
 
-    // 自定义 Dock 与全站 Tab 顺序配置（默认对齐 Shaft 4 Tab：推荐、发现、动态、我的）
+    // 自定义 Dock 与全站 Tab 顺序配置（Ptilo 拓展）
     val dockStyle: DockStyle = DockStyle.FLOATING_BOTTOM,
     val dockLabelMode: DockLabelMode = DockLabelMode.SELECTED_ONLY,
     val dockVibrant: Boolean = true,
@@ -251,7 +433,7 @@ data class PtiloSettings(
     val dockHiddenTabs: List<String> = listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
     val tabOrders: Map<String, List<String>> = emptyMap(),
 
-    // 顶部标题栏与独立入口自定义配置（默认极简：只放应用图标与搜索；下载/设置默认在「我的」，也可开启为独立 Tab 或顶栏小图标）
+    // 顶部标题栏与独立入口自定义配置（Ptilo 拓展）
     val searchAsTab: Boolean = false,
     val downloadsAsTab: Boolean = false,
     val settingsAsTab: Boolean = false,
@@ -262,11 +444,11 @@ data class PtiloSettings(
     val topBarShowAccount: Boolean = false,
     val topBarShowHostBadge: Boolean = false,
 
-    // 作品详情页展示样式配置（默认侧栏停靠右侧）
+    // 作品详情页展示样式配置（Ptilo 拓展）
     val detailPresentationStyle: DetailPresentationStyle = DetailPresentationStyle.SIDE_PANEL,
     val detailSidebarSide: DetailSidebarSide = DetailSidebarSide.RIGHT,
 
-    // 插画卡片与画框精细自定义配置
+    // 插画卡片与画框精细自定义配置（Ptilo 拓展）
     val cardAspectMode: CardAspectMode = CardAspectMode.MASONRY,
     val cardInfoStyle: CardInfoStyle = CardInfoStyle.BELOW,
     val cardMinWidthDp: Int = 210,
@@ -282,7 +464,7 @@ data class PtiloSettings(
     val cardShowBadges: Boolean = true,
     val cardShowQuickDownload: Boolean = false,
 
-    // 云同步配置（参考 NeriPlayer :sync，敏感凭据由独立加密/受限存储管理，不写入此处）
+    // 云同步配置（Ptilo 拓展）
     val syncProvider: SyncProviderType = SyncProviderType.NONE,
     val syncAutoEnabled: Boolean = false,
     val syncIntervalMinutes: Int = 60,
@@ -301,18 +483,35 @@ data class PtiloSettings(
     val syncLastTimestamp: Long = 0L,
     val syncLastSummary: String = "",
 
-    // Aria2 远程下载设置 (NAS)
+    // Pixiv-Shaft v4.9.5–v4.9.9 迁移配置：AI 标签辅助识别、就地过滤、置顶作者与翻译引擎
+    val aiTagAssistEnabled: Boolean = true,
+    val aiTagCustomTags: List<String> = emptyList(),
+    val hideBookmarkedInFeeds: Boolean = false,
+    val hideSearchObstruction: Boolean = false,
+    val translateEngine: TranslateEngineType = TranslateEngineType.GOOGLE_WEB,
+    val translateTargetLang: String = "zh-CN",
+    val aiTranslateBaseUrl: String = "https://api.openai.com/v1",
+    val aiTranslateModel: String = "gpt-4o-mini",
+    val pinnedAuthors: List<PinnedAuthor> = emptyList(),
+
+    // Aria2 远程下载设置 (NAS)（Shaft 原生字段）
     val aria2Enabled: Boolean = false,
     val aria2RpcUrl: String = "",
     val aria2RpcSecret: String = "",
     val aria2RemoteDir: String = "",
 
-    // 屏蔽系统过滤偏好
+    // 屏蔽系统过滤偏好（Ptilo 拓展）
     val filterMutedInFeeds: Boolean = false,
 
-    // 返回手势与退出确认偏好
+    // 返回手势与退出确认偏好（Ptilo 拓展）
     val predictiveBackEnabled: Boolean = true,
-    val confirmExitEnabled: Boolean = false
+    val confirmExitEnabled: Boolean = false,
+
+    val recommendationHistoryMaxBatches: Int = 100,
+    val recommendationHistoryMaxAgeDays: Int = 30,
+
+    // Ptilo 扩展设置结构化容器（JSON 导出时统一置于 `ptiloExtensions` 命名空间，与 Shaft 根字段零重叠）
+    val ptiloExtensions: PtiloExtensionSettings = PtiloExtensionSettings()
 )
 
 @Serializable
@@ -531,4 +730,3 @@ data class ParsedNovelDocument(
     val rawText: String,
     val plainText: String
 )
-

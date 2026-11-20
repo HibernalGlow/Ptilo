@@ -1,5 +1,14 @@
 package org.ptilo.core.application
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.contracts.DownloadTaskDto
 import org.ptilo.core.contracts.ErrorCode
@@ -12,12 +21,14 @@ import org.ptilo.core.domain.DownloadTask
 import org.ptilo.core.domain.DownloadTaskState
 import org.ptilo.core.domain.NetworkDiagnosticsGateway
 import org.ptilo.core.domain.PixivGateway
+import org.ptilo.core.domain.PixivIllust
 import org.ptilo.core.domain.PlatformFileSystem
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.TaskRepository
 import org.ptilo.core.domain.currentTimeMillis
 import org.ptilo.core.domain.defaultPlatformFileSystem
+import org.ptilo.core.domain.download.DownloadNaming
 import org.ptilo.core.domain.randomUuidString
 import org.ptilo.infrastructure.config.ShaftSettingsCompat
 
@@ -28,29 +39,75 @@ class DownloadAndTaskUseCases(
     private val settingsRepository: SettingsRepository,
     private val fileSystem: PlatformFileSystem = defaultPlatformFileSystem()
 ) {
+    private val semaphoreMutex = Mutex()
+    private var cachedSemaphore: Pair<Int, Semaphore>? = null
+
+    private suspend fun getSemaphore(permits: Int): Semaphore {
+        val count = permits.coerceAtLeast(1)
+        return semaphoreMutex.withLock {
+            val cached = cachedSemaphore
+            if (cached != null && cached.first == count) {
+                cached.second
+            } else {
+                val sem = Semaphore(count)
+                cachedSemaphore = count to sem
+                sem
+            }
+        }
+    }
+
+    private data class PageDownloadResult(
+        val index: Int,
+        val path: String,
+        val format: String,
+        val sizeBytes: Long,
+        val failure: Throwable? = null
+    )
+
     suspend fun downloadIllustration(
         illustId: Long,
         outputDir: String? = null,
-        executeNow: Boolean = true
+        executeNow: Boolean = true,
+        illustDetail: PixivIllust? = null,
+        sharedSemaphore: Semaphore? = null,
     ): PtiloResponse<DownloadTaskDto> {
         val settings = settingsRepository.load()
-        val illust = runCatching { pixivGateway.getIllustDetail(settings, illustId) }.getOrElse { err ->
+        val illust = illustDetail ?: runCatching { pixivGateway.getIllustDetail(settings, illustId) }.getOrElse { err ->
             return PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取插画详情失败", retryable = true)
         }
-        val urls = illust.pageUrls
-        if (urls.isEmpty()) {
+        val allUrls = illust.pageUrls
+        if (allUrls.isEmpty()) {
             return PtiloResponse.failure(ErrorCode.NOT_FOUND, "作品 #$illustId 未包含可下载的图片地址")
         }
 
-        val dir = resolveDownloadDir(settings, outputDir)
+        // Respect settings.directDownloadAllImage: if false, download page 0 only; if true, all pages
+        val urls = if (!settings.directDownloadAllImage) {
+            listOf(allUrls.first())
+        } else {
+            allUrls
+        }
+
+        val dir = resolveDownloadDir(settings, outputDir, illust)
         val safeTitle = illust.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "illust_$illustId" }
         val taskId = randomUuidString()
-        val files = mutableListOf<FileOutputInfo>()
-        var totalDownloaded = 0L
 
         val firstUrl = urls.first()
         val firstExt = firstUrl.substringAfterLast('.', "jpg").substringBefore('?').take(4)
-        val firstPath = fileSystem.joinPath(dir, buildFileName(settings, illustId, safeTitle, 0, firstExt))
+        val firstPath = fileSystem.joinPath(
+            dir,
+            buildFileName(
+                settings = settings,
+                id = illustId,
+                title = safeTitle,
+                page = 0,
+                ext = firstExt,
+                authorName = illust.user.name,
+                authorId = illust.user.id,
+                isR18 = illust.isR18,
+                isAi = illust.isAi,
+                totalPages = allUrls.size
+            )
+        )
 
         var task = DownloadTask(
             taskId = taskId,
@@ -69,34 +126,91 @@ class DownloadAndTaskUseCases(
             return PtiloResponse.success(task.toDto(), PtiloMeta(command = "download.illustration"))
         }
 
-        for ((index, url) in urls.withIndex()) {
-            val ext = url.substringAfterLast('.', "jpg").substringBefore('?').take(4)
-            val destPath = fileSystem.joinPath(dir, buildFileName(settings, illustId, safeTitle, index, ext))
-            val res = downloadGateway.downloadFile(url, destPath, settings) { downloaded, total ->
-                val updated = task.copy(
-                    downloadedBytes = totalDownloaded + downloaded,
-                    totalBytes = totalDownloaded + total.coerceAtLeast(downloaded),
-                    state = DownloadTaskState.RUNNING
-                )
-                taskRepository.saveTask(updated)
-            }
-            if (res.isFailure) {
-                val failed = task.copy(
-                    state = DownloadTaskState.FAILED,
-                    errorMessage = res.exceptionOrNull()?.message ?: "下载失败"
-                )
-                taskRepository.saveTask(failed)
-                return PtiloResponse.failure(
-                    code = ErrorCode.NETWORK_ERROR,
-                    message = failed.errorMessage ?: "下载失败",
-                    retryable = true,
-                    meta = PtiloMeta(command = "download.illustration")
-                )
-            }
-            val bytes = res.getOrDefault(fileSystem.fileSize(destPath))
-            totalDownloaded += bytes
-            files.add(FileOutputInfo(path = destPath, format = ext, sizeBytes = bytes))
+        // Respect settings.autoPostLikeWhenDownload: call pixivGateway.postLike if enabled
+        if (settings.autoPostLikeWhenDownload) {
+            runCatching { pixivGateway.postLike(settings, illustId) }
         }
+
+        val semaphore = sharedSemaphore ?: getSemaphore(settings.downloadConcurrentTasks)
+        val progressChannel = Channel<Pair<Int, Pair<Long, Long>>>(Channel.UNLIMITED)
+        val pageDownloadedBytes = LongArray(urls.size)
+        val pageTotalBytes = LongArray(urls.size)
+
+        val pageResults = coroutineScope {
+            val progressJob = launch {
+                for ((idx, prog) in progressChannel) {
+                    pageDownloadedBytes[idx] = prog.first
+                    pageTotalBytes[idx] = prog.second
+                    val sumDownloaded = pageDownloadedBytes.sum()
+                    val sumTotal = pageTotalBytes.sum()
+                    val updated = task.copy(
+                        downloadedBytes = sumDownloaded,
+                        totalBytes = sumTotal,
+                        state = DownloadTaskState.RUNNING
+                    )
+                    taskRepository.saveTask(updated)
+                }
+            }
+
+            val results = urls.mapIndexed { index, url ->
+                async {
+                    val ext = url.substringAfterLast('.', "jpg").substringBefore('?').take(4)
+                    val destPath = fileSystem.joinPath(
+                        dir,
+                        buildFileName(
+                            settings = settings,
+                            id = illustId,
+                            title = safeTitle,
+                            page = index,
+                            ext = ext,
+                            authorName = illust.user.name,
+                            authorId = illust.user.id,
+                            isR18 = illust.isR18,
+                            isAi = illust.isAi,
+                            totalPages = allUrls.size
+                        )
+                    )
+                    val res = try {
+                        semaphore.withPermit {
+                            downloadGateway.downloadFile(url, destPath, settings) { downloaded, total ->
+                                progressChannel.trySend(index to (downloaded to total))
+                            }
+                        }
+                    } catch (e: Throwable) {
+                        Result.failure(e)
+                    }
+
+                    if (res.isFailure) {
+                        PageDownloadResult(index, destPath, ext, 0L, res.exceptionOrNull())
+                    } else {
+                        val bytes = res.getOrDefault(fileSystem.fileSize(destPath))
+                        PageDownloadResult(index, destPath, ext, bytes, null)
+                    }
+                }
+            }.awaitAll()
+
+            progressChannel.close()
+            progressJob.join()
+            results
+        }
+
+        val firstFailure = pageResults.firstOrNull { it.failure != null }
+        if (firstFailure != null) {
+            val failed = task.copy(
+                state = DownloadTaskState.FAILED,
+                errorMessage = firstFailure.failure?.message ?: "下载失败"
+            )
+            taskRepository.saveTask(failed)
+            return PtiloResponse.failure(
+                code = ErrorCode.NETWORK_ERROR,
+                message = failed.errorMessage ?: "下载失败",
+                retryable = true,
+                meta = PtiloMeta(command = "download.illustration")
+            )
+        }
+
+        val files = pageResults.map { FileOutputInfo(path = it.path, format = it.format, sizeBytes = it.sizeBytes) }
+        val totalDownloaded = files.sumOf { it.sizeBytes }
 
         task = task.copy(
             downloadedBytes = totalDownloaded,
@@ -117,10 +231,21 @@ class DownloadAndTaskUseCases(
         val paged = runCatching { pixivGateway.getUserIllusts(settings, userId) }.getOrElse { err ->
             return PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取画师作品列表失败", retryable = true)
         }
-        val results = mutableListOf<DownloadTaskDto>()
-        for (illust in paged.items.take(limit)) {
-            val resp = downloadIllustration(illust.id, outputDir, executeNow = true)
-            resp.data?.let { results.add(it) }
+        val items = paged.items.take(limit)
+        val semaphore = getSemaphore(settings.downloadConcurrentTasks)
+        val results = coroutineScope {
+            items.map { illust ->
+                async {
+                    val resp = downloadIllustration(
+                        illustId = illust.id,
+                        outputDir = outputDir,
+                        executeNow = true,
+                        illustDetail = illust,
+                        sharedSemaphore = semaphore
+                    )
+                    resp.data
+                }
+            }.awaitAll().filterNotNull()
         }
         return PtiloResponse.success(
             data = PagedResult(items = results, nextCursor = paged.nextCursor),
@@ -164,26 +289,62 @@ class DownloadAndTaskUseCases(
         for (t in tasksToRetry) {
             val reset = t.copy(state = DownloadTaskState.QUEUED, errorMessage = null)
             taskRepository.saveTask(reset)
-            val res = downloadIllustration(t.workId, fileSystem.parentPath(t.destFilePath), executeNow = true)
+            val res = downloadIllustration(t.workId, executeNow = true)
             retried.add(res.data ?: reset.toDto())
         }
         return PtiloResponse.success(retried, PtiloMeta(command = "tasks.retry"))
     }
 
-    private fun resolveDownloadDir(settings: PtiloSettings, overrideDir: String?): String {
-        val target = when {
+    private fun resolveDownloadDir(
+        settings: PtiloSettings,
+        overrideDir: String?,
+        illust: PixivIllust? = null
+    ): String {
+        val base = when {
             !overrideDir.isNullOrBlank() -> overrideDir
             settings.desktopDownloadDir.isNotBlank() -> settings.desktopDownloadDir
             else -> fileSystem.defaultDownloadsDir()
         }
-        return fileSystem.ensureDirectory(target)
+        if (illust == null) return fileSystem.ensureDirectory(base)
+
+        var dir = base
+        if (settings.r18DivideSave && illust.isR18) {
+            dir = fileSystem.joinPath(dir, "R-18")
+        }
+        if (settings.AIDivideSave && illust.isAi) {
+            dir = fileSystem.joinPath(dir, "AI")
+        }
+        if (settings.saveForSeparateAuthorStatus != 0) {
+            val safeAuthor = illust.user.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifBlank { "author" }
+            dir = fileSystem.joinPath(dir, "${safeAuthor}_${illust.user.id}")
+        }
+        return fileSystem.ensureDirectory(dir)
     }
 
-    private fun buildFileName(settings: PtiloSettings, id: Long, title: String, page: Int, ext: String): String {
-        return settings.fileNameTemplate
-            .replace("{id}", id.toString())
-            .replace("{title}", title)
-            .replace("{page}", page.toString()) + ".$ext"
+    private fun buildFileName(
+        settings: PtiloSettings,
+        id: Long,
+        title: String,
+        page: Int,
+        ext: String,
+        authorName: String = "",
+        authorId: Long = 0L,
+        isR18: Boolean = false,
+        isAi: Boolean = false,
+        totalPages: Int = 1,
+    ): String {
+        return DownloadNaming.renderIllustPath(
+            template = settings.fileNameTemplate,
+            id = id,
+            title = title,
+            pageIndex = page,
+            totalPages = totalPages,
+            ext = ext,
+            authorName = authorName,
+            authorId = authorId,
+            isR18 = isR18,
+            isAi = isAi,
+        )
     }
 
     private fun DownloadTask.toDto(files: List<FileOutputInfo> = emptyList()): DownloadTaskDto {

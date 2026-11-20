@@ -70,7 +70,9 @@ data class PtiloResponse<T>(
 data class PagedResult<T>(
     val items: List<T>,
     val nextCursor: String? = null,
-    val count: Int = items.size
+    val count: Int = items.size,
+    val recommendationBatchId: String? = null,
+    val persistenceWarning: String? = null
 )
 
 @Serializable
@@ -337,6 +339,66 @@ data class ParsedNovelDocumentDto(
     val chapters: List<ParsedNovelChapterDto>,
     val rawText: String,
     val plainText: String
+)
+
+@Serializable
+data class SpotlightArticleDto(
+    val id: Long,
+    val title: String,
+    val category: String = "",
+    val subcategoryLabel: String = "",
+    val publishDate: String = "",
+    val thumbnailUrl: String = "",
+    val articleUrl: String = ""
+)
+
+@Serializable
+data class SearchAutocompleteTagDto(
+    val name: String,
+    val translatedName: String? = null
+)
+
+@Serializable
+data class BookmarkTagDto(
+    val name: String,
+    val count: Int = 0,
+    val isRegistered: Boolean = false
+)
+
+@Serializable
+data class WatchlistSeriesDto(
+    val id: Long,
+    val title: String,
+    val maskText: String = "",
+    val url: String = "",
+    val contentType: String = "manga",
+    val lastPublishedContentTitle: String = "",
+    val publishedContentCount: Int = 0,
+    val userId: Long = 0L,
+    val userName: String = ""
+)
+
+@Serializable
+data class CommentStampDto(
+    val stampId: Long,
+    val stampUrl: String
+)
+
+@Serializable
+data class ReportTopicDto(
+    val topicId: Int,
+    val name: String,
+    val description: String = ""
+)
+
+@Serializable
+data class NotificationItemDto(
+    val id: Long,
+    val title: String,
+    val message: String = "",
+    val createdAt: String = "",
+    val targetUrl: String = "",
+    val thumbnailUrl: String = ""
 )
 
 object PtiloJson {

@@ -62,6 +62,7 @@ interface PixivGateway {
 
     suspend fun addIllustBookmark(settings: PtiloSettings, illustId: Long, restrict: String = "public")
     suspend fun deleteIllustBookmark(settings: PtiloSettings, illustId: Long)
+    suspend fun postLike(settings: PtiloSettings, illustId: Long) = Unit
     suspend fun getUserBookmarkIllusts(settings: PtiloSettings, userId: Long, maxBookmarkId: Long? = null): PagedItems<PixivIllust>
 
     suspend fun getNovelDetail(settings: PtiloSettings, novelId: Long): PixivNovel
@@ -90,6 +91,69 @@ interface PixivGateway {
         PagedItems(emptyList())
     suspend fun addNovelMarker(settings: PtiloSettings, novelId: Long, page: Int) = Unit
     suspend fun deleteNovelMarker(settings: PtiloSettings, novelId: Long) = Unit
+
+    // ── 上游 Shaft 完整迁移扩展接口（提供默认空实现以保持现有 Mock/测试零破坏） ──
+    suspend fun getNewIllusts(settings: PtiloSettings, contentType: String = "illust", cursor: String? = null): PagedItems<PixivIllust> =
+        PagedItems(emptyList())
+    suspend fun getNewNovels(settings: PtiloSettings, cursor: String? = null): PagedItems<PixivNovel> =
+        PagedItems(emptyList())
+    suspend fun getRecommendedNovels(settings: PtiloSettings, cursor: String? = null): PagedItems<PixivNovel> =
+        PagedItems(emptyList())
+    suspend fun getFollowingNovels(settings: PtiloSettings, restrict: String = "all", cursor: String? = null): PagedItems<PixivNovel> =
+        PagedItems(emptyList())
+    suspend fun getNovelRanking(settings: PtiloSettings, mode: String = "day", date: String? = null, cursor: String? = null): PagedItems<PixivNovel> =
+        PagedItems(emptyList())
+    suspend fun getNiceFriendIllusts(settings: PtiloSettings, cursor: String? = null): PagedItems<PixivIllust> =
+        PagedItems(emptyList())
+    suspend fun getSpotlightArticles(settings: PtiloSettings, category: String = "all", cursor: String? = null): PagedItems<org.ptilo.core.contracts.SpotlightArticleDto> =
+        PagedItems(emptyList())
+    suspend fun searchAutocomplete(settings: PtiloSettings, word: String): List<org.ptilo.core.contracts.SearchAutocompleteTagDto> =
+        emptyList()
+    suspend fun getTrendingNovelTags(settings: PtiloSettings): List<org.ptilo.core.contracts.TrendingTagDto> =
+        emptyList()
+    suspend fun getUserFans(settings: PtiloSettings, userId: Long, cursor: String? = null): PagedItems<PixivUser> =
+        PagedItems(emptyList())
+    suspend fun getUserPixivFriends(settings: PtiloSettings, userId: Long, cursor: String? = null): PagedItems<PixivUser> =
+        PagedItems(emptyList())
+    suspend fun getRecommendedUsers(settings: PtiloSettings, cursor: String? = null): PagedItems<PixivUser> =
+        PagedItems(emptyList())
+    suspend fun getRelatedUsers(settings: PtiloSettings, seedUserId: Long, cursor: String? = null): PagedItems<PixivUser> =
+        PagedItems(emptyList())
+    suspend fun getUserNovels(settings: PtiloSettings, userId: Long, cursor: String? = null): PagedItems<PixivNovel> =
+        PagedItems(emptyList())
+    suspend fun addIllustBookmarkWithTags(settings: PtiloSettings, illustId: Long, restrict: String = "public", tags: List<String> = emptyList()) =
+        addIllustBookmark(settings, illustId, restrict)
+    suspend fun addNovelBookmarkWithTags(settings: PtiloSettings, novelId: Long, restrict: String = "public", tags: List<String> = emptyList()) =
+        addNovelBookmark(settings, novelId, restrict)
+    suspend fun getAllIllustBookmarkTags(settings: PtiloSettings, userId: Long, restrict: String = "public", cursor: String? = null): PagedItems<org.ptilo.core.contracts.BookmarkTagDto> =
+        PagedItems(emptyList())
+    suspend fun getAllNovelBookmarkTags(settings: PtiloSettings, userId: Long, restrict: String = "public", cursor: String? = null): PagedItems<org.ptilo.core.contracts.BookmarkTagDto> =
+        PagedItems(emptyList())
+    suspend fun getIllustBookmarkDetailTags(settings: PtiloSettings, illustId: Long): List<org.ptilo.core.contracts.BookmarkTagDto> =
+        emptyList()
+    suspend fun getNovelBookmarkDetailTags(settings: PtiloSettings, novelId: Long): List<org.ptilo.core.contracts.BookmarkTagDto> =
+        emptyList()
+    suspend fun getWatchlistManga(settings: PtiloSettings, cursor: String? = null): PagedItems<org.ptilo.core.contracts.WatchlistSeriesDto> =
+        PagedItems(emptyList())
+    suspend fun getWatchlistNovel(settings: PtiloSettings, cursor: String? = null): PagedItems<org.ptilo.core.contracts.WatchlistSeriesDto> =
+        PagedItems(emptyList())
+    suspend fun addWatchlistManga(settings: PtiloSettings, seriesId: Long) = Unit
+    suspend fun deleteWatchlistManga(settings: PtiloSettings, seriesId: Long) = Unit
+    suspend fun addWatchlistNovel(settings: PtiloSettings, seriesId: Long) = Unit
+    suspend fun deleteWatchlistNovel(settings: PtiloSettings, seriesId: Long) = Unit
+    suspend fun getNovelComments(settings: PtiloSettings, novelId: Long, cursor: String? = null): PagedItems<org.ptilo.core.contracts.IllustCommentDto> =
+        PagedItems(emptyList())
+    suspend fun postNovelComment(settings: PtiloSettings, novelId: Long, comment: String, parentCommentId: Long? = null, stampId: Long? = null) = Unit
+    suspend fun getCommentReplies(settings: PtiloSettings, type: String = "illust", commentId: Long, cursor: String? = null): PagedItems<org.ptilo.core.contracts.IllustCommentDto> =
+        PagedItems(emptyList())
+    suspend fun deleteComment(settings: PtiloSettings, type: String = "illust", commentId: Long) = Unit
+    suspend fun getCommentStamps(settings: PtiloSettings): List<org.ptilo.core.contracts.CommentStampDto> =
+        emptyList()
+    suspend fun getIllustReportTopics(settings: PtiloSettings): List<org.ptilo.core.contracts.ReportTopicDto> =
+        emptyList()
+    suspend fun postIllustReport(settings: PtiloSettings, illustId: Long, topicId: Int, description: String) = Unit
+    suspend fun getNotifications(settings: PtiloSettings, cursor: String? = null): PagedItems<org.ptilo.core.contracts.NotificationItemDto> =
+        PagedItems(emptyList())
 }
 
 interface MuteRepository {

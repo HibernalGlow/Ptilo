@@ -26,6 +26,7 @@ import org.ptilo.core.domain.PixivGateway
 import org.ptilo.core.domain.PixivIllust
 import org.ptilo.core.domain.PixivNovel
 import org.ptilo.core.domain.PixivUser
+import org.ptilo.core.domain.PtiloAiTagRules
 import org.ptilo.core.domain.R18FilterMode
 import org.ptilo.core.domain.SearchSizeFilter
 import org.ptilo.core.domain.SearchSortType
@@ -42,7 +43,8 @@ class PixivUseCases(
     val historyRepository: HistoryRepository,
     val muteRepository: MuteRepository? = null,
     val watchLaterRepository: WatchLaterRepository? = null,
-    val downloadGateway: DownloadGateway? = null
+    val downloadGateway: DownloadGateway? = null,
+    val recommendationHistory: RecommendationHistoryUseCase? = null
 ) {
     fun isIllustMuted(illust: PixivIllust): Boolean {
         val repo = muteRepository ?: return false
@@ -69,7 +71,8 @@ class PixivUseCases(
         limit: Int = 30,
         cursor: String? = null,
         date: String? = null,
-        filterMuted: Boolean = false
+        filterMuted: Boolean = false,
+        recommendationBatchId: String? = null
     ): PtiloResponse<PagedResult<IllustSummaryDto>> {
         val start = currentTimeMillis()
         val settings = settingsRepository.load()
@@ -86,8 +89,20 @@ class PixivUseCases(
                 paged.items
             }
             val items = filtered.take(limit).map { it.toSummaryDto() }
+            check(accountRepository.getActiveAccount()?.userId == active?.userId) { "账号已切换，请重新加载" }
+            var batchId = recommendationBatchId
+            var warning: String? = null
+            if (mode == "recommended" && active != null && recommendationHistory != null) {
+                try {
+                    batchId = recommendationHistory.savePage(active.userId, recommendationBatchId, cursor, items, paged.nextCursor)?.id
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    warning = "推荐历史保存失败：${error.message}"
+                }
+            }
             PtiloResponse.success(
-                data = PagedResult(items = items, nextCursor = paged.nextCursor),
+                data = PagedResult(items = items, nextCursor = paged.nextCursor, recommendationBatchId = batchId, persistenceWarning = warning),
                 meta = PtiloMeta(
                     command = "feed.home",
                     durationMs = currentTimeMillis() - start,
@@ -95,6 +110,7 @@ class PixivUseCases(
                 )
             )
         }.getOrElse { err ->
+            if (err is kotlinx.coroutines.CancellationException) throw err
             PtiloResponse.failure(
                 code = ErrorCode.NETWORK_ERROR,
                 message = err.message ?: "获取首页列表失败",
@@ -183,10 +199,24 @@ class PixivUseCases(
                     return@filter false
                 }
                 val bookmarkOk = effectiveMinBookmarks <= 0 || illust.totalBookmarks >= effectiveMinBookmarks
+                val effectiveIsAi = illust.isAi || (
+                    settings.aiTagAssistEnabled && PtiloAiTagRules.hasAiTag(
+                        tagNames = illust.tags.flatMap { listOfNotNull(it.name, it.translatedName) },
+                        disabledTags = settings.aiTagDisabledTags,
+                        customTags = settings.aiTagCustomTags
+                    )
+                )
+                if (settings.hideBookmarkedInFeeds && illust.isBookmarked) return@filter false
+                if (settings.hideSearchObstruction && PtiloAiTagRules.isPotentialSearchObstruction(
+                        title = illust.title,
+                        tags = illust.tags.map { it.name },
+                        totalBookmarks = illust.totalBookmarks
+                    )
+                ) return@filter false
                 val aiOk = when (effectiveAi) {
                     AiFilterMode.DO_NOT_FILTER -> true
-                    AiFilterMode.HIDE_AI -> !illust.isAi
-                    AiFilterMode.SHOW_ONLY_AI -> illust.isAi
+                    AiFilterMode.HIDE_AI -> !effectiveIsAi
+                    AiFilterMode.SHOW_ONLY_AI -> effectiveIsAi
                 }
                 val r18Ok = when (effectiveR18) {
                     R18FilterMode.ALL -> true
@@ -651,6 +681,195 @@ class PixivUseCases(
             PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "取消收藏小说失败", retryable = true)
         }
     }
+
+    // ── 上游 Shaft 完整迁移扩展用例 ──
+
+    suspend fun getNewIllusts(contentType: String = "illust", limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<IllustSummaryDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getNewIllusts(settings, contentType, cursor)
+            val filtered = if (settings.filterMutedInFeeds) paged.items.filterNot { isIllustMuted(it) } else paged.items
+            PtiloResponse.success(
+                data = PagedResult(items = filtered.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "feed.new_illusts", activeUserId = accountRepository.getActiveAccount()?.userId)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取最新插画失败", retryable = true)
+        }
+    }
+
+    suspend fun getNewNovels(limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<NovelSummaryDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getNewNovels(settings, cursor)
+            val filtered = if (settings.filterMutedInFeeds) paged.items.filterNot { isNovelMuted(it) } else paged.items
+            PtiloResponse.success(
+                data = PagedResult(items = filtered.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "feed.new_novels", activeUserId = accountRepository.getActiveAccount()?.userId)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取最新小说失败", retryable = true)
+        }
+    }
+
+    suspend fun getRecommendedNovels(limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<NovelSummaryDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getRecommendedNovels(settings, cursor)
+            val filtered = if (settings.filterMutedInFeeds) paged.items.filterNot { isNovelMuted(it) } else paged.items
+            PtiloResponse.success(
+                data = PagedResult(items = filtered.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "novel.recommended", activeUserId = accountRepository.getActiveAccount()?.userId)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取推荐小说失败", retryable = true)
+        }
+    }
+
+    suspend fun getFollowingNovels(restrict: String = "all", limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<NovelSummaryDto>> {
+        val active = accountRepository.getActiveAccount()
+            ?: return PtiloResponse.failure(ErrorCode.UNAUTHORIZED, "查看关注小说动态需要先登录 Pixiv 账号")
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getFollowingNovels(settings, restrict, cursor)
+            val filtered = if (settings.filterMutedInFeeds) paged.items.filterNot { isNovelMuted(it) } else paged.items
+            PtiloResponse.success(
+                data = PagedResult(items = filtered.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "novel.following", activeUserId = active.userId)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取关注小说失败", retryable = true)
+        }
+    }
+
+    suspend fun getNovelRanking(mode: String = "day", date: String? = null, limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<NovelSummaryDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getNovelRanking(settings, mode, date, cursor)
+            val filtered = if (settings.filterMutedInFeeds) paged.items.filterNot { isNovelMuted(it) } else paged.items
+            PtiloResponse.success(
+                data = PagedResult(items = filtered.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "novel.ranking", activeUserId = accountRepository.getActiveAccount()?.userId)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取小说排行榜失败", retryable = true)
+        }
+    }
+
+    suspend fun getNiceFriendIllusts(limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<IllustSummaryDto>> {
+        val active = accountRepository.getActiveAccount()
+            ?: return PtiloResponse.failure(ErrorCode.UNAUTHORIZED, "查看好P友动态需要先登录 Pixiv 账号")
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getNiceFriendIllusts(settings, cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "feed.mypixiv", activeUserId = active.userId)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取好P友作品失败", retryable = true)
+        }
+    }
+
+    suspend fun getSpotlightArticles(category: String = "all", limit: Int = 20, cursor: String? = null): PtiloResponse<PagedResult<org.ptilo.core.contracts.SpotlightArticleDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getSpotlightArticles(settings, category, cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit), nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "spotlight.articles")
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取 Pixivision 特辑失败", retryable = true)
+        }
+    }
+
+    suspend fun searchAutocomplete(word: String): PtiloResponse<List<org.ptilo.core.contracts.SearchAutocompleteTagDto>> {
+        if (word.isBlank()) return PtiloResponse.success(emptyList())
+        val settings = settingsRepository.load()
+        return runCatching {
+            val items = pixivGateway.searchAutocomplete(settings, word.trim())
+            PtiloResponse.success(items, meta = PtiloMeta(command = "search.autocomplete"))
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取搜索补全失败", retryable = true)
+        }
+    }
+
+    suspend fun getTrendingNovelTags(): PtiloResponse<List<TrendingTagDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val tags = pixivGateway.getTrendingNovelTags(settings)
+            PtiloResponse.success(tags, meta = PtiloMeta(command = "search.trending_novel_tags"))
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取小说热门标签失败", retryable = true)
+        }
+    }
+
+    suspend fun getUserFans(userId: Long, limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<UserSummaryDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getUserFans(settings, userId, cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "user.fans")
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取粉丝列表失败", retryable = true)
+        }
+    }
+
+    suspend fun getUserPixivFriends(userId: Long, limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<UserSummaryDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getUserPixivFriends(settings, userId, cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "user.mypixiv")
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取好P友列表失败", retryable = true)
+        }
+    }
+
+    suspend fun getRecommendedUsers(limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<UserSummaryDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getRecommendedUsers(settings, cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "user.recommended")
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取推荐画师失败", retryable = true)
+        }
+    }
+
+    suspend fun getRelatedUsers(seedUserId: Long, limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<UserSummaryDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getRelatedUsers(settings, seedUserId, cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "user.related")
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取相关画师失败", retryable = true)
+        }
+    }
+
+    suspend fun getUserNovels(userId: Long, limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<NovelSummaryDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getUserNovels(settings, userId, cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "user.novels")
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取画师小说失败", retryable = true)
+        }
+    }
+
 
     internal fun PixivIllust.toSummaryDto() = IllustSummaryDto(
         id = id,
