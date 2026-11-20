@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -39,11 +40,9 @@ import org.ptilo.core.domain.SearchSortType
 import org.ptilo.core.domain.SearchTargetType
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.defaultPlatformFileSystem
+
 import java.util.UUID
-import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.grid_view
-import tomato.shared.generated.resources.menu
-import tomato.shared.generated.resources.pfp
+
 
 /**
  * 完整复用 Tomato 的 MD3 Expressive 底座（MaterialExpressiveTheme、HorizontalFloatingToolbar Dock、
@@ -62,6 +61,7 @@ fun PtiloMainScreen(
     onBlackThemeChange: (Boolean) -> Unit,
     onLanguageChange: (String) -> Unit,
     onSyncPersistedAppearance: (PtiloSettings) -> Unit,
+    onExitApp: () -> Unit = {},
     authUseCases: AuthUseCases = koinInject(),
     pixivUseCases: PixivUseCases = koinInject(),
     downloadUseCases: DownloadAndTaskUseCases = koinInject(),
@@ -81,7 +81,7 @@ fun PtiloMainScreen(
         mutableStateOf(initial)
     }
     var meSubDest by remember { mutableStateOf(MeSubDestination.ROOT) }
-    var searchBackTab by remember { mutableStateOf(PtiloTab.DISCOVER) }
+    var quickBackTab by remember { mutableStateOf(PtiloTab.DISCOVER) }
 
     var authStatus by remember { mutableStateOf(authUseCases.status().data) }
     var accounts by remember { mutableStateOf(authUseCases.listAccounts().data.orEmpty()) }
@@ -155,6 +155,7 @@ fun PtiloMainScreen(
     var diagnostics by remember { mutableStateOf<DiagnosticReportDto?>(null) }
     var diagLoading by remember { mutableStateOf(false) }
     var snackbarMessage by remember { mutableStateOf<String?>(null) }
+    var showExitConfirmDialog by remember { mutableStateOf(false) }
 
     fun cacheKeyFor(channel: DiscoverChannel, period: RankingPeriod): String = when (channel) {
         DiscoverChannel.RANKING -> "ranking:${period.apiMode}"
@@ -170,25 +171,7 @@ fun PtiloMainScreen(
     }
 
     fun loadLibraryHistory() {
-        val hist = pixivUseCases.getBrowseHistory(limit = 60).data.orEmpty()
-        libraryHistory = hist.filter { it.workType != "novel" }.map {
-            IllustSummaryDto(
-                id = it.workId,
-                title = it.title,
-                authorId = it.authorId,
-                authorName = it.authorName,
-                width = 0,
-                height = 0,
-                pageCount = 1,
-                totalBookmarks = 0,
-                totalViews = 0,
-                isBookmarked = false,
-                isAi = false,
-                isR18 = false,
-                tags = emptyList(),
-                previewUrl = it.coverUrl
-            )
-        }
+        libraryHistory = mapBrowseHistoryToIllustSummaries(pixivUseCases.getBrowseHistory(limit = 60).data.orEmpty())
         PtiloDesktopImageCache.prefetch(libraryHistory.map { it.previewUrl }, settings, maxCount = 12)
     }
 
@@ -407,21 +390,24 @@ fun PtiloMainScreen(
         }
         val effectiveSidebar = effectiveDockStyle == DockStyle.SIDE_RAIL
 
-        val visibleTabs = remember(settings.dockTabOrder, settings.dockHiddenTabs, settings.searchAsTab) {
+        val visibleTabs = remember(settings.dockTabOrder, settings.dockHiddenTabs, settings.searchAsTab, settings.downloadsAsTab, settings.settingsAsTab) {
             resolveDockTabOrder(settings)
                 .mapNotNull { name -> PtiloTab.entries.find { it.name == name } }
                 .filter { tab ->
-                    when (tab) { 
+                    when (tab) {
                         PtiloTab.DISCOVER, PtiloTab.ME -> true
                         PtiloTab.SEARCH -> settings.searchAsTab || tab.name !in settings.dockHiddenTabs
+                        PtiloTab.DOWNLOADS -> settings.downloadsAsTab || tab.name !in settings.dockHiddenTabs
+                        PtiloTab.SETTINGS -> settings.settingsAsTab || tab.name !in settings.dockHiddenTabs
                         else -> tab.name !in settings.dockHiddenTabs
                     }
                 }
         }
 
         fun handleSelectTab(tab: PtiloTab) {
+            val reselectMe = tab == PtiloTab.ME && activeTab == PtiloTab.ME
             activeTab = tab
-            if (tab == PtiloTab.ME) meSubDest = MeSubDestination.ROOT
+            if (reselectMe) meSubDest = MeSubDestination.ROOT
             when (tab) {
                 PtiloTab.DISCOVER -> loadDiscover(DiscoverChannel.RECOMMENDED, rankingPeriod)
                 PtiloTab.RANKING -> loadDiscover(DiscoverChannel.RANKING, rankingPeriod)
@@ -522,8 +508,9 @@ fun PtiloMainScreen(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 topBar = {
                     val isInMeSub = activeTab == PtiloTab.ME && meSubDest != MeSubDestination.ROOT
-                    val isInTopBarSearch = activeTab == PtiloTab.SEARCH && PtiloTab.SEARCH !in visibleTabs
+                    val isInQuickTopBarPage = (activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.DOWNLOADS) && activeTab !in visibleTabs
                     val hideTopBar = activeTab == PtiloTab.SETTINGS || (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS)
+                    val activeDownloadCount = tasks.count { it.state == "QUEUED" || it.state == "RUNNING" }
                     if (!hideTopBar) {
                         PtiloMainTopBar(
                             activeTab = activeTab,
@@ -533,29 +520,22 @@ fun PtiloMainScreen(
                             authStatus = authStatus,
                             snackbarMessage = snackbarMessage,
                             searchQuery = searchQuery,
-                            showBackButton = isInMeSub || isInTopBarSearch,
-                            subPageTitle = if (isInMeSub) meSubDest.title else null,
-                            onBack = {
-                                if (isInMeSub) meSubDest = MeSubDestination.ROOT
-                                else if (isInTopBarSearch) activeTab = searchBackTab
-                            },
+                            activeDownloadCount = activeDownloadCount,
+                            showBackButton = isInMeSub || isInQuickTopBarPage,
+                            subPageTitle = when { isInMeSub -> meSubDest.title; isInQuickTopBarPage -> activeTab.label(strings); else -> null },
+                            onBack = { if (isInMeSub) meSubDest = MeSubDestination.ROOT else if (isInQuickTopBarPage) activeTab = quickBackTab },
                             onSearchQueryChange = { searchQuery = it; activePresetId = null },
                             onSubmitSearch = { q ->
-                                if (activeTab != PtiloTab.SEARCH) searchBackTab = activeTab
-                                activeTab = PtiloTab.SEARCH
-                                executeSearch(q, append = false)
+                                if (activeTab != PtiloTab.SEARCH) quickBackTab = activeTab
+                                activeTab = PtiloTab.SEARCH; executeSearch(q, append = false)
                             },
-                            onOpenSearchPage = {
-                                if (activeTab != PtiloTab.SEARCH) searchBackTab = activeTab
-                                activeTab = PtiloTab.SEARCH
+                            onOpenSearchPage = { if (activeTab != PtiloTab.SEARCH) quickBackTab = activeTab; activeTab = PtiloTab.SEARCH },
+                            onOpenDownloads = {
+                                if (activeTab != PtiloTab.DOWNLOADS) quickBackTab = activeTab
+                                tasks = downloadUseCases.listTasks().data?.items.orEmpty(); activeTab = PtiloTab.DOWNLOADS
                             },
-                            onAccountClick = {
-                                if (authStatus?.authenticated == true && authStatus?.activeAccount != null) {
-                                    showPersonalProfile = true
-                                } else {
-                                    showAuthDialog = true
-                                }
-                            }
+                            onOpenSettings = { if (activeTab != PtiloTab.SETTINGS) quickBackTab = activeTab; activeTab = PtiloTab.SETTINGS },
+                            onAccountClick = { if (authStatus?.authenticated == true && authStatus?.activeAccount != null) showPersonalProfile = true else showAuthDialog = true }
                         )
                     }
                 },
@@ -581,6 +561,7 @@ fun PtiloMainScreen(
                         renderInspector(DetailPresentationStyle.SIDE_PANEL, isWideOverlay = false, bottomPadding = contentPadding.calculateBottomPadding() + 16.dp)
                     }
 
+                    val tabStateHolder = rememberSaveableStateHolder()
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         AnimatedContent(
                             targetState = activeTab,
@@ -588,7 +569,13 @@ fun PtiloMainScreen(
                                 fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec())
                             }
                         ) { tab ->
+                            tabStateHolder.SaveableStateProvider(key = tab.name) {
                             val renderSettingsPage: @Composable () -> Unit = {
+                                val settingsBack: (() -> Unit)? = when {
+                                    activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS -> ({ meSubDest = MeSubDestination.ROOT })
+                                    activeTab == PtiloTab.SETTINGS && PtiloTab.SETTINGS !in visibleTabs -> ({ activeTab = quickBackTab })
+                                    else -> null
+                                }
                                 PtiloSettingsScreen(
                                     settings = settings,
                                     diagnostics = diagnostics,
@@ -599,6 +586,7 @@ fun PtiloMainScreen(
                                     appLanguage = appLanguage,
                                     windowTier = windowTier,
                                     bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
+                                    onBack = settingsBack,
                                     onThemeChange = onThemeChange,
                                     onSeedColorChange = onSeedColorChange,
                                     onBlackThemeChange = onBlackThemeChange,
@@ -720,25 +708,10 @@ fun PtiloMainScreen(
                                         }
                                     },
                                     onSavePreset = { presetName, autoCheck ->
-                                        val newPreset = SearchPreset(
-                                            id = UUID.randomUUID().toString(),
-                                            name = presetName,
-                                            query = searchQuery.trim(),
-                                            sort = searchSort,
-                                            searchTarget = searchTarget,
-                                            aiFilter = searchAi,
-                                            r18Filter = searchR18,
-                                            sizeFilter = searchSize,
-                                            minBookmarks = searchMinBookmarks,
-                                            dateRangeLabel = searchDateRangeLabel,
-                                            startDate = searchStartDate,
-                                            endDate = searchEndDate,
-                                            lastKnownCount = searchItems.size,
-                                            lastTopIllustId = searchItems.firstOrNull()?.id,
-                                            lastCheckedAt = System.currentTimeMillis(),
-                                            unreadNewCount = 0,
-                                            countDelta = 0,
-                                            autoCheckEnabled = autoCheck
+                                        val newPreset = buildNewSearchPreset(
+                                            presetName, searchQuery, searchSort, searchTarget, searchAi, searchR18,
+                                            searchSize, searchMinBookmarks, searchDateRangeLabel, searchStartDate,
+                                            searchEndDate, searchItems, autoCheck
                                         )
                                         val updated = settings.copy(searchPresets = listOf(newPreset) + settings.searchPresets.take(29))
                                         settings = updated
@@ -930,6 +903,7 @@ fun PtiloMainScreen(
 
                                 PtiloTab.SETTINGS -> renderSettingsPage()
                             }
+                            }
                         }
                     }
 
@@ -987,6 +961,21 @@ fun PtiloMainScreen(
             onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
             onRefreshAuth = { refreshAuth() },
             onReloadDiscover = { loadDiscover(discoverChannel, rankingPeriod, forceRefresh = true) }
+        )
+
+        PtiloMainBackHandlers(
+            activeTab = activeTab,
+            visibleTabs = visibleTabs,
+            meSubDest = meSubDest,
+            settings = settings,
+            hasModalOverlay = viewerIllust != null || selectedIllust != null || showAuthDialog || showPersonalProfile ||
+                showFollowingUsers || showCardCustomize || showDockCustomize || seriesTarget != null || artistTarget != null,
+            showExitConfirmDialog = showExitConfirmDialog,
+            onPopMeSub = { meSubDest = MeSubDestination.ROOT },
+            onPopQuickTopBarPage = { activeTab = quickBackTab },
+            onRequestExitConfirm = { showExitConfirmDialog = true },
+            onDismissExitConfirm = { showExitConfirmDialog = false },
+            onExitApp = onExitApp
         )
     }
     }

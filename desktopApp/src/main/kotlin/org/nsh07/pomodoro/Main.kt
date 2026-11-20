@@ -12,6 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -19,6 +24,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import io.github.vinceglb.filekit.FileKit
+import org.jetbrains.compose.resources.painterResource
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.nsh07.pomodoro.di.ptiloCoreModule
@@ -33,6 +39,8 @@ import org.nsh07.pomodoro.ui.rememberPtiloWindowIconPainter
 import org.nsh07.pomodoro.utils.OS
 import org.nsh07.pomodoro.utils.currentOS
 import org.ptilo.core.domain.SettingsRepository
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.info
 
 fun main() = application {
     FileKit.init(appId = "org.ptilo.desktop")
@@ -55,11 +63,20 @@ fun main() = application {
     var themeContrastLevel by remember { mutableStateOf(initialSettings.themeContrastLevel) }
     var appLanguage by remember { mutableStateOf(initialSettings.appLanguage) }
     val windowIcon = rememberPtiloWindowIconPainter()
+    var showDesktopExitDialog by remember { mutableStateOf(false) }
+
+    val handleClose = {
+        if (settingsRepository.load().confirmExitEnabled) {
+            showDesktopExitDialog = true
+        } else {
+            exitApplication()
+        }
+    }
 
     Window(
-        onCloseRequest = ::exitApplication,
+        onCloseRequest = handleClose,
         state = windowState,
-        title = "Ptilo — Pixiv Client",
+        title = "Ptilo",
         icon = windowIcon
     ) {
         if (currentOS == OS.MACOS) {
@@ -95,6 +112,7 @@ fun main() = application {
                     seedColor = seedColor,
                     blackTheme = blackTheme,
                     appLanguage = appLanguage,
+                    onExitApp = handleClose,
                     onThemeChange = { next ->
                         appTheme = next
                         settingsRepository.save(settingsRepository.load().copy(appTheme = next))
@@ -121,6 +139,31 @@ fun main() = application {
                         appLanguage = restored.appLanguage
                     }
                 )
+
+                if (showDesktopExitDialog) {
+                    val strings = LocalPtiloStrings.current
+                    AlertDialog(
+                        onDismissRequest = { showDesktopExitDialog = false },
+                        icon = { Icon(painterResource(Res.drawable.info), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                        title = { Text(strings.confirmExitDialogTitle) },
+                        text = { Text(strings.confirmExitDialogMessage) },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    showDesktopExitDialog = false
+                                    exitApplication()
+                                }
+                            ) {
+                                Text(strings.confirmExitDialogConfirm, color = MaterialTheme.colorScheme.error)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showDesktopExitDialog = false }) {
+                                Text(strings.confirmExitDialogDismiss)
+                            }
+                        }
+                    )
+                }
             }
         }
     }

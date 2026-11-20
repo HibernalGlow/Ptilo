@@ -1,9 +1,13 @@
 package org.nsh07.pomodoro.ui
 
 import android.graphics.BitmapFactory
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -65,3 +69,33 @@ actual fun savePtiloTextFile(
     defaultFileName: String,
     content: String
 ): Result<String>? = null
+
+@Composable
+actual fun PtiloPlatformBackHandler(
+    enabled: Boolean,
+    predictiveEnabled: Boolean,
+    onProgress: (progress: Float, isEdgeLeft: Boolean) -> Unit,
+    onCancel: () -> Unit,
+    onBack: () -> Unit
+) {
+    if (!enabled) return
+
+    if (predictiveEnabled) {
+        PredictiveBackHandler(enabled = true) { progressFlow ->
+            try {
+                progressFlow.collect { backEvent ->
+                    val isEdgeLeft = backEvent.swipeEdge == BackEventCompat.EDGE_LEFT
+                    onProgress(backEvent.progress, isEdgeLeft)
+                }
+                onBack()
+            } catch (e: CancellationException) {
+                onCancel()
+                throw e
+            }
+        }
+    } else {
+        BackHandler(enabled = true) {
+            onBack()
+        }
+    }
+}

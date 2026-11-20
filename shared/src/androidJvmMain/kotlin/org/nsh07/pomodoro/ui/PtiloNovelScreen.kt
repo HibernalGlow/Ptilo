@@ -207,18 +207,39 @@ fun PtiloNovelScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-                    orderedNovelTabs.forEachIndexed { idx, (targetTab, label) ->
-                        SegmentedButton(
-                            selected = novelTab == targetTab,
-                            onClick = {
-                                novelTab = targetTab
-                                errorMsg = null
-                                if (targetTab == 1) loadBookmarkNovels()
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = orderedNovelTabs.size),
-                            label = { Text(label, maxLines = 1) }
-                        )
+                if (isCompact) {
+                    PtiloMobileTabStrip(
+                        selectedIndex = orderedNovelTabs.indexOfFirst { it.first == novelTab },
+                        itemCount = orderedNovelTabs.size,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        items(orderedNovelTabs.size) { idx ->
+                            val (targetTab, label) = orderedNovelTabs[idx]
+                            PtiloMobileTabChip(
+                                label = label,
+                                selected = novelTab == targetTab,
+                                onClick = {
+                                    novelTab = targetTab
+                                    errorMsg = null
+                                    if (targetTab == 1) loadBookmarkNovels()
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+                        orderedNovelTabs.forEachIndexed { idx, (targetTab, label) ->
+                            SegmentedButton(
+                                selected = novelTab == targetTab,
+                                onClick = {
+                                    novelTab = targetTab
+                                    errorMsg = null
+                                    if (targetTab == 1) loadBookmarkNovels()
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = orderedNovelTabs.size),
+                                label = { Text(label, maxLines = 1) }
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.width(6.dp))

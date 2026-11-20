@@ -90,29 +90,52 @@ fun PtiloLibraryPage(
             resolveTabOrder(settings, PtiloTabGroups.LIBRARY_SUB)
                 .mapNotNull { key -> LibrarySubTab.entries.find { it.name == key } }
         }
+        val countOf: (LibrarySubTab) -> Int = { tab ->
+            when (tab) {
+                LibrarySubTab.BOOKMARKS -> bookmarkItems.size
+                LibrarySubTab.WATCH_LATER -> watchLaterItems.size
+                LibrarySubTab.HISTORY -> historyItems.size
+            }
+        }
 
         // Expressive 分段顶栏：SegmentedButton + 计数徽章 + 刷新/清空操作（支持自定义顺序）
+        // 手机档改为可横向滚动的胶囊标签，避免「浏览历史」等长标签被裁切。
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SingleChoiceSegmentedButtonRow {
-                orderedLibraryTabs.forEachIndexed { index, tab ->
-                    val count = when (tab) {
-                        LibrarySubTab.BOOKMARKS -> bookmarkItems.size
-                        LibrarySubTab.WATCH_LATER -> watchLaterItems.size
-                        LibrarySubTab.HISTORY -> historyItems.size
+            if (isPhone) {
+                PtiloMobileTabStrip(
+                    selectedIndex = orderedLibraryTabs.indexOf(subTab),
+                    itemCount = orderedLibraryTabs.size,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(orderedLibraryTabs.size) { index ->
+                        val tab = orderedLibraryTabs[index]
+                        PtiloMobileTabChip(
+                            // 手机上省略计数，保证三个子标签能在一屏内完整显示
+                            label = tab.label,
+                            selected = subTab == tab,
+                            onClick = { onSelectSubTab(tab) }
+                        )
                     }
-                    SegmentedButton(
-                        selected = subTab == tab,
-                        onClick = { onSelectSubTab(tab) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = orderedLibraryTabs.size),
-                        label = {
-                            Text(if (count > 0) "${tab.label} ($count)" else tab.label, maxLines = 1)
-                        }
-                    )
                 }
+            } else {
+                SingleChoiceSegmentedButtonRow {
+                    orderedLibraryTabs.forEachIndexed { index, tab ->
+                        val count = countOf(tab)
+                        SegmentedButton(
+                            selected = subTab == tab,
+                            onClick = { onSelectSubTab(tab) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = orderedLibraryTabs.size),
+                            label = {
+                                Text(if (count > 0) "${tab.label} ($count)" else tab.label, maxLines = 1)
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

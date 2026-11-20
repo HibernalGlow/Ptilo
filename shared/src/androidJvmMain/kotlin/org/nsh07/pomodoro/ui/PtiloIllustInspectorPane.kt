@@ -425,6 +425,7 @@ internal fun IllustMediaShowcase(
                     settings = settings,
                     contentDescription = illust.title,
                     contentScale = ContentScale.Fit,
+                    placeholderUrl = illust.previewUrl,
                     modifier = Modifier.fillMaxSize().padding(4.dp)
                 )
                 Surface(
@@ -485,6 +486,7 @@ internal fun IllustMediaShowcase(
                             settings = settings,
                             contentDescription = "${illust.title} (${index + 1}/${urls.size})",
                             contentScale = ContentScale.Fit,
+                            placeholderUrl = if (index == 0) illust.previewUrl else null,
                             modifier = Modifier.fillMaxSize().padding(4.dp)
                         )
                         Surface(

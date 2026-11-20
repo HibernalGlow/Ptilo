@@ -73,7 +73,7 @@ object PtiloTabGroups {
         LIBRARY_SUB to listOf("BOOKMARKS", "WATCH_LATER", "HISTORY"),
         NOVEL_TAB to listOf("SEARCH", "BOOKMARKS"),
         DOWNLOAD_FILTER to listOf("ALL", "RUNNING", "COMPLETED", "FAILED"),
-        SETTINGS_SECTION to listOf("NETWORK", "APPEARANCE", "MUTE", "BACKUP", "DOWNLOAD", "ABOUT"),
+        SETTINGS_SECTION to listOf("NETWORK", "THEME", "APPEARANCE", "MUTE", "PLUGINS", "BACKUP", "DOWNLOAD", "ABOUT"),
         MUTE_CATEGORY to listOf("TAGS", "ARTISTS", "WORKS"),
         ARTIST_TAB to listOf("WORKS", "BOOKMARKS")
     )
@@ -142,8 +142,10 @@ internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrin
     }
     PtiloTabGroups.SETTINGS_SECTION -> when (itemKey) {
         "NETWORK" -> s.catNetworkTitle
+        "THEME" -> s.catThemeTitle
         "APPEARANCE" -> s.catAppearanceTitle
         "MUTE" -> s.catMuteTitle
+        "PLUGINS" -> s.catPluginsTitle
         "BACKUP" -> s.catBackupTitle
         "DOWNLOAD" -> s.catDownloadTitle
         "ABOUT" -> s.catAboutTitle

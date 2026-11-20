@@ -91,6 +91,13 @@ internal fun PtiloMainOverlays(
 ) {
     val scope = rememberCoroutineScope()
 
+    // 详情浮层系统返回拦截
+    PtiloPlatformBackHandler(
+        enabled = showIllustDetail && viewerIllust == null,
+        predictiveEnabled = settings.predictiveBackEnabled,
+        onBack = onClearSelectedIllust
+    )
+
     // 浮层形态 1：悬浮居中模态弹窗（带背景遮罩与缩放动效）
     AnimatedVisibility(
         visible = showIllustDetail && effectiveDetailStyle == DetailPresentationStyle.FLOATING_CENTER,
@@ -138,27 +145,36 @@ internal fun PtiloMainOverlays(
         }
     }
 
-    AnimatedVisibility(
-        visible = viewerIllust != null,
-        enter = fadeIn(motion.defaultEffectsSpec()),
-        exit = fadeOut(motion.defaultEffectsSpec())
+    // 查看器手势与返回容器放在 AnimatedVisibility 外层：
+    // 返回回调不会因浮层进入/退出动画的重新组合时序而丢失，避免回退到 Activity 默认退出应用。
+    PtiloPredictiveBackContainer(
+        enabled = viewerIllust != null,
+        predictiveEnabled = settings.predictiveBackEnabled,
+        onBack = onClearViewer,
+        modifier = Modifier.fillMaxSize()
     ) {
-        viewerIllust?.let { illust ->
-            PtiloImageViewerOverlay(
-                illust = illust,
-                pageUrls = viewerPageUrls.ifEmpty { listOf(illust.previewUrl) },
-                initialPage = viewerInitialPage,
-                settings = settings,
-                onClose = { onClearViewer() },
-                onDownload = {
-                    scope.launch {
-                        onShowMessage("开始下载 #${illust.id}...")
-                        val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
-                        onRefreshTasks()
-                        onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
+        AnimatedVisibility(
+            visible = viewerIllust != null,
+            enter = fadeIn(motion.defaultEffectsSpec()),
+            exit = fadeOut(motion.defaultEffectsSpec())
+        ) {
+            viewerIllust?.let { illust ->
+                PtiloImageViewerOverlay(
+                    illust = illust,
+                    pageUrls = viewerPageUrls.ifEmpty { listOf(illust.previewUrl) },
+                    initialPage = viewerInitialPage,
+                    settings = settings,
+                    onClose = { onClearViewer() },
+                    onDownload = {
+                        scope.launch {
+                            onShowMessage("开始下载 #${illust.id}...")
+                            val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                            onRefreshTasks()
+                            onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     }
 
@@ -265,6 +281,57 @@ internal fun PtiloMainOverlays(
                 onRefreshAuth()
             },
             onDismiss = { onDismissAuthDialog() }
+        )
+    }
+
+    // 模态弹窗系统返回键拦截
+    if (artistTarget != null) {
+        PtiloPlatformBackHandler(
+            enabled = true,
+            predictiveEnabled = settings.predictiveBackEnabled,
+            onBack = onClearArtistTarget
+        )
+    }
+    if (seriesTarget != null) {
+        PtiloPlatformBackHandler(
+            enabled = true,
+            predictiveEnabled = settings.predictiveBackEnabled,
+            onBack = onClearSeriesTarget
+        )
+    }
+    if (showCardCustomize) {
+        PtiloPlatformBackHandler(
+            enabled = true,
+            predictiveEnabled = settings.predictiveBackEnabled,
+            onBack = onDismissCardCustomize
+        )
+    }
+    if (showDockCustomize) {
+        PtiloPlatformBackHandler(
+            enabled = true,
+            predictiveEnabled = settings.predictiveBackEnabled,
+            onBack = onDismissDockCustomize
+        )
+    }
+    if (showPersonalProfile) {
+        PtiloPlatformBackHandler(
+            enabled = true,
+            predictiveEnabled = settings.predictiveBackEnabled,
+            onBack = onDismissPersonalProfile
+        )
+    }
+    if (showFollowingUsers) {
+        PtiloPlatformBackHandler(
+            enabled = true,
+            predictiveEnabled = settings.predictiveBackEnabled,
+            onBack = onDismissFollowingUsers
+        )
+    }
+    if (showAuthDialog) {
+        PtiloPlatformBackHandler(
+            enabled = true,
+            predictiveEnabled = settings.predictiveBackEnabled,
+            onBack = onDismissAuthDialog
         )
     }
 }

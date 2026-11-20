@@ -46,6 +46,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
+import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.check
@@ -62,6 +63,7 @@ import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.palette
 import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.restore
+import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.view_day
 
 // DetailPaneScaffold 与 ExpressiveSwitchItem 已迁入 shared/commonMain/PtiloSettingsComponents.kt 供全端复用。
@@ -248,50 +250,32 @@ internal fun NetworkSettingsDetailPane(
 @Composable
 internal fun AppearanceSettingsDetailPane(
     settings: PtiloSettings,
-    appTheme: String,
-    seedColor: Color,
-    blackTheme: Boolean,
     appLanguage: String,
     bottomPadding: Dp,
     onBack: (() -> Unit)? = null,
-    onThemeChange: (String) -> Unit,
-    onSeedColorChange: (Color) -> Unit,
-    onBlackThemeChange: (Boolean) -> Unit,
+    initialJumpItemIndex: Int? = null,
     onLanguageChange: (String) -> Unit,
     onUpdateSettings: (PtiloSettings) -> Unit,
     onOpenDockCustomize: () -> Unit,
     onOpenCardCustomize: () -> Unit = {}
 ) {
     val s = LocalPtiloStrings.current
-    DetailPaneScaffold(title = s.catAppearanceTitle, subtitle = s.appearancePaneSub, bottomPadding = bottomPadding, onBack = onBack) {
-        // 直接复用 Tomato 原版 ThemePickerListItem + ColorSchemePickerListItem（已持久化到 SQLite）
-        item {
-            ThemePickerListItem(
-                theme = appTheme,
-                onThemeChange = onThemeChange,
-                items = 6,
-                index = 0
-            )
-        }
-        item {
-            ColorSchemePickerListItem(
-                color = seedColor,
-                items = 6,
-                index = 1,
-                onColorChange = onSeedColorChange
-            )
-        }
-        item {
-            ExpressiveSwitchItem(
-                checked = blackTheme,
-                icon = Res.drawable.contrast,
-                title = s.amoledTitle,
-                description = s.amoledDesc,
-                index = 2,
-                count = 6,
-                onCheckedChange = onBlackThemeChange
-            )
-        }
+    val jumpSections = remember {
+        listOf(
+            SettingJumpSection("导航与详情布局", 0, Res.drawable.menu),
+            SettingJumpSection("形状与交互", 4, Res.drawable.palette),
+            SettingJumpSection("独立入口与顶栏", 10, Res.drawable.view_day),
+            SettingJumpSection("精细画框与卡片", 24, Res.drawable.grid_view)
+        )
+    }
+    DetailPaneScaffold(
+        title = s.catAppearanceTitle,
+        subtitle = s.appearancePaneSub,
+        bottomPadding = bottomPadding,
+        onBack = onBack,
+        sections = jumpSections,
+        initialJumpItemIndex = initialJumpItemIndex
+    ) {
         item {
             SegmentedListItem(
                 onClick = onOpenDockCustomize,
@@ -302,7 +286,7 @@ internal fun AppearanceSettingsDetailPane(
                 },
                 trailingContent = { Text("配置 >", color = colorScheme.primary, style = typography.labelMedium) },
                 colors = listItemColors,
-                shapes = segmentedListItemShapes(3, 6)
+                shapes = segmentedListItemShapes(0, 3)
             )
         }
         item {
@@ -338,7 +322,7 @@ internal fun AppearanceSettingsDetailPane(
                     }
                 },
                 colors = listItemColors,
-                shapes = segmentedListItemShapes(4, 6)
+                shapes = segmentedListItemShapes(1, 3)
             )
         }
         item {
@@ -363,16 +347,9 @@ internal fun AppearanceSettingsDetailPane(
                     }
                 },
                 colors = listItemColors,
-                shapes = segmentedListItemShapes(5, 6)
+                shapes = segmentedListItemShapes(2, 3)
             )
         }
-
-        tomatoAdvancedThemeSection(
-            settings = settings,
-            seedColor = seedColor,
-            onSeedColorChange = onSeedColorChange,
-            onUpdateSettings = onUpdateSettings
-        )
 
         expressiveShapeSystemSection(
             settings = settings,
@@ -382,7 +359,7 @@ internal fun AppearanceSettingsDetailPane(
         item { Spacer(Modifier.height(16.dp)) }
         item {
             Text(
-                "顶部标题栏与导航自定义",
+                "独立导航入口（底部 Dock）",
                 style = typography.titleMediumEmphasized,
                 color = colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
@@ -395,7 +372,7 @@ internal fun AppearanceSettingsDetailPane(
                 title = "将「搜索」作为独立底部 Tab",
                 description = "关闭时默认在顶部标题栏常驻搜索框；开启后在 Dock 中显示搜索标签",
                 index = 0,
-                count = 5,
+                count = 3,
                 onCheckedChange = { enabled ->
                     val nextHidden = if (enabled) settings.dockHiddenTabs - "SEARCH" else (settings.dockHiddenTabs + "SEARCH").distinct()
                     onUpdateSettings(settings.copy(searchAsTab = enabled, dockHiddenTabs = nextHidden))
@@ -404,12 +381,50 @@ internal fun AppearanceSettingsDetailPane(
         }
         item {
             ExpressiveSwitchItem(
+                checked = settings.downloadsAsTab,
+                icon = Res.drawable.arrow_down,
+                title = "将「下载」作为独立底部 Tab",
+                description = "默认收起在「我的」页面中，开启后作为独立底部入口直接访问",
+                index = 1,
+                count = 3,
+                onCheckedChange = { enabled ->
+                    val nextHidden = if (enabled) settings.dockHiddenTabs - "DOWNLOADS" else (settings.dockHiddenTabs + "DOWNLOADS").distinct()
+                    onUpdateSettings(settings.copy(downloadsAsTab = enabled, dockHiddenTabs = nextHidden))
+                }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.settingsAsTab,
+                icon = Res.drawable.settings,
+                title = "将「设置」作为独立底部 Tab",
+                description = "默认收起在「我的」页面中，开启后作为独立底部入口直接访问",
+                index = 2,
+                count = 3,
+                onCheckedChange = { enabled ->
+                    val nextHidden = if (enabled) settings.dockHiddenTabs - "SETTINGS" else (settings.dockHiddenTabs + "SETTINGS").distinct()
+                    onUpdateSettings(settings.copy(settingsAsTab = enabled, dockHiddenTabs = nextHidden))
+                }
+            )
+        }
+
+        item { Spacer(Modifier.height(12.dp)) }
+        item {
+            Text(
+                "顶部标题栏自定义",
+                style = typography.titleMediumEmphasized,
+                color = colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
                 checked = settings.topBarShowLogo,
                 icon = Res.drawable.palette,
                 title = "顶栏显示应用图标与名称",
                 description = "在顶部标题栏左侧展示 Ptilo Expressive 徽标",
-                index = 1,
-                count = 5,
+                index = 0,
+                count = 6,
                 onCheckedChange = { onUpdateSettings(settings.copy(topBarShowLogo = it)) }
             )
         }
@@ -419,9 +434,31 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.info,
                 title = "顶栏显示搜索框",
                 description = "搜索未作为独立 Tab 时，直接在顶部标题栏提供搜索输入",
-                index = 2,
-                count = 5,
+                index = 1,
+                count = 6,
                 onCheckedChange = { onUpdateSettings(settings.copy(topBarShowSearch = it)) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.topBarShowDownloads,
+                icon = Res.drawable.arrow_down,
+                title = "顶栏显示「下载」小图标",
+                description = "在顶栏右侧展示 Expressive 风格下载快捷图标与任务角标",
+                index = 2,
+                count = 6,
+                onCheckedChange = { onUpdateSettings(settings.copy(topBarShowDownloads = it)) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.topBarShowSettings,
+                icon = Res.drawable.settings,
+                title = "顶栏显示「设置」小图标",
+                description = "在顶栏右侧展示 Expressive 风格设置快捷图标",
+                index = 3,
+                count = 6,
+                onCheckedChange = { onUpdateSettings(settings.copy(topBarShowSettings = it)) }
             )
         }
         item {
@@ -430,8 +467,8 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.bolt,
                 title = "顶栏显示账号入口",
                 description = "默认收起在「我的」页面中，开启后在顶栏右侧展示快捷账号按钮",
-                index = 3,
-                count = 5,
+                index = 4,
+                count = 6,
                 onCheckedChange = { onUpdateSettings(settings.copy(topBarShowAccount = it)) }
             )
         }
@@ -441,9 +478,41 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.globe,
                 title = "顶栏显示图床状态徽章",
                 description = "在平板/桌面端顶栏展示当前窗口档位与图床镜像状态",
-                index = 4,
-                count = 5,
+                index = 5,
+                count = 6,
                 onCheckedChange = { onUpdateSettings(settings.copy(topBarShowHostBadge = it)) }
+            )
+        }
+
+        item { Spacer(Modifier.height(16.dp)) }
+        item {
+            Text(
+                "系统手势与返回交互",
+                style = typography.titleMediumEmphasized,
+                color = colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.predictiveBackEnabled,
+                icon = Res.drawable.arrow_back,
+                title = s.predictiveBackTitle,
+                description = s.predictiveBackDesc,
+                index = 0,
+                count = 2,
+                onCheckedChange = { onUpdateSettings(settings.copy(predictiveBackEnabled = it)) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.confirmExitEnabled,
+                icon = Res.drawable.info,
+                title = s.confirmExitTitle,
+                description = s.confirmExitDesc,
+                index = 1,
+                count = 2,
+                onCheckedChange = { onUpdateSettings(settings.copy(confirmExitEnabled = it)) }
             )
         }
 
@@ -512,15 +581,54 @@ internal fun AppearanceSettingsDetailPane(
             )
         }
         item {
+            CardFrameLivePreview(settings = settings)
+        }
+        item {
             SliderListItem(
                 value = settings.cardCornerRadiusDp.toFloat(),
-                valueRange = 8f..28f,
+                valueRange = 4f..32f,
                 enabled = true,
-                label = "卡片圆角大小",
+                label = "画框圆角大小",
                 trailingLabel = { "${it.roundToInt()} dp" },
                 trailingIcon = { Icon(painterResource(Res.drawable.palette), null) },
                 shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
                 onValueChangeFinished = { onUpdateSettings(settings.copy(cardCornerRadiusDp = it.roundToInt())) }
+            )
+        }
+        item {
+            SliderListItem(
+                value = settings.cardGridSpacingDp.toFloat(),
+                valueRange = 4f..24f,
+                enabled = true,
+                label = "画框网格间距",
+                trailingLabel = { "${it.roundToInt()} dp" },
+                trailingIcon = { Icon(painterResource(Res.drawable.grid_view), null) },
+                shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
+                onValueChangeFinished = { onUpdateSettings(settings.copy(cardGridSpacingDp = it.roundToInt())) }
+            )
+        }
+        item {
+            SliderListItem(
+                value = settings.cardBorderWidthDp.toFloat(),
+                valueRange = 0f..4f,
+                enabled = true,
+                label = "画框描边宽度",
+                trailingLabel = { "${it.roundToInt()} dp" },
+                trailingIcon = { Icon(painterResource(Res.drawable.contrast), null) },
+                shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
+                onValueChangeFinished = { onUpdateSettings(settings.copy(cardBorderWidthDp = it.roundToInt())) }
+            )
+        }
+        item {
+            SliderListItem(
+                value = settings.cardElevationDp.toFloat(),
+                valueRange = 0f..8f,
+                enabled = true,
+                label = "画框阴影层级",
+                trailingLabel = { "${it.roundToInt()} dp" },
+                trailingIcon = { Icon(painterResource(Res.drawable.view_day), null) },
+                shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
+                onValueChangeFinished = { onUpdateSettings(settings.copy(cardElevationDp = it.roundToInt())) }
             )
         }
         item {

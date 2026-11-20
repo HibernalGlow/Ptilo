@@ -200,14 +200,18 @@ fun PtiloArtistDialog(
                     )
                 }
 
-                SingleChoiceSegmentedButtonRow {
-                    orderedArtistTabs.forEachIndexed { idx, targetTab ->
+                PtiloMobileTabStrip(
+                    selectedIndex = orderedArtistTabs.indexOf(tab),
+                    itemCount = orderedArtistTabs.size,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(orderedArtistTabs.size) { idx ->
+                        val targetTab = orderedArtistTabs[idx]
                         val label = if (targetTab == 0) "画师作品 (${works.size})" else "画师收藏 (${bookmarks.size})"
-                        SegmentedButton(
+                        PtiloMobileTabChip(
+                            label = label,
                             selected = tab == targetTab,
-                            onClick = { tab = targetTab },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = orderedArtistTabs.size),
-                            label = { Text(label) }
+                            onClick = { tab = targetTab }
                         )
                     }
                 }

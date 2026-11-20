@@ -8,12 +8,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -28,18 +33,23 @@ import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.backup
+import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.gavel
 import tomato.shared.generated.resources.globe
+import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.info
 import tomato.shared.generated.resources.palette
+import tomato.shared.generated.resources.query_stats
 
 private enum class PtiloSettingSection(
     val icon: DrawableResource
 ) {
     NETWORK(Res.drawable.globe),
-    APPEARANCE(Res.drawable.palette),
+    THEME(Res.drawable.palette),
+    APPEARANCE(Res.drawable.grid_view),
     MUTE(Res.drawable.gavel),
     BACKUP(Res.drawable.backup),
     DOWNLOAD(Res.drawable.folder),
@@ -47,29 +57,58 @@ private enum class PtiloSettingSection(
 
     fun title(s: PtiloStrings): String = when (this) {
         NETWORK -> s.catNetworkTitle
+        THEME -> s.catThemeTitle
         APPEARANCE -> s.catAppearanceTitle
         MUTE -> s.catMuteTitle
-        BACKUP -> s.catBackupTitle
+        BACKUP -> "同步与备份"
         DOWNLOAD -> s.catDownloadTitle
         ABOUT -> s.catAboutTitle
     }
 
     fun subtitle(s: PtiloStrings): String = when (this) {
         NETWORK -> s.catNetworkSub
+        THEME -> s.catThemeSub
         APPEARANCE -> s.catAppearanceSub
         MUTE -> s.catMuteSub
-        BACKUP -> s.catBackupSub
+        BACKUP -> "WebDAV / GitHub 仓库云同步、ZIP 打包导出与恢复"
         DOWNLOAD -> s.catDownloadSub
         ABOUT -> s.catAboutSub
     }
 }
 
+private data class SettingSearchEntry(
+    val title: String,
+    val description: String,
+    val keywords: String,
+    val section: PtiloSettingSection,
+    val jumpItemIndex: Int? = null
+)
+
+private val SETTING_SEARCH_INDEX = listOf(
+    SettingSearchEntry("实时主题预览", "查看当前主题配色、按钮与卡片效果", "theme preview 主题 预览 配色", PtiloSettingSection.THEME, 0),
+    SettingSearchEntry("主题预设切换与修改", "切换薰衣草/樱花/抹茶/午夜纯黑或保存自定义预设", "preset 主题 预设 自定义 切换 修改", PtiloSettingSection.THEME, 2),
+    SettingSearchEntry("明暗模式与 AMOLED 纯黑", "跟随系统 / 浅色 / 深色与纯黑背景", "dark light amoled 深色 浅色 纯黑", PtiloSettingSection.THEME, 5),
+    SettingSearchEntry("自定义种子色 (HEX) 与配色风格", "自定义 HEX、MaterialKolor 风格与对比度", "hex seed color palette contrast 种子色 对比度", PtiloSettingSection.THEME, 9),
+    SettingSearchEntry("精细画框与插画卡片设置", "圆角、间距、描边、阴影、叠层透明度、标题行数", "frame card 画框 卡片 描边 间距 圆角 阴影 密度", PtiloSettingSection.APPEARANCE, 24),
+    SettingSearchEntry("Dock 与顶栏布局", "底部悬浮 Dock、左侧栏、Tab 排序与顶栏图标", "dock sidebar topbar 导航 侧栏 顶栏", PtiloSettingSection.APPEARANCE, 0),
+    SettingSearchEntry("作品详情默认展开方式", "左右侧栏停靠、悬浮居中、圆顶展开", "detail inspector 详情 侧栏 悬浮 圆顶", PtiloSettingSection.APPEARANCE, 1),
+    SettingSearchEntry("界面语言 (Language)", "切换简体中文、English、日本語", "language zh en ja 语言 中文 英文 日文", PtiloSettingSection.APPEARANCE, 2),
+    SettingSearchEntry("WebDAV 云同步", "配置坚果云 / Nextcloud / Alist 双向同步", "webdav sync cloud 坚果云 同步 云同步", PtiloSettingSection.BACKUP, 7),
+    SettingSearchEntry("GitHub 仓库同步", "通过 GitHub PAT 同步至私有仓库", "github repo token sync 仓库 同步", PtiloSettingSection.BACKUP, 7),
+    SettingSearchEntry("ZIP 打包导出与导入", "将设置与元数据打包为 zip 或从 zip 恢复", "zip export import backup 导出 导入 备份 恢复", PtiloSettingSection.BACKUP, 0),
+    SettingSearchEntry("网络直连、DoH 与图床镜像", "免翻直连、安全 DNS、5 档图床与代理设置", "network doh proxy image host 直连 代理 图床 诊断", PtiloSettingSection.NETWORK, 0),
+    SettingSearchEntry("屏蔽管理", "标签、画师与作品黑名单", "mute block blacklist 屏蔽 黑名单", PtiloSettingSection.MUTE, 0),
+    SettingSearchEntry("下载目录与并发线程", "下载路径、命名模板与 Aria2 远程下载", "download dir template aria2 下载 目录 并发", PtiloSettingSection.DOWNLOAD, 0),
+    SettingSearchEntry("关于 Ptilo 与开源协议", "版本号、Tomato / Shaft / NeriPlayer 致谢与 GPL-3.0", "about version license gpl 关于 协议", PtiloSettingSection.ABOUT, 0)
+)
+
 /**
- * 原汁原味复用 Tomato 的设置页组件与动效体系：
- * - 左栏：Tomato `TopAppBar` + `SegmentedListItem`（6 大独立模块：网络与直连 / 外观与布局 / 屏蔽管理 / 备份与恢复 / 下载配置 / 关于 Ptilo）
- * - 右栏：Tomato `LargeFlexibleTopAppBar` + `detailPaneTopBarColors` + `ThemePickerListItem` + `ColorSchemePickerListItem` + `SliderListItem` + `LicenseBottomSheet`
+ * 原汁原味复用 Tomato & Rhythm 的设置页组件与动效体系：
+ * - 独立分离「主题」与「外观与布局」两大一级分区
+ * - 顶部内置全局设置搜索框，支持按中英文关键词检索并一键跳转到目标分区及锚点
+ * - 集成跨平台「同步与备份」（WebDAV + GitHub 仓库 + ZIP 打包恢复）
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PtiloSettingsScreen(
     settings: PtiloSettings,
@@ -81,6 +120,7 @@ fun PtiloSettingsScreen(
     appLanguage: String,
     windowTier: PtiloWindowTier,
     bottomPadding: Dp,
+    onBack: (() -> Unit)? = null,
     onThemeChange: (String) -> Unit,
     onSeedColorChange: (Color) -> Unit,
     onBlackThemeChange: (Boolean) -> Unit,
@@ -96,17 +136,42 @@ fun PtiloSettingsScreen(
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val isTablet = windowTier == PtiloWindowTier.TABLET
     val orderedSections = remember(settings.tabOrders) {
-        resolveTabOrder(settings, PtiloTabGroups.SETTINGS_SECTION)
+        val resolved = resolveTabOrder(settings, PtiloTabGroups.SETTINGS_SECTION)
             .mapNotNull { key -> PtiloSettingSection.entries.find { it.name == key } }
+        val missing = PtiloSettingSection.entries.filterNot { it in resolved }
+        resolved + missing
     }
     var selectedSection by remember { mutableStateOf(orderedSections.firstOrNull() ?: PtiloSettingSection.NETWORK) }
+    var pendingJumpIndex by remember { mutableStateOf<Int?>(null) }
     var showDetailOnCompact by remember { mutableStateOf(false) }
+    var settingSearchQuery by remember { mutableStateOf("") }
     val compactBack: (() -> Unit)? = if (isCompact) ({ showDetailOnCompact = false }) else null
+
+    val searchMatches = remember(settingSearchQuery) {
+        val q = settingSearchQuery.trim()
+        if (q.isBlank()) emptyList()
+        else SETTING_SEARCH_INDEX.filter { entry ->
+            entry.title.contains(q, ignoreCase = true) ||
+                entry.description.contains(q, ignoreCase = true) ||
+                entry.keywords.contains(q, ignoreCase = true)
+        }
+    }
 
     val categoryPane: @Composable (Modifier) -> Unit = { paneModifier ->
         Scaffold(
             topBar = {
                 TopAppBar(
+                    navigationIcon = {
+                        if (onBack != null) {
+                            FilledTonalIconButton(
+                                onClick = onBack,
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.padding(start = 8.dp, end = 4.dp).size(38.dp)
+                            ) {
+                                Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
+                            }
+                        }
+                    },
                     title = {
                         Text(
                             strings.settingsTitle,
@@ -123,31 +188,117 @@ fun PtiloSettingsScreen(
             containerColor = topBarColors.containerColor,
             modifier = paneModifier
         ) { innerPadding ->
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 8.dp,
-                    bottom = bottomPadding,
-                    start = 16.dp,
-                    end = 16.dp
-                ),
-                modifier = Modifier.fillMaxSize()
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = innerPadding.calculateTopPadding() + 6.dp)
             ) {
-                itemsIndexed(orderedSections) { index, section ->
-                    SegmentedListItem(
-                        leadingContent = { Icon(painterResource(section.icon), contentDescription = null) },
-                        supportingContent = {
-                            Text(section.subtitle(strings), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        shapes = segmentedListItemShapes(index, orderedSections.size),
-                        colors = listItemColors,
-                        selected = !isCompact && selectedSection == section,
-                        onClick = {
-                            selectedSection = section
-                            if (isCompact) showDetailOnCompact = true
-                        }
+                // 设置项全局搜索框（Expressive 胶囊单行输入）
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .height(42.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(section.title(strings))
+                        Icon(
+                            painterResource(Res.drawable.query_stats),
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (settingSearchQuery.isEmpty()) {
+                                Text(
+                                    text = "搜索设置（主题、画框、WebDAV、GitHub...）",
+                                    style = typography.bodyMedium,
+                                    color = colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = settingSearchQuery,
+                                onValueChange = { settingSearchQuery = it },
+                                singleLine = true,
+                                textStyle = typography.bodyMedium.copy(color = colorScheme.onSurface),
+                                cursorBrush = SolidColor(colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (settingSearchQuery.isNotEmpty()) {
+                            IconButton(onClick = { settingSearchQuery = "" }, modifier = Modifier.size(26.dp)) {
+                                Icon(painterResource(Res.drawable.clear), contentDescription = "清除搜索", modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    contentPadding = PaddingValues(
+                        top = 6.dp,
+                        bottom = bottomPadding,
+                        start = 16.dp,
+                        end = 16.dp
+                    ),
+                    modifier = Modifier.weight(1f).fillMaxSize()
+                ) {
+                    if (settingSearchQuery.isNotBlank()) {
+                        if (searchMatches.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "未找到包含「$settingSearchQuery」的设置项",
+                                    style = typography.bodyMedium,
+                                    color = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 20.dp, horizontal = 8.dp)
+                                )
+                            }
+                        } else {
+                            itemsIndexed(searchMatches) { index, match ->
+                                SegmentedListItem(
+                                    leadingContent = { Icon(painterResource(match.section.icon), contentDescription = null) },
+                                    supportingContent = { Text(match.description, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    trailingContent = {
+                                        Text(match.section.title(strings), style = typography.labelSmall, color = colorScheme.primary)
+                                    },
+                                    shapes = segmentedListItemShapes(index, searchMatches.size),
+                                    colors = listItemColors,
+                                    onClick = {
+                                        selectedSection = match.section
+                                        pendingJumpIndex = match.jumpItemIndex
+                                        if (isCompact) showDetailOnCompact = true
+                                    }
+                                ) {
+                                    Text(match.title)
+                                }
+                            }
+                        }
+                    } else {
+                        itemsIndexed(orderedSections) { index, section ->
+                            SegmentedListItem(
+                                leadingContent = { Icon(painterResource(section.icon), contentDescription = null) },
+                                supportingContent = {
+                                    Text(section.subtitle(strings), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                shapes = segmentedListItemShapes(index, orderedSections.size),
+                                colors = listItemColors,
+                                selected = !isCompact && selectedSection == section,
+                                onClick = {
+                                    selectedSection = section
+                                    pendingJumpIndex = null
+                                    if (isCompact) showDetailOnCompact = true
+                                }
+                            ) {
+                                Text(section.title(strings))
+                            }
+                        }
                     }
                 }
             }
@@ -178,17 +329,26 @@ fun PtiloSettingsScreen(
                         onRunDiagnostics = onRunDiagnostics
                     )
 
-                    PtiloSettingSection.APPEARANCE -> AppearanceSettingsDetailPane(
+                    PtiloSettingSection.THEME -> ThemeSettingsDetailPane(
                         settings = settings,
                         appTheme = appTheme,
                         seedColor = seedColor,
                         blackTheme = blackTheme,
-                        appLanguage = appLanguage,
                         bottomPadding = bottomPadding,
                         onBack = compactBack,
+                        initialJumpItemIndex = pendingJumpIndex,
                         onThemeChange = onThemeChange,
                         onSeedColorChange = onSeedColorChange,
                         onBlackThemeChange = onBlackThemeChange,
+                        onUpdateSettings = onUpdateSettings
+                    )
+
+                    PtiloSettingSection.APPEARANCE -> AppearanceSettingsDetailPane(
+                        settings = settings,
+                        appLanguage = appLanguage,
+                        bottomPadding = bottomPadding,
+                        onBack = compactBack,
+                        initialJumpItemIndex = pendingJumpIndex,
                         onLanguageChange = onLanguageChange,
                         onUpdateSettings = onUpdateSettings,
                         onOpenDockCustomize = onOpenDockCustomize,
@@ -201,9 +361,12 @@ fun PtiloSettingsScreen(
                         onBack = compactBack
                     )
 
-                    PtiloSettingSection.BACKUP -> BackupRestoreDetailPane(
+                    PtiloSettingSection.BACKUP -> PtiloSyncSettingsPane(
+                        settings = settings,
                         bottomPadding = bottomPadding,
                         onBack = compactBack,
+                        initialJumpItemIndex = pendingJumpIndex,
+                        onUpdateSettings = onUpdateSettings,
                         onExportJson = onExportJson,
                         onImportJson = onImportJson
                     )
@@ -226,11 +389,15 @@ fun PtiloSettingsScreen(
 
     if (isCompact) {
         Box(modifier = Modifier.fillMaxSize().background(topBarColors.containerColor)) {
-            if (showDetailOnCompact) { detailPane(Modifier.fillMaxSize()) } else { categoryPane(Modifier.fillMaxSize()) }
+            if (showDetailOnCompact) {
+                detailPane(Modifier.fillMaxSize())
+            } else {
+                categoryPane(Modifier.fillMaxSize())
+            }
         }
     } else {
         Row(modifier = Modifier.fillMaxSize().background(topBarColors.containerColor)) {
-            categoryPane(Modifier.width(if (isTablet) 256.dp else 340.dp).fillMaxHeight())
+            categoryPane(Modifier.width(if (isTablet) 270.dp else 330.dp).fillMaxHeight())
             detailPane(Modifier.weight(1f).fillMaxHeight())
         }
     }

@@ -136,7 +136,7 @@ fun PtiloDockCustomizeDialog(
 
                     HorizontalDivider()
 
-                    Text("Dock / 侧栏导航项显隐与排序（发现与设置强制显示）", style = typography.labelLarge, color = colorScheme.primary)
+                    Text("Dock / 侧栏导航项显隐与排序（推荐与我的强制显示）", style = typography.labelLarge, color = colorScheme.primary)
                     Surface(
                         shape = shapes.largeIncreased,
                         color = colorScheme.surfaceContainerLow,
@@ -196,7 +196,14 @@ fun PtiloDockCustomizeDialog(
                                             enabled = !locked,
                                             onCheckedChange = { checked ->
                                                 val nextHidden = if (checked) settings.dockHiddenTabs - tabKey else (settings.dockHiddenTabs + tabKey).distinct()
-                                                onUpdateSettings(settings.copy(dockHiddenTabs = nextHidden))
+                                                onUpdateSettings(
+                                                    settings.copy(
+                                                        dockHiddenTabs = nextHidden,
+                                                        searchAsTab = if (tabKey == "SEARCH") checked else settings.searchAsTab,
+                                                        downloadsAsTab = if (tabKey == "DOWNLOADS") checked else settings.downloadsAsTab,
+                                                        settingsAsTab = if (tabKey == "SETTINGS") checked else settings.settingsAsTab
+                                                    )
+                                                )
                                             }
                                         )
                                     }
@@ -301,7 +308,10 @@ fun PtiloDockCustomizeDialog(
                                 dockLabelMode = DockLabelMode.SELECTED_ONLY,
                                 dockVibrant = true,
                                 dockTabOrder = defaultDockOrder,
-                                dockHiddenTabs = emptyList(),
+                                dockHiddenTabs = listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
+                                searchAsTab = false,
+                                downloadsAsTab = false,
+                                settingsAsTab = false,
                                 tabOrders = emptyMap()
                             )
                         )

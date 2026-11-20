@@ -106,7 +106,7 @@ internal fun AuthManageDialog(
                             SegmentedListItem(
                                 onClick = { onSwitch(acc.userId) },
                                 selected = isCur,
-                                leadingContent = { Icon(painterResource(Res.drawable.pfp), contentDescription = null) },
+                                leadingContent = { Icon(painterResource(Res.drawable.pfp), contentDescription = null, modifier = Modifier.size(24.dp)) },
                                 content = { Text(acc.userName) },
                                 supportingContent = { Text("@${acc.userAccount} • UID ${acc.userId}") },
                                 trailingContent = { TextButton(onClick = { onRemove(acc.userId) }) { Text("移除") } },

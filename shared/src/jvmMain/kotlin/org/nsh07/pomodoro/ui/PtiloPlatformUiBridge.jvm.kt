@@ -145,3 +145,14 @@ actual fun savePtiloTextFile(
         target.absolutePath
     }
 }
+
+@Composable
+actual fun PtiloPlatformBackHandler(
+    enabled: Boolean,
+    predictiveEnabled: Boolean,
+    onProgress: (progress: Float, isEdgeLeft: Boolean) -> Unit,
+    onCancel: () -> Unit,
+    onBack: () -> Unit
+) {
+    // Desktop has no system back gesture; navigation is handled by UI buttons and window events.
+}

@@ -81,3 +81,19 @@ expect fun savePtiloTextFile(
     defaultFileName: String,
     content: String
 ): Result<String>?
+
+/**
+ * 跨平台返回键与预测性返回交互桥接：
+ * - Android 端接入官方 androidx.activity.compose.PredictiveBackHandler 与 BackHandler；
+ * - 当 [predictiveEnabled] 为 true 时，收集 Flow<BackEventCompat> 驱动缩放/透明度等实时手势动效；
+ * - 当 [predictiveEnabled] 为 false 时，平稳回退至普通非预测性 BackHandler；
+ * - Desktop 端在无系统物理返回手势环境下为空操作。
+ */
+@Composable
+expect fun PtiloPlatformBackHandler(
+    enabled: Boolean = true,
+    predictiveEnabled: Boolean = true,
+    onProgress: (progress: Float, isEdgeLeft: Boolean) -> Unit = { _, _ -> },
+    onCancel: () -> Unit = {},
+    onBack: () -> Unit
+)

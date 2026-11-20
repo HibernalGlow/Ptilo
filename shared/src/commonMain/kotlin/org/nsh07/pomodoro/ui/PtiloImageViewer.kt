@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
@@ -34,8 +35,8 @@ import tomato.shared.generated.resources.globe
 /**
  * 全屏多页图片与 Ugoira 动图查看器（Material 3 Expressive 规范）：
  * - 动图模式：自动加载 Ugoira 交互式 Canvas 逐帧播放器、倍速、循环与帧导出
- * - 静态图模式：高保真缩放、相邻页预加载、双指平移
- * - 顶部紧凑悬浮操作条集成 AI 增强（超分放大、漫画汉化与智能抠图）与动图导出
+ * - 静态图模式：高保真缩放、相邻页预加载、双指平移，大图解码完成前保留缩略图，切换无缝
+ * - 底部紧凑悬浮操作条集成 AI 增强（超分放大、漫画汉化与智能抠图）与动图导出
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,6 +126,8 @@ fun PtiloImageViewerOverlay(
                 settings = settings,
                 contentDescription = illust.title,
                 contentScale = ContentScale.Fit,
+                placeholderUrl = if (pageIndex == 0) illust.previewUrl else null,
+                backgroundColor = Color.Transparent,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 56.dp, vertical = 72.dp)
@@ -136,105 +139,116 @@ fun PtiloImageViewerOverlay(
                     }
             )
 
-            // 顶部 Expressive 紧凑悬浮胶囊工具栏
+            // 底部 Expressive 操作条：标题、缩放与全部功能按钮都在拇指可及处，并避开系统导航栏
             Surface(
-                shape = CircleShape,
-                color = colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                shape = RoundedCornerShape(28.dp),
+                color = colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
                 contentColor = colorScheme.onSurface,
                 tonalElevation = 3.dp,
-                shadowElevation = 6.dp,
+                shadowElevation = 8.dp,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 14.dp, start = 16.dp, end = 16.dp)
-                    .height(52.dp)
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = "${illust.title.ifBlank { "无题" }} (${pageIndex + 1}/${urls.size})",
-                        style = typography.titleSmallEmphasized,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 240.dp).padding(start = 8.dp, end = 4.dp)
-                    )
-                    FilledTonalIconButton(
-                        onClick = { targetScale = (targetScale - 0.25f).coerceAtLeast(0.6f) },
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(36.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("-", style = typography.titleMedium)
-                    }
-                    Text(
-                        text = "${(targetScale * 100).toInt()}%",
-                        style = typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                    FilledTonalIconButton(
-                        onClick = { targetScale = (targetScale + 0.25f).coerceAtMost(4.5f) },
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Text("+", style = typography.titleMedium)
-                    }
-
-                    // AI 增强入口按钮
-                    FilledTonalIconButton(
-                        onClick = { showAiEnhanceDialog = true },
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.bolt), contentDescription = "AI 增强画质", tint = colorScheme.primary)
-                    }
-
-                    FilledTonalIconButton(
-                        onClick = onDownload,
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.arrow_down), contentDescription = "下载原图")
+                        Text(
+                            text = "${illust.title.ifBlank { "无题" }} (${pageIndex + 1}/${urls.size})",
+                            style = typography.titleSmallEmphasized,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp)
+                        )
+                        FilledTonalIconButton(
+                            onClick = { targetScale = (targetScale - 0.25f).coerceAtLeast(0.6f) },
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Text("-", style = typography.titleMedium)
+                        }
+                        Text(
+                            text = "${(targetScale * 100).toInt()}%",
+                            style = typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        FilledTonalIconButton(
+                            onClick = { targetScale = (targetScale + 0.25f).coerceAtMost(4.5f) },
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Text("+", style = typography.titleMedium)
+                        }
+                        FilledTonalIconButton(
+                            onClick = onClose,
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
+                        }
                     }
 
-                    FilledTonalIconButton(
-                        onClick = { PtiloWatchLaterStore.toggle(illust) },
-                        shapes = IconButtonDefaults.shapes(),
-                        colors = if (isWatchLater) IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = colorScheme.primaryContainer,
-                            contentColor = colorScheme.onPrimaryContainer
-                        ) else IconButtonDefaults.filledTonalIconButtonColors(),
-                        modifier = Modifier.size(38.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(painterResource(Res.drawable.folder), contentDescription = "稍后再看")
-                    }
+                        // AI 增强入口按钮
+                        FilledTonalIconButton(
+                            onClick = { showAiEnhanceDialog = true },
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.bolt), contentDescription = "AI 增强画质", tint = colorScheme.primary)
+                        }
 
-                    FilledTonalIconButton(
-                        onClick = { showReverseSearchDialog = true },
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.globe), contentDescription = "以图搜图")
-                    }
+                        FilledTonalIconButton(
+                            onClick = onDownload,
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.arrow_down), contentDescription = "下载原图")
+                        }
 
-                    FilledTonalIconButton(
-                        onClick = { showMuteDialog = true },
-                        shapes = IconButtonDefaults.shapes(),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = colorScheme.errorContainer.copy(alpha = 0.5f),
-                            contentColor = colorScheme.error
-                        ),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.gavel), contentDescription = "快捷屏蔽")
-                    }
+                        FilledTonalIconButton(
+                            onClick = { PtiloWatchLaterStore.toggle(illust) },
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = if (isWatchLater) IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = colorScheme.primaryContainer,
+                                contentColor = colorScheme.onPrimaryContainer
+                            ) else IconButtonDefaults.filledTonalIconButtonColors(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.folder), contentDescription = "稍后再看")
+                        }
 
-                    FilledTonalIconButton(
-                        onClick = onClose,
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
+                        FilledTonalIconButton(
+                            onClick = { showReverseSearchDialog = true },
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.globe), contentDescription = "以图搜图")
+                        }
+
+                        FilledTonalIconButton(
+                            onClick = { showMuteDialog = true },
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = colorScheme.errorContainer.copy(alpha = 0.5f),
+                                contentColor = colorScheme.error
+                            ),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.gavel), contentDescription = "快捷屏蔽")
+                        }
                     }
                 }
             }

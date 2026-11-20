@@ -26,7 +26,6 @@ import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.mobile_text
 import tomato.shared.generated.resources.palette
 import tomato.shared.generated.resources.pfp
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.view_day
 
@@ -39,8 +38,9 @@ enum class MeSubDestination(val title: String) {
 }
 
 /**
- * 对齐 Pixiv-Shaft「我的 (MeFragment / 侧栏)」页面：
- * 集中承载个人账号状态、收藏/稍后再看/历史、小说、下载、关注画师、卡片/Dock/顶栏定制与全量设置。
+ * 对齐 Pixiv-Shaft「我的 (MeFragment / 侧栏)」页面并采用 Material 3 Expressive 层次：
+ * - 顶部个人账号 Hero 卡片 + 快捷统计入口（收藏 / 历史 / 下载）；
+ * - 个人内容与工具、个性化与系统设置两组 SegmentedListItem 分段卡片（统一 24dp 图标）。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -70,31 +70,29 @@ fun PtiloMePage(
             top = 8.dp,
             bottom = bottomPadding
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // 1. 个人账号与登录状态卡片
+        // 1. 个人账号 Hero 卡片 + 3 项 Expressive 快捷统计胶囊
         item {
             Surface(
                 shape = shapes.extraLargeIncreased,
                 color = colorScheme.surfaceContainerLow,
-                tonalElevation = 1.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Surface(
                             shape = rememberRoleMorphShape(ExpressiveShapeRole.AVATAR, groupKey = "me_avatar", index = 0),
                             color = colorScheme.primaryContainer,
-                            modifier = Modifier.size(50.dp)
+                            modifier = Modifier.size(52.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -105,7 +103,10 @@ fun PtiloMePage(
                                 )
                             }
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Text(
                                 text = activeAccount?.userName ?: "未登录 Pixiv 账号",
                                 style = typography.titleMediumEmphasized,
@@ -124,17 +125,48 @@ fun PtiloMePage(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (activeAccount != null) {
-                            FilledTonalButton(onClick = onOpenPersonalProfile, shape = CircleShape) {
-                                Text("主页")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (activeAccount != null) {
+                                FilledTonalButton(
+                                    onClick = onOpenPersonalProfile,
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Text("主页")
+                                }
+                            }
+                            Button(
+                                onClick = onOpenAuth,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Text(if (activeAccount != null) "切换" else "登录")
                             }
                         }
-                        Button(onClick = onOpenAuth, shape = CircleShape) {
-                            Text(if (activeAccount != null) "切换" else "登录")
-                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MeQuickStatTile(
+                            label = "收藏",
+                            value = bookmarkCount.toString(),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onNavigateSub(MeSubDestination.LIBRARY) }
+                        )
+                        MeQuickStatTile(
+                            label = "历史",
+                            value = historyCount.toString(),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onNavigateSub(MeSubDestination.LIBRARY) }
+                        )
+                        MeQuickStatTile(
+                            label = "下载",
+                            value = taskCount.toString(),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onNavigateSub(MeSubDestination.DOWNLOADS) }
+                        )
                     }
                 }
             }
@@ -148,7 +180,7 @@ fun PtiloMePage(
                 color = colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             val entries: List<Triple<DrawableResource, String, Pair<String, () -> Unit>>> = listOf(
                 Triple(Res.drawable.view_day, "我的收藏 · 稍后再看 · 历史", "已收藏 $bookmarkCount · 历史 $historyCount" to { onNavigateSub(MeSubDestination.LIBRARY) }),
                 Triple(Res.drawable.mobile_text, "小说工作区", "搜索小说、书签与本地 TXT 阅读器" to { onNavigateSub(MeSubDestination.NOVELS) }),
@@ -159,10 +191,16 @@ fun PtiloMePage(
                 entries.forEachIndexed { idx, (icon, title, meta) ->
                     SegmentedListItem(
                         onClick = meta.second,
-                        leadingContent = { Icon(painterResource(icon), contentDescription = null) },
-                        content = { Text(title) },
+                        leadingContent = {
+                            Icon(
+                                painterResource(icon),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        },
+                        content = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(meta.first, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        trailingContent = { Text(">", color = colorScheme.onSurfaceVariant) },
+                        trailingContent = { Text("›", style = typography.titleMedium, color = colorScheme.onSurfaceVariant) },
                         colors = listItemColors,
                         shapes = segmentedListItemShapes(idx, entries.size)
                     )
@@ -178,10 +216,10 @@ fun PtiloMePage(
                 color = colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             val settingEntries: List<Triple<DrawableResource, String, Pair<String, () -> Unit>>> = listOf(
                 Triple(Res.drawable.grid_view, "插画卡片自定义", "${settings.cardAspectMode.displayName} · ${settings.cardInfoStyle.displayName}" to onOpenCardCustomize),
-                Triple(Res.drawable.menu, "Dock 与 Tab 顺序", "${settings.dockStyle.displayName} · 可切换搜索是否作为 Tab" to onOpenDockCustomize),
+                Triple(Res.drawable.menu, "Dock 与 Tab 顺序", "${settings.dockStyle.displayName} · 独立入口与排序" to onOpenDockCustomize),
                 Triple(Res.drawable.palette, "外观、主题、形状与顶栏", "Tomato 主题 · M3E 随机形状 · 标题栏定制" to { onNavigateSub(MeSubDestination.SETTINGS) }),
                 Triple(Res.drawable.settings, "全部系统设置", "网络直连/图床 · 屏蔽管理 · 备份与下载路径" to { onNavigateSub(MeSubDestination.SETTINGS) })
             )
@@ -189,15 +227,56 @@ fun PtiloMePage(
                 settingEntries.forEachIndexed { idx, (icon, title, meta) ->
                     SegmentedListItem(
                         onClick = meta.second,
-                        leadingContent = { Icon(painterResource(icon), contentDescription = null) },
-                        content = { Text(title) },
+                        leadingContent = {
+                            Icon(
+                                painterResource(icon),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        },
+                        content = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(meta.first, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        trailingContent = { Text(">", color = colorScheme.onSurfaceVariant) },
+                        trailingContent = { Text("›", style = typography.titleMedium, color = colorScheme.onSurfaceVariant) },
                         colors = listItemColors,
                         shapes = segmentedListItemShapes(idx, settingEntries.size)
                     )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MeQuickStatTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = shapes.large,
+        color = colorScheme.surfaceContainerHigh,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = value,
+                style = typography.titleMediumEmphasized,
+                color = colorScheme.primary,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                style = typography.labelMedium,
+                color = colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
         }
     }
 }

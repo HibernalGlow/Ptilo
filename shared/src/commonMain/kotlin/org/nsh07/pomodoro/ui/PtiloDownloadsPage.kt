@@ -27,7 +27,7 @@ import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.refresh
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun DownloadsPage(
     tasks: List<DownloadTaskDto>,
@@ -86,19 +86,23 @@ fun DownloadsPage(
             DownloadMetricCard("失败 / 取消", failedCount, colorScheme.surfaceContainerHigh, colorScheme.onSurfaceVariant, Modifier.weight(1f))
         }
 
-        SingleChoiceSegmentedButtonRow {
-            orderedFilters.forEachIndexed { idx, targetFilter ->
+        // 状态筛选：手机 / 窄屏下自动换行，四个筛选项全部可见，避免分段按钮压缩文字或裁切。
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            orderedFilters.forEach { targetFilter ->
                 val label = when (targetFilter) {
                     1 -> "进行中 ($runningCount)"
                     2 -> "已完成 ($completedCount)"
                     3 -> "失败 ($failedCount)"
                     else -> "全部 (${tasks.size})"
                 }
-                SegmentedButton(
+                PtiloMobileTabChip(
+                    label = label,
                     selected = filterIndex == targetFilter,
-                    onClick = { filterIndex = targetFilter },
-                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = orderedFilters.size),
-                    label = { Text(label) }
+                    onClick = { filterIndex = targetFilter }
                 )
             }
         }

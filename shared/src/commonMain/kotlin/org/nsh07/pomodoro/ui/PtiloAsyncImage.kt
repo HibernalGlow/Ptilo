@@ -13,6 +13,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -122,7 +123,9 @@ fun PtiloAsyncImage(
     settings: PtiloSettings = PtiloSettings(),
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    placeholderUrl: String? = null,
+    backgroundColor: Color? = null
 ) {
     var retry by remember { mutableIntStateOf(0) }
     val initialCached = remember(url) { PtiloDesktopImageCache.peek(url) }
@@ -131,6 +134,17 @@ fun PtiloAsyncImage(
             if (initialCached != null && retry == 0) ImgState.Ready(initialCached, fromCache = true)
             else ImgState.Loading
         )
+    }
+
+    // 缩略图占位：大图解码完成前始终保留网格里的低清缩略图，避免出现灰块空窗。
+    var placeholder by remember(placeholderUrl) {
+        mutableStateOf(placeholderUrl?.let { PtiloDesktopImageCache.peek(it) })
+    }
+
+    LaunchedEffect(placeholderUrl) {
+        if (placeholder == null && !placeholderUrl.isNullOrBlank()) {
+            placeholder = PtiloDesktopImageCache.load(placeholderUrl, settings)
+        }
     }
 
     LaunchedEffect(url, retry) {
@@ -150,21 +164,53 @@ fun PtiloAsyncImage(
     )
 
     Box(
-        modifier = modifier.background(colorScheme.surfaceContainerHigh),
+        modifier = modifier.background(backgroundColor ?: colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center
     ) {
         when (val s = state) {
-            is ImgState.Loading -> Unit
-            is ImgState.Ready -> Image(
-                bitmap = s.bitmap,
-                contentDescription = contentDescription,
-                contentScale = contentScale,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    this.alpha = if (s.fromCache) 1f else alpha
+            is ImgState.Loading -> {
+                placeholder?.let {
+                    Image(
+                        bitmap = it,
+                        contentDescription = contentDescription,
+                        contentScale = contentScale,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
-            )
-            is ImgState.Failed -> TextButton(onClick = { retry++ }) {
-                Text("重试", style = typography.labelSmall)
+            }
+            is ImgState.Ready -> {
+                // 大图就绪后交叉淡入，缩略图同步淡出，视觉上无缝衔接。
+                if (!s.fromCache && alpha < 1f) {
+                    placeholder?.let {
+                        Image(
+                            bitmap = it,
+                            contentDescription = null,
+                            contentScale = contentScale,
+                            modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = 1f - alpha }
+                        )
+                    }
+                }
+                Image(
+                    bitmap = s.bitmap,
+                    contentDescription = contentDescription,
+                    contentScale = contentScale,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        this.alpha = if (s.fromCache) 1f else alpha
+                    }
+                )
+            }
+            is ImgState.Failed -> {
+                placeholder?.let {
+                    Image(
+                        bitmap = it,
+                        contentDescription = contentDescription,
+                        contentScale = contentScale,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                TextButton(onClick = { retry++ }) {
+                    Text("重试", style = typography.labelSmall)
+                }
             }
         }
     }

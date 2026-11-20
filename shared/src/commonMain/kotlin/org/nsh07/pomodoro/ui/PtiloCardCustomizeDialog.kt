@@ -1,8 +1,11 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -11,6 +14,8 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.ptilo.core.domain.CardAspectMode
@@ -19,8 +24,9 @@ import org.ptilo.core.domain.PtiloSettings
 import kotlin.math.roundToInt
 
 /**
- * 快捷卡片显示自定义弹窗（Material 3 Expressive 规范）：
- * 在发现/搜索/收藏库顶栏一键打开，实时生效并持久化到 PtiloSettings。
+ * 快捷画框与卡片显示自定义弹窗（Material 3 Expressive 规范）：
+ * - 提供实时画框预览样张
+ * - 支持比例、信息样式、最小列宽、圆角、网格间距、画框描边、阴影层级、叠层透明度、标题行数及元素开关
  */
 @Composable
 fun PtiloCardCustomizeDialog(
@@ -31,12 +37,15 @@ fun PtiloCardCustomizeDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = shapes.extraLargeIncreased,
-        title = { Text("自定义插画卡片显示", style = typography.titleLargeEmphasized) },
+        title = { Text("画框与插画卡片精细自定义", style = typography.titleLargeEmphasized) },
         text = {
             Column(
-                modifier = Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier.widthIn(max = 540.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // 实时画框预览
+                CardFrameLivePreview(settings = settings)
+
                 Text("图片裁剪比例", style = typography.labelLarge, color = colorScheme.primary)
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     CardAspectMode.entries.forEachIndexed { idx, mode ->
@@ -61,28 +70,43 @@ fun PtiloCardCustomizeDialog(
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("卡片最小列宽（密度）", style = typography.labelLarge)
-                        Text("${settings.cardMinWidthDp} dp", style = typography.labelLarge, color = colorScheme.primary)
+                FrameSliderRow("卡片最小列宽（密度）", "${settings.cardMinWidthDp} dp", settings.cardMinWidthDp.toFloat(), 140f..320f) {
+                    onUpdateSettings(settings.copy(cardMinWidthDp = it.roundToInt()))
+                }
+                FrameSliderRow("画框圆角半径", "${settings.cardCornerRadiusDp} dp", settings.cardCornerRadiusDp.toFloat(), 4f..32f) {
+                    onUpdateSettings(settings.copy(cardCornerRadiusDp = it.roundToInt()))
+                }
+                FrameSliderRow("瀑布流网格间距", "${settings.cardGridSpacingDp} dp", settings.cardGridSpacingDp.toFloat(), 4f..24f) {
+                    onUpdateSettings(settings.copy(cardGridSpacingDp = it.roundToInt()))
+                }
+                FrameSliderRow("画框描边宽度", "${settings.cardBorderWidthDp} dp", settings.cardBorderWidthDp.toFloat(), 0f..4f) {
+                    onUpdateSettings(settings.copy(cardBorderWidthDp = it.roundToInt()))
+                }
+                FrameSliderRow("卡片阴影层级", "${settings.cardElevationDp} dp", settings.cardElevationDp.toFloat(), 0f..8f) {
+                    onUpdateSettings(settings.copy(cardElevationDp = it.roundToInt()))
+                }
+                if (settings.cardInfoStyle == CardInfoStyle.OVERLAY) {
+                    FrameSliderRow("底部叠层透明度", "${(settings.cardOverlayOpacity * 100).roundToInt()}%", settings.cardOverlayOpacity, 0.2f..0.95f) {
+                        onUpdateSettings(settings.copy(cardOverlayOpacity = it))
                     }
-                    Slider(
-                        value = settings.cardMinWidthDp.toFloat(),
-                        onValueChange = { onUpdateSettings(settings.copy(cardMinWidthDp = it.roundToInt())) },
-                        valueRange = 140f..320f
-                    )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("卡片圆角半径", style = typography.labelLarge)
-                        Text("${settings.cardCornerRadiusDp} dp", style = typography.labelLarge, color = colorScheme.primary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("标题最大行数", style = typography.bodyMedium)
+                    SingleChoiceSegmentedButtonRow {
+                        listOf(1 to "1 行", 2 to "2 行").forEachIndexed { idx, (lines, label) ->
+                            SegmentedButton(
+                                selected = settings.cardTitleMaxLines == lines,
+                                onClick = { onUpdateSettings(settings.copy(cardTitleMaxLines = lines)) },
+                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
+                                label = { Text(label) }
+                            )
+                        }
                     }
-                    Slider(
-                        value = settings.cardCornerRadiusDp.toFloat(),
-                        onValueChange = { onUpdateSettings(settings.copy(cardCornerRadiusDp = it.roundToInt())) },
-                        valueRange = 8f..28f
-                    )
                 }
 
                 HorizontalDivider()
@@ -115,6 +139,11 @@ fun PtiloCardCustomizeDialog(
                                 cardInfoStyle = CardInfoStyle.BELOW,
                                 cardMinWidthDp = 210,
                                 cardCornerRadiusDp = 18,
+                                cardGridSpacingDp = 12,
+                                cardBorderWidthDp = 0,
+                                cardElevationDp = 1,
+                                cardOverlayOpacity = 0.62f,
+                                cardTitleMaxLines = 1,
                                 cardShowTitle = true,
                                 cardShowAuthor = true,
                                 cardShowBookmarks = true,
@@ -128,6 +157,108 @@ fun PtiloCardCustomizeDialog(
             }
         }
     )
+}
+
+@Composable
+internal fun CardFrameLivePreview(settings: PtiloSettings) {
+    val shape = RoundedCornerShape(settings.cardCornerRadiusDp.dp)
+    val border = if (settings.cardBorderWidthDp > 0) BorderStroke(settings.cardBorderWidthDp.dp, colorScheme.outlineVariant) else null
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Surface(
+            shape = shape,
+            color = colorScheme.surfaceContainerHigh,
+            tonalElevation = settings.cardElevationDp.dp,
+            shadowElevation = settings.cardElevationDp.dp,
+            border = border,
+            modifier = Modifier.width(196.dp)
+        ) {
+            Column {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(112.dp)
+                        .clip(if (settings.cardInfoStyle == CardInfoStyle.BELOW) RoundedCornerShape(topStart = settings.cardCornerRadiusDp.dp, topEnd = settings.cardCornerRadiusDp.dp) else shape)
+                        .background(colorScheme.primaryContainer)
+                ) {
+                    if (settings.cardShowBadges) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.tertiaryContainer,
+                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                        ) {
+                            Text("3P", style = typography.labelSmall, color = colorScheme.onTertiaryContainer, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                        }
+                    }
+                    if (settings.cardInfoStyle == CardInfoStyle.OVERLAY) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.BottomStart)
+                                .background(Color.Black.copy(alpha = settings.cardOverlayOpacity))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Column {
+                                if (settings.cardShowTitle) {
+                                    Text("夏夜星轨与海风", style = typography.labelMedium, color = Color.White, maxLines = settings.cardTitleMaxLines, overflow = TextOverflow.Ellipsis)
+                                }
+                                if (settings.cardShowAuthor || settings.cardShowBookmarks) {
+                                    Text(
+                                        text = listOfNotNull(
+                                            if (settings.cardShowAuthor) "Heca" else null,
+                                            if (settings.cardShowBookmarks) "♥ 4,820" else null
+                                        ).joinToString(" · "),
+                                        style = typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (settings.cardInfoStyle == CardInfoStyle.BELOW) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (settings.cardShowTitle) {
+                            Text("夏夜星轨与海风", style = typography.labelMedium, color = colorScheme.onSurface, maxLines = settings.cardTitleMaxLines, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (settings.cardShowAuthor || settings.cardShowBookmarks) {
+                            Text(
+                                text = listOfNotNull(
+                                    if (settings.cardShowAuthor) "Heca" else null,
+                                    if (settings.cardShowBookmarks) "♥ 4,820" else null
+                                ).joinToString(" · "),
+                                style = typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FrameSliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = typography.labelLarge)
+            Text(valueText, style = typography.labelLarge, color = colorScheme.primary)
+        }
+        Slider(value = value, onValueChange = onValueChange, valueRange = range)
+    }
 }
 
 @Composable

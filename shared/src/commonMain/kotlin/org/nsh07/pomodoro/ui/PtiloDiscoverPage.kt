@@ -51,7 +51,7 @@ data class CachedFeed(
     val nextCursor: String?
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun DiscoverPage(
     channel: DiscoverChannel,
@@ -101,21 +101,39 @@ fun DiscoverPage(
                 .mapNotNull { key -> RankingPeriod.entries.find { it.name == key } }
         }
 
-        // 一级 Expressive 分段导航（支持自定义顺序）
+        // 一级 Expressive 分段导航（支持自定义顺序；手机档改为可横向滚动的胶囊标签，避免文字被裁切）
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SingleChoiceSegmentedButtonRow {
-                orderedChannels.forEachIndexed { index, ch ->
-                    SegmentedButton(
-                        selected = channel == ch,
-                        onClick = { onSelectChannel(ch) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = orderedChannels.size),
-                        label = { Text(ch.label, maxLines = 1) }
-                    )
+            if (isCompact) {
+                PtiloMobileTabStrip(
+                    selectedIndex = orderedChannels.indexOf(channel),
+                    itemCount = orderedChannels.size,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(orderedChannels.size) { index ->
+                        val ch = orderedChannels[index]
+                        PtiloMobileTabChip(
+                            label = ch.label,
+                            selected = channel == ch,
+                            onClick = { onSelectChannel(ch) }
+                        )
+                    }
                 }
+            } else {
+                SingleChoiceSegmentedButtonRow {
+                    orderedChannels.forEachIndexed { index, ch ->
+                        SegmentedButton(
+                            selected = channel == ch,
+                            onClick = { onSelectChannel(ch) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = orderedChannels.size),
+                            label = { Text(ch.label, maxLines = 1) }
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!isLoggedIn && !isCompact) {
@@ -127,35 +145,48 @@ fun DiscoverPage(
             }
         }
 
+        val periodChip: @Composable (RankingPeriod) -> Unit = { p ->
+            ToggleButton(
+                checked = p == period,
+                onCheckedChange = { if (it) onSelectPeriod(p) },
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = colorScheme.surfaceContainerHigh,
+                    contentColor = colorScheme.onSurfaceVariant,
+                    checkedContainerColor = colorScheme.secondaryContainer,
+                    checkedContentColor = colorScheme.onSecondaryContainer
+                ),
+                shapes = ToggleButtonShapes(
+                    shape = shapes.medium,
+                    pressedShape = shapes.small,
+                    checkedShape = CircleShape
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Text("${p.label}榜", style = typography.labelLarge, maxLines = 1, softWrap = false)
+            }
+        }
+
         // 二级榜单周期条：仅在「排行榜」频道下以弹簧动效展开，选中胶囊形变（支持自定义顺序）
         AnimatedVisibility(
             visible = channel == DiscoverChannel.RANKING,
             enter = fadeIn(motion.fastEffectsSpec()) + expandVertically(motion.defaultSpatialSpec()),
             exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                orderedPeriods.forEach { p ->
-                    ToggleButton(
-                        checked = p == period,
-                        onCheckedChange = { if (it) onSelectPeriod(p) },
-                        colors = ToggleButtonDefaults.colors(
-                            containerColor = colorScheme.surfaceContainerHigh,
-                            contentColor = colorScheme.onSurfaceVariant,
-                            checkedContainerColor = colorScheme.secondaryContainer,
-                            checkedContentColor = colorScheme.onSecondaryContainer
-                        ),
-                        shapes = ToggleButtonShapes(
-                            shape = shapes.medium,
-                            pressedShape = shapes.small,
-                            checkedShape = CircleShape
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
-                    ) {
-                        Text("${p.label}榜", style = typography.labelLarge)
-                    }
+            if (isCompact) {
+                // 手机档自动换行，五个周期全部可见，不再有被裁掉一半的胶囊
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    orderedPeriods.forEach { periodChip(it) }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    orderedPeriods.forEach { periodChip(it) }
                 }
             }
         }

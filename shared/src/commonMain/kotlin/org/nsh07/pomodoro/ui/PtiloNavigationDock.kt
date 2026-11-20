@@ -24,9 +24,11 @@ import org.ptilo.core.domain.DockStyle
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.mobile_text
+import tomato.shared.generated.resources.monitoring
 import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.settings_filled
@@ -37,11 +39,11 @@ enum class PtiloTab(
     val selectedIcon: DrawableResource = icon
 ) {
     DISCOVER(Res.drawable.grid_view),
-    RANKING(Res.drawable.query_stats),
+    RANKING(Res.drawable.monitoring),
     FOLLOWING(Res.drawable.view_day),
     ME(Res.drawable.menu),
     SEARCH(Res.drawable.query_stats),
-    LIBRARY(Res.drawable.view_day),
+    LIBRARY(Res.drawable.favorite),
     NOVELS(Res.drawable.mobile_text),
     DOWNLOADS(Res.drawable.arrow_down),
     SETTINGS(Res.drawable.settings, Res.drawable.settings_filled);

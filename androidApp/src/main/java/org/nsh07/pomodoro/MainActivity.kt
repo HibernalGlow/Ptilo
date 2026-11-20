@@ -26,7 +26,9 @@ import org.nsh07.pomodoro.ui.PtiloMainScreen
 import org.nsh07.pomodoro.ui.PtiloOAuthCallbackBus
 import org.nsh07.pomodoro.ui.PtiloTomatoTheme
 import org.nsh07.pomodoro.ui.ptiloStringsFor
+import org.nsh07.pomodoro.service.AndroidWorkManagerSyncScheduler
 import org.ptilo.core.domain.SettingsRepository
+import org.ptilo.infrastructure.sync.AndroidSyncHostBridge
 
 /**
  * Android 薄入口（与 Desktop 共用同一套 `:shared` Compose Multiplatform UI、KMP Core、
@@ -39,6 +41,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        AndroidSyncHostBridge.init(applicationContext, AndroidWorkManagerSyncScheduler(applicationContext))
         dispatchOAuthCallback(intent)
 
         setContent {
@@ -72,6 +75,7 @@ class MainActivity : ComponentActivity() {
                         seedColor = seedColor,
                         blackTheme = blackTheme,
                         appLanguage = appLanguage,
+                        onExitApp = { finish() },
                         onThemeChange = { next ->
                             appTheme = next
                             settingsRepository.save(settingsRepository.load().copy(appTheme = next))
