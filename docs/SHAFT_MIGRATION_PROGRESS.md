@@ -1,8 +1,10 @@
 # Ptilo ← Pixiv-Shaft 迁移进度追踪
 
+> ⚠️ **2026-11-20 更正**：本文档下方的「100% 完成」结论已被真实审计推翻。实际形态是
+> 「字段 / JSON 兼容 + 最小实现」，下载配置体系等存在严重缺失。以下表格仅作为历史
+> 记录，请以 [`SHAFT_REALITY_AUDIT.md`](./SHAFT_REALITY_AUDIT.md) 为准。
+
 > 架构原则：**UI 底座直接复用 `nsh07/Tomato` (Material 3 Expressive)**，**核心网络与业务逻辑直接复用/对齐 `upstream/pixiv-shaft` (Git Submodule)**，**桌面 GUI、CLI 与 MCP 共用同一套核心用例与 `~/.ptilo/ptilo.db` SQLite WAL 数据库**。
->
-> 目标达成状态：**🎉 Pixiv-Shaft 所有核心功能与特色能力已 100% 完整迁移至 Ptilo**，并通过全量单元测试与 `AGENTS.md` 单文件 ≤ 1000 行严格架构审计。
 
 ---
 
