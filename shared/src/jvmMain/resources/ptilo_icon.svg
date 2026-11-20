@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <!-- Material 3 Expressive Iris-Violet Gradient -->
+    <linearGradient id="ptilo-bg" x1="64" y1="48" x2="448" y2="464" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6B5CE7"/>
+      <stop offset="100%" stop-color="#9A8CFF"/>
+    </linearGradient>
+    <linearGradient id="ptilo-highlight" x1="128" y1="64" x2="384" y2="448" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="ptilo-feather" x1="150" y1="360" x2="355" y2="145" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F2EEFF"/>
+    </linearGradient>
+    <linearGradient id="ptilo-star" x1="340" y1="100" x2="420" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#C8F0FF"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 12-Lobe Expressive Scalloped Badge (Cookie12Sided inspired) -->
+  <path
+    d="M256 32
+       C280 32 293 52 316 58
+       C339 64 361 52 381 64
+       C401 76 402 100 419 117
+       C436 134 460 135 472 155
+       C484 175 472 197 478 220
+       C484 243 504 256 504 280
+       C504 304 484 317 478 340
+       C472 363 484 385 472 405
+       C460 425 436 426 419 443
+       C402 460 401 484 381 496
+       C361 508 339 496 316 502
+       C293 508 280 528 256 528
+       C232 528 219 508 196 502
+       C173 496 151 508 131 496
+       C111 484 110 460 93 443
+       C76 426 52 425 40 405
+       C28 385 40 363 34 340
+       C28 317 8 304 8 280
+       C8 256 28 243 34 220
+       C40 197 28 175 40 155
+       C52 135 76 134 93 117
+       C110 100 111 76 131 64
+       C151 52 173 64 196 58
+       C219 52 232 32 256 32 Z"
+    transform="translate(0 -24) scale(0.95) translate(13.5 13.5)"
+    fill="url(#ptilo-bg)"
+  />
+
+  <!-- Soft Expressive Inner Rim -->
+  <circle cx="256" cy="256" r="196" fill="url(#ptilo-highlight)"/>
+
+  <!-- Stylized Geometric Feather Quill Nib (Ptilo) -->
+  <path
+    d="M142 372
+       C136 254 206 150 342 142
+       C352 254 274 358 142 372 Z"
+    fill="url(#ptilo-feather)"
+  />
+
+  <!-- Feather Spine Cutout -->
+  <path
+    d="M156 358 L296 208"
+    stroke="#6B5CE7"
+    stroke-width="22"
+    stroke-linecap="round"
+  />
+
+  <!-- Subtle Feather Notch Accent -->
+  <path
+    d="M278 164 L248 202"
+    stroke="#6B5CE7"
+    stroke-width="14"
+    stroke-linecap="round"
+    stroke-opacity="0.72"
+  />
+
+  <!-- Ink Nib Tip Dot -->
+  <circle cx="122" cy="392" r="16" fill="#FFFFFF" fill-opacity="0.94"/>
+
+  <!-- Four-Point Creative Sparkle Star -->
+  <path
+    d="M376 92
+       Q386 132 426 142
+       Q386 152 376 192
+       Q366 152 326 142
+       Q366 132 376 92 Z"
+    fill="url(#ptilo-star)"
+  />
+</svg>
