@@ -61,4 +61,26 @@ class ShaftSettingsCompatTest {
         assertEquals("en", imported.appLanguage)
         assertEquals("https://gh.example.com/", imported.githubProxy)
     }
+
+    @Test
+    fun testPredictiveBackAndConfirmExitRoundTrip() {
+        val custom = PtiloSettings(
+            predictiveBackEnabled = false,
+            confirmExitEnabled = true
+        )
+        val exported = ShaftSettingsCompat.exportToJson(custom)
+        val imported = ShaftSettingsCompat.importFromJson(exported).settings
+
+        assertFalse(imported.predictiveBackEnabled)
+        assertTrue(imported.confirmExitEnabled)
+
+        assertEquals("false", ShaftSettingsCompat.getByKey(imported, "ui.predictiveback"))
+        assertEquals("true", ShaftSettingsCompat.getByKey(imported, "ui.confirmexit"))
+
+        val toggled = ShaftSettingsCompat.setByKey(imported, "ui.predictiveback", "true")!!
+        assertTrue(toggled.predictiveBackEnabled)
+
+        val exitToggled = ShaftSettingsCompat.setByKey(toggled, "ui.confirmexit", "false")!!
+        assertFalse(exitToggled.confirmExitEnabled)
+    }
 }

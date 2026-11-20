@@ -29,6 +29,9 @@ import org.ptilo.core.domain.R18FilterMode
 import org.ptilo.core.domain.SearchPreset
 import org.ptilo.core.domain.SearchSizeFilter
 import org.ptilo.core.domain.SearchSortType
+import org.ptilo.core.domain.SyncConflictPolicy
+import org.ptilo.core.domain.SyncProviderType
+import org.ptilo.core.domain.ThemePreset
 import org.ptilo.core.domain.ShapeRandomTrigger
 import org.ptilo.core.domain.ThemePaletteStyle
 
@@ -130,8 +133,12 @@ object ShaftSettingsCompat {
             dockHiddenTabs = (desktopObj["dockHiddenTabs"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } }
                 ?: listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
             searchAsTab = desktopObj["searchAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
+            downloadsAsTab = desktopObj["downloadsAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
+            settingsAsTab = desktopObj["settingsAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
             topBarShowLogo = desktopObj["topBarShowLogo"]?.jsonPrimitive?.booleanOrNull ?: true,
             topBarShowSearch = desktopObj["topBarShowSearch"]?.jsonPrimitive?.booleanOrNull ?: true,
+            topBarShowDownloads = desktopObj["topBarShowDownloads"]?.jsonPrimitive?.booleanOrNull ?: false,
+            topBarShowSettings = desktopObj["topBarShowSettings"]?.jsonPrimitive?.booleanOrNull ?: false,
             topBarShowAccount = desktopObj["topBarShowAccount"]?.jsonPrimitive?.booleanOrNull ?: false,
             topBarShowHostBadge = desktopObj["topBarShowHostBadge"]?.jsonPrimitive?.booleanOrNull ?: false,
             tabOrders = (desktopObj["tabOrders"] as? JsonObject)?.mapNotNull { (k, v) ->
@@ -153,11 +160,41 @@ object ShaftSettingsCompat {
             cardShowBookmarks = desktopObj["cardShowBookmarks"]?.jsonPrimitive?.booleanOrNull ?: true,
             cardShowBadges = desktopObj["cardShowBadges"]?.jsonPrimitive?.booleanOrNull ?: true,
             cardShowQuickDownload = desktopObj["cardShowQuickDownload"]?.jsonPrimitive?.booleanOrNull ?: true,
+            cardGridSpacingDp = (desktopObj["cardGridSpacingDp"]?.jsonPrimitive?.intOrNull ?: 12).coerceIn(4, 24),
+            cardBorderWidthDp = (desktopObj["cardBorderWidthDp"]?.jsonPrimitive?.intOrNull ?: 0).coerceIn(0, 4),
+            cardElevationDp = (desktopObj["cardElevationDp"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(0, 8),
+            cardOverlayOpacity = (desktopObj["cardOverlayOpacity"]?.jsonPrimitive?.floatOrNull ?: 0.62f).coerceIn(0.2f, 0.95f),
+            cardTitleMaxLines = (desktopObj["cardTitleMaxLines"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 2),
+            activeThemePresetId = desktopObj["activeThemePresetId"]?.jsonPrimitive?.content ?: "preset_lavender",
+            themePresets = desktopObj["themePresets"]?.let { el ->
+                runCatching { json.decodeFromJsonElement(ListSerializer(ThemePreset.serializer()), el) }.getOrNull()
+            } ?: emptyList(),
+            syncProvider = desktopObj["syncProvider"]?.jsonPrimitive?.content
+                ?.let { name -> SyncProviderType.entries.find { it.name == name } } ?: SyncProviderType.NONE,
+            syncAutoEnabled = desktopObj["syncAutoEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+            syncIntervalMinutes = (desktopObj["syncIntervalMinutes"]?.jsonPrimitive?.intOrNull ?: 60).coerceIn(15, 720),
+            syncConflictPolicy = desktopObj["syncConflictPolicy"]?.jsonPrimitive?.content
+                ?.let { name -> SyncConflictPolicy.entries.find { it.name == name } } ?: SyncConflictPolicy.MERGE_THREE_WAY,
+            syncWebDavUrl = desktopObj["syncWebDavUrl"]?.jsonPrimitive?.content.orEmpty(),
+            syncWebDavRemotePath = desktopObj["syncWebDavRemotePath"]?.jsonPrimitive?.content ?: "/Ptilo/ptilo-sync.json",
+            syncGithubRepo = desktopObj["syncGithubRepo"]?.jsonPrimitive?.content.orEmpty(),
+            syncGithubBranch = desktopObj["syncGithubBranch"]?.jsonPrimitive?.content ?: "main",
+            syncGithubFilePath = desktopObj["syncGithubFilePath"]?.jsonPrimitive?.content ?: "ptilo-sync.json",
+            syncIncludeDownloadsInZip = desktopObj["syncIncludeDownloadsInZip"]?.jsonPrimitive?.booleanOrNull ?: false,
+            syncIncludeSettings = desktopObj["syncIncludeSettings"]?.jsonPrimitive?.booleanOrNull ?: true,
+            syncIncludeSearchPresets = desktopObj["syncIncludeSearchPresets"]?.jsonPrimitive?.booleanOrNull ?: true,
+            syncIncludeHistory = desktopObj["syncIncludeHistory"]?.jsonPrimitive?.booleanOrNull ?: true,
+            syncIncludeWatchLater = desktopObj["syncIncludeWatchLater"]?.jsonPrimitive?.booleanOrNull ?: true,
+            syncIncludeMutes = desktopObj["syncIncludeMutes"]?.jsonPrimitive?.booleanOrNull ?: true,
+            syncLastTimestamp = desktopObj["syncLastTimestamp"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
+            syncLastSummary = desktopObj["syncLastSummary"]?.jsonPrimitive?.content.orEmpty(),
             searchHistory = (desktopObj["searchHistory"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } } ?: emptyList(),
             pinnedSearches = (desktopObj["pinnedSearches"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf { s -> s.isNotBlank() } } ?: emptyList(),
             searchPresets = desktopObj["searchPresets"]?.let { el ->
                 runCatching { json.decodeFromJsonElement(ListSerializer(SearchPreset.serializer()), el) }.getOrNull()
-            } ?: emptyList()
+            } ?: emptyList(),
+            predictiveBackEnabled = desktopObj["predictiveBackEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+            confirmExitEnabled = desktopObj["confirmExitEnabled"]?.jsonPrimitive?.booleanOrNull ?: false
         )
 
         return SettingsImportResult(
@@ -209,8 +246,12 @@ object ShaftSettingsCompat {
                     put("dockTabOrder", buildJsonArray { settings.dockTabOrder.forEach { add(JsonPrimitive(it)) } })
                     put("dockHiddenTabs", buildJsonArray { settings.dockHiddenTabs.forEach { add(JsonPrimitive(it)) } })
                     put("searchAsTab", settings.searchAsTab)
+                    put("downloadsAsTab", settings.downloadsAsTab)
+                    put("settingsAsTab", settings.settingsAsTab)
                     put("topBarShowLogo", settings.topBarShowLogo)
                     put("topBarShowSearch", settings.topBarShowSearch)
+                    put("topBarShowDownloads", settings.topBarShowDownloads)
+                    put("topBarShowSettings", settings.topBarShowSettings)
                     put("topBarShowAccount", settings.topBarShowAccount)
                     put("topBarShowHostBadge", settings.topBarShowHostBadge)
                     put("tabOrders", buildJsonObject {
@@ -229,9 +270,35 @@ object ShaftSettingsCompat {
                     put("cardShowBookmarks", settings.cardShowBookmarks)
                     put("cardShowBadges", settings.cardShowBadges)
                     put("cardShowQuickDownload", settings.cardShowQuickDownload)
+                    put("cardGridSpacingDp", settings.cardGridSpacingDp)
+                    put("cardBorderWidthDp", settings.cardBorderWidthDp)
+                    put("cardElevationDp", settings.cardElevationDp)
+                    put("cardOverlayOpacity", settings.cardOverlayOpacity)
+                    put("cardTitleMaxLines", settings.cardTitleMaxLines)
+                    put("activeThemePresetId", settings.activeThemePresetId)
+                    put("themePresets", json.encodeToJsonElement(ListSerializer(ThemePreset.serializer()), settings.themePresets.take(24)))
+                    put("syncProvider", settings.syncProvider.name)
+                    put("syncAutoEnabled", settings.syncAutoEnabled)
+                    put("syncIntervalMinutes", settings.syncIntervalMinutes)
+                    put("syncConflictPolicy", settings.syncConflictPolicy.name)
+                    put("syncWebDavUrl", settings.syncWebDavUrl)
+                    put("syncWebDavRemotePath", settings.syncWebDavRemotePath)
+                    put("syncGithubRepo", settings.syncGithubRepo)
+                    put("syncGithubBranch", settings.syncGithubBranch)
+                    put("syncGithubFilePath", settings.syncGithubFilePath)
+                    put("syncIncludeDownloadsInZip", settings.syncIncludeDownloadsInZip)
+                    put("syncIncludeSettings", settings.syncIncludeSettings)
+                    put("syncIncludeSearchPresets", settings.syncIncludeSearchPresets)
+                    put("syncIncludeHistory", settings.syncIncludeHistory)
+                    put("syncIncludeWatchLater", settings.syncIncludeWatchLater)
+                    put("syncIncludeMutes", settings.syncIncludeMutes)
+                    put("syncLastTimestamp", settings.syncLastTimestamp.toString())
+                    put("syncLastSummary", settings.syncLastSummary)
                     put("searchHistory", buildJsonArray { settings.searchHistory.take(24).forEach { add(JsonPrimitive(it)) } })
                     put("pinnedSearches", buildJsonArray { settings.pinnedSearches.take(16).forEach { add(JsonPrimitive(it)) } })
                     put("searchPresets", json.encodeToJsonElement(ListSerializer(SearchPreset.serializer()), settings.searchPresets.take(30)))
+                    put("predictiveBackEnabled", settings.predictiveBackEnabled)
+                    put("confirmExitEnabled", settings.confirmExitEnabled)
                 })
             }
         }
@@ -269,6 +336,8 @@ object ShaftSettingsCompat {
             "ui.shapehero" -> settings.shapeFixedHeroPreset
             "ui.sidebar" -> settings.useSidebarNavigation.toString()
             "ui.language" -> settings.appLanguage
+            "ui.predictiveback" -> settings.predictiveBackEnabled.toString()
+            "ui.confirmexit" -> settings.confirmExitEnabled.toString()
             else -> null
         }
     }
@@ -342,6 +411,8 @@ object ShaftSettingsCompat {
                 if (lang !in setOf("zh", "en", "ja")) return null
                 settings.copy(appLanguage = lang)
             }
+            "ui.predictiveback" -> settings.copy(predictiveBackEnabled = value.toBooleanStrictOrNull() ?: return null)
+            "ui.confirmexit" -> settings.copy(confirmExitEnabled = value.toBooleanStrictOrNull() ?: return null)
             else -> null
         }
     }

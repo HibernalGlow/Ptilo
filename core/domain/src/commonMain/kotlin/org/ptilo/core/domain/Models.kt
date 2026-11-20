@@ -160,6 +160,32 @@ enum class ShapeRandomTrigger(val displayName: String, val description: String) 
 }
 
 @Serializable
+enum class SyncProviderType(val displayName: String) {
+    NONE("未启用"),
+    WEBDAV("WebDAV"),
+    GITHUB("GitHub 仓库")
+}
+
+@Serializable
+enum class SyncConflictPolicy(val displayName: String) {
+    MERGE_THREE_WAY("智能三路合并"),
+    PREFER_LOCAL("以本地为准"),
+    PREFER_REMOTE("以云端为准")
+}
+
+@Serializable
+data class ThemePreset(
+    val id: String,
+    val name: String,
+    val appTheme: String = "auto",
+    val seedColorArgb: Long = 0xFF6B5CE7L,
+    val blackTheme: Boolean = false,
+    val paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
+    val contrastLevel: Float = 0.0f,
+    val isBuiltIn: Boolean = false
+)
+
+@Serializable
 data class PtiloSettings(
     // Shaft 兼容网络字段
     val directConnect: Boolean = false,
@@ -201,6 +227,8 @@ data class PtiloSettings(
     val blackTheme: Boolean = false,
     val themePaletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
     val themeContrastLevel: Float = 0.0f,
+    val activeThemePresetId: String = "preset_lavender",
+    val themePresets: List<ThemePreset> = emptyList(),
     val useSidebarNavigation: Boolean = false,
     val appLanguage: String = "zh",
 
@@ -223,10 +251,14 @@ data class PtiloSettings(
     val dockHiddenTabs: List<String> = listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
     val tabOrders: Map<String, List<String>> = emptyMap(),
 
-    // 顶部标题栏自定义配置（默认极简：只放应用图标与搜索）
+    // 顶部标题栏与独立入口自定义配置（默认极简：只放应用图标与搜索；下载/设置默认在「我的」，也可开启为独立 Tab 或顶栏小图标）
     val searchAsTab: Boolean = false,
+    val downloadsAsTab: Boolean = false,
+    val settingsAsTab: Boolean = false,
     val topBarShowLogo: Boolean = true,
     val topBarShowSearch: Boolean = true,
+    val topBarShowDownloads: Boolean = false,
+    val topBarShowSettings: Boolean = false,
     val topBarShowAccount: Boolean = false,
     val topBarShowHostBadge: Boolean = false,
 
@@ -234,16 +266,40 @@ data class PtiloSettings(
     val detailPresentationStyle: DetailPresentationStyle = DetailPresentationStyle.SIDE_PANEL,
     val detailSidebarSide: DetailSidebarSide = DetailSidebarSide.RIGHT,
 
-    // 插画卡片高度自定义配置
+    // 插画卡片与画框精细自定义配置
     val cardAspectMode: CardAspectMode = CardAspectMode.MASONRY,
     val cardInfoStyle: CardInfoStyle = CardInfoStyle.BELOW,
     val cardMinWidthDp: Int = 210,
     val cardCornerRadiusDp: Int = 18,
+    val cardGridSpacingDp: Int = 12,
+    val cardBorderWidthDp: Int = 0,
+    val cardElevationDp: Int = 1,
+    val cardOverlayOpacity: Float = 0.62f,
+    val cardTitleMaxLines: Int = 1,
     val cardShowTitle: Boolean = true,
     val cardShowAuthor: Boolean = true,
     val cardShowBookmarks: Boolean = true,
     val cardShowBadges: Boolean = true,
     val cardShowQuickDownload: Boolean = false,
+
+    // 云同步配置（参考 NeriPlayer :sync，敏感凭据由独立加密/受限存储管理，不写入此处）
+    val syncProvider: SyncProviderType = SyncProviderType.NONE,
+    val syncAutoEnabled: Boolean = false,
+    val syncIntervalMinutes: Int = 60,
+    val syncConflictPolicy: SyncConflictPolicy = SyncConflictPolicy.MERGE_THREE_WAY,
+    val syncWebDavUrl: String = "",
+    val syncWebDavRemotePath: String = "/Ptilo/ptilo-sync.json",
+    val syncGithubRepo: String = "",
+    val syncGithubBranch: String = "main",
+    val syncGithubFilePath: String = "ptilo-sync.json",
+    val syncIncludeDownloadsInZip: Boolean = false,
+    val syncIncludeSettings: Boolean = true,
+    val syncIncludeSearchPresets: Boolean = true,
+    val syncIncludeHistory: Boolean = true,
+    val syncIncludeWatchLater: Boolean = true,
+    val syncIncludeMutes: Boolean = true,
+    val syncLastTimestamp: Long = 0L,
+    val syncLastSummary: String = "",
 
     // Aria2 远程下载设置 (NAS)
     val aria2Enabled: Boolean = false,
@@ -252,7 +308,11 @@ data class PtiloSettings(
     val aria2RemoteDir: String = "",
 
     // 屏蔽系统过滤偏好
-    val filterMutedInFeeds: Boolean = false
+    val filterMutedInFeeds: Boolean = false,
+
+    // 返回手势与退出确认偏好
+    val predictiveBackEnabled: Boolean = true,
+    val confirmExitEnabled: Boolean = false
 )
 
 @Serializable
