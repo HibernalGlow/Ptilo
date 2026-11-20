@@ -5,7 +5,6 @@ import org.junit.Test
 import org.ptilo.core.application.*
 import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.domain.*
-import java.io.File
 
 class PtiloMcpToolRegistryTest {
 
@@ -66,7 +65,7 @@ class PtiloMcpToolRegistryTest {
             override suspend fun getUserFollowing(settings: PtiloSettings, userId: Long, restrict: String, offset: Int, cursor: String?) = PagedItems<PixivUser>(emptyList())
         }
         val dlGateway = object : DownloadGateway {
-            override suspend fun downloadFile(url: String, destFile: File, settings: PtiloSettings, onProgress: (Long, Long) -> Unit) = Result.success(0L)
+            override suspend fun downloadFile(url: String, destPath: String, settings: PtiloSettings, onProgress: (Long, Long) -> Unit) = Result.success(0L)
         }
         val diagGateway = object : NetworkDiagnosticsGateway {
             override suspend fun runDiagnostics(settings: PtiloSettings) = DiagnosticReportDto(true, emptyList())
