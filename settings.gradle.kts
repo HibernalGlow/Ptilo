@@ -56,6 +56,7 @@ include(":core:application")
 include(":infrastructure:config")
 include(":infrastructure:pixiv-network")
 include(":infrastructure:storage")
+include(":infrastructure:sync")
 
 // Reusable Generic Plugin System (Decoupled from Ptilo)
 include(":plugin-system:api")
