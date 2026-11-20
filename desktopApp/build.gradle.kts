@@ -21,6 +21,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.compose.hot.reload)
 }
 
 dependencies {
@@ -34,6 +35,7 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.androidx.material3)
     implementation(libs.androidx.adaptive)
+    implementation(libs.material.kolor)
     implementation(libs.components.resources)
     implementation(compose.desktop.currentOs)
 

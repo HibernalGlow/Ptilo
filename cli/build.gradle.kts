@@ -20,6 +20,7 @@ dependencies {
     implementation(project(":infrastructure:config"))
     implementation(project(":infrastructure:storage"))
     implementation(project(":infrastructure:pixiv-network"))
+    implementation(project(":plugins:ptilo-host"))
     implementation(project(":mcp"))
 
     implementation(libs.clikt)

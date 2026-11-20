@@ -79,6 +79,14 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            api(project(":core:contracts"))
+            api(project(":core:domain"))
+            api(project(":core:application"))
+            api(project(":infrastructure:config"))
+            api(project(":infrastructure:storage"))
+            api(project(":infrastructure:pixiv-network"))
+            api(project(":plugins:ptilo-host"))
+            api(libs.kotlinx.serialization.json)
             implementation(libs.components.resources)
             implementation(libs.compose.ui)
             implementation(libs.compose.ui.graphics)
@@ -109,11 +117,18 @@ kotlin {
             implementation(libs.kotlin.test)
         }
 
-        androidMain.dependencies {
-            implementation(libs.androidx.activity.compose)
-            implementation(libs.androidx.core.ktx)
+        val androidJvmMain by creating {
+            dependsOn(commonMain.get())
+        }
 
-            implementation(libs.koin.android)
+        androidMain {
+            dependsOn(androidJvmMain)
+            dependencies {
+                implementation(libs.androidx.activity.compose)
+                implementation(libs.androidx.core.ktx)
+
+                implementation(libs.koin.android)
+            }
         }
 
         androidInstrumentedTest.dependencies {
@@ -122,13 +137,16 @@ kotlin {
             implementation(libs.androidx.ui.test.junit4)
         }
 
-        jvmMain.dependencies {
-            implementation(libs.kotlinx.coroutines.swing)
-            implementation(libs.androidx.sqlite.bundled)
+        jvmMain {
+            dependsOn(androidJvmMain)
+            dependencies {
+                implementation(libs.kotlinx.coroutines.swing)
+                implementation(libs.androidx.sqlite.bundled)
 
-            implementation(libs.filekit.dialogs.compose)
+                implementation(libs.filekit.dialogs.compose)
 
-            implementation(libs.jlayer.player) // MP3 playback
+                implementation(libs.jlayer.player) // MP3 playback
+            }
         }
 
         jvmTest.dependencies {

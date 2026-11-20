@@ -10,5 +10,6 @@ kotlin {
 dependencies {
     api(project(":core:contracts"))
     api(project(":core:application"))
+    api(project(":plugins:ptilo-host"))
     testImplementation(libs.junit4)
 }

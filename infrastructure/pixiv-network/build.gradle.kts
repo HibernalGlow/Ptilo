@@ -1,12 +1,11 @@
 import java.util.zip.ZipFile
+import org.gradle.api.tasks.Sync
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.android.kotlin.multiplatform.library)
     alias(libs.plugins.kotlin.serialization)
-}
-
-kotlin {
-    jvmToolchain(17)
 }
 
 repositories {
@@ -14,30 +13,6 @@ repositories {
     mavenCentral()
     maven("https://jitpack.io") {
         content { includeGroupByRegex("com\\.github\\..*") }
-    }
-}
-
-// 直接从 upstream/pixiv-shaft 子仓库复用零 Android 依赖的核心网络源码，
-// 上游通过 `git submodule update --remote` 更新后自动同步。
-sourceSets {
-    main {
-        kotlin {
-            val upstreamRoot = rootProject.file("upstream/pixiv-shaft/app/src/main/java")
-            val reusedUpstreamPaths = setOf(
-                "ceui/lisa/http/ImageHostManager.kt",
-                "ceui/lisa/http/AppApiTimeouts.kt",
-                "ceui/lisa/http/WebApiTimeouts.kt",
-                "ceui/lisa/http/IPv4OnlyDns.kt",
-                "ceui/lisa/http/PixivHeaders.kt"
-            )
-            srcDir(upstreamRoot)
-            exclude { element ->
-                val file = element.file
-                file.isFile &&
-                    file.startsWith(upstreamRoot) &&
-                    file.relativeTo(upstreamRoot).invariantSeparatorsPath !in reusedUpstreamPaths
-            }
-        }
     }
 }
 
@@ -68,10 +43,83 @@ val extractPixivLoginClasses = tasks.register("extractPixivLoginClasses") {
     }
 }
 
+// 仅同步 upstream/pixiv-shaft 中 5 个零 Android 依赖的网络源码到独立构建目录，
+// 既保留 `git submodule update --remote` 上游自动同步能力，又彻底隔离 Android KMP target 不扫描其余上游 UI 源码。
+val syncUpstreamShaftNetworkSources = tasks.register<Sync>("syncUpstreamShaftNetworkSources") {
+    val upstreamRoot = rootProject.file("upstream/pixiv-shaft/app/src/main/java")
+    from(upstreamRoot) {
+        include(
+            "ceui/lisa/http/ImageHostManager.kt",
+            "ceui/lisa/http/AppApiTimeouts.kt",
+            "ceui/lisa/http/WebApiTimeouts.kt",
+            "ceui/lisa/http/IPv4OnlyDns.kt",
+            "ceui/lisa/http/PixivHeaders.kt"
+        )
+    }
+    includeEmptyDirs = false
+    into(layout.buildDirectory.dir("generated/upstream-shaft/kotlin"))
+}
+
+kotlin {
+    android {
+        namespace = "org.ptilo.infrastructure.network"
+        compileSdk {
+            version = release(libs.versions.app.targetSdk.get().toInt()) {
+                minorApiLevel = libs.versions.app.minorApiLevel.get().toInt()
+            }
+        }
+        minSdk = libs.versions.app.minSdk.get().toInt()
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+        }
+        withHostTest {}
+    }
+
+    jvm {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+        }
+    }
+
+    sourceSets {
+        val commonMain by getting {
+            dependencies {
+                api(project(":core:domain"))
+            }
+        }
+
+        val androidJvmMain by creating {
+            dependsOn(commonMain)
+            kotlin.srcDir(syncUpstreamShaftNetworkSources)
+            dependencies {
+                api(libs.okhttp)
+                api(libs.kotlinx.serialization.json)
+                implementation(files(extractPixivLoginClasses))
+            }
+        }
+
+        val androidMain by getting {
+            dependsOn(androidJvmMain)
+        }
+
+        val jvmMain by getting {
+            dependsOn(androidJvmMain)
+        }
+
+        val commonTest by getting {
+            dependencies {
+                implementation(libs.kotlin.test)
+            }
+        }
+
+        val jvmTest by getting {
+            dependencies {
+                implementation(libs.junit4)
+            }
+        }
+    }
+}
+
 dependencies {
-    api(project(":core:domain"))
-    api(libs.okhttp)
     add(pixivLoginAar.name, "com.github.SoxiaLiSA:pixiv-login:1.4.1")
-    runtimeOnly(files(extractPixivLoginClasses))
-    testImplementation(libs.junit4)
 }

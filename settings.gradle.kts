@@ -57,6 +57,15 @@ include(":infrastructure:config")
 include(":infrastructure:pixiv-network")
 include(":infrastructure:storage")
 
+// Reusable Generic Plugin System (Decoupled from Ptilo)
+include(":plugin-system:api")
+include(":plugin-system:zipline")
+include(":plugin-system:manager")
+
+// Ptilo Plugin Contracts & Host Adapter
+include(":plugins:ptilo-api")
+include(":plugins:ptilo-host")
+
 // Ptilo Agent-First CLI & Optional MCP Boundary
 include(":cli")
 include(":mcp")
