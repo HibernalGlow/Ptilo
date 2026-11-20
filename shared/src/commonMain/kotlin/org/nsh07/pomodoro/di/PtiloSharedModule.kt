@@ -35,6 +35,8 @@ fun ptiloSharedCoreModule(platformName: String) = module {
     single<HistoryRepository> { get<PtiloStorageProvider>().historyRepository }
     single<MuteRepository> { get<PtiloStorageProvider>().muteRepository }
     single<WatchLaterRepository> { get<PtiloStorageProvider>().watchLaterRepository }
+    single<org.ptilo.core.domain.RecommendationHistoryRepository> { get<PtiloStorageProvider>().recommendationHistoryRepository }
+    single { org.ptilo.core.application.RecommendationHistoryUseCase(get(), get(), get()) }
 
     single { AuthUseCases(get<AuthGateway>(), get(), get()) }
     single {
@@ -45,7 +47,8 @@ fun ptiloSharedCoreModule(platformName: String) = module {
             historyRepository = get(),
             muteRepository = get(),
             watchLaterRepository = get(),
-            downloadGateway = get<DownloadGateway>()
+            downloadGateway = get<DownloadGateway>(),
+            recommendationHistory = get()
         )
     }
     single { DownloadAndTaskUseCases(get<PixivGateway>(), get<DownloadGateway>(), get(), get(), get()) }

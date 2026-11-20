@@ -49,6 +49,8 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
+import tomato.shared.generated.resources.bookmark
+import tomato.shared.generated.resources.bookmark_border
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.dark_mode
 import tomato.shared.generated.resources.light_mode
@@ -370,7 +372,11 @@ fun PtiloMangaReader(
                             shapes = IconButtonDefaults.shapes(),
                             modifier = Modifier.size(38.dp)
                         ) {
-                            Text(if (bookmarkedPage == currentPageIndex) "🔖" else "📑", fontSize = 15.sp)
+                            Icon(
+                                painterResource(if (bookmarkedPage == currentPageIndex) Res.drawable.bookmark else Res.drawable.bookmark_border),
+                                contentDescription = if (bookmarkedPage == currentPageIndex) "已加书签" else "添加书签",
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
 
                         // 目录抽屉

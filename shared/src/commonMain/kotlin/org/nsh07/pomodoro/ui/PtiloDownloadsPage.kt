@@ -23,7 +23,7 @@ import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.contracts.DownloadTaskDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.refresh
 
@@ -124,7 +124,7 @@ fun DownloadsPage(
                     val progress = if (t.totalBytes > 0L) (t.downloadedBytes.toFloat() / t.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
                     SegmentedListItem(
                         onClick = {},
-                        leadingContent = { Icon(painterResource(Res.drawable.arrow_down), contentDescription = null) },
+                        leadingContent = { Icon(painterResource(Res.drawable.download), contentDescription = null) },
                         content = { Text("${t.title}  [${t.state}]", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

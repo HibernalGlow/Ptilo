@@ -66,7 +66,8 @@ fun PtiloMainScreen(
     pixivUseCases: PixivUseCases = koinInject(),
     downloadUseCases: DownloadAndTaskUseCases = koinInject(),
     settingsUseCases: SettingsUseCases = koinInject(),
-    settingsRepository: SettingsRepository = koinInject()
+    settingsRepository: SettingsRepository = koinInject(),
+    shaftCacheSource: org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource = koinInject()
 ) {
     val scope = rememberCoroutineScope()
     val motion = motionScheme
@@ -89,23 +90,23 @@ fun PtiloMainScreen(
     var showPersonalProfile by remember { mutableStateOf(false) }
     var showFollowingUsers by remember { mutableStateOf(false) }
 
-    var discoverChannel by remember {
-        val first = resolveTabOrder(settings, PtiloTabGroups.DISCOVER_CHANNEL)
-            .firstNotNullOfOrNull { key -> DiscoverChannel.entries.find { it.name == key } }
-            ?: DiscoverChannel.RANKING
-        mutableStateOf(first)
+    val discoverState = remember(pixivUseCases) {
+        PtiloDiscoverFeedState(
+            initialChannel = resolveTabOrder(settings, PtiloTabGroups.DISCOVER_CHANNEL)
+                .firstNotNullOfOrNull { key -> DiscoverChannel.entries.find { it.name == key } } ?: DiscoverChannel.RANKING,
+            initialPeriod = resolveTabOrder(settings, PtiloTabGroups.RANKING_PERIOD)
+                .firstNotNullOfOrNull { key -> RankingPeriod.entries.find { it.name == key } } ?: RankingPeriod.DAY,
+            scope = scope, pixiv = pixivUseCases, shaftSource = shaftCacheSource,
+            prefetch = { PtiloDesktopImageCache.prefetch(it.map { item -> item.previewUrl }, settings, maxCount = 16) }
+        )
     }
-    var rankingPeriod by remember {
-        val first = resolveTabOrder(settings, PtiloTabGroups.RANKING_PERIOD)
-            .firstNotNullOfOrNull { key -> RankingPeriod.entries.find { it.name == key } }
-            ?: RankingPeriod.DAY
-        mutableStateOf(first)
-    }
-    var feedCache by remember { mutableStateOf<Map<String, CachedFeed>>(emptyMap()) }
-    var discoverItems by remember { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
-    var discoverNextCursor by remember { mutableStateOf<String?>(null) }
-    var discoverLoading by remember { mutableStateOf(false) }
-    var discoverError by remember { mutableStateOf<String?>(null) }
+    var discoverChannel by discoverState.channel
+    var rankingPeriod by discoverState.period
+    var discoverItems by discoverState.items
+    val discoverNextCursor by discoverState.nextCursor
+    val discoverLoading by discoverState.loading
+    val discoverError by discoverState.error
+    var showRecommendationHistory by remember { mutableStateOf(false) }
 
     // 独立「收藏库」状态（与发现流彻底解耦，切换零重复请求）
     var librarySubTab by remember {
@@ -157,16 +158,14 @@ fun PtiloMainScreen(
     var snackbarMessage by remember { mutableStateOf<String?>(null) }
     var showExitConfirmDialog by remember { mutableStateOf(false) }
 
-    fun cacheKeyFor(channel: DiscoverChannel, period: RankingPeriod): String = when (channel) {
-        DiscoverChannel.RANKING -> "ranking:${period.apiMode}"
-        DiscoverChannel.RECOMMENDED -> "recommended"
-        DiscoverChannel.FOLLOWING -> "following"
-    }
 
     fun refreshAuth() {
         authStatus = authUseCases.status().data
         accounts = authUseCases.listAccounts().data.orEmpty()
-        feedCache = emptyMap()
+        discoverState.resetAccount()
+        selectedIllust = null
+        viewerIllust = null
+        showRecommendationHistory = false
         libraryBookmarksLoaded = false
     }
 
@@ -204,43 +203,7 @@ fun PtiloMainScreen(
         append: Boolean = false,
         forceRefresh: Boolean = false
     ) {
-        discoverChannel = channel
-        rankingPeriod = period
-        val key = cacheKeyFor(channel, period)
-        discoverError = null
-
-        // 命中内存缓存直接 0ms 秒切，不重复请求接口也不闪烁图片
-        if (!append && !forceRefresh) {
-            feedCache[key]?.let { cached ->
-                discoverItems = cached.items
-                discoverNextCursor = cached.nextCursor
-                discoverLoading = false
-                PtiloDesktopImageCache.prefetch(cached.items.map { it.previewUrl }, settings, maxCount = 12)
-                return
-            }
-        }
-
-        discoverLoading = true
-        val cursorToUse = if (append) discoverNextCursor else null
-        scope.launch {
-            val resp = when (channel) {
-                DiscoverChannel.FOLLOWING -> pixivUseCases.getFollowingFeed(limit = 40, cursor = cursorToUse)
-                DiscoverChannel.RECOMMENDED -> pixivUseCases.getHomeFeed(mode = "recommended", limit = 40, cursor = cursorToUse)
-                DiscoverChannel.RANKING -> pixivUseCases.getHomeFeed(mode = period.apiMode, limit = 40, cursor = cursorToUse)
-            }
-            if (resp.ok) {
-                val incoming = resp.data?.items.orEmpty()
-                val merged = if (append) (discoverItems + incoming).distinctBy { it.id } else incoming
-                val next = resp.data?.nextCursor
-                discoverItems = merged
-                discoverNextCursor = next
-                feedCache = feedCache + (key to CachedFeed(merged, next))
-                PtiloDesktopImageCache.prefetch(incoming.map { it.previewUrl }, settings, maxCount = 16)
-            } else {
-                discoverError = resp.error?.message ?: "加载失败"
-            }
-            discoverLoading = false
-        }
+        discoverState.load(channel, period, append, forceRefresh)
     }
 
     fun executeSearch(
@@ -620,7 +583,24 @@ fun PtiloMainScreen(
                                 )
                             }
 
-                            when (tab) {
+                            if (showRecommendationHistory) {
+                                key(authStatus?.activeAccount?.userId) {
+                                    RecommendationHistoryPage(
+                                        accountId = authStatus?.activeAccount?.userId,
+                                        settings = settings, pixiv = pixivUseCases, shaftSource = shaftCacheSource,
+                                        bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
+                                        detailOpen = selectedIllust != null,
+                                        onBack = { showRecommendationHistory = false },
+                                        onSelectIllust = { selectedIllust = it },
+                                        onQuickDownload = { illust -> scope.launch {
+                                            val result = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                                            tasks = downloadUseCases.listTasks().data?.items.orEmpty()
+                                            snackbarMessage = if (result.ok) "已下载 #${illust.id}" else result.error?.message
+                                        } },
+                                        onUpdateSettings = { settings = it; settingsRepository.save(it) }
+                                    )
+                                }
+                            } else when (tab) {
                                 PtiloTab.DISCOVER, PtiloTab.RANKING, PtiloTab.FOLLOWING -> DiscoverPage(
                                     channel = discoverChannel,
                                     period = rankingPeriod,
@@ -641,6 +621,7 @@ fun PtiloMainScreen(
                                     },
                                     onLoadMore = { loadDiscover(discoverChannel, rankingPeriod, append = true) },
                                     onOpenLogin = { showAuthDialog = true },
+                                    onOpenRecommendationHistory = { showRecommendationHistory = true },
                                     onSelectIllust = { selectedIllust = it },
                                     onQuickDownload = { illust ->
                                         scope.launch {
@@ -960,7 +941,7 @@ fun PtiloMainScreen(
             onOpenAccountManage = { showAuthDialog = true },
             onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
             onRefreshAuth = { refreshAuth() },
-            onReloadDiscover = { loadDiscover(discoverChannel, rankingPeriod, forceRefresh = true) }
+            onReloadDiscover = { loadDiscover(discoverChannel, rankingPeriod) }
         )
 
         PtiloMainBackHandlers(
@@ -969,7 +950,7 @@ fun PtiloMainScreen(
             meSubDest = meSubDest,
             settings = settings,
             hasModalOverlay = viewerIllust != null || selectedIllust != null || showAuthDialog || showPersonalProfile ||
-                showFollowingUsers || showCardCustomize || showDockCustomize || seriesTarget != null || artistTarget != null,
+                showFollowingUsers || showCardCustomize || showDockCustomize || seriesTarget != null || artistTarget != null || showRecommendationHistory,
             showExitConfirmDialog = showExitConfirmDialog,
             onPopMeSub = { meSubDest = MeSubDestination.ROOT },
             onPopQuickTopBarPage = { activeTab = quickBackTab },

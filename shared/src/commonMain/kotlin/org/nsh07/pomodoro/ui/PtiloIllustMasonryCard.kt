@@ -30,7 +30,7 @@ import org.ptilo.core.domain.CardAspectMode
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 
@@ -67,7 +67,7 @@ internal fun PtiloIllustMasonryCard(
     val subtitleText = remember(illust.authorName, illust.totalBookmarks, settings.cardShowAuthor, settings.cardShowBookmarks) {
         buildList {
             if (settings.cardShowAuthor && illust.authorName.isNotBlank()) add(illust.authorName)
-            if (settings.cardShowBookmarks) add("♥ ${illust.totalBookmarks}")
+            if (settings.cardShowBookmarks) add("收藏 ${illust.totalBookmarks}")
         }.joinToString(" · ")
     }
     val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
@@ -235,7 +235,7 @@ private fun PtiloCardQuickActions(
                 ),
                 modifier = Modifier.size(30.dp)
             ) {
-                Icon(painterResource(Res.drawable.arrow_down), contentDescription = "下载", modifier = Modifier.size(15.dp))
+                Icon(painterResource(Res.drawable.download), contentDescription = "下载", modifier = Modifier.size(15.dp))
             }
         }
     }

@@ -23,5 +23,8 @@ val ptiloCoreModule = module {
     single<PixivGateway> { PixivAppApiClient(get(), get()) }
     single<DownloadGateway> { PixivDownloadClient() }
     single<NetworkDiagnosticsGateway> { PixivDiagnosticsClient() }
+    single<org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource> {
+        org.nsh07.pomodoro.ui.FileShaftRecommendationCacheSource(java.io.File(System.getProperty("user.home"), ".ptilo/shaft-feed-cache"))
+    }
     includes(ptiloSharedCoreModule(platformName = "desktop"))
 }

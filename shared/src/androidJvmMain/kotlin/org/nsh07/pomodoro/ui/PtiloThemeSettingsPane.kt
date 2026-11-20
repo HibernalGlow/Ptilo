@@ -498,7 +498,7 @@ private fun ThemeLivePreviewCard(
                                 Text("推荐", style = typography.labelSmall, color = colorScheme.onPrimary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                             }
                             Surface(shape = CircleShape, color = colorScheme.tertiaryContainer) {
-                                Text("收藏 ♥", style = typography.labelSmall, color = colorScheme.onTertiaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                                Text("收藏", style = typography.labelSmall, color = colorScheme.onTertiaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                             }
                         }
                     }

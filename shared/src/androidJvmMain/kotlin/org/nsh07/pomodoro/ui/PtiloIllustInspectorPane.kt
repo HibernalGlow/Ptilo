@@ -225,7 +225,7 @@ internal fun IllustInspectorPane(
                     }
 
                     Text(
-                        "#${illust.id} • ${illust.width}×${illust.height} • ${illust.pageCount}P • ♥ ${illust.totalBookmarks}",
+                        "#${illust.id} • ${illust.width}×${illust.height} • ${illust.pageCount}P • 收藏 ${illust.totalBookmarks}",
                         style = typography.bodySmall,
                         color = colorScheme.onSurfaceVariant
                     )
@@ -249,7 +249,7 @@ internal fun IllustInspectorPane(
                                 checkedShape = CircleShape
                             )
                         ) {
-                            Text(if (illust.isBookmarked) "已收藏 ♥" else "收藏 ♡")
+                            Text(if (illust.isBookmarked) "已收藏" else "收藏")
                         }
                     }
 

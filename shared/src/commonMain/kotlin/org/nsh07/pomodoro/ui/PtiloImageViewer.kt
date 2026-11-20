@@ -24,7 +24,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
-import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.arrow_forward_big
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.clear
@@ -215,7 +215,7 @@ fun PtiloImageViewerOverlay(
                             shapes = IconButtonDefaults.shapes(),
                             modifier = Modifier.size(38.dp)
                         ) {
-                            Icon(painterResource(Res.drawable.arrow_down), contentDescription = "下载原图")
+                            Icon(painterResource(Res.drawable.download), contentDescription = "下载原图")
                         }
 
                         FilledTonalIconButton(

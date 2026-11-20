@@ -251,7 +251,7 @@ fun PtiloNovelSeriesDialog(
                                 },
                                 leadingContent = { Icon(painterResource(Res.drawable.mobile_text), contentDescription = null) },
                                 content = { Text("${index + 1}. ${novel.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                supportingContent = { Text("${novel.textLength} 字 • ♥ ${novel.totalBookmarks}") },
+                                supportingContent = { Text("${novel.textLength} 字 • 收藏 ${novel.totalBookmarks}") },
                                 trailingContent = {
                                     Surface(shape = CircleShape, color = colorScheme.secondaryContainer) {
                                         Text(

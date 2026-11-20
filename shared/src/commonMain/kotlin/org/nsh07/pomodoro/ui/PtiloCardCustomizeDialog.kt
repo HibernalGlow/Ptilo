@@ -118,7 +118,7 @@ fun PtiloCardCustomizeDialog(
                 CardSwitchRow("显示画师名称", settings.cardShowAuthor) {
                     onUpdateSettings(settings.copy(cardShowAuthor = it))
                 }
-                CardSwitchRow("显示收藏热度 (♥)", settings.cardShowBookmarks) {
+                CardSwitchRow("显示收藏热度", settings.cardShowBookmarks) {
                     onUpdateSettings(settings.copy(cardShowBookmarks = it))
                 }
                 CardSwitchRow("显示多页 / AI / R-18 / 系列角标", settings.cardShowBadges) {
@@ -209,7 +209,7 @@ internal fun CardFrameLivePreview(settings: PtiloSettings) {
                                     Text(
                                         text = listOfNotNull(
                                             if (settings.cardShowAuthor) "Heca" else null,
-                                            if (settings.cardShowBookmarks) "♥ 4,820" else null
+                                            if (settings.cardShowBookmarks) "收藏 4,820" else null
                                         ).joinToString(" · "),
                                         style = typography.labelSmall,
                                         color = Color.White.copy(alpha = 0.85f)
@@ -231,7 +231,7 @@ internal fun CardFrameLivePreview(settings: PtiloSettings) {
                             Text(
                                 text = listOfNotNull(
                                     if (settings.cardShowAuthor) "Heca" else null,
-                                    if (settings.cardShowBookmarks) "♥ 4,820" else null
+                                    if (settings.cardShowBookmarks) "收藏 4,820" else null
                                 ).joinToString(" · "),
                                 style = typography.labelSmall,
                                 color = colorScheme.onSurfaceVariant

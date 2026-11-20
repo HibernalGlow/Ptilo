@@ -23,7 +23,7 @@ import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockStyle
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.menu
@@ -45,7 +45,7 @@ enum class PtiloTab(
     SEARCH(Res.drawable.query_stats),
     LIBRARY(Res.drawable.favorite),
     NOVELS(Res.drawable.mobile_text),
-    DOWNLOADS(Res.drawable.arrow_down),
+    DOWNLOADS(Res.drawable.download),
     SETTINGS(Res.drawable.settings, Res.drawable.settings_filled);
 
     fun label(s: PtiloStrings): String = when (this) {

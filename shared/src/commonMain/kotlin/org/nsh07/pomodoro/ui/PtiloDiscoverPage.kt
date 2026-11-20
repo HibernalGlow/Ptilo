@@ -35,7 +35,9 @@ import tomato.shared.generated.resources.refresh
 enum class DiscoverChannel(val label: String) {
     RANKING("排行榜"),
     RECOMMENDED("为你推荐"),
-    FOLLOWING("关注动态")
+    FOLLOWING("关注动态"),
+    NEW_ILLUSTS("最新作品"),
+    MYPIXIV("好P友")
 }
 
 enum class RankingPeriod(val label: String, val apiMode: String) {
@@ -48,7 +50,11 @@ enum class RankingPeriod(val label: String, val apiMode: String) {
 
 data class CachedFeed(
     val items: List<IllustSummaryDto>,
-    val nextCursor: String?
+    val nextCursor: String?,
+    val batchId: String? = null,
+    val localOffset: Int = 0,
+    val localCount: Int = 0,
+    val remoteCursor: String? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
@@ -71,7 +77,8 @@ fun DiscoverPage(
     onLoadMore: () -> Unit,
     onOpenLogin: () -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
-    onQuickDownload: (IllustSummaryDto) -> Unit
+    onQuickDownload: (IllustSummaryDto) -> Unit,
+    onOpenRecommendationHistory: () -> Unit = {}
 ) {
     val motion = motionScheme
     val isCompact = windowTier == PtiloWindowTier.PHONE
@@ -189,6 +196,15 @@ fun DiscoverPage(
                     orderedPeriods.forEach { periodChip(it) }
                 }
             }
+        }
+
+        if (channel == DiscoverChannel.RECOMMENDED) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onOpenRecommendationHistory) { Text("推荐历史") }
+            }
+        }
+        if (error != null && items.isNotEmpty()) {
+            Text(error, color = colorScheme.error, style = typography.bodyMedium)
         }
 
         when {

@@ -232,9 +232,13 @@ interface PtiloRoomDao {
         PtiloMutedTagEntity::class,
         PtiloMutedUserEntity::class,
         PtiloMutedWorkEntity::class,
-        PtiloWatchLaterEntity::class
+        PtiloWatchLaterEntity::class,
+        RecommendationBatchEntity::class,
+        RecommendationHistoryItemEntity::class,
+        RecommendationPageEntity::class,
+        RecommendationImportEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class PtiloRoomDatabase : RoomDatabase() {
@@ -246,6 +250,10 @@ class RoomPtiloStorageProvider(
 ) : PtiloStorageProvider {
 
     private val dao: PtiloRoomDao get() = db.ptiloDao()
+
+    override val recommendationHistoryRepository = org.ptilo.infrastructure.storage.SqlRecommendationHistoryRepository(
+        RoomRecommendationHistoryStore(db)
+    )
 
     override val accountRepository: AccountRepository = object : AccountRepository {
         override fun getActiveAccount(): AccountSession? = runBlocking { dao.getActiveAccount()?.toDomain() }

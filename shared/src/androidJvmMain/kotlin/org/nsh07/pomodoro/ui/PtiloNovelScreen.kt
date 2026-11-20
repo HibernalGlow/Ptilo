@@ -3,6 +3,7 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -47,7 +48,7 @@ import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.network.PixivNetworkFactory
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
-import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.mobile_text
@@ -102,11 +103,18 @@ fun PtiloNovelScreen(
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val isTablet = windowTier == PtiloWindowTier.TABLET
     val scope = rememberCoroutineScope()
-    var novelTab by remember { mutableIntStateOf(0) } // 0 = 搜索, 1 = 我的小说收藏
+    var novelTab by remember { mutableIntStateOf(0) } // 0 = 搜索, 1 = 收藏, 2 = 推荐, 3 = 排行, 4 = 最新
+    var novelRankingMode by remember { mutableStateOf("day") }
     var query by remember { mutableStateOf("") }
     var searchNovels by remember { mutableStateOf<List<NovelSummaryDto>>(emptyList()) }
     var bookmarkNovels by remember { mutableStateOf<List<NovelSummaryDto>>(emptyList()) }
+    var recommendedNovels by remember { mutableStateOf<List<NovelSummaryDto>>(emptyList()) }
+    var rankingNovels by remember { mutableStateOf<List<NovelSummaryDto>>(emptyList()) }
+    var newNovels by remember { mutableStateOf<List<NovelSummaryDto>>(emptyList()) }
     var bookmarksLoaded by remember { mutableStateOf(false) }
+    var recommendedLoaded by remember { mutableStateOf(false) }
+    var rankingLoadedMode by remember { mutableStateOf<String?>(null) }
+    var newNovelsLoaded by remember { mutableStateOf(false) }
     var selectedNovelId by remember { mutableStateOf<Long?>(null) }
     var readingContent by remember { mutableStateOf<NovelReadDto?>(null) }
     var isSearching by remember { mutableStateOf(false) }
@@ -168,6 +176,66 @@ fun PtiloNovelScreen(
         }
     }
 
+    fun loadRecommendedNovels(force: Boolean = false) {
+        if (!force && recommendedLoaded) return
+        isSearching = true
+        errorMsg = null
+        scope.launch {
+            val res = pixivUseCases.getRecommendedNovels(limit = 40)
+            if (res.ok) {
+                recommendedNovels = res.data?.items.orEmpty()
+                recommendedLoaded = true
+            } else {
+                errorMsg = res.error?.message ?: "获取推荐小说失败"
+            }
+            isSearching = false
+        }
+    }
+
+    fun loadRankingNovels(mode: String = novelRankingMode, force: Boolean = false) {
+        novelRankingMode = mode
+        if (!force && rankingLoadedMode == mode) return
+        isSearching = true
+        errorMsg = null
+        scope.launch {
+            val res = pixivUseCases.getNovelRanking(mode = mode, limit = 40)
+            if (res.ok) {
+                rankingNovels = res.data?.items.orEmpty()
+                rankingLoadedMode = mode
+            } else {
+                errorMsg = res.error?.message ?: "获取小说排行榜失败"
+            }
+            isSearching = false
+        }
+    }
+
+    fun loadNewNovels(force: Boolean = false) {
+        if (!force && newNovelsLoaded) return
+        isSearching = true
+        errorMsg = null
+        scope.launch {
+            val res = pixivUseCases.getNewNovels(limit = 40)
+            if (res.ok) {
+                newNovels = res.data?.items.orEmpty()
+                newNovelsLoaded = true
+            } else {
+                errorMsg = res.error?.message ?: "获取最新小说失败"
+            }
+            isSearching = false
+        }
+    }
+
+    fun selectNovelTab(tab: Int) {
+        novelTab = tab
+        errorMsg = null
+        when (tab) {
+            1 -> loadBookmarkNovels()
+            2 -> loadRecommendedNovels()
+            3 -> loadRankingNovels(novelRankingMode)
+            4 -> loadNewNovels()
+        }
+    }
+
     fun doSearch() {
         if (query.isBlank()) return
         novelTab = 0
@@ -184,13 +252,25 @@ fun PtiloNovelScreen(
         }
     }
 
-    val activeList = if (novelTab == 0) searchNovels else bookmarkNovels
+    val activeList = when (novelTab) {
+        1 -> bookmarkNovels
+        2 -> recommendedNovels
+        3 -> rankingNovels
+        4 -> newNovels
+        else -> searchNovels
+    }
     val showReaderOnCompact = isCompact && (readingContent != null || isReading)
 
     val listPane: @Composable (Modifier) -> Unit = { paneModifier ->
         val orderedNovelTabs = remember(settings.tabOrders) {
             resolveTabOrder(settings, PtiloTabGroups.NOVEL_TAB).map { key ->
-                if (key == "BOOKMARKS") 1 to "我的收藏" else 0 to "搜索小说"
+                when (key) {
+                    "BOOKMARKS" -> 1 to "收藏"
+                    "RECOMMENDED" -> 2 to "推荐"
+                    "RANKING" -> 3 to "排行"
+                    "NEW" -> 4 to "最新"
+                    else -> 0 to "搜索"
+                }
             }
         }
 
@@ -207,7 +287,7 @@ fun PtiloNovelScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isCompact) {
+                if (isCompact || isTablet) {
                     PtiloMobileTabStrip(
                         selectedIndex = orderedNovelTabs.indexOfFirst { it.first == novelTab },
                         itemCount = orderedNovelTabs.size,
@@ -218,11 +298,7 @@ fun PtiloNovelScreen(
                             PtiloMobileTabChip(
                                 label = label,
                                 selected = novelTab == targetTab,
-                                onClick = {
-                                    novelTab = targetTab
-                                    errorMsg = null
-                                    if (targetTab == 1) loadBookmarkNovels()
-                                }
+                                onClick = { selectNovelTab(targetTab) }
                             )
                         }
                     }
@@ -231,11 +307,7 @@ fun PtiloNovelScreen(
                         orderedNovelTabs.forEachIndexed { idx, (targetTab, label) ->
                             SegmentedButton(
                                 selected = novelTab == targetTab,
-                                onClick = {
-                                    novelTab = targetTab
-                                    errorMsg = null
-                                    if (targetTab == 1) loadBookmarkNovels()
-                                },
+                                onClick = { selectNovelTab(targetTab) },
                                 shape = SegmentedButtonDefaults.itemShape(index = idx, count = orderedNovelTabs.size),
                                 label = { Text(label, maxLines = 1) }
                             )
@@ -251,13 +323,45 @@ fun PtiloNovelScreen(
                 ) {
                     Icon(painterResource(Res.drawable.folder), contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("导入TXT", fontSize = 12.sp)
+                    Text("TXT", fontSize = 12.sp)
                 }
 
-                if (novelTab == 1) {
+                if (novelTab != 0) {
                     Spacer(Modifier.width(6.dp))
-                    FilledTonalIconButton(onClick = { loadBookmarkNovels(force = true) }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新小说收藏")
+                    FilledTonalIconButton(
+                        onClick = {
+                            when (novelTab) {
+                                1 -> loadBookmarkNovels(force = true)
+                                2 -> loadRecommendedNovels(force = true)
+                                3 -> loadRankingNovels(novelRankingMode, force = true)
+                                4 -> loadNewNovels(force = true)
+                            }
+                        },
+                        shapes = IconButtonDefaults.shapes()
+                    ) {
+                        Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
+                    }
+                }
+            }
+
+            if (novelTab == 3) {
+                val rankingModes = listOf(
+                    "day" to "今日",
+                    "week" to "本周",
+                    "day_male" to "男性向",
+                    "day_female" to "女性向",
+                    "week_rookie" to "新人"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rankingModes.forEach { (mode, label) ->
+                        FilterChip(
+                            selected = novelRankingMode == mode,
+                            onClick = { loadRankingNovels(mode, force = false) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
                     }
                 }
             }
@@ -327,7 +431,7 @@ fun PtiloNovelScreen(
                             supportingContent = {
                                 Text(
                                     buildString {
-                                        append("${novel.authorName} • ${novel.textLength}字 • ♥${novel.totalBookmarks}")
+                                        append("${novel.authorName} • ${novel.textLength}字 • 收藏 ${novel.totalBookmarks}")
                                         novel.seriesTitle?.takeIf { it.isNotBlank() }?.let { append(" • 系列《$it》") }
                                     },
                                     maxLines = 1,
@@ -429,7 +533,7 @@ fun PtiloNovelScreen(
                                         ),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                                     ) {
-                                        Text(if (hasMarker) "🔖 已标记" else "🔖 同步标记", style = typography.labelMedium)
+                                        Text(if (hasMarker) "已标记" else "同步标记", style = typography.labelMedium)
                                     }
 
                                     // 收藏切换
@@ -457,7 +561,7 @@ fun PtiloNovelScreen(
                                         shapes = ToggleButtonShapes(shapes.medium, shapes.small, CircleShape),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
-                                        Text(if (content.isBookmarked) "已收藏 ♥" else "收藏 ♡", style = typography.labelMedium)
+                                        Text(if (content.isBookmarked) "已收藏" else "收藏", style = typography.labelMedium)
                                     }
 
                                     if (!isCompact) {
@@ -470,7 +574,7 @@ fun PtiloNovelScreen(
                                             },
                                             shape = CircleShape
                                         ) {
-                                            Icon(painterResource(Res.drawable.arrow_down), contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text("TXT")
                                         }

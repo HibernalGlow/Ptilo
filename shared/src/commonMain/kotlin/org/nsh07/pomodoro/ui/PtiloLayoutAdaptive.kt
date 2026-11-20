@@ -67,13 +67,13 @@ object PtiloTabGroups {
     const val ARTIST_TAB = "artist_tabs"
 
     val defaultOrders: Map<String, List<String>> = mapOf(
-        DISCOVER_CHANNEL to listOf("RANKING", "RECOMMENDED", "FOLLOWING"),
+        DISCOVER_CHANNEL to listOf("RANKING", "RECOMMENDED", "FOLLOWING", "NEW_ILLUSTS", "MYPIXIV"),
         RANKING_PERIOD to listOf("DAY", "WEEK", "MONTH", "ORIGINAL", "ROOKIE"),
         SEARCH_MODE to listOf("ILLUST", "USER"),
         LIBRARY_SUB to listOf("BOOKMARKS", "WATCH_LATER", "HISTORY"),
-        NOVEL_TAB to listOf("SEARCH", "BOOKMARKS"),
+        NOVEL_TAB to listOf("SEARCH", "BOOKMARKS", "RECOMMENDED", "RANKING", "NEW"),
         DOWNLOAD_FILTER to listOf("ALL", "RUNNING", "COMPLETED", "FAILED"),
-        SETTINGS_SECTION to listOf("NETWORK", "THEME", "APPEARANCE", "MUTE", "PLUGINS", "BACKUP", "DOWNLOAD", "ABOUT"),
+        SETTINGS_SECTION to listOf("NETWORK", "THEME", "APPEARANCE", "AI_TRANSLATE", "MUTE", "PLUGINS", "BACKUP", "DOWNLOAD", "ABOUT"),
         MUTE_CATEGORY to listOf("TAGS", "ARTISTS", "WORKS"),
         ARTIST_TAB to listOf("WORKS", "BOOKMARKS")
     )
@@ -107,6 +107,8 @@ internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrin
         "RANKING" -> "排行榜"
         "RECOMMENDED" -> "为你推荐"
         "FOLLOWING" -> "关注动态"
+        "NEW_ILLUSTS" -> "最新作品"
+        "MYPIXIV" -> "好P友"
         else -> itemKey
     }
     PtiloTabGroups.RANKING_PERIOD -> when (itemKey) {
@@ -131,6 +133,9 @@ internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrin
     PtiloTabGroups.NOVEL_TAB -> when (itemKey) {
         "SEARCH" -> "搜索小说"
         "BOOKMARKS" -> "我的收藏"
+        "RECOMMENDED" -> "推荐小说"
+        "RANKING" -> "小说排行"
+        "NEW" -> "最新小说"
         else -> itemKey
     }
     PtiloTabGroups.DOWNLOAD_FILTER -> when (itemKey) {
@@ -144,6 +149,7 @@ internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrin
         "NETWORK" -> s.catNetworkTitle
         "THEME" -> s.catThemeTitle
         "APPEARANCE" -> s.catAppearanceTitle
+        "AI_TRANSLATE" -> "翻译与 AI"
         "MUTE" -> s.catMuteTitle
         "PLUGINS" -> s.catPluginsTitle
         "BACKUP" -> s.catBackupTitle

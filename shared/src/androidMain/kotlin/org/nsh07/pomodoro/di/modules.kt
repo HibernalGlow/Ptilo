@@ -77,6 +77,9 @@ val androidModule = module {
     single<PixivGateway> { PixivAppApiClient(get(), get()) }
     single<DownloadGateway> { PixivDownloadClient() }
     single<NetworkDiagnosticsGateway> { PixivDiagnosticsClient() }
+    single<org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource> {
+        org.nsh07.pomodoro.ui.FileShaftRecommendationCacheSource(java.io.File(get<Context>().noBackupFilesDir, "feed_cache"))
+    }
     includes(ptiloSharedCoreModule(platformName = "android"))
 }
 
@@ -88,6 +91,7 @@ private fun createPtiloDatabase(context: Context): PtiloRoomDatabase {
             PtiloRoomDatabase::class.java,
             "ptilo_room.db"
         )
+        .addMigrations(org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_1_2)
         .build()
 }
 

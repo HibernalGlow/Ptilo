@@ -20,7 +20,7 @@ import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.contracts.AuthStatusDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.mobile_text
@@ -184,7 +184,7 @@ fun PtiloMePage(
             val entries: List<Triple<DrawableResource, String, Pair<String, () -> Unit>>> = listOf(
                 Triple(Res.drawable.view_day, "我的收藏 · 稍后再看 · 历史", "已收藏 $bookmarkCount · 历史 $historyCount" to { onNavigateSub(MeSubDestination.LIBRARY) }),
                 Triple(Res.drawable.mobile_text, "小说工作区", "搜索小说、书签与本地 TXT 阅读器" to { onNavigateSub(MeSubDestination.NOVELS) }),
-                Triple(Res.drawable.arrow_down, "下载管理", "当前任务 $taskCount · 队列与断点续传" to { onNavigateSub(MeSubDestination.DOWNLOADS) }),
+                Triple(Res.drawable.download, "下载管理", "当前任务 $taskCount · 队列与断点续传" to { onNavigateSub(MeSubDestination.DOWNLOADS) }),
                 Triple(Res.drawable.pfp, "关注画师列表", "查看已关注画师与私密关注" to onOpenFollowingUsers)
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -40,13 +40,14 @@ import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.download.DownloadNaming
 
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
-import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.check
@@ -382,7 +383,7 @@ internal fun AppearanceSettingsDetailPane(
         item {
             ExpressiveSwitchItem(
                 checked = settings.downloadsAsTab,
-                icon = Res.drawable.arrow_down,
+                icon = Res.drawable.download,
                 title = "将「下载」作为独立底部 Tab",
                 description = "默认收起在「我的」页面中，开启后作为独立底部入口直接访问",
                 index = 1,
@@ -442,7 +443,7 @@ internal fun AppearanceSettingsDetailPane(
         item {
             ExpressiveSwitchItem(
                 checked = settings.topBarShowDownloads,
-                icon = Res.drawable.arrow_down,
+                icon = Res.drawable.download,
                 title = "顶栏显示「下载」小图标",
                 description = "在顶栏右侧展示 Expressive 风格下载快捷图标与任务角标",
                 index = 2,
@@ -657,7 +658,7 @@ internal fun AppearanceSettingsDetailPane(
             ExpressiveSwitchItem(
                 checked = settings.cardShowBookmarks,
                 icon = Res.drawable.bolt,
-                title = "显示收藏数量 (♥)",
+                title = "显示收藏数量",
                 description = "展示作品热度与收藏数",
                 index = 5,
                 count = 8,
@@ -855,6 +856,27 @@ internal fun DownloadSettingsDetailPane(
                             singleLine = true,
                             shape = shapes.large,
                             modifier = Modifier.fillMaxWidth()
+                        )
+                        val previewName = remember(settings.fileNameTemplate) {
+                            DownloadNaming.renderIllustPath(
+                                template = settings.fileNameTemplate,
+                                id = 123456,
+                                title = "示例作品",
+                                pageIndex = 0,
+                                totalPages = 3,
+                                ext = "jpg",
+                                authorName = "示例画师",
+                            )
+                        }
+                        Text(
+                            text = "预览：$previewName",
+                            style = typography.bodySmall,
+                            color = colorScheme.primary
+                        )
+                        Text(
+                            text = "变量：{id} {title} {page} {author} {ext} · 条件块 [?p>1:_p{page}] · 补零 {page:000}",
+                            style = typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant
                         )
                     }
                 }

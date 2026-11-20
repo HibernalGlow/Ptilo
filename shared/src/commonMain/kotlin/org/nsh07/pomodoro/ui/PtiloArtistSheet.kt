@@ -33,7 +33,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.UserDetailDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.clear
 
 /**
@@ -179,7 +179,7 @@ fun PtiloArtistDialog(
                             },
                             shape = CircleShape
                         ) {
-                            Icon(painterResource(Res.drawable.arrow_down), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("批量下载")
                         }

@@ -35,6 +35,7 @@ import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.backup
+import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.gavel
@@ -50,6 +51,7 @@ private enum class PtiloSettingSection(
     NETWORK(Res.drawable.globe),
     THEME(Res.drawable.palette),
     APPEARANCE(Res.drawable.grid_view),
+    AI_TRANSLATE(Res.drawable.bolt),
     MUTE(Res.drawable.gavel),
     BACKUP(Res.drawable.backup),
     DOWNLOAD(Res.drawable.folder),
@@ -59,6 +61,7 @@ private enum class PtiloSettingSection(
         NETWORK -> s.catNetworkTitle
         THEME -> s.catThemeTitle
         APPEARANCE -> s.catAppearanceTitle
+        AI_TRANSLATE -> "翻译与 AI"
         MUTE -> s.catMuteTitle
         BACKUP -> "同步与备份"
         DOWNLOAD -> s.catDownloadTitle
@@ -69,6 +72,7 @@ private enum class PtiloSettingSection(
         NETWORK -> s.catNetworkSub
         THEME -> s.catThemeSub
         APPEARANCE -> s.catAppearanceSub
+        AI_TRANSLATE -> "漫画/小说云端翻译、AI 标签识别规则与就地过滤"
         MUTE -> s.catMuteSub
         BACKUP -> "WebDAV / GitHub 仓库云同步、ZIP 打包导出与恢复"
         DOWNLOAD -> s.catDownloadSub
@@ -96,6 +100,9 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("WebDAV 云同步", "配置坚果云 / Nextcloud / Alist 双向同步", "webdav sync cloud 坚果云 同步 云同步", PtiloSettingSection.BACKUP, 7),
     SettingSearchEntry("GitHub 仓库同步", "通过 GitHub PAT 同步至私有仓库", "github repo token sync 仓库 同步", PtiloSettingSection.BACKUP, 7),
     SettingSearchEntry("ZIP 打包导出与导入", "将设置与元数据打包为 zip 或从 zip 恢复", "zip export import backup 导出 导入 备份 恢复", PtiloSettingSection.BACKUP, 0),
+    SettingSearchEntry("漫画与小说云端翻译引擎", "免密钥 Google 翻译与 OpenAI 兼容多模态漫画识图", "translate manga novel google openai 翻译 漫画 小说", PtiloSettingSection.AI_TRANSLATE, 0),
+    SettingSearchEntry("AI 标签辅助识别规则", "24 条内置 AI 标签与自定义规则管理", "ai tag rules 识别 标签 过滤", PtiloSettingSection.AI_TRANSLATE, 4),
+    SettingSearchEntry("就地隐藏已收藏与妨碍搜索过滤", "列表就地生效无需刷新", "bookmarked obstruction 就地 收藏 妨碍搜索", PtiloSettingSection.AI_TRANSLATE, 8),
     SettingSearchEntry("网络直连、DoH 与图床镜像", "免翻直连、安全 DNS、5 档图床与代理设置", "network doh proxy image host 直连 代理 图床 诊断", PtiloSettingSection.NETWORK, 0),
     SettingSearchEntry("屏蔽管理", "标签、画师与作品黑名单", "mute block blacklist 屏蔽 黑名单", PtiloSettingSection.MUTE, 0),
     SettingSearchEntry("下载目录与并发线程", "下载路径、命名模板与 Aria2 远程下载", "download dir template aria2 下载 目录 并发", PtiloSettingSection.DOWNLOAD, 0),
@@ -353,6 +360,14 @@ fun PtiloSettingsScreen(
                         onUpdateSettings = onUpdateSettings,
                         onOpenDockCustomize = onOpenDockCustomize,
                         onOpenCardCustomize = onOpenCardCustomize
+                    )
+
+                    PtiloSettingSection.AI_TRANSLATE -> PtiloAiAndTranslateSettingsPane(
+                        settings = settings,
+                        bottomPadding = bottomPadding,
+                        onBack = compactBack,
+                        initialJumpItemIndex = pendingJumpIndex,
+                        onUpdateSettings = onUpdateSettings
                     )
 
                     PtiloSettingSection.MUTE -> MuteSettingsDetailPane(
