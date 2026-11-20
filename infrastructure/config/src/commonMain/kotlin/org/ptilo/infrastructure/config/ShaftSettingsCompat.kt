@@ -387,6 +387,7 @@ object ShaftSettingsCompat {
                 .ifEmpty { listOf("DISCOVER", "RANKING", "FOLLOWING", "ME", "SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS") },
             dockHiddenTabs = if ("dockHiddenTabs" in extObj) extObj["dockHiddenTabs"].stringList()
                 else listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
+            sidebarExpanded = extObj["sidebarExpanded"]?.jsonPrimitive?.booleanOrNull ?: false,
             searchAsTab = extObj["searchAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
             downloadsAsTab = extObj["downloadsAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
             settingsAsTab = extObj["settingsAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
@@ -678,6 +679,7 @@ object ShaftSettingsCompat {
                     put("dockVibrant", settings.dockVibrant)
                     put("dockTabOrder", buildJsonArray { settings.dockTabOrder.forEach { add(JsonPrimitive(it)) } })
                     put("dockHiddenTabs", buildJsonArray { settings.dockHiddenTabs.forEach { add(JsonPrimitive(it)) } })
+                    put("sidebarExpanded", settings.sidebarExpanded)
                     put("searchAsTab", settings.searchAsTab)
                     put("downloadsAsTab", settings.downloadsAsTab)
                     put("settingsAsTab", settings.settingsAsTab)

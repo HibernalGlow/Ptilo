@@ -1,9 +1,9 @@
 package org.ptilo.infrastructure.storage
 
-
 import kotlinx.serialization.json.Json
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.RecommendationBatch
+import org.ptilo.core.domain.RecommendationBatchLookup
 import org.ptilo.core.domain.RecommendationHistoryItem
 import org.ptilo.core.domain.RecommendationHistoryRepository
 import org.ptilo.core.domain.RecommendationRetention
@@ -64,10 +64,30 @@ class SqlRecommendationHistoryRepository(private val store: RecommendationHistor
 
     override suspend fun getBatch(accountId: Long, batchId: String) = store.read { get(accountId, batchId) }
 
+    override suspend fun latestBatch(accountId: Long, recommendationType: String) = store.read {
+        query(
+            "SELECT $batchColumns FROM recommendation_batches WHERE accountId=? AND recommendationType=? ORDER BY createdAt DESC,id DESC LIMIT 1",
+            accountId.toString(), recommendationType
+        ).firstOrNull()?.let(::decodeBatch)
+    }
+
     override suspend fun listBatches(accountId: Long, limit: Int, offset: Int) = store.read {
         query(
             "SELECT $batchColumns FROM recommendation_batches WHERE accountId=? ORDER BY createdAt DESC,id DESC LIMIT ? OFFSET ?",
             accountId.toString(), limit.coerceIn(1, 100).toString(), offset.coerceAtLeast(0).toString()
+        ).map(::decodeBatch)
+    }
+
+    override suspend fun searchBatches(accountId: Long, lookup: RecommendationBatchLookup, limit: Int, offset: Int) = store.read {
+        val (condition, parameters) = when (lookup) {
+            is RecommendationBatchLookup.IdPrefix ->
+                "substr(id,1,length(?))=? COLLATE NOCASE" to listOf(lookup.value, lookup.value)
+            is RecommendationBatchLookup.CreatedBetween ->
+                "createdAt>=? AND createdAt<?" to listOf(lookup.fromInclusive.toString(), lookup.untilExclusive.toString())
+        }
+        query(
+            "SELECT $batchColumns FROM recommendation_batches WHERE accountId=? AND $condition ORDER BY createdAt DESC,id DESC LIMIT ? OFFSET ?",
+            *(listOf(accountId.toString()) + parameters + listOf(limit.coerceIn(1, 100).toString(), offset.coerceAtLeast(0).toString())).toTypedArray()
         ).map(::decodeBatch)
     }
 

@@ -1,6 +1,5 @@
 package org.ptilo.infrastructure.storage
 
-
 import kotlinx.serialization.json.*
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.RecommendationBatch
@@ -25,11 +24,12 @@ class ShaftRecommendationCacheAdapter(
 
     /** Current file format, or a JSON export of a former feed_cache_table row. */
     fun decode(fileName: String, text: String): ShaftRecommendationCacheRecord? {
+        if (text.length > MAX_ROW_CHARACTERS) return null
         return try {
-        if (text.length > 1_100_000) null else {
             val nl = text.indexOf('\n')
             val header = if (nl > 0) runCatching { json.parseToJsonElement(text.substring(0, nl)).jsonObject }.getOrNull() else null
             if (header?.get("v") != null && nl > 0) {
+                if (text.length > MAX_PAYLOAD_CHARACTERS + ENVELOPE_ALLOWANCE) return null
                 ShaftRecommendationCacheRecord(fileName, header.int("v"), text.substring(nl + 1), header.string("cursor"), header.long("savedAt"))
             } else {
                 // Parse the entire row as it can be pretty printed across multiple lines.
@@ -39,7 +39,6 @@ class ShaftRecommendationCacheAdapter(
                     row.string("payloadJson") ?: return null, row.string("nextCursor"), row.long("savedAt")
                 )
             }
-        }
         } catch (_: Exception) { null }
     }
 
@@ -52,7 +51,7 @@ class ShaftRecommendationCacheAdapter(
             else -> return ShaftCacheImportResult.IGNORED
         }
         val age = now() - record.savedAt
-        if (record.schemaVersion != 1 || record.savedAt <= 0 || age < 0 || age > MAX_AGE || record.payloadJson.length > 1_000_000) {
+        if (record.schemaVersion != 1 || record.savedAt <= 0 || age < 0 || age > MAX_AGE || record.payloadJson.length > MAX_PAYLOAD_CHARACTERS) {
             return ShaftCacheImportResult.IGNORED
         }
         val items = try {
@@ -101,6 +100,10 @@ class ShaftRecommendationCacheAdapter(
     private fun JsonObject.int(key: String, default: Int = 0) = (get(key) as? JsonPrimitive)?.intOrNull ?: default
 
     companion object {
+        private const val MAX_PAYLOAD_CHARACTERS = 1_000_000
+        private const val ENVELOPE_ALLOWANCE = 100_000
+        // A row export may encode each payload character as a six-character Unicode escape.
+        private const val MAX_ROW_CHARACTERS = MAX_PAYLOAD_CHARACTERS * 6 + ENVELOPE_ALLOWANCE
         const val MAX_AGE = 7 * 86_400_000L
         val RESPONSE_TYPES = setOf("ceui.pixiv.api.model.HomeIllustResponse", "ceui.pixiv.api.model.IllustResponse")
     }

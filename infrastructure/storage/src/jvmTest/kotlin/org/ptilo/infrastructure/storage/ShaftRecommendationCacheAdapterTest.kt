@@ -59,6 +59,22 @@ class ShaftRecommendationCacheAdapterTest {
         assertEquals(now, repository.listBatches(42).single().createdAt)
     }
 
+    @Test fun `Unicode escaped row exports accept the same bounded payload as current files`() = runBlocking {
+        val title = "空".repeat(200_000)
+        val largePayload = """{"illusts":[{"id":9,"title":"$title"}]}"""
+        val current = assertNotNull(adapter.decode(key, """{"v":1,"savedAt":$now}""" + "\n" + largePayload))
+        val row = buildJsonObject {
+            put("cacheKey", key); put("schemaVersion", 1); put("payloadJson", largePayload); put("savedAt", now)
+        }.toString().replace("空", "\\u7a7a")
+        assertTrue(row.length > 1_100_000)
+        val exported = assertNotNull(adapter.decode("row.json", row))
+        assertEquals(current, exported)
+        assertEquals(ShaftCacheImportResult.IMPORTED, adapter.import(exported, 42))
+        assertEquals(title, repository.listItems(42, repository.listBatches(42).single().id).single().snapshot.title)
+        assertEquals(ShaftCacheImportResult.IGNORED, adapter.import(exported.copy(payloadJson = " ".repeat(1_000_001)), 42))
+        assertNull(adapter.decode("row.json", " ".repeat(6_100_001)))
+    }
+
     @Test fun `same cache is imported once including after restart and deletion`() = runBlocking {
         val record = record()
         assertEquals(ShaftCacheImportResult.IMPORTED, adapter.import(record, 42))

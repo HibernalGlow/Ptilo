@@ -223,6 +223,60 @@ class RecommendationHistoryTest {
         assertEquals(1, repository.listBatches(1).size)
     }
 
+    @Test fun `successful empty first page is a batch but a failed first request is not`() = runBlocking {
+        fetch = { PagedItems(emptyList(), null) }
+        val id = refresh()
+        assertEquals(0, repository.getBatch(1, id)?.itemCount)
+        assertEquals(RecommendationStatus.COMPLETE, repository.getBatch(1, id)?.status)
+        fetch = { error("first page failed") }
+        assertFalse(pixiv.getHomeFeed(mode = "recommended").ok)
+        assertEquals(listOf(id), repository.listBatches(1).map { it.id })
+    }
+
+    @Test fun `looping server cursor stops paging without claiming full completion`() = runBlocking {
+        val id = refresh()
+        repository.appendPage(1, id, "page-2", listOf(card(3)), "page-2", currentTimeMillis())
+        assertNull(repository.getBatch(1, id)?.nextCursor)
+        assertEquals(RecommendationStatus.PARTIAL, repository.getBatch(1, id)?.status)
+        assertEquals(listOf(1L, 2L, 3L), ids(id))
+    }
+
+    @Test fun `persistence failure is reported separately from a successful recommendation request`() = runBlocking {
+        val failingRepository = object : RecommendationHistoryRepository by repository {
+            override suspend fun createBatch(batch: RecommendationBatch, items: List<IllustSummaryDto>, importKey: String?): RecommendationBatch? {
+                error("disk full")
+            }
+        }
+        val useCases = PixivUseCases(pixiv.pixivGateway, provider.accountRepository, provider.settingsRepository, provider.historyRepository,
+            recommendationHistory = RecommendationHistoryUseCase(failingRepository, provider.accountRepository, provider.settingsRepository))
+        val response = useCases.getHomeFeed(mode = "recommended")
+        assertTrue(response.ok)
+        assertEquals(listOf(1L, 2L), response.data?.items?.map { it.id })
+        assertTrue(response.data?.persistenceWarning?.contains("disk full") == true)
+        assertTrue(repository.listBatches(1).isEmpty())
+    }
+
+    @Test fun `failed refresh persistence cannot associate new pages with the preceding batch`() = runBlocking {
+        val old = refresh()
+        val failingRepository = object : RecommendationHistoryRepository by repository {
+            override suspend fun createBatch(batch: RecommendationBatch, items: List<IllustSummaryDto>, importKey: String?): RecommendationBatch? {
+                error("disk full")
+            }
+        }
+        val useCases = PixivUseCases(pixiv.pixivGateway, provider.accountRepository, provider.settingsRepository, provider.historyRepository,
+            recommendationHistory = RecommendationHistoryUseCase(failingRepository, provider.accountRepository, provider.settingsRepository))
+        fetch = { PagedItems(listOf(illust(9)), "page-2") }
+        val refreshed = useCases.getHomeFeed(mode = "recommended", recommendationBatchId = old)
+        assertTrue(refreshed.ok)
+        assertNull(refreshed.data?.recommendationBatchId)
+        assertNotNull(refreshed.data?.persistenceWarning)
+        val next = useCases.getHomeFeed(mode = "recommended", cursor = "page-2", recommendationBatchId = refreshed.data?.recommendationBatchId)
+        assertTrue(next.ok)
+        assertNotNull(next.data?.persistenceWarning)
+        assertEquals(listOf(1L, 2L), ids(old))
+        assertEquals(listOf(old), repository.listBatches(1).map { it.id })
+    }
+
     private suspend fun refresh() = assertNotNull(pixiv.getHomeFeed(mode = "recommended").data?.recommendationBatchId)
     private suspend fun ids(batchId: String) = repository.listItems(1, batchId).map { it.artworkId }
     private fun activate(id: Long) = provider.accountRepository.saveAndActivate(AccountSession(id, "User $id", "u$id", "", "token", "refresh", Long.MAX_VALUE))
