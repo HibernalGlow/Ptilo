@@ -32,10 +32,22 @@ import org.nsh07.pomodoro.data.BackupRestoreManager
 import org.nsh07.pomodoro.data.MIGRATION_2_3
 import org.nsh07.pomodoro.data.SeedDefaultTopicCallback
 import org.nsh07.pomodoro.data.TopicRepository
+import org.nsh07.pomodoro.data.ptilo.PtiloRoomDatabase
+import org.nsh07.pomodoro.data.ptilo.RoomPtiloStorageProvider
 import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.viewModel.BackupRestoreViewModel
 import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsViewModel
 import org.nsh07.pomodoro.ui.statsScreen.viewModel.StatsViewModel
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerViewModel
+import org.ptilo.core.domain.AndroidPlatformPaths
+import org.ptilo.core.domain.AuthGateway
+import org.ptilo.core.domain.DownloadGateway
+import org.ptilo.core.domain.NetworkDiagnosticsGateway
+import org.ptilo.core.domain.PixivGateway
+import org.ptilo.infrastructure.network.OkHttpPixivAuthGateway
+import org.ptilo.infrastructure.network.PixivAppApiClient
+import org.ptilo.infrastructure.network.PixivDiagnosticsClient
+import org.ptilo.infrastructure.network.PixivDownloadClient
+import org.ptilo.infrastructure.storage.PtiloStorageProvider
 
 val dbModule = module {
     single<AppDatabase> { create(::createDatabase) }
@@ -43,6 +55,10 @@ val dbModule = module {
     single { get<AppDatabase>().statDao() }
     single { get<AppDatabase>().topicDao() }
     single { get<AppDatabase>().systemDao() }
+
+    // 复用 Tomato Room 3 KMP，独立 Ptilo 数据库边界
+    single<PtiloRoomDatabase> { create(::createPtiloDatabase) }
+    single<PtiloStorageProvider> { RoomPtiloStorageProvider(get()) }
 }
 
 val viewModels = module {
@@ -55,6 +71,24 @@ val viewModels = module {
 val androidModule = module {
     single<AndroidBackupRestoreManager>() bind BackupRestoreManager::class
     single<AppTopicRepository>() bind TopicRepository::class
+
+    // Ptilo 双通道网络（API + 图片 CDN）直接复用 Shaft 上游实现
+    single<AuthGateway> { OkHttpPixivAuthGateway() }
+    single<PixivGateway> { PixivAppApiClient(get(), get()) }
+    single<DownloadGateway> { PixivDownloadClient() }
+    single<NetworkDiagnosticsGateway> { PixivDiagnosticsClient() }
+    includes(ptiloSharedCoreModule(platformName = "android"))
+}
+
+private fun createPtiloDatabase(context: Context): PtiloRoomDatabase {
+    AndroidPlatformPaths.appFilesDir = context.applicationContext.filesDir.absolutePath
+    return Room
+        .databaseBuilder(
+            context.applicationContext,
+            PtiloRoomDatabase::class.java,
+            "ptilo_room.db"
+        )
+        .build()
 }
 
 private fun createDatabase(context: Context): AppDatabase {

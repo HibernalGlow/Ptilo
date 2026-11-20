@@ -1,0 +1,440 @@
+package org.nsh07.pomodoro.data.ptilo
+
+import androidx.room3.Dao
+import androidx.room3.Database
+import androidx.room3.Entity
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy.Companion.REPLACE
+import androidx.room3.PrimaryKey
+import androidx.room3.Query
+import androidx.room3.RoomDatabase
+import kotlinx.coroutines.runBlocking
+import org.ptilo.core.domain.AccountRepository
+import org.ptilo.core.domain.AccountSession
+import org.ptilo.core.domain.BrowseHistoryEntry
+import org.ptilo.core.domain.DownloadTask
+import org.ptilo.core.domain.DownloadTaskState
+import org.ptilo.core.domain.HistoryRepository
+import org.ptilo.core.domain.MuteRepository
+import org.ptilo.core.domain.MutedTag
+import org.ptilo.core.domain.MutedUser
+import org.ptilo.core.domain.MutedWork
+import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.SettingsRepository
+import org.ptilo.core.domain.TaskRepository
+import org.ptilo.core.domain.WatchLaterEntry
+import org.ptilo.core.domain.WatchLaterRepository
+import org.ptilo.core.domain.currentTimeMillis
+import org.ptilo.infrastructure.config.ShaftSettingsCompat
+import org.ptilo.infrastructure.storage.PtiloStorageProvider
+
+@Entity(tableName = "ptilo_accounts")
+data class PtiloAccountEntity(
+    @PrimaryKey val userId: Long,
+    val userName: String,
+    val userAccount: String,
+    val avatarUrl: String,
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAt: Long,
+    val isPremium: Boolean,
+    val isActive: Boolean,
+    val updatedAt: Long
+)
+
+@Entity(tableName = "ptilo_download_tasks")
+data class PtiloDownloadTaskEntity(
+    @PrimaryKey val taskId: String,
+    val workId: Long,
+    val title: String,
+    val authorName: String,
+    val workType: String,
+    val sourceUrl: String,
+    val destFilePath: String,
+    val format: String,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val state: String,
+    val errorMessage: String?,
+    val createdAt: Long,
+    val completedAt: Long?
+)
+
+@Entity(tableName = "ptilo_preferences")
+data class PtiloPreferenceEntity(
+    @PrimaryKey val prefKey: String,
+    val prefValue: String,
+    val updatedAt: Long
+)
+
+@Entity(tableName = "ptilo_browse_history")
+data class PtiloBrowseHistoryEntity(
+    @PrimaryKey val workId: Long,
+    val title: String,
+    val authorId: Long,
+    val authorName: String,
+    val coverUrl: String,
+    val workType: String,
+    val visitedAt: Long
+)
+
+@Entity(tableName = "ptilo_muted_tags")
+data class PtiloMutedTagEntity(
+    @PrimaryKey val tagName: String,
+    val createdAt: Long
+)
+
+@Entity(tableName = "ptilo_muted_users")
+data class PtiloMutedUserEntity(
+    @PrimaryKey val userId: Long,
+    val userName: String,
+    val createdAt: Long
+)
+
+@Entity(tableName = "ptilo_muted_works", primaryKeys = ["workId", "workType"])
+data class PtiloMutedWorkEntity(
+    val workId: Long,
+    val workType: String,
+    val title: String,
+    val createdAt: Long
+)
+
+@Entity(tableName = "ptilo_watch_later", primaryKeys = ["workId", "workType"])
+data class PtiloWatchLaterEntity(
+    val workId: Long,
+    val workType: String,
+    val title: String,
+    val authorName: String,
+    val coverUrl: String,
+    val addedAt: Long
+)
+
+@Dao
+interface PtiloRoomDao {
+    // Accounts
+    @Query("SELECT * FROM ptilo_accounts WHERE isActive = 1 LIMIT 1")
+    suspend fun getActiveAccount(): PtiloAccountEntity?
+
+    @Query("SELECT * FROM ptilo_accounts ORDER BY isActive DESC, updatedAt DESC")
+    suspend fun getAllAccounts(): List<PtiloAccountEntity>
+
+    @Query("UPDATE ptilo_accounts SET isActive = 0")
+    suspend fun deactivateAllAccounts()
+
+    @Insert(onConflict = REPLACE)
+    suspend fun upsertAccount(entity: PtiloAccountEntity)
+
+    @Query("UPDATE ptilo_accounts SET isActive = 1, updatedAt = :updatedAt WHERE userId = :userId")
+    suspend fun activateAccount(userId: Long, updatedAt: Long): Int
+
+    @Query("UPDATE ptilo_accounts SET accessToken = :accessToken, refreshToken = :refreshToken, expiresAt = :expiresAt, updatedAt = :updatedAt WHERE userId = :userId")
+    suspend fun updateAccountTokens(userId: Long, accessToken: String, refreshToken: String, expiresAt: Long, updatedAt: Long)
+
+    @Query("DELETE FROM ptilo_accounts WHERE userId = :userId")
+    suspend fun deleteAccount(userId: Long): Int
+
+    // Download tasks
+    @Insert(onConflict = REPLACE)
+    suspend fun upsertTask(entity: PtiloDownloadTaskEntity)
+
+    @Query("SELECT * FROM ptilo_download_tasks WHERE taskId = :taskId LIMIT 1")
+    suspend fun getTask(taskId: String): PtiloDownloadTaskEntity?
+
+    @Query("SELECT * FROM ptilo_download_tasks ORDER BY createdAt DESC LIMIT :limit OFFSET :offset")
+    suspend fun listTasks(limit: Int, offset: Int): List<PtiloDownloadTaskEntity>
+
+    @Query("DELETE FROM ptilo_download_tasks WHERE taskId = :taskId")
+    suspend fun deleteTask(taskId: String): Int
+
+    // Preferences
+    @Query("SELECT prefValue FROM ptilo_preferences WHERE prefKey = :key LIMIT 1")
+    suspend fun getPreference(key: String): String?
+
+    @Insert(onConflict = REPLACE)
+    suspend fun upsertPreference(entity: PtiloPreferenceEntity)
+
+    // History
+    @Insert(onConflict = REPLACE)
+    suspend fun upsertHistory(entity: PtiloBrowseHistoryEntity)
+
+    @Query("SELECT * FROM ptilo_browse_history ORDER BY visitedAt DESC LIMIT :limit")
+    suspend fun listHistory(limit: Int): List<PtiloBrowseHistoryEntity>
+
+    @Query("DELETE FROM ptilo_browse_history")
+    suspend fun clearHistory()
+
+    // Mutes
+    @Insert(onConflict = REPLACE)
+    suspend fun upsertMutedTag(entity: PtiloMutedTagEntity)
+
+    @Query("DELETE FROM ptilo_muted_tags WHERE tagName = :tag")
+    suspend fun deleteMutedTag(tag: String): Int
+
+    @Query("SELECT * FROM ptilo_muted_tags ORDER BY createdAt DESC")
+    suspend fun getMutedTags(): List<PtiloMutedTagEntity>
+
+    @Query("SELECT COUNT(*) FROM ptilo_muted_tags WHERE tagName = :tag")
+    suspend fun countMutedTag(tag: String): Int
+
+    @Insert(onConflict = REPLACE)
+    suspend fun upsertMutedUser(entity: PtiloMutedUserEntity)
+
+    @Query("DELETE FROM ptilo_muted_users WHERE userId = :userId")
+    suspend fun deleteMutedUser(userId: Long): Int
+
+    @Query("SELECT * FROM ptilo_muted_users ORDER BY createdAt DESC")
+    suspend fun getMutedUsers(): List<PtiloMutedUserEntity>
+
+    @Query("SELECT COUNT(*) FROM ptilo_muted_users WHERE userId = :userId")
+    suspend fun countMutedUser(userId: Long): Int
+
+    @Insert(onConflict = REPLACE)
+    suspend fun upsertMutedWork(entity: PtiloMutedWorkEntity)
+
+    @Query("DELETE FROM ptilo_muted_works WHERE workId = :workId AND workType = :workType")
+    suspend fun deleteMutedWork(workId: Long, workType: String): Int
+
+    @Query("SELECT * FROM ptilo_muted_works ORDER BY createdAt DESC")
+    suspend fun getAllMutedWorks(): List<PtiloMutedWorkEntity>
+
+    @Query("SELECT * FROM ptilo_muted_works WHERE workType = :workType ORDER BY createdAt DESC")
+    suspend fun getMutedWorksByType(workType: String): List<PtiloMutedWorkEntity>
+
+    @Query("SELECT COUNT(*) FROM ptilo_muted_works WHERE workId = :workId AND workType = :workType")
+    suspend fun countMutedWork(workId: Long, workType: String): Int
+
+    // Watch Later
+    @Insert(onConflict = REPLACE)
+    suspend fun upsertWatchLater(entity: PtiloWatchLaterEntity)
+
+    @Query("DELETE FROM ptilo_watch_later WHERE workId = :workId AND workType = :workType")
+    suspend fun deleteWatchLater(workId: Long, workType: String): Int
+
+    @Query("SELECT * FROM ptilo_watch_later ORDER BY addedAt DESC, rowid DESC LIMIT :limit OFFSET :offset")
+    suspend fun listWatchLater(limit: Int, offset: Int): List<PtiloWatchLaterEntity>
+
+    @Query("SELECT COUNT(*) FROM ptilo_watch_later WHERE workId = :workId AND workType = :workType")
+    suspend fun countWatchLater(workId: Long, workType: String): Int
+
+    @Query("DELETE FROM ptilo_watch_later")
+    suspend fun clearWatchLater()
+}
+
+/**
+ * 复用 Tomato 已配置的 Room 3 KMP 基础设施，但保持 Ptilo 独立数据库与数据访问边界（不侵入 Tomato `AppDatabase`）。
+ */
+@Database(
+    entities = [
+        PtiloAccountEntity::class,
+        PtiloDownloadTaskEntity::class,
+        PtiloPreferenceEntity::class,
+        PtiloBrowseHistoryEntity::class,
+        PtiloMutedTagEntity::class,
+        PtiloMutedUserEntity::class,
+        PtiloMutedWorkEntity::class,
+        PtiloWatchLaterEntity::class
+    ],
+    version = 1,
+    exportSchema = false
+)
+abstract class PtiloRoomDatabase : RoomDatabase() {
+    abstract fun ptiloDao(): PtiloRoomDao
+}
+
+class RoomPtiloStorageProvider(
+    private val db: PtiloRoomDatabase
+) : PtiloStorageProvider {
+
+    private val dao: PtiloRoomDao get() = db.ptiloDao()
+
+    override val accountRepository: AccountRepository = object : AccountRepository {
+        override fun getActiveAccount(): AccountSession? = runBlocking { dao.getActiveAccount()?.toDomain() }
+        override fun getAllAccounts(): List<AccountSession> = runBlocking { dao.getAllAccounts().map { it.toDomain() } }
+        override fun saveAndActivate(account: AccountSession) = runBlocking {
+            dao.deactivateAllAccounts()
+            dao.upsertAccount(account.toEntity(isActive = true, updatedAt = currentTimeMillis()))
+        }
+        override fun switchAccount(userId: Long): Boolean = runBlocking {
+            dao.deactivateAllAccounts()
+            dao.activateAccount(userId, currentTimeMillis()) > 0
+        }
+        override fun updateTokens(userId: Long, accessToken: String, refreshToken: String, expiresAt: Long) = runBlocking {
+            dao.updateAccountTokens(userId, accessToken, refreshToken, expiresAt, currentTimeMillis())
+        }
+        override fun removeAccount(userId: Long): Boolean = runBlocking { dao.deleteAccount(userId) > 0 }
+    }
+
+    override val taskRepository: TaskRepository = object : TaskRepository {
+        override fun saveTask(task: DownloadTask) = runBlocking { dao.upsertTask(task.toEntity()) }
+        override fun getTask(taskId: String): DownloadTask? = runBlocking { dao.getTask(taskId)?.toDomain() }
+        override fun listTasks(limit: Int, offset: Int): List<DownloadTask> = runBlocking {
+            dao.listTasks(limit, offset).map { it.toDomain() }
+        }
+        override fun deleteTask(taskId: String): Boolean = runBlocking { dao.deleteTask(taskId) > 0 }
+    }
+
+    override val settingsRepository: SettingsRepository = object : SettingsRepository {
+        private val prefKey = "ptilo_settings_v2"
+        override fun load(): PtiloSettings = runBlocking {
+            val raw = dao.getPreference(prefKey) ?: return@runBlocking PtiloSettings()
+            ShaftSettingsCompat.importFromJson(raw).settings
+        }
+        override fun save(settings: PtiloSettings) = runBlocking {
+            val json = ShaftSettingsCompat.exportToJson(settings, includeDesktopSection = true)
+            dao.upsertPreference(PtiloPreferenceEntity(prefKey, json, currentTimeMillis()))
+        }
+    }
+
+    override val historyRepository: HistoryRepository = object : HistoryRepository {
+        override fun recordVisit(entry: BrowseHistoryEntry) = runBlocking { dao.upsertHistory(entry.toEntity()) }
+        override fun listRecent(limit: Int): List<BrowseHistoryEntry> = runBlocking {
+            dao.listHistory(limit).map { it.toDomain() }
+        }
+        override fun clearAll() = runBlocking { dao.clearHistory() }
+    }
+
+    override val muteRepository: MuteRepository = object : MuteRepository {
+        override fun addMuteTag(tag: String) {
+            val clean = tag.trim()
+            if (clean.isBlank()) return
+            runBlocking { dao.upsertMutedTag(PtiloMutedTagEntity(clean, currentTimeMillis())) }
+        }
+        override fun removeMuteTag(tag: String): Boolean = runBlocking { dao.deleteMutedTag(tag.trim()) > 0 }
+        override fun getMutedTags(): List<MutedTag> = runBlocking {
+            dao.getMutedTags().map { MutedTag(it.tagName, it.createdAt) }
+        }
+        override fun isTagMuted(tag: String): Boolean = tag.trim().takeIf { it.isNotBlank() }?.let {
+            runBlocking { dao.countMutedTag(it) > 0 }
+        } ?: false
+
+        override fun addMuteUser(userId: Long, userName: String) = runBlocking {
+            dao.upsertMutedUser(PtiloMutedUserEntity(userId, userName.trim(), currentTimeMillis()))
+        }
+        override fun removeMuteUser(userId: Long): Boolean = runBlocking { dao.deleteMutedUser(userId) > 0 }
+        override fun getMutedUsers(): List<MutedUser> = runBlocking {
+            dao.getMutedUsers().map { MutedUser(it.userId, it.userName, it.createdAt) }
+        }
+        override fun isUserMuted(userId: Long): Boolean = runBlocking { dao.countMutedUser(userId) > 0 }
+
+        override fun addMuteWork(workId: Long, workType: String, title: String) = runBlocking {
+            dao.upsertMutedWork(PtiloMutedWorkEntity(workId, workType, title.trim(), currentTimeMillis()))
+        }
+        override fun removeMuteWork(workId: Long, workType: String): Boolean = runBlocking {
+            dao.deleteMutedWork(workId, workType) > 0
+        }
+        override fun getMutedWorks(workType: String?): List<MutedWork> = runBlocking {
+            val list = if (workType.isNullOrBlank()) dao.getAllMutedWorks() else dao.getMutedWorksByType(workType)
+            list.map { MutedWork(it.workId, it.workType, it.title, it.createdAt) }
+        }
+        override fun isWorkMuted(workId: Long, workType: String): Boolean = runBlocking {
+            dao.countMutedWork(workId, workType) > 0
+        }
+    }
+
+    override val watchLaterRepository: WatchLaterRepository = object : WatchLaterRepository {
+        override fun addWatchLater(entry: WatchLaterEntry) = runBlocking {
+            dao.upsertWatchLater(
+                PtiloWatchLaterEntity(
+                    workId = entry.workId,
+                    workType = entry.workType,
+                    title = entry.title,
+                    authorName = entry.authorName,
+                    coverUrl = entry.coverUrl,
+                    addedAt = entry.addedAt
+                )
+            )
+        }
+        override fun removeWatchLater(workId: Long, workType: String): Boolean = runBlocking {
+            dao.deleteWatchLater(workId, workType) > 0
+        }
+        override fun listWatchLater(limit: Int, offset: Int): List<WatchLaterEntry> = runBlocking {
+            dao.listWatchLater(limit, offset).map {
+                WatchLaterEntry(it.workId, it.workType, it.title, it.authorName, it.coverUrl, it.addedAt)
+            }
+        }
+        override fun isWatchLater(workId: Long, workType: String): Boolean = runBlocking {
+            dao.countWatchLater(workId, workType) > 0
+        }
+        override fun clearAll() = runBlocking { dao.clearWatchLater() }
+    }
+}
+
+private fun PtiloAccountEntity.toDomain() = AccountSession(
+    userId = userId,
+    userName = userName,
+    userAccount = userAccount,
+    avatarUrl = avatarUrl,
+    accessToken = accessToken,
+    refreshToken = refreshToken,
+    expiresAt = expiresAt,
+    isPremium = isPremium,
+    isActive = isActive,
+    updatedAt = updatedAt
+)
+
+private fun AccountSession.toEntity(isActive: Boolean, updatedAt: Long) = PtiloAccountEntity(
+    userId = userId,
+    userName = userName,
+    userAccount = userAccount,
+    avatarUrl = avatarUrl,
+    accessToken = accessToken,
+    refreshToken = refreshToken,
+    expiresAt = expiresAt,
+    isPremium = isPremium,
+    isActive = isActive,
+    updatedAt = updatedAt
+)
+
+private fun PtiloDownloadTaskEntity.toDomain() = DownloadTask(
+    taskId = taskId,
+    workId = workId,
+    title = title,
+    authorName = authorName,
+    workType = workType,
+    sourceUrl = sourceUrl,
+    destFilePath = destFilePath,
+    format = format,
+    downloadedBytes = downloadedBytes,
+    totalBytes = totalBytes,
+    state = DownloadTaskState.entries.find { it.name == state } ?: DownloadTaskState.QUEUED,
+    errorMessage = errorMessage,
+    createdAt = createdAt,
+    completedAt = completedAt
+)
+
+private fun DownloadTask.toEntity() = PtiloDownloadTaskEntity(
+    taskId = taskId,
+    workId = workId,
+    title = title,
+    authorName = authorName,
+    workType = workType,
+    sourceUrl = sourceUrl,
+    destFilePath = destFilePath,
+    format = format,
+    downloadedBytes = downloadedBytes,
+    totalBytes = totalBytes,
+    state = state.name,
+    errorMessage = errorMessage,
+    createdAt = createdAt,
+    completedAt = completedAt
+)
+
+private fun PtiloBrowseHistoryEntity.toDomain() = BrowseHistoryEntry(
+    workId = workId,
+    title = title,
+    authorId = authorId,
+    authorName = authorName,
+    coverUrl = coverUrl,
+    workType = workType,
+    visitedAt = visitedAt
+)
+
+private fun BrowseHistoryEntry.toEntity() = PtiloBrowseHistoryEntity(
+    workId = workId,
+    title = title,
+    authorId = authorId,
+    authorName = authorName,
+    coverUrl = coverUrl,
+    workType = workType,
+    visitedAt = visitedAt
+)

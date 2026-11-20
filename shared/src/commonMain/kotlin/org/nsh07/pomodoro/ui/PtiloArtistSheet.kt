@@ -1,0 +1,269 @@
+package org.nsh07.pomodoro.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.shapes
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
+import org.ptilo.core.application.DownloadAndTaskUseCases
+import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.UserDetailDto
+import org.ptilo.core.domain.PtiloSettings
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.clear
+
+/**
+ * 迁移自 Pixiv-Shaft 的画师主页（User Profile）视图（Material 3 Expressive 规范）：
+ * - `extraLargeIncreased` 弹窗容器 + `TonalToggleButton`（关注状态形状形变 + tertiaryContainer 强调色）
+ * - `SingleChoiceSegmentedButtonRow` 切换画师作品 / 收藏，复用 `PtiloIllustMasonryCard` 与缓存预加载
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PtiloArtistDialog(
+    userId: Long,
+    initialUserName: String,
+    settings: PtiloSettings,
+    pixivUseCases: PixivUseCases,
+    downloadUseCases: DownloadAndTaskUseCases,
+    onSelectIllust: (IllustSummaryDto) -> Unit,
+    onShowMessage: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val motion = motionScheme
+    var profile by remember(userId) { mutableStateOf<UserDetailDto?>(null) }
+    val orderedArtistTabs = remember(userId, settings.tabOrders) {
+        resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB).map { key ->
+            if (key == "BOOKMARKS") 1 else 0
+        }
+    }
+    var tab by remember(userId) { mutableIntStateOf(orderedArtistTabs.firstOrNull() ?: 0) } // 0 = 作品, 1 = 收藏
+    var works by remember(userId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
+    var bookmarks by remember(userId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
+    var loading by remember(userId) { mutableStateOf(true) }
+    var followBusy by remember(userId) { mutableStateOf(false) }
+
+    LaunchedEffect(userId) {
+        loading = true
+        profile = pixivUseCases.getUserProfile(userId).data
+        val loadedWorks = pixivUseCases.getUserIllustrations(userId, limit = 40).data?.items.orEmpty()
+        works = loadedWorks
+        PtiloDesktopImageCache.prefetch(loadedWorks.map { it.previewUrl }, settings, maxCount = 16)
+        loading = false
+    }
+
+    LaunchedEffect(userId, tab) {
+        if (tab == 1 && bookmarks.isEmpty()) {
+            loading = true
+            val loadedBookmarks = pixivUseCases.getUserBookmarks(userId, limit = 40).data?.items.orEmpty()
+            bookmarks = loadedBookmarks
+            PtiloDesktopImageCache.prefetch(loadedBookmarks.map { it.previewUrl }, settings, maxCount = 16)
+            loading = false
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = shapes.extraLargeIncreased,
+            color = colorScheme.surface,
+            tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth(0.84f).fillMaxHeight(0.86f)
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // 头部：画师头像、昵称、统计、Expressive 关注切换与批量下载
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        val avatarShape = rememberRoleMorphShape(
+                            role = ExpressiveShapeRole.AVATAR,
+                            groupKey = "artist_profile_$userId",
+                            index = 0
+                        )
+                        Box(modifier = Modifier.size(58.dp).clip(avatarShape)) {
+                            PtiloAsyncImage(
+                                url = profile?.avatarUrl.orEmpty(),
+                                settings = settings,
+                                contentDescription = profile?.name ?: initialUserName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(profile?.name ?: initialUserName, style = typography.titleLargeEmphasized)
+                            Text(
+                                text = buildString {
+                                    append("UID $userId")
+                                    profile?.account?.takeIf { it.isNotBlank() }?.let { append(" • @$it") }
+                                    profile?.let {
+                                        append(" • 插画 ${it.totalIllusts} • 关注 ${it.totalFollowUsers}")
+                                    }
+                                },
+                                style = typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val isFollowed = profile?.isFollowed == true
+                        ToggleButton(
+                            checked = isFollowed,
+                            onCheckedChange = {
+                                if (followBusy) return@ToggleButton
+                                followBusy = true
+                                scope.launch {
+                                    val res = if (isFollowed) pixivUseCases.unfollowUser(userId)
+                                    else pixivUseCases.followUser(userId)
+                                    if (res.ok) {
+                                        profile = profile?.copy(isFollowed = !isFollowed)
+                                        onShowMessage(if (!isFollowed) "已关注 ${profile?.name ?: initialUserName}" else "已取消关注")
+                                    } else {
+                                        onShowMessage(res.error?.message ?: "操作失败")
+                                    }
+                                    followBusy = false
+                                }
+                            },
+                            enabled = !followBusy,
+                            colors = ToggleButtonDefaults.colors(
+                                containerColor = colorScheme.primaryContainer,
+                                contentColor = colorScheme.onPrimaryContainer,
+                                checkedContainerColor = colorScheme.tertiaryContainer,
+                                checkedContentColor = colorScheme.onTertiaryContainer
+                            ),
+                            shapes = ToggleButtonShapes(
+                                shape = shapes.medium,
+                                pressedShape = shapes.small,
+                                checkedShape = CircleShape
+                            )
+                        ) {
+                            Text(if (isFollowed) "已关注 ✓" else "+ 关注画师")
+                        }
+
+                        FilledTonalButton(
+                            onClick = {
+                                scope.launch {
+                                    onShowMessage("开始批量下载画师 #$userId 作品...")
+                                    val res = downloadUseCases.downloadUserIllustrations(userId, limit = 15)
+                                    onShowMessage(if (res.ok) "已批量加入 ${res.data?.count ?: 0} 个下载任务" else (res.error?.message ?: "批量下载失败"))
+                                }
+                            },
+                            shape = CircleShape
+                        ) {
+                            Icon(painterResource(Res.drawable.arrow_down), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("批量下载")
+                        }
+
+                        FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
+                            Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
+                        }
+                    }
+                }
+
+                profile?.comment?.takeIf { it.isNotBlank() }?.let { comment ->
+                    Text(
+                        text = comment,
+                        style = typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                SingleChoiceSegmentedButtonRow {
+                    orderedArtistTabs.forEachIndexed { idx, targetTab ->
+                        val label = if (targetTab == 0) "画师作品 (${works.size})" else "画师收藏 (${bookmarks.size})"
+                        SegmentedButton(
+                            selected = tab == targetTab,
+                            onClick = { tab = targetTab },
+                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = orderedArtistTabs.size),
+                            label = { Text(label) }
+                        )
+                    }
+                }
+
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) { currentTab ->
+                    val currentItems = if (currentTab == 0) works else bookmarks
+                    when {
+                        loading && currentItems.isEmpty() -> {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载画师作品" })
+                            }
+                        }
+                        currentItems.isEmpty() -> {
+                            ExpressiveEmptyCard(
+                                title = "暂无公开作品",
+                                subtitle = if (currentTab == 0) "该画师尚未发布公开插画。" else "该画师未公开收藏列表。",
+                                actionLabel = null,
+                                onAction = {}
+                            )
+                        }
+                        else -> {
+                            LazyVerticalStaggeredGrid(
+                                columns = StaggeredGridCells.Adaptive(minSize = 185.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalItemSpacing = 12.dp,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(currentItems, key = { "${currentTab}_${it.id}" }) { illust ->
+                                    PtiloIllustMasonryCard(
+                                        illust = illust,
+                                        settings = settings,
+                                        selected = false,
+                                        onClick = {
+                                            onSelectIllust(illust)
+                                            onDismiss()
+                                        },
+                                        onDownload = {
+                                            scope.launch {
+                                                onShowMessage("开始下载 #${illust.id}...")
+                                                val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                                                onShowMessage(if (res.ok) "已下载 #${illust.id}" else (res.error?.message ?: "下载失败"))
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

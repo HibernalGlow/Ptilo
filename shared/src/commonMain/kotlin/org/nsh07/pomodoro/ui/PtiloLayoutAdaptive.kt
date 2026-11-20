@@ -1,0 +1,164 @@
+package org.nsh07.pomodoro.ui
+
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.ptilo.core.domain.PtiloSettings
+
+/**
+ * Material 3 三档响应式窗口断点（手机 / 平板 / 桌面）：
+ * - PHONE (< 600.dp): 移动端单栏布局、强制底部悬浮/通栏 Dock、作品详情底部弹出抽屉、设置与小说单栏返回导航
+ * - TABLET (600.dp ..< 1024.dp): 平板中屏布局、支持左侧窄轨或底部 Dock、作品详情右侧悬浮覆盖不常驻挤压、设置/小说紧凑双栏
+ * - DESKTOP (>= 1024.dp): 桌面宽屏布局、完整悬浮 Dock 或侧栏、作品详情右侧常驻分栏、设置/小说宽敞双栏
+ */
+enum class PtiloWindowTier(val label: String) {
+    PHONE("手机"),
+    TABLET("平板"),
+    DESKTOP("桌面");
+
+    companion object {
+        fun fromWidth(width: Dp): PtiloWindowTier = when {
+            width < 600.dp -> PHONE
+            width < 1024.dp -> TABLET
+            else -> DESKTOP
+        }
+    }
+}
+
+val defaultDockOrder = listOf(
+    "DISCOVER",
+    "RANKING",
+    "FOLLOWING",
+    "ME",
+    "SEARCH",
+    "LIBRARY",
+    "NOVELS",
+    "DOWNLOADS",
+    "SETTINGS"
+)
+val lockedDockTabs = setOf("DISCOVER", "ME")
+
+fun resolveDockTabOrder(settings: PtiloSettings): List<String> {
+    val valid = settings.dockTabOrder.filter { it in defaultDockOrder }.distinct()
+    return valid + defaultDockOrder.filterNot { it in valid }
+}
+
+fun dockTabDisplayName(key: String, s: PtiloStrings): String = when (key) {
+    "DISCOVER" -> s.tabDiscover
+    "RANKING" -> s.tabRanking
+    "FOLLOWING" -> s.tabFollowing
+    "ME" -> s.tabMe
+    "SEARCH" -> s.tabSearch
+    "LIBRARY" -> s.tabLibrary
+    "NOVELS" -> s.tabNovels
+    "DOWNLOADS" -> s.tabDownloads
+    "SETTINGS" -> s.tabSettings
+    else -> key
+}
+
+object PtiloTabGroups {
+    const val DISCOVER_CHANNEL = "discover_channels"
+    const val RANKING_PERIOD = "ranking_periods"
+    const val SEARCH_MODE = "search_modes"
+    const val LIBRARY_SUB = "library_tabs"
+    const val NOVEL_TAB = "novel_tabs"
+    const val DOWNLOAD_FILTER = "download_filters"
+    const val SETTINGS_SECTION = "settings_sections"
+    const val MUTE_CATEGORY = "mute_tabs"
+    const val ARTIST_TAB = "artist_tabs"
+
+    val defaultOrders: Map<String, List<String>> = mapOf(
+        DISCOVER_CHANNEL to listOf("RANKING", "RECOMMENDED", "FOLLOWING"),
+        RANKING_PERIOD to listOf("DAY", "WEEK", "MONTH", "ORIGINAL", "ROOKIE"),
+        SEARCH_MODE to listOf("ILLUST", "USER"),
+        LIBRARY_SUB to listOf("BOOKMARKS", "WATCH_LATER", "HISTORY"),
+        NOVEL_TAB to listOf("SEARCH", "BOOKMARKS"),
+        DOWNLOAD_FILTER to listOf("ALL", "RUNNING", "COMPLETED", "FAILED"),
+        SETTINGS_SECTION to listOf("NETWORK", "APPEARANCE", "MUTE", "BACKUP", "DOWNLOAD", "ABOUT"),
+        MUTE_CATEGORY to listOf("TAGS", "ARTISTS", "WORKS"),
+        ARTIST_TAB to listOf("WORKS", "BOOKMARKS")
+    )
+
+    val allGroupTitles: List<Pair<String, String>> = listOf(
+        DISCOVER_CHANNEL to "发现页一级频道",
+        RANKING_PERIOD to "发现页排行榜周期",
+        SEARCH_MODE to "搜索页模式切换",
+        LIBRARY_SUB to "收藏库子标签",
+        NOVEL_TAB to "小说工作区标签",
+        DOWNLOAD_FILTER to "下载中心状态筛选",
+        SETTINGS_SECTION to "设置页左侧分区",
+        MUTE_CATEGORY to "屏蔽管理分类",
+        ARTIST_TAB to "画师主页标签"
+    )
+}
+
+fun resolveTabOrder(settings: PtiloSettings, groupKey: String): List<String> {
+    val defaults = PtiloTabGroups.defaultOrders[groupKey].orEmpty()
+    val saved = settings.tabOrders[groupKey].orEmpty()
+    val valid = saved.filter { it in defaults }.distinct()
+    return valid + defaults.filterNot { it in valid }
+}
+
+internal fun updateTabOrder(settings: PtiloSettings, groupKey: String, newOrder: List<String>): PtiloSettings {
+    return settings.copy(tabOrders = settings.tabOrders + (groupKey to newOrder))
+}
+
+internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrings): String = when (groupKey) {
+    PtiloTabGroups.DISCOVER_CHANNEL -> when (itemKey) {
+        "RANKING" -> "排行榜"
+        "RECOMMENDED" -> "为你推荐"
+        "FOLLOWING" -> "关注动态"
+        else -> itemKey
+    }
+    PtiloTabGroups.RANKING_PERIOD -> when (itemKey) {
+        "DAY" -> "今日榜"
+        "WEEK" -> "本周榜"
+        "MONTH" -> "本月榜"
+        "ORIGINAL" -> "原创榜"
+        "ROOKIE" -> "新人榜"
+        else -> itemKey
+    }
+    PtiloTabGroups.SEARCH_MODE -> when (itemKey) {
+        "ILLUST" -> "插画"
+        "USER" -> "画师"
+        else -> itemKey
+    }
+    PtiloTabGroups.LIBRARY_SUB -> when (itemKey) {
+        "BOOKMARKS" -> "我的收藏"
+        "WATCH_LATER" -> "稍后再看"
+        "HISTORY" -> "浏览历史"
+        else -> itemKey
+    }
+    PtiloTabGroups.NOVEL_TAB -> when (itemKey) {
+        "SEARCH" -> "搜索小说"
+        "BOOKMARKS" -> "我的收藏"
+        else -> itemKey
+    }
+    PtiloTabGroups.DOWNLOAD_FILTER -> when (itemKey) {
+        "ALL" -> "全部"
+        "RUNNING" -> "进行中"
+        "COMPLETED" -> "已完成"
+        "FAILED" -> "失败"
+        else -> itemKey
+    }
+    PtiloTabGroups.SETTINGS_SECTION -> when (itemKey) {
+        "NETWORK" -> s.catNetworkTitle
+        "APPEARANCE" -> s.catAppearanceTitle
+        "MUTE" -> s.catMuteTitle
+        "BACKUP" -> s.catBackupTitle
+        "DOWNLOAD" -> s.catDownloadTitle
+        "ABOUT" -> s.catAboutTitle
+        else -> itemKey
+    }
+    PtiloTabGroups.MUTE_CATEGORY -> when (itemKey) {
+        "TAGS" -> "标签屏蔽"
+        "ARTISTS" -> "画师屏蔽"
+        "WORKS" -> "作品屏蔽"
+        else -> itemKey
+    }
+    PtiloTabGroups.ARTIST_TAB -> when (itemKey) {
+        "WORKS" -> "画师作品"
+        "BOOKMARKS" -> "画师收藏"
+        else -> itemKey
+    }
+    else -> itemKey
+}

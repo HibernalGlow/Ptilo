@@ -1,0 +1,147 @@
+package org.nsh07.pomodoro.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.jetbrains.skia.Data
+import org.jetbrains.skia.Image as SkiaImage
+import org.jetbrains.skia.Surface
+import org.jetbrains.skia.svg.SVGDOM
+import org.jetbrains.skia.svg.SVGLength
+import org.jetbrains.skia.svg.SVGLengthUnit
+import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.infrastructure.network.PixivNetworkFactory
+
+@Volatile
+private var jvmCachedSig = ""
+
+@Volatile
+private var jvmCachedClient: OkHttpClient? = null
+
+actual suspend fun fetchPtiloImageBytes(url: String, settings: PtiloSettings): ByteArray? = withContext(Dispatchers.IO) {
+    val sig = "${settings.directConnect}|${settings.useSecureDns}|${settings.imageHostMode}|" +
+        "${settings.customImageHost}|${settings.desktopProxyType}|${settings.desktopProxyHost}|" +
+        "${settings.desktopProxyPort}|${settings.allowInsecureNoSniImageTls}"
+    val client = if (jvmCachedClient == null || jvmCachedSig != sig) {
+        synchronized(JvmPtiloSvgRenderer) {
+            if (jvmCachedClient == null || jvmCachedSig != sig) {
+                jvmCachedClient = PixivNetworkFactory.createImageClient(settings)
+                jvmCachedSig = sig
+            }
+            jvmCachedClient!!
+        }
+    } else jvmCachedClient!!
+
+    runCatching {
+        val req = Request.Builder().url(url).get().build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) null else resp.body?.bytes()?.takeIf { it.isNotEmpty() }
+        }
+    }.getOrNull()
+}
+
+actual fun decodePtiloImageBitmap(bytes: ByteArray): ImageBitmap? = runCatching {
+    SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+}.getOrNull()
+
+private object JvmPtiloSvgRenderer {
+    private val rawSvg: String by lazy {
+        JvmPtiloSvgRenderer::class.java.classLoader
+            ?.getResourceAsStream("ptilo_icon.svg")
+            ?.bufferedReader()
+            ?.use { it.readText() }
+            .orEmpty()
+    }
+
+    private fun Int.toHexRgb(): String = "#%06X".format(this and 0x00FFFFFF)
+
+    fun render(pxSize: Int, primaryRgb: Int?, tertiaryRgb: Int?, starRgb: Int?): ImageBitmap? {
+        if (rawSvg.isBlank()) return null
+        val size = pxSize.coerceIn(32, 1024)
+        var content = rawSvg
+        if (primaryRgb != null) content = content.replace("#6B5CE7", primaryRgb.toHexRgb())
+        if (tertiaryRgb != null) content = content.replace("#9A8CFF", tertiaryRgb.toHexRgb())
+        if (starRgb != null) content = content.replace("#C8F0FF", starRgb.toHexRgb())
+
+        return runCatching {
+            val dom = SVGDOM(Data.makeFromBytes(content.toByteArray(Charsets.UTF_8)))
+            dom.root?.apply {
+                width = SVGLength(size.toFloat(), SVGLengthUnit.PX)
+                height = SVGLength(size.toFloat(), SVGLengthUnit.PX)
+            }
+            val surface = Surface.makeRasterN32Premul(size, size)
+            dom.render(surface.canvas)
+            surface.makeImageSnapshot().toComposeImageBitmap()
+        }.getOrNull()
+    }
+}
+
+@Composable
+actual fun rememberPtiloBrandBitmap(
+    pxSize: Int,
+    primaryRgb: Int?,
+    tertiaryRgb: Int?,
+    starRgb: Int?
+): ImageBitmap? = remember(pxSize, primaryRgb, tertiaryRgb, starRgb) {
+    JvmPtiloSvgRenderer.render(pxSize, primaryRgb, tertiaryRgb, starRgb)
+}
+
+@Composable
+fun rememberPtiloWindowIconPainter(): Painter? {
+    val bmp = remember { JvmPtiloSvgRenderer.render(pxSize = 256, primaryRgb = null, tertiaryRgb = null, starRgb = null) }
+    return remember(bmp) { bmp?.let { BitmapPainter(it) } }
+}
+
+actual val ptiloNeedsMacTrafficLightInset: Boolean =
+    System.getProperty("os.name").orEmpty().lowercase().contains("mac")
+
+actual fun openPtiloLocalDirectory(path: String): Boolean = runCatching {
+    val dir = java.io.File(path).also { it.mkdirs() }
+    if (java.awt.Desktop.isDesktopSupported()) {
+        java.awt.Desktop.getDesktop().open(dir)
+        true
+    } else false
+}.getOrDefault(false)
+
+actual fun pickPtiloTextFile(
+    title: String,
+    extensionFilter: String?
+): Pair<String, ByteArray>? = runCatching {
+    val dialog = java.awt.FileDialog(null as java.awt.Frame?, title, java.awt.FileDialog.LOAD).apply {
+        if (!extensionFilter.isNullOrBlank()) {
+            setFilenameFilter { _, name -> name.lowercase().endsWith(extensionFilter.lowercase()) }
+        }
+        isVisible = true
+    }
+    val dir = dialog.directory
+    val file = dialog.file
+    if (dir != null && file != null) {
+        val target = java.io.File(dir, file)
+        target.name to target.readBytes()
+    } else null
+}.getOrNull()
+
+actual fun savePtiloTextFile(
+    title: String,
+    defaultFileName: String,
+    content: String
+): Result<String>? {
+    val dialog = java.awt.FileDialog(null as java.awt.Frame?, title, java.awt.FileDialog.SAVE).apply {
+        file = defaultFileName
+        isVisible = true
+    }
+    val dir = dialog.directory ?: return null
+    val fileName = dialog.file ?: return null
+    val target = java.io.File(dir, fileName)
+    return runCatching {
+        target.writeText(content, Charsets.UTF_8)
+        target.absolutePath
+    }
+}

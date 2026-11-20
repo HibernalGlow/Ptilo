@@ -1,0 +1,299 @@
+package org.nsh07.pomodoro.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.shapes
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.PtiloSettings
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.delete
+import tomato.shared.generated.resources.refresh
+
+enum class LibrarySubTab(val label: String) {
+    BOOKMARKS("我的收藏"),
+    WATCH_LATER("稍后再看"),
+    HISTORY("浏览历史")
+}
+
+/**
+ * 独立的「收藏库」Tab（Material 3 Expressive 规范）：
+ * 将个人向的「我的收藏」与「浏览历史」从公共「发现」流中彻底分离，自动适配桌面宽屏与移动端窄屏，
+ * 并遵循用户的自定义卡片列宽与样式配置。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PtiloLibraryPage(
+    subTab: LibrarySubTab,
+    bookmarkItems: List<IllustSummaryDto>,
+    historyItems: List<IllustSummaryDto>,
+    selectedId: Long?,
+    settings: PtiloSettings,
+    windowTier: PtiloWindowTier,
+    isLoading: Boolean,
+    error: String?,
+    isLoggedIn: Boolean,
+    bottomPadding: Dp,
+    onSelectSubTab: (LibrarySubTab) -> Unit,
+    onRefresh: () -> Unit,
+    onClearHistory: () -> Unit,
+    onOpenLogin: () -> Unit,
+    onOpenPersonalProfile: () -> Unit = {},
+    onOpenFollowingUsers: () -> Unit = {},
+    onSelectIllust: (IllustSummaryDto) -> Unit,
+    onQuickDownload: (IllustSummaryDto) -> Unit
+) {
+    val motion = motionScheme
+    val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
+    val isPhone = windowTier == PtiloWindowTier.PHONE
+    val horizontalPad = when (windowTier) {
+        PtiloWindowTier.PHONE -> 12.dp
+        PtiloWindowTier.TABLET -> 18.dp
+        PtiloWindowTier.DESKTOP -> 24.dp
+    }
+    val spacing = when (windowTier) {
+        PtiloWindowTier.PHONE -> 8.dp
+        PtiloWindowTier.TABLET -> 10.dp
+        PtiloWindowTier.DESKTOP -> 12.dp
+    }
+    val gridMinDp = when (windowTier) {
+        PtiloWindowTier.PHONE -> settings.cardMinWidthDp.coerceIn(135, 165).dp
+        PtiloWindowTier.TABLET -> settings.cardMinWidthDp.coerceIn(150, 200).dp
+        PtiloWindowTier.DESKTOP -> settings.cardMinWidthDp.coerceIn(140, 320).dp
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        val orderedLibraryTabs = remember(settings.tabOrders) {
+            resolveTabOrder(settings, PtiloTabGroups.LIBRARY_SUB)
+                .mapNotNull { key -> LibrarySubTab.entries.find { it.name == key } }
+        }
+
+        // Expressive 分段顶栏：SegmentedButton + 计数徽章 + 刷新/清空操作（支持自定义顺序）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            SingleChoiceSegmentedButtonRow {
+                orderedLibraryTabs.forEachIndexed { index, tab ->
+                    val count = when (tab) {
+                        LibrarySubTab.BOOKMARKS -> bookmarkItems.size
+                        LibrarySubTab.WATCH_LATER -> watchLaterItems.size
+                        LibrarySubTab.HISTORY -> historyItems.size
+                    }
+                    SegmentedButton(
+                        selected = subTab == tab,
+                        onClick = { onSelectSubTab(tab) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = orderedLibraryTabs.size),
+                        label = {
+                            Text(if (count > 0) "${tab.label} ($count)" else tab.label, maxLines = 1)
+                        }
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (isLoggedIn && !isPhone) {
+                    FilledTonalButton(
+                        onClick = onOpenFollowingUsers,
+                        shape = CircleShape
+                    ) {
+                        Text("关注画师")
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenPersonalProfile,
+                        shape = CircleShape
+                    ) {
+                        Text("个人主页")
+                    }
+                }
+                if (subTab == LibrarySubTab.HISTORY && historyItems.isNotEmpty()) {
+                    if (isPhone) {
+                        FilledTonalIconButton(
+                            onClick = onClearHistory,
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = colorScheme.errorContainer,
+                                contentColor = colorScheme.onErrorContainer
+                            )
+                        ) {
+                            Icon(painterResource(Res.drawable.delete), contentDescription = "清空历史")
+                        }
+                    } else {
+                        FilledTonalButton(
+                            onClick = onClearHistory,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colorScheme.errorContainer,
+                                contentColor = colorScheme.onErrorContainer
+                            )
+                        ) {
+                            Icon(painterResource(Res.drawable.delete), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("清空历史")
+                        }
+                    }
+                }
+                FilledTonalIconButton(onClick = onRefresh, enabled = !isLoading, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
+                }
+            }
+        }
+
+        AnimatedContent(
+            targetState = subTab,
+            transitionSpec = {
+                val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                (fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { it / 10 * direction })
+                    .togetherWith(fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { -it / 10 * direction })
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) { currentTab ->
+            val currentItems = if (currentTab == LibrarySubTab.BOOKMARKS) bookmarkItems else historyItems
+            when {
+                currentTab == LibrarySubTab.WATCH_LATER -> {
+                    PtiloWatchLaterPage(
+                        selectedId = selectedId,
+                        settings = settings,
+                        windowTier = windowTier,
+                        bottomPadding = bottomPadding,
+                        onSelectIllust = onSelectIllust,
+                        onQuickDownload = onQuickDownload
+                    )
+                }
+                currentTab == LibrarySubTab.BOOKMARKS && !isLoggedIn -> {
+                    ExpressiveEmptyCard(
+                        title = "登录后查看你的 Pixiv 收藏",
+                        subtitle = "与桌面端、CLI 共用同一登录态，收藏夹内容将自动同步。",
+                        actionLabel = "立即登录",
+                        onAction = onOpenLogin
+                    )
+                }
+                isLoading && currentItems.isEmpty() -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        ContainedLoadingIndicator(
+                            modifier = Modifier.semantics { contentDescription = "正在加载收藏库" }
+                        )
+                    }
+                }
+                error != null && currentItems.isEmpty() && currentTab == LibrarySubTab.BOOKMARKS -> {
+                    ExpressiveEmptyCard(
+                        title = "加载收藏夹失败",
+                        subtitle = error,
+                        actionLabel = "重试",
+                        onAction = onRefresh
+                    )
+                }
+                currentItems.isEmpty() -> {
+                    ExpressiveEmptyCard(
+                        title = if (currentTab == LibrarySubTab.BOOKMARKS) "还没有收藏作品" else "暂无浏览历史",
+                        subtitle = if (currentTab == LibrarySubTab.BOOKMARKS) {
+                            "在「发现」或「搜索」中点开任意作品，点击收藏按钮即可保存在这里。"
+                        } else {
+                            "查看过的插画详情会自动记录在本地 SQLite 历史中，方便随时回看。"
+                        },
+                        actionLabel = null,
+                        onAction = {}
+                    )
+                }
+                else -> {
+                    LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
+                        contentPadding = PaddingValues(bottom = bottomPadding),
+                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                        verticalItemSpacing = spacing,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(currentItems, key = { "${currentTab.name}_${it.id}" }) { illust ->
+                            PtiloIllustMasonryCard(
+                                illust = illust,
+                                settings = settings,
+                                selected = illust.id == selectedId,
+                                onClick = { onSelectIllust(illust) },
+                                onDownload = { onQuickDownload(illust) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ExpressiveEmptyCard(
+    title: String,
+    subtitle: String,
+    actionLabel: String?,
+    onAction: () -> Unit
+) {
+    val provider = LocalExpressiveShapeProvider.current
+    val emptyShape = rememberRoleMorphShape(
+        role = ExpressiveShapeRole.EMPTY_STATE,
+        groupKey = "empty_card_${title.hashCode()}",
+        index = 0
+    )
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = shapes.extraLargeIncreased,
+            color = colorScheme.surfaceContainerLow,
+            tonalElevation = 1.dp,
+            modifier = Modifier.widthIn(max = 440.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 30.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (provider.settings.shapeApplyEmptyStates) {
+                    Surface(
+                        shape = emptyShape,
+                        color = colorScheme.tertiaryContainer,
+                        contentColor = colorScheme.onTertiaryContainer,
+                        modifier = Modifier.size(56.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(Res.drawable.refresh),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                }
+                Text(title, style = typography.titleLargeEmphasized, color = colorScheme.onSurface)
+                Text(subtitle, style = typography.bodyMedium, color = colorScheme.onSurfaceVariant)
+                if (actionLabel != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Button(onClick = onAction, shape = CircleShape) {
+                        Text(actionLabel)
+                    }
+                }
+            }
+        }
+    }
+}

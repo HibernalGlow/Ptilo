@@ -26,9 +26,10 @@ import org.nsh07.pomodoro.ui.LocalIsPlus
 import org.nsh07.pomodoro.ui.LocalPtiloStrings
 import org.nsh07.pomodoro.ui.PtiloMainScreen
 import org.nsh07.pomodoro.ui.PtiloOAuthCallbackBus
+import org.nsh07.pomodoro.ui.PtiloTomatoTheme
 import org.nsh07.pomodoro.ui.ptiloStringsFor
+import org.nsh07.pomodoro.ui.installDesktopUriHandler
 import org.nsh07.pomodoro.ui.rememberPtiloWindowIconPainter
-import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.nsh07.pomodoro.utils.OS
 import org.nsh07.pomodoro.utils.currentOS
 import org.ptilo.core.domain.SettingsRepository
@@ -50,6 +51,8 @@ fun main() = application {
     var appTheme by remember { mutableStateOf(initialSettings.appTheme) }
     var seedColor by remember { mutableStateOf(Color(initialSettings.seedColorArgb)) }
     var blackTheme by remember { mutableStateOf(initialSettings.blackTheme) }
+    var themePaletteStyle by remember { mutableStateOf(initialSettings.themePaletteStyle) }
+    var themeContrastLevel by remember { mutableStateOf(initialSettings.themeContrastLevel) }
     var appLanguage by remember { mutableStateOf(initialSettings.appLanguage) }
     val windowIcon = rememberPtiloWindowIconPainter()
 
@@ -75,12 +78,17 @@ fun main() = application {
 
         CompositionLocalProvider(
             LocalIsPlus provides true,
-            LocalPtiloStrings provides ptiloStringsFor(appLanguage)
+            LocalPtiloStrings provides ptiloStringsFor(appLanguage),
+            org.nsh07.pomodoro.ui.LocalPtiloOAuthLauncher provides org.nsh07.pomodoro.ui.PtiloOAuthLoginLauncher { loginUrl, onCallback, onError ->
+                org.nsh07.pomodoro.ui.PtiloEmbeddedLoginBrowser.open(loginUrl, onCallback, onError)
+            }
         ) {
-            TomatoTheme(
+            PtiloTomatoTheme(
                 darkTheme = darkTheme,
                 seedColor = seedColor,
-                blackTheme = blackTheme
+                blackTheme = blackTheme,
+                paletteStyle = themePaletteStyle,
+                contrastLevel = themeContrastLevel
             ) {
                 PtiloMainScreen(
                     appTheme = appTheme,
@@ -108,6 +116,8 @@ fun main() = application {
                         appTheme = restored.appTheme
                         seedColor = Color(restored.seedColorArgb)
                         blackTheme = restored.blackTheme
+                        themePaletteStyle = restored.themePaletteStyle
+                        themeContrastLevel = restored.themeContrastLevel
                         appLanguage = restored.appLanguage
                     }
                 )
