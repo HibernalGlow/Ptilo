@@ -1,0 +1,31 @@
+{
+  "id": "org.ptilo.sample.tags",
+  "name": "Ptilo Sample Tag Helper",
+  "version": "1.0.0",
+  "description": "端到端 Zipline 示例插件：提供搜索词增强、作品标签复制动作、CLI 命令与 MCP 工具。",
+  "author": "Ptilo Team",
+  "minHostVersion": "2.0.0",
+  "entrypoint": "org.ptilo.sample.main",
+  "permissions": [
+    "STORAGE_KV",
+    "HOST_READ",
+    "COMMANDS",
+    "EVENTS",
+    "SEARCH_EXTENSION",
+    "MCP_TOOLS"
+  ],
+  "capabilities": [
+    "commands",
+    "search_provider",
+    "work_actions",
+    "mcp_tools"
+  ],
+  "supportedPlatforms": [
+    "android",
+    "desktop",
+    "cli",
+    "mcp"
+  ],
+  "packageExtension": ".ptplugin",
+  "ziplineManifestPath": "manifest.zipline.json"
+}
