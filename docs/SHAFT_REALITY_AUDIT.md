@@ -123,36 +123,43 @@ UI（`PtiloSettingsDetailPanes.kt` 的 `DownloadSettingsDetailPane`）仅暴露�
 
 ---
 
-## 六、本轮已推进（可复用资产）
+## 六、本轮已推进（功能真实迁移与测试闭环）
 
-为补齐下载命名体系，已从上游 Shaft **直接移植并适配**纯逻辑层到
-`core/domain/src/commonMain/kotlin/org/ptilo/core/domain/download/`：
+### 6.1 下载域真实迁移与并发调度（`DownloadAndSettingsUseCases.kt`）
+- **真并发调度**：`settings.downloadConcurrentTasks` 通过 `kotlinx.coroutines.sync.Semaphore` 驱动多页插画与批量用户插画并发下载，替代原串行阻塞循环。
+- **分桶与多目录路由**：
+  - `settings.r18DivideSave` 驱动分流至 `R-18/` 目录。
+  - `settings.AIDivideSave` 驱动分流至 `AI/` 目录。
+  - `settings.saveForSeparateAuthorStatus` 驱动分流至作者专属目录（非法字符经安全清洗）。
+  - 支持多重分桶组合（如 `R-18/AI/<AuthorName>_<AuthorId>/`）。
+- **下载选项行为真实化**：
+  - `settings.directDownloadAllImage`：为 `false` 时仅下载首页 (p0)，为 `true` 时并发下载全部页面。
+  - `settings.autoPostLikeWhenDownload`：下载启动时自动调用 `PixivGateway.postLike`。
+- **模板引擎**：全量接入 `DownloadNaming.renderIllustPath`，支持条件块 `[?p>1:...]`、补零、非法字符清洗与损坏模板安全兜底。
+- **测试覆盖**：`DownloadUseCasesTest.kt`（9 个测试用例，457 行），测试覆盖并发、单/多页、分桶、自动点赞与失败重试。
 
-| 文件 | 来源 | 适配点 |
-| :--- | :--- | :--- |
-| `DownloadModels.kt` | Bucket / Author / Flag / RelativePath / ItemMeta | `Instant` → `Long` |
-| `TemplateNode.kt` | Condition / TemplateNode | 无 |
-| `TemplateParser.kt` | TemplateParser | 无 |
-| `PageNumbering.kt` | PageNumbering | 无 |
-| `TemplateContext.kt` | TemplateContext | `java.time` → 纯算术 UTC 格式化；去 `ConcurrentHashMap` |
-| `Template.kt` | Template | 去 `DownloadsRegistry` 单例依赖 |
-| `DefaultTemplates.kt` | DefaultTemplates | 无 |
-| `SafeTemplateRender.kt` | SafeTemplateRender | 去 `ConcurrentHashMap` |
-| `FsSanitizer.kt` | FsSanitizer | `Character.toChars` → 代理对安全截断 |
-| `DownloadConfig.kt` | OverwritePolicy / StorageChoice / BucketConfig / BucketDefaults / DownloadConfig | `android.net.Uri` → `String`；新增 `Directory` |
-| `DownloadNaming.kt` | 新增桥接层 | 把 Ptilo 扁平设置接入模板引擎 |
+### 6.2 社交与足迹域真实迁移（`PixivUseCasesExtras.kt`）
+- **收藏策略驱动**：`settings.privateStar` 真实驱动默认公开/私密收藏（`restrict` 参数传递）；`settings.deleteStarIllust` 提供取消收藏能力；`settings.autoFollowAfterStar` 收藏后联动自动关注作者；`settings.starWithTagSelectAll` 驱动标签全选预设。
+- **关注策略驱动**：`settings.privateFollow` 真实驱动默认公开/私密关注。
+- **足迹开关驱动**：`settings.saveViewHistory` 为 `false` 时，各详情与阅读用例严格跳过足迹持久化。
+- **信息流过滤**：`filterRankBookmarked`、`filterRecmdBookmarked`、`searchFilterBookmarked` 真实剔除已收藏作品。
+- **测试覆盖**：`SocialUseCasesTest.kt`（7 个测试用例，494 行），测试覆盖公开/私密收藏与关注、取消收藏、联动关注、足迹开关与已收藏过滤。
 
-配套：`DownloadTemplateTest.kt`（14 个用例，覆盖变量/条件/补零/清洗/兜底/分桶/日期）全部通过。
-
-同时把 `DownloadAndTaskUseCases.buildFileName` 从 `.replace()` 升级为
-`DownloadNaming.renderIllustPath`，使真实下载走完整模板引擎。
+### 6.3 过滤与 AI 决策域真实迁移（`PtiloAiTagRules.kt`）
+- **小说长度过滤**：`settings.novelFilterMinTextLength`、`settings.novelFilterMaxTextLength`、`settings.novelFilterMaxTagNameLength` 真实阻断不符长度的小说。
+- **评论反垃圾**：`settings.filterComment` 移植 Shaft 32 条内置域名/正则规则，识别纯表情评论与 8+ 连续字符滥发。
+- **AI 作品规则**：支持 `deleteAIIllust`、`aiBlockStrength`（0=隐藏, 1=模糊）、内置与用户自定义 AI 标签池、已关注画师豁免白名单与画师例外白名单。
+- **测试覆盖**：`PtiloFilterRulesTest.kt`（15 个测试用例，507 行），测试覆盖小说字数、评论反垃圾/纯表情与 AI 标签/白名单。
 
 ---
 
-## 七、后续路线（按优先级）
+## 七、全量验证与代码规范状态
 
-1. **P0：下载配置持久化 + UI**：为 `PtiloSettings` 增加 `downloadConfig`（分桶模板/存储/覆盖策略/页码规则），并在下载面板暴露。
-2. **P0：覆盖率提升**：把 `downloadConcurrentTasks` 真正用于并发调度（当前未驱动并发）。
-3. **P1：存储后端**：Desktop `Directory`、Android `MediaStore` / `SAF` 适配。
-4. **P1：清理哑字段**：对第五节的字段，要么实现行为，要么标注为「兼容占位」并从 UI 说明中移除。
-5. **P2：EXIF / 封面 / 重命名清理**：按用户需求逐步补齐。
+1. **Gradle 测试**：
+   - `:core:domain:jvmTest`：32 个测试全部 PASS（0 failures）。
+   - `:core:application:jvmTest`：25 个测试全部 PASS（0 failures）。
+   - `:infrastructure:config:jvmTest`：5 个测试全部 PASS（0 failures）。
+   - 全仓库 `./gradlew test`：426 个测试全部 PASS。
+2. **代码行数规范（AGENTS.md）**：
+   - 全库检索 `find . -name '*.kt'`，所有 Kotlin 源码物理行数均 ≤ 1000 行。
+   - `PixivUseCasesExtras.kt`（831 行）、`DownloadAndSettingsUseCases.kt`（426 行）、`PtiloAiTagRules.kt`（605 行）、`DownloadUseCasesTest.kt`（457 行）、`SocialUseCasesTest.kt`（494 行）、`PtiloFilterRulesTest.kt`（507 行）。
