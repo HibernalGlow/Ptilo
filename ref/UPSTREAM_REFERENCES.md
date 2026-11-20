@@ -1,0 +1,12 @@
+# External UI & Architecture References (`ref/`)
+
+1. **Rhythm** (`https://github.com/cromaguy/Rhythm`)
+   - Referenced for separating **Theme** (live preview, theme presets, dynamic palette intensity & contrast) from **Appearance & Layout** (frame/card customization, dock/topbar, navigation), plus global **Settings Search** and **Section Quick-Jump** pill dropdown.
+2. **NeriPlayer** (`https://github.com/cwuom/NeriPlayer`, GPL-3.0)
+   - Referenced for **WebDAV** + **GitHub Repository** metadata sync, ETag/fingerprint conflict protection, 3-way merge, separated credential storage, and debounced + periodic background sync scheduling.
+
+Run in local terminal (with GitHub access/proxy) if you also want full local read-only clones in `ref/`:
+```bash
+git clone --depth 1 https://github.com/cromaguy/Rhythm.git ref/Rhythm
+git clone --depth 1 https://github.com/cwuom/NeriPlayer.git ref/NeriPlayer
+```
