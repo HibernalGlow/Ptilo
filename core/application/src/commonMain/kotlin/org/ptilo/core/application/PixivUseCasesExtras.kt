@@ -441,22 +441,22 @@ fun filterFollowingBookmarked(illusts: List<PixivIllust>, settings: PtiloSetting
 fun PixivUseCases.filterRankBookmarked(
     illusts: List<PixivIllust>,
     settings: PtiloSettings = settingsRepository.load()
-): List<PixivIllust> = filterRankBookmarked(illusts, settings)
+): List<PixivIllust> = if (settings.filterRankBookmarked) illusts.filterNot { it.isBookmarked } else illusts
 
 fun PixivUseCases.filterRecmdBookmarked(
     illusts: List<PixivIllust>,
     settings: PtiloSettings = settingsRepository.load()
-): List<PixivIllust> = filterRecmdBookmarked(illusts, settings)
+): List<PixivIllust> = if (settings.filterRecmdBookmarked) illusts.filterNot { it.isBookmarked } else illusts
 
 fun PixivUseCases.searchFilterBookmarked(
     illusts: List<PixivIllust>,
     settings: PtiloSettings = settingsRepository.load()
-): List<PixivIllust> = searchFilterBookmarked(illusts, settings)
+): List<PixivIllust> = if (settings.searchFilterBookmarked) illusts.filterNot { it.isBookmarked } else illusts
 
 fun PixivUseCases.filterFollowingBookmarked(
     illusts: List<PixivIllust>,
     settings: PtiloSettings = settingsRepository.load()
-): List<PixivIllust> = filterFollowingBookmarked(illusts, settings)
+): List<PixivIllust> = if (settings.deleteStarIllust) illusts.filterNot { it.isBookmarked } else illusts
 
 @JvmName("filterRankBookmarkedDtos")
 fun filterRankBookmarked(dtos: List<IllustSummaryDto>, settings: PtiloSettings): List<IllustSummaryDto> =
@@ -478,25 +478,25 @@ fun filterFollowingBookmarked(dtos: List<IllustSummaryDto>, settings: PtiloSetti
 fun PixivUseCases.filterRankBookmarked(
     dtos: List<IllustSummaryDto>,
     settings: PtiloSettings = settingsRepository.load()
-): List<IllustSummaryDto> = filterRankBookmarked(dtos, settings)
+): List<IllustSummaryDto> = if (settings.filterRankBookmarked) dtos.filterNot { it.isBookmarked } else dtos
 
 @JvmName("filterRecmdBookmarkedDtosExt")
 fun PixivUseCases.filterRecmdBookmarked(
     dtos: List<IllustSummaryDto>,
     settings: PtiloSettings = settingsRepository.load()
-): List<IllustSummaryDto> = filterRecmdBookmarked(dtos, settings)
+): List<IllustSummaryDto> = if (settings.filterRecmdBookmarked) dtos.filterNot { it.isBookmarked } else dtos
 
 @JvmName("searchFilterBookmarkedDtosExt")
 fun PixivUseCases.searchFilterBookmarked(
     dtos: List<IllustSummaryDto>,
     settings: PtiloSettings = settingsRepository.load()
-): List<IllustSummaryDto> = searchFilterBookmarked(dtos, settings)
+): List<IllustSummaryDto> = if (settings.searchFilterBookmarked) dtos.filterNot { it.isBookmarked } else dtos
 
 @JvmName("filterFollowingBookmarkedDtosExt")
 fun PixivUseCases.filterFollowingBookmarked(
     dtos: List<IllustSummaryDto>,
     settings: PtiloSettings = settingsRepository.load()
-): List<IllustSummaryDto> = filterFollowingBookmarked(dtos, settings)
+): List<IllustSummaryDto> = if (settings.deleteStarIllust) dtos.filterNot { it.isBookmarked } else dtos
 
 suspend fun PixivUseCases.getRankingFeedFiltered(
     mode: String = "day",

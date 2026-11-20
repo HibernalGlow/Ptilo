@@ -42,6 +42,16 @@ data class RecommendationRetention(val maxBatches: Int = 100, val maxAgeDays: In
     }
 }
 
+sealed interface RecommendationBatchLookup {
+    data class IdPrefix(val value: String) : RecommendationBatchLookup {
+        init { require(value.isNotBlank() && value.length <= 128) }
+    }
+
+    data class CreatedBetween(val fromInclusive: Long, val untilExclusive: Long) : RecommendationBatchLookup {
+        init { require(fromInclusive < untilExclusive) }
+    }
+}
+
 /** All operations require an explicit account, including reads and deletion. */
 interface RecommendationHistoryRepository {
     suspend fun createBatch(
@@ -58,7 +68,9 @@ interface RecommendationHistoryRepository {
         fetchedAt: Long
     ): RecommendationBatch?
     suspend fun getBatch(accountId: Long, batchId: String): RecommendationBatch?
+    suspend fun latestBatch(accountId: Long, recommendationType: String): RecommendationBatch?
     suspend fun listBatches(accountId: Long, limit: Int = 30, offset: Int = 0): List<RecommendationBatch>
+    suspend fun searchBatches(accountId: Long, lookup: RecommendationBatchLookup, limit: Int = 30, offset: Int = 0): List<RecommendationBatch>
     suspend fun listItems(accountId: Long, batchId: String, limit: Int = 60, offset: Int = 0): List<RecommendationHistoryItem>
     suspend fun deleteBatch(accountId: Long, batchId: String)
     suspend fun clear(accountId: Long)

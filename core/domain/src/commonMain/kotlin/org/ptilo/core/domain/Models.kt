@@ -431,6 +431,7 @@ data class PtiloSettings(
     val dockVibrant: Boolean = true,
     val dockTabOrder: List<String> = listOf("DISCOVER", "RANKING", "FOLLOWING", "ME", "SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
     val dockHiddenTabs: List<String> = listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
+    val sidebarExpanded: Boolean = false,
     val tabOrders: Map<String, List<String>> = emptyMap(),
 
     // 顶部标题栏与独立入口自定义配置（Ptilo 拓展）

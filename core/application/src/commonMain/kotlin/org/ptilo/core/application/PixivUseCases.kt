@@ -90,7 +90,7 @@ class PixivUseCases(
             }
             val items = filtered.take(limit).map { it.toSummaryDto() }
             check(accountRepository.getActiveAccount()?.userId == active?.userId) { "账号已切换，请重新加载" }
-            var batchId = recommendationBatchId
+            var batchId = recommendationBatchId.takeIf { cursor != null }
             var warning: String? = null
             if (mode == "recommended" && active != null && recommendationHistory != null) {
                 try {

@@ -3,6 +3,7 @@ package org.ptilo.core.application
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.RecommendationBatch
+import org.ptilo.core.domain.RecommendationBatchLookup
 import org.ptilo.core.domain.RecommendationHistoryRepository
 import org.ptilo.core.domain.RecommendationRetention
 import org.ptilo.core.domain.RecommendationStatus
@@ -51,7 +52,9 @@ class RecommendationHistoryUseCase(
         ), currentTimeMillis())
     }
 
-    suspend fun listBatches(accountId: Long, offset: Int = 0) = repository.listBatches(accountId, 30, offset)
+    suspend fun listBatches(accountId: Long, offset: Int = 0, lookup: RecommendationBatchLookup? = null) =
+        if (lookup == null) repository.listBatches(accountId, 30, offset)
+        else repository.searchBatches(accountId, lookup, 30, offset)
     suspend fun listItems(accountId: Long, batchId: String, offset: Int = 0) = repository.listItems(accountId, batchId, 60, offset)
 
     companion object {
