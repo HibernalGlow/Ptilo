@@ -1,0 +1,59 @@
+package org.ptilo.core.domain
+
+/**
+ * 跨平台基础时钟与 UUID 原语（消除 commonMain 对 java.lang.System / java.util.UUID 的直接依赖）。
+ */
+expect fun currentTimeMillis(): Long
+
+expect fun randomUuidString(): String
+
+/**
+ * 跨平台文件系统与目录抽象：
+ * - Core 层（Domain / Application）只依赖此接口与字符串路径，不直接引用 java.io.File；
+ * - JVM（Desktop / CLI / MCP）与 Android（含 SAF / App 专属目录）各自提供原生实现。
+ */
+interface PlatformFileSystem {
+    fun defaultDownloadsDir(): String
+    fun defaultNovelsDir(): String
+    fun defaultUgoiraDir(illustId: Long): String
+    fun defaultPluginsDir(): String
+    fun defaultConfigDir(): String
+
+    fun ensureDirectory(path: String): String
+    fun joinPath(parent: String, child: String): String
+    fun parentPath(path: String): String?
+    fun fileName(path: String): String
+    fun exists(path: String): Boolean
+    fun fileSize(path: String): Long
+
+    fun readText(path: String): String
+    fun writeText(path: String, content: String): Long
+    fun readBytes(path: String): ByteArray
+    fun writeBytes(path: String, bytes: ByteArray): Long
+    fun copyFile(sourcePath: String, destPath: String): Long
+    fun deleteFile(path: String): Boolean
+    fun deleteRecursively(path: String): Boolean
+
+    fun createTempFilePath(prefix: String, suffix: String): String
+    fun createTempDirPath(prefix: String): String
+
+    /**
+     * 安全解压 ZIP 到目标目录（内置路径穿越 Zip Slip 防护），返回解压总字节数。
+     */
+    fun extractZipSafely(zipPath: String, targetDirPath: String): Long
+}
+
+expect fun defaultPlatformFileSystem(): PlatformFileSystem
+
+/**
+ * 平台动图编码网关（JVM 使用 ImageIO GIF 编码，Android 可按需接入原生编码器或返回不支持提示）。
+ */
+interface UgoiraMediaGateway {
+    suspend fun encodeGif(
+        framesDirPath: String,
+        frames: List<UgoiraFrame>,
+        destGifPath: String
+    ): Result<Long>
+}
+
+expect fun defaultUgoiraMediaGateway(): UgoiraMediaGateway
