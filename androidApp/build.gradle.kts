@@ -114,7 +114,6 @@ android {
     }
     sourceSets {
         getByName("main") {
-            providers.gradleProperty("ptilo.ech.androidLibs").orNull?.let { jniLibs.srcDir(rootProject.file(it)) }
             res.directories.addAll(
                 listOf(
                     "src/main/res",

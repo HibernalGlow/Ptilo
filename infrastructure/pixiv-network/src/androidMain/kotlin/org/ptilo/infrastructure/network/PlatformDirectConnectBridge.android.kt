@@ -3,8 +3,8 @@ package org.ptilo.infrastructure.network
 import android.content.Context
 import ceui.lisa.http.CronetInterceptor
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.chromium.net.NetworkException
-import org.chromium.net.QuicException
 import java.io.IOException
 
 /** Uses the original Shaft Java adapter and embedded native Cronet library. */
@@ -43,12 +43,8 @@ actual object PlatformDirectConnectBridge {
                         native.intercept(chain)
                     } catch (failure: IOException) {
                         val request = chain.request()
-                        val cause = failure.cause
-                        val failedQuic = cause is QuicException && cause.errorCode == NetworkException.ERROR_QUIC_PROTOCOL_FAILED
-                        if (!failedQuic || request.method !in setOf("GET", "HEAD") || request.body != null || chain.call().isCanceled()) {
-                            throw failure
-                        }
-                        chain.proceed(request.withQuicFallback("Cronet QUIC 协商失败"))
+                        if (chain.call().isCanceled() || !canFallbackFromCronet(request, failure)) throw failure
+                        chain.proceed(request.withQuicFallback("Cronet 连接失败，回退到经验证的 HTTPS"))
                     }
                 } else chain.proceed(chain.request())
             }
@@ -56,4 +52,22 @@ actual object PlatformDirectConnectBridge {
         return native != null
     }
 
+}
+
+internal fun canFallbackFromCronet(request: Request, failure: IOException): Boolean {
+    if ((request.method != "GET" && request.method != "HEAD") || request.body != null) return false
+    val error = failure.cause as? NetworkException ?: return false
+    // Do not treat ERROR_OTHER (which includes certificate failures) as a connectivity fallback.
+    return when (error.errorCode) {
+        NetworkException.ERROR_HOSTNAME_NOT_RESOLVED,
+        NetworkException.ERROR_NETWORK_CHANGED,
+        NetworkException.ERROR_TIMED_OUT,
+        NetworkException.ERROR_CONNECTION_CLOSED,
+        NetworkException.ERROR_CONNECTION_TIMED_OUT,
+        NetworkException.ERROR_CONNECTION_REFUSED,
+        NetworkException.ERROR_CONNECTION_RESET,
+        NetworkException.ERROR_ADDRESS_UNREACHABLE,
+        NetworkException.ERROR_QUIC_PROTOCOL_FAILED -> true
+        else -> false
+    }
 }

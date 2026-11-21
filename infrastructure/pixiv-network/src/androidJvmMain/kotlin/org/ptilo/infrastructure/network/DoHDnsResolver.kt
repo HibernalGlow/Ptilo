@@ -27,7 +27,8 @@ private data class DohJsonResponse(
 
 private data class DohCacheKey(
     val endpointKey: String,
-    val hostname: String
+    val hostname: String,
+    val directConnect: Boolean
 )
 
 private data class DohCacheEntry(
@@ -42,20 +43,18 @@ private data class DohCacheEntry(
 class DoHDnsResolver(
     private val useSecureDns: Boolean,
     private val directConnect: Boolean,
-    private val dohEndpoints: List<String> = listOf(
-        "https://1.0.0.1/dns-query",
-        "https://185.222.222.222/dns-query",
-        "https://223.5.5.5/dns-query"
-    ),
-    private val bypassProxy: Boolean = false
+    private val dohEndpoints: List<String> = if (directConnect) DIRECT_DOH_ENDPOINTS else STANDARD_DOH_ENDPOINTS,
+    private val bypassProxy: Boolean = false,
+    private val systemDns: Dns = Dns.SYSTEM
 ) : Dns {
 
     private val endpointKey = dohEndpoints.joinToString("|")
     private val json = Json { ignoreUnknownKeys = true }
     private val dohClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .apply { if (bypassProxy) proxy(Proxy.NO_PROXY) }
+            .apply { if (bypassProxy) proxy(Proxy.NO_PROXY).socketFactory(DirectSocketFactory) }
             .protocols(listOf(Protocol.HTTP_1_1))
+            .followRedirects(false)
             .connectTimeout(3, TimeUnit.SECONDS)
             .readTimeout(3, TimeUnit.SECONDS)
             .build()
@@ -69,27 +68,31 @@ class DoHDnsResolver(
             return systemIpv4Preferred(hostname)
         }
 
+        val lookupHost = if (directConnect) pixivDirectDnsName(host) else host
+        val fallback = if (!directConnect) emptyList() else when {
+            isImageHost -> literalAddresses(FALLBACK_IMAGE_IPS)
+            host == PIXIV_WEB_HOST -> literalAddresses(FALLBACK_WEB_IPS)
+            host in pixivEchHosts -> literalAddresses(FALLBACK_API_IPS)
+            else -> emptyList()
+        }
         if (useSecureDns) {
             val now = System.currentTimeMillis()
-            val cacheKey = DohCacheKey(endpointKey, host)
-            sharedCache[cacheKey]?.takeIf { it.expiresAtMs > now && it.addresses.isNotEmpty() }?.let {
-                return it.addresses
+            val cacheKey = DohCacheKey(endpointKey, lookupHost, directConnect)
+            val cached = sharedCache[cacheKey]?.takeIf { it.expiresAtMs > now }?.addresses
+            val resolved = cached ?: resolveViaDoH(lookupHost).also {
+                if (it.isNotEmpty()) sharedCache[cacheKey] = DohCacheEntry(it, now + CACHE_TTL_MS)
             }
-            val resolved = resolveViaDoH(host)
-            if (resolved.isNotEmpty()) {
-                sharedCache[cacheKey] = DohCacheEntry(resolved, now + CACHE_TTL_MS)
-                return resolved
-            }
-            if (directConnect) {
-                return fallbackAddresses(isImageHost)
-            }
+            if (resolved.isNotEmpty()) return (resolved + fallback).distinct()
         }
 
-        return try {
-            systemIpv4Preferred(hostname)
-        } catch (e: UnknownHostException) {
-            if (directConnect) fallbackAddresses(isImageHost) else throw e
+        val system = try {
+            systemIpv4Preferred(lookupHost)
+        } catch (failure: UnknownHostException) {
+            if (fallback.isEmpty()) throw failure
+            emptyList()
         }
+        val usable = if (directConnect) noFakePixivAddresses(system) else system
+        return (usable + fallback).distinct().ifEmpty { throw UnknownHostException("No usable addresses for $host") }
     }
 
     private fun resolveViaDoH(hostname: String): List<InetAddress> {
@@ -112,8 +115,9 @@ class DoHDnsResolver(
                     val parsed = json.decodeFromString<DohJsonResponse>(body)
                     val ips = parsed.Answer
                         .filter { it.type == 1 && it.data.isNotBlank() }
-                        .mapNotNull { runCatching { InetAddress.getByName(it.data) }.getOrNull() }
-                    if (ips.isNotEmpty()) return ips
+                        .mapNotNull { parseIpv4Record(it.data) }
+                    val usable = if (directConnect) noFakePixivAddresses(ips) else ips
+                    if (usable.isNotEmpty()) return usable
                 }
             } catch (_: Exception) {
             }
@@ -121,25 +125,41 @@ class DoHDnsResolver(
         return emptyList()
     }
 
+    private fun parseIpv4Record(record: String): InetAddress? {
+        val octets = record.split('.')
+        if (octets.size != 4) return null
+        val bytes = octets.map { part ->
+            if (part.isEmpty() || !part.all(Char::isDigit)) return null
+            (part.toIntOrNull()?.takeIf { it in 0..255 } ?: return null).toByte()
+        }
+        return InetAddress.getByAddress(bytes.toByteArray())
+    }
+
     private fun systemIpv4Preferred(hostname: String): List<InetAddress> {
-        val all = Dns.SYSTEM.lookup(hostname)
+        val all = systemDns.lookup(hostname)
         val v4 = all.filterIsInstance<Inet4Address>()
         return if (v4.isNotEmpty()) v4 else all
     }
 
-    private fun fallbackAddresses(isImageHost: Boolean): List<InetAddress> {
-        val ips = if (isImageHost) FALLBACK_IMAGE_IPS else FALLBACK_API_IPS
-        val list = ips.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
-        if (list.isEmpty()) throw UnknownHostException("No fallback IPs available")
-        return list
-    }
+    private fun literalAddresses(ips: List<String>): List<InetAddress> = ips.mapNotNull(::parseIpv4Record)
 
     companion object {
         private const val CACHE_TTL_MS = 5 * 60 * 1000L
         private val sharedCache = ConcurrentHashMap<DohCacheKey, DohCacheEntry>()
+        private val STANDARD_DOH_ENDPOINTS = listOf(
+            "https://1.0.0.1/dns-query",
+            "https://185.222.222.222/dns-query",
+            "https://223.5.5.5/dns-query"
+        )
+        private val DIRECT_DOH_ENDPOINTS = listOf(
+            "https://223.5.5.5/resolve", "https://223.6.6.6/resolve"
+        ) + STANDARD_DOH_ENDPOINTS.take(2)
 
+        private val FALLBACK_WEB_IPS = listOf("104.18.10.118", "104.18.11.118")
         val FALLBACK_API_IPS = listOf("104.18.42.239", "172.64.145.17")
-        val FALLBACK_IMAGE_IPS = listOf("210.140.139.134", "210.140.139.133", "210.140.139.131")
+        val FALLBACK_IMAGE_IPS = listOf("210.140.139.134", "210.140.139.133", "210.140.139.131",
+            "210.140.139.129", "210.140.139.130", "210.140.139.132",
+            "210.140.139.135", "210.140.139.136", "210.140.139.137", "210.140.139.138")
 
         val PIXIV_API_HOSTS = setOf(
             "app-api.pixiv.net",

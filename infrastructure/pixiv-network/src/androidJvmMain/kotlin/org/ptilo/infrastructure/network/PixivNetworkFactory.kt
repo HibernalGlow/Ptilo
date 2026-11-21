@@ -137,6 +137,13 @@ object PixivNetworkFactory {
             .addNetworkInterceptor(BufferCorruptionGuardInterceptor())
 
         configureProxy(builder, settings, plan.directConnect)
+        if (plan.directConnect && PixivEchNetworkBackend.available) {
+            // PiPixiv's image route omits SNI, while OkHttp still verifies the requested host.
+            builder.sslSocketFactory(
+                PixivDirectTlsSocketFactory(PixivEchTls.socketFactory, imageNoSni = true),
+                PixivEchTls.trustManager
+            )
+        }
 
         builder.addInterceptor { chain ->
             val req = chain.request()
@@ -175,6 +182,7 @@ object PixivNetworkFactory {
         settings: PtiloSettings,
         directConnect: Boolean = settings.directConnect
     ) {
+        if (directConnect) builder.socketFactory(DirectSocketFactory)
         when (settings.desktopProxyType) {
             ProxyType.DIRECT -> builder.proxy(Proxy.NO_PROXY)
             // Direct mode is an explicit transport choice. Do not let a JVM/OS

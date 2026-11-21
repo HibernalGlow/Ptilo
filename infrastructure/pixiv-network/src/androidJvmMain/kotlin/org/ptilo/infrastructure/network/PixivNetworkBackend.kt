@@ -21,13 +21,22 @@ internal object StandardPixivNetworkBackend : PixivNetworkBackend {
     override fun install(builder: OkHttpClient.Builder, settings: PtiloSettings, target: PixivNetworkTarget): Boolean = true
 }
 
-/** PiXEz-style strict ECH over an independent Rustls transport. */
+/** PiPixiv strict ECH over a separately configured OkHttp client. */
 internal object PixivEchNetworkBackend : PixivNetworkBackend {
     override val id: String = "ech"
-    override val available: Boolean get() = PixivNativeEch.available
+    override val available: Boolean by lazy {
+        try {
+            PixivEchTls.socketFactory
+            true
+        } catch (_: LinkageError) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
     override val mode: PixivNetworkMode = PixivNetworkMode.ENHANCED
     override fun supports(target: PixivNetworkTarget): Boolean =
-        target == PixivNetworkTarget.APP_API || target == PixivNetworkTarget.OAUTH
+        target != PixivNetworkTarget.IMAGE
 
     override fun install(builder: OkHttpClient.Builder, settings: PtiloSettings, target: PixivNetworkTarget): Boolean {
         if (!available) return false

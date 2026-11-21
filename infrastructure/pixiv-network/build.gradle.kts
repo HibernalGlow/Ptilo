@@ -64,6 +64,35 @@ val syncUpstreamShaftNetworkSources = tasks.register<Sync>("syncUpstreamShaftNet
     into(layout.buildDirectory.dir("generated/upstream-shaft/kotlin"))
 }
 
+// PiPixiv provides the strict Conscrypt trust policy and the no-proxy sockets.
+val syncPiPixivTls = tasks.register<Sync>("syncPiPixivTls") {
+    val sourceRoot = rootProject.file(
+        "upstream/pipixiv/common/network/src/androidJvmMain/kotlin/com/mrl/pixiv/common/network"
+    )
+    val sources = listOf("PixivEchTls.kt", "DirectSocketFactory.kt")
+    doFirst {
+        check(sources.all { sourceRoot.resolve(it).isFile }) {
+            "Run git submodule update --init upstream/pipixiv before building."
+        }
+    }
+    from(sourceRoot) {
+        include(sources)
+        filter { line: String ->
+            when {
+                line.startsWith("package ") -> "package org.ptilo.infrastructure.network"
+                line.startsWith("import com.mrl.pixiv.common.data.Constants.") -> ""
+                else -> line.replace(
+                    "API_HOST, AUTH_HOST",
+                    "PIXIV_APP_API_HOST, PIXIV_OAUTH_HOST, PIXIV_WEB_HOST"
+                )
+            }
+        }
+    }
+    into(layout.buildDirectory.dir("generated/upstream-pipixiv/kotlin"))
+}
+
+val conscryptVersion = "2.9.0"
+
 // Keep the upstream transfer algorithms intact and exclude Android URI/display entry points.
 val syncUpstreamShaftTransferSources = tasks.register("syncUpstreamShaftTransferSources") {
     val sourceRoot = rootProject.file("upstream/pixiv-shaft/app/src/main/java")
@@ -179,8 +208,10 @@ kotlin {
             dependsOn(commonMain)
             kotlin.srcDir(syncUpstreamShaftNetworkSources)
             kotlin.srcDir(syncUpstreamShaftTransferSources)
+            kotlin.srcDir(syncPiPixivTls)
             dependencies {
                 api(libs.okhttp)
+                compileOnly("org.conscrypt:conscrypt-openjdk-uber:$conscryptVersion")
                 api(libs.kotlinx.serialization.json)
                 implementation("com.google.code.gson:gson:2.11.0")
                 implementation("com.squareup.retrofit2:retrofit:3.0.0")
@@ -194,17 +225,27 @@ kotlin {
             kotlin.srcDir(syncUpstreamShaftAndroidNetworkSources)
             dependencies {
                 implementation(libs.cronet)
+                implementation("org.conscrypt:conscrypt-android:$conscryptVersion")
             }
         }
 
         val jvmMain by getting {
             dependsOn(androidJvmMain)
             kotlin.srcDir(syncUpstreamShaftJvmTlsSources)
+            dependencies {
+                implementation("org.conscrypt:conscrypt-openjdk-uber:$conscryptVersion")
+            }
         }
 
         val commonTest by getting {
             dependencies {
                 implementation(libs.kotlin.test)
+            }
+        }
+
+        val androidHostTest by getting {
+            dependencies {
+                implementation(libs.junit4)
             }
         }
 
