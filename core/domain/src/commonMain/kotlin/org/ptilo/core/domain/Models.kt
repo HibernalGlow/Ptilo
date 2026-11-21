@@ -487,6 +487,7 @@ data class PtiloSettings(
     val detailSidebarPinned: Boolean = true,
     val detailSidebarWidthDp: Int = 360,
     val detailSidebarPlaceholderEnabled: Boolean = false,
+    val hideSingleArtworkTab: Boolean = true,
 
     // 插画卡片与画框精细自定义配置（Ptilo 拓展）
     val cardAspectMode: CardAspectMode = CardAspectMode.MASONRY,

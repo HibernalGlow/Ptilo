@@ -86,6 +86,16 @@ class ShaftSettingsCompatTest {
     }
 
     @Test
+    fun testHideSingleArtworkTabDefaultsOnAndPersistsOptOut() {
+        val legacy = ShaftSettingsCompat.importFromJson("{}").settings
+        assertTrue(legacy.hideSingleArtworkTab)
+
+        val custom = legacy.copy(hideSingleArtworkTab = false)
+        val imported = ShaftSettingsCompat.importFromJson(ShaftSettingsCompat.exportToJson(custom)).settings
+        assertFalse(imported.hideSingleArtworkTab)
+    }
+
+    @Test
     fun testDetailSidebarWidthAndPlaceholderRoundTrip() {
         val custom = PtiloSettings(
             detailSidebarWidthDp = 480,

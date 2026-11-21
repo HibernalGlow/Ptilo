@@ -48,14 +48,14 @@ private val previewComments = listOf(
 
 @Preview
 @Composable
-private fun PreviewSidebarZeroScrollNarrow() {
+private fun PreviewScrollableSidebarNarrow() {
     TomatoTheme(darkTheme = true) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.width(430.dp).height(820.dp)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                SidebarZeroScrollContent(
+                ScrollableSidebarInspectorContent(
                     activeIllust = previewIllustPortrait3P,
                     availableWidthDp = 430f,
                     availableHeightDp = 820f,

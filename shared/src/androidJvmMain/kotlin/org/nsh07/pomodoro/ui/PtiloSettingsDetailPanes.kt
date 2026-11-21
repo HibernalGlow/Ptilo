@@ -125,6 +125,10 @@ internal fun AppearanceSettingsDetailPane(
                                 )
                             }
                         }
+                        HideSingleArtworkTabSetting(
+                            checked = settings.hideSingleArtworkTab,
+                            onCheckedChange = { onUpdateSettings(settings.copy(hideSingleArtworkTab = it)) }
+                        )
                         if (settings.detailPresentationStyle == DetailPresentationStyle.SIDE_PANEL) {
                             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                                 DetailSidebarSide.entries.forEachIndexed { idx, side ->

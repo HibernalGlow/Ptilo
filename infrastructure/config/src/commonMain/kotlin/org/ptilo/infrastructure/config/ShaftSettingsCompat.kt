@@ -439,6 +439,7 @@ object ShaftSettingsCompat {
             detailSidebarPinned = extObj["detailSidebarPinned"]?.jsonPrimitive?.booleanOrNull ?: true,
             detailSidebarWidthDp = (extObj["detailSidebarWidthDp"]?.jsonPrimitive?.intOrNull ?: 360).coerceIn(280, 640),
             detailSidebarPlaceholderEnabled = extObj["detailSidebarPlaceholderEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+            hideSingleArtworkTab = extObj["hideSingleArtworkTab"]?.jsonPrimitive?.booleanOrNull ?: true,
             cardAspectMode = extObj["cardAspectMode"]?.jsonPrimitive?.content
                 ?.let { name -> CardAspectMode.entries.find { it.name == name } } ?: CardAspectMode.MASONRY,
             cardInfoStyle = extObj["cardInfoStyle"]?.jsonPrimitive?.content
@@ -745,6 +746,7 @@ object ShaftSettingsCompat {
                     put("detailSidebarPinned", settings.detailSidebarPinned)
                     put("detailSidebarWidthDp", settings.detailSidebarWidthDp)
                     put("detailSidebarPlaceholderEnabled", settings.detailSidebarPlaceholderEnabled)
+                    put("hideSingleArtworkTab", settings.hideSingleArtworkTab)
                     putFeedPresentationSettings(settings)
                     put("cardAspectMode", settings.cardAspectMode.name)
                     put("cardInfoStyle", settings.cardInfoStyle.name)

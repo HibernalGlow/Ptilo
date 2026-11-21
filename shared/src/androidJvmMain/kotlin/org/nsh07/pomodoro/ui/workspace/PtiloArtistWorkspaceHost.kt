@@ -14,7 +14,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -49,9 +47,6 @@ import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,10 +58,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -75,18 +68,14 @@ import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.DetailInspectorHost
 import org.nsh07.pomodoro.ui.DetailStyleSwitcher
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
-import org.nsh07.pomodoro.ui.ExpressiveShapeRole
-import org.nsh07.pomodoro.ui.PtiloAsyncImage
 import org.nsh07.pomodoro.ui.PtiloDesktopImageCache
 import org.nsh07.pomodoro.ui.PtiloIllustMasonryCard
-import org.nsh07.pomodoro.ui.PtiloMobileTabChip
-import org.nsh07.pomodoro.ui.PtiloMobileTabStrip
 import org.nsh07.pomodoro.ui.PtiloTabGroups
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
 import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelFeed
-import org.nsh07.pomodoro.ui.rememberRoleMorphShape
 import org.nsh07.pomodoro.ui.resolveTabOrder
+import org.nsh07.pomodoro.ui.showArtworkTabPicker
 import org.ptilo.core.application.DownloadAndTaskUseCases
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -104,7 +93,7 @@ import tomato.shared.generated.resources.download
 /**
  * 画师工作区宿主容器：
  * - 在平板/桌面端作为限定在主内容区内的 Expressive 圆角卡片容器呈现，不遮挡左侧主导航栏；
- * - 顶栏极简：仅展示画师头像、昵称、统计与关注切换；
+ * - 画师身份、频道标签和关注操作共用内容区的一行，不另外占用标题栏；
  * - 所有高频操作（返回、布局模式切换、批量下载、同画师多开、关闭）集中在底部悬浮 Expressive 操作胶囊中。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -197,51 +186,18 @@ internal fun PtiloArtistWorkspaceHost(
             Modifier.fillMaxSize()
         }
         Column(modifier = detailContainerModifier) {
-            if (workspace.artworkTabs.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(colorScheme.surfaceContainer)
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    workspace.artworkTabs.forEach { tabIllust ->
-                        val active = tabIllust.id == activeIllust.id
-                        Surface(
-                            shape = if (active) shapes.small else CircleShape,
-                            color = if (active) colorScheme.primary else colorScheme.surfaceContainerHighest,
-                            contentColor = if (active) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clip(if (active) shapes.small else CircleShape)
-                                .clickable { manager.openArtworkInWorkspace(workspace.workspaceId, tabIllust) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = tabIllust.title.ifBlank { "#${tabIllust.id}" }.take(10),
-                                    style = typography.labelMedium,
-                                    maxLines = 1
-                                )
-                                Icon(
-                                    painter = painterResource(Res.drawable.clear),
-                                    contentDescription = "关闭作品标签",
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .clickable { manager.closeArtworkTab(workspace.workspaceId, tabIllust.id) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             DetailInspectorHost(
                 illust = activeIllust,
+                artworkTabs = if (showArtworkTabPicker(workspace.artworkTabs.size, settings.hideSingleArtworkTab)) {
+                    {
+                        ArtworkTabPicker(
+                            tabs = workspace.artworkTabs,
+                            activeId = activeIllust.id,
+                            onSelect = { manager.openArtworkInWorkspace(workspace.workspaceId, it) },
+                            onClose = { manager.closeArtworkTab(workspace.workspaceId, it) }
+                        )
+                    }
+                } else null,
                 novel = null,
                 settings = settings.copy(
                     detailPresentationStyle = workspace.presentationState.style,
@@ -334,94 +290,6 @@ internal fun PtiloArtistWorkspaceHost(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.fillMaxSize().then(if (isPhone) Modifier.statusBarsPadding() else Modifier)) {
-                    // 极简画师头部：只保留身份信息、频道标签与关注按钮，不再堆放管理图标
-                    Surface(
-                        color = colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                val avatarShape = rememberRoleMorphShape(
-                                    role = ExpressiveShapeRole.AVATAR,
-                                    groupKey = "ws_header_${workspace.workspaceId}",
-                                    index = 0
-                                )
-                                Box(modifier = Modifier.size(42.dp).clip(avatarShape)) {
-                                    PtiloAsyncImage(
-                                        url = profile?.avatarUrl ?: workspace.avatarUrl,
-                                        settings = settings,
-                                        contentDescription = workspace.artistName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = profile?.name ?: workspace.artistName,
-                                        style = typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = buildString {
-                                            append("UID ${workspace.artistId}")
-                                            profile?.let { append(" • 插画 ${it.totalIllusts}") }
-                                        },
-                                        style = typography.labelSmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            val isFollowed = profile?.isFollowed == true
-                            ToggleButton(
-                                checked = isFollowed,
-                                onCheckedChange = {
-                                    if (followBusy) return@ToggleButton
-                                    followBusy = true
-                                    scope.launch {
-                                        val res = if (isFollowed) pixivUseCases.unfollowUser(workspace.artistId)
-                                        else pixivUseCases.followUser(workspace.artistId)
-                                        if (res.ok) {
-                                            profile = profile?.copy(isFollowed = !isFollowed)
-                                            onShowMessage(if (!isFollowed) "已关注 ${workspace.artistName}" else "已取消关注")
-                                        } else {
-                                            onShowMessage(res.error?.message ?: "操作失败")
-                                        }
-                                        followBusy = false
-                                    }
-                                },
-                                enabled = !followBusy,
-                                colors = ToggleButtonDefaults.colors(
-                                    containerColor = colorScheme.primaryContainer,
-                                    contentColor = colorScheme.onPrimaryContainer,
-                                    checkedContainerColor = colorScheme.tertiaryContainer,
-                                    checkedContentColor = colorScheme.onTertiaryContainer
-                                ),
-                                shapes = ToggleButtonShapes(
-                                    shape = shapes.medium,
-                                    pressedShape = shapes.small,
-                                    checkedShape = CircleShape
-                                ),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                            ) {
-                                Text(if (isFollowed) "已关注" else "+ 关注", style = typography.labelMedium)
-                            }
-                        }
-                    }
-
                     // 主工作区内容（同界面共享侧栏多标签详情与画师网格）
                     Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         AnimatedVisibility(
@@ -438,25 +306,39 @@ internal fun PtiloArtistWorkspaceHost(
                             modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            PtiloMobileTabStrip(
-                                selectedIndex = orderedArtistTabs.indexOf(currentTab).coerceAtLeast(0),
-                                itemCount = orderedArtistTabs.size,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                items(orderedArtistTabs.size) { idx ->
-                                    val targetTab = orderedArtistTabs[idx]
-                                    val label = when (targetTab) {
-                                        0 -> "插画 / 漫画 (${works.size})"
-                                        2 -> "小说"
-                                        else -> "画师收藏 (${bookmarks.size})"
+                            ArtistWorkspaceToolbar(
+                                artistName = profile?.name ?: workspace.artistName,
+                                artistId = workspace.artistId,
+                                avatarUrl = profile?.avatarUrl ?: workspace.avatarUrl,
+                                settings = settings,
+                                tabs = orderedArtistTabs,
+                                selectedTab = currentTab,
+                                workCount = works.size,
+                                bookmarkCount = bookmarks.size,
+                                followed = profile?.isFollowed == true,
+                                followEnabled = profile != null && !followBusy,
+                                onSelectTab = { manager.setActiveArtistSubTab(workspace.workspaceId, it) },
+                                onChangeFollow = { follow ->
+                                    if (!followBusy) {
+                                        followBusy = true
+                                        scope.launch {
+                                            try {
+                                                val res = if (follow) pixivUseCases.followUser(workspace.artistId)
+                                                else pixivUseCases.unfollowUser(workspace.artistId)
+                                                if (res.ok) {
+                                                    profile = profile?.copy(isFollowed = follow)
+                                                    onShowMessage(if (follow) "已关注 ${workspace.artistName}" else "已取消关注")
+                                                } else {
+                                                    onShowMessage(res.error?.message ?: "操作失败")
+                                                }
+                                            } finally {
+                                                followBusy = false
+                                            }
+                                        }
                                     }
-                                    PtiloMobileTabChip(
-                                        label = label,
-                                        selected = currentTab == targetTab,
-                                        onClick = { manager.setActiveArtistSubTab(workspace.workspaceId, targetTab) }
-                                    )
-                                }
-                            }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
 
                             AnimatedVisibility(visible = multiSelectMode && showRangeSelectPanel && currentTab != 2) {
                                 val activeList = if (currentTab == 0) works else bookmarks

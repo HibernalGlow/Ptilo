@@ -132,8 +132,8 @@ internal fun solveZeroScrollSidebarLayout(
     val gap = 8f
 
     // 为下区固定模块保留最小高度预算（保障不被画作挤出首屏）
-    val tagsBudget = if (hasTags) 56f else 0f
-    val relatedBudget = if (hasRelated) 94f else 0f
+    val tagsBudget = if (hasTags) 72f else 0f
+    val relatedBudget = if (hasRelated) 104f else 0f
     val minCommentsBudget = 104f
     val dividerBudget = 16f
     val lowerMinBase = tagsBudget + relatedBudget + minCommentsBudget + dividerBudget + 16f
@@ -146,7 +146,7 @@ internal fun solveZeroScrollSidebarLayout(
         val minMetaW = 162f
         val maxMediaW = (innerW - minMetaW - gap).coerceAtLeast(100f)
         val minMediaW = max(118f, innerW * 0.30f)
-        val maxTopH = max(185f, innerH - lowerMinBase)
+        val maxTopH = max(205f, innerH - lowerMinBase)
         val targetTopH = if (userTopHeightRatio != null) {
             (innerH * userTopHeightRatio).coerceIn(170f, maxTopH)
         } else {
@@ -186,7 +186,7 @@ internal fun solveZeroScrollSidebarLayout(
         val allowSpread = preferMultiSpread && pageCount >= 2 && r < 1.05f
         val spreadGap = 5f
         val effectiveR = 2f * r
-        val maxTopH = max(148f, innerH - lowerMinBase - compactMetaBudget)
+        val maxTopH = max(150f, innerH - lowerMinBase - compactMetaBudget)
         val exactFullH = (innerW - spreadGap) / effectiveR
         val slotH = if (userTopHeightRatio != null) {
             (innerH * userTopHeightRatio).coerceIn(145f, maxTopH)
@@ -254,7 +254,7 @@ internal fun solveZeroScrollSidebarLayout(
         val feasible = innerW >= 500f
         val rightMinW = 225f
         val maxLeftW = (innerW - rightMinW - gap).coerceAtLeast(180f)
-        val availMediaH = max(200f, innerH - if (hasRelated) 104f else 0f)
+        val availMediaH = max(200f, innerH - if (hasRelated) 112f else 0f)
         val idealLeftW = availMediaH * r
         val minLeftW = (innerW * 0.44f).coerceAtMost(maxLeftW)
         val leftW = idealLeftW.coerceIn(minLeftW, maxLeftW)
