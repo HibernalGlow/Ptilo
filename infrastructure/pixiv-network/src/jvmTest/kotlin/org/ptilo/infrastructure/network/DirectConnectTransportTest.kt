@@ -4,6 +4,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.ptilo.core.domain.ProxyType
@@ -39,6 +40,16 @@ class DirectConnectTransportTest {
         }
         assertFalse(allowed("https://app-api.pixiv.net/", null, selector))
         assertTrue(allowed("https://app-api.pixiv.net/", Proxy.NO_PROXY, selector))
+    }
+
+    @Test
+    fun directModeDisablesSystemProxyForDnsAndApiTransport() {
+        val settings = PtiloSettings(
+            directConnect = true,
+            desktopProxyType = ProxyType.SYSTEM
+        )
+        val client = PixivNetworkFactory.createApiClient(settings)
+        assertEquals(Proxy.NO_PROXY, client.proxy)
     }
 
     @Test
@@ -110,6 +121,60 @@ class DirectConnectTransportTest {
         assertNotNull(child)
         assertTrue(child.destroyed)
         assertFalse(child.directory.exists())
+    }
+
+    @Test
+    fun connectivityTimeoutFallsBackToDownstreamAndCoolsDown() {
+        CurlHttp3Interceptor.resetCooldownForTest()
+        try {
+            var now = 10_000L
+            var curlLaunches = 0
+            val client = OkHttpClient.Builder()
+                .addInterceptor(
+                    CurlHttp3Interceptor(
+                        executable = "test-curl",
+                        proxy = Proxy.NO_PROXY,
+                        proxySelector = null,
+                        fallbackOnConnectivityFailure = true,
+                        clockMillis = { now }
+                    ) { builder ->
+                        curlLaunches++
+                        FakeProcess(builder, exit = 28)
+                    }
+                )
+                .addInterceptor { chain ->
+                    okhttp3.Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_2)
+                        .code(200)
+                        .message("OK")
+                        .body("{\"fallback\":true}".toResponseBody())
+                        .build()
+                }
+                .build()
+
+            client.newCall(Request.Builder().url("https://app-api.pixiv.net/v1/novel/recommended").build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+                assertEquals(Protocol.HTTP_2, resp.protocol)
+                assertEquals("{\"fallback\":true}", resp.body!!.string())
+            }
+            assertEquals(1, curlLaunches)
+
+            now += 1_000L
+            client.newCall(Request.Builder().url("https://app-api.pixiv.net/v1/trending-tags/novel").build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+                assertEquals(Protocol.HTTP_2, resp.protocol)
+            }
+            assertEquals(1, curlLaunches)
+
+            now += CurlHttp3Interceptor.COOLDOWN_MS + 1L
+            client.newCall(Request.Builder().url("https://app-api.pixiv.net/v1/novel/follow").build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+            }
+            assertEquals(2, curlLaunches)
+        } finally {
+            CurlHttp3Interceptor.resetCooldownForTest()
+        }
     }
 
     private fun fakeClient(exit: Int = 0, version: String = "3", check: (String, ProcessBuilder) -> Unit = { _, _ -> }) =

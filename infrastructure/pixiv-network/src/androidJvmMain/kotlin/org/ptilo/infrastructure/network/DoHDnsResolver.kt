@@ -25,6 +25,16 @@ private data class DohJsonResponse(
     val Answer: List<DohAnswer> = emptyList()
 )
 
+private data class DohCacheKey(
+    val endpointKey: String,
+    val hostname: String
+)
+
+private data class DohCacheEntry(
+    val addresses: List<InetAddress>,
+    val expiresAtMs: Long
+)
+
 /**
  * Clean-room RFC 8484 JSON DoH + IPv4 优先 DNS 解析器。
  * 仅针对 Pixiv 官方域名启用 DoH 与直连回退；用户自定义代理/反代域名一律走系统 DNS。
@@ -40,9 +50,7 @@ class DoHDnsResolver(
     private val bypassProxy: Boolean = false
 ) : Dns {
 
-    private data class CacheEntry(val addresses: List<InetAddress>, val expiresAtMs: Long)
-
-    private val cache = ConcurrentHashMap<String, CacheEntry>()
+    private val endpointKey = dohEndpoints.joinToString("|")
     private val json = Json { ignoreUnknownKeys = true }
     private val dohClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -63,12 +71,13 @@ class DoHDnsResolver(
 
         if (useSecureDns) {
             val now = System.currentTimeMillis()
-            cache[host]?.takeIf { it.expiresAtMs > now && it.addresses.isNotEmpty() }?.let {
+            val cacheKey = DohCacheKey(endpointKey, host)
+            sharedCache[cacheKey]?.takeIf { it.expiresAtMs > now && it.addresses.isNotEmpty() }?.let {
                 return it.addresses
             }
             val resolved = resolveViaDoH(host)
             if (resolved.isNotEmpty()) {
-                cache[host] = CacheEntry(resolved, now + CACHE_TTL_MS)
+                sharedCache[cacheKey] = DohCacheEntry(resolved, now + CACHE_TTL_MS)
                 return resolved
             }
             if (directConnect) {
@@ -127,6 +136,8 @@ class DoHDnsResolver(
 
     companion object {
         private const val CACHE_TTL_MS = 5 * 60 * 1000L
+        private val sharedCache = ConcurrentHashMap<DohCacheKey, DohCacheEntry>()
+
         val FALLBACK_API_IPS = listOf("104.18.42.239", "172.64.145.17")
         val FALLBACK_IMAGE_IPS = listOf("210.140.139.134", "210.140.139.133", "210.140.139.131")
 

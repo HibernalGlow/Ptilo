@@ -32,7 +32,7 @@ object PixivNetworkFactory {
             .connectTimeout(AppApiTimeouts.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(AppApiTimeouts.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(AppApiTimeouts.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.desktopProxyType == ProxyType.DIRECT))
+            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.directConnect || settings.desktopProxyType == ProxyType.DIRECT))
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
 
         configureProxy(builder, settings)
@@ -77,7 +77,7 @@ object PixivNetworkFactory {
             .connectTimeout(AppApiTimeouts.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(AppApiTimeouts.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(AppApiTimeouts.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.desktopProxyType == ProxyType.DIRECT))
+            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.directConnect || settings.desktopProxyType == ProxyType.DIRECT))
             .protocols(listOf(Protocol.HTTP_1_1))
 
         configureProxy(builder, settings)
@@ -117,7 +117,7 @@ object PixivNetworkFactory {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(timeout, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.desktopProxyType == ProxyType.DIRECT))
+            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.directConnect || settings.desktopProxyType == ProxyType.DIRECT))
             .addNetworkInterceptor(BufferCorruptionGuardInterceptor())
 
         configureProxy(builder, settings)
@@ -166,7 +166,10 @@ object PixivNetworkFactory {
     private fun configureProxy(builder: OkHttpClient.Builder, settings: PtiloSettings) {
         when (settings.desktopProxyType) {
             ProxyType.DIRECT -> builder.proxy(Proxy.NO_PROXY)
-            ProxyType.SYSTEM -> Unit
+            // Direct mode is an explicit transport choice. Do not let a JVM/OS
+            // ProxySelector silently route the API back through a fake-IP tunnel.
+            // Explicit HTTP/SOCKS5 modes remain opt-in and are handled below.
+            ProxyType.SYSTEM -> if (settings.directConnect) builder.proxy(Proxy.NO_PROXY)
             ProxyType.HTTP -> if (settings.desktopProxyHost.isNotBlank() && settings.desktopProxyPort > 0) {
                 builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(settings.desktopProxyHost, settings.desktopProxyPort)))
             }
