@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.ptilo.core.domain.AccountSession
 import org.ptilo.core.domain.ImageHostMode
+import org.ptilo.core.domain.AppearanceSettings
+import org.ptilo.core.domain.ArtworkDetailSettings
+import org.ptilo.core.domain.BrowsingSettings
+import org.ptilo.core.domain.CloudSyncSettings
+import org.ptilo.core.domain.DownloadSettings
+import org.ptilo.core.domain.NavigationSettings
+import org.ptilo.core.domain.PixivConnectionSettings
 import org.ptilo.core.domain.PtiloSettings
 
 class ShaftSettingsCompatTest {
@@ -45,12 +52,14 @@ class ShaftSettingsCompatTest {
     @Test
     fun testAppearanceAndSidebarExportImportRoundTrip() {
         val custom = PtiloSettings(
-            appTheme = "dark",
-            seedColorArgb = 0xFF336699L,
-            blackTheme = true,
-            useSidebarNavigation = true,
-            appLanguage = "en",
-            githubProxy = "https://gh.example.com/"
+            appearance = AppearanceSettings(
+                appTheme = "dark",
+                seedColorArgb = 0xFF336699L,
+                blackTheme = true,
+                appLanguage = "en",
+            ),
+            navigation = NavigationSettings(useSidebarNavigation = true),
+            network = PixivConnectionSettings(githubProxy = "https://gh.example.com/"),
         )
         val exported = ShaftSettingsCompat.exportToJson(custom)
         val imported = ShaftSettingsCompat.importFromJson(exported).settings
@@ -66,8 +75,7 @@ class ShaftSettingsCompatTest {
     @Test
     fun testPredictiveBackAndConfirmExitRoundTrip() {
         val custom = PtiloSettings(
-            predictiveBackEnabled = false,
-            confirmExitEnabled = true
+            navigation = NavigationSettings(predictiveBackEnabled = false, confirmExitEnabled = true),
         )
         val exported = ShaftSettingsCompat.exportToJson(custom)
         val imported = ShaftSettingsCompat.importFromJson(exported).settings
@@ -90,7 +98,7 @@ class ShaftSettingsCompatTest {
         val legacy = ShaftSettingsCompat.importFromJson("{}").settings
         assertTrue(legacy.hideSingleArtworkTab)
 
-        val custom = legacy.copy(hideSingleArtworkTab = false)
+        val custom = legacy.copy(artworkDetail = legacy.artworkDetail.copy(hideSingleArtworkTab = false))
         val imported = ShaftSettingsCompat.importFromJson(ShaftSettingsCompat.exportToJson(custom)).settings
         assertFalse(imported.hideSingleArtworkTab)
     }
@@ -98,8 +106,7 @@ class ShaftSettingsCompatTest {
     @Test
     fun testDetailSidebarWidthAndPlaceholderRoundTrip() {
         val custom = PtiloSettings(
-            detailSidebarWidthDp = 480,
-            detailSidebarPlaceholderEnabled = true
+            artworkDetail = ArtworkDetailSettings(detailSidebarWidthDp = 480, detailSidebarPlaceholderEnabled = true),
         )
         val imported = ShaftSettingsCompat.importFromJson(ShaftSettingsCompat.exportToJson(custom)).settings
         assertEquals(480, imported.detailSidebarWidthDp)
@@ -115,15 +122,11 @@ class ShaftSettingsCompatTest {
     @Test
     fun testUpstreamShaftRootFieldsAndPtiloExtensionsIsolation() {
         val custom = PtiloSettings(
-            directConnect = true,
-            legacyShaftAppLanguage = "ja",
-            imageReadTimeoutSeconds = 18,
-            maxConcurrentDownloads = 5,
-            aiBlockStrength = 2,
-            aiBlockExemptAuthorIds = listOf(1001L, 2002L),
-            appLanguage = "zh",
-            appTheme = "dark",
-            useSidebarNavigation = true
+            network = PixivConnectionSettings(directConnect = true, imageReadTimeoutSeconds = 18),
+            appearance = AppearanceSettings(legacyShaftAppLanguage = "ja", appLanguage = "zh", appTheme = "dark"),
+            download = DownloadSettings(maxConcurrentDownloads = 5),
+            browsing = BrowsingSettings(aiBlockStrength = 2, aiBlockExemptAuthorIds = listOf(1001L, 2002L)),
+            navigation = NavigationSettings(useSidebarNavigation = true),
         )
         val exported = ShaftSettingsCompat.exportToJson(custom)
         // 验证根字段与 Shaft 原生字段 1:1 一致
@@ -159,7 +162,7 @@ class ShaftSettingsCompatTest {
             expiresAt = 1000L,
             isPremium = true
         )
-        val settings = PtiloSettings(syncIncludeAccount = true)
+        val settings = PtiloSettings(sync = CloudSyncSettings(syncIncludeAccount = true))
 
         val withoutAccount = ShaftSettingsCompat.exportToJson(settings)
         assertFalse(withoutAccount.contains("ptiloAccount"))

@@ -8,6 +8,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.ptilo.core.domain.PixivConnectionSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.network.PixivNetworkFactory
 
@@ -48,7 +49,7 @@ class WebNovelImagesTest {
         }}});"""
         val url = assertNotNull(WebNovelHtmlParser.parse(html)?.images?.get("uploadedimage:42"))
         var sent: Request? = null
-        val client = PixivNetworkFactory.createImageClient(PtiloSettings(directConnect = true)).newBuilder()
+        val client = PixivNetworkFactory.createImageClient(PtiloSettings(network = PixivConnectionSettings(directConnect = true))).newBuilder()
             .addInterceptor { chain ->
                 sent = chain.request()
                 Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)

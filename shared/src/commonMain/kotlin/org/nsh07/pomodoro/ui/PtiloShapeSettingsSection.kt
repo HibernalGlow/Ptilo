@@ -130,7 +130,7 @@ fun LazyListScope.tomatoAdvancedThemeSection(
                         itemsIndexed(ThemePaletteStyle.entries) { _, style ->
                             FilterChip(
                                 selected = settings.themePaletteStyle == style,
-                                onClick = { onUpdateSettings(settings.copy(themePaletteStyle = style)) },
+                                onClick = { onUpdateSettings(settings.copy(appearance = settings.appearance.copy(themePaletteStyle = style))) },
                                 label = { Text(style.displayName) },
                                 shape = CircleShape
                             )
@@ -160,7 +160,7 @@ fun LazyListScope.tomatoAdvancedThemeSection(
                         val selected = kotlin.math.abs(settings.themeContrastLevel - value) < 0.2f
                         SegmentedButton(
                             selected = selected,
-                            onClick = { onUpdateSettings(settings.copy(themeContrastLevel = value)) },
+                            onClick = { onUpdateSettings(settings.copy(appearance = settings.appearance.copy(themeContrastLevel = value))) },
                             shape = SegmentedButtonDefaults.itemShape(index = idx, count = contrastPresets.size),
                             label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
@@ -332,7 +332,9 @@ fun LazyListScope.expressiveShapeSystemSection(
                         itemsIndexed(ShapeRandomTrigger.entries) { _, trigger ->
                             FilterChip(
                                 selected = settings.shapeRandomTrigger == trigger,
-                                onClick = { onUpdateSettings(settings.copy(shapeRandomTrigger = trigger)) },
+                                onClick = { onUpdateSettings(settings.copy(
+                                    appearance = settings.appearance.copy(shapeRandomTrigger = trigger),
+                                )) },
                                 label = { Text(trigger.displayName) },
                                 shape = CircleShape
                             )
@@ -357,7 +359,11 @@ fun LazyListScope.expressiveShapeSystemSection(
                 trailingIcon = { Icon(painterResource(Res.drawable.refresh), null) },
                 shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
                 onValueChangeFinished = {
-                    onUpdateSettings(settings.copy(shapeRandomIntervalSeconds = it.roundToInt().coerceIn(10, 300)))
+                    onUpdateSettings(settings.copy(
+                        appearance = settings.appearance.copy(
+                            shapeRandomIntervalSeconds = it.roundToInt().coerceIn(10, 300),
+                        ),
+                    ))
                 }
             )
         }
@@ -372,7 +378,7 @@ fun LazyListScope.expressiveShapeSystemSection(
             description = "状态切换（悬停/按下）与形状轮换时使用 M3E Spring 曲线平滑形变",
             index = if (timedActive) 2 else 1,
             count = mainGroupCount,
-            onCheckedChange = { onUpdateSettings(settings.copy(shapeMorphEnabled = it)) }
+            onCheckedChange = { onUpdateSettings(settings.copy(appearance = settings.appearance.copy(shapeMorphEnabled = it))) }
         )
     }
 
@@ -404,7 +410,11 @@ fun LazyListScope.expressiveShapeSystemSection(
                                 modifier = Modifier
                                     .clip(shapes.medium)
                                     .clickable {
-                                        onUpdateSettings(settings.copy(shapeFixedHeroPreset = shapeItem.name))
+                                        onUpdateSettings(settings.copy(
+                                            appearance = settings.appearance.copy(
+                                                shapeFixedHeroPreset = shapeItem.name,
+                                            ),
+                                        ))
                                     }
                                     .padding(horizontal = 4.dp, vertical = 4.dp)
                             ) {
@@ -452,7 +462,7 @@ fun LazyListScope.expressiveShapeSystemSection(
             description = "顶栏与关于页 Ptilo 徽标参与受约束随机与悬停变形",
             index = 0,
             count = 5,
-            onCheckedChange = { onUpdateSettings(settings.copy(shapeApplyHero = it)) }
+            onCheckedChange = { onUpdateSettings(settings.copy(appearance = settings.appearance.copy(shapeApplyHero = it))) }
         )
     }
     item {
@@ -463,7 +473,7 @@ fun LazyListScope.expressiveShapeSystemSection(
             description = "从正圆、花朵、四叶草、八叶草、九瓣曲奇池中抽取，关闭后恢复正圆",
             index = 1,
             count = 5,
-            onCheckedChange = { onUpdateSettings(settings.copy(shapeApplyAvatars = it)) }
+            onCheckedChange = { onUpdateSettings(settings.copy(appearance = settings.appearance.copy(shapeApplyAvatars = it))) }
         )
     }
     item {
@@ -474,7 +484,7 @@ fun LazyListScope.expressiveShapeSystemSection(
             description = "收藏库、搜索与画师空状态卡片顶部展示小幽灵/团子/花朵等变形徽章",
             index = 2,
             count = 5,
-            onCheckedChange = { onUpdateSettings(settings.copy(shapeApplyEmptyStates = it)) }
+            onCheckedChange = { onUpdateSettings(settings.copy(appearance = settings.appearance.copy(shapeApplyEmptyStates = it))) }
         )
     }
     item {
@@ -485,7 +495,7 @@ fun LazyListScope.expressiveShapeSystemSection(
             description = "设置页与交互强调按钮使用曲奇、暖阳、胶囊与宝石变形",
             index = 3,
             count = 5,
-            onCheckedChange = { onUpdateSettings(settings.copy(shapeApplyBadges = it)) }
+            onCheckedChange = { onUpdateSettings(settings.copy(appearance = settings.appearance.copy(shapeApplyBadges = it))) }
         )
     }
     item {
@@ -496,7 +506,7 @@ fun LazyListScope.expressiveShapeSystemSection(
             description = "热词标签与轻量封面点缀使用拱门、宝石、折扇与贝壳形状池",
             index = 4,
             count = 5,
-            onCheckedChange = { onUpdateSettings(settings.copy(shapeApplyMediaAccents = it)) }
+            onCheckedChange = { onUpdateSettings(settings.copy(appearance = settings.appearance.copy(shapeApplyMediaAccents = it))) }
         )
     }
 }

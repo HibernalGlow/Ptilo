@@ -201,9 +201,11 @@ internal fun PtiloArtistWorkspaceHost(
                 } else null,
                 novel = null,
                 settings = settings.copy(
-                    detailPresentationStyle = workspace.presentationState.style,
-                    detailSidebarSide = workspace.presentationState.sidebarSide,
-                    detailSidebarPinned = workspace.presentationState.sidebarPinned
+                    artworkDetail = settings.artworkDetail.copy(
+                        detailPresentationStyle = workspace.presentationState.style,
+                        detailSidebarSide = workspace.presentationState.sidebarSide,
+                        detailSidebarPinned = workspace.presentationState.sidebarPinned,
+                    ),
                 ),
                 pixivUseCases = pixivUseCases,
                 presentationStyle = style,
@@ -221,7 +223,9 @@ internal fun PtiloArtistWorkspaceHost(
                         pinned = pinned
                     )
                 },
-                onChangeSidebarWidth = { w -> onUpdateSettings(settings.copy(detailSidebarWidthDp = w)) },
+                onChangeSidebarWidth = { w -> onUpdateSettings(settings.copy(
+                    artworkDetail = settings.artworkDetail.copy(detailSidebarWidthDp = w),
+                )) },
                 onUpdateSettings = onUpdateSettings,
                 onClose = { manager.closeArtworkTab(workspace.workspaceId, activeIllust.id) },
                 onOpenArtist = { target ->

@@ -1,5 +1,9 @@
 package org.ptilo.core.domain
 
+import org.ptilo.core.domain.BookmarkSettings
+import org.ptilo.core.domain.BrowsingSettings
+import org.ptilo.core.domain.NovelReaderSettings
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,9 +60,11 @@ class PtiloFilterRulesTest {
     @Test
     fun testJudgeNovelSpam() {
         val settings = PtiloSettings(
-            novelFilterMinTextLength = 1000,
-            novelFilterMaxTextLength = 50000,
-            novelFilterMaxTagNameLength = 15
+            novelReader = NovelReaderSettings(
+                novelFilterMinTextLength = 1000,
+                novelFilterMaxTextLength = 50000,
+                novelFilterMaxTagNameLength = 15,
+            ),
         )
 
         val normalNovel = PixivNovel(
@@ -116,9 +122,11 @@ class PtiloFilterRulesTest {
     @Test
     fun testJudgeNovelDtoSpam() {
         val settings = PtiloSettings(
-            novelFilterMinTextLength = 800,
-            novelFilterMaxTextLength = 20000,
-            novelFilterMaxTagNameLength = 12
+            novelReader = NovelReaderSettings(
+                novelFilterMinTextLength = 800,
+                novelFilterMaxTextLength = 20000,
+                novelFilterMaxTagNameLength = 12,
+            ),
         )
 
         val validDto = NovelSummaryDto(
@@ -153,7 +161,7 @@ class PtiloFilterRulesTest {
 
     @Test
     fun testCommentFilterDisabledByDefault() {
-        val disabledSettings = PtiloSettings(filterComment = false)
+        val disabledSettings = PtiloSettings(bookmarks = BookmarkSettings(filterComment = false))
         val spamComment = "加微看福利VX: abcdef123"
 
         // 未开启 filterComment 设置时，一律不拦截
@@ -169,7 +177,7 @@ class PtiloFilterRulesTest {
 
     @Test
     fun testCommentSpamRuleDomainMatch() {
-        val enabledSettings = PtiloSettings(filterComment = true)
+        val enabledSettings = PtiloSettings(bookmarks = BookmarkSettings(filterComment = true))
 
         // 规则 0: 域名过滤（52m.site, discord.gg, 7mm.live 等）
         assertTrue(PtiloCommentFilterRules.judgeText("福利地址：http://52m.site/download"))
@@ -187,7 +195,7 @@ class PtiloFilterRulesTest {
 
     @Test
     fun testCommentSpamRuleRegexAndListAllMatch() {
-        val enabledSettings = PtiloSettings(filterComment = true)
+        val enabledSettings = PtiloSettings(bookmarks = BookmarkSettings(filterComment = true))
 
         // 规则 1: 单条正则匹配 (Telegram 频道, 约炮关键字, 刷单等)
         assertTrue(PtiloCommentFilterRules.judgeText("联系我们 t.me/free_resources"))
@@ -216,7 +224,7 @@ class PtiloFilterRulesTest {
 
     @Test
     fun testEmojiOnlyCommentFiltering() {
-        val enabledSettings = PtiloSettings(filterComment = true)
+        val enabledSettings = PtiloSettings(bookmarks = BookmarkSettings(filterComment = true))
 
         // 纯 Unicode 表情
         assertTrue(PtiloCommentFilterRules.isEmojiOnlyComment("😀😍🎉👍"))
@@ -255,7 +263,7 @@ class PtiloFilterRulesTest {
 
     @Test
     fun testRepetitiveCommentFiltering() {
-        val enabledSettings = PtiloSettings(filterComment = true)
+        val enabledSettings = PtiloSettings(bookmarks = BookmarkSettings(filterComment = true))
 
         // 字符连续重复 8 次以上
         assertTrue(PtiloCommentFilterRules.isRepetitiveComment("aaaaaaaaaa"))
@@ -280,7 +288,7 @@ class PtiloFilterRulesTest {
 
     @Test
     fun testFilterCommentsBatch() {
-        val enabledSettings = PtiloSettings(filterComment = true)
+        val enabledSettings = PtiloSettings(bookmarks = BookmarkSettings(filterComment = true))
         val comments = listOf(
             IllustCommentDto(id = 1L, comment = "太好看了！", date = "2026-11-20", userId = 10L, userName = "U1"),
             IllustCommentDto(id = 2L, comment = "福利网址 7mm.live 查看", date = "2026-11-20", userId = 11L, userName = "U2"),
@@ -345,7 +353,7 @@ class PtiloFilterRulesTest {
 
         // 官方未标记，标签命中用户自定义 AI 标签
         val customTaggedIllust = PixivIllust(id = 3L, illustAiType = 0, tags = listOf(PixivTag("flux")))
-        val customSettings = PtiloSettings(aiTagUserTags = listOf("flux"))
+        val customSettings = PtiloSettings(browsing = BrowsingSettings(aiTagUserTags = listOf("flux")))
         assertTrue(PtiloAiTagRules.isAiWork(customTaggedIllust, customSettings))
 
         // 纯人类作品
@@ -406,9 +414,11 @@ class PtiloFilterRulesTest {
     @Test
     fun testDeleteAiIllustToggleAndBlockStrength() {
         val exemptFollowedSettings = PtiloSettings(
-            deleteAIIllust = true,
-            aiBlockStrength = PtiloAiTagRules.AI_BLOCK_STRENGTH_HIDE,
-            aiBlockExemptFollowedAuthors = true
+            browsing = BrowsingSettings(
+                deleteAIIllust = true,
+                aiBlockStrength = PtiloAiTagRules.AI_BLOCK_STRENGTH_HIDE,
+                aiBlockExemptFollowedAuthors = true,
+            ),
         )
         val aiIllust = PixivIllust(
             id = 10L,
@@ -424,7 +434,7 @@ class PtiloFilterRulesTest {
         assertTrue(PtiloAiTagRules.shouldFilterIllustByAi(aiIllust, exemptFollowedSettings))
 
         // deleteAIIllust = false -> 放行
-        val offSettings = exemptFollowedSettings.copy(deleteAIIllust = false)
+        val offSettings = exemptFollowedSettings.copy(browsing = exemptFollowedSettings.browsing.copy(deleteAIIllust = false))
         assertEquals(
             PtiloAiTagRules.AiFilterAction.NONE,
             PtiloAiTagRules.evaluateIllustAi(aiIllust, offSettings)
@@ -433,7 +443,7 @@ class PtiloFilterRulesTest {
 
         // aiBlockStrength = 1 (BLUR) -> 模糊打码保留在列表中，不被完全过滤
         val blurSettings = exemptFollowedSettings.copy(
-            aiBlockStrength = PtiloAiTagRules.AI_BLOCK_STRENGTH_BLUR
+            browsing = exemptFollowedSettings.browsing.copy(aiBlockStrength = PtiloAiTagRules.AI_BLOCK_STRENGTH_BLUR),
         )
         assertEquals(
             PtiloAiTagRules.AiFilterAction.BLUR,
@@ -471,9 +481,11 @@ class PtiloFilterRulesTest {
     @Test
     fun testNovelAiFilterEvaluation() {
         val settings = PtiloSettings(
-            deleteAIIllust = true,
-            aiBlockStrength = PtiloAiTagRules.AI_BLOCK_STRENGTH_HIDE,
-            aiBlockExemptAuthorIds = listOf(777L)
+            browsing = BrowsingSettings(
+                deleteAIIllust = true,
+                aiBlockStrength = PtiloAiTagRules.AI_BLOCK_STRENGTH_HIDE,
+                aiBlockExemptAuthorIds = listOf(777L),
+            ),
         )
 
         val aiNovel = PixivNovel(

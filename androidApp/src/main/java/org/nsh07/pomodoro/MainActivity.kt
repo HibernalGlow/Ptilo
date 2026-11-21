@@ -78,20 +78,36 @@ class MainActivity : ComponentActivity() {
                         onExitApp = { finish() },
                         onThemeChange = { next ->
                             appTheme = next
-                            settingsRepository.save(settingsRepository.load().copy(appTheme = next))
+                            settingsRepository.save(settingsRepository.load().let { current ->
+                                current.copy(
+                                    appearance = current.appearance.copy(appTheme = next),
+                                )
+                            })
                         },
                         onSeedColorChange = { next ->
                             seedColor = next
                             val argb = next.toArgb().toLong() and 0xFFFFFFFFL
-                            settingsRepository.save(settingsRepository.load().copy(seedColorArgb = argb))
+                            settingsRepository.save(settingsRepository.load().let { current ->
+                                current.copy(
+                                    appearance = current.appearance.copy(seedColorArgb = argb),
+                                )
+                            })
                         },
                         onBlackThemeChange = { next ->
                             blackTheme = next
-                            settingsRepository.save(settingsRepository.load().copy(blackTheme = next))
+                            settingsRepository.save(settingsRepository.load().let { current ->
+                                current.copy(
+                                    appearance = current.appearance.copy(blackTheme = next),
+                                )
+                            })
                         },
                         onLanguageChange = { next ->
                             appLanguage = next
-                            settingsRepository.save(settingsRepository.load().copy(appLanguage = next))
+                            settingsRepository.save(settingsRepository.load().let { current ->
+                                current.copy(
+                                    appearance = current.appearance.copy(appLanguage = next),
+                                )
+                            })
                         },
                         onSyncPersistedAppearance = { restored ->
                             appTheme = restored.appTheme

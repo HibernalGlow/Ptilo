@@ -31,34 +31,34 @@ internal fun PtiloFeedPresentationSettings(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("各入口信息流布局", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         FeedLayoutChoiceRow("发现页", settings.discoverFeedLayout) {
-            onUpdateSettings(settings.copy(discoverFeedLayout = it))
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(discoverFeedLayout = it)))
         }
         FeedLayoutChoiceRow("动态页", settings.followingFeedLayout) {
-            onUpdateSettings(settings.copy(followingFeedLayout = it))
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(followingFeedLayout = it)))
         }
         FeedLayoutChoiceRow("搜索页", settings.searchFeedLayout) {
-            onUpdateSettings(settings.copy(searchFeedLayout = it))
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(searchFeedLayout = it)))
         }
         FeedLayoutChoiceRow("榜单页", settings.rankingFeedLayout) {
-            onUpdateSettings(settings.copy(rankingFeedLayout = it))
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(rankingFeedLayout = it)))
         }
         FeedLayoutChoiceRow("推荐页", settings.recommendationsFeedLayout) {
-            onUpdateSettings(settings.copy(recommendationsFeedLayout = it))
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(recommendationsFeedLayout = it)))
         }
         FeedLayoutChoiceRow("我的收藏", settings.libraryFeedLayout) {
-            onUpdateSettings(settings.copy(libraryFeedLayout = it))
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(libraryFeedLayout = it)))
         }
         FeedLayoutChoiceRow("稍后观看", settings.watchLaterFeedLayout) {
-            onUpdateSettings(settings.copy(watchLaterFeedLayout = it))
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(watchLaterFeedLayout = it)))
         }
         FeedLayoutChoiceRow("浏览历史", settings.historyFeedLayout) {
-            onUpdateSettings(settings.copy(historyFeedLayout = it))
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(historyFeedLayout = it)))
         }
         FeedLayoutChoiceRow("推荐历史", settings.recommendationHistoryFeedLayout) {
-            onUpdateSettings(settings.copy(recommendationHistoryFeedLayout = it))
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(recommendationHistoryFeedLayout = it)))
         }
         FeedLayoutChoiceRow("R-18", settings.r18FeedLayout) {
-            onUpdateSettings(settings.copy(r18FeedLayout = it))
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(r18FeedLayout = it)))
         }
 
         Text("社交信息流媒体", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -67,10 +67,10 @@ internal fun PtiloFeedPresentationSettings(
             selected = settings.multiImageLayoutMode,
             options = MultiImageLayoutMode.entries,
             optionLabel = { it.displayName },
-            onSelected = { onUpdateSettings(settings.copy(multiImageLayoutMode = it)) }
+            onSelected = { onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(multiImageLayoutMode = it))) }
         )
         MergeSingleImagePostsSetting(settings.mergeSingleImagePosts) {
-            onUpdateSettings(settings.copy(mergeSingleImagePosts = it))
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(mergeSingleImagePosts = it)))
         }
         if (!settings.mergeSingleImagePosts) {
             EnumChoiceRow(
@@ -78,7 +78,7 @@ internal fun PtiloFeedPresentationSettings(
                 selected = settings.socialPostColumnMode,
                 options = SocialPostColumnMode.entries,
                 optionLabel = { it.displayName },
-                onSelected = { onUpdateSettings(settings.copy(socialPostColumnMode = it)) }
+                onSelected = { onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(socialPostColumnMode = it))) }
             )
         }
     }

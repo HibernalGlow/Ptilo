@@ -278,7 +278,7 @@ fun PtiloMainScreen(
             org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordSearch(word)
             val nextHist = (listOf(trimmed) + settings.searchHistory.filterNot { it == trimmed }).take(20)
             if (nextHist != settings.searchHistory) {
-                val updated = settings.copy(searchHistory = nextHist)
+                val updated = settings.copy(search = settings.search.copy(searchHistory = nextHist))
                 settings = updated
                 settingsRepository.save(updated)
             }
@@ -338,7 +338,7 @@ fun PtiloMainScreen(
                 if (force) snackbarMessage = "没有可检查的自动监测预设"
                 return@launch
             }
-            val nextSettings = settings.copy(searchPresets = updatedPresets)
+            val nextSettings = settings.copy(search = settings.search.copy(searchPresets = updatedPresets))
             settings = nextSettings
             settingsRepository.save(nextSettings)
             if (force || updatedCount > 0) {
@@ -454,15 +454,24 @@ fun PtiloMainScreen(
         val showPinnedLeft = showDockedSidebar && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.LEFT
         val showPinnedRight = showDockedSidebar && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.RIGHT
 
-        fun persistDetailSidebarWidth(widthDp: Int) { val updated = settings.copy(detailSidebarWidthDp = widthDp); settings = updated; settingsRepository.save(updated) }
+        fun persistDetailSidebarWidth(widthDp: Int) { val updated = settings.copy(
+            artworkDetail = settings.artworkDetail.copy(detailSidebarWidthDp = widthDp),
+        ); settings = updated; settingsRepository.save(updated) }
 
         @Composable
         fun renderInspector(presentationStyle: DetailPresentationStyle, isWideOverlay: Boolean, inspectorPadding: Dp = 16.dp) {
             DetailInspectorHost(
                 illust = selectedIllust, novel = selectedNovel, settings = settings, pixivUseCases = pixivUseCases,
                 presentationStyle = presentationStyle, isPhone = isPhone, isWideOverlay = isWideOverlay, bottomPadding = inspectorPadding,
-                onChangeStyle = { style, side -> val u = settings.copy(detailPresentationStyle = style, detailSidebarSide = side); settings = u; settingsRepository.save(u) },
-                onToggleSidebarPinned = { pinned -> val u = settings.copy(detailSidebarPinned = pinned); settings = u; settingsRepository.save(u) },
+                onChangeStyle = { style, side -> val u = settings.copy(
+                    artworkDetail = settings.artworkDetail.copy(
+                        detailPresentationStyle = style,
+                        detailSidebarSide = side,
+                    ),
+                ); settings = u; settingsRepository.save(u) },
+                onToggleSidebarPinned = { pinned -> val u = settings.copy(
+                    artworkDetail = settings.artworkDetail.copy(detailSidebarPinned = pinned),
+                ); settings = u; settingsRepository.save(u) },
                 onChangeSidebarWidth = ::persistDetailSidebarWidth,
                 onClose = { selectedIllust = null; selectedNovel = null },
                 onOpenArtist = { illust -> openArtistWs(illust.authorId, illust.authorName) },
@@ -705,12 +714,12 @@ fun PtiloMainScreen(
                                         onSearch = { executeSearch(it, append = false) },
                                         onTogglePinQuery = { q ->
                                             val nextPinned = if (q in settings.pinnedSearches) settings.pinnedSearches - q else (listOf(q) + settings.pinnedSearches).take(16)
-                                            val updated = settings.copy(pinnedSearches = nextPinned)
+                                            val updated = settings.copy(search = settings.search.copy(pinnedSearches = nextPinned))
                                             settings = updated
                                             settingsRepository.save(updated)
                                         },
                                         onClearSearchHistory = {
-                                            val updated = settings.copy(searchHistory = emptyList())
+                                            val updated = settings.copy(search = settings.search.copy(searchHistory = emptyList()))
                                             settings = updated
                                             settingsRepository.save(updated)
                                         },
@@ -724,7 +733,11 @@ fun PtiloMainScreen(
                                                 currentItems = searchItems,
                                                 autoCheck = autoCheck
                                             )
-                                            val updated = settings.copy(searchPresets = listOf(newPreset) + settings.searchPresets.take(29))
+                                            val updated = settings.copy(
+                                                search = settings.search.copy(
+                                                    searchPresets = listOf(newPreset) + settings.searchPresets.take(29),
+                                                ),
+                                            )
                                             settings = updated
                                             settingsRepository.save(updated)
                                             activePresetId = newPreset.id
@@ -740,7 +753,11 @@ fun PtiloMainScreen(
                                             )
                                         },
                                         onDeletePreset = { presetId ->
-                                            val updated = settings.copy(searchPresets = settings.searchPresets.filterNot { it.id == presetId })
+                                            val updated = settings.copy(
+                                                search = settings.search.copy(
+                                                    searchPresets = settings.searchPresets.filterNot { it.id == presetId },
+                                                ),
+                                            )
                                             settings = updated
                                             settingsRepository.save(updated)
                                             if (activePresetId == presetId) activePresetId = null
@@ -750,7 +767,7 @@ fun PtiloMainScreen(
                                             val updatedPresets = settings.searchPresets.map { p ->
                                                 if (p.id == presetId) p.copy(autoCheckEnabled = !p.autoCheckEnabled) else p
                                             }
-                                            val updated = settings.copy(searchPresets = updatedPresets)
+                                            val updated = settings.copy(search = settings.search.copy(searchPresets = updatedPresets))
                                             settings = updated
                                             settingsRepository.save(updated)
                                         },

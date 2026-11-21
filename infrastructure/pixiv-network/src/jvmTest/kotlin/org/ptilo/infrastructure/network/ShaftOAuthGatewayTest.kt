@@ -9,6 +9,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.ptilo.core.domain.PixivConnectionSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.ProxyType
 import java.io.IOException
@@ -22,7 +23,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class ShaftOAuthGatewayTest {
-    private val settings = PtiloSettings(desktopProxyType = ProxyType.DIRECT)
+    private val settings = PtiloSettings(network = PixivConnectionSettings(desktopProxyType = ProxyType.DIRECT))
     private val successBody = """
         {
           "access_token": "test-access", "refresh_token": "test-refresh", "expires_in": 120,

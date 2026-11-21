@@ -76,9 +76,11 @@ internal fun NetworkSettingsDetailPane(
                 onCheckedChange = {
                     val defaultTimeout = ImageReadTimeout.defaultSeconds(it)
                     onUpdateSettings(settings.copy(
-                        directConnect = it,
-                        imageReadTimeout = defaultTimeout,
-                        imageReadTimeoutSeconds = defaultTimeout
+                        network = settings.network.copy(
+                            directConnect = it,
+                            imageReadTimeout = defaultTimeout,
+                            imageReadTimeoutSeconds = defaultTimeout,
+                        ),
                     ))
                 }
             )
@@ -91,7 +93,7 @@ internal fun NetworkSettingsDetailPane(
                 description = s.secureDnsDesc,
                 index = 1,
                 count = 3,
-                onCheckedChange = { onUpdateSettings(settings.copy(useSecureDns = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(network = settings.network.copy(useSecureDns = it))) }
             )
         }
         item {
@@ -107,7 +109,12 @@ internal fun NetworkSettingsDetailPane(
                 trailingIcon = {
                     IconButton(onClick = {
                         val seconds = ImageReadTimeout.defaultSeconds(settings.directConnect)
-                        onUpdateSettings(settings.copy(imageReadTimeout = seconds, imageReadTimeoutSeconds = seconds))
+                        onUpdateSettings(settings.copy(
+                            network = settings.network.copy(
+                                imageReadTimeout = seconds,
+                                imageReadTimeoutSeconds = seconds,
+                            ),
+                        ))
                     }) {
                         Icon(painterResource(Res.drawable.refresh), contentDescription = "重置")
                     }
@@ -115,7 +122,12 @@ internal fun NetworkSettingsDetailPane(
                 shape = bottomListItemShape,
                 onValueChangeFinished = {
                     val seconds = it.roundToInt()
-                    onUpdateSettings(settings.copy(imageReadTimeout = seconds, imageReadTimeoutSeconds = seconds))
+                    onUpdateSettings(settings.copy(
+                        network = settings.network.copy(
+                            imageReadTimeout = seconds,
+                            imageReadTimeoutSeconds = seconds,
+                        ),
+                    ))
                 }
             )
         }
@@ -125,7 +137,7 @@ internal fun NetworkSettingsDetailPane(
         // 第 2 组：完整 5 档 ImageHostMode（直接复用 Shaft ImageHostManager）
         itemsIndexed(ImageHostMode.entries) { index, mode ->
             SegmentedListItem(
-                onClick = { onUpdateSettings(settings.copy(imageHostMode = mode)) },
+                onClick = { onUpdateSettings(settings.copy(network = settings.network.copy(imageHostMode = mode))) },
                 leadingContent = {
                     RadioButton(selected = settings.imageHostMode == mode, onClick = null)
                 },
@@ -152,7 +164,7 @@ internal fun NetworkSettingsDetailPane(
                         if (settings.imageHostMode == ImageHostMode.CUSTOM) {
                             OutlinedTextField(
                                 value = settings.customImageHost,
-                                onValueChange = { onUpdateSettings(settings.copy(customImageHost = it)) },
+                                onValueChange = { onUpdateSettings(settings.copy(network = settings.network.copy(customImageHost = it))) },
                                 label = { Text(s.customImageHostLabel) },
                                 singleLine = true,
                                 shape = shapes.large,
@@ -161,7 +173,7 @@ internal fun NetworkSettingsDetailPane(
                         }
                         OutlinedTextField(
                             value = settings.appApiProxy,
-                            onValueChange = { onUpdateSettings(settings.copy(appApiProxy = it)) },
+                            onValueChange = { onUpdateSettings(settings.copy(network = settings.network.copy(appApiProxy = it))) },
                             label = { Text(s.appApiProxyLabel) },
                             singleLine = true,
                             shape = shapes.large,
@@ -169,7 +181,7 @@ internal fun NetworkSettingsDetailPane(
                         )
                         OutlinedTextField(
                             value = settings.githubProxy,
-                            onValueChange = { onUpdateSettings(settings.copy(githubProxy = it)) },
+                            onValueChange = { onUpdateSettings(settings.copy(network = settings.network.copy(githubProxy = it))) },
                             label = { Text(s.githubProxyLabel) },
                             singleLine = true,
                             shape = shapes.large,
@@ -179,7 +191,7 @@ internal fun NetworkSettingsDetailPane(
                             ProxyType.entries.forEach { p ->
                                 FilterChip(
                                     selected = settings.desktopProxyType == p,
-                                    onClick = { onUpdateSettings(settings.copy(desktopProxyType = p)) },
+                                    onClick = { onUpdateSettings(settings.copy(network = settings.network.copy(desktopProxyType = p))) },
                                     label = { Text(p.displayName) },
                                     shape = CircleShape
                                 )
@@ -189,7 +201,7 @@ internal fun NetworkSettingsDetailPane(
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 OutlinedTextField(
                                     value = settings.desktopProxyHost,
-                                    onValueChange = { onUpdateSettings(settings.copy(desktopProxyHost = it)) },
+                                    onValueChange = { onUpdateSettings(settings.copy(network = settings.network.copy(desktopProxyHost = it))) },
                                     label = { Text(s.proxyHostLabel) },
                                     singleLine = true,
                                     shape = shapes.large,
@@ -199,7 +211,11 @@ internal fun NetworkSettingsDetailPane(
                                     value = settings.desktopProxyPort.toString(),
                                     onValueChange = { raw ->
                                         raw.filter { it.isDigit() }.toIntOrNull()?.let { port ->
-                                            onUpdateSettings(settings.copy(desktopProxyPort = port.coerceIn(1, 65535)))
+                                            onUpdateSettings(settings.copy(
+                                                network = settings.network.copy(
+                                                    desktopProxyPort = port.coerceIn(1, 65535),
+                                                ),
+                                            ))
                                         }
                                     },
                                     label = { Text(s.proxyPortLabel) },

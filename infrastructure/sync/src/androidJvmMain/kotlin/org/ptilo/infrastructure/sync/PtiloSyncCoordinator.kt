@@ -69,26 +69,30 @@ class PtiloSyncCoordinator(
         }
         if (currentSettings.syncIncludeSettings && imported != null) {
             // 保留本机同步配置字段避免被旧配置覆盖掉当前同步通道
-            nextSettings = imported.settings.copy(
-                syncProvider = currentSettings.syncProvider,
-                syncAutoEnabled = currentSettings.syncAutoEnabled,
-                syncIntervalMinutes = currentSettings.syncIntervalMinutes,
-                syncConflictPolicy = currentSettings.syncConflictPolicy,
-                syncWebDavUrl = currentSettings.syncWebDavUrl,
-                syncWebDavRemotePath = currentSettings.syncWebDavRemotePath,
-                syncGithubRepo = currentSettings.syncGithubRepo,
-                syncGithubBranch = currentSettings.syncGithubBranch,
-                syncGithubFilePath = currentSettings.syncGithubFilePath
-            )
+            nextSettings = imported.settings.let { current ->
+                current.copy(
+                    sync = current.sync.copy(
+                        syncProvider = currentSettings.syncProvider,
+                        syncAutoEnabled = currentSettings.syncAutoEnabled,
+                        syncIntervalMinutes = currentSettings.syncIntervalMinutes,
+                        syncConflictPolicy = currentSettings.syncConflictPolicy,
+                        syncWebDavUrl = currentSettings.syncWebDavUrl,
+                        syncWebDavRemotePath = currentSettings.syncWebDavRemotePath,
+                        syncGithubRepo = currentSettings.syncGithubRepo,
+                        syncGithubBranch = currentSettings.syncGithubBranch,
+                        syncGithubFilePath = currentSettings.syncGithubFilePath,
+                    ),
+                )
+            }
         }
         if (currentSettings.syncIncludeSearchPresets && envelope.searchPresets.isNotEmpty()) {
-            nextSettings = nextSettings.copy(searchPresets = envelope.searchPresets)
+            nextSettings = nextSettings.copy(search = nextSettings.search.copy(searchPresets = envelope.searchPresets))
         }
         if (envelope.pinnedAuthors.isNotEmpty()) {
-            nextSettings = nextSettings.copy(pinnedAuthors = envelope.pinnedAuthors)
+            nextSettings = nextSettings.copy(bookmarks = nextSettings.bookmarks.copy(pinnedAuthors = envelope.pinnedAuthors))
         }
         if (envelope.pinnedAuthors.isNotEmpty()) {
-            nextSettings = nextSettings.copy(pinnedAuthors = envelope.pinnedAuthors)
+            nextSettings = nextSettings.copy(bookmarks = nextSettings.bookmarks.copy(pinnedAuthors = envelope.pinnedAuthors))
         }
         settingsRepository.save(nextSettings)
 
@@ -182,8 +186,7 @@ class PtiloSyncCoordinator(
         val applied = applyEnvelopeToLocal(merged, settings)
         val summary = "${direction.label}成功 · 预设 ${merged.searchPresets.size} · 历史 ${merged.browseHistory.size} · 稍后再看 ${merged.watchLater.size}"
         val finalSettings = applied.copy(
-            syncLastTimestamp = now,
-            syncLastSummary = summary
+            sync = applied.sync.copy(syncLastTimestamp = now, syncLastSummary = summary),
         )
         settingsRepository.save(finalSettings)
 

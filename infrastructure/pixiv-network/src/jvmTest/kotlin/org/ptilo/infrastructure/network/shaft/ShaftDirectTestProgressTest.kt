@@ -11,6 +11,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.ptilo.core.domain.ProxyType
+import org.ptilo.core.domain.PixivConnectionSettings
 import org.ptilo.core.domain.PtiloSettings
 import java.net.InetSocketAddress
 
@@ -34,7 +35,7 @@ class ShaftDirectTestProgressTest {
                     "127.0.0.1:${server.address.port}", "proxy", null, TargetKind.APP_API,
                     rootUrl = "http://127.0.0.1:${server.address.port}"
                 ),
-                settings = PtiloSettings(desktopProxyType = ProxyType.DIRECT),
+                settings = PtiloSettings(network = PixivConnectionSettings(desktopProxyType = ProxyType.DIRECT)),
                 addStep = { _, step -> steps.add(step); steps.lastIndex },
                 updateStep = { _, index, detail, status -> steps[index] = steps[index].copy(detail = detail, status = status) },
                 setStatus = { _, _ -> fail("Both forwarding paths returned a response") },
@@ -82,7 +83,7 @@ class ShaftDirectTestProgressTest {
             prober.probeAppApiEndpoints(
                 idx = 0,
                 cfg = prober.buildAppApiConfig(null),
-                settings = PtiloSettings(directConnect = true),
+                settings = PtiloSettings(network = PixivConnectionSettings(directConnect = true)),
                 addStep = { _, step -> steps.add(step); steps.lastIndex },
                 updateStep = { _, index, detail, result -> steps[index] = steps[index].copy(detail = detail, status = result) },
                 setStatus = { _, result -> status = result },

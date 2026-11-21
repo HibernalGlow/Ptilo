@@ -6,6 +6,7 @@ import org.ptilo.core.domain.FeedLayoutMode.MASONRY
 import org.ptilo.core.domain.FeedLayoutMode.SOCIAL
 import org.ptilo.core.domain.MultiImageLayoutMode.GRID
 import org.ptilo.core.domain.MultiImageLayoutMode.TILED
+import org.ptilo.core.domain.FeedPresentationSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode.DOUBLE
 import org.ptilo.core.domain.SocialPostColumnMode.SINGLE
@@ -14,14 +15,31 @@ class FeedPresentationSettingsCompatTest {
     @Test
     fun everyEntryAndMediaOptionCanPersistIndependently() {
         val allSocial = PtiloSettings(
-            discoverFeedLayout = SOCIAL, followingFeedLayout = SOCIAL, searchFeedLayout = SOCIAL,
-            rankingFeedLayout = SOCIAL, recommendationsFeedLayout = SOCIAL, libraryFeedLayout = SOCIAL,
-            watchLaterFeedLayout = SOCIAL, historyFeedLayout = SOCIAL, recommendationHistoryFeedLayout = SOCIAL,
-            r18FeedLayout = SOCIAL, multiImageLayoutMode = TILED, socialPostColumnMode = DOUBLE, mergeSingleImagePosts = true
+            feedPresentation = FeedPresentationSettings(
+                discoverFeedLayout = SOCIAL,
+                followingFeedLayout = SOCIAL,
+                searchFeedLayout = SOCIAL,
+                rankingFeedLayout = SOCIAL,
+                recommendationsFeedLayout = SOCIAL,
+                libraryFeedLayout = SOCIAL,
+                watchLaterFeedLayout = SOCIAL,
+                historyFeedLayout = SOCIAL,
+                recommendationHistoryFeedLayout = SOCIAL,
+                r18FeedLayout = SOCIAL,
+                multiImageLayoutMode = TILED,
+                socialPostColumnMode = DOUBLE,
+                mergeSingleImagePosts = true,
+            ),
         )
         val mixed = allSocial.copy(
-            discoverFeedLayout = MASONRY, searchFeedLayout = MASONRY, libraryFeedLayout = MASONRY,
-            historyFeedLayout = MASONRY, r18FeedLayout = MASONRY, mergeSingleImagePosts = false
+            feedPresentation = allSocial.feedPresentation.copy(
+                discoverFeedLayout = MASONRY,
+                searchFeedLayout = MASONRY,
+                libraryFeedLayout = MASONRY,
+                historyFeedLayout = MASONRY,
+                r18FeedLayout = MASONRY,
+                mergeSingleImagePosts = false,
+            ),
         )
         for (settings in listOf(allSocial, mixed)) {
             val restored = ShaftSettingsCompat.importFromJson(ShaftSettingsCompat.exportToJson(settings)).settings

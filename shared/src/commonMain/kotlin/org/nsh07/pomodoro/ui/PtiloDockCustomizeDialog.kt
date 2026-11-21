@@ -69,7 +69,7 @@ fun PtiloDockCustomizeDialog(
         },
         dismissButton = {
             TextButton(onClick = {
-                onUpdateSettings(if (showPageOrder) settings.copy(tabOrders = emptyMap())
+                onUpdateSettings(if (showPageOrder) settings.copy(navigation = settings.navigation.copy(tabOrders = emptyMap()))
                     else settings.withDockProfile(editedPlatform, editedPlatform.defaultProfile()))
             }) { Text(if (showPageOrder) "重置页面顺序" else "重置${editedPlatform.label}") }
         },
@@ -108,7 +108,9 @@ private fun PtiloPageTabOrderSettings(settings: PtiloSettings, onUpdateSettings:
                     if (isModified) {
                         TextButton(
                             onClick = {
-                                onUpdateSettings(settings.copy(tabOrders = settings.tabOrders - groupKey))
+                                onUpdateSettings(settings.copy(
+                                    navigation = settings.navigation.copy(tabOrders = settings.tabOrders - groupKey),
+                                ))
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                             modifier = Modifier.height(28.dp)

@@ -327,7 +327,7 @@ class PixivShaftFeaturesTest {
                 listOf(PixivNovel(id = 3), PixivNovel(id = 4, user = PixivUser(id = 10)))
             )
         }
-        val settings = SimpleSettingsRepo().apply { this.settings = PtiloSettings(filterMutedInFeeds = true) }
+        val settings = SimpleSettingsRepo().apply { this.settings = PtiloSettings(browsing = BrowsingSettings(filterMutedInFeeds = true)) }
         val muted = MemoryMuteRepo().apply {
             addMuteWork(2, "novel", "Blocked work")
             addMuteUser(10, "Blocked author")

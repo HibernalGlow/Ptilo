@@ -13,6 +13,7 @@ import org.junit.Before
 import org.junit.Test
 import org.ptilo.core.contracts.ExitCodes
 import org.ptilo.core.contracts.PtiloJson
+import org.ptilo.core.domain.PixivConnectionSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.network.shaft.DirectOverallStatus
 import org.ptilo.infrastructure.network.shaft.DirectTestSnapshot
@@ -26,7 +27,7 @@ class DirectTestCommandTest {
     @Before fun setup() {
         directory = Files.createTempDirectory("ptilo-direct-cli-test-").toFile()
         PtiloDatabase.initialize(directory)
-        SqliteSettingsRepository().save(PtiloSettings(directConnect = true, useSecureDns = true))
+        SqliteSettingsRepository().save(PtiloSettings(network = PixivConnectionSettings(directConnect = true, useSecureDns = true)))
     }
     @After fun cleanup() { directory.deleteRecursively() }
 
@@ -50,11 +51,14 @@ class DirectTestCommandTest {
 
     @Test fun noProxyUsesOfficialOriginsWithoutChangingSavedSettings() {
         val settings = PtiloSettings(
-            desktopProxyType = org.ptilo.core.domain.ProxyType.HTTP,
-            desktopProxyHost = "127.0.0.1", desktopProxyPort = 7890,
-            appApiProxy = "https://api.example.test",
-            imageHostMode = org.ptilo.core.domain.ImageHostMode.CUSTOM,
-            customImageHost = "https://images.example.test"
+            network = PixivConnectionSettings(
+                desktopProxyType = org.ptilo.core.domain.ProxyType.HTTP,
+                desktopProxyHost = "127.0.0.1",
+                desktopProxyPort = 7890,
+                appApiProxy = "https://api.example.test",
+                imageHostMode = org.ptilo.core.domain.ImageHostMode.CUSTOM,
+                customImageHost = "https://images.example.test",
+            ),
         )
         SqliteSettingsRepository().save(settings)
         val savedSettings = SqliteSettingsRepository().load()

@@ -10,6 +10,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.ptilo.core.domain.ProxyType
+import org.ptilo.core.domain.PixivConnectionSettings
 import org.ptilo.core.domain.PtiloSettings
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -47,8 +48,7 @@ class DirectConnectTransportTest {
     @Test
     fun directModeDisablesSystemProxyForDnsAndApiTransport() {
         val settings = PtiloSettings(
-            directConnect = true,
-            desktopProxyType = ProxyType.SYSTEM
+            network = PixivConnectionSettings(directConnect = true, desktopProxyType = ProxyType.SYSTEM),
         )
         val client = PixivNetworkFactory.createApiClient(settings)
         assertEquals(Proxy.NO_PROXY, client.proxy)
@@ -57,11 +57,13 @@ class DirectConnectTransportTest {
     @Test
     fun proxyModeDoesNotInstallPlatformTransport() {
         val builder = OkHttpClient.Builder()
-        assertFalse(PixivNetworkFactory.installDirectTransport(builder, PtiloSettings(directConnect = false)))
+        assertFalse(PixivNetworkFactory.installDirectTransport(builder, PtiloSettings(
+            network = PixivConnectionSettings(directConnect = false),
+        )))
         assertFalse(PixivNetworkFactory.installDirectTransport(builder,
-            PtiloSettings(directConnect = true, desktopProxyType = ProxyType.HTTP)))
+            PtiloSettings(network = PixivConnectionSettings(directConnect = true, desktopProxyType = ProxyType.HTTP))))
         assertFalse(PixivNetworkFactory.installDirectTransport(builder,
-            PtiloSettings(directConnect = true, desktopProxyType = ProxyType.SOCKS5)))
+            PtiloSettings(network = PixivConnectionSettings(directConnect = true, desktopProxyType = ProxyType.SOCKS5))))
         assertTrue(builder.interceptors().isEmpty())
     }
 

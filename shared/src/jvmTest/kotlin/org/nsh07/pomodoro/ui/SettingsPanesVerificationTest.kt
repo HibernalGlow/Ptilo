@@ -11,13 +11,15 @@ class SettingsPanesVerificationTest {
         var settings = PtiloSettings()
 
         // 1. Concurrent tasks slider (1..8)
-        settings = settings.copy(downloadConcurrentTasks = 6)
+        settings = settings.copy(download = settings.download.copy(downloadConcurrentTasks = 6))
         assertEquals(6, settings.downloadConcurrentTasks)
 
         // 2. Desktop download dir and filename template
         settings = settings.copy(
-            desktopDownloadDir = "/custom/downloads",
-            fileNameTemplate = "{id}_{title}_{author}_p{page}"
+            download = settings.download.copy(
+                desktopDownloadDir = "/custom/downloads",
+                fileNameTemplate = "{id}_{title}_{author}_p{page}",
+            ),
         )
         assertEquals("/custom/downloads", settings.desktopDownloadDir)
         assertEquals("{id}_{title}_{author}_p{page}", settings.fileNameTemplate)
@@ -40,13 +42,15 @@ class SettingsPanesVerificationTest {
         // 3. Switches: r18DivideSave, AIDivideSave, saveForSeparateAuthorStatus, directDownloadAllImage,
         // autoPostLikeWhenDownload, autoDownloadAfterStar, writeTagsToImageExif
         settings = settings.copy(
-            r18DivideSave = true,
-            AIDivideSave = true,
-            saveForSeparateAuthorStatus = 1,
-            directDownloadAllImage = false,
-            autoPostLikeWhenDownload = true,
-            autoDownloadAfterStar = true,
-            writeTagsToImageExif = true
+            download = settings.download.copy(
+                r18DivideSave = true,
+                AIDivideSave = true,
+                saveForSeparateAuthorStatus = 1,
+                directDownloadAllImage = false,
+                autoPostLikeWhenDownload = true,
+                writeTagsToImageExif = true,
+            ),
+            bookmarks = settings.bookmarks.copy(autoDownloadAfterStar = true),
         )
         assertTrue(settings.r18DivideSave)
         assertTrue(settings.AIDivideSave)
@@ -58,13 +62,15 @@ class SettingsPanesVerificationTest {
 
         // Toggle switches back
         settings = settings.copy(
-            r18DivideSave = false,
-            AIDivideSave = false,
-            saveForSeparateAuthorStatus = 0,
-            directDownloadAllImage = true,
-            autoPostLikeWhenDownload = false,
-            autoDownloadAfterStar = false,
-            writeTagsToImageExif = false
+            download = settings.download.copy(
+                r18DivideSave = false,
+                AIDivideSave = false,
+                saveForSeparateAuthorStatus = 0,
+                directDownloadAllImage = true,
+                autoPostLikeWhenDownload = false,
+                writeTagsToImageExif = false,
+            ),
+            bookmarks = settings.bookmarks.copy(autoDownloadAfterStar = false),
         )
         assertFalse(settings.r18DivideSave)
         assertFalse(settings.AIDivideSave)
@@ -77,8 +83,8 @@ class SettingsPanesVerificationTest {
         // 4. ugoiraSaveFormat segmented button (0=ZIP, 1=GIF, 2=WebP)
         for (fmt in listOf(0, 1, 2)) {
             settings = settings.copy(
-                ugoiraSaveFormat = fmt,
-                shaftNative = settings.shaftNative.copy(ugoiraSaveFormat = fmt)
+                download = settings.download.copy(ugoiraSaveFormat = fmt),
+                shaftNative = settings.shaftNative.copy(ugoiraSaveFormat = fmt),
             )
             assertEquals(fmt, settings.ugoiraSaveFormat)
             assertEquals(fmt, settings.shaftNative.ugoiraSaveFormat)
@@ -86,10 +92,12 @@ class SettingsPanesVerificationTest {
 
         // 5. Custom bucket paths: illustPath, novelPath, gifResultPath, gifZipPath
         settings = settings.copy(
-            illustPath = "CustomIllusts",
-            novelPath = "CustomNovels",
-            gifResultPath = "CustomGifs",
-            gifZipPath = "CustomZips"
+            download = settings.download.copy(
+                illustPath = "CustomIllusts",
+                novelPath = "CustomNovels",
+                gifResultPath = "CustomGifs",
+                gifZipPath = "CustomZips",
+            ),
         )
         assertEquals("CustomIllusts", settings.illustPath)
         assertEquals("CustomNovels", settings.novelPath)
@@ -115,14 +123,14 @@ class SettingsPanesVerificationTest {
         // saveViewHistory, privateStar, deleteStarIllust, autoFollowAfterStar,
         // privateFollow, filterRankBookmarked, filterRecmdBookmarked, searchFilterBookmarked
         settings = settings.copy(
-            saveViewHistory = false,
-            privateStar = true,
-            deleteStarIllust = true,
-            autoFollowAfterStar = true,
-            privateFollow = true,
-            filterRankBookmarked = false,
-            filterRecmdBookmarked = true,
-            searchFilterBookmarked = true
+            history = settings.history.copy(saveViewHistory = false),
+            bookmarks = settings.bookmarks.copy(privateStar = true, autoFollowAfterStar = true, privateFollow = true),
+            browsing = settings.browsing.copy(
+                deleteStarIllust = true,
+                filterRankBookmarked = false,
+                filterRecmdBookmarked = true,
+                searchFilterBookmarked = true,
+            ),
         )
 
         assertFalse(settings.saveViewHistory)
@@ -136,14 +144,18 @@ class SettingsPanesVerificationTest {
 
         // Reset toggles back
         settings = settings.copy(
-            saveViewHistory = true,
-            privateStar = false,
-            deleteStarIllust = false,
-            autoFollowAfterStar = false,
-            privateFollow = false,
-            filterRankBookmarked = true,
-            filterRecmdBookmarked = false,
-            searchFilterBookmarked = false
+            history = settings.history.copy(saveViewHistory = true),
+            bookmarks = settings.bookmarks.copy(
+                privateStar = false,
+                autoFollowAfterStar = false,
+                privateFollow = false,
+            ),
+            browsing = settings.browsing.copy(
+                deleteStarIllust = false,
+                filterRankBookmarked = true,
+                filterRecmdBookmarked = false,
+                searchFilterBookmarked = false,
+            ),
         )
 
         assertTrue(settings.saveViewHistory)
@@ -169,10 +181,12 @@ class SettingsPanesVerificationTest {
         // Update novel filter values and comment filtering:
         // novelFilterMinTextLength, novelFilterMaxTextLength, novelFilterMaxTagNameLength, filterComment
         settings = settings.copy(
-            novelFilterMinTextLength = 1200,
-            novelFilterMaxTextLength = 80000,
-            novelFilterMaxTagNameLength = 15,
-            filterComment = true
+            novelReader = settings.novelReader.copy(
+                novelFilterMinTextLength = 1200,
+                novelFilterMaxTextLength = 80000,
+                novelFilterMaxTagNameLength = 15,
+            ),
+            bookmarks = settings.bookmarks.copy(filterComment = true),
         )
 
         assertEquals(1200, settings.novelFilterMinTextLength)
@@ -182,10 +196,12 @@ class SettingsPanesVerificationTest {
 
         // Reset values
         settings = settings.copy(
-            novelFilterMinTextLength = 0,
-            novelFilterMaxTextLength = 0,
-            novelFilterMaxTagNameLength = 0,
-            filterComment = false
+            novelReader = settings.novelReader.copy(
+                novelFilterMinTextLength = 0,
+                novelFilterMaxTextLength = 0,
+                novelFilterMaxTagNameLength = 0,
+            ),
+            bookmarks = settings.bookmarks.copy(filterComment = false),
         )
 
         assertEquals(0, settings.novelFilterMinTextLength)

@@ -107,11 +107,13 @@ internal fun PtiloSyncSettingsPane(
         credentialStore.save(nextCreds)
         creds = nextCreds
         val updated = settings.copy(
-            syncWebDavUrl = webDavUrl.trim(),
-            syncWebDavRemotePath = webDavPath.trim().ifBlank { "/Ptilo/ptilo-sync.json" },
-            syncGithubRepo = githubRepo.trim(),
-            syncGithubBranch = githubBranch.trim().ifBlank { "main" },
-            syncGithubFilePath = githubPath.trim().ifBlank { "ptilo-sync.json" }
+            sync = settings.sync.copy(
+                syncWebDavUrl = webDavUrl.trim(),
+                syncWebDavRemotePath = webDavPath.trim().ifBlank { "/Ptilo/ptilo-sync.json" },
+                syncGithubRepo = githubRepo.trim(),
+                syncGithubBranch = githubBranch.trim().ifBlank { "main" },
+                syncGithubFilePath = githubPath.trim().ifBlank { "ptilo-sync.json" },
+            ),
         )
         onUpdateSettings(updated)
         return updated
@@ -153,7 +155,7 @@ internal fun PtiloSyncSettingsPane(
                 description = "导出时一并打包已下载的插画与漫画文件",
                 index = 0,
                 count = 3,
-                onCheckedChange = { onUpdateSettings(settings.copy(syncIncludeDownloadsInZip = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncIncludeDownloadsInZip = it))) }
             )
         }
         item {
@@ -164,7 +166,7 @@ internal fun PtiloSyncSettingsPane(
                 description = "将当前账号的 Token 写入备份，换设备导入后可免登录恢复；备份文件请妥善保管",
                 index = 1,
                 count = 3,
-                onCheckedChange = { onUpdateSettings(settings.copy(syncIncludeAccount = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncIncludeAccount = it))) }
             )
         }
         item {
@@ -307,7 +309,7 @@ internal fun PtiloSyncSettingsPane(
                                     text = { Text(provider.displayName) },
                                     onClick = {
                                         providerMenuExpanded = false
-                                        onUpdateSettings(settings.copy(syncProvider = provider))
+                                        onUpdateSettings(settings.copy(sync = settings.sync.copy(syncProvider = provider)))
                                     }
                                 )
                             }
@@ -428,7 +430,7 @@ internal fun PtiloSyncSettingsPane(
                                                 )
                                                 res.onSuccess { fullName ->
                                                     githubRepo = fullName
-                                                    onUpdateSettings(saved.copy(syncGithubRepo = fullName))
+                                                    onUpdateSettings(saved.copy(sync = saved.sync.copy(syncGithubRepo = fullName)))
                                                     statusMessage = "已创建私有仓库：$fullName"
                                                     statusIsError = false
                                                 }.onFailure { err ->
@@ -532,7 +534,7 @@ internal fun PtiloSyncSettingsPane(
                         SyncConflictPolicy.entries.forEachIndexed { idx, policy ->
                             SegmentedButton(
                                 selected = settings.syncConflictPolicy == policy,
-                                onClick = { onUpdateSettings(settings.copy(syncConflictPolicy = policy)) },
+                                onClick = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncConflictPolicy = policy))) },
                                 shape = SegmentedButtonDefaults.itemShape(index = idx, count = SyncConflictPolicy.entries.size),
                                 label = { Text(policy.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             )
@@ -553,7 +555,7 @@ internal fun PtiloSyncSettingsPane(
                 description = "Android 通过 WorkManager、桌面端通过后台调度器自动定时同步（变更 5 秒防抖）",
                 index = 3,
                 count = 4,
-                onCheckedChange = { onUpdateSettings(settings.copy(syncAutoEnabled = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncAutoEnabled = it))) }
             )
         }
 
@@ -566,7 +568,7 @@ internal fun PtiloSyncSettingsPane(
                 trailingLabel = { "${it.roundToInt()} 分钟" },
                 trailingIcon = { Icon(painterResource(Res.drawable.refresh), null) },
                 shape = bottomListItemShape,
-                onValueChangeFinished = { onUpdateSettings(settings.copy(syncIntervalMinutes = it.roundToInt())) }
+                onValueChangeFinished = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncIntervalMinutes = it.roundToInt()))) }
             )
         }
 

@@ -65,7 +65,7 @@ fun resolveTabOrder(settings: PtiloSettings, groupKey: String): List<String> {
 }
 
 internal fun updateTabOrder(settings: PtiloSettings, groupKey: String, newOrder: List<String>): PtiloSettings {
-    return settings.copy(tabOrders = settings.tabOrders + (groupKey to newOrder))
+    return settings.copy(navigation = settings.navigation.copy(tabOrders = settings.tabOrders + (groupKey to newOrder)))
 }
 
 internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrings): String = when (groupKey) {

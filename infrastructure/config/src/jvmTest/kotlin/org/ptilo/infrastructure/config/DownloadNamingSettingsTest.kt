@@ -20,7 +20,7 @@ class DownloadNamingSettingsTest {
     @Test
     fun extensionSettingsRoundTripAndSupportDotPathAccess() {
         val rename = requireNotNull(ShaftSettingsCompat.setByKey(PtiloSettings(), "download.overwrite", "rename"))
-        val settings = rename.copy(downloadPageIndexFrom1 = false, downloadPadPageNumber = true)
+        val settings = rename.copy(download = rename.download.copy(downloadPageIndexFrom1 = false, downloadPadPageNumber = true))
         val decoded = ShaftSettingsCompat.importFromJson(ShaftSettingsCompat.exportToJson(settings)).settings
         assertEquals("Rename", ShaftSettingsCompat.getByKey(decoded, "download.overwrite"))
         assertEquals("false", ShaftSettingsCompat.getByKey(decoded, "download.pageIndexFrom1"))

@@ -124,7 +124,9 @@ internal fun AppearanceSettingsDetailPane(
                             DetailPresentationStyle.entries.forEachIndexed { idx, style ->
                                 SegmentedButton(
                                     selected = settings.detailPresentationStyle == style,
-                                    onClick = { onUpdateSettings(settings.copy(detailPresentationStyle = style)) },
+                                    onClick = { onUpdateSettings(settings.copy(
+                                        artworkDetail = settings.artworkDetail.copy(detailPresentationStyle = style),
+                                    )) },
                                     shape = SegmentedButtonDefaults.itemShape(index = idx, count = DetailPresentationStyle.entries.size),
                                     label = { Text(style.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 )
@@ -132,14 +134,18 @@ internal fun AppearanceSettingsDetailPane(
                         }
                         HideSingleArtworkTabSetting(
                             checked = settings.hideSingleArtworkTab,
-                            onCheckedChange = { onUpdateSettings(settings.copy(hideSingleArtworkTab = it)) }
+                            onCheckedChange = { onUpdateSettings(settings.copy(
+                                artworkDetail = settings.artworkDetail.copy(hideSingleArtworkTab = it),
+                            )) }
                         )
                         if (settings.detailPresentationStyle == DetailPresentationStyle.SIDE_PANEL) {
                             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                                 DetailSidebarSide.entries.forEachIndexed { idx, side ->
                                     SegmentedButton(
                                         selected = settings.detailSidebarSide == side,
-                                        onClick = { onUpdateSettings(settings.copy(detailSidebarSide = side)) },
+                                        onClick = { onUpdateSettings(settings.copy(
+                                            artworkDetail = settings.artworkDetail.copy(detailSidebarSide = side),
+                                        )) },
                                         shape = SegmentedButtonDefaults.itemShape(index = idx, count = DetailSidebarSide.entries.size),
                                         label = { Text(side.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     )
@@ -161,7 +167,7 @@ internal fun AppearanceSettingsDetailPane(
                                 Switch(
                                     checked = settings.detailSidebarPinned,
                                     onCheckedChange = {
-                                        onUpdateSettings(settings.copy(detailSidebarPinned = it))
+                                        onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarPinned = it)))
                                     }
                                 )
                             }
@@ -181,7 +187,11 @@ internal fun AppearanceSettingsDetailPane(
                                     valueRange = DETAIL_SIDEBAR_MIN_WIDTH_DP.toFloat()..DETAIL_SIDEBAR_MAX_WIDTH_DP.toFloat(),
                                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                                     onValueChangeFinished = {
-                                        onUpdateSettings(settings.copy(detailSidebarWidthDp = sidebarWidthDraft.roundToInt()))
+                                        onUpdateSettings(settings.copy(
+                                            artworkDetail = settings.artworkDetail.copy(
+                                                detailSidebarWidthDp = sidebarWidthDraft.roundToInt(),
+                                            ),
+                                        ))
                                     }
                                 )
                                 Text("${sidebarWidthDraft.roundToInt()}dp", style = typography.labelMedium)
@@ -199,7 +209,11 @@ internal fun AppearanceSettingsDetailPane(
                                     Switch(
                                         checked = settings.detailSidebarPlaceholderEnabled,
                                         onCheckedChange = {
-                                            onUpdateSettings(settings.copy(detailSidebarPlaceholderEnabled = it))
+                                            onUpdateSettings(settings.copy(
+                                                artworkDetail = settings.artworkDetail.copy(
+                                                    detailSidebarPlaceholderEnabled = it,
+                                                ),
+                                            ))
                                         }
                                     )
                                 }
@@ -302,7 +316,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "在顶部标题栏左侧展示 Ptilo Expressive 徽标",
                 index = 0,
                 count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(topBarShowLogo = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowLogo = it))) }
             )
         }
         item {
@@ -313,7 +327,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "搜索未作为独立 Tab 时，直接在顶部标题栏提供搜索输入",
                 index = 1,
                 count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(topBarShowSearch = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowSearch = it))) }
             )
         }
         item {
@@ -324,7 +338,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "在顶栏右侧展示 Expressive 风格下载快捷图标与任务角标",
                 index = 2,
                 count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(topBarShowDownloads = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowDownloads = it))) }
             )
         }
         item {
@@ -335,7 +349,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "在顶栏右侧展示 Expressive 风格设置快捷图标",
                 index = 3,
                 count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(topBarShowSettings = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowSettings = it))) }
             )
         }
         item {
@@ -346,7 +360,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "默认收起在「我的」页面中，开启后在顶栏右侧展示快捷账号按钮",
                 index = 4,
                 count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(topBarShowAccount = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowAccount = it))) }
             )
         }
         item {
@@ -357,7 +371,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "在平板/桌面端顶栏展示当前窗口档位与图床镜像状态",
                 index = 5,
                 count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(topBarShowHostBadge = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowHostBadge = it))) }
             )
         }
 
@@ -378,7 +392,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = s.predictiveBackDesc,
                 index = 0,
                 count = 2,
-                onCheckedChange = { onUpdateSettings(settings.copy(predictiveBackEnabled = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(predictiveBackEnabled = it))) }
             )
         }
         item {
@@ -389,7 +403,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = s.confirmExitDesc,
                 index = 1,
                 count = 2,
-                onCheckedChange = { onUpdateSettings(settings.copy(confirmExitEnabled = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(confirmExitEnabled = it))) }
             )
         }
 
@@ -423,7 +437,7 @@ internal fun AppearanceSettingsDetailPane(
                             CardAspectMode.entries.forEachIndexed { idx, mode ->
                                 SegmentedButton(
                                     selected = settings.cardAspectMode == mode,
-                                    onClick = { onUpdateSettings(settings.copy(cardAspectMode = mode)) },
+                                    onClick = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardAspectMode = mode))) },
                                     shape = SegmentedButtonDefaults.itemShape(index = idx, count = CardAspectMode.entries.size),
                                     label = { Text(mode.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 )
@@ -433,7 +447,7 @@ internal fun AppearanceSettingsDetailPane(
                             CardInfoStyle.entries.forEachIndexed { idx, style ->
                                 SegmentedButton(
                                     selected = settings.cardInfoStyle == style,
-                                    onClick = { onUpdateSettings(settings.copy(cardInfoStyle = style)) },
+                                    onClick = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardInfoStyle = style))) },
                                     shape = SegmentedButtonDefaults.itemShape(index = idx, count = CardInfoStyle.entries.size),
                                     label = { Text(style.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 )
@@ -454,7 +468,7 @@ internal fun AppearanceSettingsDetailPane(
                 trailingLabel = { "${it.roundToInt()} dp" },
                 trailingIcon = { Icon(painterResource(Res.drawable.grid_view), null) },
                 shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
-                onValueChangeFinished = { onUpdateSettings(settings.copy(cardMinWidthDp = it.roundToInt())) }
+                onValueChangeFinished = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardMinWidthDp = it.roundToInt()))) }
             )
         }
         item {
@@ -469,7 +483,7 @@ internal fun AppearanceSettingsDetailPane(
                 trailingLabel = { "${it.roundToInt()} dp" },
                 trailingIcon = { Icon(painterResource(Res.drawable.palette), null) },
                 shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
-                onValueChangeFinished = { onUpdateSettings(settings.copy(cardCornerRadiusDp = it.roundToInt())) }
+                onValueChangeFinished = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardCornerRadiusDp = it.roundToInt()))) }
             )
         }
         item {
@@ -481,7 +495,7 @@ internal fun AppearanceSettingsDetailPane(
                 trailingLabel = { "${it.roundToInt()} dp" },
                 trailingIcon = { Icon(painterResource(Res.drawable.grid_view), null) },
                 shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
-                onValueChangeFinished = { onUpdateSettings(settings.copy(cardGridSpacingDp = it.roundToInt())) }
+                onValueChangeFinished = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardGridSpacingDp = it.roundToInt()))) }
             )
         }
         item {
@@ -493,7 +507,7 @@ internal fun AppearanceSettingsDetailPane(
                 trailingLabel = { "${it.roundToInt()} dp" },
                 trailingIcon = { Icon(painterResource(Res.drawable.contrast), null) },
                 shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
-                onValueChangeFinished = { onUpdateSettings(settings.copy(cardBorderWidthDp = it.roundToInt())) }
+                onValueChangeFinished = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardBorderWidthDp = it.roundToInt()))) }
             )
         }
         item {
@@ -505,7 +519,7 @@ internal fun AppearanceSettingsDetailPane(
                 trailingLabel = { "${it.roundToInt()} dp" },
                 trailingIcon = { Icon(painterResource(Res.drawable.view_day), null) },
                 shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
-                onValueChangeFinished = { onUpdateSettings(settings.copy(cardElevationDp = it.roundToInt())) }
+                onValueChangeFinished = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardElevationDp = it.roundToInt()))) }
             )
         }
         item {
@@ -516,7 +530,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "在卡片下方栏或底部叠层展示插画标题",
                 index = 3,
                 count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cardShowTitle = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowTitle = it))) }
             )
         }
         item {
@@ -527,7 +541,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "在卡片副标题展示作者昵称",
                 index = 4,
                 count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cardShowAuthor = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowAuthor = it))) }
             )
         }
         item {
@@ -538,7 +552,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "在瀑布流图片卡片下方展示作者圆形头像",
                 index = 5,
                 count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cardShowAuthorAvatar = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = it))) }
             )
         }
         item {
@@ -549,7 +563,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "展示作品热度与收藏数",
                 index = 6,
                 count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cardShowBookmarks = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowBookmarks = it))) }
             )
         }
         item {
@@ -560,7 +574,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "显示多页 (2P+)、AI、R-18 与系列角标",
                 index = 7,
                 count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cardShowBadges = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowBadges = it))) }
             )
         }
         item {
@@ -571,7 +585,7 @@ internal fun AppearanceSettingsDetailPane(
                 description = "在卡片收藏按钮旁额外提供一键下载原图按钮；默认关闭",
                 index = 8,
                 count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cardShowQuickDownload = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowQuickDownload = it))) }
             )
         }
     }
@@ -607,7 +621,7 @@ internal fun BrowseSettingsDetailPane(
                 title = "记录足迹",
                 description = "查看作品时保存到历史足迹",
                 index = 0, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(saveViewHistory = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(history = settings.history.copy(saveViewHistory = it))) }
             )
         }
         item {
@@ -617,7 +631,7 @@ internal fun BrowseSettingsDetailPane(
                 title = "收藏后自动插入相关推荐",
                 description = "在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方并同步更新推荐历史",
                 index = 1, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(showRelatedWhenStar = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(showRelatedWhenStar = it))) }
             )
         }
         item {
@@ -627,7 +641,7 @@ internal fun BrowseSettingsDetailPane(
                 title = "默认私密收藏",
                 description = "添加收藏时默认使用私密收藏模式",
                 index = 2, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(privateStar = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(privateStar = it))) }
             )
         }
         item {
@@ -637,7 +651,7 @@ internal fun BrowseSettingsDetailPane(
                 title = "允许取消收藏",
                 description = "再次点击已收藏按钮时取消收藏",
                 index = 3, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(deleteStarIllust = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(deleteStarIllust = it))) }
             )
         }
         item {
@@ -647,7 +661,7 @@ internal fun BrowseSettingsDetailPane(
                 title = "收藏后自动关注",
                 description = "收藏画作后自动关注该作者",
                 index = 4, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(autoFollowAfterStar = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(autoFollowAfterStar = it))) }
             )
         }
         item {
@@ -657,7 +671,7 @@ internal fun BrowseSettingsDetailPane(
                 title = "默认私密关注",
                 description = "关注画师时默认使用私密关注模式",
                 index = 5, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(privateFollow = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(privateFollow = it))) }
             )
         }
 
@@ -679,7 +693,7 @@ internal fun BrowseSettingsDetailPane(
                 title = "榜单过滤已收藏",
                 description = "在日榜/周榜/月榜中自动过滤已收藏的作品",
                 index = 0, count = 3,
-                onCheckedChange = { onUpdateSettings(settings.copy(filterRankBookmarked = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(filterRankBookmarked = it))) }
             )
         }
         item {
@@ -689,7 +703,7 @@ internal fun BrowseSettingsDetailPane(
                 title = "推荐流过滤已收藏",
                 description = "在首页发现推荐流中自动过滤已收藏的作品",
                 index = 1, count = 3,
-                onCheckedChange = { onUpdateSettings(settings.copy(filterRecmdBookmarked = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(filterRecmdBookmarked = it))) }
             )
         }
         item {
@@ -699,7 +713,7 @@ internal fun BrowseSettingsDetailPane(
                 title = "搜索过滤已收藏",
                 description = "在搜索结果中自动过滤已收藏的作品",
                 index = 2, count = 4,
-                onCheckedChange = { onUpdateSettings(settings.copy(searchFilterBookmarked = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(searchFilterBookmarked = it))) }
             )
         }
         item {
@@ -709,7 +723,7 @@ internal fun BrowseSettingsDetailPane(
                 title = "推荐页自动向下加载",
                 description = "滚动接近推荐列表底部时自动加载下一页，并同步更新当前推荐历史批次",
                 index = 3, count = 4,
-                onCheckedChange = { onUpdateSettings(settings.copy(autoLoadMoreRecommendations = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(autoLoadMoreRecommendations = it))) }
             )
         }
 
@@ -731,7 +745,7 @@ internal fun BrowseSettingsDetailPane(
                 title = "过滤垃圾评论",
                 description = "自动拦截纯表情、滥发与广告引流评论",
                 index = 0, count = 1,
-                onCheckedChange = { onUpdateSettings(settings.copy(filterComment = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(filterComment = it))) }
             )
         }
         item {
@@ -745,14 +759,22 @@ internal fun BrowseSettingsDetailPane(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(
                                 value = if (settings.novelFilterMinTextLength <= 0) "" else settings.novelFilterMinTextLength.toString(),
-                                onValueChange = { onUpdateSettings(settings.copy(novelFilterMinTextLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0)) },
+                                onValueChange = { onUpdateSettings(settings.copy(
+                                    novelReader = settings.novelReader.copy(
+                                        novelFilterMinTextLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0,
+                                    ),
+                                )) },
                                 label = { Text("最小字数") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = if (settings.novelFilterMaxTextLength <= 0) "" else settings.novelFilterMaxTextLength.toString(),
-                                onValueChange = { onUpdateSettings(settings.copy(novelFilterMaxTextLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0)) },
+                                onValueChange = { onUpdateSettings(settings.copy(
+                                    novelReader = settings.novelReader.copy(
+                                        novelFilterMaxTextLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0,
+                                    ),
+                                )) },
                                 label = { Text("最大字数") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -760,7 +782,11 @@ internal fun BrowseSettingsDetailPane(
                         }
                         OutlinedTextField(
                             value = if (settings.novelFilterMaxTagNameLength <= 0) "" else settings.novelFilterMaxTagNameLength.toString(),
-                            onValueChange = { onUpdateSettings(settings.copy(novelFilterMaxTagNameLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0)) },
+                            onValueChange = { onUpdateSettings(settings.copy(
+                                novelReader = settings.novelReader.copy(
+                                    novelFilterMaxTagNameLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0,
+                                ),
+                            )) },
                             label = { Text("标签最大长度（过滤引流广告）") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()

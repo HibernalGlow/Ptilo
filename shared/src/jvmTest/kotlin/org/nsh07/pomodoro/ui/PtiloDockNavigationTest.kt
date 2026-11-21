@@ -2,6 +2,7 @@ package org.nsh07.pomodoro.ui
 
 import org.ptilo.core.domain.DockPlatform
 import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.dockProfile
 import kotlin.test.Test
@@ -38,8 +39,10 @@ class PtiloDockNavigationTest {
     @Test
     fun normalizeLegacyOrderAndKeepDesktopProfileWhileResizing() {
         val settings = PtiloSettings(
-            dockTabOrder = listOf("ME", "ME", "NOVELS", "DISCOVER"),
-            desktopDockProfile = DockPlatform.DESKTOP.defaultProfile().copy(style = DockStyle.SIDE_RAIL, startupTab = "ME")
+            navigation = NavigationSettings(
+                dockTabOrder = listOf("ME", "ME", "NOVELS", "DISCOVER"),
+                desktopDockProfile = DockPlatform.DESKTOP.defaultProfile().copy(style = DockStyle.SIDE_RAIL, startupTab = "ME"),
+            ),
         )
         val mobile = settings.dockProfile(DockPlatform.MOBILE)
         val order = mobile.orderedTabs()
