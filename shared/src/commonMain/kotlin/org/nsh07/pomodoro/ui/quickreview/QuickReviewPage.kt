@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,6 +60,8 @@ internal data class QuickReviewPageState(
 internal sealed interface QuickReviewCommand {
     data class SelectWork(val index: Int) : QuickReviewCommand
     data class SelectPage(val index: Int) : QuickReviewCommand
+    data class SavePreferences(val preferences: QuickReviewPreferences) : QuickReviewCommand
+    data class ResetRead(val scope: QuickReviewResetScope) : QuickReviewCommand
 }
 
 internal enum class QuickReviewAction : QuickReviewCommand {
@@ -74,6 +77,15 @@ internal fun QuickReviewPage(
     onAction: (QuickReviewCommand) -> Unit,
     artwork: ReviewArt
 ) {
+    var showOptions by rememberSaveable { mutableStateOf(false) }
+    if (showOptions) {
+        QuickReviewOptionsPanel(
+            state.preferences, hasAccount, state.batch != null, state.busy,
+            onDismiss = { showOptions = false },
+            onSave = { showOptions = false; onAction(QuickReviewCommand.SavePreferences(it)) },
+            onReset = { showOptions = false; onAction(QuickReviewCommand.ResetRead(it)) }
+        )
+    }
     val batch = state.batch
     val work = batch?.displayWorks?.getOrNull(batch.currentIndex)
     var confirmClear by rememberSaveable(batch?.id) { mutableStateOf(false) }
@@ -97,6 +109,11 @@ internal fun QuickReviewPage(
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { showOptions = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("回顾设置")
+                }
+            }
             if (useGrid && work != null && !showGrid) {
                 TextButton(onClick = { showFocusedWork = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text("返回网格") }
             }

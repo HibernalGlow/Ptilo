@@ -35,12 +35,19 @@ class QuickReviewStore(
     private fun QuickReviewFileSnapshot.normalized(): QuickReviewFileSnapshot = copy(
         version = 1,
         accounts = accounts.mapValues { (_, account) ->
-            account.copy(
+            val preferences = account.preferences.normalized()
+            val normalized = account.copy(
                 currentBatch = account.currentBatch?.normalized(),
                 works = account.works.distinctBy { it.workId },
                 novels = account.novels.distinctBy { it.workId },
-                preferences = account.preferences.normalized()
+                preferences = preferences
             )
+            // Old versions could persist a batch larger than its saved size (notably mixed media).
+            // Do not resume that immutable list or retain it in previous/next batch history.
+            val batches = listOfNotNull(normalized.currentBatch)
+            if (batches.any { it.works.size + it.novels.size > preferences.limit }) {
+                normalized.withoutReviewBatches().copy(batchGeneration = normalized.batchGeneration + 1)
+            } else normalized
         }
     )
 
@@ -70,7 +77,24 @@ class QuickReviewStore(
     fun preferences(accountId: Long?): QuickReviewPreferences = account(accountId).preferences
 
     fun savePreferences(accountId: Long?, preferences: QuickReviewPreferences) =
-        updateAccount(accountId) { it.copy(preferences = preferences.normalized()) }
+        updateAccount(accountId) { account ->
+            val next = preferences.normalized()
+            if (next == account.preferences) account
+            else if (next.copy(layout = account.preferences.layout) == account.preferences) {
+                account.copy(preferences = next)
+            } else account.withoutReviewBatches().copy(
+                preferences = next, batchGeneration = account.batchGeneration + 1
+            )
+        }
+
+    internal fun batchGeneration(accountId: Long?): Long = account(accountId).batchGeneration
+
+    /** Reset persisted marks, not Pixiv bookmarks or recommendation history. */
+    internal fun resetReadState(accountId: Long?, scope: QuickReviewResetScope) {
+        updateAccount(accountId) { account -> account.resetReading(scope, now()) }
+        // Recovery must not resurrect marks or batches that the user explicitly reset.
+        quickReviewAtomicWrite(fs, "$file.bak", json.encodeToString(snapshot))
+    }
 
     internal fun updatePreview(accountId: Long?, batchId: String, work: IllustSummaryDto) =
         updateAccount(accountId) { account ->
@@ -80,7 +104,7 @@ class QuickReviewStore(
         }
 
     fun startBatch(accountId: Long?, items: List<IllustSummaryDto>, createdAt: Long = now(), firstPages: Map<Long, Int> = emptyMap()): QuickReviewBatchSnapshot {
-        val works = items.distinctBy { it.id }
+        val works = items.distinctBy { it.id }.take(preferences(accountId).limit)
         val batch = QuickReviewBatchSnapshot(
             id = newId(),
             accountId = accountId,
@@ -95,9 +119,10 @@ class QuickReviewStore(
     }
 
     internal fun startNovelBatch(accountId: Long?, novels: List<NovelSummaryDto>): QuickReviewBatchSnapshot {
+        val selected = novels.distinctBy { it.id }.take(preferences(accountId).limit)
         val batch = QuickReviewBatchSnapshot(
-            id = newId(), accountId = accountId, createdAt = now(), workIds = novels.map { it.id },
-            works = emptyList(), novels = novels,
+            id = newId(), accountId = accountId, createdAt = now(), workIds = selected.map { it.id },
+            works = emptyList(), novels = selected,
             source = if (accountId == null) QuickReviewSource.HISTORY else preferences(accountId).source
         ).normalized()
         updateAccount(accountId) { it.copy(currentBatch = batch) }
