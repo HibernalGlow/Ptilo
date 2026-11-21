@@ -355,7 +355,10 @@ class DownloadAndTaskUseCases(
             totalBytes = totalBytes,
             files = effectiveFiles,
             errorMessage = errorMessage,
-            createdAt = createdAt
+            createdAt = createdAt,
+            authorName = authorName,
+            sourceUrl = sourceUrl,
+            destFilePath = destFilePath
         )
     }
 }

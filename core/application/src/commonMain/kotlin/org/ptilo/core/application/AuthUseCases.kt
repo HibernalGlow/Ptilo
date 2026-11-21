@@ -126,6 +126,7 @@ class AuthUseCases(
         userName = userName,
         userAccount = userAccount,
         isPremium = isPremium,
-        isActive = isActive
+        isActive = isActive,
+        avatarUrl = avatarUrl
     )
 }

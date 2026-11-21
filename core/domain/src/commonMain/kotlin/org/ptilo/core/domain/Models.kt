@@ -114,6 +114,27 @@ enum class CardInfoStyle(val displayName: String) {
     MINIMAL("纯图极简")
 }
 
+/** 内容列表的一级展示模式。MASONRY 保持原比例的瀑布流，SOCIAL 提供可滚动的信息流帖子。 */
+@Serializable
+enum class FeedLayoutMode(val displayName: String) {
+    MASONRY("瀑布流"),
+    SOCIAL("社交信息流")
+}
+
+/** 社交信息流中一条作品包含多张图片时的媒体排列方式。 */
+@Serializable
+enum class MultiImageLayoutMode(val displayName: String) {
+    GRID("网格"),
+    TILED("平铺")
+}
+
+/** 社交信息流中单张图片帖子的列数。 */
+@Serializable
+enum class SocialPostColumnMode(val displayName: String) {
+    SINGLE("单列"),
+    DOUBLE("并列")
+}
+
 @Serializable
 enum class DockStyle(val displayName: String) {
     FLOATING_BOTTOM("底部悬浮胶囊"),
@@ -482,6 +503,19 @@ data class PtiloSettings(
     val cardShowBadges: Boolean = true,
     val cardShowQuickDownload: Boolean = false,
 
+    // 各内容入口独立的列表布局配置（兼容旧配置：新增字段使用瀑布流默认值）
+    val discoverFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val followingFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val searchFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val rankingFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val recommendationsFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val libraryFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val watchLaterFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val historyFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val r18FeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val multiImageLayoutMode: MultiImageLayoutMode = MultiImageLayoutMode.GRID,
+    val socialPostColumnMode: SocialPostColumnMode = SocialPostColumnMode.SINGLE,
+
     // 云同步配置（Ptilo 拓展）
     val syncProvider: SyncProviderType = SyncProviderType.NONE,
     val syncAutoEnabled: Boolean = false,
@@ -630,7 +664,8 @@ data class NovelContent(
     val nextNovelId: Long? = null,
     val isBookmarked: Boolean = false,
     val seriesId: Long? = null,
-    val seriesTitle: String? = null
+    val seriesTitle: String? = null,
+    val images: Map<String, String> = emptyMap()
 )
 
 @Serializable

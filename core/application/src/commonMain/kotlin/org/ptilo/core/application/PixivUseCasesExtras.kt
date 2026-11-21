@@ -355,6 +355,7 @@ suspend fun PixivUseCases.getIllustrationDetailWithHistory(illustId: Long): Ptil
                     tags = illust.tags.map { it.name },
                     tagDetails = illust.tags.toWorkTagDetails(),
                     previewUrl = illust.previewUrl,
+                    pageUrls = illust.pageUrls,
                     seriesId = illust.seriesId,
                     seriesTitle = illust.seriesTitle,
                     type = illust.type,
@@ -393,6 +394,7 @@ suspend fun PixivUseCases.getIllustrationInfoWithHistory(illustId: Long): PtiloR
                 tags = illust.tags.map { it.name },
                 tagDetails = illust.tags.toWorkTagDetails(),
                 previewUrl = illust.previewUrl,
+                pageUrls = illust.pageUrls,
                 seriesId = illust.seriesId,
                 seriesTitle = illust.seriesTitle,
                 type = illust.type,
@@ -420,7 +422,8 @@ suspend fun PixivUseCases.readNovelWithHistory(novelId: Long): PtiloResponse<Nov
                 nextNovelId = content.nextNovelId,
                 isBookmarked = content.isBookmarked,
                 seriesId = content.seriesId,
-                seriesTitle = content.seriesTitle
+                seriesTitle = content.seriesTitle,
+                images = content.images
             ),
             meta = PtiloMeta(command = "novel.read", activeUserId = accountRepository.getActiveAccount()?.userId)
         )

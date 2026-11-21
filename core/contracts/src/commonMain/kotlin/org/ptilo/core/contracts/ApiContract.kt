@@ -88,7 +88,8 @@ data class AccountSummaryDto(
     val userName: String,
     val userAccount: String,
     val isPremium: Boolean,
-    val isActive: Boolean
+    val isActive: Boolean,
+    val avatarUrl: String = ""
 )
 
 @Serializable
@@ -120,6 +121,8 @@ data class IllustSummaryDto(
     val isR18: Boolean,
     val tags: List<String>,
     val previewUrl: String,
+    /** 列表接口可直接提供的多图预览地址；旧缓存没有该字段时为空。 */
+    val pageUrls: List<String> = emptyList(),
     val seriesId: Long? = null,
     val seriesTitle: String? = null,
     val type: String = "illust",
@@ -160,6 +163,7 @@ data class NovelSummaryDto(
     val tags: List<String>,
     val coverUrl: String = "",
     val caption: String = "",
+    val authorAvatarUrl: String = "",
     /** Use these original names for tag searches; legacy [tags] may contain translated labels. */
     val tagDetails: List<WorkTagDto> = emptyList()
 )
@@ -187,7 +191,9 @@ data class NovelReadDto(
     val nextNovelId: Long? = null,
     val isBookmarked: Boolean = false,
     val seriesId: Long? = null,
-    val seriesTitle: String? = null
+    val seriesTitle: String? = null,
+    // null identifies caches written before image metadata was persisted.
+    val images: Map<String, String>? = null
 )
 
 @Serializable
@@ -259,7 +265,10 @@ data class DownloadTaskDto(
     val totalBytes: Long,
     val files: List<FileOutputInfo> = emptyList(),
     val errorMessage: String? = null,
-    val createdAt: Long
+    val createdAt: Long,
+    val authorName: String = "",
+    val sourceUrl: String = "",
+    val destFilePath: String = ""
 )
 
 @Serializable

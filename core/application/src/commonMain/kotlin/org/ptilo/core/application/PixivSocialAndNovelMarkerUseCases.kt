@@ -85,6 +85,7 @@ suspend fun PixivUseCases.getNovelMarkers(
                     seriesId = novel.seriesId,
                     seriesTitle = novel.seriesTitle,
                     tags = novel.tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
+                    authorAvatarUrl = novel.user.avatarUrl,
                     tagDetails = novel.tags.toWorkTagDetails()
                 ),
                 marker = NovelMarkerDto(

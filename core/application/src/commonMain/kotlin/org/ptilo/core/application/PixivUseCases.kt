@@ -444,7 +444,8 @@ class PixivUseCases(
                     nextNovelId = content.nextNovelId,
                     isBookmarked = content.isBookmarked,
                     seriesId = content.seriesId,
-                    seriesTitle = content.seriesTitle
+                    seriesTitle = content.seriesTitle,
+                    images = content.images
                 ),
                 meta = PtiloMeta(command = "novel.read", activeUserId = accountRepository.getActiveAccount()?.userId)
             )
@@ -938,6 +939,7 @@ class PixivUseCases(
         isR18 = isR18,
         tags = tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
         previewUrl = previewUrl,
+        pageUrls = pageUrls,
         seriesId = seriesId,
         seriesTitle = seriesTitle,
         type = type,
@@ -958,6 +960,7 @@ class PixivUseCases(
         tags = tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
         coverUrl = coverUrl,
         caption = caption,
+        authorAvatarUrl = user.avatarUrl,
         tagDetails = tags.toWorkTagDetails()
     )
 
