@@ -1,5 +1,6 @@
 package org.ptilo.infrastructure.network
 
+import ceui.lisa.http.BufferCorruptionGuardInterceptor
 import ceui.lisa.http.RubySSLSocketFactory
 import ceui.lisa.http.TrustAllCertManager
 import ceui.lisa.http.AppApiTimeouts
@@ -12,7 +13,6 @@ import okhttp3.Response
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.PtiloSettings
-import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
@@ -196,24 +196,6 @@ object PixivNetworkFactory {
                 }
             }
             return resp
-        }
-    }
-
-    /**
-     * 对齐上游 `ceui.lisa.http.BufferCorruptionGuardInterceptor`：
-     * 将 OkHttp/Okio 并发写缓冲导致的 RuntimeException 降级为 IOException，
-     * 挂载于 networkInterceptor 以便触发连接的暴力拆除与重试。
-     */
-    private class BufferCorruptionGuardInterceptor : Interceptor {
-        override fun intercept(chain: Interceptor.Chain): Response {
-            val request = chain.request()
-            return try {
-                chain.proceed(request)
-            } catch (e: java.util.concurrent.CancellationException) {
-                throw e
-            } catch (e: RuntimeException) {
-                throw IOException("okhttp internal state corrupted for ${request.url}", e)
-            }
         }
     }
 }

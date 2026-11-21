@@ -64,6 +64,51 @@ val syncUpstreamShaftNetworkSources = tasks.register<Sync>("syncUpstreamShaftNet
     into(layout.buildDirectory.dir("generated/upstream-shaft/kotlin"))
 }
 
+// Keep the upstream transfer algorithms intact and exclude Android URI/display entry points.
+val syncUpstreamShaftTransferSources = tasks.register("syncUpstreamShaftTransferSources") {
+    val sourceRoot = rootProject.file("upstream/pixiv-shaft/app/src/main/java")
+    val paths = listOf(
+        "ceui/pixiv/download/StageStore.kt",
+        "ceui/pixiv/download/ImageIntegrityValidator.kt",
+        "ceui/lisa/http/BufferCorruptionGuardInterceptor.kt"
+    )
+    val outputDir = layout.buildDirectory.dir("generated/upstream-shaft-transfer/kotlin")
+    inputs.files(paths.map { sourceRoot.resolve(it) })
+    outputs.dir(outputDir)
+    doLast {
+        paths.forEach { path ->
+            var source = sourceRoot.resolve(path).readText()
+            if (path.endsWith("ImageIntegrityValidator.kt")) {
+                val start = source.indexOf("    /**\n     * 显示侧入口")
+                val end = source.indexOf("    private fun isPng(", start)
+                check(start >= 0 && end > start) { "Review Shaft image integrity platform entry points." }
+                source = source.removeRange(start, end)
+            }
+            source = source.lineSequence().filterNot { line ->
+                line.startsWith("import android.") || line.startsWith("import timber.") ||
+                    line.startsWith("import java.nio.") || line.trimStart().startsWith("Timber.") ||
+                    line.trimStart().startsWith("private data class ByteRepair(")
+            }.joinToString("\n")
+            outputDir.get().file(path).asFile.apply {
+                parentFile.mkdirs()
+                writeText(source + "\n")
+            }
+        }
+    }
+}
+
+val syncUpstreamShaftTransferTests = tasks.register<Sync>("syncUpstreamShaftTransferTests") {
+    from(rootProject.file("upstream/pixiv-shaft/app/src/test/java")) {
+        include(
+            "ceui/pixiv/download/StageStoreTest.kt",
+            "ceui/pixiv/download/StageResumeHttpTest.kt",
+            "ceui/pixiv/download/ImageIntegrityValidatorTest.kt"
+        )
+    }
+    includeEmptyDirs = false
+    into(layout.buildDirectory.dir("generated/upstream-shaft-transfer/tests"))
+}
+
 // Compile Shaft's original Java/native Cronet adapter, without a second Kotlin copy.
 val syncUpstreamShaftAndroidNetworkSources = tasks.register<Sync>("syncUpstreamShaftAndroidNetworkSources") {
     from(rootProject.file("upstream/pixiv-shaft/app/src/main/java")) {
@@ -133,9 +178,11 @@ kotlin {
         val androidJvmMain by creating {
             dependsOn(commonMain)
             kotlin.srcDir(syncUpstreamShaftNetworkSources)
+            kotlin.srcDir(syncUpstreamShaftTransferSources)
             dependencies {
                 api(libs.okhttp)
                 api(libs.kotlinx.serialization.json)
+                implementation("com.google.code.gson:gson:2.11.0")
                 implementation("com.squareup.retrofit2:retrofit:3.0.0")
                 implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
                 implementation(files(extractPixivLoginClasses))
@@ -162,7 +209,9 @@ kotlin {
         }
 
         val jvmTest by getting {
+            kotlin.srcDir(syncUpstreamShaftTransferTests)
             dependencies {
+                implementation("com.squareup.okhttp3:mockwebserver:4.12.0")
                 implementation(libs.junit4)
             }
         }
