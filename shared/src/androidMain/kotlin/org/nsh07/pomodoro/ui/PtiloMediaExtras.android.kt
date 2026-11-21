@@ -3,6 +3,10 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.tooling.preview.Preview
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -21,27 +25,52 @@ actual fun PtiloUgoiraPlayer(
     onOpenAiEnhance: (() -> Unit)?,
     onOpenExporter: ((List<PtiloUgoiraDecodedFrame>) -> Unit)?
 ) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    AndroidUgoiraCover(onClose, onDownload, modifier) { artModifier ->
         PtiloAsyncImage(
             url = illust.previewUrl,
             settings = settings,
             contentDescription = illust.title,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
+            modifier = artModifier
         )
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(20.dp)
-        ) {
+    }
+}
+
+@Composable
+private fun AndroidUgoiraCover(
+    onClose: () -> Unit,
+    onDownload: () -> Unit,
+    modifier: Modifier = Modifier,
+    artwork: @Composable (Modifier) -> Unit
+) {
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.safeDrawingPadding().padding(horizontal = 12.dp)) {
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) { artwork(Modifier.fillMaxSize()) }
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("动图 #${illust.id}（Android 端展示封面，可下载原帧包）", style = MaterialTheme.typography.bodySmall)
-                FilledTonalButton(onClick = onDownload) { Text("下载") }
+                Text("动图封面", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                FilledTonalButton(onClick = onDownload) { Text("下载原帧") }
                 TextButton(onClick = onClose) { Text("关闭") }
+            }
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun PreviewAndroidUgoiraCover() {
+    TomatoTheme(darkTheme = true) {
+        Box(Modifier.size(width = 360.dp, height = 620.dp)) {
+            AndroidUgoiraCover(onClose = {}, onDownload = {}) { modifier ->
+                Box(modifier, contentAlignment = Alignment.Center) {
+                    val color = MaterialTheme.colorScheme.secondaryContainer
+                    Canvas(Modifier.fillMaxHeight().aspectRatio(0.6f, matchHeightConstraintsFirst = true)) {
+                        drawRect(color)
+                    }
+                }
             }
         }
     }

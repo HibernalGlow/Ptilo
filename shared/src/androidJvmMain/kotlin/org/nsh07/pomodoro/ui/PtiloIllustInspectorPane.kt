@@ -23,7 +23,6 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -76,7 +75,7 @@ internal fun IllustInspectorPane(
     val scope = rememberCoroutineScope()
     val externalOpener = rememberPtiloExternalOpener()
     val motion = motionScheme
-    var pageUrls by remember(illust.id) { mutableStateOf(listOf(illust.previewUrl)) }
+    var pageUrls by remember(illust.id) { mutableStateOf(illust.pageUrls.ifEmpty { listOf(illust.previewUrl) }) }
     var activePageIndex by remember(illust.id) { mutableIntStateOf(0) }
     var resolvedSeries by remember(illust.id) {
         mutableStateOf(illust.seriesId?.let { it to (illust.seriesTitle ?: "插画系列 #$it") })
@@ -84,9 +83,19 @@ internal fun IllustInspectorPane(
     var detailTags by remember(illust.id) { mutableStateOf(emptyList<WorkTagDto>()) }
     var relatedItems by remember(illust.id) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
     var comments by remember(illust.id) { mutableStateOf<List<IllustCommentDto>>(emptyList()) }
+    var relatedStatus by remember(illust.id) { mutableStateOf(InspectorLoadStatus.Loading) }
+    var commentsStatus by remember(illust.id) { mutableStateOf(InspectorLoadStatus.Loading) }
+    var relatedRefresh by remember(illust.id) { mutableIntStateOf(0) }
+    var commentsRefresh by remember(illust.id) { mutableIntStateOf(0) }
     var commentDraft by remember(illust.id) { mutableStateOf("") }
     var postingComment by remember(illust.id) { mutableStateOf(false) }
     var showFullComments by remember(illust.id) { mutableStateOf(false) }
+    var initialCommentId by remember(illust.id) { mutableStateOf<Long?>(null) }
+    val closeComments = { showFullComments = false }
+    val openComments: (Long?) -> Unit = { commentId ->
+        initialCommentId = commentId
+        showFullComments = true
+    }
     var userTopHeightRatio by remember(illust.id) { mutableStateOf<Float?>(null) }
     val sendComment: (Long) -> Unit = { targetId ->
         if (commentDraft.isNotBlank() && !postingComment) {
@@ -95,7 +104,9 @@ internal fun IllustInspectorPane(
                 val res = pixivUseCases.postIllustComment(targetId, commentDraft)
                 if (res.ok) {
                     commentDraft = ""
-                    comments = pixivUseCases.getIllustComments(targetId).data.orEmpty()
+                    commentsRefresh++
+                } else {
+                    onMessage(res.error?.message ?: "评论发送失败，请重试")
                 }
                 postingComment = false
             }
@@ -119,8 +130,18 @@ internal fun IllustInspectorPane(
                 resolvedSeries = sid to (detail.summary.seriesTitle ?: "插画系列 #$sid")
             }
         }
-        relatedItems = pixivUseCases.getRelatedIllustrations(illust.id, limit = 12).data?.items.orEmpty()
-        comments = pixivUseCases.getIllustComments(illust.id).data.orEmpty()
+    }
+    LaunchedEffect(illust.id, relatedRefresh) {
+        relatedStatus = InspectorLoadStatus.Loading
+        val result = pixivUseCases.getRelatedIllustrations(illust.id, limit = 12)
+        if (result.ok) relatedItems = result.data?.items.orEmpty()
+        relatedStatus = if (result.ok) InspectorLoadStatus.Ready else InspectorLoadStatus.Failed
+    }
+    LaunchedEffect(illust.id, commentsRefresh) {
+        commentsStatus = InspectorLoadStatus.Loading
+        val result = pixivUseCases.getIllustComments(illust.id)
+        if (result.ok) comments = result.data.orEmpty().distinctBy { it.id }
+        commentsStatus = if (result.ok) InspectorLoadStatus.Ready else InspectorLoadStatus.Failed
     }
 
     val isFloatingSidePanel = presentationStyle == DetailPresentationStyle.SIDE_PANEL && !sidebarPinned
@@ -176,9 +197,13 @@ internal fun IllustInspectorPane(
                 }
             )
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize().then(
+                    if (showFullComments) Modifier.inspectorCommentsEscape(closeComments) else Modifier
+                )
+            ) {
                 // 圆顶展开模式顶部 M3 Expressive 拖拽指示条
-                if (presentationStyle == DetailPresentationStyle.DOME_SHEET) {
+                if (!showFullComments && presentationStyle == DetailPresentationStyle.DOME_SHEET) {
                     Box(
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
                         contentAlignment = Alignment.Center
@@ -191,16 +216,26 @@ internal fun IllustInspectorPane(
                     }
                 }
 
-                IllustInspectorHeader(
-                    presentationStyle = presentationStyle,
-                    sidebarSide = sidebarSide,
-                    sidebarPinned = sidebarPinned,
-                    isPhone = isPhone,
-                    onChangeStyle = onChangeStyle,
-                    onToggleSidebarPinned = onToggleSidebarPinned,
-                    onClose = onClose,
-                    artworkTabs = artworkTabs
-                )
+                if (showFullComments) {
+                    // Register only when opened, after the enclosing detail's back handler.
+                    PtiloPlatformBackHandler(
+                        enabled = true,
+                        predictiveEnabled = settings.predictiveBackEnabled,
+                        onBack = closeComments
+                    )
+                    InspectorCommentsHeader(comments.size, closeComments)
+                } else {
+                    IllustInspectorHeader(
+                        presentationStyle = presentationStyle,
+                        sidebarSide = sidebarSide,
+                        sidebarPinned = sidebarPinned,
+                        isPhone = isPhone,
+                        onChangeStyle = onChangeStyle,
+                        onToggleSidebarPinned = onToggleSidebarPinned,
+                        onClose = onClose,
+                        artworkTabs = artworkTabs
+                    )
+                }
 
                 HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
 
@@ -470,98 +505,16 @@ internal fun IllustInspectorPane(
                     fun TagsAndRelatedSection(sectionModifier: Modifier = Modifier) {
                         Column(modifier = sectionModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             InspectorTagsModule(targetIllust, detailTags, onTagClick)
-                            InspectorRelatedModule(relatedItems, settings, onSelectRelated)
+                            InspectorRelatedPreview(
+                                relatedItems, relatedStatus, settings, 112.dp, onSelectRelated, { relatedRefresh++ }
+                            )
                         }
                     }
 
                     @Composable
                     fun CommentsSection(sectionModifier: Modifier = Modifier) {
-                        Column(modifier = sectionModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            DetailSectionHeader(
-                                title = "评论",
-                                badgeText = "${comments.size}",
-                                accentColor = colorScheme.tertiary
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = commentDraft,
-                                    onValueChange = { commentDraft = it },
-                                    placeholder = { Text("发表评论...", style = typography.bodyMedium) },
-                                    singleLine = true,
-                                    shape = CircleShape,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                FilledTonalButton(
-                                    onClick = {
-                                        if (commentDraft.isBlank() || postingComment) return@FilledTonalButton
-                                        postingComment = true
-                                        scope.launch {
-                                            val res = pixivUseCases.postIllustComment(targetIllust.id, commentDraft)
-                                            if (res.ok) {
-                                                commentDraft = ""
-                                                comments = pixivUseCases.getIllustComments(targetIllust.id).data.orEmpty()
-                                            }
-                                            postingComment = false
-                                        }
-                                    },
-                                    enabled = !postingComment && commentDraft.isNotBlank(),
-                                    shape = CircleShape,
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                                ) { Text("发送") }
-                            }
-                            if (comments.isNotEmpty()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    comments.take(8).forEach { c ->
-                                        Surface(
-                                            shape = shapes.large,
-                                            color = colorScheme.surfaceContainer,
-                                            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.18f)),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            val openCommentUser = LocalPtiloOpenArtist.current
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                verticalAlignment = Alignment.Top
-                                            ) {
-                                                PtiloAuthorAvatar(
-                                                    avatarUrl = c.userAvatarUrl,
-                                                    authorName = c.userName,
-                                                    settings = settings,
-                                                    size = 28.dp,
-                                                    modifier = Modifier
-                                                        .clip(CircleShape)
-                                                        .then(
-                                                            if (c.userId > 0L && openCommentUser != null) {
-                                                                Modifier.clickable { openCommentUser(c.userId, c.userName) }
-                                                            } else Modifier
-                                                        )
-                                                )
-                                                Column(
-                                                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Text(
-                                                        text = c.userName,
-                                                        style = typography.labelLarge,
-                                                        color = colorScheme.primary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = c.comment,
-                                                        style = typography.bodySmall,
-                                                        color = colorScheme.onSurface
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        Box(sectionModifier) {
+                            InspectorCommentStrip(comments, commentsStatus, settings, openComments)
                         }
                     }
 
@@ -615,143 +568,205 @@ internal fun IllustInspectorPane(
                     }
                 }
 
-                // 切换不同作品时的丝滑淡入轻缩放转场 + 图片显示面积优先响应式排版
-                AnimatedContent(
-                    targetState = illust,
-                    contentKey = { it.id },
-                    transitionSpec = {
-                        (fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.985f))
-                            .togetherWith(fadeOut(motion.fastEffectsSpec()))
-                    },
-                    label = "detail_illust_content_switch",
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                ) { activeIllust ->
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val imageRatio = if (activeIllust.width > 0 && activeIllust.height > 0) {
-                            activeIllust.width.toFloat() / activeIllust.height.toFloat()
-                        } else {
-                            0.85f
-                        }
-                        if (presentationStyle == DetailPresentationStyle.SIDE_PANEL && !isPhone) {
-                            ScrollableSidebarInspectorContent(
-                                activeIllust = activeIllust,
-                                availableWidthDp = maxWidth.value,
-                                availableHeightDp = maxHeight.value,
-                                pageUrls = pageUrls,
-                                activePageIndex = activePageIndex,
-                                resolvedSeries = resolvedSeries,
-                                detailTags = detailTags,
-                                relatedItems = relatedItems,
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    InspectorDetailBody(
+                        showComments = showFullComments,
+                        comments = {
+                            InspectorFullComments(
                                 comments = comments,
+                                status = commentsStatus,
+                                initialCommentId = initialCommentId,
+                                onRetry = { commentsRefresh++ },
                                 commentDraft = commentDraft,
                                 postingComment = postingComment,
-                                bookmarked = bookmarked,
-                                isWatchLater = isWatchLater,
                                 settings = settings,
-                                userTopHeightRatio = userTopHeightRatio,
-                                onChangeTopHeightRatio = { userTopHeightRatio = it },
-                                onSelectPage = { activePageIndex = it },
-                                onOpenViewer = onOpenViewer,
-                                onOpenArtist = onOpenArtist,
-                                onOpenSeries = onOpenSeries,
-                                onSelectRelated = onSelectRelated,
-                                onTagClick = onTagClick,
-                                onDownload = onDownload,
-                                onBookmark = onBookmark,
                                 onDraftChange = { commentDraft = it },
-                                onSendComment = { sendComment(activeIllust.id) },
-                                onExpandFullComments = { showFullComments = true },
-                                onUpdateSettings = onUpdateSettings,
-                                onMessage = onMessage
-                            )
-                        } else {
-                        val plan = remember(maxWidth, maxHeight, imageRatio, isPhone, pageUrls.size) {
-                            computeDetailResponsivePlan(
-                                availableWidthDp = (maxWidth.value - 24f).coerceAtLeast(240f),
-                                availableHeightDp = (maxHeight.value - 24f).coerceAtLeast(320f),
-                                imageAspectRatio = imageRatio,
-                                isPhone = isPhone,
-                                isMultiPage = pageUrls.size > 1
+                                onSendComment = { sendComment(illust.id) }
                             )
                         }
-
-                        if (plan.mode == DetailResponsiveMode.SPLIT_HORIZONTAL) {
-                            // 宽画布 + 紧凑侧信息栏：把 68%~74% 宽度留给画作，消除大面积留白
-                            Row(
-                                modifier = Modifier.fillMaxSize().padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                ) {
-                                    IllustMediaShowcase(
-                                        illust = activeIllust,
-                                        pageUrls = pageUrls,
-                                        settings = settings,
-                                        fillAvailableHeight = true,
-                                        isPhone = isPhone,
-                                        carouselHeightDp = plan.carouselHeightDp.dp,
-                                        onOpenViewer = onOpenViewer,
-                                        onCurrentPageChange = { activePageIndex = it },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
+                    ) {
+                        AnimatedContent(
+                            targetState = illust,
+                            contentKey = { it.id },
+                            transitionSpec = {
+                                (fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.985f))
+                                    .togetherWith(fadeOut(motion.fastEffectsSpec()))
+                            },
+                            label = "detail_illust_content_switch",
+                            modifier = Modifier.fillMaxSize()
+                        ) { activeIllust ->
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                val imageRatio = if (activeIllust.width > 0 && activeIllust.height > 0) {
+                                    activeIllust.width.toFloat() / activeIllust.height.toFloat()
+                                } else {
+                                    0.85f
                                 }
-                                MetadataAndActionsContent(
-                                    targetIllust = activeIllust,
-                                    twoColumnBento = false,
-                                    modifier = Modifier
-                                        .width(plan.sideMetaWidthDp.dp)
-                                        .fillMaxHeight()
-                                        .verticalScroll(rememberScrollState())
-                                )
+                                val sidebar = presentationStyle == DetailPresentationStyle.SIDE_PANEL
+                                val compactPlacement = if (sidebar && maxHeight >= 480.dp && maxWidth >= 300.dp) null
+                                else compactInspectorPlacement(maxWidth.value, maxHeight.value, isPhone)
+                                if (compactPlacement != null) {
+                                    val showSectionTitles = maxHeight >= 290.dp
+                                    val mediaNaturalHeight = (maxWidth - 20.dp).coerceAtLeast(0.dp) / imageRatio +
+                                        if (pageUrls.size > 1) 48.dp else 0.dp
+                                    val relatedPreviewHeight = when (compactPlacement) {
+                                        CompactInspectorPlacement.Stacked -> maxHeight - mediaNaturalHeight - 180.dp
+                                        CompactInspectorPlacement.Beside -> maxHeight - 172.dp
+                                    }
+                                    CompactIllustInspector(
+                                        placement = compactPlacement,
+                                        naturalMediaHeight = mediaNaturalHeight,
+                                        media = {
+                                            CompactInspectorMedia(
+                                                illust = activeIllust,
+                                                pageUrls = pageUrls,
+                                                activePageIndex = activePageIndex,
+                                                onSelectPage = { if (activeIllust.id == illust.id) activePageIndex = it },
+                                                onOpenViewer = onOpenViewer
+                                            ) { url, modifier -> FitInspectorArtwork(url, activeIllust, settings, modifier) }
+                                        },
+                                        information = {
+                                            CompactInspectorHeading(
+                                                illust = activeIllust,
+                                                bookmarked = bookmarked,
+                                                onOpenArtist = onOpenArtist,
+                                                onDownload = onDownload,
+                                                onBookmark = onBookmark
+                                            ) {
+                                                InspectorCompactExtraActions(
+                                                    illust = activeIllust,
+                                                    pageUrls = pageUrls,
+                                                    activePageIndex = activePageIndex,
+                                                    resolvedSeries = resolvedSeries,
+                                                    isWatchLater = isWatchLater,
+                                                    settings = settings,
+                                                    onOpenSeries = onOpenSeries,
+                                                    onUpdateSettings = onUpdateSettings,
+                                                    onMessage = onMessage
+                                                )
+                                            }
+                                            InspectorTagsModule(
+                                                activeIllust, detailTags, onTagClick, showTitle = showSectionTitles
+                                            )
+                                            InspectorRelatedPreview(
+                                                relatedItems, relatedStatus, settings, relatedPreviewHeight,
+                                                onSelectRelated, { relatedRefresh++ }, showTitle = showSectionTitles
+                                            )
+                                            InspectorCommentStrip(comments, commentsStatus, settings, openComments)
+                                        }
+                                    )
+                                } else if (presentationStyle == DetailPresentationStyle.SIDE_PANEL) {
+                                    ScrollableSidebarInspectorContent(
+                                        activeIllust = activeIllust,
+                                        availableWidthDp = maxWidth.value,
+                                        availableHeightDp = maxHeight.value,
+                                        pageUrls = pageUrls,
+                                        activePageIndex = activePageIndex,
+                                        resolvedSeries = resolvedSeries,
+                                        detailTags = detailTags,
+                                        relatedItems = relatedItems,
+                                        comments = comments,
+                                        bookmarked = bookmarked,
+                                        isWatchLater = isWatchLater,
+                                        settings = settings,
+                                        userTopHeightRatio = userTopHeightRatio,
+                                        onChangeTopHeightRatio = { userTopHeightRatio = it },
+                                        onSelectPage = { activePageIndex = it },
+                                        onOpenViewer = onOpenViewer,
+                                        onOpenArtist = onOpenArtist,
+                                        onOpenSeries = onOpenSeries,
+                                        onSelectRelated = onSelectRelated,
+                                        onTagClick = onTagClick,
+                                        onDownload = onDownload,
+                                        onBookmark = onBookmark,
+                                        onOpenComments = openComments,
+                                        commentsStatus = commentsStatus,
+                                        relatedStatus = relatedStatus,
+                                        onRetryRelated = { relatedRefresh++ },
+                                        onUpdateSettings = onUpdateSettings,
+                                        onMessage = onMessage
+                                    )
+                                } else {
+                                    val mediaHeightBudget = (maxHeight - 356.dp).coerceAtLeast(120.dp)
+                                    val plan = remember(maxWidth, maxHeight, imageRatio, isPhone, pageUrls.size) {
+                                        computeDetailResponsivePlan(
+                                            availableWidthDp = (maxWidth.value - 24f).coerceAtLeast(240f),
+                                            availableHeightDp = (maxHeight.value - 24f).coerceAtLeast(320f),
+                                            imageAspectRatio = imageRatio,
+                                            isPhone = isPhone,
+                                            isMultiPage = pageUrls.size > 1
+                                        )
+                                    }
+
+                                    if (plan.mode == DetailResponsiveMode.SPLIT_HORIZONTAL) {
+                                        // 宽画布 + 紧凑侧信息栏：把 68%~74% 宽度留给画作，消除大面积留白
+                                        Row(
+                                            modifier = Modifier.fillMaxSize().padding(12.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight()
+                                            ) {
+                                                IllustMediaShowcase(
+                                                    illust = activeIllust,
+                                                    pageUrls = pageUrls,
+                                                    settings = settings,
+                                                    fillAvailableHeight = true,
+                                                    isPhone = isPhone,
+                                                    carouselHeightDp = plan.carouselHeightDp.dp,
+                                                    onOpenViewer = onOpenViewer,
+                                                    onCurrentPageChange = { activePageIndex = it },
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
+                                            MetadataAndActionsContent(
+                                                targetIllust = activeIllust,
+                                                twoColumnBento = false,
+                                                modifier = Modifier
+                                                    .width(plan.sideMetaWidthDp.dp)
+                                                    .fillMaxHeight()
+                                                    .verticalScroll(rememberScrollState())
+                                            )
+                                        }
+                                    } else {
+                                        // 全宽大图置顶 + 下方响应式信息区（宽屏自动双栏 Bento，侧栏/手机流畅单栏）
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                                .verticalScroll(rememberScrollState()),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            // Keep the visible resource rows in the first viewport of wide stacked overlays too.
+                                            IllustMediaShowcase(
+                                                illust = activeIllust,
+                                                pageUrls = pageUrls,
+                                                settings = settings,
+                                                fillAvailableHeight = false,
+                                                isPhone = isPhone,
+                                                maxHeightDp = minOf(plan.stackedMediaMaxHeightDp.dp, mediaHeightBudget),
+                                                carouselHeightDp = minOf(plan.carouselHeightDp.dp, mediaHeightBudget),
+                                                onOpenViewer = onOpenViewer,
+                                                onCurrentPageChange = { activePageIndex = it },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            MetadataAndActionsContent(
+                                                targetIllust = activeIllust,
+                                                twoColumnBento = plan.stackedTwoColumnMeta,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                        } else {
-                            // 全宽大图置顶 + 下方响应式信息区（宽屏自动双栏 Bento，侧栏/手机流畅单栏）
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                IllustMediaShowcase(
-                                    illust = activeIllust,
-                                    pageUrls = pageUrls,
-                                    settings = settings,
-                                    fillAvailableHeight = false,
-                                    isPhone = isPhone,
-                                    maxHeightDp = plan.stackedMediaMaxHeightDp.dp,
-                                    carouselHeightDp = plan.carouselHeightDp.dp,
-                                    onOpenViewer = onOpenViewer,
-                                    onCurrentPageChange = { activePageIndex = it },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                MetadataAndActionsContent(
-                                    targetIllust = activeIllust,
-                                    twoColumnBento = plan.stackedTwoColumnMeta,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
                         }
                     }
                 }
             }
-            InspectorFullCommentsSheet(
-                visible = showFullComments,
-                comments = comments,
-                commentDraft = commentDraft,
-                postingComment = postingComment,
-                settings = settings,
-                onDraftChange = { commentDraft = it },
-                onSendComment = { sendComment(illust.id) },
-                onClose = { showFullComments = false }
-            )
         }
         // 侧栏模式（无论固定还是悬浮）均支持内侧边缘拖拽实时调宽，轻点握把收起
-        if (presentationStyle == DetailPresentationStyle.SIDE_PANEL) {
+        if (!showFullComments && presentationStyle == DetailPresentationStyle.SIDE_PANEL) {
             IllustSidebarResizeHandle(
                 side = sidebarSide,
                 onResize = { delta ->

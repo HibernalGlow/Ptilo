@@ -14,6 +14,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -103,6 +108,9 @@ internal fun PtiloMainOverlays(
         onBack = onClearSelectedIllust
     )
 
+    // Scaffold 已为这层让开顶部栏；这里补齐侧边刘海和底部系统栏的安全区。
+    val modalSafeInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+
     // 浮层形态 0：左右悬浮侧栏（取消 Pin 时覆盖在主内容之上，不触发布局重排）
     val isRightFloatingSide = settings.detailSidebarSide == DetailSidebarSide.RIGHT
     AnimatedVisibility(
@@ -127,6 +135,7 @@ internal fun PtiloMainOverlays(
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
+                    .windowInsetsPadding(modalSafeInsets)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -148,6 +157,7 @@ internal fun PtiloMainOverlays(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.62f))
                 .clickable { onClearSelectedIllust() }
+                .windowInsetsPadding(modalSafeInsets)
                 .padding(if (isPhone) 8.dp else 14.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -179,7 +189,9 @@ internal fun PtiloMainOverlays(
                     .fillMaxHeight(if (isPhone) 0.96f else 0.94f)
                     .clickable(enabled = false) {}
             ) {
-                renderInspector(DetailPresentationStyle.DOME_SHEET, !isPhone, 12.dp)
+                Box(Modifier.fillMaxSize().windowInsetsPadding(modalSafeInsets)) {
+                    renderInspector(DetailPresentationStyle.DOME_SHEET, !isPhone, 12.dp)
+                }
             }
         }
     }
