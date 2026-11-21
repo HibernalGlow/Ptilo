@@ -17,3 +17,6 @@ build
 .cxx
 local.properties
 .unlazy/
+
+# Local-only upstream/reference checkout; never sync Flare source into Ptilo.
+/ref/Flare/
