@@ -22,10 +22,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
-import org.nsh07.pomodoro.ui.novelfeed.PtiloContentSwitch
-import org.nsh07.pomodoro.ui.novelfeed.PtiloContentType
-import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelLibrary
+import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
+import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
+import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
+import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensSelector
+import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
@@ -43,8 +46,8 @@ enum class LibrarySubTab(val label: String) {
 
 /**
  * 独立的「收藏库」Tab（Material 3 Expressive 规范）：
- * 将个人向的「我的收藏」与「浏览历史」从公共「发现」流中彻底分离，自动适配桌面宽屏与移动端窄屏，
- * 并遵循用户的自定义卡片列宽与样式配置。
+ * 统一承载我的收藏、稍后再看、浏览历史与推荐历史，通过顶部媒介透镜原位混排或过滤插画与小说，
+ * 不再整页切换形态而丢失导航上下文。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -92,44 +95,25 @@ fun PtiloLibraryPage(
     }
 
     val novelNavigation = LocalNovelNavigation.current
-    var contentType by rememberSaveable { mutableStateOf(PtiloContentType.PICTURES) }
-    if (novelNavigation != null && contentType == PtiloContentType.NOVELS) {
-        Box(Modifier.fillMaxSize().padding(horizontal = horizontalPad)) {
-            PtiloNovelLibrary(
-                pixiv = novelNavigation.pixiv,
-                accountId = novelNavigation.accountId,
-                bottomPadding = bottomPadding,
-                refreshKey = 0,
-                onOpenLocal = { novelNavigation.open(null, null) },
-                onOpenNovel = novelNavigation.selectNovel,
-                onOpenAuthor = novelNavigation.author,
-                onSearchTag = novelNavigation.search,
-                onOpenMarker = { novelNavigation.open(it.novel.id, it.markerPage) },
-                contentSwitch = { PtiloContentSwitch(contentType) { contentType = it } },
-                showRecommendationHistoryInitially = subTab == LibrarySubTab.RECOMMENDATION_HISTORY,
-                recommendationHistoryContent = {
-                    key(novelNavigation.accountId) {
-                        RecommendationHistoryPage(
-                            accountId = novelNavigation.accountId,
-                            settings = settings,
-                            pixiv = novelNavigation.pixiv,
-                            bottomPadding = bottomPadding,
-                            detailOpen = selectedId != null,
-                            embedded = true,
-                            windowTier = windowTier,
-                            onBack = {},
-                            onOpenLogin = onOpenLogin,
-                            onSelectIllust = onSelectIllust,
-                            onQuickDownload = onQuickDownload,
-                            onUpdateSettings = onUpdateSettings,
-                            recommendationType = org.ptilo.core.application.RecommendationHistoryUseCase.NOVEL
-                        )
-                    }
-                }
-            )
-        }
-        return
+    var lens by rememberSaveable { mutableStateOf(PtiloMediaLens.ALL) }
+    var novelMarkersOnly by rememberSaveable { mutableStateOf(false) }
+
+    val novelSource: NovelFeedSource? = when (subTab) {
+        LibrarySubTab.BOOKMARKS -> if (novelMarkersOnly) NovelFeedSource.Markers else NovelFeedSource.Bookmarks
+        LibrarySubTab.HISTORY -> NovelFeedSource.History
+        else -> null
     }
+    val novelFeedState = if (novelNavigation != null && novelSource != null) {
+        novelNavigation.feedStore.feedFor(novelSource)
+    } else null
+    LaunchedEffect(novelFeedState, novelSource, lens, isLoggedIn) {
+        if (novelFeedState != null && novelSource != null && lens != PtiloMediaLens.PICTURES) {
+            if (novelSource != NovelFeedSource.Bookmarks || isLoggedIn) {
+                novelFeedState.loadIfNeeded(novelSource)
+            }
+        }
+    }
+    val novelSnapshot = novelFeedState?.snapshot ?: FeedSnapshot<NovelFeedEntry>()
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -188,8 +172,12 @@ fun PtiloLibraryPage(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (novelNavigation != null) {
-                    PtiloContentSwitch(contentType) { contentType = it }
+                if (novelNavigation != null && subTab != LibrarySubTab.WATCH_LATER) {
+                    PtiloMediaLensSelector(
+                        selected = lens,
+                        onSelect = { lens = it },
+                        compact = isPhone
+                    )
                 }
                 if (isLoggedIn && !isPhone) {
                     FilledTonalButton(
@@ -205,7 +193,7 @@ fun PtiloLibraryPage(
                         Text("个人主页")
                     }
                 }
-                if (subTab == LibrarySubTab.HISTORY && historyItems.isNotEmpty()) {
+                if (subTab == LibrarySubTab.HISTORY && (historyItems.isNotEmpty() || novelSnapshot.items.isNotEmpty())) {
                     if (isPhone) {
                         FilledTonalIconButton(
                             onClick = onClearHistory,
@@ -232,8 +220,44 @@ fun PtiloLibraryPage(
                         }
                     }
                 }
-                FilledTonalIconButton(onClick = onRefresh, enabled = !isLoading, shapes = IconButtonDefaults.shapes()) {
+                FilledTonalIconButton(
+                    onClick = {
+                        if (lens != PtiloMediaLens.NOVELS) onRefresh()
+                        if (lens != PtiloMediaLens.PICTURES) novelFeedState?.refresh()
+                    },
+                    enabled = !(isLoading || novelSnapshot.loading),
+                    shapes = IconButtonDefaults.shapes()
+                ) {
                     Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
+                }
+            }
+        }
+
+        if (novelNavigation != null && subTab == LibrarySubTab.BOOKMARKS && lens != PtiloMediaLens.PICTURES) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = !novelMarkersOnly,
+                    onClick = { novelMarkersOnly = false },
+                    label = { Text("小说收藏") },
+                    shape = CircleShape
+                )
+                FilterChip(
+                    selected = novelMarkersOnly,
+                    onClick = { novelMarkersOnly = true },
+                    label = { Text("云端书签") },
+                    shape = CircleShape
+                )
+                Spacer(Modifier.weight(1f))
+                FilledTonalButton(
+                    onClick = { novelNavigation.open(null, null) },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("导入本地 TXT", style = typography.labelMedium)
                 }
             }
         }
@@ -260,8 +284,13 @@ fun PtiloLibraryPage(
                     )
                 }
                 currentTab == LibrarySubTab.RECOMMENDATION_HISTORY -> {
+                    val recType = if (lens == PtiloMediaLens.NOVELS) {
+                        org.ptilo.core.application.RecommendationHistoryUseCase.NOVEL
+                    } else {
+                        org.ptilo.core.application.RecommendationHistoryUseCase.ILLUST
+                    }
                     if (pixivUseCases != null && shaftSource != null) {
-                        key(accountId) {
+                        key(accountId, recType) {
                             RecommendationHistoryPage(
                                 accountId = accountId,
                                 settings = settings,
@@ -275,7 +304,8 @@ fun PtiloLibraryPage(
                                 onOpenLogin = onOpenLogin,
                                 onSelectIllust = onSelectIllust,
                                 onQuickDownload = onQuickDownload,
-                                onUpdateSettings = onUpdateSettings
+                                onUpdateSettings = onUpdateSettings,
+                                recommendationType = recType
                             )
                         }
                     } else {
@@ -287,7 +317,7 @@ fun PtiloLibraryPage(
                         )
                     }
                 }
-                currentTab == LibrarySubTab.BOOKMARKS && !isLoggedIn -> {
+                currentTab == LibrarySubTab.BOOKMARKS && !isLoggedIn && !novelMarkersOnly -> {
                     ExpressiveEmptyCard(
                         title = "登录后查看你的 Pixiv 收藏",
                         subtitle = "与桌面端、CLI 共用同一登录态，收藏夹内容将自动同步。",
@@ -295,14 +325,15 @@ fun PtiloLibraryPage(
                         onAction = onOpenLogin
                     )
                 }
-                isLoading && currentItems.isEmpty() -> {
+                (isLoading || (lens != PtiloMediaLens.PICTURES && novelSnapshot.loading)) &&
+                    currentItems.isEmpty() && novelSnapshot.items.isEmpty() -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         ContainedLoadingIndicator(
                             modifier = Modifier.semantics { contentDescription = "正在加载收藏库" }
                         )
                     }
                 }
-                error != null && currentItems.isEmpty() && currentTab == LibrarySubTab.BOOKMARKS -> {
+                error != null && currentItems.isEmpty() && currentTab == LibrarySubTab.BOOKMARKS && lens == PtiloMediaLens.PICTURES -> {
                     ExpressiveEmptyCard(
                         title = "加载收藏夹失败",
                         subtitle = error,
@@ -310,28 +341,39 @@ fun PtiloLibraryPage(
                         onAction = onRefresh
                     )
                 }
-                currentItems.isEmpty() -> {
+                (lens == PtiloMediaLens.PICTURES && currentItems.isEmpty()) ||
+                    (lens == PtiloMediaLens.NOVELS && novelSnapshot.items.isEmpty()) ||
+                    (lens == PtiloMediaLens.ALL && currentItems.isEmpty() && novelSnapshot.items.isEmpty()) -> {
                     ExpressiveEmptyCard(
                         title = if (currentTab == LibrarySubTab.BOOKMARKS) "还没有收藏作品" else "暂无浏览历史",
                         subtitle = if (currentTab == LibrarySubTab.BOOKMARKS) {
                             "在「发现」或「搜索」中点开任意作品，点击收藏按钮即可保存在这里。"
                         } else {
-                            "查看过的插画详情会自动记录在本地 SQLite 历史中，方便随时回看。"
+                            "查看过的插画与小说会自动记录在本地 SQLite 历史中，方便随时回看。"
                         },
                         actionLabel = null,
                         onAction = {}
                     )
                 }
-                else -> PtiloIllustFeedLayout(
-                    items = currentItems,
+                else -> PtiloUnifiedFeedLayout(
+                    lens = if (novelNavigation == null) PtiloMediaLens.PICTURES else lens,
+                    illustItems = currentItems,
+                    novelSnapshot = novelSnapshot,
                     settings = settings,
                     layoutMode = if (currentTab == LibrarySubTab.HISTORY) settings.historyFeedLayout else settings.libraryFeedLayout,
-                    selectedId = selectedId,
+                    selectedIllustId = selectedId,
                     bottomPadding = bottomPadding,
                     minCardWidth = gridMinDp,
                     spacing = spacing,
                     onSelectIllust = onSelectIllust,
                     onQuickDownload = onQuickDownload,
+                    onOpenNovel = { novel -> novelNavigation?.selectNovel?.invoke(novel) },
+                    onOpenAuthor = novelNavigation?.author,
+                    onSearchTag = novelNavigation?.search,
+                    onOpenMarker = { entry -> novelNavigation?.open(entry.novel.id, entry.markerPage) },
+                    onRefreshNovels = { novelFeedState?.refresh() },
+                    onRetryNovels = { novelFeedState?.retry() },
+                    onLoadMoreNovels = { novelFeedState?.loadMore() }
                 )
             }
         }

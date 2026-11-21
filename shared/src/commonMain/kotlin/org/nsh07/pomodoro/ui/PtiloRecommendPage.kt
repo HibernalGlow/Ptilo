@@ -38,10 +38,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
-import org.nsh07.pomodoro.ui.novelfeed.PtiloContentSwitch
-import org.nsh07.pomodoro.ui.novelfeed.PtiloContentType
-import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelRecommendationPage
+import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
+import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
+import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
+import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensSelector
+import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.domain.PtiloSettings
@@ -50,9 +53,7 @@ import tomato.shared.generated.resources.refresh
 
 /**
  * Shaft 原版「推荐」首页（Material 3 Expressive 规范）：
- * - 顶部 MD3E 分段切换 + 横向滑动 HorizontalPager：
- *   - Page 0「推荐插画」：顶部为横向今日排行榜预览条（点击查看更多进完整排行），下方紧接推荐插画瀑布流
- *   - Page 1「热门标签」：左滑进入热门标签瀑布流/网格，点击标签直接触发搜索
+ * - 顶部 MD3E 分段切换 + 统一媒介透镜（全部混排 / 插画·漫画 / 小说）+ 横向滑动 HorizontalPager
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -87,7 +88,7 @@ fun PtiloRecommendPage(
     onLoadMoreR18: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
-    val basePages = if (settings.shaftNative.recommendHotTagsFirst) listOf("热门标签", "推荐插画") else listOf("推荐插画", "热门标签")
+    val basePages = if (settings.shaftNative.recommendHotTagsFirst) listOf("热门标签", "推荐内容") else listOf("推荐内容", "热门标签")
     val pages = if (showR18Tab) basePages + "R-18" else basePages
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size })
     val isCompact = windowTier == PtiloWindowTier.PHONE
@@ -108,21 +109,22 @@ fun PtiloRecommendPage(
     }
 
     val novelNavigation = LocalNovelNavigation.current
-    var contentType by rememberSaveable { mutableStateOf(PtiloContentType.PICTURES) }
-    if (novelNavigation != null && contentType == PtiloContentType.NOVELS) {
-        PtiloNovelRecommendationPage(
-            navigation = novelNavigation,
-            settings = settings,
-            bottomPadding = bottomPadding,
-            contentSwitch = { PtiloContentSwitch(contentType) { contentType = it } }
-        )
-        return
+    var lens by rememberSaveable { mutableStateOf(PtiloMediaLens.ALL) }
+    val novelFeedState = if (novelNavigation != null && isLoggedIn) {
+        novelNavigation.feedStore.feedFor(NovelFeedSource.Recommended)
+    } else null
+    androidx.compose.runtime.LaunchedEffect(novelFeedState, lens, isLoggedIn) {
+        if (isLoggedIn && lens != PtiloMediaLens.PICTURES && novelFeedState != null) {
+            novelFeedState.loadIfNeeded(NovelFeedSource.Recommended)
+        }
     }
+    val novelSnapshot = novelFeedState?.snapshot ?: FeedSnapshot<NovelFeedEntry>()
+
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-            // 顶部 MD3E 分段切换：推荐插画 ↔ 热门标签（可选 R-18 Tab，支持左右滑动同步）
+            // 顶部 MD3E 分段切换：推荐内容 ↔ 热门标签（可选 R-18 Tab）+ 媒介透镜
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -142,7 +144,11 @@ fun PtiloRecommendPage(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (novelNavigation != null) {
-                        PtiloContentSwitch(contentType) { contentType = it }
+                        PtiloMediaLensSelector(
+                            selected = lens,
+                            onSelect = { lens = it },
+                            compact = isCompact
+                        )
                     }
                     if (!isLoggedIn && !isCompact) {
                         FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) {
@@ -159,8 +165,15 @@ fun PtiloRecommendPage(
                         shape = CircleShape
                     )
                     FilledTonalIconButton(
-                        onClick = if (pages.getOrNull(pagerState.currentPage) == "R-18") onRefreshR18 else onRefresh,
-                        enabled = if (pages.getOrNull(pagerState.currentPage) == "R-18") !r18Loading else !isLoading,
+                        onClick = {
+                            if (pages.getOrNull(pagerState.currentPage) == "R-18") {
+                                onRefreshR18()
+                            } else {
+                                if (lens != PtiloMediaLens.NOVELS) onRefresh()
+                                if (lens != PtiloMediaLens.PICTURES) novelNavigation?.feedStore?.refreshRecommended()
+                            }
+                        },
+                        enabled = if (pages.getOrNull(pagerState.currentPage) == "R-18") !r18Loading else !(isLoading || novelSnapshot.loading),
                         shapes = IconButtonDefaults.shapes()
                     ) {
                         Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
@@ -191,35 +204,44 @@ fun PtiloRecommendPage(
                         onSelectIllust = onSelectIllust,
                         onQuickDownload = onQuickDownload
                     )
-                } else if (pages.getOrNull(page) == "推荐插画") {
+                } else if (pages.getOrNull(page) == "推荐内容") {
+                    val bothEmptyLoading = (isLoading || (lens != PtiloMediaLens.PICTURES && novelSnapshot.loading)) &&
+                        recommendedItems.isEmpty() && novelSnapshot.items.isEmpty() && rankingPreviewItems.isEmpty()
                     when {
-                        isLoading && recommendedItems.isEmpty() && rankingPreviewItems.isEmpty() -> Box(
+                        bothEmptyLoading -> Box(
                             Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
                             ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载推荐内容" })
                         }
-                        error != null && recommendedItems.isEmpty() -> ExpressiveEmptyCard(
+                        error != null && recommendedItems.isEmpty() && lens == PtiloMediaLens.PICTURES -> ExpressiveEmptyCard(
                             title = "推荐内容加载失败",
                             subtitle = error,
                             actionLabel = if (!isLoggedIn) "登录账号" else "重试",
                             onAction = if (!isLoggedIn) onOpenLogin else onRefresh
                         )
-                        else -> PtiloIllustFeedLayout(
-                            items = recommendedItems,
+                        else -> PtiloUnifiedFeedLayout(
+                            lens = if (novelNavigation == null) PtiloMediaLens.PICTURES else lens,
+                            illustItems = recommendedItems,
+                            novelSnapshot = novelSnapshot,
                             settings = settings,
                             layoutMode = settings.recommendationsFeedLayout,
-                            selectedId = selectedId,
+                            selectedIllustId = selectedId,
                             bottomPadding = bottomPadding,
                             minCardWidth = gridMinDp,
                             spacing = spacing,
+                            illustHasMore = hasMore,
+                            illustLoading = isLoading,
+                            onLoadMoreIllusts = onLoadMore,
                             onSelectIllust = onSelectIllust,
                             onQuickDownload = onQuickDownload,
-                            hasMore = hasMore,
-                            isLoading = isLoading,
-                            onLoadMore = onLoadMore,
-                            loadMoreLabel = "加载更多推荐",
-                            header = if (rankingPreviewItems.isEmpty()) null else {
+                            onOpenNovel = { novel -> novelNavigation?.selectNovel?.invoke(novel) },
+                            onOpenAuthor = novelNavigation?.author,
+                            onSearchTag = novelNavigation?.search,
+                            onRefreshNovels = { novelNavigation?.feedStore?.refreshRecommended() },
+                            onRetryNovels = { novelFeedState?.retry() },
+                            onLoadMoreNovels = { novelFeedState?.loadMore() },
+                            header = if (rankingPreviewItems.isEmpty() || lens == PtiloMediaLens.NOVELS) null else {
                                 { RecommendRankingStrip(rankingPreviewItems, settings, onOpenFullRanking, onSelectIllust) }
                             }
                         )

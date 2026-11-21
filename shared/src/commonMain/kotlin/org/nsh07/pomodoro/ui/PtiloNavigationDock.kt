@@ -85,7 +85,8 @@ fun PtiloNavigationRailBar(
     windowTier: PtiloWindowTier,
     onTabSelect: (PtiloTab) -> Unit,
     onOpenDockCustomize: () -> Unit,
-    onToggleExpand: (() -> Unit)? = null
+    onToggleExpand: (() -> Unit)? = null,
+    workspaceBubbleSlot: (@Composable (Boolean) -> Unit)? = null
 ) {
     val strings = LocalPtiloStrings.current
     val motion = motionScheme
@@ -209,6 +210,8 @@ fun PtiloNavigationRailBar(
                 }
             }
 
+            workspaceBubbleSlot?.invoke(isExpanded)
+
             // 底部操作区：单击展开/收起侧栏，长按进入自定义 Dock
             Box(
                 modifier = Modifier
@@ -303,7 +306,8 @@ fun PtiloBottomDockBar(
     activeTab: PtiloTab,
     settings: PtiloSettings,
     windowTier: PtiloWindowTier,
-    onTabSelect: (PtiloTab) -> Unit
+    onTabSelect: (PtiloTab) -> Unit,
+    workspaceSlot: (@Composable () -> Unit)? = null
 ) {
     val strings = LocalPtiloStrings.current
     val motion = motionScheme
@@ -389,6 +393,7 @@ fun PtiloBottomDockBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 visibleTabs.forEach { dockItemContent(it) }
+                workspaceSlot?.invoke()
             }
         }
     } else {
@@ -406,6 +411,10 @@ fun PtiloBottomDockBar(
                 modifier = Modifier.padding(top = ScreenOffset, bottom = if (isPhone) 10.dp else 18.dp).zIndex(2f)
             ) {
                 visibleTabs.forEach { dockItemContent(it) }
+                workspaceSlot?.let {
+                    Spacer(Modifier.width(4.dp))
+                    it()
+                }
             }
         }
     }
