@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ptilo 侧栏详情 · B+C 模块化零黑边求解器 Demo</title>
+<link rel="stylesheet" href="detail-sidebar-modular-solver-demo.css" />
+</head>
+<body>
+
+  <!-- TOP CONTROL DECK -->
+  <header class="control-deck">
+    <div class="brand-block">
+      <div class="brand-badge">B+C</div>
+      <div>
+        <div class="brand-title">Ptilo 模块化零黑边布局引擎 · B+C 融合 Demo</div>
+        <div class="brand-sub">最大面积约束求解器 + 零黑边动态贴合 + 可拖拽黄金分割 + 评论独立展开</div>
+      </div>
+    </div>
+
+    <div class="segmented-group" id="artworkSwitcher">
+      <button class="seg-btn active" data-art="portrait3p">竖图 3P (1800×2546)</button>
+      <button class="seg-btn" data-art="portrait1p">单张竖图 1P (1600×2400)</button>
+      <button class="seg-btn" data-art="tall1p">超长竖图 1P (1000×2200)</button>
+      <button class="seg-btn" data-art="square1p">方图 1P (2000×2000)</button>
+      <button class="seg-btn" data-art="landscape2p">横图 2P (2560×1440)</button>
+    </div>
+
+    <div class="sliders-bar">
+      <label class="slider-chip">
+        侧栏宽
+        <input type="range" id="widthSlider" min="360" max="680" value="440" />
+        <strong id="widthVal">440px</strong>
+      </label>
+      <label class="slider-chip">
+        视口高
+        <input type="range" id="heightSlider" min="680" max="980" value="840" />
+        <strong id="heightVal">840px</strong>
+      </label>
+    </div>
+  </header>
+
+  <main class="stage-wrapper">
+    <!-- Live Solver Telemetry HUD -->
+    <section class="solver-hud" id="solverHud"></section>
+
+    <!-- Simulated Desktop Window -->
+    <section class="desktop-frame" id="desktopFrame" style="height: 840px;">
+      <!-- Left Area: Solver Inspector & Modular Customizer -->
+      <div class="mock-feed">
+        <div class="customizer-panel">
+          <div class="customizer-title">
+            <span>🧩 模块化组合控制器 & 实时求解器评分</span>
+            <button class="seg-btn active" id="autoModeBtn" onclick="setTopologyLock(null)" style="padding:3.5px 10px; font-size:11px;">✨ 自动最优求解</button>
+          </div>
+          <div class="customizer-row">
+            <span>下区标签 + 推荐模块样式：</span>
+            <div class="segmented-group" id="lowerStyleSwitcher">
+              <button class="seg-btn active" data-lower="stacked">上下全宽直出</button>
+              <button class="seg-btn" data-lower="bento">左右 Bento 并排</button>
+            </div>
+          </div>
+          <div class="customizer-row">
+            <span>多图展示策略：</span>
+            <div class="segmented-group" id="multiModeSwitcher">
+              <button class="seg-btn active" data-multi="auto">自动双页拼幅 / 单页</button>
+              <button class="seg-btn" data-multi="single">仅单页切换</button>
+            </div>
+          </div>
+          <!-- Live Candidate Scores -->
+          <div class="solver-score-table" id="scoreTable"></div>
+        </div>
+
+        <div class="mock-masonry" id="mockMasonry"></div>
+      </div>
+
+      <!-- Draggable Sidebar Edge -->
+      <div class="sidebar-resize-handle" id="resizeHandle" title="左右拖拽调节侧栏宽度">
+        <div class="sidebar-resize-pill"></div>
+      </div>
+
+      <!-- Right Docked Inspector -->
+      <aside class="inspector-pane" id="inspectorPane" style="width: 440px;">
+        <div class="inspector-surface">
+          <div class="inspector-header">
+            <div class="inspector-title-wrap">
+              <div class="inspector-badge">☰</div>
+              <span class="inspector-title">作品详情</span>
+            </div>
+            <div class="header-actions">
+              <span class="pin-chip">📌 已固定</span>
+              <button class="icon-btn" title="重置拖拽比例" onclick="resetSplit()">↺</button>
+              <button class="icon-btn" title="关闭侧栏" onclick="showToast('已模拟关闭侧栏')">✕</button>
+            </div>
+          </div>
+
+          <div class="inspector-body" id="inspectorBody"></div>
+
+          <!-- Standalone Full Comments View Sheet -->
+          <div class="comments-sheet-overlay" id="commentsSheet">
+            <div class="sheet-header">
+              <span class="section-title" style="font-size:13.5px;"><span class="accent-bar ter"></span>全部评论 (<span id="sheetCount"></span>)</span>
+              <button class="sheet-back-btn" onclick="toggleFullComments(false)">← 返回作品详情</button>
+            </div>
+            <div class="comments-scroll-list" id="sheetCommentsList" style="gap:8px;"></div>
+            <form class="comment-input-row" onsubmit="postComment(event, 'sheetCommentInput')">
+              <input class="comment-input" id="sheetCommentInput" type="text" placeholder="写下你的评论..." style="height:36px; font-size:12px;" />
+              <button class="comment-send" type="submit" style="height:36px; padding:0 16px;">发送</button>
+            </form>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+<script src="detail-sidebar-modular-solver-demo.js"></script>
+</body>
+</html>
