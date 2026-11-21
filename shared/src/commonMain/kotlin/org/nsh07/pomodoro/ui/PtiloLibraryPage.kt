@@ -29,8 +29,10 @@ import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensSelector
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
+import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.FeedMediaSurface
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource
 import tomato.shared.generated.resources.Res
@@ -95,7 +97,7 @@ fun PtiloLibraryPage(
     }
 
     val novelNavigation = LocalNovelNavigation.current
-    var lens by rememberSaveable { mutableStateOf(PtiloMediaLens.ALL) }
+    val (lens, selectLens) = ptiloMediaLensPreference(FeedMediaSurface.LIBRARY)
     var novelMarkersOnly by rememberSaveable { mutableStateOf(false) }
 
     val novelSource: NovelFeedSource? = when (subTab) {
@@ -175,7 +177,7 @@ fun PtiloLibraryPage(
                 if (novelNavigation != null && subTab != LibrarySubTab.WATCH_LATER) {
                     PtiloMediaLensSelector(
                         selected = lens,
-                        onSelect = { lens = it },
+                        onSelect = selectLens,
                         modifier = Modifier.weight(1f, fill = false),
                         compact = isPhone
                     )

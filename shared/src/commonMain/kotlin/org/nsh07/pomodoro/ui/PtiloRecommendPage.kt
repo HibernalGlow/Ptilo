@@ -18,11 +18,7 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,8 +41,10 @@ import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensSelector
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
+import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.TrendingTagDto
+import org.ptilo.core.domain.FeedMediaSurface
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.refresh
@@ -109,7 +107,7 @@ fun PtiloRecommendPage(
     }
 
     val novelNavigation = LocalNovelNavigation.current
-    var lens by rememberSaveable { mutableStateOf(PtiloMediaLens.ALL) }
+    val (lens, selectLens) = ptiloMediaLensPreference(FeedMediaSurface.RECOMMENDATIONS)
     val novelFeedState = if (novelNavigation != null && isLoggedIn) {
         novelNavigation.feedStore.feedFor(NovelFeedSource.Recommended)
     } else null
@@ -146,7 +144,7 @@ fun PtiloRecommendPage(
                     if (novelNavigation != null) {
                         PtiloMediaLensSelector(
                             selected = lens,
-                            onSelect = { lens = it },
+                            onSelect = selectLens,
                             modifier = Modifier.weight(1f, fill = false),
                             compact = isCompact
                         )

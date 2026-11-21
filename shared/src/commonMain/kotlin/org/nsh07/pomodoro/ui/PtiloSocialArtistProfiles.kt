@@ -22,8 +22,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.novelfeed.LocalFeedMediaFilters
 import org.nsh07.pomodoro.ui.novelfeed.NovelNavigation
 import org.ptilo.core.contracts.UserDetailDto
+import org.ptilo.core.domain.FeedMediaFilterRepository
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -35,6 +37,7 @@ internal val LocalSocialArtistPreviewProfiles = staticCompositionLocalOf<Map<Lon
 internal fun ProvidePtiloFeedLocals(
     navigation: NovelNavigation,
     openArtist: (Long, String) -> Unit,
+    feedMediaFilters: FeedMediaFilterRepository,
     content: @Composable () -> Unit
 ) {
     val useCases = navigation.pixiv
@@ -46,6 +49,7 @@ internal fun ProvidePtiloFeedLocals(
     CompositionLocalProvider(
         LocalNovelNavigation provides navigation,
         LocalPtiloOpenArtist provides openArtist,
+        LocalFeedMediaFilters provides feedMediaFilters,
         LocalSocialArtistProfiles provides profiles,
         content = content
     )
