@@ -98,11 +98,27 @@ Android 无权直接访问另一个应用的私有目录，本实现不绕过沙
 
 推荐历史是**本机、按账号隔离**的持久化能力，不加入现有 WebDAV/GitHub/ZIP 同步 envelope。因而不会将别的设备的批次合并进来或产生覆盖冲突，也不声称跨设备同步/备份已经支持推荐历史。UUID 与数据库唯一约束处理同一台机器 GUI/CLI 的多进程写入和重复页；将来如增加同步，需要另行设计删除墓碑、快照合并及导入标记的同步契约。
 
+## 批次 GUI 定位
+
+入口：**收藏与历史（收藏库）→ 推荐历史 → 定位批次**。批次列表显示 UTC 创建时间（保留毫秒）和短 ID；打开批次后可以查看、选中或复制完整 ID 与毫秒时间戳。
+
+定位支持以下输入：
+
+- 完整批次 ID，或至少 4 位的 ID 前缀，忽略大小写；可加 `#` 明确指定 ID。短 ID 冲突时列出所有候选，不猜测目标。
+- 10 位 Unix 秒时间戳：匹配这一秒内的批次。
+- 13 位 Unix 毫秒时间戳：精确匹配该毫秒。
+- UTC 日期、分钟或秒，例如 `2026-11-20`、`2026-11-20 12:30`、`2026-11-20 12:30:45`：匹配对应天、分钟或秒。
+- ISO UTC 时间或带毫秒的界面时间，例如 `2026-11-20T12:30:45.123Z`、`2026-11-20 12:30:45.123 UTC`。
+
+唯一匹配直接打开本地快照；多个匹配显示分页候选列表；无匹配有单独空状态，可重新定位或返回全部批次。详情页也可以再次定位，跳到其他批次时重置作品网格的滚动位置。
+
+查询由现有 Repository 在数据库内完成，按账号隔离，不只搜索已加载的前 30 条，也不为定位发送网络请求。ID 查询采用绑定参数的字面前缀匹配，不把 `%`、`_` 当 SQL 通配符。时间查询使用左闭右开区间，并继续复用账号/创建时间索引。复用原有四张表，**不涉及 schema 变更或数据迁移**。
+
 ## 验证
 
 测试覆盖首屏成功、二次刷新、分页、同批去重/重放、请求失败、重启、过期 cursor、本地分页、账号切换、刷新竞态、并发事务、回滚、删除中分页、保留策略、其他业务数据隔离、Shaft 文件/旧表行导入与幂等、Room v1→v2 全 schema 验证和旧数据保留。
 
-已执行以下相关模块测试，JUnit XML 实测 **254 项，0 失败、0 错误、0 跳过**；其中新增推荐历史测试 **34 项**（JDBC/业务集成 18、Shaft 适配 7、Room/迁移 3、共享推荐流状态 6）：
+首次持久化功能验收时执行了以下相关模块测试，JUnit XML 实测 **254 项，0 失败、0 错误、0 跳过**；其中当时新增推荐历史测试 **34 项**（JDBC/业务集成 18、Shaft 适配 7、Room/迁移 3、共享推荐流状态 6）：
 
 ```sh
 ./gradlew :core:domain:jvmTest :core:application:jvmTest \
@@ -113,7 +129,7 @@ Android 无权直接访问另一个应用的私有目录，本实现不绕过沙
 
 此前 `SocialUseCasesTest.testFeedAndRankingFiltering` 的递归溢出在并行工作修正后重新执行通过；最终相关测试没有遗留失败。本任务没有为此覆盖或回退他人的修改。
 
-已通过的构建：公共 KMP metadata（domain/application/storage）、Desktop classes、CLI classes、Android `assembleDebug`（FossDebug 与 PlayDebug）：
+首次持久化功能验收时已通过的构建：公共 KMP metadata（domain/application/storage）、Desktop classes、CLI classes、Android `assembleDebug`（FossDebug 与 PlayDebug）：
 
 ```sh
 ./gradlew :core:domain:allMetadataJar :core:application:allMetadataJar \
@@ -123,4 +139,13 @@ Android 无权直接访问另一个应用的私有目录，本实现不绕过沙
 
 已检查功能相关源码、网络入口和模块构建配置的物理行数，均不超过 1000；`git diff --check` 通过。项目仍有既有的 Kotlin 层级模板、实验 API 与 Compose 弃用警告，不影响上述构建。
 
-可重复验收命令及结果绑定在 `GATES.md`。CMP 界面仅完成源码、状态集成与编译验收，**未进行真机/桌面视觉测试、真实 Pixiv 登录测试或真实过期游标端到端测试**。游标失效后的本地保留通过替身网络加真实 SQLite 验证。没有 iOS/Web 构建目标；没有实现推荐历史跨设备同步、整份旧 Shaft 数据库直接导入或绕过 Android 沙箱读取。
+可重复验收命令及结果绑定在 `GATES.md`。首次 CMP 界面验收为源码、状态集成与编译验收，**未进行真机/桌面视觉测试、真实 Pixiv 登录测试或真实过期游标端到端测试**。游标失效后的本地保留通过替身网络加真实 SQLite 验证。没有 iOS/Web 构建目标；没有实现推荐历史跨设备同步、整份旧 Shaft 数据库直接导入或绕过 Android 沙箱读取。
+
+### 批次定位 GUI 增补验收
+
+新增 16 项定位相关测试：解析 7 项、JDBC 查询 6 项、Room 查询 1 项、界面时间格式往返 2 项。
+
+- 已通过：7 项解析和 6 项真实 JDBC 查询测试；`core:application:jvmTest` 与 `infrastructure:storage:jvmTest` 整体通过。公共 KMP metadata 和 CLI classes 也再次构建通过。
+- 暂未完成：新增 Room/界面测试、Desktop 与 Android 整包构建，均被同时进行的其他 shared UI 修改的编译错误阻塞。最后一次 `:shared:compileKotlinJvm` 报错涉及 `PtiloDownloadSettingsDetailPane.kt` / `PtiloSettingsDetailPanes.kt` 的 `shape` 参数、`PtiloTabRouter.kt` 的未解析类型和回调类型，以及 `PtiloPrimeTagsDialog.kt` 的 `verticalItemSpacing` 参数；没有改动这些不属于批次定位的文件来绕过验收。
+- 以上是当前工作区的编译阻塞，不代表批次定位已经通过完整平台验收。待这些并行修改稳定后，应重新执行 `GATES.md` 的 G9、G11 命令，并进行实际界面验证。
+- 本次增补涉及的 12 个源码/测试/文档文件均低于 1000 行，`git diff --check` 通过。

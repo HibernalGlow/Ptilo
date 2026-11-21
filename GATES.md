@@ -33,9 +33,11 @@ Scope: account-isolated persistent recommendation batches, idempotent paging, lo
   CHECK: ./gradlew :core:application:jvmTest :infrastructure:storage:jvmTest :shared:jvmTest --console=plain --max-workers=2
   EXPECT: BUILD SUCCESSFUL
   EVIDENCE: pending
-- [ ] G10: shared history GUI exposes stable identifiers, copy actions and a locator with unique-match opening, ambiguous-match selection and empty/error recovery without remote fetching
-  EVIDENCE: pending
+ABANDON: G9 Handoff: seven parser and six JDBC lookup tests pass, but Room and shared UI test execution is blocked by concurrent shared UI compile errors outside this task (settings panes, PtiloTabRouter and PtiloPrimeTagsDialog). Preserve those edits and rerun this check after that work stabilizes.
+- [x] G10: shared history GUI exposes stable identifiers, copy actions and a locator with unique-match opening, ambiguous-match selection and empty/error recovery without remote fetching
+  EVIDENCE: Source walkthrough of PtiloRecommendationHistoryPage and PtiloRecommendationBatchControls confirms shared Material dialog, keyboard submit/validation, ID/time copy actions, database-wide paginated matches, unique-only auto-open, selection list, no-match recovery and grid reset per batch. Locator calls only local history methods, not getHomeFeed. Seven parser and six real-JDBC lookup tests pass. This is source/logic review, not device visual QA; shared/platform compile is separately required by G9/G11.
 - [ ] G11: shared lookup UI and query contracts compile for public KMP modules, desktop and both Android debug variants
   CHECK: ./gradlew :core:domain:allMetadataJar :core:application:allMetadataJar :infrastructure:storage:allMetadataJar :desktopApp:classes :androidApp:assembleDebug :cli:classes --console=plain --max-workers=2
   EXPECT: BUILD SUCCESSFUL
   EVIDENCE: pending
+ABANDON: G11 Handoff: public metadata and CLI classes pass, but Desktop and Android depend on shared UI compilation, which currently fails in unrelated settings panes, PtiloTabRouter and PtiloPrimeTagsDialog. Full build attempted and failed; no platform success is claimed for this GUI increment.
