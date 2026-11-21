@@ -56,17 +56,19 @@ internal val LocalNovelReadMarks = compositionLocalOf<Map<Long, QuickReviewWorkS
 @Composable
 internal fun rememberReviewMarks(
     accountId: Long?, media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
-): Map<Long, QuickReviewWorkState> = key(accountId, media) {
-    if (LocalInspectionMode.current) return@key emptyMap()
-    var marks by remember { mutableStateOf(emptyMap<Long, QuickReviewWorkState>()) }
-    LaunchedEffect(accountId, media) {
-        markRevision.collect {
-            try { marks = quickReviewTransaction { store -> store.marks(accountId, media) } }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { /* Keep the last known marks if storage is temporarily unavailable. */ }
+): Map<Long, QuickReviewWorkState> {
+    if (LocalInspectionMode.current) return emptyMap()
+    return key(accountId, media) {
+        var marks by remember { mutableStateOf(emptyMap<Long, QuickReviewWorkState>()) }
+        LaunchedEffect(accountId, media) {
+            markRevision.collect {
+                try { marks = quickReviewTransaction { store -> store.marks(accountId, media) } }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* Keep the last known marks if storage is temporarily unavailable. */ }
+            }
         }
+        marks
     }
-    marks
 }
 
 internal suspend fun importHistoricalReviewMarks(accountId: Long, statistics: StatisticsUseCases) {
