@@ -99,6 +99,8 @@ interface PixivGateway {
         PagedItems(emptyList())
     suspend fun getRecommendedNovels(settings: PtiloSettings, cursor: String? = null): PagedItems<PixivNovel> =
         PagedItems(emptyList())
+    suspend fun getNovelRecommendations(settings: PtiloSettings, cursor: String? = null): NovelRecommendations =
+        NovelRecommendations(getRecommendedNovels(settings, cursor))
     suspend fun getFollowingNovels(settings: PtiloSettings, restrict: String = "all", cursor: String? = null): PagedItems<PixivNovel> =
         PagedItems(emptyList())
     suspend fun getNovelRanking(settings: PtiloSettings, mode: String = "day", date: String? = null, cursor: String? = null): PagedItems<PixivNovel> =

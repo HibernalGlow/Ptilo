@@ -53,9 +53,15 @@ class PixivShaftFeaturesTest {
         var lastRankingMode: String? = null
         var lastRankingDate: String? = null
         var lastFollowRestrict: String? = null
+        var recommendationResponse = NovelRecommendations(PagedItems(emptyList()))
+        var lastRecommendationCursor: String? = null
 
         override suspend fun getWalkthroughIllusts(settings: PtiloSettings) = PagedItems<PixivIllust>(emptyList())
         override suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String?) = PagedItems<PixivIllust>(emptyList())
+        override suspend fun getNovelRecommendations(settings: PtiloSettings, cursor: String?): NovelRecommendations {
+            lastRecommendationCursor = cursor
+            return recommendationResponse
+        }
         override suspend fun getFollowingIllusts(settings: PtiloSettings, restrict: String, cursor: String?) = PagedItems<PixivIllust>(emptyList())
         override suspend fun getRelatedIllusts(settings: PtiloSettings, illustId: Long, cursor: String?) = PagedItems<PixivIllust>(emptyList())
 
@@ -287,6 +293,31 @@ class PixivShaftFeaturesTest {
         assertTrue(useCases.removeMuteUser(99L).ok)
         assertTrue(useCases.removeMuteWork(102L, "illust").ok)
         assertEquals(1, useCases.getMutedTags().data!!.size) // bad_tag 仍保留
+    }
+
+    @Test
+    fun recommendationFilterAppliesToBothListsWithoutLosingCursor() = runBlocking {
+        val gateway = FakeGatewayWithFeatures().apply {
+            recommendationResponse = NovelRecommendations(
+                PagedItems(listOf(PixivNovel(id = 1), PixivNovel(id = 2)), "next"),
+                listOf(PixivNovel(id = 3), PixivNovel(id = 4, user = PixivUser(id = 10)))
+            )
+        }
+        val settings = SimpleSettingsRepo().apply { this.settings = PtiloSettings(filterMutedInFeeds = true) }
+        val muted = MemoryMuteRepo().apply {
+            addMuteWork(2, "novel", "Blocked work")
+            addMuteUser(10, "Blocked author")
+        }
+        val useCases = PixivUseCases(gateway, FakeActiveAccountRepo(), settings, SimpleHistoryRepo(), muted)
+
+        val first = useCases.loadNovelRecommendations()
+        assertEquals(listOf(1L), first.page.items.map { it.id })
+        assertEquals(listOf(3L), first.rankingPreview.map { it.id })
+        assertEquals("next", first.page.nextCursor)
+
+        val append = useCases.loadNovelRecommendations(first.page.nextCursor)
+        assertEquals("next", gateway.lastRecommendationCursor)
+        assertTrue(append.rankingPreview.isEmpty())
     }
 
     @Test

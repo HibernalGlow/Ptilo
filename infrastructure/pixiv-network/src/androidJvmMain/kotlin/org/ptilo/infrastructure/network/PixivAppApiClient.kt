@@ -487,9 +487,13 @@ class PixivAppApiClient(
         parseNovelList(getJson(settings, url))
     }
 
-    override suspend fun getRecommendedNovels(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
+    override suspend fun getRecommendedNovels(settings: PtiloSettings, cursor: String?) =
+        getNovelRecommendations(settings, cursor).page
+
+    override suspend fun getNovelRecommendations(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
         val url = cursor ?: "$apiHost/v1/novel/recommended?include_privacy_policy=true&filter=for_ios&include_ranking_novels=true"
-        parseNovelList(getJson(settings, url))
+        val response = getJson(settings, url)
+        parseNovelRecommendations(response, firstPage = cursor == null, ::parseNovel)
     }
 
     override suspend fun getFollowingNovels(settings: PtiloSettings, restrict: String, cursor: String?) = withContext(Dispatchers.IO) {
@@ -850,7 +854,7 @@ class PixivAppApiClient(
     }
 
     private fun parseNovel(obj: JsonObject): PixivNovel {
-        val series = obj["series"]?.jsonObject
+        val series = obj["series"] as? JsonObject
         val tags = obj["tags"]?.jsonArray?.map {
             val t = it.jsonObject
             PixivTag(t["name"]?.jsonPrimitive?.content.orEmpty(), t["translated_name"]?.jsonPrimitive?.content?.takeIf { s -> s != "null" })
