@@ -115,6 +115,21 @@ class DownloadTemplateTest {
     }
 
     @Test
+    fun rendersShaftDatePatternWithAnOffset() {
+        val tpl = Template.compile("{created:uuuuMMdd'T'HHmmssXXX}")
+        val out = tpl.render(meta(createdAt = 1_795_161_600_000L), "txt")
+        assertEquals("20261120T080000Z", out.filename)
+    }
+
+    @Test
+    fun sanitizerKeepsExtensionAndWholeUnicodeCodePointsWithinBudget() {
+        val name = "\uD83D\uDE80".repeat(60) + ".jpeg"
+        val out = FsSanitizer.cleanSegment(name, preserveExtension = true)
+        assertEquals("\uD83D\uDE80".repeat(48) + ".jpeg", out)
+        assertTrue(out.encodeToByteArray().size <= FsSanitizer.MAX_SEGMENT_BYTES)
+    }
+
+    @Test
     fun emptyPathSegmentsAreCollapsed() {
         val tpl = Template.compile("dir/{series}/{id}")
         val out = tpl.render(meta(), "jpg", PageNumbering())
