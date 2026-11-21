@@ -330,6 +330,11 @@ class RoomPtiloStorageProvider(
         override fun deleteTask(taskId: String): Boolean = runBlocking { dao.deleteTask(taskId) > 0 }
     }
 
+    override val feedMediaFilterRepository = org.ptilo.infrastructure.storage.StoredFeedMediaFilters(
+        read = { key -> runBlocking { dao.getPreference(key) } },
+        write = { key, value -> runBlocking { dao.upsertPreference(PtiloPreferenceEntity(key, value, currentTimeMillis())) } }
+    )
+
     override val settingsRepository: SettingsRepository = object : SettingsRepository {
         private val prefKey = "ptilo_settings_v2"
         override fun load(): PtiloSettings = runBlocking {

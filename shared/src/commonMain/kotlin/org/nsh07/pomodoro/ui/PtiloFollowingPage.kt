@@ -7,10 +7,6 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -27,7 +23,9 @@ import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensSelector
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
+import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.FeedMediaSurface
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.refresh
@@ -52,7 +50,7 @@ fun PtiloFollowingPage(
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit
 ) {
-    var lens by rememberSaveable { mutableStateOf(PtiloMediaLens.ALL) }
+    val (lens, selectLens) = ptiloMediaLensPreference(FeedMediaSurface.FOLLOWING)
     val isPhone = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -101,7 +99,7 @@ fun PtiloFollowingPage(
                 if (navigation != null) {
                     PtiloMediaLensSelector(
                         selected = lens,
-                        onSelect = { lens = it },
+                        onSelect = selectLens,
                         modifier = Modifier.weight(1f, fill = false),
                         compact = isPhone,
                         counts = mapOf(

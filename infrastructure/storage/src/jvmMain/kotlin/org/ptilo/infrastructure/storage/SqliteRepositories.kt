@@ -230,39 +230,11 @@ class SqliteTaskRepository : TaskRepository {
 }
 
 class SqliteSettingsRepository : SettingsRepository {
-
-    private val prefKey = "ptilo_settings_v2"
-
-    override fun load(): PtiloSettings {
-        PtiloDatabase.getConnection().use { conn ->
-            conn.prepareStatement("SELECT pref_value FROM app_preferences WHERE pref_key = ?;").use { stmt ->
-                stmt.setString(1, prefKey)
-                val rs = stmt.executeQuery()
-                if (rs.next()) {
-                    return ShaftSettingsCompat.importFromJson(rs.getString("pref_value")).settings
-                }
-            }
-        }
-        return PtiloSettings()
-    }
+    override fun load(): PtiloSettings = SqlitePreferences.read("ptilo_settings_v2")
+        ?.let { ShaftSettingsCompat.importFromJson(it).settings } ?: PtiloSettings()
 
     override fun save(settings: PtiloSettings) {
-        val json = ShaftSettingsCompat.exportToJson(settings, includeDesktopSection = true)
-        val sql = """
-            INSERT INTO app_preferences (pref_key, pref_value, updated_at)
-            VALUES (?, ?, ?)
-            ON CONFLICT(pref_key) DO UPDATE SET
-                pref_value = excluded.pref_value,
-                updated_at = excluded.updated_at;
-        """.trimIndent()
-        PtiloDatabase.getConnection().use { conn ->
-            conn.prepareStatement(sql).use { stmt ->
-                stmt.setString(1, prefKey)
-                stmt.setString(2, json)
-                stmt.setLong(3, System.currentTimeMillis())
-                stmt.executeUpdate()
-            }
-        }
+        SqlitePreferences.write("ptilo_settings_v2", ShaftSettingsCompat.exportToJson(settings, includeDesktopSection = true))
     }
 }
 

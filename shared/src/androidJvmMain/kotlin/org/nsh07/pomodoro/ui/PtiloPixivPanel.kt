@@ -42,6 +42,7 @@ import org.ptilo.core.domain.SearchSortType
 import org.ptilo.core.domain.ShaftSearchFilterV3
 import org.ptilo.core.domain.filterFromSearchPreset
 import org.ptilo.core.domain.shaftSearchKeyword
+import org.ptilo.infrastructure.storage.PtiloStorageProvider
 import org.ptilo.core.domain.withKeywordBucketFrom
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.defaultPlatformFileSystem
@@ -404,7 +405,8 @@ fun PtiloMainScreen(
         }
     }
 
-    ProvidePtiloFeedLocals(novelNavigation, ::openArtistWs) {
+    val feedMediaFilters = koinInject<PtiloStorageProvider>().feedMediaFilterRepository
+    ProvidePtiloFeedLocals(novelNavigation, ::openArtistWs, feedMediaFilters = feedMediaFilters) {
     ProvideExpressiveShapes(settings = settings) {
     val shapeProvider = LocalExpressiveShapeProvider.current
     var tabSwitchInitialized by remember { mutableStateOf(false) }

@@ -24,6 +24,7 @@ class JvmPtiloStorageProvider(
     override val accountRepository: AccountRepository = SqliteAccountRepository()
     override val taskRepository: TaskRepository = SqliteTaskRepository()
     override val settingsRepository: SettingsRepository = SqliteSettingsRepository()
+    override val feedMediaFilterRepository = StoredFeedMediaFilters(SqlitePreferences::read, SqlitePreferences::write)
     override val historyRepository: HistoryRepository = SqliteHistoryRepository()
     override val muteRepository: MuteRepository = SqliteMuteRepository()
     override val watchLaterRepository: WatchLaterRepository = SqliteWatchLaterRepository()

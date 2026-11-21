@@ -2,6 +2,7 @@ package org.ptilo.infrastructure.storage
 
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.BookmarkStateRepository
+import org.ptilo.core.domain.FeedMediaFilterRepository
 import org.ptilo.core.domain.HistoryRepository
 import org.ptilo.core.domain.MuteRepository
 import org.ptilo.core.domain.SettingsRepository
@@ -16,6 +17,7 @@ interface PtiloStorageProvider {
     val accountRepository: AccountRepository
     val taskRepository: TaskRepository
     val settingsRepository: SettingsRepository
+    val feedMediaFilterRepository: FeedMediaFilterRepository
     val historyRepository: HistoryRepository
     val muteRepository: MuteRepository
     val watchLaterRepository: WatchLaterRepository

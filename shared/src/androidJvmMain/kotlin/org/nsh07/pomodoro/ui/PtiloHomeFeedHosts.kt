@@ -37,6 +37,8 @@ import kotlinx.coroutines.launch
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.TrendingTagDto
+import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
+import org.ptilo.core.domain.FeedMediaSurface
 import org.ptilo.core.domain.PtiloSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -122,12 +124,12 @@ internal fun DiscoverTabHost(
             onSelectRestrict, onRefresh, onLoadMore, onOpenLogin, onSelectIllust, onQuickDownload
         )
         PtiloTab.RANKING -> {
-            var rankingLens by rememberSaveable { mutableStateOf(PtiloMediaLens.PICTURES) }
+            val (rankingLens, selectRankingLens) = ptiloMediaLensPreference(FeedMediaSurface.RANKING)
             val rankingOptions = listOf(PtiloMediaLens.PICTURES, PtiloMediaLens.NOVELS)
             if (navigation != null && rankingLens == PtiloMediaLens.NOVELS) {
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                     if (navigation.accountId == null) {
-                        PtiloMediaLensSelector(rankingLens, { rankingLens = it }, options = rankingOptions, compact = windowTier == PtiloWindowTier.PHONE)
+                        PtiloMediaLensSelector(rankingLens, selectRankingLens, options = rankingOptions, compact = windowTier == PtiloWindowTier.PHONE)
                         ExpressiveEmptyCard("登录后查看小说排行榜", "", "登录", navigation.login)
                     } else {
                         PtiloNovelRanking(
@@ -135,7 +137,7 @@ internal fun DiscoverTabHost(
                             bottomPadding = bottomPadding,
                             showR18 = settings.showR18TabInRecommend,
                             contentSwitch = {
-                                PtiloMediaLensSelector(rankingLens, { rankingLens = it }, options = rankingOptions, compact = windowTier == PtiloWindowTier.PHONE)
+                                PtiloMediaLensSelector(rankingLens, selectRankingLens, options = rankingOptions, compact = windowTier == PtiloWindowTier.PHONE)
                             }
                         )
                     }
@@ -163,7 +165,7 @@ internal fun DiscoverTabHost(
                     headerTrailing = if (navigation != null) {
                         {
                             PtiloMediaLensSelector(
-                                rankingLens, { rankingLens = it },
+                                rankingLens, selectRankingLens,
                                 modifier = Modifier.weight(1f, fill = false),
                                 options = rankingOptions,
                                 compact = windowTier == PtiloWindowTier.PHONE
