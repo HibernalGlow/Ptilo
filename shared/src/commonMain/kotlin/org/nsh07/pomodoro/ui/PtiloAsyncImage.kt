@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -172,6 +173,11 @@ fun PtiloAsyncImage(
     backgroundColor: Color? = null,
     showProgress: Boolean = false
 ) {
+    if (LocalInspectionMode.current) {
+        val tones = listOf(colorScheme.primaryContainer, colorScheme.secondaryContainer, colorScheme.tertiaryContainer)
+        Box(modifier.background(backgroundColor ?: tones[(url.hashCode() and Int.MAX_VALUE) % tones.size]))
+        return
+    }
     var retry by remember { mutableIntStateOf(0) }
     val networkSettings = settings.imageNetworkSettings()
     val initialCached = remember(url) { PtiloDesktopImageCache.peek(url) }

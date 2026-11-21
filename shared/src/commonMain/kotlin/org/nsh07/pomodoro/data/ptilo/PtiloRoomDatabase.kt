@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.data.ptilo
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Entity
@@ -13,6 +14,7 @@ import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.AccountSession
 import org.ptilo.core.domain.BookmarkStateRepository
 import org.ptilo.core.domain.BrowseHistoryEntry
+import org.ptilo.infrastructure.storage.IllustPreviewPagesJson
 import org.ptilo.core.domain.DownloadTask
 import org.ptilo.core.domain.DownloadTaskState
 import org.ptilo.core.domain.HistoryRepository
@@ -78,7 +80,8 @@ data class PtiloBrowseHistoryEntity(
     val authorName: String,
     val coverUrl: String,
     val workType: String,
-    val visitedAt: Long
+    val visitedAt: Long,
+    @ColumnInfo(defaultValue = "'{}'") val previewPagesJson: String = "{}"
 )
 
 @Entity(tableName = "ptilo_muted_tags")
@@ -109,7 +112,8 @@ data class PtiloWatchLaterEntity(
     val title: String,
     val authorName: String,
     val coverUrl: String,
-    val addedAt: Long
+    val addedAt: Long,
+    @ColumnInfo(defaultValue = "'{}'") val previewPagesJson: String = "{}"
 )
 
 @Entity(tableName = "ptilo_bookmark_states", primaryKeys = ["accountId", "illustId"])
@@ -283,7 +287,7 @@ interface PtiloRoomDao {
         RecommendationPageEntity::class,
         RecommendationImportEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class PtiloRoomDatabase : RoomDatabase() {
@@ -393,7 +397,8 @@ class RoomPtiloStorageProvider(
                     title = entry.title,
                     authorName = entry.authorName,
                     coverUrl = entry.coverUrl,
-                    addedAt = entry.addedAt
+                    addedAt = entry.addedAt,
+                    previewPagesJson = IllustPreviewPagesJson.encode(entry.previewPages)
                 )
             )
         }
@@ -402,7 +407,10 @@ class RoomPtiloStorageProvider(
         }
         override fun listWatchLater(limit: Int, offset: Int): List<WatchLaterEntry> = runBlocking {
             dao.listWatchLater(limit, offset).map {
-                WatchLaterEntry(it.workId, it.workType, it.title, it.authorName, it.coverUrl, it.addedAt)
+                WatchLaterEntry(
+                    it.workId, it.workType, it.title, it.authorName, it.coverUrl, it.addedAt,
+                    IllustPreviewPagesJson.decode(it.previewPagesJson)
+                )
             }
         }
         override fun isWatchLater(workId: Long, workType: String): Boolean = runBlocking {
@@ -533,7 +541,8 @@ private fun PtiloBrowseHistoryEntity.toDomain() = BrowseHistoryEntry(
     authorName = authorName,
     coverUrl = coverUrl,
     workType = workType,
-    visitedAt = visitedAt
+    visitedAt = visitedAt,
+    previewPages = IllustPreviewPagesJson.decode(previewPagesJson)
 )
 
 private fun BrowseHistoryEntry.toEntity() = PtiloBrowseHistoryEntity(
@@ -543,5 +552,6 @@ private fun BrowseHistoryEntry.toEntity() = PtiloBrowseHistoryEntity(
     authorName = authorName,
     coverUrl = coverUrl,
     workType = workType,
-    visitedAt = visitedAt
+    visitedAt = visitedAt,
+    previewPagesJson = IllustPreviewPagesJson.encode(previewPages)
 )

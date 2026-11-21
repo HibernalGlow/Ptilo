@@ -3,8 +3,10 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
@@ -32,10 +35,12 @@ import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bolt
+import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PtiloIllustMasonryCard(
     illust: IllustSummaryDto,
@@ -43,7 +48,9 @@ internal fun PtiloIllustMasonryCard(
     selected: Boolean,
     onClick: () -> Unit,
     onDownload: () -> Unit,
-    onOpenArtist: (() -> Unit)? = null
+    onOpenArtist: (() -> Unit)? = null,
+    multiSelectMode: Boolean = false,
+    onLongClick: (() -> Unit)? = null
 ) {
     val openArtistFromLocal = LocalPtiloOpenArtist.current
     val resolvedOpenArtist: (() -> Unit)? = onOpenArtist ?: if (illust.authorId > 0L && openArtistFromLocal != null) {
@@ -85,9 +92,11 @@ internal fun PtiloIllustMasonryCard(
     val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
     val bookmarked = bookmarkOverrides[illust.id] ?: illust.isBookmarked
     // 接口已明确说收藏着的条目，补进本地快照，供推荐历史等冷启动场景使用。
-    LaunchedEffect(illust.id, illust.isBookmarked) {
-        PtiloBookmarkStore.seedBookmarked(illust.id, illust.isBookmarked)
-        org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordImpression(illust)
+    if (!LocalInspectionMode.current) {
+        LaunchedEffect(illust.id, illust.isBookmarked) {
+            PtiloBookmarkStore.seedBookmarked(illust.id, illust.isBookmarked)
+            org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordImpression(illust)
+        }
     }
 
     Surface(
@@ -98,7 +107,7 @@ internal fun PtiloIllustMasonryCard(
             isRelatedInsert -> BorderStroke(1.2.dp, colorScheme.tertiary.copy(alpha = 0.58f))
             else -> null
         },
-        modifier = Modifier.fillMaxWidth().clip(cardShape).clickable(onClick = onClick)
+        modifier = Modifier.fillMaxWidth().clip(cardShape).combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Column {
             // 收藏触发插入的相关推荐来源标识条（同时兼容 BELOW / OVERLAY / MINIMAL 与推荐历史）
@@ -159,6 +168,20 @@ internal fun PtiloIllustMasonryCard(
                         if (illust.isR18) {
                             Surface(shape = CircleShape, color = colorScheme.error) {
                                 Text("R-18", style = typography.labelSmall, color = colorScheme.onError, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                            }
+                        }
+                    }
+                }
+                if (multiSelectMode) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) colorScheme.primary else Color.Black.copy(alpha = 0.45f),
+                        border = BorderStroke(2.dp, if (selected) colorScheme.primary else Color.White.copy(alpha = 0.85f)),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp)
+                    ) {
+                        if (selected) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(painterResource(Res.drawable.check), contentDescription = "已选中", tint = colorScheme.onPrimary, modifier = Modifier.size(14.dp))
                             }
                         }
                     }

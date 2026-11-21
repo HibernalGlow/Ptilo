@@ -193,8 +193,9 @@ object ShaftDiscoverClient {
     private fun parsePageUrls(bean: JsonObject): List<String> {
         val pages = bean["meta_pages"]?.jsonArray.orEmpty().mapNotNull { page ->
             val images = page.jsonObject["image_urls"]?.jsonObject
-            images?.get("original")?.jsonPrimitive?.contentOrNull
+            images?.get("medium")?.jsonPrimitive?.contentOrNull
                 ?: images?.get("large")?.jsonPrimitive?.contentOrNull
+                ?: images?.get("original")?.jsonPrimitive?.contentOrNull
         }
         if (pages.isNotEmpty()) return pages
         val single = bean["meta_single_page"]?.jsonObject?.get("original_image_url")

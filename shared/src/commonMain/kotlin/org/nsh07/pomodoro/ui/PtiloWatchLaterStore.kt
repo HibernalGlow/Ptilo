@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.koin.mp.KoinPlatformTools
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.IllustPreviewPages
 import org.ptilo.core.domain.WatchLaterEntry
 import org.ptilo.core.domain.WatchLaterRepository
 import org.ptilo.core.domain.currentTimeMillis
@@ -42,14 +43,15 @@ object PtiloWatchLaterStore {
                         authorName = entry.authorName,
                         width = 0,
                         height = 0,
-                        pageCount = 1,
+                        pageCount = entry.previewPages.count,
                         totalBookmarks = 0,
                         totalViews = 0,
                         isBookmarked = false,
                         isAi = false,
                         isR18 = false,
                         tags = emptyList(),
-                        previewUrl = entry.coverUrl
+                        previewUrl = entry.coverUrl,
+                        pageUrls = entry.previewPages.urls
                     )
                 }
             }
@@ -69,7 +71,8 @@ object PtiloWatchLaterStore {
                         title = illust.title,
                         authorName = illust.authorName,
                         coverUrl = illust.previewUrl,
-                        addedAt = currentTimeMillis()
+                        addedAt = currentTimeMillis(),
+                        previewPages = IllustPreviewPages(illust.pageCount, illust.pageUrls)
                     )
                 )
             }

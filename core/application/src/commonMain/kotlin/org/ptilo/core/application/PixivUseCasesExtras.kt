@@ -15,6 +15,7 @@ import org.ptilo.core.contracts.PtiloResponse
 import org.ptilo.core.contracts.ReportTopicDto
 import org.ptilo.core.contracts.WatchlistSeriesDto
 import org.ptilo.core.domain.BrowseHistoryEntry
+import org.ptilo.core.domain.IllustPreviewPages
 import org.ptilo.core.domain.PixivIllust
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SearchSortType
@@ -303,7 +304,8 @@ fun PixivUseCases.recordIllustViewHistory(
             authorId = illust.user.id,
             authorName = illust.user.name,
             coverUrl = illust.previewUrl,
-            workType = illust.type
+            workType = illust.type,
+            previewPages = IllustPreviewPages(illust.pageCount, illust.pagePreviewUrls.ifEmpty { illust.pageUrls })
         )
     )
     return true
@@ -355,7 +357,7 @@ suspend fun PixivUseCases.getIllustrationDetailWithHistory(illustId: Long): Ptil
                     tags = illust.tags.map { it.name },
                     tagDetails = illust.tags.toWorkTagDetails(),
                     previewUrl = illust.previewUrl,
-                    pageUrls = illust.pageUrls,
+                    pageUrls = illust.pagePreviewUrls.ifEmpty { illust.pageUrls },
                     seriesId = illust.seriesId,
                     seriesTitle = illust.seriesTitle,
                     type = illust.type,
@@ -394,7 +396,7 @@ suspend fun PixivUseCases.getIllustrationInfoWithHistory(illustId: Long): PtiloR
                 tags = illust.tags.map { it.name },
                 tagDetails = illust.tags.toWorkTagDetails(),
                 previewUrl = illust.previewUrl,
-                pageUrls = illust.pageUrls,
+                pageUrls = illust.pagePreviewUrls.ifEmpty { illust.pageUrls },
                 seriesId = illust.seriesId,
                 seriesTitle = illust.seriesTitle,
                 type = illust.type,

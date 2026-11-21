@@ -628,7 +628,10 @@ class PixivUseCases(
 
     fun getBrowseHistory(limit: Int = 60): PtiloResponse<List<BrowseHistoryDto>> {
         val list = historyRepository.listRecent(limit).map {
-            BrowseHistoryDto(it.workId, it.title, it.authorId, it.authorName, it.coverUrl, it.workType, it.visitedAt)
+            BrowseHistoryDto(
+                it.workId, it.title, it.authorId, it.authorName, it.coverUrl, it.workType, it.visitedAt,
+                pageCount = it.previewPages.count, pageUrls = it.previewPages.urls
+            )
         }
         return PtiloResponse.success(data = list, meta = PtiloMeta(command = "history.list"))
     }
@@ -939,7 +942,7 @@ class PixivUseCases(
         isR18 = isR18,
         tags = tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
         previewUrl = previewUrl,
-        pageUrls = pageUrls,
+        pageUrls = pagePreviewUrls.ifEmpty { pageUrls },
         seriesId = seriesId,
         seriesTitle = seriesTitle,
         type = type,

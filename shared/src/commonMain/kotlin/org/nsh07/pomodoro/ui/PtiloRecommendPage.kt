@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -206,79 +205,24 @@ fun PtiloRecommendPage(
                             actionLabel = if (!isLoggedIn) "登录账号" else "重试",
                             onAction = if (!isLoggedIn) onOpenLogin else onRefresh
                         )
-                        else -> LazyVerticalStaggeredGrid(
-                            columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
-                            contentPadding = PaddingValues(bottom = bottomPadding),
-                            horizontalArrangement = Arrangement.spacedBy(spacing),
-                            verticalItemSpacing = spacing,
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            // Shaft 原版首页顶部：横向排行榜预览条
-                            if (rankingPreviewItems.isNotEmpty()) {
-                                item(span = StaggeredGridItemSpan.FullLine) {
-                                    Surface(
-                                        shape = shapes.extraLarge,
-                                        color = colorScheme.surfaceContainerLow,
-                                        tonalElevation = 1.dp,
-                                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Text(
-                                                    text = "今日排行榜",
-                                                    style = typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                                    color = colorScheme.onSurface
-                                                )
-                                                TextButton(onClick = onOpenFullRanking, shape = CircleShape) {
-                                                    Text("查看更多 >", style = typography.labelLarge)
-                                                }
-                                            }
-                                            LazyRow(
-                                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                itemsIndexed(rankingPreviewItems.take(15), key = { _, it -> "rank_strip_${it.id}" }) { index, illust ->
-                                                    RecommendRankPreviewCard(
-                                                        rank = index + 1,
-                                                        illust = illust,
-                                                        settings = settings,
-                                                        onClick = { onSelectIllust(illust) }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                        else -> PtiloIllustFeedLayout(
+                            items = recommendedItems,
+                            settings = settings,
+                            layoutMode = settings.recommendationsFeedLayout,
+                            selectedId = selectedId,
+                            bottomPadding = bottomPadding,
+                            minCardWidth = gridMinDp,
+                            spacing = spacing,
+                            onSelectIllust = onSelectIllust,
+                            onQuickDownload = onQuickDownload,
+                            hasMore = hasMore,
+                            isLoading = isLoading,
+                            onLoadMore = onLoadMore,
+                            loadMoreLabel = "加载更多推荐",
+                            header = if (rankingPreviewItems.isEmpty()) null else {
+                                { RecommendRankingStrip(rankingPreviewItems, settings, onOpenFullRanking, onSelectIllust) }
                             }
-
-                            // 下方：推荐插画瀑布流
-                            items(recommendedItems, key = { "recmd_${it.id}" }) { illust ->
-                                PtiloIllustMasonryCard(
-                                    illust = illust,
-                                    settings = settings,
-                                    selected = illust.id == selectedId,
-                                    onClick = { onSelectIllust(illust) },
-                                    onDownload = { onQuickDownload(illust) }
-                                )
-                            }
-
-                            if (hasMore) {
-                                item(span = StaggeredGridItemSpan.FullLine) {
-                                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                                        FilledTonalButton(onClick = onLoadMore, enabled = !isLoading, shape = CircleShape) {
-                                            Text(if (isLoading) "正在加载更多..." else "加载更多推荐")
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        )
                     }
                 } else {
                     // Page 1：左滑进入热门标签（Shaft HotTagsFeedFragment）
@@ -357,6 +301,54 @@ fun PtiloRecommendPage(
                 }
             }
         }
+}
+
+@Composable
+private fun RecommendRankingStrip(
+    rankingPreviewItems: List<IllustSummaryDto>,
+    settings: PtiloSettings,
+    onOpenFullRanking: () -> Unit,
+    onSelectIllust: (IllustSummaryDto) -> Unit
+) {
+    Surface(
+        shape = shapes.extraLarge,
+        color = colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "今日排行榜",
+                    style = typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colorScheme.onSurface
+                )
+                TextButton(onClick = onOpenFullRanking, shape = CircleShape) {
+                    Text("查看更多 >", style = typography.labelLarge)
+                }
+            }
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                itemsIndexed(rankingPreviewItems.take(15), key = { _, it -> "rank_strip_${it.id}" }) { index, illust ->
+                    RecommendRankPreviewCard(
+                        rank = index + 1,
+                        illust = illust,
+                        settings = settings,
+                        onClick = { onSelectIllust(illust) }
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

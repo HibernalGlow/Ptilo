@@ -2,10 +2,6 @@ package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -140,32 +136,21 @@ fun PtiloR18Page(
                 actionLabel = "重试",
                 onAction = onRefresh
             )
-            else -> LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
-                contentPadding = PaddingValues(bottom = bottomPadding),
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-                verticalItemSpacing = spacing,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(items, key = { "r18_${it.id}" }) { illust ->
-                    PtiloIllustMasonryCard(
-                        illust = illust,
-                        settings = settings,
-                        selected = illust.id == selectedId,
-                        onClick = { onSelectIllust(illust) },
-                        onDownload = { onQuickDownload(illust) }
-                    )
-                }
-                if (hasMore) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                            FilledTonalButton(onClick = onLoadMore, enabled = !isLoading, shape = CircleShape) {
-                                Text(if (isLoading) "正在加载更多..." else "加载更多")
-                            }
-                        }
-                    }
-                }
-            }
+            else -> PtiloIllustFeedLayout(
+                items = items,
+                settings = settings,
+                layoutMode = settings.r18FeedLayout,
+                selectedId = selectedId,
+                bottomPadding = bottomPadding,
+                minCardWidth = gridMinDp,
+                spacing = spacing,
+                onSelectIllust = onSelectIllust,
+                onQuickDownload = onQuickDownload,
+                hasMore = hasMore,
+                isLoading = isLoading,
+                onLoadMore = onLoadMore,
+                loadMoreLabel = "加载更多",
+            )
         }
     }
 }

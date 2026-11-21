@@ -7,9 +7,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -325,25 +322,17 @@ fun PtiloLibraryPage(
                         onAction = {}
                     )
                 }
-                else -> {
-                    LazyVerticalStaggeredGrid(
-                        columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
-                        contentPadding = PaddingValues(bottom = bottomPadding),
-                        horizontalArrangement = Arrangement.spacedBy(spacing),
-                        verticalItemSpacing = spacing,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(currentItems, key = { "${currentTab.name}_${it.id}" }) { illust ->
-                            PtiloIllustMasonryCard(
-                                illust = illust,
-                                settings = settings,
-                                selected = illust.id == selectedId,
-                                onClick = { onSelectIllust(illust) },
-                                onDownload = { onQuickDownload(illust) }
-                            )
-                        }
-                    }
-                }
+                else -> PtiloIllustFeedLayout(
+                    items = currentItems,
+                    settings = settings,
+                    layoutMode = if (currentTab == LibrarySubTab.HISTORY) settings.historyFeedLayout else settings.libraryFeedLayout,
+                    selectedId = selectedId,
+                    bottomPadding = bottomPadding,
+                    minCardWidth = gridMinDp,
+                    spacing = spacing,
+                    onSelectIllust = onSelectIllust,
+                    onQuickDownload = onQuickDownload,
+                )
             }
         }
     }

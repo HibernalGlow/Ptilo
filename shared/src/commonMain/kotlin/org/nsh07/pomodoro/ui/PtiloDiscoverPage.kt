@@ -219,14 +219,19 @@ fun DiscoverPage(
             else -> PtiloIllustFeedLayout(
                 items = items,
                 settings = settings,
-                layoutMode = settings.discoverFeedLayout,
+                layoutMode = when (channel) {
+                    DiscoverChannel.RANKING -> settings.rankingFeedLayout
+                    DiscoverChannel.RECOMMENDED -> settings.recommendationsFeedLayout
+                    DiscoverChannel.FOLLOWING, DiscoverChannel.MYPIXIV -> settings.followingFeedLayout
+                    DiscoverChannel.NEW_ILLUSTS -> settings.discoverFeedLayout
+                },
                 selectedId = selectedId,
                 bottomPadding = bottomPadding,
                 hasMore = hasMore,
                 isLoading = isLoading,
                 minCardWidth = gridMinDp,
                 spacing = spacing,
-                autoLoadMore = channel == DiscoverChannel.RECOMMENDED && settings.autoLoadMoreRecommendations,
+                autoLoadMore = channel == DiscoverChannel.RECOMMENDED && settings.autoLoadMoreRecommendations && error == null,
                 onLoadMore = onLoadMore,
                 onSelectIllust = onSelectIllust,
                 onQuickDownload = onQuickDownload

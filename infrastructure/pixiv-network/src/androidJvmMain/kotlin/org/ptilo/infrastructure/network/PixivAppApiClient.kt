@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -870,6 +871,12 @@ class PixivAppApiClient(
             val single = obj["meta_single_page"]?.jsonObject?.get("original_image_url")?.jsonPrimitive?.content
             listOfNotNull(single ?: large.takeIf { it.isNotBlank() })
         }
+        val pagePreviews = metaPages.orEmpty().mapNotNull { page ->
+            val images = page.jsonObject["image_urls"]?.jsonObject ?: return@mapNotNull null
+            sequenceOf("medium", "large", "original").firstNotNullOfOrNull { key ->
+                images[key]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+            }
+        }
         val tags = obj["tags"]?.jsonArray?.map {
             val t = it.jsonObject
             PixivTag(t["name"]?.jsonPrimitive?.content.orEmpty(), t["translated_name"]?.jsonPrimitive?.content?.takeIf { s -> s != "null" })
@@ -886,6 +893,7 @@ class PixivAppApiClient(
             previewUrl = preview,
             largeUrl = large,
             pageUrls = pages,
+            pagePreviewUrls = pagePreviews,
             width = obj["width"]?.jsonPrimitive?.intOrNull ?: 0,
             height = obj["height"]?.jsonPrimitive?.intOrNull ?: 0,
             pageCount = obj["page_count"]?.jsonPrimitive?.intOrNull ?: 1,

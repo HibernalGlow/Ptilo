@@ -7,24 +7,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,166 +43,139 @@ internal fun PtiloIllustFeedLayout(
     layoutMode: FeedLayoutMode,
     selectedId: Long?,
     bottomPadding: Dp,
-    hasMore: Boolean,
-    isLoading: Boolean,
+    hasMore: Boolean = false,
+    isLoading: Boolean = false,
     minCardWidth: Dp,
     spacing: Dp,
     autoLoadMore: Boolean = false,
-    onLoadMore: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    itemKey: (Int, IllustSummaryDto) -> Any = { _, illust -> illust.id },
+    loadMoreLabel: String = "加载更多作品",
+    header: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
+    itemContent: @Composable (IllustSummaryDto, @Composable () -> Unit) -> Unit = { _, card -> card() }
 ) {
-    when (layoutMode) {
-        FeedLayoutMode.MASONRY -> {
+    val card: @Composable (IllustSummaryDto) -> Unit = { illust ->
+        itemContent(illust) {
+            val selected = illust.id == selectedId
+            val open = { onSelectIllust(illust) }
+            val download = { onQuickDownload(illust) }
+            when (layoutMode) {
+                FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(illust, settings, selected, open, download)
+                FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(illust, settings, selected, open, download)
+            }
+        }
+    }
+    val endContent = footer ?: if (hasMore) {
+        @Composable {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                FilledTonalButton(onClick = onLoadMore, enabled = !isLoading, shape = CircleShape) {
+                    Text(if (isLoading) "正在加载更多..." else loadMoreLabel)
+                }
+            }
+        }
+    } else null
+    val shouldAutoLoad = autoLoadMore && hasMore && !isLoading && items.isNotEmpty()
+    val padding = PaddingValues(bottom = bottomPadding)
+    val arrangement = Arrangement.spacedBy(spacing)
+
+    when {
+        layoutMode == FeedLayoutMode.MASONRY -> {
             val state = rememberLazyStaggeredGridState()
-            FeedLoadMoreEffect(state, autoLoadMore, hasMore, isLoading, onLoadMore)
+            FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
+                with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
+            }
             LazyVerticalStaggeredGrid(
                 state = state,
-                columns = StaggeredGridCells.Adaptive(minSize = minCardWidth),
-                contentPadding = PaddingValues(bottom = bottomPadding),
-                horizontalArrangement = Arrangement.spacedBy(spacing),
+                columns = StaggeredGridCells.Adaptive(minCardWidth),
+                contentPadding = padding,
+                horizontalArrangement = arrangement,
                 verticalItemSpacing = spacing,
                 modifier = modifier.fillMaxSize()
             ) {
-                items(items, key = { it.id }) { illust ->
-                    PtiloIllustMasonryCard(
-                        illust = illust,
-                        settings = settings,
-                        selected = illust.id == selectedId,
-                        onClick = { onSelectIllust(illust) },
-                        onDownload = { onQuickDownload(illust) }
-                    )
-                }
-                if (hasMore) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        FeedLoadMoreButtonContent(hasMore, isLoading, onLoadMore)
-                    }
-                }
+                if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
+                itemsIndexed(items, key = itemKey) { _, illust -> card(illust) }
+                if (endContent != null) item(span = StaggeredGridItemSpan.FullLine) { endContent() }
             }
         }
-        FeedLayoutMode.SOCIAL -> {
-            if (settings.socialPostColumnMode == SocialPostColumnMode.SINGLE) {
-                val state = rememberLazyListState()
-                FeedLoadMoreEffect(state, autoLoadMore, hasMore, isLoading, onLoadMore)
-                LazyColumn(
-                    state = state,
-                    contentPadding = PaddingValues(bottom = bottomPadding),
-                    verticalArrangement = Arrangement.spacedBy(spacing),
-                    modifier = modifier.fillMaxSize()
-                ) {
-                    items(items, key = { it.id }) { illust ->
-                        PtiloSocialIllustPost(
-                            illust = illust,
-                            settings = settings,
-                            selected = illust.id == selectedId,
-                            onClick = { onSelectIllust(illust) },
-                            onDownload = { onQuickDownload(illust) }
-                        )
-                    }
-                    item { FeedLoadMoreButtonContent(hasMore, isLoading, onLoadMore) }
-                }
-            } else {
-                val state = rememberLazyGridState()
-                FeedLoadMoreEffect(state, autoLoadMore, hasMore, isLoading, onLoadMore)
-                LazyVerticalGrid(
-                    state = state,
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(bottom = bottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
-                    verticalArrangement = Arrangement.spacedBy(spacing),
-                    modifier = modifier.fillMaxSize()
-                ) {
-                    items(items, key = { it.id }) { illust ->
-                        PtiloSocialIllustPost(
-                            illust = illust,
-                            settings = settings,
-                            selected = illust.id == selectedId,
-                            onClick = { onSelectIllust(illust) },
-                            onDownload = { onQuickDownload(illust) }
-                        )
-                    }
-                    item { FeedLoadMoreButtonContent(hasMore, isLoading, onLoadMore) }
-                }
+        settings.mergeSingleImagePosts -> PtiloAdaptiveSocialFeed(
+            items = items,
+            illustOf = { it },
+            itemKey = itemKey,
+            settings = settings,
+            selectedId = selectedId,
+            padding = padding,
+            spacing = spacing,
+            autoLoad = shouldAutoLoad,
+            onLoadMore = onLoadMore,
+            onSelectIllust = onSelectIllust,
+            onQuickDownload = onQuickDownload,
+            modifier = modifier,
+            header = header,
+            footer = endContent,
+            itemContent = itemContent,
+            renderPost = card
+        )
+        settings.socialPostColumnMode == SocialPostColumnMode.DOUBLE -> {
+            val state = rememberLazyGridState()
+            FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
+                with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
+            }
+            LazyVerticalGrid(
+                state = state,
+                columns = GridCells.Fixed(2),
+                contentPadding = padding,
+                horizontalArrangement = arrangement,
+                verticalArrangement = arrangement,
+                modifier = modifier.fillMaxSize()
+            ) {
+                if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
+                itemsIndexed(items, key = itemKey, span = { _, illust ->
+                    GridItemSpan(socialPostSpan(illust, maxLineSpan))
+                }) { _, illust -> card(illust) }
+                if (endContent != null) item(span = { GridItemSpan(maxLineSpan) }) { endContent() }
             }
         }
-    }
-}
-
-@Composable
-private fun FeedLoadMoreButtonContent(
-    hasMore: Boolean,
-    isLoading: Boolean,
-    onLoadMore: () -> Unit
-) {
-    if (hasMore) {
-        Box(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            FilledTonalButton(onClick = onLoadMore, enabled = !isLoading, shape = CircleShape) {
-                Text(if (isLoading) "正在加载更多..." else "加载更多作品")
+        else -> {
+            val state = rememberLazyListState()
+            FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
+                with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
+            }
+            LazyColumn(
+                state = state,
+                contentPadding = padding,
+                verticalArrangement = arrangement,
+                modifier = modifier.fillMaxSize()
+            ) {
+                if (header != null) item { header() }
+                itemsIndexed(items, key = itemKey) { _, illust -> card(illust) }
+                if (endContent != null) item { endContent() }
             }
         }
     }
 }
 
-@Composable
-private fun FeedLoadMoreEffect(
-    state: LazyListState,
-    autoLoadMore: Boolean,
-    hasMore: Boolean,
-    isLoading: Boolean,
-    onLoadMore: () -> Unit
-) {
-    if (!autoLoadMore) return
-    LaunchedEffect(state, hasMore, isLoading) {
-        snapshotFlow {
-            val info = state.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 5
-        }.collect { nearBottom ->
-            if (nearBottom && hasMore && !isLoading) onLoadMore()
-        }
-    }
-}
+internal fun isNearFeedEnd(total: Int, lastVisible: Int?): Boolean =
+    lastVisible != null && lastVisible >= total - 6
 
 @Composable
-private fun FeedLoadMoreEffect(
-    state: LazyGridState,
-    autoLoadMore: Boolean,
-    hasMore: Boolean,
-    isLoading: Boolean,
-    onLoadMore: () -> Unit
+internal fun FeedLoadMoreEffect(
+    state: Any,
+    enabled: Boolean,
+    onLoadMore: () -> Unit,
+    isNearEnd: () -> Boolean
 ) {
-    if (!autoLoadMore) return
-    LaunchedEffect(state, hasMore, isLoading) {
-        snapshotFlow {
-            val info = state.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 5
-        }.collect { nearBottom ->
-            if (nearBottom && hasMore && !isLoading) onLoadMore()
-        }
-    }
-}
-
-@Composable
-private fun FeedLoadMoreEffect(
-    state: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
-    autoLoadMore: Boolean,
-    hasMore: Boolean,
-    isLoading: Boolean,
-    onLoadMore: () -> Unit
-) {
-    if (!autoLoadMore) return
-    LaunchedEffect(state, hasMore, isLoading) {
-        snapshotFlow {
-            val info = state.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 5
-        }.collect { nearBottom ->
-            if (nearBottom && hasMore && !isLoading) onLoadMore()
+    val loadMore by rememberUpdatedState(onLoadMore)
+    val nearEnd by rememberUpdatedState(isNearEnd)
+    if (enabled) {
+        LaunchedEffect(state) {
+            snapshotFlow { nearEnd() }.collect { if (it) loadMore() }
         }
     }
 }

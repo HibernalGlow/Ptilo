@@ -132,6 +132,15 @@ object PtiloDatabase {
                         conn.createStatement().use { statement ->
                             RecommendationHistorySchema.statements.forEach { statement.execute(it) }
                             BehaviorEventsSchema.statements.forEach { statement.execute(it) }
+                            for (table in listOf("browse_history", "watch_later")) {
+                                val hasPageColumn = statement.executeQuery("PRAGMA table_info($table)").use { columns ->
+                                    generateSequence { if (columns.next()) columns.getString("name") else null }
+                                        .any { it == "preview_pages_json" }
+                                }
+                                if (!hasPageColumn) {
+                                    statement.execute("ALTER TABLE $table ADD COLUMN preview_pages_json TEXT NOT NULL DEFAULT '{}'")
+                                }
+                            }
                         }
                         conn.commit()
                     } catch (error: Throwable) {

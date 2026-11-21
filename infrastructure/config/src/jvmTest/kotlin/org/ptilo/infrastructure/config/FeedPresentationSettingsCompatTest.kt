@@ -1,0 +1,66 @@
+package org.ptilo.infrastructure.config
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import org.ptilo.core.domain.FeedLayoutMode.MASONRY
+import org.ptilo.core.domain.FeedLayoutMode.SOCIAL
+import org.ptilo.core.domain.MultiImageLayoutMode.GRID
+import org.ptilo.core.domain.MultiImageLayoutMode.TILED
+import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.SocialPostColumnMode.DOUBLE
+import org.ptilo.core.domain.SocialPostColumnMode.SINGLE
+
+class FeedPresentationSettingsCompatTest {
+    @Test
+    fun everyEntryAndMediaOptionCanPersistIndependently() {
+        val allSocial = PtiloSettings(
+            discoverFeedLayout = SOCIAL, followingFeedLayout = SOCIAL, searchFeedLayout = SOCIAL,
+            rankingFeedLayout = SOCIAL, recommendationsFeedLayout = SOCIAL, libraryFeedLayout = SOCIAL,
+            watchLaterFeedLayout = SOCIAL, historyFeedLayout = SOCIAL, recommendationHistoryFeedLayout = SOCIAL,
+            r18FeedLayout = SOCIAL, multiImageLayoutMode = TILED, socialPostColumnMode = DOUBLE, mergeSingleImagePosts = true
+        )
+        val mixed = allSocial.copy(
+            discoverFeedLayout = MASONRY, searchFeedLayout = MASONRY, libraryFeedLayout = MASONRY,
+            historyFeedLayout = MASONRY, r18FeedLayout = MASONRY, mergeSingleImagePosts = false
+        )
+        for (settings in listOf(allSocial, mixed)) {
+            val restored = ShaftSettingsCompat.importFromJson(ShaftSettingsCompat.exportToJson(settings)).settings
+            assertEquals(settings.discoverFeedLayout, restored.discoverFeedLayout)
+            assertEquals(settings.followingFeedLayout, restored.followingFeedLayout)
+            assertEquals(settings.searchFeedLayout, restored.searchFeedLayout)
+            assertEquals(settings.rankingFeedLayout, restored.rankingFeedLayout)
+            assertEquals(settings.recommendationsFeedLayout, restored.recommendationsFeedLayout)
+            assertEquals(settings.libraryFeedLayout, restored.libraryFeedLayout)
+            assertEquals(settings.watchLaterFeedLayout, restored.watchLaterFeedLayout)
+            assertEquals(settings.historyFeedLayout, restored.historyFeedLayout)
+            assertEquals(settings.recommendationHistoryFeedLayout, restored.recommendationHistoryFeedLayout)
+            assertEquals(settings.r18FeedLayout, restored.r18FeedLayout)
+            assertEquals(settings.multiImageLayoutMode, restored.multiImageLayoutMode)
+            assertEquals(settings.socialPostColumnMode, restored.socialPostColumnMode)
+            assertEquals(settings.mergeSingleImagePosts, restored.mergeSingleImagePosts)
+        }
+    }
+
+    @Test
+    fun olderAndUnknownSettingsUseDefaults() {
+        val restored = ShaftSettingsCompat.importFromJson(
+            """{"ptiloDesktop":{"discoverFeedLayout":"future","followingFeedLayout":{},"multiImageLayoutMode":null,"mergeSingleImagePosts":{}}}"""
+        ).settings
+        assertEquals(MASONRY, restored.discoverFeedLayout)
+        assertEquals(MASONRY, restored.followingFeedLayout)
+        assertEquals(GRID, restored.multiImageLayoutMode)
+        assertEquals(SINGLE, restored.socialPostColumnMode)
+        assertEquals(false, restored.mergeSingleImagePosts)
+    }
+
+    @Test
+    fun shaftTimelinePreferenceAppliesOnlyToFollowingWhenNotOverridden() {
+        val shaft = ShaftSettingsCompat.importFromJson("""{"useStaggeredLayout":false}""").settings
+        assertEquals(SOCIAL, shaft.followingFeedLayout)
+        assertEquals(MASONRY, shaft.discoverFeedLayout)
+        val explicit = ShaftSettingsCompat.importFromJson(
+            """{"useStaggeredLayout":false,"ptiloExtensions":{"followingFeedLayout":"MASONRY"}}"""
+        ).settings
+        assertEquals(MASONRY, explicit.followingFeedLayout)
+    }
+}
