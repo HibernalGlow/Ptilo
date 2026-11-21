@@ -406,10 +406,7 @@ fun PtiloMainScreen(
         }
     }
 
-    CompositionLocalProvider(
-        LocalNovelNavigation provides novelNavigation,
-        LocalPtiloOpenArtist provides { uid, name -> openArtistWs(uid, name) }
-    ) {
+    ProvidePtiloFeedLocals(novelNavigation, ::openArtistWs) {
     ProvideExpressiveShapes(settings = settings) {
     val shapeProvider = LocalExpressiveShapeProvider.current
     var tabSwitchInitialized by remember { mutableStateOf(false) }

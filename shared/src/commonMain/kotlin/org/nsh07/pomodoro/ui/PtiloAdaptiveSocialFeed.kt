@@ -1,7 +1,7 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,16 +16,19 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -67,17 +70,27 @@ internal fun <T> PtiloAdaptiveSocialFeed(
             val first = illustOf(anchor)
             val second = row.partnerIndex?.let { illustOf(items[it]) }
             when {
-                first != null && second != null -> CompactSocialPostGroup(first, second) { illust, mediaHeight ->
-                    itemContent(illust) {
-                        CompactSocialPostTile(
-                            illust, settings, mediaHeight, selected = illust.id == selectedId,
-                            onOpen = { onSelectIllust(illust) },
-                            onDownload = { onQuickDownload(illust) }
-                        )
+                first != null && second != null -> CompactSocialPostGroup(
+                    first = first,
+                    second = second,
+                    settings = settings
+                ) { illust, mediaHeight ->
+                    key(illust.id) {
+                        itemContent(illust) {
+                            CompactSocialPostTile(
+                                illust = illust,
+                                settings = settings,
+                                mediaHeight = mediaHeight,
+                                selected = illust.id == selectedId,
+                                onOpen = { onSelectIllust(illust) },
+                                onDownload = { onQuickDownload(illust) }
+                            )
+                        }
                     }
                 }
-                first != null && isMergeableSinglePost(first) -> Box(Modifier.widthIn(max = 360.dp)) {
-                    renderPost(anchor)
+                first != null -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    val maxWidth = if (isMergeableSinglePost(first)) 460.dp else SocialFeedMaxWidth
+                    Box(Modifier.widthIn(max = maxWidth).fillMaxWidth()) { renderPost(anchor) }
                 }
                 else -> renderPost(anchor)
             }
@@ -86,26 +99,43 @@ internal fun <T> PtiloAdaptiveSocialFeed(
     }
 }
 
+internal val SocialFeedMaxWidth = 840.dp
+private val GroupPadding = 8.dp
+private val TilePadding = 7.dp
+private val GroupGutter = 4.dp
+
 @Composable
 private fun CompactSocialPostGroup(
     first: IllustSummaryDto,
     second: IllustSummaryDto,
+    settings: PtiloSettings,
     tile: @Composable (IllustSummaryDto, Dp) -> Unit
 ) {
-    val gutter = 4.dp
     val firstRatio = illustMediaAspectRatio(first)
     val secondRatio = illustMediaAspectRatio(second)
-    val firstShare = (firstRatio / (firstRatio + secondRatio)).coerceIn(0.38f, 0.62f)
-    BoxWithConstraints(Modifier.widthIn(max = 880.dp).fillMaxWidth()) {
-        val width = (maxWidth - gutter).coerceAtLeast(1.dp)
-        val height = minOf(width * firstShare / firstRatio, width * (1f - firstShare) / secondRatio, 400.dp)
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(gutter)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        BoxWithConstraints(Modifier.widthIn(max = SocialFeedMaxWidth).fillMaxWidth()) {
+            val available = (maxWidth - GroupPadding * 2 - GroupGutter).coerceAtLeast(1.dp)
+            val share = if (available >= 380.dp) {
+                (firstRatio / (firstRatio + secondRatio)).coerceIn(0.38f, 0.62f)
+            } else 0.5f
+            val mediaHeight = minOf(
+                (available * share - TilePadding * 2) / firstRatio,
+                (available * (1f - share) - TilePadding * 2) / secondRatio,
+                360.dp
+            ).coerceAtLeast(64.dp)
+            Surface(
+                shape = RoundedCornerShape(settings.cardCornerRadiusDp.coerceIn(16, 30).dp),
+                color = colorScheme.surfaceContainerLow
             ) {
-                Box(Modifier.weight(firstShare)) { tile(first, height) }
-                Box(Modifier.weight(1f - firstShare)) { tile(second, height) }
+                Row(
+                    Modifier.fillMaxWidth().padding(GroupPadding),
+                    horizontalArrangement = Arrangement.spacedBy(GroupGutter),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(Modifier.weight(share)) { tile(first, mediaHeight) }
+                    Box(Modifier.weight(1f - share)) { tile(second, mediaHeight) }
+                }
             }
         }
     }
@@ -120,49 +150,35 @@ private fun CompactSocialPostTile(
     onOpen: () -> Unit,
     onDownload: () -> Unit
 ) {
-    val bookmarked = rememberSocialPostBookmark(illust)
-    val mediaUrl = remember(illust) { resolveIllustMediaUrls(illust).firstOrNull().orEmpty() }
-    val openArtist = LocalPtiloOpenArtist.current
+    val mediaUrl = remember(illust.pageUrls, illust.previewUrl) { resolveIllustMediaUrls(illust).firstOrNull().orEmpty() }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.secondaryContainer else colorScheme.surfaceContainerLow,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "compactTileColor"
+    )
     Surface(
+        onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+        shape = shapes.medium,
+        color = containerColor,
+        contentColor = if (selected) colorScheme.onSecondaryContainer else colorScheme.onSurface,
+        border = if (selected) BorderStroke(1.dp, colorScheme.primary) else null
     ) {
-        Column {
+        Column(
+            Modifier.padding(TilePadding),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SocialPostAuthor(illust, settings, compact = true)
             PtiloAsyncImage(
                 url = mediaUrl,
                 settings = settings,
                 contentDescription = illust.title.ifBlank { "插画作品" },
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().height(mediaHeight.coerceAtLeast(48.dp))
-                    .clickable(role = Role.Button, onClickLabel = "打开作品", onClick = onOpen)
+                backgroundColor = colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth().height(mediaHeight).clip(shapes.small)
             )
-            val artistLine = illust.authorName.ifBlank { "未知画师" } +
-                if (settings.cardShowBadges && illust.isR18) " · R-18" else ""
-            val artistAction = if (openArtist != null && illust.authorId > 0) {
-                Modifier.clickable(role = Role.Button, onClickLabel = "查看画师") {
-                    openArtist(illust.authorId, illust.authorName)
-                }
-            } else Modifier
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                if (settings.cardShowTitle && illust.title.isNotBlank()) {
-                    Text(illust.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (settings.cardShowAuthor) {
-                    Text(
-                        artistLine, modifier = artistAction,
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (settings.cardShowBookmarks) {
-                    Text("收藏 ${illust.totalBookmarks}", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            Box(Modifier.align(Alignment.End)) {
-                SocialPostActions(illust, settings, bookmarked, onDownload)
-            }
+            SocialPostTitle(illust, settings, compact = true)
+            SocialPostFooter(illust, settings, compact = true, onDownload)
         }
     }
 }
