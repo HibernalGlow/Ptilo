@@ -1,0 +1,71 @@
+package org.nsh07.pomodoro.ui.quickreview
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
+import org.ptilo.core.contracts.IllustSummaryDto
+
+@Preview(name = "Quick Review — compact light", widthDp = 360, heightDp = 720)
+@Composable
+private fun QuickReviewCompactPreview() = ReviewPreview(dark = false, state = sampleReviewState)
+
+@Preview(name = "Quick Review — expanded dark", widthDp = 1024, heightDp = 760)
+@Composable
+private fun QuickReviewExpandedPreview() = ReviewPreview(dark = true, state = sampleReviewState)
+
+@Preview(name = "Quick Review — new batch", widthDp = 360, heightDp = 640)
+@Composable
+private fun QuickReviewStartPreview() = ReviewPreview(dark = false, state = QuickReviewPageState())
+
+@Composable
+private fun ReviewPreview(dark: Boolean, state: QuickReviewPageState) {
+    TomatoTheme(darkTheme = dark, dynamicColor = false) {
+        Surface {
+            QuickReviewPage(state, bottomPadding = 24.dp, onAction = {}) { _, modifier ->
+                Surface(modifier, color = colorScheme.tertiaryContainer) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("作品预览", style = typography.titleMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val sampleWork = IllustSummaryDto(
+    id = 1,
+    title = "入夜后的树影与穿过街道的风",
+    authorId = 1,
+    authorName = "示例画师",
+    width = 900,
+    height = 1200,
+    pageCount = 1,
+    totalBookmarks = 0,
+    totalViews = 0,
+    isBookmarked = false,
+    isAi = false,
+    isR18 = false,
+    tags = emptyList(),
+    previewUrl = ""
+)
+
+private val sampleReviewState = QuickReviewPageState(
+    batch = QuickReviewBatchSnapshot(
+        id = "preview",
+        accountId = null,
+        createdAt = 0L,
+        workIds = listOf(1L, 2L, 3L),
+        works = listOf(sampleWork, sampleWork.copy(id = 2), sampleWork.copy(id = 3)),
+        currentIndex = 1
+    ),
+    status = QuickReviewReadState.VIEWED,
+    reviewedCount = 1,
+    canUndo = true
+)

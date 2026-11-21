@@ -47,12 +47,14 @@ import tomato.shared.generated.resources.keyboard_arrow_right
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.palette
 import tomato.shared.generated.resources.pfp
+import tomato.shared.generated.resources.play
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.view_day
 
 enum class MeSubDestination(val title: String) {
     ROOT("我的"),
     LIBRARY("收藏与历史"),
+    QUICK_REVIEW("快速回顾 · Quick Review"),
     DOWNLOADS("下载中心"),
     STATS("数据中心"),
     SETTINGS("设置与定制")
@@ -112,6 +114,14 @@ fun PtiloMePage(
             containerColor = colorScheme.primaryContainer,
             contentColor = colorScheme.onPrimaryContainer,
             onClick = { onOpenLibraryTab(LibrarySubTab.BOOKMARKS) }
+        ),
+        MeEntrySpec(
+            icon = Res.drawable.play,
+            title = MeSubDestination.QUICK_REVIEW.title,
+            subtitle = "逐张回顾收藏和历史作品，随时接着看",
+            containerColor = colorScheme.secondaryContainer,
+            contentColor = colorScheme.onSecondaryContainer,
+            onClick = { onNavigateSub(MeSubDestination.QUICK_REVIEW) }
         ),
         MeEntrySpec(
             icon = Res.drawable.download,
