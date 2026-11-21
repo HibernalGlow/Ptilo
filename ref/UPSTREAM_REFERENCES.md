@@ -10,3 +10,8 @@ Run in local terminal (with GitHub access/proxy) if you also want full local rea
 git clone --depth 1 https://github.com/cromaguy/Rhythm.git ref/Rhythm
 git clone --depth 1 https://github.com/cwuom/NeriPlayer.git ref/NeriPlayer
 ```
+
+3. **Flare** (`https://github.com/flaresocialapp/Flare`)
+   - Referenced for CMP social timelines, multi-image grid/carousel media, and per-page presentation overrides.
+   - Local path: `ref/Flare`
+   - Reference only: it is a regular local clone, not a Git submodule, and is excluded from repository sync.

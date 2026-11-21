@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ptilo · Workspace Bubble Bar 交互原型</title>
+<link rel="stylesheet" href="workspace-bubble-demo.css" />
+</head>
+<body>
+
+<header class="workbench-bar">
+  <div class="brand">
+    <div class="brand-mark">P</div>
+    <div>
+      <h1>Ptilo · Workspace Bubble Bar 交互原型</h1>
+      <p>Android 17 Bubble Bar 状态模型 + Halo 单手手势 + 独立工作区上下文隔离</p>
+    </div>
+  </div>
+  <div class="controls-row">
+    <div class="seg-group" id="deviceSeg">
+      <button class="seg-btn active" data-device="tablet">平板 / Fold (Bubble Bar)</button>
+      <button class="seg-btn" data-device="phone">手机 (Floating Stack)</button>
+    </div>
+    <div class="seg-group" id="barStateSeg">
+      <button class="seg-btn" data-bstate="stashed">Stashed 收起把手</button>
+      <button class="seg-btn active" data-bstate="collapsed">Collapsed 堆叠态</button>
+      <button class="seg-btn" data-bstate="expanded">Expanded 展开态</button>
+    </div>
+    <button class="pill-btn" id="btnToggleTheme">浅色 / 深色</button>
+    <button class="pill-btn" id="btnToggleInspector">状态树面板</button>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="device-wrap">
+    <div class="hint-strip" id="hintStrip"></div>
+
+    <div class="device tablet" id="deviceFrame">
+      <div class="toast" id="toast"></div>
+
+      <!-- App Top Bar -->
+      <div class="app-topbar">
+        <div class="topbar-left">
+          <button class="mode-pill" id="btnBackFeed" title="返回发现页（不关闭工作区）">← 发现流</button>
+          <span class="topbar-title" id="topbarTitle">画师工作区</span>
+          <span class="topbar-badge" id="topbarBadge">Sidebar</span>
+        </div>
+        <div class="mode-pills" id="presModePills">
+          <button class="mode-pill" data-pres="sidebar">侧栏固定</button>
+          <button class="mode-pill" data-pres="floating">居中悬浮</button>
+          <button class="mode-pill" data-pres="split">1:1 分屏</button>
+          <button class="mode-pill" data-pres="dome">穹顶展开</button>
+        </div>
+      </div>
+
+      <!-- Main Viewport -->
+      <div class="app-body" id="appBody"></div>
+
+      <!-- Primary Navigation Dock (coordinates with Bubble Bar) -->
+      <nav class="nav-dock" id="navDock">
+        <button class="dock-item" data-nav="feed">推荐 / 发现</button>
+        <button class="dock-item" data-nav="following">关注</button>
+        <button class="dock-item active" data-nav="workspace">当前工作区</button>
+      </nav>
+
+      <!-- Scrim for clicking outside expanded bubble bar -->
+      <div class="bubble-scrim" id="bubbleScrim"></div>
+
+      <!-- Dismiss Drop Target -->
+      <div class="dismiss-zone" id="dismissZone">✕ 拖到此处关闭该工作区</div>
+
+      <!-- Overflow Popover (> 5 workspaces) -->
+      <div class="overflow-popover" id="overflowPopover"></div>
+
+      <!-- Halo Radial Menu (Phone long-press) -->
+      <div class="halo-menu" id="haloMenu">
+        <div class="halo-ring"></div>
+        <div class="halo-center">松手切换<br/>工作区</div>
+      </div>
+
+      <!-- Bubble Bar / Floating Stack Host -->
+      <div class="bubble-bar-host" id="bubbleHost"></div>
+    </div>
+  </section>
+
+  <!-- Live AOSP-Style State Inspector -->
+  <aside class="inspector" id="inspectorPanel">
+    <div class="insp-sec">
+      <h3>WorkspaceBubbleBar 状态</h3>
+      <div class="state-grid" id="barStateGrid"></div>
+    </div>
+    <div class="insp-sec">
+      <h3>WorkspaceManager 树（点击切换）</h3>
+      <div class="ws-tree" id="wsTree"></div>
+    </div>
+    <div class="insp-sec">
+      <h3>快捷测试场景</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <button class="pill-btn" id="btnSpawnDup">同画师再开一个工作区</button>
+        <button class="pill-btn" id="btnSpawnOverflow">一口气开到 7 个（测溢出 + LRU）</button>
+      </div>
+    </div>
+    <div class="insp-sec">
+      <h3>交互事件日志</h3>
+      <div class="log-list" id="eventLog"></div>
+    </div>
+  </aside>
+</main>
+
+<script src="workspace-bubble-demo.js"></script>
+</body>
+</html>
