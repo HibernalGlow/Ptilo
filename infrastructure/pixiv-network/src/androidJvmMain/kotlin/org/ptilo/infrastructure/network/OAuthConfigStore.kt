@@ -1,5 +1,6 @@
 package org.ptilo.infrastructure.network
 
+import ceui.pixiv.login.PixivOAuthConfig
 import org.ptilo.core.domain.defaultPlatformFileSystem
 import java.io.File
 import java.util.Properties
@@ -21,13 +22,7 @@ object OAuthConfigStore {
         }
 
     private val shaftDefaultPair: Pair<String, String> by lazy {
-        runCatching {
-            val clazz = Class.forName("ceui.pixiv.login.PixivOAuthConfig")
-            val androidConfig = clazz.getField("PIXIV_ANDROID").get(null)
-            val id = clazz.getMethod("getClientId").invoke(androidConfig) as? String ?: ""
-            val secret = clazz.getMethod("getClientSecret").invoke(androidConfig) as? String ?: ""
-            id.trim() to secret.trim()
-        }.getOrDefault("" to "")
+        PixivOAuthConfig.PIXIV_ANDROID.run { clientId.trim() to clientSecret.trim() }
     }
 
     fun loadAppId(): String =

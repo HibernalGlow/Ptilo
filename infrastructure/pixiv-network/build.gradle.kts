@@ -136,6 +136,8 @@ kotlin {
             dependencies {
                 api(libs.okhttp)
                 api(libs.kotlinx.serialization.json)
+                implementation("com.squareup.retrofit2:retrofit:3.0.0")
+                implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
                 implementation(files(extractPixivLoginClasses))
             }
         }
