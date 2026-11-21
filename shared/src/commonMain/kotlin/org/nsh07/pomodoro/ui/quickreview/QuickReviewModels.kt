@@ -56,7 +56,8 @@ data class QuickReviewBatchSnapshot(
 @Serializable
 data class QuickReviewAccountSnapshot(
     val currentBatch: QuickReviewBatchSnapshot? = null,
-    val works: List<QuickReviewWorkState> = emptyList()
+    val works: List<QuickReviewWorkState> = emptyList(),
+    val preferences: QuickReviewPreferences = QuickReviewPreferences()
 ) {
     fun stateFor(workId: Long): QuickReviewWorkState =
         works.firstOrNull { it.workId == workId } ?: QuickReviewWorkState(workId)

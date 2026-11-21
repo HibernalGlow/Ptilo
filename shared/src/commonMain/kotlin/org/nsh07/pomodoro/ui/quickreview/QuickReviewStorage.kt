@@ -2,6 +2,7 @@ package org.nsh07.pomodoro.ui.quickreview
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PlatformFileSystem
 import org.ptilo.core.domain.defaultPlatformFileSystem
 
@@ -35,7 +36,8 @@ class QuickReviewStore(
         accounts = accounts.mapValues { (_, account) ->
             account.copy(
                 currentBatch = account.currentBatch?.normalized(),
-                works = account.works.distinctBy { it.workId }
+                works = account.works.distinctBy { it.workId },
+                preferences = account.preferences.normalized()
             )
         }
     )
@@ -61,7 +63,19 @@ class QuickReviewStore(
 
     fun currentBatch(accountId: Long?): QuickReviewBatchSnapshot? = account(accountId).currentBatch
 
-    fun startBatch(accountId: Long?, items: List<org.ptilo.core.contracts.IllustSummaryDto>, createdAt: Long = now()): QuickReviewBatchSnapshot {
+    fun preferences(accountId: Long?): QuickReviewPreferences = account(accountId).preferences
+
+    fun savePreferences(accountId: Long?, preferences: QuickReviewPreferences) =
+        updateAccount(accountId) { it.copy(preferences = preferences.normalized()) }
+
+    internal fun updatePreview(accountId: Long?, batchId: String, work: IllustSummaryDto) =
+        updateAccount(accountId) { account ->
+            val batch = account.currentBatch ?: return@updateAccount account
+            if (batch.id != batchId || work.id !in batch.workIds) return@updateAccount account
+            account.copy(currentBatch = batch.copy(works = batch.works.map { if (it.id == work.id) work else it }))
+        }
+
+    fun startBatch(accountId: Long?, items: List<IllustSummaryDto>, createdAt: Long = now()): QuickReviewBatchSnapshot {
         val works = items.distinctBy { it.id }
         val batch = QuickReviewBatchSnapshot(
             id = newId(),
@@ -75,7 +89,7 @@ class QuickReviewStore(
     }
 
     /** Resume the saved batch; only create a batch when this account has none. */
-    fun resumeOrStartBatch(accountId: Long?, items: List<org.ptilo.core.contracts.IllustSummaryDto>): QuickReviewBatchSnapshot? =
+    fun resumeOrStartBatch(accountId: Long?, items: List<IllustSummaryDto>): QuickReviewBatchSnapshot? =
         currentBatch(accountId) ?: items.takeIf { it.isNotEmpty() }?.let { startBatch(accountId, it) }
 
     fun clearBatch(accountId: Long?) = updateAccount(accountId) { it.copy(currentBatch = null) }
