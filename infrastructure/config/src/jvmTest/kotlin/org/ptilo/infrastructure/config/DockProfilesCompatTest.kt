@@ -3,6 +3,7 @@ package org.ptilo.infrastructure.config
 import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockPlatform
 import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.dockProfile
 import org.ptilo.core.domain.withDockProfile
@@ -49,7 +50,7 @@ class DockProfilesCompatTest {
             style = DockStyle.SIDE_RAIL, labelMode = DockLabelMode.ALWAYS, vibrant = false,
             sidebarExpanded = true, workspaceBubblesInBottomDock = true, startupTab = "DISCOVER"
         )
-        val settings = PtiloSettings(tabOrders = mapOf("search_modes" to listOf("USER", "ILLUST")))
+        val settings = PtiloSettings(navigation = NavigationSettings(tabOrders = mapOf("search_modes" to listOf("USER", "ILLUST"))))
             .withDockProfile(DockPlatform.MOBILE, mobile).withDockProfile(DockPlatform.DESKTOP, desktop)
         val restored = ShaftSettingsCompat.importFromJson(ShaftSettingsCompat.exportToJson(settings)).settings
         assertEquals(mobile, restored.dockProfile(DockPlatform.MOBILE))

@@ -10,6 +10,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.ProxyType
+import org.ptilo.core.domain.PixivConnectionSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.network.shaft.DirectStepStatus
 import org.ptilo.infrastructure.network.shaft.DirectTargetReport
@@ -21,16 +22,18 @@ class PtiloDirectTestPresentationTest {
     @Test
     fun bypassUsesOfficialDirectSettingsForTheRun() {
         val original = PtiloSettings(
-            desktopProxyType = ProxyType.HTTP,
-            desktopProxyHost = "127.0.0.1",
-            desktopProxyPort = 7890,
-            directConnect = false,
-            useSecureDns = false,
-            appApiProxy = "https://proxy.example/api",
-            imageHostMode = ImageHostMode.CUSTOM,
-            customImageHost = "https://proxy.example/images",
-            allowInsecureNoSniImageTls = false,
-            imageReadTimeoutSeconds = 20
+            network = PixivConnectionSettings(
+                desktopProxyType = ProxyType.HTTP,
+                desktopProxyHost = "127.0.0.1",
+                desktopProxyPort = 7890,
+                directConnect = false,
+                useSecureDns = false,
+                appApiProxy = "https://proxy.example/api",
+                imageHostMode = ImageHostMode.CUSTOM,
+                customImageHost = "https://proxy.example/images",
+                allowInsecureNoSniImageTls = false,
+                imageReadTimeoutSeconds = 20,
+            ),
         )
 
         val effective = original.forDirectTest(bypassProxy = true)

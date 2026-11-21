@@ -41,13 +41,18 @@ internal fun PtiloInspectorHost(
         isWideOverlay = isWideOverlay,
         sidebarWidthDp = settings.detailSidebarWidthDp,
         onChangeStyle = { nextStyle, nextSide ->
-            onUpdateSettings(settings.copy(detailPresentationStyle = nextStyle, detailSidebarSide = nextSide))
+            onUpdateSettings(settings.copy(
+                artworkDetail = settings.artworkDetail.copy(
+                    detailPresentationStyle = nextStyle,
+                    detailSidebarSide = nextSide,
+                ),
+            ))
         },
         onToggleSidebarPinned = { pinned ->
-            onUpdateSettings(settings.copy(detailSidebarPinned = pinned))
+            onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarPinned = pinned)))
         },
         onChangeSidebarWidth = { widthDp ->
-            onUpdateSettings(settings.copy(detailSidebarWidthDp = widthDp))
+            onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarWidthDp = widthDp)))
         },
         onClose = onClose,
         onOpenArtist = {

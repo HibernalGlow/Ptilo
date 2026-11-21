@@ -19,6 +19,8 @@ import org.ptilo.core.domain.PixivGateway
 import org.ptilo.core.domain.PixivIllust
 import org.ptilo.core.domain.PixivNovel
 import org.ptilo.core.domain.PixivUser
+import org.ptilo.core.domain.DownloadSettings
+import org.ptilo.core.domain.NovelReaderSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.UgoiraFrame
@@ -286,7 +288,7 @@ class MediaAndNovelExportTest {
 
         // 场景 1: settings.novelPath 配置且非空 -> 保存到 novelPath
         val settingsRepo1 = MemorySettingsRepo(
-            PtiloSettings(novelPath = novelDir.absolutePath)
+            PtiloSettings(download = DownloadSettings(novelPath = novelDir.absolutePath))
         )
         val useCases1 = PixivUseCases(
             pixivGateway = gateway,
@@ -304,7 +306,7 @@ class MediaAndNovelExportTest {
 
         // 场景 2: settings.novelPath 为空，回退到 settings.desktopDownloadDir
         val settingsRepo2 = MemorySettingsRepo(
-            PtiloSettings(novelPath = "", desktopDownloadDir = desktopDir.absolutePath)
+            PtiloSettings(download = DownloadSettings(novelPath = "", desktopDownloadDir = desktopDir.absolutePath))
         )
         val useCases2 = PixivUseCases(
             pixivGateway = gateway,
@@ -336,8 +338,8 @@ class MediaAndNovelExportTest {
         // 场景 1: 未传 format，回退到 settings.defaultNovelExportFormat = "md"
         val settingsRepo1 = MemorySettingsRepo(
             PtiloSettings(
-                novelPath = exportDir.absolutePath,
-                defaultNovelExportFormat = "md"
+                download = DownloadSettings(novelPath = exportDir.absolutePath),
+                novelReader = NovelReaderSettings(defaultNovelExportFormat = "md"),
             )
         )
         val useCases1 = PixivUseCases(
@@ -357,8 +359,8 @@ class MediaAndNovelExportTest {
         // 场景 2: 未传 format 且 settings.defaultNovelExportFormat 为空 -> 兜底 "txt"
         val settingsRepo2 = MemorySettingsRepo(
             PtiloSettings(
-                novelPath = exportDir.absolutePath,
-                defaultNovelExportFormat = ""
+                download = DownloadSettings(novelPath = exportDir.absolutePath),
+                novelReader = NovelReaderSettings(defaultNovelExportFormat = ""),
             )
         )
         val useCases2 = PixivUseCases(
@@ -378,8 +380,8 @@ class MediaAndNovelExportTest {
         // 场景 3: 显式传参 "md" 覆盖 settings.defaultNovelExportFormat = "txt"
         val settingsRepo3 = MemorySettingsRepo(
             PtiloSettings(
-                novelPath = exportDir.absolutePath,
-                defaultNovelExportFormat = "txt"
+                download = DownloadSettings(novelPath = exportDir.absolutePath),
+                novelReader = NovelReaderSettings(defaultNovelExportFormat = "txt"),
             )
         )
         val useCases3 = PixivUseCases(
@@ -403,7 +405,7 @@ class MediaAndNovelExportTest {
 
         // 1. settings.ugoiraSaveFormat = 0 -> 解析为 zip
         val settingsRepo0 = MemorySettingsRepo(
-            PtiloSettings(ugoiraSaveFormat = 0, desktopDownloadDir = outDir.absolutePath)
+            PtiloSettings(download = DownloadSettings(ugoiraSaveFormat = 0, desktopDownloadDir = outDir.absolutePath))
         )
         val useCases0 = PixivUseCases(
             pixivGateway = gateway,
@@ -419,7 +421,7 @@ class MediaAndNovelExportTest {
 
         // 2. settings.ugoiraSaveFormat = 1 -> 解析为 gif
         val settingsRepo1 = MemorySettingsRepo(
-            PtiloSettings(ugoiraSaveFormat = 1, desktopDownloadDir = outDir.absolutePath)
+            PtiloSettings(download = DownloadSettings(ugoiraSaveFormat = 1, desktopDownloadDir = outDir.absolutePath))
         )
         val useCases1 = PixivUseCases(
             pixivGateway = gateway,
@@ -436,7 +438,7 @@ class MediaAndNovelExportTest {
 
         // 3. settings.ugoiraSaveFormat = 2 -> 解析为 webp
         val settingsRepo2 = MemorySettingsRepo(
-            PtiloSettings(ugoiraSaveFormat = 2, desktopDownloadDir = outDir.absolutePath)
+            PtiloSettings(download = DownloadSettings(ugoiraSaveFormat = 2, desktopDownloadDir = outDir.absolutePath))
         )
         val useCases2 = PixivUseCases(
             pixivGateway = gateway,
@@ -475,9 +477,11 @@ class MediaAndNovelExportTest {
 
         val settingsRepo = MemorySettingsRepo(
             PtiloSettings(
-                gifResultPath = gifResultDir.absolutePath,
-                gifZipPath = gifZipDir.absolutePath,
-                desktopDownloadDir = desktopDir.absolutePath
+                download = DownloadSettings(
+                    gifResultPath = gifResultDir.absolutePath,
+                    gifZipPath = gifZipDir.absolutePath,
+                    desktopDownloadDir = desktopDir.absolutePath,
+                ),
             )
         )
         val useCases = PixivUseCases(
@@ -504,13 +508,13 @@ class MediaAndNovelExportTest {
         assertTrue(webpResp.data!!.path.startsWith(gifResultDir.absolutePath))
 
         // 4. gifZipPath 为空时，zip 导出回退至 desktopDownloadDir
-        settingsRepo.current = settingsRepo.current.copy(gifZipPath = "")
+        settingsRepo.current = settingsRepo.current.let { current -> current.copy(download = current.download.copy(gifZipPath = "")) }
         val zipFallbackResp = useCases.exportUgoira(5004L, format = "zip", mediaGateway = mediaGateway)
         assertTrue(zipFallbackResp.ok)
         assertTrue(zipFallbackResp.data!!.path.startsWith(desktopDir.absolutePath))
 
         // 5. gifResultPath 为空时，gif 导出回退至 desktopDownloadDir
-        settingsRepo.current = settingsRepo.current.copy(gifResultPath = "")
+        settingsRepo.current = settingsRepo.current.let { current -> current.copy(download = current.download.copy(gifResultPath = "")) }
         val gifFallbackResp = useCases.exportUgoira(5005L, format = "gif", mediaGateway = mediaGateway)
         assertTrue(gifFallbackResp.ok)
         assertTrue(gifFallbackResp.data!!.path.startsWith(desktopDir.absolutePath))

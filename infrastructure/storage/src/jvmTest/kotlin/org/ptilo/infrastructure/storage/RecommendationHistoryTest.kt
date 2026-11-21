@@ -181,7 +181,12 @@ class RecommendationHistoryTest {
     @Test fun `delete and retention do not affect browse history watch later bookmarks or preferences`() = runBlocking {
         provider.historyRepository.recordVisit(BrowseHistoryEntry(10, "visited", 9, "author", "url", "illust"))
         provider.watchLaterRepository.addWatchLater(WatchLaterEntry(20, "illust", "later", "author", "url"))
-        provider.settingsRepository.save(PtiloSettings(recommendationHistoryMaxBatches = 20, recommendationHistoryMaxAgeDays = 7))
+        provider.settingsRepository.save(PtiloSettings(
+            history = BrowsingHistorySettings(
+                recommendationHistoryMaxBatches = 20,
+                recommendationHistoryMaxAgeDays = 7,
+            ),
+        ))
         // There is no local bookmarks table: bookmark state is remote; no gateway call is made by deletion.
         val id = refresh()
         repository.deleteBatch(1, id)

@@ -97,7 +97,11 @@ internal fun PtiloNetworkModeSettings(settings: PtiloSettings, onUpdate: (PtiloS
             onDismiss = { editingTarget = null },
             onSelect = { mode ->
                 editingTarget = null
-                onUpdate(settings.copy(pixivNetworkPolicy = settings.pixivNetworkPolicy.withMode(target, mode)))
+                onUpdate(settings.copy(
+                    network = settings.network.copy(
+                        pixivNetworkPolicy = settings.pixivNetworkPolicy.withMode(target, mode),
+                    ),
+                ))
             }
         )
     }

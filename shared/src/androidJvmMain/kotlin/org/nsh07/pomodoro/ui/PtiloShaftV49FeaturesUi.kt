@@ -520,7 +520,7 @@ internal fun PtiloAiAndTranslateSettingsPane(
                             TranslateEngineType.entries.forEachIndexed { idx, eng ->
                                 SegmentedButton(
                                     selected = settings.translateEngine == eng,
-                                    onClick = { onUpdateSettings(settings.copy(translateEngine = eng)) },
+                                    onClick = { onUpdateSettings(settings.copy(translation = settings.translation.copy(translateEngine = eng))) },
                                     shape = SegmentedButtonDefaults.itemShape(index = idx, count = TranslateEngineType.entries.size),
                                     label = { Text(eng.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 )
@@ -557,8 +557,10 @@ internal fun PtiloAiAndTranslateSettingsPane(
                                     credStore.save(prev.copy(aiTranslateApiKey = apiKey.trim()))
                                     onUpdateSettings(
                                         settings.copy(
-                                            aiTranslateBaseUrl = baseUrl.trim().ifBlank { "https://api.openai.com/v1" },
-                                            aiTranslateModel = modelName.trim().ifBlank { "gpt-4o-mini" }
+                                            translation = settings.translation.copy(
+                                                aiTranslateBaseUrl = baseUrl.trim().ifBlank { "https://api.openai.com/v1" },
+                                                aiTranslateModel = modelName.trim().ifBlank { "gpt-4o-mini" },
+                                            ),
                                         )
                                     )
                                     testStatus = "翻译引擎配置与凭据已保存"
@@ -571,7 +573,12 @@ internal fun PtiloAiAndTranslateSettingsPane(
                                     testBusy = true
                                     testStatus = "正在测试翻译连通性..."
                                     scope.launch {
-                                        val res = translator.translateText("こんにちは、Pixivの世界へようこそ！", settings.copy(aiTranslateBaseUrl = baseUrl, aiTranslateModel = modelName), apiKey)
+                                        val res = translator.translateText("こんにちは、Pixivの世界へようこそ！", settings.copy(
+                                            translation = settings.translation.copy(
+                                                aiTranslateBaseUrl = baseUrl,
+                                                aiTranslateModel = modelName,
+                                            ),
+                                        ), apiKey)
                                         testStatus = res.fold(
                                             onSuccess = { "✓ 翻译连通正常：$it" },
                                             onFailure = { "✗ 翻译失败：${it.message}" }
@@ -604,7 +611,7 @@ internal fun PtiloAiAndTranslateSettingsPane(
                 description = "除官方 ai_type 标记外，命中内置 24 条或自定义 AI 标签的作品也视为 AI 作品",
                 index = 0,
                 count = 2,
-                onCheckedChange = { onUpdateSettings(settings.copy(aiTagAssistEnabled = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(aiTagAssistEnabled = it))) }
             )
         }
         item {
@@ -623,7 +630,11 @@ internal fun PtiloAiAndTranslateSettingsPane(
                                     onClick = {
                                         val norm = PtiloAiTagRules.normalize(tag)
                                         val nextDisabled = if (enabled) settings.aiTagDisabledTags + norm else settings.aiTagDisabledTags.filterNot { PtiloAiTagRules.normalize(it) == norm }
-                                        onUpdateSettings(settings.copy(aiTagDisabledTags = nextDisabled.distinct()))
+                                        onUpdateSettings(settings.copy(
+                                            browsing = settings.browsing.copy(
+                                                aiTagDisabledTags = nextDisabled.distinct(),
+                                            ),
+                                        ))
                                     },
                                     label = { Text(tag, style = typography.labelSmall) },
                                     shape = CircleShape
@@ -639,7 +650,11 @@ internal fun PtiloAiAndTranslateSettingsPane(
                                             painterResource(Res.drawable.clear),
                                             contentDescription = "删除自定义标签",
                                             modifier = Modifier.size(14.dp).clickable {
-                                                onUpdateSettings(settings.copy(aiTagCustomTags = settings.aiTagCustomTags - custom))
+                                                onUpdateSettings(settings.copy(
+                                                    browsing = settings.browsing.copy(
+                                                        aiTagCustomTags = settings.aiTagCustomTags - custom,
+                                                    ),
+                                                ))
                                             }
                                         )
                                     },
@@ -659,7 +674,11 @@ internal fun PtiloAiAndTranslateSettingsPane(
                                 onClick = {
                                     val t = customTagInput.trim()
                                     if (t.isNotBlank() && !PtiloAiTagRules.isBuiltinTag(t)) {
-                                        onUpdateSettings(settings.copy(aiTagCustomTags = (settings.aiTagCustomTags + t).distinct()))
+                                        onUpdateSettings(settings.copy(
+                                            browsing = settings.browsing.copy(
+                                                aiTagCustomTags = (settings.aiTagCustomTags + t).distinct(),
+                                            ),
+                                        ))
                                         customTagInput = ""
                                     }
                                 },
@@ -689,7 +708,7 @@ internal fun PtiloAiAndTranslateSettingsPane(
                 description = "开启后立即在内存中过滤已收藏作品，不重新请求网络",
                 index = 0,
                 count = 2,
-                onCheckedChange = { onUpdateSettings(settings.copy(hideBookmarkedInFeeds = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(hideBookmarkedInFeeds = it))) }
             )
         }
         item {
@@ -700,7 +719,7 @@ internal fun PtiloAiAndTranslateSettingsPane(
                 description = "自动隐藏低收藏且含引流/宣传垃圾标签的干扰作品",
                 index = 1,
                 count = 2,
-                onCheckedChange = { onUpdateSettings(settings.copy(hideSearchObstruction = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(search = settings.search.copy(hideSearchObstruction = it))) }
             )
         }
     }

@@ -1,5 +1,6 @@
 package org.ptilo.infrastructure.config
 
+import org.ptilo.core.domain.PixivConnectionSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.network.PixivNetworkMode.*
 import org.ptilo.core.domain.network.PixivNetworkPolicy
@@ -11,7 +12,11 @@ import kotlin.test.assertNull
 class PixivNetworkSettingsCompatTest {
     @Test
     fun perTargetPreferencesRoundTripThroughShaftExport() {
-        val settings = PtiloSettings(pixivNetworkPolicy = PixivNetworkPolicy(QUIC, ENHANCED, STANDARD, COMPATIBLE))
+        val settings = PtiloSettings(
+            network = PixivConnectionSettings(
+                pixivNetworkPolicy = PixivNetworkPolicy(QUIC, ENHANCED, STANDARD, COMPATIBLE),
+            ),
+        )
         val imported = ShaftSettingsCompat.importFromJson(ShaftSettingsCompat.exportToJson(settings)).settings
         assertEquals(settings.pixivNetworkPolicy, imported.pixivNetworkPolicy)
     }

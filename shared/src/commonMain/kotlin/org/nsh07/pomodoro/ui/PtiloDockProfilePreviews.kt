@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.domain.DockPlatform
 import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.PtiloSettings
 
 @Preview(name = "Dock profile — mobile light", widthDp = 360, heightDp = 680)
@@ -24,12 +25,14 @@ private fun DesktopDockProfilePreview() = DockProfilePreview(DockPlatform.DESKTO
 @Composable
 private fun DockProfilePreview(platform: DockPlatform, tier: PtiloWindowTier, dark: Boolean) {
     val settings = PtiloSettings(
-        mobileDockProfile = DockPlatform.MOBILE.defaultProfile(),
-        desktopDockProfile = DockPlatform.DESKTOP.defaultProfile().copy(
-            style = DockStyle.SIDE_RAIL,
-            sidebarExpanded = true,
-            startupTab = PtiloTab.FOLLOWING.name
-        )
+        navigation = NavigationSettings(
+            mobileDockProfile = DockPlatform.MOBILE.defaultProfile(),
+            desktopDockProfile = DockPlatform.DESKTOP.defaultProfile().copy(
+                style = DockStyle.SIDE_RAIL,
+                sidebarExpanded = true,
+                startupTab = PtiloTab.FOLLOWING.name
+            ),
+        ),
     )
     TomatoTheme(dynamicColor = false, darkTheme = dark) {
         Surface {

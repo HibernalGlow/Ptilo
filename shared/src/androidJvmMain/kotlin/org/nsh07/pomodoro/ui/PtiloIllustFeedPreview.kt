@@ -16,6 +16,8 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.UserDetailDto
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.MultiImageLayoutMode
+import org.ptilo.core.domain.ArtworkCardSettings
+import org.ptilo.core.domain.FeedPresentationSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
 
@@ -33,7 +35,7 @@ private fun SocialTiledFeedPreview() = FeedPreview(
     layout = FeedLayoutMode.SOCIAL,
     dark = true,
     multiFirst = true,
-    settings = PtiloSettings(multiImageLayoutMode = MultiImageLayoutMode.TILED)
+    settings = PtiloSettings(feedPresentation = FeedPresentationSettings(multiImageLayoutMode = MultiImageLayoutMode.TILED))
 )
 
 @Preview(name = "Illustrations · paired single posts · dark", widthDp = 820, heightDp = 1000)
@@ -41,28 +43,37 @@ private fun SocialTiledFeedPreview() = FeedPreview(
 private fun SocialDoubleFeedPreview() = FeedPreview(
     layout = FeedLayoutMode.SOCIAL,
     dark = true,
-    settings = PtiloSettings(socialPostColumnMode = SocialPostColumnMode.DOUBLE, cardShowQuickDownload = true)
+    settings = PtiloSettings(
+        feedPresentation = FeedPresentationSettings(socialPostColumnMode = SocialPostColumnMode.DOUBLE),
+        cards = ArtworkCardSettings(cardShowQuickDownload = true),
+    )
 )
 
 @Preview(name = "Illustrations · adaptive group across an album · phone", widthDp = 360, heightDp = 800)
 @Composable
 private fun AdaptiveSocialFeedPhonePreview() = FeedPreview(
     layout = FeedLayoutMode.SOCIAL, interleaveAlbum = true,
-    settings = PtiloSettings(mergeSingleImagePosts = true)
+    settings = PtiloSettings(feedPresentation = FeedPresentationSettings(mergeSingleImagePosts = true))
 )
 
 @Preview(name = "Illustrations · adaptive group across an album · dark", widthDp = 820, heightDp = 950)
 @Composable
 private fun AdaptiveSocialFeedDesktopPreview() = FeedPreview(
     layout = FeedLayoutMode.SOCIAL, dark = true, interleaveAlbum = true,
-    settings = PtiloSettings(mergeSingleImagePosts = true, cardShowQuickDownload = true)
+    settings = PtiloSettings(
+        feedPresentation = FeedPresentationSettings(mergeSingleImagePosts = true),
+        cards = ArtworkCardSettings(cardShowQuickDownload = true),
+    )
 )
 
 @Preview(name = "Illustrations · compact author profiles · large text", widthDp = 320, heightDp = 820, fontScale = 1.3f)
 @Composable
 private fun AdaptiveSocialFeedLargeTextPreview() = FeedPreview(
     layout = FeedLayoutMode.SOCIAL, interleaveAlbum = true,
-    settings = PtiloSettings(mergeSingleImagePosts = true, cardShowQuickDownload = true)
+    settings = PtiloSettings(
+        feedPresentation = FeedPresentationSettings(mergeSingleImagePosts = true),
+        cards = ArtworkCardSettings(cardShowQuickDownload = true),
+    )
 )
 
 @Preview(name = "Adaptive merging switch · large text", widthDp = 320, fontScale = 1.3f)
@@ -81,7 +92,9 @@ private fun FeedPreferencesPreview() {
     TomatoTheme(darkTheme = false, dynamicColor = false) {
         Surface {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                PtiloFeedPresentationSettings(PtiloSettings(followingFeedLayout = FeedLayoutMode.SOCIAL)) {}
+                PtiloFeedPresentationSettings(PtiloSettings(
+                    feedPresentation = FeedPresentationSettings(followingFeedLayout = FeedLayoutMode.SOCIAL),
+                )) {}
             }
         }
     }

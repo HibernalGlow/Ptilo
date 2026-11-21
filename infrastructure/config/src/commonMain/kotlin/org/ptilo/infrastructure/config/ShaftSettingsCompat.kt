@@ -19,29 +19,42 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.ptilo.core.domain.AccountSession
 import org.ptilo.core.domain.AiFilterMode
+import org.ptilo.core.domain.AppearanceSettings
+import org.ptilo.core.domain.ArtworkCardSettings
+import org.ptilo.core.domain.ArtworkDetailSettings
+import org.ptilo.core.domain.BookmarkSettings
+import org.ptilo.core.domain.BrowsingHistorySettings
+import org.ptilo.core.domain.BrowsingSettings
 import org.ptilo.core.domain.CardAspectMode
 import org.ptilo.core.domain.CardInfoStyle
+import org.ptilo.core.domain.CloudSyncSettings
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockProfile
 import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.DownloadSettings
 import org.ptilo.core.domain.ImageHostMode
+import org.ptilo.core.domain.NavigationSettings
+import org.ptilo.core.domain.NovelReaderSettings
 import org.ptilo.core.domain.PinnedAuthor
+import org.ptilo.core.domain.PixivConnectionSettings
 import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.PtiloExtensionSettings
-import org.ptilo.core.domain.ShaftNativeSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.R18FilterMode
 import org.ptilo.core.domain.SearchPreset
+import org.ptilo.core.domain.SearchSettings
 import org.ptilo.core.domain.SearchSizeFilter
 import org.ptilo.core.domain.SearchSortType
+import org.ptilo.core.domain.ShaftNativeSettings
 import org.ptilo.core.domain.ShapeRandomTrigger
 import org.ptilo.core.domain.SyncConflictPolicy
 import org.ptilo.core.domain.SyncProviderType
 import org.ptilo.core.domain.ThemePaletteStyle
 import org.ptilo.core.domain.ThemePreset
 import org.ptilo.core.domain.TranslateEngineType
+import org.ptilo.core.domain.TranslationSettings
 import org.ptilo.core.domain.download.OverwritePolicy
 
 data class SettingsImportResult(
@@ -208,122 +221,237 @@ object ShaftSettingsCompat {
         val allowInsecureNoSni = extObj["allowInsecureNoSniImageTls"]?.jsonPrimitive?.booleanOrNull ?: false
 
         val settings = PtiloSettings(
-            // Shaft 原生根字段
-            directConnect = direct,
-            useSecureDns = sanitized["useSecureDns"]?.jsonPrimitive?.booleanOrNull ?: true,
-            imageHostMode = sanitized["imageHostMode"]?.jsonPrimitive?.intOrNull
-                ?.let { ImageHostMode.fromOrdinal(it) } ?: ImageHostMode.PIXIV,
-            customImageHost = sanitized["customImageHost"]?.jsonPrimitive?.content.orEmpty(),
-            appApiProxy = sanitized["appApiProxy"]?.jsonPrimitive?.content.orEmpty(),
-            githubProxy = sanitized["githubProxy"]?.jsonPrimitive?.content.orEmpty(),
-            imageReadTimeout = legacyReadTimeout,
-            imageReadTimeoutSeconds = readTimeoutSec,
-            imageLoadRetryOnStall = sanitized["imageLoadRetryOnStall"]?.jsonPrimitive?.booleanOrNull ?: false,
-
-            mainViewR18 = sanitized["mainViewR18"]?.jsonPrimitive?.booleanOrNull ?: false,
-            privateStar = sanitized["privateStar"]?.jsonPrimitive?.booleanOrNull ?: false,
-            privateFollow = sanitized["privateFollow"]?.jsonPrimitive?.booleanOrNull ?: false,
-            deleteStarIllust = sanitized["deleteStarIllust"]?.jsonPrimitive?.booleanOrNull ?: false,
-            filterRankBookmarked = sanitized["filterRankBookmarked"]?.jsonPrimitive?.booleanOrNull ?: true,
-            searchFilterBookmarked = sanitized["searchFilterBookmarked"]?.jsonPrimitive?.booleanOrNull ?: false,
-            filterRecmdBookmarked = sanitized["filterRecmdBookmarked"]?.jsonPrimitive?.booleanOrNull ?: false,
-            deleteAIIllust = sanitized["deleteAIIllust"]?.jsonPrimitive?.booleanOrNull ?: false,
-            aiBlockStrength = sanitized["aiBlockStrength"]?.jsonPrimitive?.intOrNull ?: 0,
-            aiBlockExemptAuthorIds = sanitized["aiBlockExemptAuthorIds"].longList(),
-            aiBlockExemptDisabledIds = sanitized["aiBlockExemptDisabledIds"].longList(),
-            aiBlockExemptFollowedAuthors = sanitized["aiBlockExemptFollowedAuthors"]?.jsonPrimitive?.booleanOrNull ?: true,
-            aiTagUserTags = aiTags,
-            aiTagDisabledTags = aiDisabled,
-            showLargeThumbnailImage = sanitized["showLargeThumbnailImage"]?.jsonPrimitive?.booleanOrNull ?: false,
-            showOriginalPreviewImage = sanitized["showOriginalPreviewImage"]?.jsonPrimitive?.booleanOrNull ?: false,
-            showPixivDialog = sanitized["showPixivDialog"]?.jsonPrimitive?.booleanOrNull ?: true,
-            showLikeButton = sanitized["showLikeButton"]?.jsonPrimitive?.booleanOrNull ?: true,
-            likeHapticEnable = sanitized["likeHapticEnable"]?.jsonPrimitive?.booleanOrNull ?: true,
-            scrollEdgeHapticEnable = sanitized["scrollEdgeHapticEnable"]?.jsonPrimitive?.booleanOrNull ?: true,
-            showIllustCardBookmarkButton = sanitized["showIllustCardBookmarkButton"]?.jsonPrimitive?.booleanOrNull ?: true,
-            showNovelCardTags = sanitized["showNovelCardTags"]?.jsonPrimitive?.booleanOrNull ?: true,
-            showNovelCardTagTranslations = sanitized["showNovelCardTagTranslations"]?.jsonPrimitive?.booleanOrNull ?: false,
-            collapseNovelCardTags = sanitized["collapseNovelCardTags"]?.jsonPrimitive?.booleanOrNull ?: true,
-            directDownloadAllImage = sanitized["directDownloadAllImage"]?.jsonPrimitive?.booleanOrNull ?: true,
-            writeTagsToImageExif = sanitized["writeTagsToImageExif"]?.jsonPrimitive?.booleanOrNull ?: false,
-            silentDownload = sanitized["silentDownload"]?.jsonPrimitive?.booleanOrNull ?: false,
-            saveViewHistory = sanitized["saveViewHistory"]?.jsonPrimitive?.booleanOrNull ?: true,
-            cloudHistorySync = sanitized["cloudHistorySync"]?.jsonPrimitive?.booleanOrNull ?: true,
-            cloudHistoryConsentShown = sanitized["cloudHistoryConsentShown"]?.jsonPrimitive?.booleanOrNull ?: false,
-            cloudHistoryBackfillDoneUid = sanitized["cloudHistoryBackfillDoneUid"]?.jsonPrimitive?.longOrNull ?: 0L,
-            r18DivideSave = sanitized["r18DivideSave"]?.jsonPrimitive?.booleanOrNull ?: false,
-            AIDivideSave = sanitized["AIDivideSave"]?.jsonPrimitive?.booleanOrNull ?: false,
-            hideStarButtonAtMyCollection = sanitized["hideStarButtonAtMyCollection"]?.jsonPrimitive?.booleanOrNull ?: false,
-            starWithTagSelectAll = sanitized["starWithTagSelectAll"]?.jsonPrimitive?.booleanOrNull ?: false,
-            hasP0 = sanitized["hasP0"]?.jsonPrimitive?.booleanOrNull ?: false,
-            useArtworkV3 = sanitized["useArtworkV3"]?.jsonPrimitive?.booleanOrNull ?: false,
-            novelListDirectToReader = sanitized["novelListDirectToReader"]?.jsonPrimitive?.booleanOrNull ?: false,
-            detailPanelCollapsedByDefault = sanitized["detailPanelCollapsedByDefault"]?.jsonPrimitive?.booleanOrNull ?: false,
-            novelFilterMinTextLength = sanitized["novelFilterMinTextLength"]?.jsonPrimitive?.intOrNull ?: 0,
-            novelFilterMaxTextLength = sanitized["novelFilterMaxTextLength"]?.jsonPrimitive?.intOrNull ?: 0,
-            novelFilterMaxTagNameLength = sanitized["novelFilterMaxTagNameLength"]?.jsonPrimitive?.intOrNull ?: 0,
-            illustPath = sanitized["illustPath"]?.jsonPrimitive?.content.orEmpty(),
-            novelPath = sanitized["novelPath"]?.jsonPrimitive?.content.orEmpty(),
-            gifResultPath = sanitized["gifResultPath"]?.jsonPrimitive?.content.orEmpty(),
-            gifZipPath = sanitized["gifZipPath"]?.jsonPrimitive?.content.orEmpty(),
-            ugoiraSaveFormat = sanitized["ugoiraSaveFormat"]?.jsonPrimitive?.intOrNull ?: 1,
-            gifUnzipPath = sanitized["gifUnzipPath"]?.jsonPrimitive?.content.orEmpty(),
-            webDownloadPath = sanitized["webDownloadPath"]?.jsonPrimitive?.content.orEmpty(),
-            novelHolderColor = sanitized["novelHolderColor"]?.jsonPrimitive?.intOrNull ?: 0,
-            novelHolderTextColor = sanitized["novelHolderTextColor"]?.jsonPrimitive?.intOrNull ?: 0,
-            novelHolderTextSize = sanitized["novelHolderTextSize"]?.jsonPrimitive?.intOrNull ?: 16,
-            bottomBarOrder = sanitized["bottomBarOrder"]?.jsonPrimitive?.intOrNull ?: 0,
-            reverseDialogNeverShowAgain = sanitized["reverseDialogNeverShowAgain"]?.jsonPrimitive?.booleanOrNull ?: false,
-            legacyShaftAppLanguage = sanitized["appLanguage"]?.jsonPrimitive?.content.orEmpty(),
-            fileNameJson = sanitized["fileNameJson"]?.jsonPrimitive?.content.orEmpty(),
-            rootPathUri = sanitized["rootPathUri"]?.jsonPrimitive?.content.orEmpty(),
-            downloadWay = sanitized["downloadWay"]?.jsonPrimitive?.intOrNull ?: 0,
-            filterComment = sanitized["filterComment"]?.jsonPrimitive?.booleanOrNull ?: false,
-            transformerType = sanitized["transformerType"]?.jsonPrimitive?.intOrNull ?: 5,
-            showRelatedWhenStar = sanitized["showRelatedWhenStar"]?.jsonPrimitive?.booleanOrNull ?: true,
-            illustLongPressDownload = sanitized["illustLongPressDownload"]?.jsonPrimitive?.booleanOrNull ?: false,
-            saveForSeparateAuthorStatus = sanitized["saveForSeparateAuthorStatus"]?.jsonPrimitive?.intOrNull ?: 0,
-            autoPostLikeWhenDownload = sanitized["autoPostLikeWhenDownload"]?.jsonPrimitive?.booleanOrNull ?: false,
-            autoFollowAfterStar = sanitized["autoFollowAfterStar"]?.jsonPrimitive?.booleanOrNull ?: false,
-            autoDownloadAfterStar = sanitized["autoDownloadAfterStar"]?.jsonPrimitive?.booleanOrNull ?: false,
-            autoSnapshotOnBookmark = sanitized["autoSnapshotOnBookmark"]?.jsonPrimitive?.booleanOrNull ?: false,
-            autoSnapshotOnIllustManga = sanitized["autoSnapshotOnIllustManga"]?.jsonPrimitive?.booleanOrNull ?: false,
-            autoSnapshotPreferCachedOriginal = sanitized["autoSnapshotPreferCachedOriginal"]?.jsonPrimitive?.booleanOrNull ?: false,
-            autoSnapshotMaxMb = sanitized["autoSnapshotMaxMb"]?.jsonPrimitive?.intOrNull ?: 200,
-            imageCacheMaxMb = sanitized["imageCacheMaxMb"]?.jsonPrimitive?.intOrNull ?: 250,
-            originalImageCacheMaxMb = sanitized["originalImageCacheMaxMb"]?.jsonPrimitive?.intOrNull ?: 1024,
-            r18FilterDefaultEnable = sanitized["r18FilterDefaultEnable"]?.jsonPrimitive?.booleanOrNull ?: false,
-            toastDownloadResult = sanitized["toastDownloadResult"]?.jsonPrimitive?.booleanOrNull ?: true,
-            mutedDownloadToasts = sanitized["mutedDownloadToasts"].stringList(),
-            downloadToastsMigrated = sanitized["downloadToastsMigrated"]?.jsonPrimitive?.booleanOrNull ?: false,
-            autoExportIllustCaption = sanitized["autoExportIllustCaption"]?.jsonPrimitive?.booleanOrNull ?: false,
-            autoExportCaptionMinLength = sanitized["autoExportCaptionMinLength"]?.jsonPrimitive?.intOrNull ?: 1,
-            searchDefaultSortType = sanitized["searchDefaultSortType"]?.jsonPrimitive?.content.orEmpty(),
-            searchExitConfirm = sanitized["searchExitConfirm"]?.jsonPrimitive?.booleanOrNull ?: false,
-            feedBackToTopFab = sanitized["feedBackToTopFab"]?.jsonPrimitive?.booleanOrNull ?: false,
-            searchRememberedAiMode = sanitized["searchRememberedAiMode"]?.jsonPrimitive?.content,
-            searchRememberedBookmarkFilter = sanitized["searchRememberedBookmarkFilter"]?.jsonPrimitive?.content,
-            searchRememberedR18Mode = sanitized["searchRememberedR18Mode"]?.jsonPrimitive?.content,
-            searchRememberedPotentialViolation = sanitized["searchRememberedPotentialViolation"]?.jsonPrimitive?.content,
-            navigationInitPosition = sanitized["navigationInitPosition"]?.jsonPrimitive?.content ?: "TUIJIAN",
-            downloadLimitType = sanitized["downloadLimitType"]?.jsonPrimitive?.intOrNull ?: 0,
-            maxConcurrentDownloads = maxConcurrent,
-            widgetRefreshIntervalMinutes = sanitized["widgetRefreshIntervalMinutes"]?.jsonPrimitive?.intOrNull ?: 30,
-            tabletLayout = sanitized["tabletLayout"]?.jsonPrimitive?.booleanOrNull ?: false,
-            tabletDetailSwapSides = sanitized["tabletDetailSwapSides"]?.jsonPrimitive?.booleanOrNull ?: false,
-            bottomBarHideOnScroll = sanitized["bottomBarHideOnScroll"]?.jsonPrimitive?.booleanOrNull ?: true,
-            topBarHideOnScroll = sanitized["topBarHideOnScroll"]?.jsonPrimitive?.booleanOrNull ?: true,
-            useAccountAvatarAsDrawerIcon = sanitized["useAccountAvatarAsDrawerIcon"]?.jsonPrimitive?.booleanOrNull ?: false,
-            widgetHideBookmarkButton = sanitized["widgetHideBookmarkButton"]?.jsonPrimitive?.booleanOrNull ?: false,
-            widgetHideRefreshButton = sanitized["widgetHideRefreshButton"]?.jsonPrimitive?.booleanOrNull ?: false,
-            aria2Enabled = sanitized["aria2Enabled"]?.jsonPrimitive?.booleanOrNull ?: false,
-            aria2RpcUrl = sanitized["aria2RpcUrl"]?.jsonPrimitive?.content.orEmpty(),
-            aria2RemoteDir = sanitized["aria2RemoteDir"]?.jsonPrimitive?.content.orEmpty(),
-            aiTranslateEnabled = sanitized["aiTranslateEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
-            aiTranslateBaseUrl = sanitized["aiTranslateBaseUrl"]?.jsonPrimitive?.content
-                ?: extObj["aiTranslateBaseUrl"]?.jsonPrimitive?.content ?: "https://api.openai.com/v1",
-            aiTranslateModel = sanitized["aiTranslateModel"]?.jsonPrimitive?.content
-                ?: extObj["aiTranslateModel"]?.jsonPrimitive?.content ?: "gpt-4o-mini",
+            network = PixivConnectionSettings(
+                directConnect = direct,
+                useSecureDns = sanitized["useSecureDns"]?.jsonPrimitive?.booleanOrNull ?: true,
+                imageHostMode = sanitized["imageHostMode"]?.jsonPrimitive?.intOrNull
+                    ?.let { ImageHostMode.fromOrdinal(it) } ?: ImageHostMode.PIXIV,
+                customImageHost = sanitized["customImageHost"]?.jsonPrimitive?.content.orEmpty(),
+                appApiProxy = sanitized["appApiProxy"]?.jsonPrimitive?.content.orEmpty(),
+                githubProxy = sanitized["githubProxy"]?.jsonPrimitive?.content.orEmpty(),
+                imageReadTimeout = legacyReadTimeout,
+                imageReadTimeoutSeconds = readTimeoutSec,
+                imageLoadRetryOnStall = sanitized["imageLoadRetryOnStall"]?.jsonPrimitive?.booleanOrNull ?: false,
+                desktopProxyType = desktopProxyType,
+                desktopProxyHost = desktopProxyHost,
+                desktopProxyPort = desktopProxyPort,
+                allowInsecureNoSniImageTls = allowInsecureNoSni,
+                pixivNetworkPolicy = readPixivNetworkPolicy(extObj["pixivNetworkPolicy"]),
+            ),
+            browsing = BrowsingSettings(
+                mainViewR18 = sanitized["mainViewR18"]?.jsonPrimitive?.booleanOrNull ?: false,
+                deleteStarIllust = sanitized["deleteStarIllust"]?.jsonPrimitive?.booleanOrNull ?: false,
+                filterRankBookmarked = sanitized["filterRankBookmarked"]?.jsonPrimitive?.booleanOrNull ?: true,
+                searchFilterBookmarked = sanitized["searchFilterBookmarked"]?.jsonPrimitive?.booleanOrNull ?: false,
+                filterRecmdBookmarked = sanitized["filterRecmdBookmarked"]?.jsonPrimitive?.booleanOrNull ?: false,
+                deleteAIIllust = sanitized["deleteAIIllust"]?.jsonPrimitive?.booleanOrNull ?: false,
+                aiBlockStrength = sanitized["aiBlockStrength"]?.jsonPrimitive?.intOrNull ?: 0,
+                aiBlockExemptAuthorIds = sanitized["aiBlockExemptAuthorIds"].longList(),
+                aiBlockExemptDisabledIds = sanitized["aiBlockExemptDisabledIds"].longList(),
+                aiBlockExemptFollowedAuthors = sanitized["aiBlockExemptFollowedAuthors"]?.jsonPrimitive?.booleanOrNull ?: true,
+                aiTagUserTags = aiTags,
+                aiTagDisabledTags = aiDisabled,
+                showLargeThumbnailImage = sanitized["showLargeThumbnailImage"]?.jsonPrimitive?.booleanOrNull ?: false,
+                showOriginalPreviewImage = sanitized["showOriginalPreviewImage"]?.jsonPrimitive?.booleanOrNull ?: false,
+                scrollEdgeHapticEnable = sanitized["scrollEdgeHapticEnable"]?.jsonPrimitive?.booleanOrNull ?: true,
+                r18FilterDefaultEnable = sanitized["r18FilterDefaultEnable"]?.jsonPrimitive?.booleanOrNull ?: false,
+                autoLoadMoreRecommendations = extObj["autoLoadMoreRecommendations"]?.jsonPrimitive?.booleanOrNull ?: false,
+                aiTagAssistEnabled = extObj["aiTagAssistEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+                aiTagCustomTags = aiTags,
+                hideBookmarkedInFeeds = extObj["hideBookmarkedInFeeds"]?.jsonPrimitive?.booleanOrNull ?: false,
+            ),
+            bookmarks = BookmarkSettings(
+                privateStar = sanitized["privateStar"]?.jsonPrimitive?.booleanOrNull ?: false,
+                privateFollow = sanitized["privateFollow"]?.jsonPrimitive?.booleanOrNull ?: false,
+                showPixivDialog = sanitized["showPixivDialog"]?.jsonPrimitive?.booleanOrNull ?: true,
+                showLikeButton = sanitized["showLikeButton"]?.jsonPrimitive?.booleanOrNull ?: true,
+                likeHapticEnable = sanitized["likeHapticEnable"]?.jsonPrimitive?.booleanOrNull ?: true,
+                showIllustCardBookmarkButton = sanitized["showIllustCardBookmarkButton"]?.jsonPrimitive?.booleanOrNull ?: true,
+                hideStarButtonAtMyCollection = sanitized["hideStarButtonAtMyCollection"]?.jsonPrimitive?.booleanOrNull ?: false,
+                starWithTagSelectAll = sanitized["starWithTagSelectAll"]?.jsonPrimitive?.booleanOrNull ?: false,
+                filterComment = sanitized["filterComment"]?.jsonPrimitive?.booleanOrNull ?: false,
+                showRelatedWhenStar = sanitized["showRelatedWhenStar"]?.jsonPrimitive?.booleanOrNull ?: true,
+                autoFollowAfterStar = sanitized["autoFollowAfterStar"]?.jsonPrimitive?.booleanOrNull ?: false,
+                autoDownloadAfterStar = sanitized["autoDownloadAfterStar"]?.jsonPrimitive?.booleanOrNull ?: false,
+                pinnedAuthors = extObj["pinnedAuthors"]?.let { el ->
+                    runCatching { json.decodeFromJsonElement(ListSerializer(PinnedAuthor.serializer()), el) }.getOrNull()
+                } ?: emptyList(),
+            ),
+            novelReader = NovelReaderSettings(
+                showNovelCardTags = sanitized["showNovelCardTags"]?.jsonPrimitive?.booleanOrNull ?: true,
+                showNovelCardTagTranslations = sanitized["showNovelCardTagTranslations"]?.jsonPrimitive?.booleanOrNull ?: false,
+                collapseNovelCardTags = sanitized["collapseNovelCardTags"]?.jsonPrimitive?.booleanOrNull ?: true,
+                novelListDirectToReader = sanitized["novelListDirectToReader"]?.jsonPrimitive?.booleanOrNull ?: false,
+                novelFilterMinTextLength = sanitized["novelFilterMinTextLength"]?.jsonPrimitive?.intOrNull ?: 0,
+                novelFilterMaxTextLength = sanitized["novelFilterMaxTextLength"]?.jsonPrimitive?.intOrNull ?: 0,
+                novelFilterMaxTagNameLength = sanitized["novelFilterMaxTagNameLength"]?.jsonPrimitive?.intOrNull ?: 0,
+                novelHolderColor = sanitized["novelHolderColor"]?.jsonPrimitive?.intOrNull ?: 0,
+                novelHolderTextColor = sanitized["novelHolderTextColor"]?.jsonPrimitive?.intOrNull ?: 0,
+                novelHolderTextSize = sanitized["novelHolderTextSize"]?.jsonPrimitive?.intOrNull ?: 16,
+                novelFontSize = extObj["novelFontSize"]?.jsonPrimitive?.intOrNull
+                    ?: sanitized["novelFontSize"]?.jsonPrimitive?.intOrNull ?: 18,
+                novelLineSpacing = extObj["novelLineSpacing"]?.jsonPrimitive?.floatOrNull
+                    ?: sanitized["novelLineSpacing"]?.jsonPrimitive?.floatOrNull ?: 1.6f,
+            ),
+            download = DownloadSettings(
+                directDownloadAllImage = sanitized["directDownloadAllImage"]?.jsonPrimitive?.booleanOrNull ?: true,
+                writeTagsToImageExif = sanitized["writeTagsToImageExif"]?.jsonPrimitive?.booleanOrNull ?: false,
+                silentDownload = sanitized["silentDownload"]?.jsonPrimitive?.booleanOrNull ?: false,
+                r18DivideSave = sanitized["r18DivideSave"]?.jsonPrimitive?.booleanOrNull ?: false,
+                AIDivideSave = sanitized["AIDivideSave"]?.jsonPrimitive?.booleanOrNull ?: false,
+                illustPath = sanitized["illustPath"]?.jsonPrimitive?.content.orEmpty(),
+                novelPath = sanitized["novelPath"]?.jsonPrimitive?.content.orEmpty(),
+                gifResultPath = sanitized["gifResultPath"]?.jsonPrimitive?.content.orEmpty(),
+                gifZipPath = sanitized["gifZipPath"]?.jsonPrimitive?.content.orEmpty(),
+                ugoiraSaveFormat = sanitized["ugoiraSaveFormat"]?.jsonPrimitive?.intOrNull ?: 1,
+                gifUnzipPath = sanitized["gifUnzipPath"]?.jsonPrimitive?.content.orEmpty(),
+                webDownloadPath = sanitized["webDownloadPath"]?.jsonPrimitive?.content.orEmpty(),
+                fileNameJson = sanitized["fileNameJson"]?.jsonPrimitive?.content.orEmpty(),
+                rootPathUri = sanitized["rootPathUri"]?.jsonPrimitive?.content.orEmpty(),
+                downloadWay = sanitized["downloadWay"]?.jsonPrimitive?.intOrNull ?: 0,
+                transformerType = sanitized["transformerType"]?.jsonPrimitive?.intOrNull ?: 5,
+                illustLongPressDownload = sanitized["illustLongPressDownload"]?.jsonPrimitive?.booleanOrNull ?: false,
+                saveForSeparateAuthorStatus = sanitized["saveForSeparateAuthorStatus"]?.jsonPrimitive?.intOrNull ?: 0,
+                autoPostLikeWhenDownload = sanitized["autoPostLikeWhenDownload"]?.jsonPrimitive?.booleanOrNull ?: false,
+                autoSnapshotOnBookmark = sanitized["autoSnapshotOnBookmark"]?.jsonPrimitive?.booleanOrNull ?: false,
+                autoSnapshotOnIllustManga = sanitized["autoSnapshotOnIllustManga"]?.jsonPrimitive?.booleanOrNull ?: false,
+                autoSnapshotPreferCachedOriginal = sanitized["autoSnapshotPreferCachedOriginal"]?.jsonPrimitive?.booleanOrNull ?: false,
+                autoSnapshotMaxMb = sanitized["autoSnapshotMaxMb"]?.jsonPrimitive?.intOrNull ?: 200,
+                imageCacheMaxMb = sanitized["imageCacheMaxMb"]?.jsonPrimitive?.intOrNull ?: 250,
+                originalImageCacheMaxMb = sanitized["originalImageCacheMaxMb"]?.jsonPrimitive?.intOrNull ?: 1024,
+                toastDownloadResult = sanitized["toastDownloadResult"]?.jsonPrimitive?.booleanOrNull ?: true,
+                mutedDownloadToasts = sanitized["mutedDownloadToasts"].stringList(),
+                downloadToastsMigrated = sanitized["downloadToastsMigrated"]?.jsonPrimitive?.booleanOrNull ?: false,
+                autoExportIllustCaption = sanitized["autoExportIllustCaption"]?.jsonPrimitive?.booleanOrNull ?: false,
+                autoExportCaptionMinLength = sanitized["autoExportCaptionMinLength"]?.jsonPrimitive?.intOrNull ?: 1,
+                downloadLimitType = sanitized["downloadLimitType"]?.jsonPrimitive?.intOrNull ?: 0,
+                maxConcurrentDownloads = maxConcurrent,
+                aria2Enabled = sanitized["aria2Enabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+                aria2RpcUrl = sanitized["aria2RpcUrl"]?.jsonPrimitive?.content.orEmpty(),
+                aria2RemoteDir = sanitized["aria2RemoteDir"]?.jsonPrimitive?.content.orEmpty(),
+                downloadConcurrentTasks = maxConcurrent,
+                fileNameTemplate = extObj["fileNameTemplate"]?.jsonPrimitive?.content
+                    ?: sanitized["fileNameTemplate"]?.jsonPrimitive?.content ?: "{id}_{title}_p{page}",
+                downloadOverwritePolicy = downloadOverwritePolicy(extObj["downloadOverwritePolicy"]?.jsonPrimitive?.content)
+                    ?: OverwritePolicy.Replace,
+                downloadPageIndexFrom1 = extObj["downloadPageIndexFrom1"]?.jsonPrimitive?.booleanOrNull ?: true,
+                downloadPadPageNumber = extObj["downloadPadPageNumber"]?.jsonPrimitive?.booleanOrNull ?: false,
+                desktopDownloadDir = desktopDownloadDir,
+            ),
+            history = BrowsingHistorySettings(
+                saveViewHistory = sanitized["saveViewHistory"]?.jsonPrimitive?.booleanOrNull ?: true,
+                cloudHistorySync = sanitized["cloudHistorySync"]?.jsonPrimitive?.booleanOrNull ?: true,
+                cloudHistoryConsentShown = sanitized["cloudHistoryConsentShown"]?.jsonPrimitive?.booleanOrNull ?: false,
+                cloudHistoryBackfillDoneUid = sanitized["cloudHistoryBackfillDoneUid"]?.jsonPrimitive?.longOrNull ?: 0L,
+                recommendationHistoryMaxBatches = (extObj["recommendationHistoryMaxBatches"]?.jsonPrimitive?.intOrNull ?: 100).coerceIn(1, 5000),
+                recommendationHistoryMaxAgeDays = (extObj["recommendationHistoryMaxAgeDays"]?.jsonPrimitive?.intOrNull ?: 30).coerceIn(0, 3650),
+            ),
+            artworkDetail = ArtworkDetailSettings(
+                hasP0 = sanitized["hasP0"]?.jsonPrimitive?.booleanOrNull ?: false,
+                useArtworkV3 = sanitized["useArtworkV3"]?.jsonPrimitive?.booleanOrNull ?: false,
+                detailPanelCollapsedByDefault = sanitized["detailPanelCollapsedByDefault"]?.jsonPrimitive?.booleanOrNull ?: false,
+                reverseDialogNeverShowAgain = sanitized["reverseDialogNeverShowAgain"]?.jsonPrimitive?.booleanOrNull ?: false,
+                detailPresentationStyle = extObj["detailPresentationStyle"]?.jsonPrimitive?.content
+                    ?.let { name -> DetailPresentationStyle.entries.find { it.name == name } } ?: DetailPresentationStyle.SIDE_PANEL,
+                detailSidebarSide = extObj["detailSidebarSide"]?.jsonPrimitive?.content
+                    ?.let { name -> DetailSidebarSide.entries.find { it.name == name } } ?: DetailSidebarSide.RIGHT,
+                detailSidebarPinned = extObj["detailSidebarPinned"]?.jsonPrimitive?.booleanOrNull ?: true,
+                detailSidebarWidthDp = (extObj["detailSidebarWidthDp"]?.jsonPrimitive?.intOrNull ?: 360).coerceIn(280, 640),
+                detailSidebarPlaceholderEnabled = extObj["detailSidebarPlaceholderEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+                hideSingleArtworkTab = extObj["hideSingleArtworkTab"]?.jsonPrimitive?.booleanOrNull ?: true,
+            ),
+            navigation = NavigationSettings(
+                bottomBarOrder = sanitized["bottomBarOrder"]?.jsonPrimitive?.intOrNull ?: 0,
+                feedBackToTopFab = sanitized["feedBackToTopFab"]?.jsonPrimitive?.booleanOrNull ?: false,
+                navigationInitPosition = sanitized["navigationInitPosition"]?.jsonPrimitive?.content ?: "TUIJIAN",
+                widgetRefreshIntervalMinutes = sanitized["widgetRefreshIntervalMinutes"]?.jsonPrimitive?.intOrNull ?: 30,
+                tabletLayout = sanitized["tabletLayout"]?.jsonPrimitive?.booleanOrNull ?: false,
+                tabletDetailSwapSides = sanitized["tabletDetailSwapSides"]?.jsonPrimitive?.booleanOrNull ?: false,
+                bottomBarHideOnScroll = sanitized["bottomBarHideOnScroll"]?.jsonPrimitive?.booleanOrNull ?: true,
+                topBarHideOnScroll = sanitized["topBarHideOnScroll"]?.jsonPrimitive?.booleanOrNull ?: true,
+                useAccountAvatarAsDrawerIcon = sanitized["useAccountAvatarAsDrawerIcon"]?.jsonPrimitive?.booleanOrNull ?: false,
+                widgetHideBookmarkButton = sanitized["widgetHideBookmarkButton"]?.jsonPrimitive?.booleanOrNull ?: false,
+                widgetHideRefreshButton = sanitized["widgetHideRefreshButton"]?.jsonPrimitive?.booleanOrNull ?: false,
+                useSidebarNavigation = extObj["useSidebarNavigation"]?.jsonPrimitive?.booleanOrNull ?: false,
+                mobileDockProfile = extObj["mobileDockProfile"].dockProfileOrNull(),
+                desktopDockProfile = extObj["desktopDockProfile"].dockProfileOrNull(),
+                workspaceBubblesInBottomDockMobile = extObj["workspaceBubblesInBottomDockMobile"]?.jsonPrimitive?.booleanOrNull ?: true,
+                workspaceBubblesInBottomDockDesktop = extObj["workspaceBubblesInBottomDockDesktop"]?.jsonPrimitive?.booleanOrNull ?: false,
+                dockStyle = extObj["dockStyle"]?.jsonPrimitive?.content
+                    ?.let { name -> DockStyle.entries.find { it.name == name } }
+                    ?: if (extObj["useSidebarNavigation"]?.jsonPrimitive?.booleanOrNull == true) DockStyle.SIDE_RAIL else DockStyle.FLOATING_BOTTOM,
+                dockLabelMode = extObj["dockLabelMode"]?.jsonPrimitive?.content
+                    ?.let { name -> DockLabelMode.entries.find { it.name == name } } ?: DockLabelMode.SELECTED_ONLY,
+                dockVibrant = extObj["dockVibrant"]?.jsonPrimitive?.booleanOrNull ?: true,
+                dockTabOrder = extObj["dockTabOrder"].stringList()
+                    .ifEmpty { listOf("DISCOVER", "RANKING", "FOLLOWING", "ME", "SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS") },
+                dockHiddenTabs = if ("dockHiddenTabs" in extObj) extObj["dockHiddenTabs"].stringList()
+                    else listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
+                sidebarExpanded = extObj["sidebarExpanded"]?.jsonPrimitive?.booleanOrNull ?: false,
+                searchAsTab = extObj["searchAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
+                downloadsAsTab = extObj["downloadsAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
+                settingsAsTab = extObj["settingsAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
+                topBarShowLogo = extObj["topBarShowLogo"]?.jsonPrimitive?.booleanOrNull ?: true,
+                topBarShowSearch = extObj["topBarShowSearch"]?.jsonPrimitive?.booleanOrNull ?: true,
+                topBarShowDownloads = extObj["topBarShowDownloads"]?.jsonPrimitive?.booleanOrNull ?: false,
+                topBarShowSettings = extObj["topBarShowSettings"]?.jsonPrimitive?.booleanOrNull ?: false,
+                topBarShowAccount = extObj["topBarShowAccount"]?.jsonPrimitive?.booleanOrNull ?: false,
+                topBarShowHostBadge = extObj["topBarShowHostBadge"]?.jsonPrimitive?.booleanOrNull ?: false,
+                tabOrders = (extObj["tabOrders"] as? JsonObject)?.mapNotNull { (k, v) ->
+                    val list = v.stringList()
+                    if (k.isNotBlank() && list.isNotEmpty()) k to list else null
+                }?.toMap() ?: emptyMap(),
+                predictiveBackEnabled = extObj["predictiveBackEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+                confirmExitEnabled = extObj["confirmExitEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+            ),
+            appearance = AppearanceSettings(
+                legacyShaftAppLanguage = sanitized["appLanguage"]?.jsonPrimitive?.content.orEmpty(),
+                appTheme = extObj["appTheme"]?.jsonPrimitive?.content ?: "auto",
+                seedColorArgb = extObj["seedColorArgb"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0xFF6B5CE7L,
+                blackTheme = extObj["blackTheme"]?.jsonPrimitive?.booleanOrNull ?: false,
+                themePaletteStyle = extObj["themePaletteStyle"]?.jsonPrimitive?.content
+                    ?.let { name -> ThemePaletteStyle.entries.find { it.name == name } } ?: ThemePaletteStyle.TONAL_SPOT,
+                themeContrastLevel = (extObj["themeContrastLevel"]?.jsonPrimitive?.floatOrNull ?: 0.0f).coerceIn(-1.0f, 1.0f),
+                appLanguage = ptiloLang,
+                shapeRandomTrigger = extObj["shapeRandomTrigger"]?.jsonPrimitive?.content
+                    ?.let { name -> ShapeRandomTrigger.entries.find { it.name == name } } ?: ShapeRandomTrigger.ON_LAUNCH,
+                shapeRandomIntervalSeconds = (extObj["shapeRandomIntervalSeconds"]?.jsonPrimitive?.intOrNull ?: 30).coerceIn(10, 300),
+                shapeMorphEnabled = extObj["shapeMorphEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+                shapeFixedHeroPreset = extObj["shapeFixedHeroPreset"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: "COOKIE_12_SIDED",
+                shapeApplyAvatars = extObj["shapeApplyAvatars"]?.jsonPrimitive?.booleanOrNull ?: true,
+                shapeApplyHero = extObj["shapeApplyHero"]?.jsonPrimitive?.booleanOrNull ?: true,
+                shapeApplyEmptyStates = extObj["shapeApplyEmptyStates"]?.jsonPrimitive?.booleanOrNull ?: true,
+                shapeApplyBadges = extObj["shapeApplyBadges"]?.jsonPrimitive?.booleanOrNull ?: true,
+                shapeApplyMediaAccents = extObj["shapeApplyMediaAccents"]?.jsonPrimitive?.booleanOrNull ?: true,
+                activeThemePresetId = extObj["activeThemePresetId"]?.jsonPrimitive?.content ?: "preset_lavender",
+                themePresets = extObj["themePresets"]?.let { el ->
+                    runCatching { json.decodeFromJsonElement(ListSerializer(ThemePreset.serializer()), el) }.getOrNull()
+                } ?: emptyList(),
+            ),
+            search = SearchSettings(
+                searchDefaultSortType = sanitized["searchDefaultSortType"]?.jsonPrimitive?.content.orEmpty(),
+                searchExitConfirm = sanitized["searchExitConfirm"]?.jsonPrimitive?.booleanOrNull ?: false,
+                searchRememberedAiMode = sanitized["searchRememberedAiMode"]?.jsonPrimitive?.content,
+                searchRememberedBookmarkFilter = sanitized["searchRememberedBookmarkFilter"]?.jsonPrimitive?.content,
+                searchRememberedR18Mode = sanitized["searchRememberedR18Mode"]?.jsonPrimitive?.content,
+                searchRememberedPotentialViolation = sanitized["searchRememberedPotentialViolation"]?.jsonPrimitive?.content,
+                hideSearchObstruction = extObj["hideSearchObstruction"]?.jsonPrimitive?.booleanOrNull ?: false,
+                searchHistory = extObj["searchHistory"].stringList(),
+                pinnedSearches = extObj["pinnedSearches"].stringList(),
+                searchPresets = extObj["searchPresets"]?.let { el ->
+                    runCatching { json.decodeFromJsonElement(ListSerializer(SearchPreset.serializer()), el) }.getOrNull()
+                } ?: emptyList(),
+            ),
+            translation = TranslationSettings(
+                aiTranslateEnabled = sanitized["aiTranslateEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+                aiTranslateBaseUrl = sanitized["aiTranslateBaseUrl"]?.jsonPrimitive?.content
+                    ?: extObj["aiTranslateBaseUrl"]?.jsonPrimitive?.content ?: "https://api.openai.com/v1",
+                aiTranslateModel = sanitized["aiTranslateModel"]?.jsonPrimitive?.content
+                    ?: extObj["aiTranslateModel"]?.jsonPrimitive?.content ?: "gpt-4o-mini",
+                translateEngine = extObj["translateEngine"]?.jsonPrimitive?.content
+                    ?.let { name -> TranslateEngineType.entries.find { it.name == name } } ?: TranslateEngineType.GOOGLE_WEB,
+                translateTargetLang = extObj["translateTargetLang"]?.jsonPrimitive?.content ?: "zh-CN",
+            ),
             shaftNative = ShaftNativeSettings(
                 aiTranslatePrompt = sanitized["aiTranslatePrompt"]?.jsonPrimitive?.content.orEmpty(),
                 aiTranslateThinkingMode = sanitized["aiTranslateThinkingMode"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -376,140 +504,47 @@ object ShaftSettingsCompat {
                     runCatching { json.decodeFromJsonElement(MapSerializer(String.serializer(), Int.serializer()), it) }.getOrNull()
                 } ?: emptyMap(),
             ),
-
-            // Ptilo 拓展字段（读取自 `ptiloExtensions` / 兼容 `ptiloDesktop`）
-            novelFontSize = extObj["novelFontSize"]?.jsonPrimitive?.intOrNull
-                ?: sanitized["novelFontSize"]?.jsonPrimitive?.intOrNull ?: 18,
-            novelLineSpacing = extObj["novelLineSpacing"]?.jsonPrimitive?.floatOrNull
-                ?: sanitized["novelLineSpacing"]?.jsonPrimitive?.floatOrNull ?: 1.6f,
-            downloadConcurrentTasks = maxConcurrent,
-            fileNameTemplate = extObj["fileNameTemplate"]?.jsonPrimitive?.content
-                ?: sanitized["fileNameTemplate"]?.jsonPrimitive?.content ?: "{id}_{title}_p{page}",
-            downloadOverwritePolicy = downloadOverwritePolicy(extObj["downloadOverwritePolicy"]?.jsonPrimitive?.content)
-                ?: OverwritePolicy.Replace,
-            downloadPageIndexFrom1 = extObj["downloadPageIndexFrom1"]?.jsonPrimitive?.booleanOrNull ?: true,
-            downloadPadPageNumber = extObj["downloadPadPageNumber"]?.jsonPrimitive?.booleanOrNull ?: false,
-            desktopDownloadDir = desktopDownloadDir,
-            desktopProxyType = desktopProxyType,
-            desktopProxyHost = desktopProxyHost,
-            desktopProxyPort = desktopProxyPort,
-            allowInsecureNoSniImageTls = allowInsecureNoSni,
-            pixivNetworkPolicy = readPixivNetworkPolicy(extObj["pixivNetworkPolicy"]),
-            appTheme = extObj["appTheme"]?.jsonPrimitive?.content ?: "auto",
-            seedColorArgb = extObj["seedColorArgb"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0xFF6B5CE7L,
-            blackTheme = extObj["blackTheme"]?.jsonPrimitive?.booleanOrNull ?: false,
-            themePaletteStyle = extObj["themePaletteStyle"]?.jsonPrimitive?.content
-                ?.let { name -> ThemePaletteStyle.entries.find { it.name == name } } ?: ThemePaletteStyle.TONAL_SPOT,
-            themeContrastLevel = (extObj["themeContrastLevel"]?.jsonPrimitive?.floatOrNull ?: 0.0f).coerceIn(-1.0f, 1.0f),
-            useSidebarNavigation = extObj["useSidebarNavigation"]?.jsonPrimitive?.booleanOrNull ?: false,
-            appLanguage = ptiloLang,
-            shapeRandomTrigger = extObj["shapeRandomTrigger"]?.jsonPrimitive?.content
-                ?.let { name -> ShapeRandomTrigger.entries.find { it.name == name } } ?: ShapeRandomTrigger.ON_LAUNCH,
-            shapeRandomIntervalSeconds = (extObj["shapeRandomIntervalSeconds"]?.jsonPrimitive?.intOrNull ?: 30).coerceIn(10, 300),
-            shapeMorphEnabled = extObj["shapeMorphEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
-            shapeFixedHeroPreset = extObj["shapeFixedHeroPreset"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: "COOKIE_12_SIDED",
-            shapeApplyAvatars = extObj["shapeApplyAvatars"]?.jsonPrimitive?.booleanOrNull ?: true,
-            shapeApplyHero = extObj["shapeApplyHero"]?.jsonPrimitive?.booleanOrNull ?: true,
-            shapeApplyEmptyStates = extObj["shapeApplyEmptyStates"]?.jsonPrimitive?.booleanOrNull ?: true,
-            shapeApplyBadges = extObj["shapeApplyBadges"]?.jsonPrimitive?.booleanOrNull ?: true,
-            shapeApplyMediaAccents = extObj["shapeApplyMediaAccents"]?.jsonPrimitive?.booleanOrNull ?: true,
-            mobileDockProfile = extObj["mobileDockProfile"].dockProfileOrNull(),
-            desktopDockProfile = extObj["desktopDockProfile"].dockProfileOrNull(),
-            workspaceBubblesInBottomDockMobile = extObj["workspaceBubblesInBottomDockMobile"]?.jsonPrimitive?.booleanOrNull ?: true,
-            workspaceBubblesInBottomDockDesktop = extObj["workspaceBubblesInBottomDockDesktop"]?.jsonPrimitive?.booleanOrNull ?: false,
-            dockStyle = extObj["dockStyle"]?.jsonPrimitive?.content
-                ?.let { name -> DockStyle.entries.find { it.name == name } }
-                ?: if (extObj["useSidebarNavigation"]?.jsonPrimitive?.booleanOrNull == true) DockStyle.SIDE_RAIL else DockStyle.FLOATING_BOTTOM,
-            dockLabelMode = extObj["dockLabelMode"]?.jsonPrimitive?.content
-                ?.let { name -> DockLabelMode.entries.find { it.name == name } } ?: DockLabelMode.SELECTED_ONLY,
-            dockVibrant = extObj["dockVibrant"]?.jsonPrimitive?.booleanOrNull ?: true,
-            dockTabOrder = extObj["dockTabOrder"].stringList()
-                .ifEmpty { listOf("DISCOVER", "RANKING", "FOLLOWING", "ME", "SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS") },
-            dockHiddenTabs = if ("dockHiddenTabs" in extObj) extObj["dockHiddenTabs"].stringList()
-                else listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
-            sidebarExpanded = extObj["sidebarExpanded"]?.jsonPrimitive?.booleanOrNull ?: false,
-            searchAsTab = extObj["searchAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
-            downloadsAsTab = extObj["downloadsAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
-            settingsAsTab = extObj["settingsAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
-            topBarShowLogo = extObj["topBarShowLogo"]?.jsonPrimitive?.booleanOrNull ?: true,
-            topBarShowSearch = extObj["topBarShowSearch"]?.jsonPrimitive?.booleanOrNull ?: true,
-            topBarShowDownloads = extObj["topBarShowDownloads"]?.jsonPrimitive?.booleanOrNull ?: false,
-            topBarShowSettings = extObj["topBarShowSettings"]?.jsonPrimitive?.booleanOrNull ?: false,
-            topBarShowAccount = extObj["topBarShowAccount"]?.jsonPrimitive?.booleanOrNull ?: false,
-            topBarShowHostBadge = extObj["topBarShowHostBadge"]?.jsonPrimitive?.booleanOrNull ?: false,
-            tabOrders = (extObj["tabOrders"] as? JsonObject)?.mapNotNull { (k, v) ->
-                val list = v.stringList()
-                if (k.isNotBlank() && list.isNotEmpty()) k to list else null
-            }?.toMap() ?: emptyMap(),
-            detailPresentationStyle = extObj["detailPresentationStyle"]?.jsonPrimitive?.content
-                ?.let { name -> DetailPresentationStyle.entries.find { it.name == name } } ?: DetailPresentationStyle.SIDE_PANEL,
-            detailSidebarSide = extObj["detailSidebarSide"]?.jsonPrimitive?.content
-                ?.let { name -> DetailSidebarSide.entries.find { it.name == name } } ?: DetailSidebarSide.RIGHT,
-            detailSidebarPinned = extObj["detailSidebarPinned"]?.jsonPrimitive?.booleanOrNull ?: true,
-            detailSidebarWidthDp = (extObj["detailSidebarWidthDp"]?.jsonPrimitive?.intOrNull ?: 360).coerceIn(280, 640),
-            detailSidebarPlaceholderEnabled = extObj["detailSidebarPlaceholderEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
-            hideSingleArtworkTab = extObj["hideSingleArtworkTab"]?.jsonPrimitive?.booleanOrNull ?: true,
-            cardAspectMode = extObj["cardAspectMode"]?.jsonPrimitive?.content
-                ?.let { name -> CardAspectMode.entries.find { it.name == name } } ?: CardAspectMode.MASONRY,
-            cardInfoStyle = extObj["cardInfoStyle"]?.jsonPrimitive?.content
-                ?.let { name -> CardInfoStyle.entries.find { it.name == name } } ?: CardInfoStyle.BELOW,
-            recommendationHistoryMaxBatches = (extObj["recommendationHistoryMaxBatches"]?.jsonPrimitive?.intOrNull ?: 100).coerceIn(1, 5000),
-            recommendationHistoryMaxAgeDays = (extObj["recommendationHistoryMaxAgeDays"]?.jsonPrimitive?.intOrNull ?: 30).coerceIn(0, 3650),
-            autoLoadMoreRecommendations = extObj["autoLoadMoreRecommendations"]?.jsonPrimitive?.booleanOrNull ?: false,
-            cardMinWidthDp = (extObj["cardMinWidthDp"]?.jsonPrimitive?.intOrNull ?: 210).coerceIn(140, 340),
-            cardCornerRadiusDp = (extObj["cardCornerRadiusDp"]?.jsonPrimitive?.intOrNull ?: 18).coerceIn(8, 28),
-            cardShowTitle = extObj["cardShowTitle"]?.jsonPrimitive?.booleanOrNull ?: true,
-            cardShowAuthor = extObj["cardShowAuthor"]?.jsonPrimitive?.booleanOrNull ?: true,
-            cardShowAuthorAvatar = extObj["cardShowAuthorAvatar"]?.jsonPrimitive?.booleanOrNull ?: true,
-            cardShowBookmarks = extObj["cardShowBookmarks"]?.jsonPrimitive?.booleanOrNull ?: true,
-            cardShowBadges = extObj["cardShowBadges"]?.jsonPrimitive?.booleanOrNull ?: true,
-            cardShowQuickDownload = extObj["cardShowQuickDownload"]?.jsonPrimitive?.booleanOrNull ?: false,
-            cardGridSpacingDp = (extObj["cardGridSpacingDp"]?.jsonPrimitive?.intOrNull ?: 12).coerceIn(4, 24),
-            cardBorderWidthDp = (extObj["cardBorderWidthDp"]?.jsonPrimitive?.intOrNull ?: 0).coerceIn(0, 4),
-            cardElevationDp = (extObj["cardElevationDp"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(0, 8),
-            cardOverlayOpacity = (extObj["cardOverlayOpacity"]?.jsonPrimitive?.floatOrNull ?: 0.62f).coerceIn(0.2f, 0.95f),
-            cardTitleMaxLines = (extObj["cardTitleMaxLines"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 2),
-            activeThemePresetId = extObj["activeThemePresetId"]?.jsonPrimitive?.content ?: "preset_lavender",
-            themePresets = extObj["themePresets"]?.let { el ->
-                runCatching { json.decodeFromJsonElement(ListSerializer(ThemePreset.serializer()), el) }.getOrNull()
-            } ?: emptyList(),
-            syncProvider = extObj["syncProvider"]?.jsonPrimitive?.content
-                ?.let { name -> SyncProviderType.entries.find { it.name == name } } ?: SyncProviderType.NONE,
-            syncAutoEnabled = extObj["syncAutoEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
-            syncIntervalMinutes = (extObj["syncIntervalMinutes"]?.jsonPrimitive?.intOrNull ?: 60).coerceIn(15, 720),
-            syncConflictPolicy = extObj["syncConflictPolicy"]?.jsonPrimitive?.content
-                ?.let { name -> SyncConflictPolicy.entries.find { it.name == name } } ?: SyncConflictPolicy.MERGE_THREE_WAY,
-            syncWebDavUrl = extObj["syncWebDavUrl"]?.jsonPrimitive?.content.orEmpty(),
-            syncWebDavRemotePath = extObj["syncWebDavRemotePath"]?.jsonPrimitive?.content ?: "/Ptilo/ptilo-sync.json",
-            syncGithubRepo = extObj["syncGithubRepo"]?.jsonPrimitive?.content.orEmpty(),
-            syncGithubBranch = extObj["syncGithubBranch"]?.jsonPrimitive?.content ?: "main",
-            syncGithubFilePath = extObj["syncGithubFilePath"]?.jsonPrimitive?.content ?: "ptilo-sync.json",
-            syncIncludeDownloadsInZip = extObj["syncIncludeDownloadsInZip"]?.jsonPrimitive?.booleanOrNull ?: false,
-            syncIncludeAccount = extObj["syncIncludeAccount"]?.jsonPrimitive?.booleanOrNull ?: false,
-            syncIncludeSettings = extObj["syncIncludeSettings"]?.jsonPrimitive?.booleanOrNull ?: true,
-            syncIncludeSearchPresets = extObj["syncIncludeSearchPresets"]?.jsonPrimitive?.booleanOrNull ?: true,
-            syncIncludeHistory = extObj["syncIncludeHistory"]?.jsonPrimitive?.booleanOrNull ?: true,
-            syncIncludeWatchLater = extObj["syncIncludeWatchLater"]?.jsonPrimitive?.booleanOrNull ?: true,
-            syncIncludeMutes = extObj["syncIncludeMutes"]?.jsonPrimitive?.booleanOrNull ?: true,
-            syncLastTimestamp = extObj["syncLastTimestamp"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
-            syncLastSummary = extObj["syncLastSummary"]?.jsonPrimitive?.content.orEmpty(),
-            aiTagAssistEnabled = extObj["aiTagAssistEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
-            aiTagCustomTags = aiTags,
-            hideBookmarkedInFeeds = extObj["hideBookmarkedInFeeds"]?.jsonPrimitive?.booleanOrNull ?: false,
-            hideSearchObstruction = extObj["hideSearchObstruction"]?.jsonPrimitive?.booleanOrNull ?: false,
-            translateEngine = extObj["translateEngine"]?.jsonPrimitive?.content
-                ?.let { name -> TranslateEngineType.entries.find { it.name == name } } ?: TranslateEngineType.GOOGLE_WEB,
-            translateTargetLang = extObj["translateTargetLang"]?.jsonPrimitive?.content ?: "zh-CN",
-            pinnedAuthors = extObj["pinnedAuthors"]?.let { el ->
-                runCatching { json.decodeFromJsonElement(ListSerializer(PinnedAuthor.serializer()), el) }.getOrNull()
-            } ?: emptyList(),
-            searchHistory = extObj["searchHistory"].stringList(),
-            pinnedSearches = extObj["pinnedSearches"].stringList(),
-            searchPresets = extObj["searchPresets"]?.let { el ->
-                runCatching { json.decodeFromJsonElement(ListSerializer(SearchPreset.serializer()), el) }.getOrNull()
-            } ?: emptyList(),
-            predictiveBackEnabled = extObj["predictiveBackEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
-            confirmExitEnabled = extObj["confirmExitEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+            cards = ArtworkCardSettings(
+                cardAspectMode = extObj["cardAspectMode"]?.jsonPrimitive?.content
+                    ?.let { name -> CardAspectMode.entries.find { it.name == name } } ?: CardAspectMode.MASONRY,
+                cardInfoStyle = extObj["cardInfoStyle"]?.jsonPrimitive?.content
+                    ?.let { name -> CardInfoStyle.entries.find { it.name == name } } ?: CardInfoStyle.BELOW,
+                cardMinWidthDp = (extObj["cardMinWidthDp"]?.jsonPrimitive?.intOrNull ?: 210).coerceIn(140, 340),
+                cardCornerRadiusDp = (extObj["cardCornerRadiusDp"]?.jsonPrimitive?.intOrNull ?: 18).coerceIn(8, 28),
+                cardShowTitle = extObj["cardShowTitle"]?.jsonPrimitive?.booleanOrNull ?: true,
+                cardShowAuthor = extObj["cardShowAuthor"]?.jsonPrimitive?.booleanOrNull ?: true,
+                cardShowAuthorAvatar = extObj["cardShowAuthorAvatar"]?.jsonPrimitive?.booleanOrNull ?: true,
+                cardShowBookmarks = extObj["cardShowBookmarks"]?.jsonPrimitive?.booleanOrNull ?: true,
+                cardShowBadges = extObj["cardShowBadges"]?.jsonPrimitive?.booleanOrNull ?: true,
+                cardShowQuickDownload = extObj["cardShowQuickDownload"]?.jsonPrimitive?.booleanOrNull ?: false,
+                cardGridSpacingDp = (extObj["cardGridSpacingDp"]?.jsonPrimitive?.intOrNull ?: 12).coerceIn(4, 24),
+                cardBorderWidthDp = (extObj["cardBorderWidthDp"]?.jsonPrimitive?.intOrNull ?: 0).coerceIn(0, 4),
+                cardElevationDp = (extObj["cardElevationDp"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(0, 8),
+                cardOverlayOpacity = (extObj["cardOverlayOpacity"]?.jsonPrimitive?.floatOrNull ?: 0.62f).coerceIn(0.2f, 0.95f),
+                cardTitleMaxLines = (extObj["cardTitleMaxLines"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 2),
+            ),
+            sync = CloudSyncSettings(
+                syncProvider = extObj["syncProvider"]?.jsonPrimitive?.content
+                    ?.let { name -> SyncProviderType.entries.find { it.name == name } } ?: SyncProviderType.NONE,
+                syncAutoEnabled = extObj["syncAutoEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+                syncIntervalMinutes = (extObj["syncIntervalMinutes"]?.jsonPrimitive?.intOrNull ?: 60).coerceIn(15, 720),
+                syncConflictPolicy = extObj["syncConflictPolicy"]?.jsonPrimitive?.content
+                    ?.let { name -> SyncConflictPolicy.entries.find { it.name == name } } ?: SyncConflictPolicy.MERGE_THREE_WAY,
+                syncWebDavUrl = extObj["syncWebDavUrl"]?.jsonPrimitive?.content.orEmpty(),
+                syncWebDavRemotePath = extObj["syncWebDavRemotePath"]?.jsonPrimitive?.content ?: "/Ptilo/ptilo-sync.json",
+                syncGithubRepo = extObj["syncGithubRepo"]?.jsonPrimitive?.content.orEmpty(),
+                syncGithubBranch = extObj["syncGithubBranch"]?.jsonPrimitive?.content ?: "main",
+                syncGithubFilePath = extObj["syncGithubFilePath"]?.jsonPrimitive?.content ?: "ptilo-sync.json",
+                syncIncludeDownloadsInZip = extObj["syncIncludeDownloadsInZip"]?.jsonPrimitive?.booleanOrNull ?: false,
+                syncIncludeAccount = extObj["syncIncludeAccount"]?.jsonPrimitive?.booleanOrNull ?: false,
+                syncIncludeSettings = extObj["syncIncludeSettings"]?.jsonPrimitive?.booleanOrNull ?: true,
+                syncIncludeSearchPresets = extObj["syncIncludeSearchPresets"]?.jsonPrimitive?.booleanOrNull ?: true,
+                syncIncludeHistory = extObj["syncIncludeHistory"]?.jsonPrimitive?.booleanOrNull ?: true,
+                syncIncludeWatchLater = extObj["syncIncludeWatchLater"]?.jsonPrimitive?.booleanOrNull ?: true,
+                syncIncludeMutes = extObj["syncIncludeMutes"]?.jsonPrimitive?.booleanOrNull ?: true,
+                syncLastTimestamp = extObj["syncLastTimestamp"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
+                syncLastSummary = extObj["syncLastSummary"]?.jsonPrimitive?.content.orEmpty(),
+            ),
             ptiloExtensions = PtiloExtensionSettings(
                 languageCode = ptiloLang,
                 desktopDownloadDir = desktopDownloadDir,
@@ -517,7 +552,7 @@ object ShaftSettingsCompat {
                 desktopProxyHost = desktopProxyHost,
                 desktopProxyPort = desktopProxyPort,
                 allowInsecureNoSniImageTls = allowInsecureNoSni
-            )
+            ),
         )
 
         return SettingsImportResult(
@@ -830,132 +865,11 @@ object ShaftSettingsCompat {
         return json.encodeToString(JsonObject.serializer(), obj)
     }
 
-    fun getByKey(settings: PtiloSettings, key: String): String? {
-        pixivNetworkTargetForKey(key)?.let { return settings.pixivNetworkPolicy.modeFor(it).name }
-        return when (key.lowercase()) {
-            "network.directconnect", "autofuckchina" -> settings.directConnect.toString()
-            "network.usesecuredns", "usesecuredns" -> settings.useSecureDns.toString()
-            "network.imagehostmode", "imagehostmode" -> settings.imageHostMode.name
-            "network.customimagehost", "customimagehost" -> settings.customImageHost
-            "network.appapiproxy", "appapiproxy" -> settings.appApiProxy
-            "network.githubproxy", "githubproxy" -> settings.githubProxy
-            "network.imagereadtimeout", "imagereadtimeout", "imagereadtimeoutseconds" -> settings.imageReadTimeoutSeconds.toString()
-            "network.proxytype" -> settings.desktopProxyType.name
-            "network.proxyhost" -> settings.desktopProxyHost
-            "network.proxyport" -> settings.desktopProxyPort.toString()
-            "network.allowinsecurenosni" -> settings.allowInsecureNoSniImageTls.toString()
-            "download.dir" -> settings.desktopDownloadDir
-            "download.concurrent", "maxconcurrentdownloads" -> settings.maxConcurrentDownloads.toString()
-            "download.template" -> settings.fileNameTemplate
-            "download.overwrite" -> settings.downloadOverwritePolicy.name
-            "download.pageindexfrom1" -> settings.downloadPageIndexFrom1.toString()
-            "download.padpagenumber" -> settings.downloadPadPageNumber.toString()
-            "search.sort" -> settings.searchSortType.name
-            "search.ai" -> settings.aiFilter.name
-            "search.r18" -> settings.r18Filter.name
-            "search.size" -> settings.searchSizeFilter.name
-            "ui.theme" -> settings.appTheme
-            "ui.seedcolor" -> "0x${settings.seedColorArgb.toString(16).uppercase()}"
-            "ui.blacktheme" -> settings.blackTheme.toString()
-            "ui.palettestyle" -> settings.themePaletteStyle.name
-            "ui.contrast" -> settings.themeContrastLevel.toString()
-            "ui.shapetrigger" -> settings.shapeRandomTrigger.name
-            "ui.shapeinterval" -> settings.shapeRandomIntervalSeconds.toString()
-            "ui.shapemorph" -> settings.shapeMorphEnabled.toString()
-            "ui.shapehero" -> settings.shapeFixedHeroPreset
-            "ui.sidebar" -> settings.useSidebarNavigation.toString()
-            "ui.language" -> settings.appLanguage
-            "ui.predictiveback" -> settings.predictiveBackEnabled.toString()
-            "ui.confirmexit" -> settings.confirmExitEnabled.toString()
-            else -> null
-        }
-    }
+    fun getByKey(settings: PtiloSettings, key: String): String? = getSettingsByKey(settings, key)
 
-    fun setByKey(settings: PtiloSettings, key: String, value: String): PtiloSettings? {
-        pixivNetworkTargetForKey(key)?.let { return setPixivNetworkMode(settings, it, value) }
-        return when (key.lowercase()) {
-            "network.directconnect", "autofuckchina" -> settings.copy(directConnect = value.toBooleanStrictOrNull() ?: return null)
-            "network.usesecuredns", "usesecuredns" -> settings.copy(useSecureDns = value.toBooleanStrictOrNull() ?: return null)
-            "network.imagehostmode", "imagehostmode" -> {
-                val mode = value.toIntOrNull()?.let { ImageHostMode.fromOrdinal(it) }
-                    ?: ImageHostMode.entries.find { it.name.equals(value, ignoreCase = true) }
-                    ?: return null
-                settings.copy(imageHostMode = mode)
-            }
-            "network.customimagehost", "customimagehost" -> settings.copy(customImageHost = value.trim())
-            "network.appapiproxy", "appapiproxy" -> settings.copy(appApiProxy = value.trim())
-            "network.githubproxy", "githubproxy" -> settings.copy(githubProxy = value.trim())
-            "network.imagereadtimeout", "imagereadtimeout", "imagereadtimeoutseconds" -> {
-                val sec = value.toIntOrNull() ?: return null
-                settings.copy(imageReadTimeout = sec, imageReadTimeoutSeconds = sec)
-            }
-            "network.proxytype" -> {
-                val type = ProxyType.entries.find { it.name.equals(value, ignoreCase = true) } ?: return null
-                settings.copy(desktopProxyType = type)
-            }
-            "network.proxyhost" -> settings.copy(desktopProxyHost = value.trim())
-            "network.proxyport" -> settings.copy(desktopProxyPort = value.toIntOrNull() ?: return null)
-            "network.allowinsecurenosni" -> settings.copy(allowInsecureNoSniImageTls = value.toBooleanStrictOrNull() ?: return null)
-            "download.dir" -> settings.copy(desktopDownloadDir = value.trim())
-            "download.concurrent", "maxconcurrentdownloads" -> {
-                val n = value.toIntOrNull()?.coerceIn(1, 5) ?: return null
-                settings.copy(downloadConcurrentTasks = n, maxConcurrentDownloads = n)
-            }
-            "download.template" -> settings.copy(fileNameTemplate = value.trim())
-            "download.overwrite" -> settings.copy(downloadOverwritePolicy = downloadOverwritePolicy(value) ?: return null)
-            "download.pageindexfrom1" -> settings.copy(downloadPageIndexFrom1 = value.toBooleanStrictOrNull() ?: return null)
-            "download.padpagenumber" -> settings.copy(downloadPadPageNumber = value.toBooleanStrictOrNull() ?: return null)
-            "search.sort" -> {
-                val sort = SearchSortType.entries.find { it.name.equals(value, ignoreCase = true) } ?: return null
-                settings.copy(searchSortType = sort)
-            }
-            "search.ai" -> {
-                val ai = AiFilterMode.entries.find { it.name.equals(value, ignoreCase = true) } ?: return null
-                settings.copy(aiFilter = ai)
-            }
-            "search.r18" -> {
-                val r18 = R18FilterMode.entries.find { it.name.equals(value, ignoreCase = true) } ?: return null
-                settings.copy(r18Filter = r18)
-            }
-            "search.size" -> {
-                val size = SearchSizeFilter.entries.find { it.name.equals(value, ignoreCase = true) } ?: return null
-                settings.copy(searchSizeFilter = size)
-            }
-            "ui.theme" -> {
-                val norm = value.trim().lowercase()
-                if (norm !in setOf("auto", "light", "dark")) return null
-                settings.copy(appTheme = norm)
-            }
-            "ui.seedcolor" -> {
-                val cleaned = value.trim().removePrefix("#").removePrefix("0x").removePrefix("0X")
-                val parsed = cleaned.toLongOrNull(16) ?: value.trim().toLongOrNull() ?: return null
-                settings.copy(seedColorArgb = parsed)
-            }
-            "ui.blacktheme" -> settings.copy(blackTheme = value.toBooleanStrictOrNull() ?: return null)
-            "ui.palettestyle" -> {
-                val style = ThemePaletteStyle.entries.find { it.name.equals(value, ignoreCase = true) } ?: return null
-                settings.copy(themePaletteStyle = style)
-            }
-            "ui.contrast" -> settings.copy(themeContrastLevel = value.toFloatOrNull()?.coerceIn(-1.0f, 1.0f) ?: return null)
-            "ui.shapetrigger" -> {
-                val trigger = ShapeRandomTrigger.entries.find { it.name.equals(value, ignoreCase = true) } ?: return null
-                settings.copy(shapeRandomTrigger = trigger)
-            }
-            "ui.shapeinterval" -> settings.copy(shapeRandomIntervalSeconds = value.toIntOrNull()?.coerceIn(10, 300) ?: return null)
-            "ui.shapemorph" -> settings.copy(shapeMorphEnabled = value.toBooleanStrictOrNull() ?: return null)
-            "ui.shapehero" -> settings.copy(shapeFixedHeroPreset = value.trim().uppercase())
-            "ui.sidebar" -> settings.copy(useSidebarNavigation = value.toBooleanStrictOrNull() ?: return null)
-            "ui.language" -> {
-                val lang = value.trim().lowercase()
-                if (lang !in setOf("zh", "en", "ja")) return null
-                settings.copy(appLanguage = lang)
-            }
-            "ui.predictiveback" -> settings.copy(predictiveBackEnabled = value.toBooleanStrictOrNull() ?: return null)
-            "ui.confirmexit" -> settings.copy(confirmExitEnabled = value.toBooleanStrictOrNull() ?: return null)
-            else -> null
-        }
-    }
+    fun setByKey(settings: PtiloSettings, key: String, value: String): PtiloSettings? =
+        setSettingsByKey(settings, key, value)
 }
 
-private fun downloadOverwritePolicy(value: String?): OverwritePolicy? =
+internal fun downloadOverwritePolicy(value: String?): OverwritePolicy? =
     OverwritePolicy.entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) }

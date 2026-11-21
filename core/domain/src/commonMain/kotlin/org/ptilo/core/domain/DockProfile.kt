@@ -49,6 +49,6 @@ fun PtiloSettings.dockProfile(platform: DockPlatform): DockProfile = when (platf
 )
 
 fun PtiloSettings.withDockProfile(platform: DockPlatform, profile: DockProfile): PtiloSettings = when (platform) {
-    DockPlatform.MOBILE -> copy(mobileDockProfile = profile)
-    DockPlatform.DESKTOP -> copy(desktopDockProfile = profile)
+    DockPlatform.MOBILE -> copy(navigation = navigation.copy(mobileDockProfile = profile))
+    DockPlatform.DESKTOP -> copy(navigation = navigation.copy(desktopDockProfile = profile))
 }

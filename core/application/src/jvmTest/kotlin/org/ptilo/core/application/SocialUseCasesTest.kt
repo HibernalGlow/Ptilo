@@ -20,6 +20,9 @@ import org.ptilo.core.domain.PixivGateway
 import org.ptilo.core.domain.PixivIllust
 import org.ptilo.core.domain.PixivNovel
 import org.ptilo.core.domain.PixivUser
+import org.ptilo.core.domain.BookmarkSettings
+import org.ptilo.core.domain.BrowsingHistorySettings
+import org.ptilo.core.domain.BrowsingSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SearchSortType
 import org.ptilo.core.domain.SearchTargetType
@@ -190,7 +193,7 @@ class SocialUseCasesTest {
     fun testPrivateStarRespected() = runBlocking {
         val gateway = SocialFakeGateway()
         val accountRepo = SocialFakeAccountRepo()
-        val settingsRepo = SocialFakeSettingsRepo(PtiloSettings(privateStar = true))
+        val settingsRepo = SocialFakeSettingsRepo(PtiloSettings(bookmarks = BookmarkSettings(privateStar = true)))
         val historyRepo = SocialFakeHistoryRepo()
         val useCases = PixivUseCases(gateway, accountRepo, settingsRepo, historyRepo)
 
@@ -208,7 +211,7 @@ class SocialUseCasesTest {
         assertEquals("private", gateway.lastNovelBookmarkRestrict)
 
         // 2. privateStar = false defaults to "public"
-        settingsRepo.save(PtiloSettings(privateStar = false))
+        settingsRepo.save(PtiloSettings(bookmarks = BookmarkSettings(privateStar = false)))
         val resp4 = useCases.bookmarkIllust(103L)
         assertTrue(resp4.ok)
         assertEquals("public", gateway.lastIllustBookmarkRestrict)
@@ -218,7 +221,7 @@ class SocialUseCasesTest {
         assertEquals("public", gateway.lastNovelBookmarkRestrict)
 
         // 3. Explicit restrict overrides settings default
-        settingsRepo.save(PtiloSettings(privateStar = true))
+        settingsRepo.save(PtiloSettings(bookmarks = BookmarkSettings(privateStar = true)))
         val resp6 = useCases.bookmarkIllust(104L, restrict = "public")
         assertTrue(resp6.ok)
         assertEquals("public", gateway.lastIllustBookmarkRestrict)
@@ -228,7 +231,7 @@ class SocialUseCasesTest {
     fun testPrivateFollowRespected() = runBlocking {
         val gateway = SocialFakeGateway()
         val accountRepo = SocialFakeAccountRepo()
-        val settingsRepo = SocialFakeSettingsRepo(PtiloSettings(privateFollow = true))
+        val settingsRepo = SocialFakeSettingsRepo(PtiloSettings(bookmarks = BookmarkSettings(privateFollow = true)))
         val historyRepo = SocialFakeHistoryRepo()
         val useCases = PixivUseCases(gateway, accountRepo, settingsRepo, historyRepo)
 
@@ -246,13 +249,13 @@ class SocialUseCasesTest {
         assertEquals("private", gateway.lastFollowRestrict)
 
         // 2. privateFollow = false defaults to "public"
-        settingsRepo.save(PtiloSettings(privateFollow = false))
+        settingsRepo.save(PtiloSettings(bookmarks = BookmarkSettings(privateFollow = false)))
         val resp4 = useCases.followUserWithPreferences(504L)
         assertTrue(resp4.ok)
         assertEquals("public", gateway.lastFollowRestrict)
 
         // 3. Explicit restrict overrides settings default
-        settingsRepo.save(PtiloSettings(privateFollow = true))
+        settingsRepo.save(PtiloSettings(bookmarks = BookmarkSettings(privateFollow = true)))
         val resp5 = useCases.followUserWithPreferences(505L, restrict = "public")
         assertTrue(resp5.ok)
         assertEquals("public", gateway.lastFollowRestrict)
@@ -303,7 +306,9 @@ class SocialUseCasesTest {
     fun testAutoFollowAfterStar() = runBlocking {
         val gateway = SocialFakeGateway()
         val accountRepo = SocialFakeAccountRepo()
-        val settingsRepo = SocialFakeSettingsRepo(PtiloSettings(autoFollowAfterStar = true, privateFollow = true))
+        val settingsRepo = SocialFakeSettingsRepo(PtiloSettings(
+            bookmarks = BookmarkSettings(autoFollowAfterStar = true, privateFollow = true),
+        ))
         val historyRepo = SocialFakeHistoryRepo()
         val useCases = PixivUseCases(gateway, accountRepo, settingsRepo, historyRepo)
 
@@ -317,12 +322,12 @@ class SocialUseCasesTest {
         assertTrue(gateway.followedUsers.isEmpty())
 
         // 3. autoFollowAfterStar = false -> do NOT follow
-        settingsRepo.save(PtiloSettings(autoFollowAfterStar = false))
+        settingsRepo.save(PtiloSettings(bookmarks = BookmarkSettings(autoFollowAfterStar = false)))
         useCases.bookmarkIllust(103L, authorId = 999L)
         assertTrue(gateway.followedUsers.isEmpty())
 
         // 4. autoFollowAfterStar = true without authorId -> fetches detail and follows
-        settingsRepo.save(PtiloSettings(autoFollowAfterStar = true, privateFollow = false))
+        settingsRepo.save(PtiloSettings(bookmarks = BookmarkSettings(autoFollowAfterStar = true, privateFollow = false)))
         gateway.illustDetailMap[104L] = PixivIllust(id = 104L, user = PixivUser(id = 666L, name = "Target Artist"))
         useCases.bookmarkIllust(104L)
         assertTrue(gateway.followedUsers.any { it.first == 666L && it.second == "public" })
@@ -337,7 +342,7 @@ class SocialUseCasesTest {
     fun testSaveViewHistoryToggle() = runBlocking {
         val gateway = SocialFakeGateway()
         val accountRepo = SocialFakeAccountRepo()
-        val settingsRepo = SocialFakeSettingsRepo(PtiloSettings(saveViewHistory = true))
+        val settingsRepo = SocialFakeSettingsRepo(PtiloSettings(history = BrowsingHistorySettings(saveViewHistory = true)))
         val historyRepo = SocialFakeHistoryRepo()
         val useCases = PixivUseCases(gateway, accountRepo, settingsRepo, historyRepo)
 
@@ -362,7 +367,7 @@ class SocialUseCasesTest {
         assertEquals(4, historyRepo.records.size)
 
         // 2. saveViewHistory = false: does NOT record history
-        settingsRepo.save(PtiloSettings(saveViewHistory = false))
+        settingsRepo.save(PtiloSettings(history = BrowsingHistorySettings(saveViewHistory = false)))
         historyRepo.clearAll()
 
         val recorded2 = useCases.recordBrowseHistory(
@@ -401,49 +406,49 @@ class SocialUseCasesTest {
         gateway.searchIllustsList = rawList
 
         // 1. Ranking filtering: filterRankBookmarked
-        settingsRepo.save(PtiloSettings(filterRankBookmarked = true))
+        settingsRepo.save(PtiloSettings(browsing = BrowsingSettings(filterRankBookmarked = true)))
         val rankRespFiltered = useCases.getRankingFeedFiltered()
         assertTrue(rankRespFiltered.ok)
         assertEquals(2, rankRespFiltered.data!!.items.size)
         assertTrue(rankRespFiltered.data!!.items.all { !it.isBookmarked })
 
-        settingsRepo.save(PtiloSettings(filterRankBookmarked = false))
+        settingsRepo.save(PtiloSettings(browsing = BrowsingSettings(filterRankBookmarked = false)))
         val rankRespUnfiltered = useCases.getRankingFeedFiltered()
         assertTrue(rankRespUnfiltered.ok)
         assertEquals(4, rankRespUnfiltered.data!!.items.size)
 
         // 2. Recommended filtering: filterRecmdBookmarked
-        settingsRepo.save(PtiloSettings(filterRecmdBookmarked = true))
+        settingsRepo.save(PtiloSettings(browsing = BrowsingSettings(filterRecmdBookmarked = true)))
         val recmdRespFiltered = useCases.getRecommendedFeedFiltered()
         assertTrue(recmdRespFiltered.ok)
         assertEquals(2, recmdRespFiltered.data!!.items.size)
         assertTrue(recmdRespFiltered.data!!.items.all { !it.isBookmarked })
 
-        settingsRepo.save(PtiloSettings(filterRecmdBookmarked = false))
+        settingsRepo.save(PtiloSettings(browsing = BrowsingSettings(filterRecmdBookmarked = false)))
         val recmdRespUnfiltered = useCases.getRecommendedFeedFiltered()
         assertTrue(recmdRespUnfiltered.ok)
         assertEquals(4, recmdRespUnfiltered.data!!.items.size)
 
         // 3. Search filtering: searchFilterBookmarked
-        settingsRepo.save(PtiloSettings(searchFilterBookmarked = true))
+        settingsRepo.save(PtiloSettings(browsing = BrowsingSettings(searchFilterBookmarked = true)))
         val searchRespFiltered = useCases.searchIllustrationsFiltered(query = "test")
         assertTrue(searchRespFiltered.ok)
         assertEquals(2, searchRespFiltered.data!!.items.size)
         assertTrue(searchRespFiltered.data!!.items.all { !it.isBookmarked })
 
-        settingsRepo.save(PtiloSettings(searchFilterBookmarked = false, hideBookmarkedInFeeds = false))
+        settingsRepo.save(PtiloSettings(browsing = BrowsingSettings(searchFilterBookmarked = false, hideBookmarkedInFeeds = false)))
         val searchRespUnfiltered = useCases.searchIllustrationsFiltered(query = "test")
         assertTrue(searchRespUnfiltered.ok)
         assertEquals(4, searchRespUnfiltered.data!!.items.size)
 
         // 4. Following filtering: deleteStarIllust
-        settingsRepo.save(PtiloSettings(deleteStarIllust = true))
+        settingsRepo.save(PtiloSettings(browsing = BrowsingSettings(deleteStarIllust = true)))
         val followingRespFiltered = useCases.getFollowingFeedFiltered()
         assertTrue(followingRespFiltered.ok)
         assertEquals(2, followingRespFiltered.data!!.items.size)
         assertTrue(followingRespFiltered.data!!.items.all { !it.isBookmarked })
 
-        settingsRepo.save(PtiloSettings(deleteStarIllust = false))
+        settingsRepo.save(PtiloSettings(browsing = BrowsingSettings(deleteStarIllust = false)))
         val followingRespUnfiltered = useCases.getFollowingFeedFiltered()
         assertTrue(followingRespUnfiltered.ok)
         assertEquals(4, followingRespUnfiltered.data!!.items.size)
@@ -453,7 +458,7 @@ class SocialUseCasesTest {
             IllustSummaryDto(id = 1L, title = "A1", authorId = 1L, authorName = "U1", width = 100, height = 100, pageCount = 1, totalBookmarks = 10, totalViews = 100, isBookmarked = true, isAi = false, isR18 = false, tags = emptyList(), previewUrl = ""),
             IllustSummaryDto(id = 2L, title = "A2", authorId = 2L, authorName = "U2", width = 100, height = 100, pageCount = 1, totalBookmarks = 20, totalViews = 200, isBookmarked = false, isAi = false, isR18 = false, tags = emptyList(), previewUrl = "")
         )
-        val filteredDtos = filterRankBookmarked(dtos, PtiloSettings(filterRankBookmarked = true))
+        val filteredDtos = filterRankBookmarked(dtos, PtiloSettings(browsing = BrowsingSettings(filterRankBookmarked = true)))
         assertEquals(1, filteredDtos.size)
         assertEquals(2L, filteredDtos.first().id)
     }
@@ -462,7 +467,7 @@ class SocialUseCasesTest {
     fun testStarWithTagSelectAll() = runBlocking {
         val gateway = SocialFakeGateway()
         val accountRepo = SocialFakeAccountRepo()
-        val settingsRepo = SocialFakeSettingsRepo(PtiloSettings(starWithTagSelectAll = true))
+        val settingsRepo = SocialFakeSettingsRepo(PtiloSettings(bookmarks = BookmarkSettings(starWithTagSelectAll = true)))
         val historyRepo = SocialFakeHistoryRepo()
         val useCases = PixivUseCases(gateway, accountRepo, settingsRepo, historyRepo)
 
@@ -476,7 +481,7 @@ class SocialUseCasesTest {
         assertTrue(resolvedAll.all { it.isRegistered })
 
         // 2. starWithTagSelectAll = false with empty work tags leaves them unmodified
-        settingsRepo.save(PtiloSettings(starWithTagSelectAll = false))
+        settingsRepo.save(PtiloSettings(bookmarks = BookmarkSettings(starWithTagSelectAll = false)))
         val resolvedNone = useCases.resolveBookmarkTagsSelection(tags, emptyList())
         assertTrue(resolvedNone.none { it.isRegistered })
 
@@ -486,7 +491,7 @@ class SocialUseCasesTest {
         assertEquals(false, resolvedMatched.first { it.name == "Tag2" }.isRegistered)
 
         // 4. getAllIllustBookmarkTags with starWithTagSelectAll = true
-        settingsRepo.save(PtiloSettings(starWithTagSelectAll = true))
+        settingsRepo.save(PtiloSettings(bookmarks = BookmarkSettings(starWithTagSelectAll = true)))
         val tagsResp = useCases.getAllIllustBookmarkTags()
         assertTrue(tagsResp.ok)
         assertTrue(tagsResp.data!!.items.all { it.isRegistered })

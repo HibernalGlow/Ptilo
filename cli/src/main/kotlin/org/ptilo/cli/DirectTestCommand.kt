@@ -49,12 +49,14 @@ class SettingsDirectTestCommand(
         }
         val baseSettings = rt.pixiv.settingsRepository.load()
         val effectiveSettings = baseSettings.copy(
-            directConnect = directOverride ?: baseSettings.directConnect,
-            useSecureDns = dohOverride ?: baseSettings.useSecureDns,
-            desktopProxyType = if (noProxy) org.ptilo.core.domain.ProxyType.DIRECT else baseSettings.desktopProxyType,
-            appApiProxy = if (noProxy) "" else baseSettings.appApiProxy,
-            imageHostMode = if (noProxy) org.ptilo.core.domain.ImageHostMode.PIXIV else baseSettings.imageHostMode,
-            customImageHost = if (noProxy) "" else baseSettings.customImageHost
+            network = baseSettings.network.copy(
+                directConnect = directOverride ?: baseSettings.directConnect,
+                useSecureDns = dohOverride ?: baseSettings.useSecureDns,
+                desktopProxyType = if (noProxy) org.ptilo.core.domain.ProxyType.DIRECT else baseSettings.desktopProxyType,
+                appApiProxy = if (noProxy) "" else baseSettings.appApiProxy,
+                imageHostMode = if (noProxy) org.ptilo.core.domain.ImageHostMode.PIXIV else baseSettings.imageHostMode,
+                customImageHost = if (noProxy) "" else baseSettings.customImageHost,
+            ),
         )
 
         val latest = java.util.concurrent.atomic.AtomicReference(DirectTestSnapshot(

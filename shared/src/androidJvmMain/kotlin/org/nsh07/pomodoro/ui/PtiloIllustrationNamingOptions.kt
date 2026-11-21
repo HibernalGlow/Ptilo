@@ -42,7 +42,7 @@ internal fun LazyListScope.illustrationNamingOptions(
                     }
                     SegmentedButton(
                         selected = settings.downloadOverwritePolicy == policy,
-                        onClick = { onUpdateSettings(settings.copy(downloadOverwritePolicy = policy)) },
+                        onClick = { onUpdateSettings(settings.copy(download = settings.download.copy(downloadOverwritePolicy = policy))) },
                         shape = SegmentedButtonDefaults.itemShape(index, OverwritePolicy.entries.size),
                         label = { Text(label) },
                     )
@@ -58,7 +58,7 @@ internal fun LazyListScope.illustrationNamingOptions(
             title = if (chinese) "页码从 1 开始" else "Number pages from 1",
             description = "p0 → p1",
             index = 0, count = 2,
-            onCheckedChange = { onUpdateSettings(settings.copy(downloadPageIndexFrom1 = it)) },
+            onCheckedChange = { onUpdateSettings(settings.copy(download = settings.download.copy(downloadPageIndexFrom1 = it))) },
         )
     }
     item {
@@ -69,7 +69,7 @@ internal fun LazyListScope.illustrationNamingOptions(
             title = if (chinese) "页码补零" else "Pad page numbers",
             description = "p1 → p01",
             index = 1, count = 2,
-            onCheckedChange = { onUpdateSettings(settings.copy(downloadPadPageNumber = it)) },
+            onCheckedChange = { onUpdateSettings(settings.copy(download = settings.download.copy(downloadPadPageNumber = it))) },
         )
     }
 }

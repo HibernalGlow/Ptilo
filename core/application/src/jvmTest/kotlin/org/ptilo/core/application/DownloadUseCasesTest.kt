@@ -18,6 +18,7 @@ import org.ptilo.core.domain.PixivIllust
 import org.ptilo.core.domain.PixivTag
 import org.ptilo.core.domain.PixivUser
 import org.ptilo.core.domain.PlatformFileSystem
+import org.ptilo.core.domain.DownloadSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.TaskRepository
@@ -178,7 +179,7 @@ class DownloadUseCasesTest {
         val fs = TestFileSystem()
         val pixiv = TestPixivGateway()
         val taskRepo = TestTaskRepo()
-        val settingsRepo = TestSettingsRepo(PtiloSettings(downloadConcurrentTasks = 2))
+        val settingsRepo = TestSettingsRepo(PtiloSettings(download = DownloadSettings(downloadConcurrentTasks = 2)))
         val dlGateway = ConcurrencyTrackingDownloadGateway(fs, perFileDelayMs = 50L)
 
         val pages = (0..5).map { "https://i.pximg.net/img-original/img/2026/11/20/00/00/00/1001_p$it.jpg" }
@@ -209,7 +210,7 @@ class DownloadUseCasesTest {
         val fs = TestFileSystem()
         val pixiv = TestPixivGateway()
         val taskRepo = TestTaskRepo()
-        val settingsRepo = TestSettingsRepo(PtiloSettings(downloadConcurrentTasks = 3))
+        val settingsRepo = TestSettingsRepo(PtiloSettings(download = DownloadSettings(downloadConcurrentTasks = 3)))
         val dlGateway = ConcurrencyTrackingDownloadGateway(fs, perFileDelayMs = 40L)
 
         val userId = 202L
@@ -252,7 +253,9 @@ class DownloadUseCasesTest {
         pixiv.illusts[3001L] = r18Illust
 
         // 1. With r18DivideSave = false -> base dir only
-        val settingsRepo1 = TestSettingsRepo(PtiloSettings(r18DivideSave = false, desktopDownloadDir = "/base/downloads"))
+        val settingsRepo1 = TestSettingsRepo(PtiloSettings(
+            download = DownloadSettings(r18DivideSave = false, desktopDownloadDir = "/base/downloads"),
+        ))
         val useCases1 = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepo1, fs)
         val resp1 = useCases1.downloadIllustration(3001L)
         assertTrue(resp1.ok)
@@ -261,7 +264,9 @@ class DownloadUseCasesTest {
         assertTrue(path1.startsWith("/base/downloads/"))
 
         // 2. With r18DivideSave = true -> subfolder R-18
-        val settingsRepo2 = TestSettingsRepo(PtiloSettings(r18DivideSave = true, desktopDownloadDir = "/base/downloads"))
+        val settingsRepo2 = TestSettingsRepo(PtiloSettings(
+            download = DownloadSettings(r18DivideSave = true, desktopDownloadDir = "/base/downloads"),
+        ))
         val useCases2 = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepo2, fs)
         val resp2 = useCases2.downloadIllustration(3001L)
         assertTrue(resp2.ok)
@@ -286,7 +291,9 @@ class DownloadUseCasesTest {
         pixiv.illusts[4001L] = aiIllust
 
         // 1. With AIDivideSave = false -> no AI subfolder
-        val settingsRepo1 = TestSettingsRepo(PtiloSettings(AIDivideSave = false, desktopDownloadDir = "/base/downloads"))
+        val settingsRepo1 = TestSettingsRepo(PtiloSettings(
+            download = DownloadSettings(AIDivideSave = false, desktopDownloadDir = "/base/downloads"),
+        ))
         val useCases1 = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepo1, fs)
         val resp1 = useCases1.downloadIllustration(4001L)
         assertTrue(resp1.ok)
@@ -294,7 +301,9 @@ class DownloadUseCasesTest {
         assertFalse(path1.contains("/AI/"))
 
         // 2. With AIDivideSave = true -> subfolder AI
-        val settingsRepo2 = TestSettingsRepo(PtiloSettings(AIDivideSave = true, desktopDownloadDir = "/base/downloads"))
+        val settingsRepo2 = TestSettingsRepo(PtiloSettings(
+            download = DownloadSettings(AIDivideSave = true, desktopDownloadDir = "/base/downloads"),
+        ))
         val useCases2 = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepo2, fs)
         val resp2 = useCases2.downloadIllustration(4001L)
         assertTrue(resp2.ok)
@@ -318,7 +327,9 @@ class DownloadUseCasesTest {
         pixiv.illusts[5001L] = specialAuthorIllust
 
         // 1. With saveForSeparateAuthorStatus = 0 -> no author subfolder
-        val settingsRepo0 = TestSettingsRepo(PtiloSettings(saveForSeparateAuthorStatus = 0, desktopDownloadDir = "/base/downloads"))
+        val settingsRepo0 = TestSettingsRepo(PtiloSettings(
+            download = DownloadSettings(saveForSeparateAuthorStatus = 0, desktopDownloadDir = "/base/downloads"),
+        ))
         val useCases0 = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepo0, fs)
         val resp0 = useCases0.downloadIllustration(5001L)
         assertTrue(resp0.ok)
@@ -326,7 +337,9 @@ class DownloadUseCasesTest {
         assertFalse(path0.contains("888"))
 
         // 2. With saveForSeparateAuthorStatus = 1 -> author subfolder with sanitized name
-        val settingsRepo1 = TestSettingsRepo(PtiloSettings(saveForSeparateAuthorStatus = 1, desktopDownloadDir = "/base/downloads"))
+        val settingsRepo1 = TestSettingsRepo(PtiloSettings(
+            download = DownloadSettings(saveForSeparateAuthorStatus = 1, desktopDownloadDir = "/base/downloads"),
+        ))
         val useCases1 = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepo1, fs)
         val resp1 = useCases1.downloadIllustration(5001L)
         assertTrue(resp1.ok)
@@ -355,10 +368,12 @@ class DownloadUseCasesTest {
 
         val settingsRepo = TestSettingsRepo(
             PtiloSettings(
-                r18DivideSave = true,
-                AIDivideSave = true,
-                saveForSeparateAuthorStatus = 1,
-                desktopDownloadDir = "/base/downloads"
+                download = DownloadSettings(
+                    r18DivideSave = true,
+                    AIDivideSave = true,
+                    saveForSeparateAuthorStatus = 1,
+                    desktopDownloadDir = "/base/downloads",
+                ),
             )
         )
         val useCases = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepo, fs)
@@ -390,7 +405,7 @@ class DownloadUseCasesTest {
         pixiv.illusts[7001L] = multiPage
 
         // 1. directDownloadAllImage = false: must download page 0 only
-        val settingsRepoSingle = TestSettingsRepo(PtiloSettings(directDownloadAllImage = false))
+        val settingsRepoSingle = TestSettingsRepo(PtiloSettings(download = DownloadSettings(directDownloadAllImage = false)))
         val useCasesSingle = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepoSingle, fs)
         val respSingle = useCasesSingle.downloadIllustration(7001L)
         assertTrue(respSingle.ok)
@@ -402,7 +417,7 @@ class DownloadUseCasesTest {
         dlGateway.downloadedUrls.clear()
 
         // 2. directDownloadAllImage = true: must download all pages
-        val settingsRepoAll = TestSettingsRepo(PtiloSettings(directDownloadAllImage = true))
+        val settingsRepoAll = TestSettingsRepo(PtiloSettings(download = DownloadSettings(directDownloadAllImage = true)))
         val useCasesAll = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepoAll, fs)
         val respAll = useCasesAll.downloadIllustration(7001L)
         assertTrue(respAll.ok)
@@ -425,13 +440,13 @@ class DownloadUseCasesTest {
         )
 
         // 1. autoPostLikeWhenDownload = false -> postLike not called
-        val settingsRepoNoLike = TestSettingsRepo(PtiloSettings(autoPostLikeWhenDownload = false))
+        val settingsRepoNoLike = TestSettingsRepo(PtiloSettings(download = DownloadSettings(autoPostLikeWhenDownload = false)))
         val useCasesNoLike = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepoNoLike, fs)
         useCasesNoLike.downloadIllustration(8001L)
         assertTrue(pixiv.likedIllusts.isEmpty())
 
         // 2. autoPostLikeWhenDownload = true -> postLike called with illustId
-        val settingsRepoWithLike = TestSettingsRepo(PtiloSettings(autoPostLikeWhenDownload = true))
+        val settingsRepoWithLike = TestSettingsRepo(PtiloSettings(download = DownloadSettings(autoPostLikeWhenDownload = true)))
         val useCasesWithLike = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepoWithLike, fs)
         useCasesWithLike.downloadIllustration(8001L)
         assertEquals(listOf(8001L), pixiv.likedIllusts)
@@ -468,7 +483,7 @@ class DownloadUseCasesTest {
         val fs = TestFileSystem()
         val pixiv = TestPixivGateway()
         val gateway = ConcurrencyTrackingDownloadGateway(fs)
-        val settings = TestSettingsRepo(PtiloSettings(downloadOverwritePolicy = OverwritePolicy.Skip))
+        val settings = TestSettingsRepo(PtiloSettings(download = DownloadSettings(downloadOverwritePolicy = OverwritePolicy.Skip)))
         val tasks = TestTaskRepo()
         val path = "/mock/downloads/123_Test_p1.jpg"
         fs.files[path] = 200L
@@ -491,7 +506,7 @@ class DownloadUseCasesTest {
         val gateway = ConcurrencyTrackingDownloadGateway(fs)
         val tasks = TestTaskRepo()
         val settings = TestSettingsRepo(PtiloSettings(
-            fileNameTemplate = "{id}", downloadOverwritePolicy = OverwritePolicy.Rename,
+            download = DownloadSettings(fileNameTemplate = "{id}", downloadOverwritePolicy = OverwritePolicy.Rename),
         ))
         val path = "/mock/downloads/123.jpg"
         fs.files[path] = 200L
@@ -532,14 +547,14 @@ class DownloadUseCasesTest {
                     return Result.success(bytes.size.toLong())
                 }
             }
-            val settings = TestSettingsRepo(PtiloSettings(writeTagsToImageExif = true))
+            val settings = TestSettingsRepo(PtiloSettings(download = DownloadSettings(writeTagsToImageExif = true)))
             val useCases = DownloadAndTaskUseCases(pixiv, gateway, TestTaskRepo(), settings)
             val enabled = useCases.downloadIllustration(9100L, outputDir = directory.path)
             assertTrue(enabled.ok)
             val file = java.io.File(enabled.data!!.files.single().path)
             assertTrue(file.readBytes().decodeToString().contains("cat &amp; dog"))
             assertEquals(file.length(), enabled.data!!.files.single().sizeBytes)
-            settings.save(PtiloSettings(writeTagsToImageExif = false))
+            settings.save(PtiloSettings(download = DownloadSettings(writeTagsToImageExif = false)))
             val disabled = useCases.downloadIllustration(9100L, outputDir = directory.path)
             assertTrue(disabled.ok)
             assertEquals(4L, file.length())
@@ -551,7 +566,11 @@ class DownloadUseCasesTest {
     @Test
     fun automaticCaptionUsesShaftTextAndIndependentPathExactlyOnce() = runBlocking {
         val fixture = CaptionFixture(type = "manga", caption = " <b>第一行</b><br />第二行 ")
-        fixture.settings.current = fixture.settings.current.copy(downloadOverwritePolicy = OverwritePolicy.Rename)
+        fixture.settings.current = fixture.settings.current.let { current ->
+            current.copy(
+                download = current.download.copy(downloadOverwritePolicy = OverwritePolicy.Rename),
+            )
+        }
         val response = fixture.download()
 
         assertTrue(response.ok)
@@ -573,15 +592,27 @@ class DownloadUseCasesTest {
     @Test
     fun automaticCaptionHonorsSettingQueueAndCleanedLengthThreshold() = runBlocking {
         val fixture = CaptionFixture(caption = " <b>短文</b> ")
-        fixture.settings.current = fixture.settings.current.copy(autoExportIllustCaption = false)
+        fixture.settings.current = fixture.settings.current.let { current ->
+            current.copy(
+                download = current.download.copy(autoExportIllustCaption = false),
+            )
+        }
         assertTrue(fixture.download().ok)
         assertFalse(fixture.captionFile.exists())
 
-        fixture.settings.current = fixture.settings.current.copy(autoExportIllustCaption = true, autoExportCaptionMinLength = 3)
+        fixture.settings.current = fixture.settings.current.let { current ->
+            current.copy(
+                download = current.download.copy(autoExportIllustCaption = true, autoExportCaptionMinLength = 3),
+            )
+        }
         assertTrue(fixture.download().ok)
         assertFalse(fixture.captionFile.exists())
 
-        fixture.settings.current = fixture.settings.current.copy(autoExportCaptionMinLength = 2)
+        fixture.settings.current = fixture.settings.current.let { current ->
+            current.copy(
+                download = current.download.copy(autoExportCaptionMinLength = 2),
+            )
+        }
         assertTrue(fixture.download(executeNow = false).ok)
         assertFalse(fixture.captionFile.exists())
 
@@ -592,11 +623,19 @@ class DownloadUseCasesTest {
     @Test
     fun ugoiraSupportsManualCaptionOnlyAndEmptyCaptionReportsNotFound() = runBlocking {
         val fixture = CaptionFixture(type = "ugoira", caption = "动图简介")
-        fixture.settings.current = fixture.settings.current.copy(autoExportCaptionMinLength = 1)
+        fixture.settings.current = fixture.settings.current.let { current ->
+            current.copy(
+                download = current.download.copy(autoExportCaptionMinLength = 1),
+            )
+        }
         assertTrue(fixture.download().ok)
         assertFalse(fixture.captionFile.exists())
 
-        fixture.settings.current = fixture.settings.current.copy(autoExportIllustCaption = false, autoExportCaptionMinLength = 100)
+        fixture.settings.current = fixture.settings.current.let { current ->
+            current.copy(
+                download = current.download.copy(autoExportIllustCaption = false, autoExportCaptionMinLength = 100),
+            )
+        }
         val exported = fixture.useCases.exportIllustrationCaption(42)
         assertEquals(fixture.captionFile.path, exported.data?.path)
 
@@ -611,17 +650,29 @@ class DownloadUseCasesTest {
         fixture.captionFile.parentFile.mkdirs()
         fixture.captionFile.writeText("旧简介")
 
-        fixture.settings.current = fixture.settings.current.copy(downloadOverwritePolicy = OverwritePolicy.Skip)
+        fixture.settings.current = fixture.settings.current.let { current ->
+            current.copy(
+                download = current.download.copy(downloadOverwritePolicy = OverwritePolicy.Skip),
+            )
+        }
         assertEquals(fixture.captionFile.path, fixture.useCases.exportIllustrationCaption(42).data?.path)
         assertEquals("旧简介", fixture.captionFile.readText())
 
-        fixture.settings.current = fixture.settings.current.copy(downloadOverwritePolicy = OverwritePolicy.Rename)
+        fixture.settings.current = fixture.settings.current.let { current ->
+            current.copy(
+                download = current.download.copy(downloadOverwritePolicy = OverwritePolicy.Rename),
+            )
+        }
         val renamed = File(fixture.captionFile.parentFile, "作品_42 (1).txt")
         assertEquals(renamed.path, fixture.useCases.exportIllustrationCaption(42).data?.path)
         assertTrue(renamed.readText().endsWith("新简介\n"))
         assertEquals("旧简介", fixture.captionFile.readText())
 
-        fixture.settings.current = fixture.settings.current.copy(downloadOverwritePolicy = OverwritePolicy.Replace)
+        fixture.settings.current = fixture.settings.current.let { current ->
+            current.copy(
+                download = current.download.copy(downloadOverwritePolicy = OverwritePolicy.Replace),
+            )
+        }
         assertEquals(fixture.captionFile.path, fixture.useCases.exportIllustrationCaption(42).data?.path)
         assertTrue(fixture.captionFile.readText().endsWith("新简介\n"))
         assertEquals(setOf(renamed, fixture.captionFile), fixture.captionFile.parentFile.listFiles()?.toSet())
@@ -643,9 +694,11 @@ class DownloadUseCasesTest {
         val captionFile = File(directory, "ShaftDescriptions/作品_42.txt")
         private val fs = defaultPlatformFileSystem()
         val settings = TestSettingsRepo(PtiloSettings(
-            desktopDownloadDir = directory.path,
-            autoExportIllustCaption = true,
-            directDownloadAllImage = true,
+            download = DownloadSettings(
+                desktopDownloadDir = directory.path,
+                autoExportIllustCaption = true,
+                directDownloadAllImage = true,
+            ),
         ))
         private val pixiv = TestPixivGateway().apply {
             illusts[42] = PixivIllust(

@@ -56,7 +56,7 @@ fun PtiloCardCustomizeDialog(
                     CardAspectMode.entries.forEachIndexed { idx, mode ->
                         SegmentedButton(
                             selected = settings.cardAspectMode == mode,
-                            onClick = { onUpdateSettings(settings.copy(cardAspectMode = mode)) },
+                            onClick = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardAspectMode = mode))) },
                             shape = SegmentedButtonDefaults.itemShape(index = idx, count = CardAspectMode.entries.size),
                             label = { Text(mode.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
@@ -68,7 +68,7 @@ fun PtiloCardCustomizeDialog(
                     CardInfoStyle.entries.forEachIndexed { idx, style ->
                         SegmentedButton(
                             selected = settings.cardInfoStyle == style,
-                            onClick = { onUpdateSettings(settings.copy(cardInfoStyle = style)) },
+                            onClick = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardInfoStyle = style))) },
                             shape = SegmentedButtonDefaults.itemShape(index = idx, count = CardInfoStyle.entries.size),
                             label = { Text(style.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
@@ -76,23 +76,23 @@ fun PtiloCardCustomizeDialog(
                 }
 
                 FrameSliderRow("卡片最小列宽（密度）", "${settings.cardMinWidthDp} dp", settings.cardMinWidthDp.toFloat(), 140f..320f) {
-                    onUpdateSettings(settings.copy(cardMinWidthDp = it.roundToInt()))
+                    onUpdateSettings(settings.copy(cards = settings.cards.copy(cardMinWidthDp = it.roundToInt())))
                 }
                 FrameSliderRow("画框圆角半径", "${settings.cardCornerRadiusDp} dp", settings.cardCornerRadiusDp.toFloat(), 4f..32f) {
-                    onUpdateSettings(settings.copy(cardCornerRadiusDp = it.roundToInt()))
+                    onUpdateSettings(settings.copy(cards = settings.cards.copy(cardCornerRadiusDp = it.roundToInt())))
                 }
                 FrameSliderRow("瀑布流网格间距", "${settings.cardGridSpacingDp} dp", settings.cardGridSpacingDp.toFloat(), 4f..24f) {
-                    onUpdateSettings(settings.copy(cardGridSpacingDp = it.roundToInt()))
+                    onUpdateSettings(settings.copy(cards = settings.cards.copy(cardGridSpacingDp = it.roundToInt())))
                 }
                 FrameSliderRow("画框描边宽度", "${settings.cardBorderWidthDp} dp", settings.cardBorderWidthDp.toFloat(), 0f..4f) {
-                    onUpdateSettings(settings.copy(cardBorderWidthDp = it.roundToInt()))
+                    onUpdateSettings(settings.copy(cards = settings.cards.copy(cardBorderWidthDp = it.roundToInt())))
                 }
                 FrameSliderRow("卡片阴影层级", "${settings.cardElevationDp} dp", settings.cardElevationDp.toFloat(), 0f..8f) {
-                    onUpdateSettings(settings.copy(cardElevationDp = it.roundToInt()))
+                    onUpdateSettings(settings.copy(cards = settings.cards.copy(cardElevationDp = it.roundToInt())))
                 }
                 if (settings.cardInfoStyle == CardInfoStyle.OVERLAY) {
                     FrameSliderRow("底部叠层透明度", "${(settings.cardOverlayOpacity * 100).roundToInt()}%", settings.cardOverlayOpacity, 0.2f..0.95f) {
-                        onUpdateSettings(settings.copy(cardOverlayOpacity = it))
+                        onUpdateSettings(settings.copy(cards = settings.cards.copy(cardOverlayOpacity = it)))
                     }
                 }
 
@@ -106,7 +106,7 @@ fun PtiloCardCustomizeDialog(
                         listOf(1 to "1 行", 2 to "2 行").forEachIndexed { idx, (lines, label) ->
                             SegmentedButton(
                                 selected = settings.cardTitleMaxLines == lines,
-                                onClick = { onUpdateSettings(settings.copy(cardTitleMaxLines = lines)) },
+                                onClick = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardTitleMaxLines = lines))) },
                                 shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
                                 label = { Text(label) }
                             )
@@ -118,22 +118,22 @@ fun PtiloCardCustomizeDialog(
                 Text("卡片元素开关", style = typography.labelLarge, color = colorScheme.primary)
 
                 CardSwitchRow("显示作品标题", settings.cardShowTitle) {
-                    onUpdateSettings(settings.copy(cardShowTitle = it))
+                    onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowTitle = it)))
                 }
                 CardSwitchRow("显示画师名称", settings.cardShowAuthor) {
-                    onUpdateSettings(settings.copy(cardShowAuthor = it))
+                    onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowAuthor = it)))
                 }
                 CardSwitchRow("显示画师头像", settings.cardShowAuthorAvatar) {
-                    onUpdateSettings(settings.copy(cardShowAuthorAvatar = it))
+                    onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = it)))
                 }
                 CardSwitchRow("显示收藏热度", settings.cardShowBookmarks) {
-                    onUpdateSettings(settings.copy(cardShowBookmarks = it))
+                    onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowBookmarks = it)))
                 }
                 CardSwitchRow("显示多页 / AI / R-18 / 系列角标", settings.cardShowBadges) {
-                    onUpdateSettings(settings.copy(cardShowBadges = it))
+                    onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowBadges = it)))
                 }
                 CardSwitchRow("显示快捷下载按钮（可选）", settings.cardShowQuickDownload) {
-                    onUpdateSettings(settings.copy(cardShowQuickDownload = it))
+                    onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowQuickDownload = it)))
                 }
             }
         },
@@ -143,21 +143,23 @@ fun PtiloCardCustomizeDialog(
                     onClick = {
                         onUpdateSettings(
                             settings.copy(
-                                cardAspectMode = CardAspectMode.MASONRY,
-                                cardInfoStyle = CardInfoStyle.BELOW,
-                                cardMinWidthDp = 210,
-                                cardCornerRadiusDp = 18,
-                                cardGridSpacingDp = 12,
-                                cardBorderWidthDp = 0,
-                                cardElevationDp = 1,
-                                cardOverlayOpacity = 0.62f,
-                                cardTitleMaxLines = 1,
-                                cardShowTitle = true,
-                                cardShowAuthor = true,
-                                cardShowAuthorAvatar = true,
-                                cardShowBookmarks = true,
-                                cardShowBadges = true,
-                                cardShowQuickDownload = false
+                                cards = settings.cards.copy(
+                                    cardAspectMode = CardAspectMode.MASONRY,
+                                    cardInfoStyle = CardInfoStyle.BELOW,
+                                    cardMinWidthDp = 210,
+                                    cardCornerRadiusDp = 18,
+                                    cardGridSpacingDp = 12,
+                                    cardBorderWidthDp = 0,
+                                    cardElevationDp = 1,
+                                    cardOverlayOpacity = 0.62f,
+                                    cardTitleMaxLines = 1,
+                                    cardShowTitle = true,
+                                    cardShowAuthor = true,
+                                    cardShowAuthorAvatar = true,
+                                    cardShowBookmarks = true,
+                                    cardShowBadges = true,
+                                    cardShowQuickDownload = false,
+                                ),
                             )
                         )
                     }

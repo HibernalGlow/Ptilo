@@ -217,5 +217,5 @@ internal fun syncPresetOnSearchSuccess(
             )
         } else p
     }
-    return settings.copy(searchPresets = updatedPresets)
+    return settings.copy(search = settings.search.copy(searchPresets = updatedPresets))
 }

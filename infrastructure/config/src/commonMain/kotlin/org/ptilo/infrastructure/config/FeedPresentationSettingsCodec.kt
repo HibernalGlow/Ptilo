@@ -20,19 +20,21 @@ internal fun PtiloSettings.withFeedPresentationSettings(
         FeedLayoutMode.SOCIAL
     } else FeedLayoutMode.MASONRY
     return copy(
-        discoverFeedLayout = extensions.enumSetting("discoverFeedLayout", FeedLayoutMode.MASONRY),
-        followingFeedLayout = extensions.enumSetting("followingFeedLayout", shaftFollowingDefault),
-        searchFeedLayout = extensions.enumSetting("searchFeedLayout", FeedLayoutMode.MASONRY),
-        rankingFeedLayout = extensions.enumSetting("rankingFeedLayout", FeedLayoutMode.MASONRY),
-        recommendationsFeedLayout = extensions.enumSetting("recommendationsFeedLayout", FeedLayoutMode.MASONRY),
-        libraryFeedLayout = extensions.enumSetting("libraryFeedLayout", FeedLayoutMode.MASONRY),
-        watchLaterFeedLayout = extensions.enumSetting("watchLaterFeedLayout", FeedLayoutMode.MASONRY),
-        historyFeedLayout = extensions.enumSetting("historyFeedLayout", FeedLayoutMode.MASONRY),
-        recommendationHistoryFeedLayout = extensions.enumSetting("recommendationHistoryFeedLayout", FeedLayoutMode.MASONRY),
-        r18FeedLayout = extensions.enumSetting("r18FeedLayout", FeedLayoutMode.MASONRY),
-        multiImageLayoutMode = extensions.enumSetting("multiImageLayoutMode", MultiImageLayoutMode.GRID),
-        socialPostColumnMode = extensions.enumSetting("socialPostColumnMode", SocialPostColumnMode.SINGLE),
-        mergeSingleImagePosts = (extensions["mergeSingleImagePosts"] as? JsonPrimitive)?.booleanOrNull ?: false
+        feedPresentation = feedPresentation.copy(
+            discoverFeedLayout = extensions.enumSetting("discoverFeedLayout", FeedLayoutMode.MASONRY),
+            followingFeedLayout = extensions.enumSetting("followingFeedLayout", shaftFollowingDefault),
+            searchFeedLayout = extensions.enumSetting("searchFeedLayout", FeedLayoutMode.MASONRY),
+            rankingFeedLayout = extensions.enumSetting("rankingFeedLayout", FeedLayoutMode.MASONRY),
+            recommendationsFeedLayout = extensions.enumSetting("recommendationsFeedLayout", FeedLayoutMode.MASONRY),
+            libraryFeedLayout = extensions.enumSetting("libraryFeedLayout", FeedLayoutMode.MASONRY),
+            watchLaterFeedLayout = extensions.enumSetting("watchLaterFeedLayout", FeedLayoutMode.MASONRY),
+            historyFeedLayout = extensions.enumSetting("historyFeedLayout", FeedLayoutMode.MASONRY),
+            recommendationHistoryFeedLayout = extensions.enumSetting("recommendationHistoryFeedLayout", FeedLayoutMode.MASONRY),
+            r18FeedLayout = extensions.enumSetting("r18FeedLayout", FeedLayoutMode.MASONRY),
+            multiImageLayoutMode = extensions.enumSetting("multiImageLayoutMode", MultiImageLayoutMode.GRID),
+            socialPostColumnMode = extensions.enumSetting("socialPostColumnMode", SocialPostColumnMode.SINGLE),
+            mergeSingleImagePosts = (extensions["mergeSingleImagePosts"] as? JsonPrimitive)?.booleanOrNull ?: false,
+        ),
     )
 }
 

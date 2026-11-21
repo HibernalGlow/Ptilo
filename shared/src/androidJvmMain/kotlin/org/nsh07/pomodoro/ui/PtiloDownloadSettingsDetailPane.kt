@@ -44,7 +44,7 @@ internal fun DownloadSettingsDetailPane(
             minimum = settings.autoExportCaptionMinLength,
             onDismiss = { editCaptionLength = false },
             onSave = {
-                onUpdateSettings(settings.copy(autoExportCaptionMinLength = it))
+                onUpdateSettings(settings.copy(download = settings.download.copy(autoExportCaptionMinLength = it)))
                 editCaptionLength = false
             }
         )
@@ -68,7 +68,9 @@ internal fun DownloadSettingsDetailPane(
                 trailingLabel = { "${it.roundToInt()} ${s.threadsUnit}" },
                 trailingIcon = { Icon(painterResource(Res.drawable.bolt), null) },
                 shape = topListItemShape,
-                onValueChangeFinished = { onUpdateSettings(settings.copy(downloadConcurrentTasks = it.roundToInt())) }
+                onValueChangeFinished = { onUpdateSettings(settings.copy(
+                    download = settings.download.copy(downloadConcurrentTasks = it.roundToInt()),
+                )) }
             )
         }
         item {
@@ -80,7 +82,7 @@ internal fun DownloadSettingsDetailPane(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                         OutlinedTextField(
                             value = settings.desktopDownloadDir,
-                            onValueChange = { onUpdateSettings(settings.copy(desktopDownloadDir = it)) },
+                            onValueChange = { onUpdateSettings(settings.copy(download = settings.download.copy(desktopDownloadDir = it))) },
                             label = { Text(s.downloadDirLabel) },
                             singleLine = true,
                             shape = shapes.large,
@@ -88,7 +90,7 @@ internal fun DownloadSettingsDetailPane(
                         )
                         OutlinedTextField(
                             value = settings.fileNameTemplate,
-                            onValueChange = { onUpdateSettings(settings.copy(fileNameTemplate = it)) },
+                            onValueChange = { onUpdateSettings(settings.copy(download = settings.download.copy(fileNameTemplate = it))) },
                             label = { Text(s.fileTemplateLabel) },
                             singleLine = true,
                             shape = shapes.large,
@@ -154,8 +156,8 @@ internal fun DownloadSettingsDetailPane(
                                     onClick = {
                                         onUpdateSettings(
                                             settings.copy(
-                                                ugoiraSaveFormat = value,
-                                                shaftNative = settings.shaftNative.copy(ugoiraSaveFormat = value)
+                                                download = settings.download.copy(ugoiraSaveFormat = value),
+                                                shaftNative = settings.shaftNative.copy(ugoiraSaveFormat = value),
                                             )
                                         )
                                     },
@@ -187,7 +189,7 @@ internal fun DownloadSettingsDetailPane(
                 title = "R-18 分目录保存",
                 description = "R-18 / R-18G 作品自动保存至独立的 R-18 子文件夹",
                 index = 0, count = 7,
-                onCheckedChange = { onUpdateSettings(settings.copy(r18DivideSave = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(download = settings.download.copy(r18DivideSave = it))) }
             )
         }
         item {
@@ -197,7 +199,7 @@ internal fun DownloadSettingsDetailPane(
                 title = "AI 作品分目录保存",
                 description = "AI 生成作品自动保存至独立的 AI 子文件夹",
                 index = 1, count = 7,
-                onCheckedChange = { onUpdateSettings(settings.copy(AIDivideSave = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(download = settings.download.copy(AIDivideSave = it))) }
             )
         }
         item {
@@ -207,7 +209,9 @@ internal fun DownloadSettingsDetailPane(
                 title = "按作者建立文件夹",
                 description = "在保存目录下按「作者名_作者ID」建立独立文件夹归档",
                 index = 2, count = 7,
-                onCheckedChange = { onUpdateSettings(settings.copy(saveForSeparateAuthorStatus = if (it) 1 else 0)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(
+                    download = settings.download.copy(saveForSeparateAuthorStatus = if (it) 1 else 0),
+                )) }
             )
         }
         item {
@@ -217,7 +221,7 @@ internal fun DownloadSettingsDetailPane(
                 title = "直接下载全部图片",
                 description = "多图画集自动下载全部页码；关闭时仅下载首图",
                 index = 3, count = 7,
-                onCheckedChange = { onUpdateSettings(settings.copy(directDownloadAllImage = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(download = settings.download.copy(directDownloadAllImage = it))) }
             )
         }
         item {
@@ -227,7 +231,7 @@ internal fun DownloadSettingsDetailPane(
                 title = "下载时自动点赞",
                 description = "成功下载插画或漫画后自动为该作品发送点赞",
                 index = 4, count = 7,
-                onCheckedChange = { onUpdateSettings(settings.copy(autoPostLikeWhenDownload = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(download = settings.download.copy(autoPostLikeWhenDownload = it))) }
             )
         }
         item {
@@ -237,7 +241,7 @@ internal fun DownloadSettingsDetailPane(
                 title = "收藏后自动下载",
                 description = "在画廊或详情页添加收藏时自动启动作品下载",
                 index = 5, count = 7,
-                onCheckedChange = { onUpdateSettings(settings.copy(autoDownloadAfterStar = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(autoDownloadAfterStar = it))) }
             )
         }
         item {
@@ -247,7 +251,7 @@ internal fun DownloadSettingsDetailPane(
                 title = "写入 EXIF 标签",
                 description = "将作品标签、画师与标题信息写入下载图片的 EXIF 元数据",
                 index = 6, count = 7,
-                onCheckedChange = { onUpdateSettings(settings.copy(writeTagsToImageExif = it)) }
+                onCheckedChange = { onUpdateSettings(settings.copy(download = settings.download.copy(writeTagsToImageExif = it))) }
             )
         }
 
@@ -260,7 +264,7 @@ internal fun DownloadSettingsDetailPane(
                 title = "自动导出作品简介",
                 description = "插画和漫画 · TXT",
                 index = 0, count = 2,
-                onCheckedChange = { onUpdateSettings(settings.copy(autoExportIllustCaption = it)) },
+                onCheckedChange = { onUpdateSettings(settings.copy(download = settings.download.copy(autoExportIllustCaption = it))) },
             )
         }
         item {
@@ -295,7 +299,7 @@ internal fun DownloadSettingsDetailPane(
                         Text("覆盖默认路径（留空表示使用默认下载根目录）", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                         OutlinedTextField(
                             value = settings.illustPath,
-                            onValueChange = { onUpdateSettings(settings.copy(illustPath = it)) },
+                            onValueChange = { onUpdateSettings(settings.copy(download = settings.download.copy(illustPath = it))) },
                             label = { Text("插画保存路径（illustPath）") },
                             singleLine = true,
                             shape = shapes.large,
@@ -303,7 +307,7 @@ internal fun DownloadSettingsDetailPane(
                         )
                         OutlinedTextField(
                             value = settings.novelPath,
-                            onValueChange = { onUpdateSettings(settings.copy(novelPath = it)) },
+                            onValueChange = { onUpdateSettings(settings.copy(download = settings.download.copy(novelPath = it))) },
                             label = { Text("小说保存路径（novelPath）") },
                             singleLine = true,
                             shape = shapes.large,
@@ -311,7 +315,7 @@ internal fun DownloadSettingsDetailPane(
                         )
                         OutlinedTextField(
                             value = settings.gifResultPath,
-                            onValueChange = { onUpdateSettings(settings.copy(gifResultPath = it)) },
+                            onValueChange = { onUpdateSettings(settings.copy(download = settings.download.copy(gifResultPath = it))) },
                             label = { Text("动图导出路径 GIF/WebP（gifResultPath）") },
                             singleLine = true,
                             shape = shapes.large,
@@ -319,7 +323,7 @@ internal fun DownloadSettingsDetailPane(
                         )
                         OutlinedTextField(
                             value = settings.gifZipPath,
-                            onValueChange = { onUpdateSettings(settings.copy(gifZipPath = it)) },
+                            onValueChange = { onUpdateSettings(settings.copy(download = settings.download.copy(gifZipPath = it))) },
                             label = { Text("动图 ZIP 导出路径（gifZipPath）") },
                             singleLine = true,
                             shape = shapes.large,

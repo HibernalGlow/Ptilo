@@ -36,4 +36,6 @@ internal fun pixivNetworkTargetForKey(key: String): PixivNetworkTarget? =
     targetKeys.entries.firstOrNull { (name, _) -> key.equals("network.${name}Mode", ignoreCase = true) }?.value
 
 internal fun setPixivNetworkMode(settings: PtiloSettings, target: PixivNetworkTarget, value: String): PtiloSettings? =
-    parseMode(value)?.let { settings.copy(pixivNetworkPolicy = settings.pixivNetworkPolicy.withMode(target, it)) }
+    parseMode(value)?.let { settings.copy(
+        network = settings.network.copy(pixivNetworkPolicy = settings.pixivNetworkPolicy.withMode(target, it)),
+    ) }

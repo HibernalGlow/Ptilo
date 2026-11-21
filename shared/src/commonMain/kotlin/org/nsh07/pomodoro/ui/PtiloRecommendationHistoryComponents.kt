@@ -273,7 +273,12 @@ internal fun RecommendationRetentionDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(settings.copy(recommendationHistoryMaxBatches = count, recommendationHistoryMaxAgeDays = days)) },
+                onClick = { onSave(settings.copy(
+                    history = settings.history.copy(
+                        recommendationHistoryMaxBatches = count,
+                        recommendationHistoryMaxAgeDays = days,
+                    ),
+                )) },
                 shape = CircleShape
             ) {
                 Text("保存并清理")

@@ -91,12 +91,19 @@ internal fun PtiloMainDetailLayer(
             isWideOverlay = isWideOverlay,
             bottomPadding = inspectorPadding,
             onChangeStyle = { style, side ->
-                onUpdateSettings(settings.copy(detailPresentationStyle = style, detailSidebarSide = side))
+                onUpdateSettings(settings.copy(
+                    artworkDetail = settings.artworkDetail.copy(
+                        detailPresentationStyle = style,
+                        detailSidebarSide = side,
+                    ),
+                ))
             },
             onToggleSidebarPinned = { pinned ->
-                onUpdateSettings(settings.copy(detailSidebarPinned = pinned))
+                onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarPinned = pinned)))
             },
-            onChangeSidebarWidth = { width -> onUpdateSettings(settings.copy(detailSidebarWidthDp = width)) },
+            onChangeSidebarWidth = { width -> onUpdateSettings(settings.copy(
+                artworkDetail = settings.artworkDetail.copy(detailSidebarWidthDp = width),
+            )) },
             onUpdateSettings = onUpdateSettings,
             onClose = onClearSelectedIllust,
             onOpenArtist = onOpenArtist,

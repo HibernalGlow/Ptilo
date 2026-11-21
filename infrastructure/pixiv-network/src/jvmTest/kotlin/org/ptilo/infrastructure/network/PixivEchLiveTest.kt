@@ -8,6 +8,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import org.ptilo.core.domain.PixivConnectionSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.network.PixivNetworkMode
 import org.ptilo.core.domain.network.PixivNetworkPolicy
@@ -21,8 +22,10 @@ class PixivEchLiveTest {
         assertTrue(PixivNetworkFactory.supportsEnhanced(PixivNetworkTarget.APP_API))
         for (mode in listOf(PixivNetworkMode.ENHANCED, PixivNetworkMode.AUTO)) {
             val settings = PtiloSettings(
-                directConnect = true,
-                pixivNetworkPolicy = PixivNetworkPolicy(appApi = mode, oauth = mode)
+                network = PixivConnectionSettings(
+                    directConnect = true,
+                    pixivNetworkPolicy = PixivNetworkPolicy(appApi = mode, oauth = mode),
+                ),
             )
             val api = Request.Builder().url("https://$PIXIV_APP_API_HOST/v1/illust/detail?illust_id=73949833").build()
             val oauth = Request.Builder().url("https://$PIXIV_OAUTH_HOST/auth/token").post(
@@ -48,7 +51,7 @@ class PixivEchLiveTest {
     @Test
     fun appApiReturnsPublicWalkthroughWithImageUrls() {
         assumeTrue(System.getenv("PTILO_ECH_LIVE_TEST") == "1")
-        val settings = PtiloSettings(directConnect = true)
+        val settings = PtiloSettings(network = PixivConnectionSettings(directConnect = true))
         val request = Request.Builder().url("https://$PIXIV_APP_API_HOST/v1/walkthrough/illusts").build()
         PixivNetworkFactory.createApiClient(settings).newCall(request).execute().use {
             println("Walkthrough: HTTP ${it.code} · ${it.transportDescription()}")
@@ -62,7 +65,7 @@ class PixivEchLiveTest {
     @Test
     fun directWebReturnsPublicAjaxMetadataWithoutClaimingEch() {
         assumeTrue(System.getenv("PTILO_ECH_LIVE_TEST") == "1")
-        val settings = PtiloSettings(directConnect = true)
+        val settings = PtiloSettings(network = PixivConnectionSettings(directConnect = true))
         val request = Request.Builder().url("https://$PIXIV_WEB_HOST/ajax/illust/73949833?lang=zh").build()
         PixivNetworkFactory.createWebClient(settings).newCall(request).execute().use {
             println("Web AJAX: HTTP ${it.code} · ${it.transportDescription()}")
@@ -78,7 +81,7 @@ class PixivEchLiveTest {
     @Test
     fun directImageClientDownloadsRealPixivImage() {
         assumeTrue(System.getenv("PTILO_ECH_LIVE_TEST") == "1")
-        val settings = PtiloSettings(directConnect = true)
+        val settings = PtiloSettings(network = PixivConnectionSettings(directConnect = true))
         val request = Request.Builder().url(ShaftNetworkDiagnosticsUtils.FALLBACK_ILLUST_URL).build()
         PixivNetworkFactory.createImageClient(settings).newCall(request).execute().use {
             println("Image: HTTP ${it.code} ${it.header("Content-Type")}")

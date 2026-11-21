@@ -141,12 +141,14 @@ internal fun ThemeSettingsDetailPane(
         onBlackThemeChange(preset.blackTheme)
         onUpdateSettings(
             settings.copy(
-                appTheme = preset.appTheme,
-                seedColorArgb = preset.seedColorArgb,
-                blackTheme = preset.blackTheme,
-                themePaletteStyle = preset.paletteStyle,
-                themeContrastLevel = preset.contrastLevel,
-                activeThemePresetId = preset.id
+                appearance = settings.appearance.copy(
+                    appTheme = preset.appTheme,
+                    seedColorArgb = preset.seedColorArgb,
+                    blackTheme = preset.blackTheme,
+                    themePaletteStyle = preset.paletteStyle,
+                    themeContrastLevel = preset.contrastLevel,
+                    activeThemePresetId = preset.id,
+                ),
             )
         )
     }
@@ -286,7 +288,7 @@ internal fun ThemeSettingsDetailPane(
                                                 .size(14.dp)
                                                 .clickable {
                                                     val next = settings.themePresets.filterNot { it.id == preset.id }
-                                                    onUpdateSettings(settings.copy(themePresets = next))
+                                                    onUpdateSettings(settings.copy(appearance = settings.appearance.copy(themePresets = next)))
                                                 }
                                         )
                                     }
@@ -315,7 +317,7 @@ internal fun ThemeSettingsDetailPane(
                                             )
                                         } else p
                                     }
-                                    onUpdateSettings(settings.copy(themePresets = updatedList))
+                                    onUpdateSettings(settings.copy(appearance = settings.appearance.copy(themePresets = updatedList)))
                                 }
                             ) {
                                 Text("用当前参数覆盖「${currentCustom.name}」")
@@ -407,7 +409,12 @@ internal fun ThemeSettingsDetailPane(
                                 contrastLevel = settings.themeContrastLevel,
                                 isBuiltIn = false
                             )
-                            onUpdateSettings(settings.copy(themePresets = settings.themePresets + created, activeThemePresetId = created.id))
+                            onUpdateSettings(settings.copy(
+                                appearance = settings.appearance.copy(
+                                    themePresets = settings.themePresets + created,
+                                    activeThemePresetId = created.id,
+                                ),
+                            ))
                             showSavePresetDialog = false
                             return@Button
                         } else {
@@ -424,7 +431,7 @@ internal fun ThemeSettingsDetailPane(
                                 } else p
                             }
                         }
-                        onUpdateSettings(settings.copy(themePresets = nextList))
+                        onUpdateSettings(settings.copy(appearance = settings.appearance.copy(themePresets = nextList)))
                         showSavePresetDialog = false
                     },
                     shape = CircleShape
