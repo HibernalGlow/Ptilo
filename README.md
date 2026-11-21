@@ -30,6 +30,14 @@
 ./gradlew :desktopApp:run
 ```
 
+开发界面时，使用自动热重载：
+
+```bash
+./desktopApp/scripts/hot-run.sh
+```
+
+脚本仅为热重载禁用 Gradle 配置缓存，避免持续构建读不到任务图。在 macOS 上，这个脚本会避免复用 Gradle 守护进程，以免启动时只出现 Dock 图标。若普通启动也遇到此问题，运行 `./gradlew --no-daemon :desktopApp:run`。
+
 打包原生安装包（支持 macOS `.dmg`、Windows `.exe`、Linux `.AppImage` / `.deb` / `.rpm`）：
 
 ```bash

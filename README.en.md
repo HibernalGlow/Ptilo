@@ -30,6 +30,14 @@ Requires **JDK 17+** (Gradle manages Kotlin and Compose Multiplatform dependenci
 ./gradlew :desktopApp:run
 ```
 
+For UI development, run with automatic hot reload:
+
+```bash
+./desktopApp/scripts/hot-run.sh
+```
+
+The launcher disables Gradle’s configuration cache for hot reload only, so continuous builds can rebuild the task graph. On macOS, it avoids reusing a Gradle daemon, which can leave the app stuck with only a Dock icon. If regular startup has the same symptom, run `./gradlew --no-daemon :desktopApp:run`.
+
 Package a native installer (`.dmg`, `.exe`, `.AppImage`, `.deb`, or `.rpm`):
 
 ```bash
