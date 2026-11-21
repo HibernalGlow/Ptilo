@@ -27,7 +27,6 @@ import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.SyncConflictPolicy
 import org.ptilo.core.domain.SyncProviderType
 import org.ptilo.infrastructure.sync.PtiloSyncCoordinator
-import org.ptilo.infrastructure.sync.PtiloSyncCredentials
 import org.ptilo.infrastructure.sync.createDefaultSyncCredentialStore
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.backup
@@ -99,13 +98,14 @@ internal fun PtiloSyncSettingsPane(
     var jsonText by remember { mutableStateOf("") }
 
     fun persistSyncConfigAndCreds(): PtiloSettings {
-        val nextCreds = PtiloSyncCredentials(
+        val nextCreds = credentialStore.load().copy(
             webDavUsername = webDavUser.trim(),
             webDavPassword = webDavPass,
             githubToken = githubToken.trim()
         )
         credentialStore.save(nextCreds)
         creds = nextCreds
+        PtiloReadingSyncRuntime.refreshCredentials()
         val updated = settings.copy(
             sync = settings.sync.copy(
                 syncWebDavUrl = webDavUrl.trim(),
@@ -124,7 +124,7 @@ internal fun PtiloSyncSettingsPane(
             SettingJumpSection("导出", 0, Res.drawable.backup),
             SettingJumpSection("导入", 5, Res.drawable.restore),
             SettingJumpSection("同步配置", 8, Res.drawable.globe),
-            SettingJumpSection("JSON 互导", 15, Res.drawable.info)
+            SettingJumpSection("JSON 互导", 16, Res.drawable.info)
         )
     }
 
@@ -519,6 +519,21 @@ internal fun PtiloSyncSettingsPane(
                             )
                         }
                     }
+                }
+            )
+        }
+
+        item {
+            PtiloReadingSyncSettings(
+                accountId = accountRepository.getActiveAccount()?.userId,
+                url = settings.syncWebDavUrl,
+                path = settings.syncWebDavRemotePath,
+                credentials = creds,
+                onSave = { update ->
+                    val next = update(credentialStore.load())
+                    credentialStore.save(next)
+                    creds = next
+                    PtiloReadingSyncRuntime.refreshCredentials()
                 }
             )
         }

@@ -1,6 +1,7 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
 import org.ptilo.core.contracts.NovelSummaryDto
@@ -29,6 +30,7 @@ import org.nsh07.pomodoro.ui.quickreview.recoverQuickReviewOperation
 import org.nsh07.pomodoro.ui.quickreview.reviewPageUrls
 import org.nsh07.pomodoro.ui.quickreview.displayStatus
 import org.nsh07.pomodoro.ui.quickreview.invalidateReviewMarks
+import org.nsh07.pomodoro.ui.quickreview.importedReviewRevision
 import org.nsh07.pomodoro.ui.quickreview.quickReviewTransaction
 import org.nsh07.pomodoro.ui.quickreview.rememberReviewMarks
 import org.nsh07.pomodoro.ui.quickreview.RememberDisplayedReviewPage
@@ -54,7 +56,9 @@ internal fun PtiloQuickReviewRoute(
     val showMessage by rememberUpdatedState(onShowMessage)
 
     val statistics = koinInject<StatisticsUseCases>()
-    LaunchedEffect(pixiv) {
+    val imported by importedReviewRevision.collectAsState()
+    LaunchedEffect(pixiv, imported) {
+        undoToken = null
         state = recoverQuickReviewOperation(
             previous = QuickReviewPageState(),
             fallback = "无法恢复回顾批次，请重试。",
@@ -66,6 +70,21 @@ internal fun PtiloQuickReviewRoute(
 
     val selectNovel by rememberUpdatedState(LocalNovelNavigation.current?.selectNovel)
     val batch = state.batch
+    val focused = batch?.displayWorks?.getOrNull(batch.currentIndex)
+    LaunchedEffect(batch?.id, focused?.id, focused?.authorId) {
+        if (batch == null || focused == null || focused.authorId != 0L) return@LaunchedEffect
+        val restored = recoverQuickReviewOperation(
+            previous = state,
+            fallback = "此作品暂不可用，可以跳过或继续浏览本批次。",
+            onFailure = { it }
+        ) {
+            if (batch.media == QuickReviewMedia.NOVELS) {
+                val novel = pixiv.getNovelDetail(focused.id).data ?: error("小说不可用")
+                quickReviewTransaction { it.updateNovelPreview(accountId, batch.id, novel); it.pageState(accountId) }
+            } else loadReviewImages(pixiv, accountId, state, undoToken).state
+        }
+        if (state.batch?.id == batch.id && state.batch?.displayWorks?.getOrNull(batch.currentIndex)?.id == focused.id && !state.busy) state = restored
+    }
     val marks = rememberReviewMarks(accountId, batch?.media ?: QuickReviewMedia.ILLUSTRATIONS)
     val liveStatuses = remember(batch?.displayWorks, marks, state.statuses) {
         batch?.displayWorks?.associate { it.id to (marks[it.id]?.displayStatus(it) ?: state.statuses[it.id] ?: QuickReviewReadState.UNREAD) }.orEmpty()
@@ -176,7 +195,8 @@ private fun QuickReviewStore.applyAction(
             if (action.index in work.reviewPageUrls().indices) saveProgress(accountId, work.id, action.index)
         }
         QuickReviewAction.Open -> {
-            if (batch.media == QuickReviewMedia.NOVELS) openNovel = batch.novels[batch.currentIndex]
+            if (work.authorId == 0L) notice = "此作品暂不可用"
+            else if (batch.media == QuickReviewMedia.NOVELS) openNovel = batch.novels[batch.currentIndex]
             else openWork = work
         }
         QuickReviewAction.Read -> nextToken = markRead(accountId, work.id, media = batch.media)

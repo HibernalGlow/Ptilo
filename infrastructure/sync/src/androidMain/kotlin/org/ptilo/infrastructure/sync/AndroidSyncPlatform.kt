@@ -47,6 +47,11 @@ class AndroidSyncCredentialStore(
         return PtiloSyncCredentials(
             webDavUsername = prefs.getString("webdav_username", "").orEmpty(),
             webDavPassword = prefs.getString("webdav_password", "").orEmpty(),
+            readingSyncKey = prefs.getString("reading_sync_key", "").orEmpty(),
+            readingSyncAccountId = prefs.getLong("reading_sync_account", 0),
+            readingSyncUrl = prefs.getString("reading_sync_url", "").orEmpty(),
+            readingSyncPath = prefs.getString("reading_sync_path", "").orEmpty(),
+            readingSyncRecommendations = prefs.getBoolean("reading_sync_recommendations", true),
             githubToken = prefs.getString("github_token", "").orEmpty(),
             aiTranslateApiKey = prefs.getString("ai_translate_api_key", "").orEmpty()
         )
@@ -57,6 +62,11 @@ class AndroidSyncCredentialStore(
         prefs.edit()
             .putString("webdav_username", credentials.webDavUsername.trim())
             .putString("webdav_password", credentials.webDavPassword)
+            .putString("reading_sync_key", credentials.readingSyncKey)
+            .putLong("reading_sync_account", credentials.readingSyncAccountId)
+            .putString("reading_sync_url", credentials.readingSyncUrl)
+            .putString("reading_sync_path", credentials.readingSyncPath)
+            .putBoolean("reading_sync_recommendations", credentials.readingSyncRecommendations)
             .putString("github_token", credentials.githubToken.trim())
             .putString("ai_translate_api_key", credentials.aiTranslateApiKey.trim())
             .apply()

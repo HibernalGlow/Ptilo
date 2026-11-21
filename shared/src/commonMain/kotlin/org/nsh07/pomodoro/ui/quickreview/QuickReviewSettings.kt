@@ -24,7 +24,8 @@ internal fun QuickReviewSettingsItem() {
         var busy by remember { mutableStateOf(false) }
         var retry by remember { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
-        LaunchedEffect(retry) {
+        val imported = importedReviewRevision.collectAsState().value
+        LaunchedEffect(retry, imported) {
             try { saved = quickReviewTransaction { it.preferences(accountId) }; error = null }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "回顾设置读取失败" }

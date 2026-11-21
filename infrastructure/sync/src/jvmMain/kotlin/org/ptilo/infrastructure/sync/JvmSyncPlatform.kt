@@ -5,7 +5,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermission
 import java.util.Properties
 import java.util.concurrent.Executors
@@ -27,6 +29,11 @@ class DesktopSyncCredentialStore(
             PtiloSyncCredentials(
                 webDavUsername = props.getProperty("webdav.username", ""),
                 webDavPassword = props.getProperty("webdav.password", ""),
+                readingSyncKey = props.getProperty("reading.key", ""),
+                readingSyncAccountId = props.getProperty("reading.account", "0").toLongOrNull() ?: 0,
+                readingSyncUrl = props.getProperty("reading.url", ""),
+                readingSyncPath = props.getProperty("reading.path", ""),
+                readingSyncRecommendations = props.getProperty("reading.recommendations", "true").toBoolean(),
                 githubToken = props.getProperty("github.token", ""),
                 aiTranslateApiKey = props.getProperty("ai.translate.api_key", "")
             )
@@ -34,19 +41,29 @@ class DesktopSyncCredentialStore(
     }
 
     override fun save(credentials: PtiloSyncCredentials) {
-        file.parentFile?.mkdirs()
+        val target = file.absoluteFile.toPath()
+        Files.createDirectories(target.parent)
         val props = Properties().apply {
             setProperty("webdav.username", credentials.webDavUsername.trim())
             setProperty("webdav.password", credentials.webDavPassword)
+            setProperty("reading.key", credentials.readingSyncKey)
+            setProperty("reading.account", credentials.readingSyncAccountId.toString())
+            setProperty("reading.url", credentials.readingSyncUrl)
+            setProperty("reading.path", credentials.readingSyncPath)
+            setProperty("reading.recommendations", credentials.readingSyncRecommendations.toString())
             setProperty("github.token", credentials.githubToken.trim())
             setProperty("ai.translate.api_key", credentials.aiTranslateApiKey.trim())
         }
-        file.outputStream().use { props.store(it, "Ptilo Sync Credentials (Local Only - Never Export)") }
-        runCatching {
-            Files.setPosixFilePermissions(
-                file.toPath(),
-                setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)
-            )
+        val temp = Files.createTempFile(target.parent, ".ptilo-credentials-", ".tmp")
+        try {
+            if (Files.getFileStore(temp).supportsFileAttributeView("posix")) {
+                Files.setPosixFilePermissions(temp, setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE))
+            }
+            Files.newOutputStream(temp).use { props.store(it, "Ptilo Sync Credentials (Local Only - Never Export)") }
+            try { Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
+            catch (_: AtomicMoveNotSupportedException) { Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING) }
+        } finally {
+            Files.deleteIfExists(temp)
         }
     }
 

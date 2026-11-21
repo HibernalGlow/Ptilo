@@ -30,6 +30,38 @@ class RecommendationRoomTest {
         return RoomPtiloStorageProvider(database!!)
     }
 
+    @Test fun `cloud recommendation history keeps order and durable account scoped deletions`() = runBlocking {
+        val repository = open().recommendationHistoryRepository
+        val sync = repository as RecommendationSyncRepository
+        val now = currentTimeMillis()
+        val cloud = RecommendationSyncArchive(listOf(SyncedRecommendationBatch("cloud", "illust", now, now, listOf(9, 3, 6))))
+        assertEquals(cloud, sync.mergeRecommendationArchive(42, cloud, now))
+        assertNull(repository.getBatch(42, "cloud")?.nextCursor)
+        assertEquals(listOf(9L, 3L, 6L), repository.listItems(42, "cloud").map { it.artworkId })
+        assertTrue(repository.listItems(42, "cloud").all { it.snapshot.previewUrl.isEmpty() })
+        assertTrue(repository.listItems(43, "cloud").isEmpty())
+        repository.deleteBatch(42, "cloud")
+        database!!.close()
+        val reopened = open().recommendationHistoryRepository
+        val result = (reopened as RecommendationSyncRepository).mergeRecommendationArchive(42, cloud, now)
+        assertEquals(setOf("cloud"), result.deleted)
+        assertTrue(result.batches.isEmpty())
+        assertTrue(reopened.listItems(42, "cloud").isEmpty())
+    }
+
+    @Test fun `cloud retention does not remove older local snapshots or export local cursor`() = runBlocking {
+        val repository = open().recommendationHistoryRepository
+        val sync = repository as RecommendationSyncRepository
+        val now = currentTimeMillis()
+        val old = now - 31L * 86_400_000
+        repository.createBatch(RecommendationBatch("old", 42, "illust", old, old, old, RecommendationStatus.COMPLETE, null), listOf(card(2)))
+        repository.createBatch(RecommendationBatch("new", 42, "illust", now, now, now, RecommendationStatus.PARTIAL, "private-cursor"), listOf(card(7), card(1)))
+        val exported = sync.mergeRecommendationArchive(42, RecommendationSyncArchive(), now)
+        assertEquals(listOf(SyncedRecommendationBatch("new", "illust", now, now, listOf(7, 1))), exported.batches)
+        assertNotNull(repository.getBatch(42, "old"))
+        assertEquals("private-cursor", repository.getBatch(42, "new")?.nextCursor)
+    }
+
     @Test fun `Room uses common transactional repository for append replay account isolation and reopen`() = runBlocking {
         var provider = open()
         var repo = provider.recommendationHistoryRepository

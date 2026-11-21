@@ -16,10 +16,18 @@ import org.ptilo.core.application.statistics.StatisticsUseCases
 // All accounts share one file. Settings, the timeline and the reviewer must not overwrite each other.
 private val fileLock = Mutex()
 private val markRevision = MutableStateFlow(0L)
+internal val importedRecommendationsRevision = MutableStateFlow(0L)
+internal val importedReviewRevision = MutableStateFlow(0L)
+internal val localReadingRevision = kotlinx.coroutines.flow.MutableSharedFlow<Long>(extraBufferCapacity = 64)
 internal fun invalidateReviewMarks() { markRevision.update { it + 1 } }
 
 internal suspend fun <T> quickReviewTransaction(block: (QuickReviewStore) -> T): T =
-    withContext(Dispatchers.IO) { fileLock.withLock { block(QuickReviewStore()) } }
+    withContext(Dispatchers.IO) {
+        fileLock.withLock {
+            val store = QuickReviewStore()
+            block(store).also { store.syncDirtyAccount?.let(localReadingRevision::tryEmit) }
+        }
+    }
 
 internal suspend fun recordReviewImage(accountId: Long?, workId: Long, page: Int) =
     recordReadVisit(accountId, workId, page, QuickReviewMedia.ILLUSTRATIONS)
