@@ -95,6 +95,9 @@ class WorkspaceManager(
     private var seq = 1L
     private var tick = 1L
 
+    // 只记录本次前台导航路径；后台保留的气泡不等于返回目标。
+    private val workspaceBackStack = mutableListOf<String>()
+
     val workspaces = mutableStateListOf<ArtistWorkspace>().apply {
         addAll(initialWorkspaces)
         seq = (size + 1).toLong()
@@ -165,6 +168,7 @@ class WorkspaceManager(
             kind = WorkspaceKind.ARTIST
         )
         workspaces.add(0, created)
+        recordWorkspaceSelection(id)
         selectedWorkspaceId = id
         isWorkspaceFocused = true
         barState = BubbleBarVisualState.COLLAPSED
@@ -210,6 +214,7 @@ class WorkspaceManager(
             novelMarkerPage = markerPage
         )
         workspaces.add(0, created)
+        recordWorkspaceSelection(id)
         selectedWorkspaceId = id
         isWorkspaceFocused = true
         barState = BubbleBarVisualState.COLLAPSED
@@ -251,6 +256,7 @@ class WorkspaceManager(
         val now = ++tick
         lastTick = now
         workspaces[index] = current.copy(lastUsedAt = now, dormant = false)
+        recordWorkspaceSelection(workspaceId)
         selectedWorkspaceId = workspaceId
         isWorkspaceFocused = true
         overflowOpen = false
@@ -262,6 +268,7 @@ class WorkspaceManager(
     }
 
     fun collapseToFeed() {
+        workspaceBackStack.clear()
         isWorkspaceFocused = false
         overflowOpen = false
         if (barState == BubbleBarVisualState.EXPANDED) {
@@ -273,11 +280,15 @@ class WorkspaceManager(
         val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
         if (index < 0) return
         workspaces.removeAt(index)
+        workspaceBackStack.removeAll { id -> workspaces.none { it.workspaceId == id } }
         if (selectedWorkspaceId == workspaceId) {
-            val next = workspaces.firstOrNull()
-            selectedWorkspaceId = next?.workspaceId
-            if (next == null) {
-                isWorkspaceFocused = false
+            val returnId = workspaceBackStack.lastOrNull().takeIf { isWorkspaceFocused }
+            if (returnId != null) {
+                selectWorkspace(returnId)
+            } else {
+                selectedWorkspaceId = null
+                lastWakeupMessage = null
+                collapseToFeed()
                 barState = BubbleBarVisualState.COLLAPSED
             }
         }
@@ -373,6 +384,20 @@ class WorkspaceManager(
 
     fun consumeWakeupMessage() {
         lastWakeupMessage = null
+    }
+
+    private fun recordWorkspaceSelection(workspaceId: String) {
+        if (!isWorkspaceFocused) {
+            workspaceBackStack.clear()
+        } else {
+            activeWorkspace?.workspaceId?.let { currentId ->
+                workspaceBackStack.remove(currentId)
+                workspaceBackStack.add(currentId)
+            }
+        }
+        // 重选或复用工作区时移动到栈顶，避免 A → B → A 产生循环。
+        workspaceBackStack.remove(workspaceId)
+        workspaceBackStack.add(workspaceId)
     }
 
     private fun recomputeLruDormancy() {

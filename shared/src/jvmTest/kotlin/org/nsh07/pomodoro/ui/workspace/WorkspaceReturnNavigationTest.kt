@@ -1,0 +1,241 @@
+package org.nsh07.pomodoro.ui.workspace
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class WorkspaceReturnNavigationTest {
+    @Test
+    fun closingArtistOpenedFromFeedDoesNotFocusBackgroundBubble() {
+        val manager = WorkspaceManager()
+        val background = manager.openNovel(1L, "后台小说")
+        manager.collapseToFeed()
+        val artist = manager.openArtist(2L, "画师")
+
+        manager.dismissWorkspace(artist.workspaceId)
+
+        assertAtFeed(manager)
+        assertEquals(listOf(background.workspaceId), manager.workspaces.map { it.workspaceId })
+    }
+
+    @Test
+    fun closingReusedArtistOpenedFromFeedDoesNotRestoreItsOldOrigin() {
+        val manager = WorkspaceManager()
+        val origin = manager.openNovel(1L)
+        val artist = manager.openArtist(2L, "画师")
+        manager.collapseToFeed()
+
+        assertEquals(artist.workspaceId, manager.openArtist(2L, "画师").workspaceId)
+        manager.dismissWorkspace(artist.workspaceId)
+
+        assertAtFeed(manager)
+        assertTrue(manager.workspaces.any { it.workspaceId == origin.workspaceId })
+    }
+
+    @Test
+    fun closingNestedArtistReturnsToTheActualOpenerNotFirstBubble() {
+        val manager = WorkspaceManager()
+        val origin = manager.openNovel(1L)
+        val unrelated = manager.openArtist(2L, "无关画师")
+        manager.collapseToFeed()
+        manager.selectWorkspace(origin.workspaceId)
+        val artist = manager.openArtist(3L, "当前画师")
+
+        manager.dismissWorkspace(artist.workspaceId)
+
+        assertFocused(manager, origin.workspaceId)
+        assertTrue(manager.workspaces.any { it.workspaceId == unrelated.workspaceId })
+    }
+
+    @Test
+    fun nestedWorkspacesReturnInOpeningOrderThenToFeed() {
+        val manager = WorkspaceManager()
+        val first = manager.openArtist(1L, "第一位")
+        val second = manager.openArtist(2L, "第二位")
+        val novel = manager.openNovel(3L)
+
+        manager.dismissWorkspace(novel.workspaceId)
+        assertFocused(manager, second.workspaceId)
+        manager.dismissWorkspace(second.workspaceId)
+        assertFocused(manager, first.workspaceId)
+        manager.dismissWorkspace(first.workspaceId)
+        assertAtFeed(manager)
+    }
+
+    @Test
+    fun closingInactiveBubbleDoesNotChangeCurrentWorkspace() {
+        val manager = WorkspaceManager()
+        val first = manager.openArtist(1L, "第一位")
+        val second = manager.openArtist(2L, "第二位")
+
+        manager.dismissWorkspace(first.workspaceId)
+
+        assertFocused(manager, second.workspaceId)
+        manager.dismissWorkspace(second.workspaceId)
+        assertAtFeed(manager)
+    }
+
+    @Test
+    fun closingAnIntermediateOriginSkipsItOnReturn() {
+        val manager = WorkspaceManager()
+        val first = manager.openArtist(1L, "第一位")
+        val second = manager.openArtist(2L, "第二位")
+        val third = manager.openArtist(3L, "第三位")
+
+        manager.dismissWorkspace(second.workspaceId)
+        assertFocused(manager, third.workspaceId)
+        manager.dismissWorkspace(third.workspaceId)
+
+        assertFocused(manager, first.workspaceId)
+    }
+
+    @Test
+    fun closingSelectedBubbleWhileMinimizedStaysAtFeed() {
+        val manager = WorkspaceManager()
+        val first = manager.openArtist(1L, "第一位")
+        val second = manager.openArtist(2L, "第二位")
+        manager.collapseToFeed()
+
+        manager.dismissWorkspace(second.workspaceId)
+
+        assertAtFeed(manager)
+        assertEquals(first.workspaceId, manager.workspaces.single().workspaceId)
+    }
+
+    @Test
+    fun closingAnUnselectedBubbleWhileMinimizedDoesNotFocusSelectedBubble() {
+        val manager = WorkspaceManager()
+        val first = manager.openArtist(1L, "第一位")
+        val second = manager.openArtist(2L, "第二位")
+        manager.collapseToFeed()
+
+        manager.dismissWorkspace(first.workspaceId)
+
+        assertFalse(manager.isWorkspaceFocused)
+        assertEquals(second.workspaceId, manager.selectedWorkspaceId)
+    }
+
+    @Test
+    fun selectingBubbleFromFeedStartsANewReturnPath() {
+        val manager = WorkspaceManager()
+        val first = manager.openArtist(1L, "第一位")
+        val second = manager.openArtist(2L, "第二位")
+        manager.collapseToFeed()
+        manager.selectWorkspace(second.workspaceId)
+
+        manager.dismissWorkspace(second.workspaceId)
+
+        assertAtFeed(manager)
+        assertEquals(first.workspaceId, manager.workspaces.single().workspaceId)
+    }
+
+    @Test
+    fun reselectingCurrentWorkspaceDoesNotAddSelfAsReturnTarget() {
+        val manager = WorkspaceManager()
+        val first = manager.openArtist(1L, "第一位")
+        val second = manager.openArtist(2L, "第二位")
+        repeat(3) { manager.selectWorkspace(second.workspaceId) }
+
+        manager.dismissWorkspace(second.workspaceId)
+
+        assertFocused(manager, first.workspaceId)
+        manager.dismissWorkspace(first.workspaceId)
+        assertAtFeed(manager)
+    }
+
+    @Test
+    fun revisitingWorkspaceReturnsToPreviousVisibleWorkspaceWithoutCycles() {
+        val manager = WorkspaceManager()
+        val first = manager.openArtist(1L, "第一位")
+        val second = manager.openArtist(2L, "第二位")
+        manager.selectWorkspace(first.workspaceId)
+
+        manager.dismissWorkspace(first.workspaceId)
+        assertFocused(manager, second.workspaceId)
+        manager.dismissWorkspace(second.workspaceId)
+        assertAtFeed(manager)
+    }
+
+    @Test
+    fun forcedNewArtistReturnsToOriginalInstance() {
+        val manager = WorkspaceManager()
+        val first = manager.openArtist(1L, "画师")
+        val second = manager.openArtist(1L, "画师", forceNew = true)
+
+        manager.dismissWorkspace(second.workspaceId)
+
+        assertFocused(manager, first.workspaceId)
+    }
+
+    @Test
+    fun reusedNovelUsesItsLatestOpeningOrigin() {
+        val manager = WorkspaceManager()
+        val novel = manager.openNovel(1L, accountId = 10L)
+        manager.collapseToFeed()
+        val artist = manager.openArtist(2L, "画师")
+        assertEquals(novel.workspaceId, manager.openNovel(1L, accountId = 10L).workspaceId)
+
+        manager.dismissWorkspace(novel.workspaceId)
+
+        assertFocused(manager, artist.workspaceId)
+    }
+
+    @Test
+    fun returningWakesDormantOriginAndUpdatesRecency() {
+        val origin = ArtistWorkspace("origin", 1L, "原画师", lastUsedAt = 1L, dormant = true)
+        val background = (2L..6L).map {
+            ArtistWorkspace("background-$it", it, "后台 $it", lastUsedAt = it)
+        }
+        val manager = WorkspaceManager(background + origin, origin.workspaceId)
+        val child = manager.openArtist(7L, "当前画师")
+        assertTrue(manager.workspaces.first { it.workspaceId == origin.workspaceId }.dormant)
+
+        manager.dismissWorkspace(child.workspaceId)
+
+        assertFocused(manager, origin.workspaceId)
+        assertFalse(manager.activeWorkspace!!.dormant)
+        assertTrue(manager.activeWorkspace!!.lastUsedAt > origin.lastUsedAt)
+        assertEquals("已从后台休眠恢复 原画师", manager.lastWakeupMessage)
+    }
+
+    @Test
+    fun initializedWorkspaceCanBeAnOriginWithoutInferringOtherBackgroundBubbles() {
+        val background = ArtistWorkspace("background", 1L, "后台")
+        val origin = ArtistWorkspace("origin", 2L, "来源")
+        val manager = WorkspaceManager(listOf(background, origin), origin.workspaceId)
+        val child = manager.openArtist(3L, "当前")
+
+        manager.dismissWorkspace(child.workspaceId)
+        assertFocused(manager, origin.workspaceId)
+        manager.dismissWorkspace(origin.workspaceId)
+        assertAtFeed(manager)
+        assertEquals(background.workspaceId, manager.workspaces.single().workspaceId)
+    }
+
+    @Test
+    fun closingUnknownWorkspaceDoesNotChangeNavigation() {
+        val manager = WorkspaceManager()
+        val artist = manager.openArtist(1L, "画师")
+
+        manager.dismissWorkspace("missing")
+        assertFocused(manager, artist.workspaceId)
+        manager.dismissWorkspace(artist.workspaceId)
+        assertAtFeed(manager)
+    }
+
+    private fun assertFocused(manager: WorkspaceManager, workspaceId: String) {
+        assertTrue(manager.isWorkspaceFocused)
+        assertEquals(workspaceId, manager.selectedWorkspaceId)
+        assertEquals(workspaceId, manager.activeWorkspace?.workspaceId)
+    }
+
+    private fun assertAtFeed(manager: WorkspaceManager) {
+        assertFalse(manager.isWorkspaceFocused)
+        assertNull(manager.selectedWorkspaceId)
+        assertNull(manager.activeWorkspace)
+        assertFalse(manager.overflowOpen)
+        assertEquals(BubbleBarVisualState.COLLAPSED, manager.barState)
+    }
+}
