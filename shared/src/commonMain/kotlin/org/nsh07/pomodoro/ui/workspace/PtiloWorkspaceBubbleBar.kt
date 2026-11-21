@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.activeDockProfile
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.ptilo.core.domain.PtiloSettings
@@ -276,7 +277,7 @@ fun PtiloWorkspaceBubbleBarOverlay(
     val density = LocalDensity.current
 
     // 有左侧栏或开启底栏融合模式时，平时不显示边缘悬浮球，仅展开态浮出选择面板
-    val mergeInBottomBar = if (isPhone) settings.workspaceBubblesInBottomDockMobile else settings.workspaceBubblesInBottomDockDesktop
+    val mergeInBottomBar = settings.activeDockProfile.workspaceBubblesInBottomDock
     val showBubbleHost = (!hasSideRail && !mergeInBottomBar) || manager.barState == BubbleBarVisualState.EXPANDED
     if (!showBubbleHost) return
 

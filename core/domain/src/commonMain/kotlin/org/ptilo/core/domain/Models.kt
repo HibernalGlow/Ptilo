@@ -459,6 +459,9 @@ data class PtiloSettings(
     val shapeApplyMediaAccents: Boolean = true,
 
     // 自定义 Dock 与全站 Tab 顺序配置（Ptilo 拓展）
+    val mobileDockProfile: DockProfile? = null,
+    val desktopDockProfile: DockProfile? = null,
+    // 旧版共享 Dock 字段保留，用于未定制平台的迁移与旧版备份兼容。
     val dockStyle: DockStyle = DockStyle.FLOATING_BOTTOM,
     val dockLabelMode: DockLabelMode = DockLabelMode.SELECTED_ONLY,
     val dockVibrant: Boolean = true,

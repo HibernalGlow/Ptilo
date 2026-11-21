@@ -24,6 +24,7 @@ import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DockLabelMode
+import org.ptilo.core.domain.DockProfile
 import org.ptilo.core.domain.DockStyle
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.PinnedAuthor
@@ -135,6 +136,10 @@ object ShaftSettingsCompat {
 
     private fun JsonElement?.longList(): List<Long> =
         (this as? JsonArray)?.mapNotNull { it.jsonPrimitive.longOrNull } ?: emptyList()
+
+    private fun JsonElement?.dockProfileOrNull(): DockProfile? = (this as? JsonObject)?.let { profile ->
+        runCatching { json.decodeFromJsonElement(DockProfile.serializer(), profile) }.getOrNull()
+    }
 
     fun importFromJson(rawJson: String): SettingsImportResult {
         val root = runCatching { json.parseToJsonElement(rawJson).jsonObject }.getOrElse { JsonObject(emptyMap()) }
@@ -408,6 +413,10 @@ object ShaftSettingsCompat {
             shapeApplyEmptyStates = extObj["shapeApplyEmptyStates"]?.jsonPrimitive?.booleanOrNull ?: true,
             shapeApplyBadges = extObj["shapeApplyBadges"]?.jsonPrimitive?.booleanOrNull ?: true,
             shapeApplyMediaAccents = extObj["shapeApplyMediaAccents"]?.jsonPrimitive?.booleanOrNull ?: true,
+            mobileDockProfile = extObj["mobileDockProfile"].dockProfileOrNull(),
+            desktopDockProfile = extObj["desktopDockProfile"].dockProfileOrNull(),
+            workspaceBubblesInBottomDockMobile = extObj["workspaceBubblesInBottomDockMobile"]?.jsonPrimitive?.booleanOrNull ?: true,
+            workspaceBubblesInBottomDockDesktop = extObj["workspaceBubblesInBottomDockDesktop"]?.jsonPrimitive?.booleanOrNull ?: false,
             dockStyle = extObj["dockStyle"]?.jsonPrimitive?.content
                 ?.let { name -> DockStyle.entries.find { it.name == name } }
                 ?: if (extObj["useSidebarNavigation"]?.jsonPrimitive?.booleanOrNull == true) DockStyle.SIDE_RAIL else DockStyle.FLOATING_BOTTOM,
@@ -721,6 +730,10 @@ object ShaftSettingsCompat {
                     put("shapeApplyEmptyStates", settings.shapeApplyEmptyStates)
                     put("shapeApplyBadges", settings.shapeApplyBadges)
                     put("shapeApplyMediaAccents", settings.shapeApplyMediaAccents)
+                    settings.mobileDockProfile?.let { put("mobileDockProfile", json.encodeToJsonElement(DockProfile.serializer(), it)) }
+                    settings.desktopDockProfile?.let { put("desktopDockProfile", json.encodeToJsonElement(DockProfile.serializer(), it)) }
+                    put("workspaceBubblesInBottomDockMobile", settings.workspaceBubblesInBottomDockMobile)
+                    put("workspaceBubblesInBottomDockDesktop", settings.workspaceBubblesInBottomDockDesktop)
                     put("dockStyle", settings.dockStyle.name)
                     put("dockLabelMode", settings.dockLabelMode.name)
                     put("dockVibrant", settings.dockVibrant)

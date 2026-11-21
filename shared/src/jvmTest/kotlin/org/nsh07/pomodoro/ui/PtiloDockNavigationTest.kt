@@ -1,0 +1,55 @@
+package org.nsh07.pomodoro.ui
+
+import org.ptilo.core.domain.DockPlatform
+import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.dockProfile
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PtiloDockNavigationTest {
+    @Test
+    fun useFirstVisibleTabUnlessAVisibleStartupTabWasSelected() {
+        val firstTabs = listOf(PtiloTab.SEARCH, PtiloTab.ME, PtiloTab.RECOMMEND, PtiloTab.DISCOVER)
+        val profile = DockPlatform.MOBILE.defaultProfile().copy(
+            tabOrder = (firstTabs + (PtiloTab.entries - firstTabs.toSet())).map(PtiloTab::name)
+        )
+        assertEquals(PtiloTab.ME, profile.initialTab())
+        assertEquals(PtiloTab.DISCOVER, profile.copy(startupTab = "DISCOVER").initialTab())
+        assertEquals(PtiloTab.ME, profile.copy(startupTab = "SEARCH").initialTab())
+        assertEquals(PtiloTab.ME, profile.copy(startupTab = "NOVELS").initialTab())
+    }
+
+    @Test
+    fun hidingStartupEntryClearsItAndRequiredEntriesStayVisible() {
+        val profile = DockPlatform.MOBILE.defaultProfile().copy(startupTab = "FOLLOWING")
+        val edited = profile.withTabVisibility(PtiloTab.FOLLOWING, false)
+        assertNull(edited.startupTab)
+        assertFalse(edited.showsTab(PtiloTab.FOLLOWING))
+        listOf(PtiloTab.RECOMMEND, PtiloTab.DISCOVER, PtiloTab.ME).forEach { tab ->
+            assertEquals(edited, edited.withTabVisibility(tab, false))
+            assertTrue(edited.copy(hiddenTabs = listOf(tab.name)).showsTab(tab))
+        }
+    }
+
+    @Test
+    fun normalizeLegacyOrderAndKeepDesktopProfileWhileResizing() {
+        val settings = PtiloSettings(
+            dockTabOrder = listOf("ME", "ME", "NOVELS", "DISCOVER"),
+            desktopDockProfile = DockPlatform.DESKTOP.defaultProfile().copy(style = DockStyle.SIDE_RAIL, startupTab = "ME")
+        )
+        val mobile = settings.dockProfile(DockPlatform.MOBILE)
+        val order = mobile.orderedTabs()
+        assertEquals(PtiloTab.entries.toSet(), order.toSet())
+        assertEquals(order.size, order.distinct().size)
+        assertTrue(order.indexOf(PtiloTab.ME) < order.indexOf(PtiloTab.DISCOVER))
+        assertEquals(DockPlatform.DESKTOP, ptiloDockPlatform)
+        val desktop = settings.activeDockProfile
+        assertEquals(DockStyle.FLOATING_BOTTOM, desktop.styleAt(PtiloWindowTier.PHONE))
+        assertEquals(DockStyle.SIDE_RAIL, desktop.styleAt(PtiloWindowTier.DESKTOP))
+        assertEquals(PtiloTab.ME, desktop.initialTab())
+    }
+}

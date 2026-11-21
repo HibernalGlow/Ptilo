@@ -74,7 +74,7 @@ fun PtiloMainTopBar(
     }
     val endPadding = if (isPhone) 12.dp else 20.dp
     // 已处于搜索页时隐藏顶栏重复搜索胶囊，避免与搜索页内部搜索框重叠
-    val showTopSearch = settings.topBarShowSearch && !settings.searchAsTab && activeTab != PtiloTab.SEARCH
+    val showTopSearch = settings.topBarShowSearch && !settings.activeDockProfile.showsTab(PtiloTab.SEARCH) && activeTab != PtiloTab.SEARCH
 
     Row(
         modifier = Modifier
