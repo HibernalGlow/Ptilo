@@ -40,6 +40,7 @@ class DownloadAndTaskUseCases(
     private val fileSystem: PlatformFileSystem = defaultPlatformFileSystem()
 ) {
     private val illustrationPaths = IllustrationDownloadPaths(fileSystem)
+    private val illustrationCaptions = IllustrationCaptionExports(fileSystem)
     private val semaphoreMutex = Mutex()
     private var cachedSemaphore: Pair<Int, Semaphore>? = null
 
@@ -109,6 +110,14 @@ class DownloadAndTaskUseCases(
 
         if (!executeNow) {
             return PtiloResponse.success(task.toDto(), PtiloMeta(command = "download.illustration"))
+        }
+
+        val caption = try {
+            illustrationCaptions.export(illust, settings, outputDir)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null // A failed sidecar must not stop the illustration download.
         }
 
         // Respect settings.autoPostLikeWhenDownload: call pixivGateway.postLike if enabled
@@ -190,8 +199,9 @@ class DownloadAndTaskUseCases(
             )
         }
 
-        val files = pageResults.map { FileOutputInfo(path = it.path, format = it.format, sizeBytes = it.sizeBytes) }
-        val totalDownloaded = files.sumOf { it.sizeBytes }
+        val files = pageResults.map { FileOutputInfo(path = it.path, format = it.format, sizeBytes = it.sizeBytes) } +
+            listOfNotNull(caption)
+        val totalDownloaded = pageResults.sumOf { it.sizeBytes }
 
         task = task.copy(
             destFilePath = files.first().path,
@@ -202,6 +212,31 @@ class DownloadAndTaskUseCases(
         )
         taskRepository.saveTask(task)
         return PtiloResponse.success(task.toDto(files), PtiloMeta(command = "download.illustration"))
+    }
+
+    suspend fun exportIllustrationCaption(
+        illustId: Long,
+        outputDir: String? = null,
+        illustDetail: PixivIllust? = null,
+    ): PtiloResponse<FileOutputInfo> {
+        val meta = PtiloMeta(command = "download.caption")
+        val settings = settingsRepository.load()
+        val illust = try {
+            illustDetail ?: pixivGateway.getIllustDetail(settings, illustId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return PtiloResponse.failure(ErrorCode.NETWORK_ERROR, error.message ?: "无法读取作品简介", true, meta = meta)
+        }
+        return try {
+            val file = illustrationCaptions.export(illust, settings, outputDir, manual = true)
+                ?: return PtiloResponse.failure(ErrorCode.NOT_FOUND, "作品没有简介", meta = meta)
+            PtiloResponse.success(file, meta)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            PtiloResponse.failure(ErrorCode.IO_ERROR, error.message ?: "无法保存作品简介", meta = meta)
+        }
     }
 
     suspend fun downloadUserIllustrations(
@@ -282,11 +317,7 @@ class DownloadAndTaskUseCases(
         overrideDir: String?,
         illust: PixivIllust? = null
     ): String {
-        val base = when {
-            !overrideDir.isNullOrBlank() -> overrideDir
-            settings.desktopDownloadDir.isNotBlank() -> settings.desktopDownloadDir
-            else -> fileSystem.defaultDownloadsDir()
-        }
+        val base = illustrationDownloadRoot(settings, overrideDir, fileSystem)
         if (illust == null) return fileSystem.ensureDirectory(base)
 
         var dir = base

@@ -58,6 +58,14 @@ class PtiloCliTest {
     }
 
     @Test
+    fun downloadCaptionHelpExposesWorkIdAndOutput() {
+        val result = buildPtiloCli().test("download caption --help")
+        assertEquals(0, result.statusCode)
+        assertTrue(result.stdout.contains("作品 ID"))
+        assertTrue(result.stdout.contains("--output"))
+    }
+
+    @Test
     fun testAuthLoginNoInputReturnsPkceUrlAndVerifier() {
         val res = buildPtiloCli().test("--json --no-input auth login")
         assertEquals(0, res.statusCode)

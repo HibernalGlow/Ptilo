@@ -1,19 +1,20 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.settingsScreen.components.SliderListItem
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
-import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.bottomListItemShape
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.topListItemShape
 import org.ptilo.core.domain.PtiloSettings
@@ -26,6 +27,7 @@ import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.grid_view
+import tomato.shared.generated.resources.mobile_text
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,6 +38,17 @@ internal fun DownloadSettingsDetailPane(
     onUpdateSettings: (PtiloSettings) -> Unit
 ) {
     val s = LocalPtiloStrings.current
+    var editCaptionLength by remember { mutableStateOf(false) }
+    if (editCaptionLength) {
+        CaptionLengthDialog(
+            minimum = settings.autoExportCaptionMinLength,
+            onDismiss = { editCaptionLength = false },
+            onSave = {
+                onUpdateSettings(settings.copy(autoExportCaptionMinLength = it))
+                editCaptionLength = false
+            }
+        )
+    }
     DetailPaneScaffold(title = s.catDownloadTitle, subtitle = s.downloadPaneSub, bottomPadding = bottomPadding, onBack = onBack) {
         // 第 1 组：并发任务数与默认目录 / 命名模板
         item {
@@ -240,6 +253,29 @@ internal fun DownloadSettingsDetailPane(
 
         item { Spacer(Modifier.height(14.dp)) }
 
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.autoExportIllustCaption,
+                icon = Res.drawable.mobile_text,
+                title = "自动导出作品简介",
+                description = "插画和漫画 · TXT",
+                index = 0, count = 2,
+                onCheckedChange = { onUpdateSettings(settings.copy(autoExportIllustCaption = it)) },
+            )
+        }
+        item {
+            SegmentedListItem(
+                onClick = { editCaptionLength = true },
+                enabled = settings.autoExportIllustCaption,
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(1, 2),
+                content = { Text("简介最少字数") },
+                trailingContent = { Text(settings.autoExportCaptionMinLength.coerceAtLeast(1).toString()) },
+            )
+        }
+
+        item { Spacer(Modifier.height(14.dp)) }
+
         // 第 4 组：分类自定义存储路径 (Custom Bucket Paths)
         item {
             Text(
@@ -294,4 +330,28 @@ internal fun DownloadSettingsDetailPane(
             )
         }
     }
+}
+
+@Composable
+private fun CaptionLengthDialog(minimum: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var input by remember { mutableStateOf(minimum.coerceAtLeast(1).toString()) }
+    val value = input.toIntOrNull()?.takeIf { it > 0 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("简介最少字数") },
+        text = {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                label = { Text("字数") },
+                singleLine = true,
+                isError = input.isNotEmpty() && value == null,
+                supportingText = if (value == null) ({ Text("请输入大于 0 的整数") }) else null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(enabled = value != null, onClick = { value?.let(onSave) }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }

@@ -11,3 +11,10 @@ expect fun planIllustDownloadPath(
     overwrite: OverwritePolicy = OverwritePolicy.Replace,
     exists: (String) -> Boolean = { false },
 ): IllustDownloadPath
+
+/** Plan the separate Shaft Caption bucket without inheriting the image template. */
+expect fun planIllustrationCaptionPath(
+    meta: ItemMeta,
+    overwrite: OverwritePolicy,
+    exists: (String) -> Boolean,
+): IllustDownloadPath

@@ -124,7 +124,9 @@ fun buildPtiloCli(): CliktCommand = PtiloRootCommand().subcommands(
     UserCommand().subcommands(UserInfoCommand(), UserWorksCommand(), UserBookmarksCommand(), UserFollowCommand(), UserUnfollowCommand()),
     IllustrationCommand().subcommands(IllustrationInfoCommand(), IllustrationRelatedCommand(), IllustrationCommentsCommand(), IllustrationCommentAddCommand()),
     BookmarksCommand().subcommands(BookmarksListCommand(), BookmarksAddCommand(), BookmarksRemoveCommand()),
-    DownloadCommand().subcommands(DownloadIllustrationCommand(), DownloadUserCommand(), DownloadNovelCommand()),
+    DownloadCommand().subcommands(
+        DownloadIllustrationCommand(), DownloadUserCommand(), DownloadNovelCommand(), DownloadCaptionCommand()
+    ),
     NovelCommand().subcommands(
         NovelReadCommand(),
         NovelExportCommand(),

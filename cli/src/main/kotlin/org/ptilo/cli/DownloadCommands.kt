@@ -17,7 +17,7 @@ import org.ptilo.core.contracts.PagedResult
 import org.ptilo.core.contracts.PtiloResponse
 
 class DownloadCommand : CliktCommand(name = "download") {
-    override fun help(context: Context) = "下载插画、画师作品或小说（共享持久化任务队列）"
+    override fun help(context: Context) = "下载插画、画师作品、小说或作品简介"
     override fun run() = Unit
 }
 
@@ -31,6 +31,20 @@ class DownloadIllustrationCommand : CliktCommand(name = "illustration") {
         val resp = rt.download.downloadIllustration(illustId, outputDir, executeNow = !queueOnly)
         rt.emit(resp, DownloadTaskDto.serializer()) { task ->
             "任务 ${task.taskId} [${task.state}] -> ${task.files.joinToString { "${it.path} (${it.sizeBytes}B)" }}"
+        }
+    }
+}
+
+class DownloadCaptionCommand : CliktCommand(name = "caption") {
+    private val rt by requireObject<CliRuntime>()
+    private val illustId by argument(help = "作品 ID").long()
+    private val outputDir by option("--output", "-o", help = "保存目录")
+
+    override fun help(context: Context) = "将作品简介保存为 TXT"
+
+    override fun run() = runBlocking {
+        rt.emit(rt.download.exportIllustrationCaption(illustId, outputDir), FileOutputInfo.serializer()) {
+            "已导出简介: ${it.path} (${it.sizeBytes} bytes)"
         }
     }
 }

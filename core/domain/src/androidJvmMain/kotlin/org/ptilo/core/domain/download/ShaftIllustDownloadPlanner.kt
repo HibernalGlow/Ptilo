@@ -10,11 +10,38 @@ import ceui.pixiv.download.model.DownloadItem
 import ceui.pixiv.download.model.RelativePath
 import ceui.pixiv.download.sanitize.FsSanitizer
 import ceui.pixiv.download.config.OverwritePolicy as ShaftOverwritePolicy
+import ceui.pixiv.download.template.DefaultTemplates as ShaftDefaultTemplates
 
 actual fun planIllustDownloadPath(
     template: String,
     meta: ItemMeta,
     extension: String,
+    numbering: PageNumbering,
+    overwrite: OverwritePolicy,
+    exists: (String) -> Boolean,
+): IllustDownloadPath = planDownload(
+    item = DownloadItem(Bucket.Illust, extension, "image/$extension", "", meta.toShaft()),
+    template = template,
+    numbering = numbering,
+    overwrite = overwrite,
+    exists = exists,
+)
+
+actual fun planIllustrationCaptionPath(
+    meta: ItemMeta,
+    overwrite: OverwritePolicy,
+    exists: (String) -> Boolean,
+): IllustDownloadPath = planDownload(
+    item = DownloadItem(Bucket.Caption, "txt", "text/plain", "", meta.toShaft()),
+    template = ShaftDefaultTemplates.CAPTION,
+    numbering = PageNumbering(),
+    overwrite = overwrite,
+    exists = exists,
+)
+
+private fun planDownload(
+    item: DownloadItem,
+    template: String,
     numbering: PageNumbering,
     overwrite: OverwritePolicy,
     exists: (String) -> Boolean,
@@ -28,9 +55,8 @@ actual fun planIllustDownloadPath(
     val planner = Downloads(
         configProvider = { config },
         backendFactory = { backend },
-        preparePath = { _, path -> path.withLegacyExtension(extension) },
+        preparePath = { download, path -> path.withLegacyExtension(download.ext) },
     )
-    val item = DownloadItem(Bucket.Illust, extension, "image/$extension", "", meta.toShaft())
     val plan = planner.plan(item)
     return IllustDownloadPath(plan.path.joinTo(), plan.skip)
 }

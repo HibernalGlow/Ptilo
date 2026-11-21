@@ -6,25 +6,32 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.ptilo.core.contracts.ErrorCode
 import org.ptilo.core.domain.DownloadGateway
 import org.ptilo.core.domain.DownloadTask
 import org.ptilo.core.domain.PagedItems
 import org.ptilo.core.domain.PixivGateway
 import org.ptilo.core.domain.PixivIllust
+import org.ptilo.core.domain.PixivTag
 import org.ptilo.core.domain.PixivUser
 import org.ptilo.core.domain.PlatformFileSystem
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.TaskRepository
 import org.ptilo.core.domain.UgoiraMetadata
+import org.ptilo.core.domain.defaultPlatformFileSystem
 import org.ptilo.core.domain.download.OverwritePolicy
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
 class DownloadUseCasesTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
 
     private class TestSettingsRepo(initial: PtiloSettings = PtiloSettings()) : SettingsRepository {
         var current: PtiloSettings = initial
@@ -539,5 +546,124 @@ class DownloadUseCasesTest {
         } finally {
             directory.deleteRecursively()
         }
+    }
+
+    @Test
+    fun automaticCaptionUsesShaftTextAndIndependentPathExactlyOnce() = runBlocking {
+        val fixture = CaptionFixture(type = "manga", caption = " <b>第一行</b><br />第二行 ")
+        fixture.settings.current = fixture.settings.current.copy(downloadOverwritePolicy = OverwritePolicy.Rename)
+        val response = fixture.download()
+
+        assertTrue(response.ok)
+        val data = requireNotNull(response.data)
+        assertEquals(2, fixture.downloadedUrls.size)
+        assertEquals(2048L, data.downloadedBytes)
+        assertEquals(2048L, data.totalBytes)
+        val txt = data.files.single { it.format == "txt" }
+        assertEquals(fixture.captionFile.path, txt.path)
+        assertEquals(fixture.captionFile.length(), txt.sizeBytes)
+        assertEquals(listOf(fixture.captionFile), fixture.captionFile.parentFile.listFiles()?.toList())
+        assertEquals(
+            "标题：作品\n\n作者：作者\n\n作者ID：5\n\n作品ID：42\n\n" +
+                "作品链接：https://www.pixiv.net/artworks/42\n\n标签：测试, tag\n\n简介：\n第一行\n第二行\n",
+            fixture.captionFile.readText(Charsets.UTF_8)
+        )
+    }
+
+    @Test
+    fun automaticCaptionHonorsSettingQueueAndCleanedLengthThreshold() = runBlocking {
+        val fixture = CaptionFixture(caption = " <b>短文</b> ")
+        fixture.settings.current = fixture.settings.current.copy(autoExportIllustCaption = false)
+        assertTrue(fixture.download().ok)
+        assertFalse(fixture.captionFile.exists())
+
+        fixture.settings.current = fixture.settings.current.copy(autoExportIllustCaption = true, autoExportCaptionMinLength = 3)
+        assertTrue(fixture.download().ok)
+        assertFalse(fixture.captionFile.exists())
+
+        fixture.settings.current = fixture.settings.current.copy(autoExportCaptionMinLength = 2)
+        assertTrue(fixture.download(executeNow = false).ok)
+        assertFalse(fixture.captionFile.exists())
+
+        assertTrue(fixture.download().ok)
+        assertTrue(fixture.captionFile.exists())
+    }
+
+    @Test
+    fun ugoiraSupportsManualCaptionOnlyAndEmptyCaptionReportsNotFound() = runBlocking {
+        val fixture = CaptionFixture(type = "ugoira", caption = "动图简介")
+        fixture.settings.current = fixture.settings.current.copy(autoExportCaptionMinLength = 1)
+        assertTrue(fixture.download().ok)
+        assertFalse(fixture.captionFile.exists())
+
+        fixture.settings.current = fixture.settings.current.copy(autoExportIllustCaption = false, autoExportCaptionMinLength = 100)
+        val exported = fixture.useCases.exportIllustrationCaption(42)
+        assertEquals(fixture.captionFile.path, exported.data?.path)
+
+        val empty = CaptionFixture(caption = " <b></b><br> ")
+        assertEquals(ErrorCode.NOT_FOUND, empty.useCases.exportIllustrationCaption(42).error?.code)
+        assertFalse(empty.captionFile.exists())
+    }
+
+    @Test
+    fun captionUsesShaftSkipRenameAndReplacePolicies() = runBlocking {
+        val fixture = CaptionFixture(caption = "新简介")
+        fixture.captionFile.parentFile.mkdirs()
+        fixture.captionFile.writeText("旧简介")
+
+        fixture.settings.current = fixture.settings.current.copy(downloadOverwritePolicy = OverwritePolicy.Skip)
+        assertEquals(fixture.captionFile.path, fixture.useCases.exportIllustrationCaption(42).data?.path)
+        assertEquals("旧简介", fixture.captionFile.readText())
+
+        fixture.settings.current = fixture.settings.current.copy(downloadOverwritePolicy = OverwritePolicy.Rename)
+        val renamed = File(fixture.captionFile.parentFile, "作品_42 (1).txt")
+        assertEquals(renamed.path, fixture.useCases.exportIllustrationCaption(42).data?.path)
+        assertTrue(renamed.readText().endsWith("新简介\n"))
+        assertEquals("旧简介", fixture.captionFile.readText())
+
+        fixture.settings.current = fixture.settings.current.copy(downloadOverwritePolicy = OverwritePolicy.Replace)
+        assertEquals(fixture.captionFile.path, fixture.useCases.exportIllustrationCaption(42).data?.path)
+        assertTrue(fixture.captionFile.readText().endsWith("新简介\n"))
+        assertEquals(setOf(renamed, fixture.captionFile), fixture.captionFile.parentFile.listFiles()?.toSet())
+    }
+
+    @Test
+    fun failedCaptionWriteDoesNotFailImageDownload() = runBlocking {
+        val fixture = CaptionFixture(caption = "简介")
+        fixture.captionFile.parentFile.writeText("not a directory")
+
+        val response = fixture.download()
+        assertTrue(response.ok)
+        assertEquals(listOf("jpg", "jpg"), response.data?.files?.map { it.format })
+        assertEquals(ErrorCode.IO_ERROR, fixture.useCases.exportIllustrationCaption(42).error?.code)
+    }
+
+    private inner class CaptionFixture(type: String = "illust", caption: String) {
+        private val directory = temporaryFolder.newFolder()
+        val captionFile = File(directory, "ShaftDescriptions/作品_42.txt")
+        private val fs = defaultPlatformFileSystem()
+        val settings = TestSettingsRepo(PtiloSettings(
+            desktopDownloadDir = directory.path,
+            autoExportIllustCaption = true,
+            directDownloadAllImage = true,
+        ))
+        private val pixiv = TestPixivGateway().apply {
+            illusts[42] = PixivIllust(
+                id = 42, title = "作品", type = type, caption = caption, user = PixivUser(id = 5, name = "作者"),
+                tags = listOf(PixivTag("测试"), PixivTag(" "), PixivTag("tag")),
+                pageUrls = listOf("https://i.pximg.net/42_p0.jpg", "https://i.pximg.net/42_p1.jpg"),
+            )
+        }
+        val downloadedUrls = ConcurrentHashMap.newKeySet<String>()
+        private val gateway = object : DownloadGateway {
+            override suspend fun downloadFile(
+                url: String, destPath: String, settings: PtiloSettings, onProgress: (Long, Long) -> Unit,
+            ): Result<Long> {
+                downloadedUrls.add(url)
+                return Result.success(fs.writeBytes(destPath, ByteArray(1024)))
+            }
+        }
+        val useCases = DownloadAndTaskUseCases(pixiv, gateway, TestTaskRepo(), settings, fs)
+        suspend fun download(executeNow: Boolean = true) = useCases.downloadIllustration(42, executeNow = executeNow)
     }
 }
