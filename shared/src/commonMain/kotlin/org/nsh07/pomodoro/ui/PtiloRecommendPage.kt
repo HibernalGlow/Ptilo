@@ -147,6 +147,7 @@ fun PtiloRecommendPage(
                         PtiloMediaLensSelector(
                             selected = lens,
                             onSelect = { lens = it },
+                            modifier = Modifier.weight(1f, fill = false),
                             compact = isCompact
                         )
                     }

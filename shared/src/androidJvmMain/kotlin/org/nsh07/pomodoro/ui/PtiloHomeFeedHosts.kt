@@ -135,7 +135,14 @@ internal fun DiscoverTabHost(
                     onSelectIllust = onSelectIllust,
                     onQuickDownload = onQuickDownload,
                     headerTrailing = if (navigation != null) {
-                        { PtiloMediaLensSelector(rankingLens, { rankingLens = it }, options = rankingOptions, compact = windowTier == PtiloWindowTier.PHONE) }
+                        {
+                            PtiloMediaLensSelector(
+                                rankingLens, { rankingLens = it },
+                                modifier = Modifier.weight(1f, fill = false),
+                                options = rankingOptions,
+                                compact = windowTier == PtiloWindowTier.PHONE
+                            )
+                        }
                     } else null
                 )
             }

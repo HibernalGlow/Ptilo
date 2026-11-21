@@ -102,6 +102,7 @@ fun PtiloFollowingPage(
                     PtiloMediaLensSelector(
                         selected = lens,
                         onSelect = { lens = it },
+                        modifier = Modifier.weight(1f, fill = false),
                         compact = isPhone,
                         counts = mapOf(
                             PtiloMediaLens.ALL to (items.size + novelSnapshot.items.size),
