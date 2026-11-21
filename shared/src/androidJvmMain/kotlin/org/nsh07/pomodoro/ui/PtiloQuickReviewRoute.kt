@@ -93,6 +93,8 @@ internal fun PtiloQuickReviewRoute(
                 ) {
                     when (action) {
                         QuickReviewAction.Start -> ReviewResult(startReview(pixiv, statistics, accountId))
+                        is QuickReviewCommand.SavePreferences, is QuickReviewCommand.ResetRead ->
+                            ReviewResult(editQuickReview(pixiv, statistics, accountId, action))
                         QuickReviewAction.LoadImages -> loadReviewImages(pixiv, accountId, previous, token)
                         else -> quickReviewTransaction { it.applyAction(accountId, previous, action, token) }
                     }
@@ -189,6 +191,7 @@ private fun QuickReviewStore.applyAction(
             clearBatch(accountId)
             nextToken = null
         }
+        is QuickReviewCommand.SavePreferences, is QuickReviewCommand.ResetRead,
         QuickReviewAction.Start, QuickReviewAction.LoadImages ->
             error("This command is handled before updating the active work.")
     }

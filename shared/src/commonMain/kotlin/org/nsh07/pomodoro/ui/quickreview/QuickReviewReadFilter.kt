@@ -7,7 +7,7 @@ internal fun QuickReviewPreferences.startImagePage(
     work: IllustSummaryDto, mark: QuickReviewWorkState?, bookmarked: Boolean = work.isBookmarked
 ): Int? {
     val saved = mark ?: QuickReviewWorkState(work.id)
-    val state = if (bookmarked) saved.withSeenPage(0) else saved
+    val state = if (bookmarked && !saved.ignoreBookmarkRead) saved.withSeenPage(0) else saved
     if (state.status == QuickReviewReadState.SKIPPED) return null
     if (!filterRead) return 0
     if (!includePartialImages && state.hasSeenCover) return null
@@ -21,7 +21,7 @@ internal fun QuickReviewPreferences.acceptsImage(
 internal fun QuickReviewPreferences.acceptsNovel(
     novel: NovelSummaryDto, mark: QuickReviewWorkState?, bookmarked: Boolean = novel.isBookmarked
 ): Boolean = mark?.status != QuickReviewReadState.SKIPPED &&
-    (!filterRead || (!(bookmarked || novel.isBookmarked) && mark?.hasSeenCover != true))
+    (!filterRead || (!((bookmarked || novel.isBookmarked) && mark?.ignoreBookmarkRead != true) && mark?.hasSeenCover != true))
 
 internal val QuickReviewWorkState.hasSeenCover: Boolean
     get() = status == QuickReviewReadState.READ || 0 in seenPages ||

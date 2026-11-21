@@ -21,7 +21,9 @@ data class QuickReviewWorkState(
     val lastPage: Int = 0,
     val updatedAt: Long = 0L,
     val revision: Long = 0L,
-    val seenPages: Set<Int> = emptySet()
+    val seenPages: Set<Int> = emptySet(),
+    // Explicit reset overrides the read status inferred from an existing remote bookmark.
+    val ignoreBookmarkRead: Boolean = false
 )
 
 /**
@@ -71,6 +73,7 @@ data class QuickReviewAccountSnapshot(
     val works: List<QuickReviewWorkState> = emptyList(),
     val preferences: QuickReviewPreferences = QuickReviewPreferences(),
     val importedWorkViews: Boolean = false,
+    val batchGeneration: Long = 0,
     val novels: List<QuickReviewWorkState> = emptyList()
 ) {
     fun marksFor(media: QuickReviewMedia) = if (media == QuickReviewMedia.NOVELS) novels else works

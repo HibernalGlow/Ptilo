@@ -22,10 +22,14 @@ internal fun QuickReviewSettingsItem() {
         var saved by remember { mutableStateOf<QuickReviewPreferences?>(null) }
         var error by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
+        var hasBatch by remember { mutableStateOf(false) }
         var retry by remember { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
         LaunchedEffect(retry) {
-            try { saved = quickReviewTransaction { it.preferences(accountId) }; error = null }
+            try {
+                val loaded = quickReviewTransaction { it.preferences(accountId) to (it.currentBatch(accountId) != null) }
+                saved = loaded.first; hasBatch = loaded.second; error = null
+            }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "回顾设置读取失败" }
         }
@@ -35,13 +39,32 @@ internal fun QuickReviewSettingsItem() {
                     if (!busy) {
                         busy = true
                         scope.launch {
-                            try { quickReviewTransaction { it.savePreferences(accountId, next) }; saved = next; error = null }
+                            try {
+                                hasBatch = quickReviewTransaction {
+                                    it.savePreferences(accountId, next)
+                                    it.currentBatch(accountId) != null
+                                }
+                                invalidateReviewMarks(); saved = next; error = null
+                            }
                             catch (e: CancellationException) { throw e }
                             catch (_: Exception) { error = "回顾设置未保存，请重试" }
                             finally { busy = false }
                         }
                     }
                 }, busy = busy)
+                QuickReviewResetSection(hasBatch, accountId != null, busy) { resetScope ->
+                    if (!busy) {
+                        busy = true
+                        scope.launch {
+                            try {
+                                quickReviewTransaction { it.resetReadState(accountId, resetScope) }
+                                invalidateReviewMarks(); hasBatch = false; error = null
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { error = "已读记录未重置，请重试" }
+                            finally { busy = false }
+                        }
+                    }
+                }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (saved == null && error != null) TextButton(onClick = { retry++ }) { Text("重试") }
@@ -58,7 +81,8 @@ internal fun QuickReviewSettingsContent(
     hasAccount: Boolean,
     onSave: (QuickReviewPreferences) -> Unit,
     modifier: Modifier = Modifier,
-    busy: Boolean = false
+    busy: Boolean = false,
+    saveLabel: String = "保存回顾偏好"
 ) {
     var layout by rememberSaveable(saved.layout) { mutableStateOf(saved.layout) }
     var source by rememberSaveable(saved.source) { mutableStateOf(saved.source) }
@@ -87,7 +111,7 @@ internal fun QuickReviewSettingsContent(
             } else Text("未登录时使用本机浏览历史；登录后可选关注动态与收藏。")
             ReviewFilterSwitch("过滤已读内容", filterRead, !busy, onChange = { filterRead = it })
             if (hasAccount && source == QuickReviewSource.BOOKMARKS && filterRead && (media == QuickReviewMedia.NOVELS || !includePartial)) {
-                Text("收藏计为已读；关闭过滤可回顾收藏。", style = MaterialTheme.typography.bodySmall)
+                Text("收藏默认计为已读；已重置的作品可重新回顾。", style = MaterialTheme.typography.bodySmall)
             }
             if (media == QuickReviewMedia.ILLUSTRATIONS) {
                 ReviewFilterSwitch(
@@ -105,9 +129,9 @@ internal fun QuickReviewSettingsContent(
             }
             OutlinedTextField(size, { size = it }, singleLine = true, enabled = !busy,
                 label = { Text("每批作品数") }, placeholder = { Text("不限") }, isError = parsed == null,
-                supportingText = { Text(if (parsed == null) "请输入正整数，或留空表示不限。" else "留空表示不限；来源和过滤设置在新批次生效。") },
+                supportingText = { Text(if (parsed == null) "请输入正整数，或留空表示不限。" else "按作品计数，图组算 1 件；留空不限。更改后重新生成批次，实际数量受来源与过滤影响。") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            Button(onClick = { next?.let(onSave) }, enabled = !busy && next != null && next != saved) { Text("保存回顾偏好") }
+            Button(onClick = { next?.let(onSave) }, enabled = !busy && next != null && next != saved) { Text(saveLabel) }
         }
     }
 }

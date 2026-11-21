@@ -14,7 +14,7 @@ import org.ptilo.core.contracts.NovelSummaryDto
 internal suspend fun startReview(
     pixiv: PixivUseCases, statistics: StatisticsUseCases, accountId: Long?
 ): QuickReviewPageState {
-    val saved = quickReviewTransaction { it.pageState(accountId) }
+    val (saved, generation) = quickReviewTransaction { it.pageState(accountId) to it.batchGeneration(accountId) }
     if (saved.batch != null) return saved
     val preferences = if (accountId == null) saved.preferences.copy(source = QuickReviewSource.HISTORY) else saved.preferences
     if (accountId != null && preferences.media == QuickReviewMedia.ILLUSTRATIONS && preferences.filterRead) {
@@ -25,7 +25,7 @@ internal suspend fun startReview(
         if (preferences.media == QuickReviewMedia.NOVELS) {
             val novels = loadReviewNovels(pixiv, accountId, preferences, marks)
             quickReviewTransaction { store ->
-                if (store.currentBatch(accountId) == null) {
+                if (store.batchGeneration(accountId) == generation && store.currentBatch(accountId) == null) {
                     val currentMarks = store.marks(accountId, QuickReviewMedia.NOVELS)
                     val candidates = novels.filter { preferences.acceptsNovel(it, currentMarks[it.id]) }
                     if (candidates.isNotEmpty()) store.startNovelBatch(accountId, candidates)
@@ -35,7 +35,7 @@ internal suspend fun startReview(
         } else {
             val works = loadReviewIllustrations(pixiv, accountId, preferences, marks)
             quickReviewTransaction { store ->
-                if (store.currentBatch(accountId) == null) {
+                if (store.batchGeneration(accountId) == generation && store.currentBatch(accountId) == null) {
                     val currentMarks = store.marks(accountId)
                     val pages = works.mapNotNull { work ->
                         preferences.startImagePage(work, currentMarks[work.id])?.let { work.id to it }
@@ -68,7 +68,7 @@ private suspend fun loadReviewIllustrations(
             mapBrowseHistoryToIllustSummaries(pixiv.reviewHistory())
         } else emptyList()
         val bookmarks = if (preferences.source != QuickReviewSource.HISTORY &&
-            (!preferences.filterRead || preferences.includePartialImages)
+            (!preferences.filterRead || preferences.includePartialImages || marks.values.any { it.ignoreBookmarkRead })
         ) {
             collectReviewBookmarks(preferences.limit, { preferences.acceptsImage(it, marks[it.id], bookmarked = true) }) { cursor ->
                 val response = pixiv.listBookmarks(Int.MAX_VALUE, maxBookmarkId = cursor)
@@ -86,8 +86,7 @@ private suspend fun loadReviewNovels(
     pixiv: PixivUseCases, accountId: Long?, preferences: QuickReviewPreferences, marks: Map<Long, QuickReviewWorkState>
 ): List<NovelSummaryDto> = withContext(Dispatchers.IO) {
     val source = preferences.source
-    if (source == QuickReviewSource.BOOKMARKS && preferences.filterRead) return@withContext emptyList()
-    val remote = if (source != QuickReviewSource.HISTORY && (source == QuickReviewSource.FOLLOWING || !preferences.filterRead)) {
+    val remote = if (source != QuickReviewSource.HISTORY && (source == QuickReviewSource.FOLLOWING || !preferences.filterRead || marks.values.any { it.ignoreBookmarkRead })) {
         val following = source == QuickReviewSource.FOLLOWING
         val path = if (following) "/v1/novel/follow" else "/v1/user/bookmarks/novel"
         collectReviewWorks(preferences.limit, NovelSummaryDto::id, { preferences.acceptsNovel(it, marks[it.id]) }) { cursor ->

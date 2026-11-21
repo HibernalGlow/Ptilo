@@ -5,6 +5,7 @@ import org.ptilo.core.contracts.PagedResult
 
 internal fun QuickReviewWorkState.withSeenPage(page: Int) = copy(
     status = if (status == QuickReviewReadState.UNREAD) QuickReviewReadState.VIEWED else status,
+    ignoreBookmarkRead = false,
     seenPages = if (seenPages.isEmpty() && status == QuickReviewReadState.VIEWED) setOf(0, page) else seenPages + page
 )
 
@@ -18,7 +19,7 @@ internal fun QuickReviewWorkState.firstUnseen(work: IllustSummaryDto): Int? {
 }
 
 internal fun QuickReviewWorkState.displayStatus(work: IllustSummaryDto): QuickReviewReadState {
-    val effective = if (work.isBookmarked) withSeenPage(0) else this
+    val effective = if (work.isBookmarked && !ignoreBookmarkRead) withSeenPage(0) else this
     return if (effective.status == QuickReviewReadState.VIEWED && effective.firstUnseen(work) == null)
         QuickReviewReadState.READ else effective.status
 }
