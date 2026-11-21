@@ -1,19 +1,25 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,11 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
@@ -46,114 +48,139 @@ internal fun PtiloSocialIllustPost(
     onDownload: () -> Unit,
     onOpenArtist: (() -> Unit)? = null
 ) {
-    val bookmarked = rememberSocialPostBookmark(illust)
-    val openArtist = LocalPtiloOpenArtist.current
-    val resolvedArtistAction = onOpenArtist ?: openArtist?.takeIf { illust.authorId > 0L }?.let { open ->
-        { open(illust.authorId, illust.authorName) }
-    }
-    val cardShape = RoundedCornerShape(settings.cardCornerRadiusDp.coerceIn(10, 30).dp)
-
+    val baseCorner = settings.cardCornerRadiusDp.coerceIn(14, 28)
+    val cornerRadius by animateDpAsState(
+        targetValue = (baseCorner + if (selected) 4 else 0).dp,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "socialPostCorner"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.secondaryContainer else colorScheme.surfaceContainerLow,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "socialPostColor"
+    )
     Surface(
-        shape = cardShape,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.58f)
-        else MaterialTheme.colorScheme.surfaceContainer,
-        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .clickable(onClick = onClick)
+        onClick = onClick,
+        shape = RoundedCornerShape(cornerRadius),
+        color = containerColor,
+        contentColor = if (selected) colorScheme.onSecondaryContainer else colorScheme.onSurface,
+        border = if (selected) BorderStroke(1.dp, colorScheme.primary) else null,
+        modifier = Modifier.widthIn(max = SocialFeedMaxWidth).fillMaxWidth()
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SocialPostHeader(illust, settings, resolvedArtistAction)
-            if (illust.title.isNotBlank()) {
-                Text(
-                    text = illust.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = settings.cardTitleMaxLines.coerceIn(1, 3),
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 14.dp)
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SocialPostAuthor(illust, settings, onOpenArtist)
+            SocialPostTitle(illust, settings)
+            SocialPostMedia(illust, settings)
+            SocialPostFooter(illust, settings, compact = false, onDownload)
+        }
+    }
+}
+
+@Composable
+internal fun SocialPostTitle(illust: IllustSummaryDto, settings: PtiloSettings, compact: Boolean = false) {
+    if (!settings.cardShowTitle || illust.title.isBlank()) return
+    Text(
+        text = illust.title,
+        style = if (compact) typography.titleSmall else typography.titleMediumEmphasized,
+        maxLines = settings.cardTitleMaxLines.coerceIn(1, if (compact) 2 else 3),
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+internal fun SocialPostFooter(
+    illust: IllustSummaryDto,
+    settings: PtiloSettings,
+    compact: Boolean,
+    onDownload: () -> Unit
+) {
+    val bookmarked = rememberSocialPostBookmark(illust)
+    val stats = buildSocialStatsLine(illust, settings, compact)
+    val hasBadges = settings.cardShowBadges && (illust.isR18 || illust.isAi || illust.isUgoira)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val metadata: @Composable () -> Unit = {
+            val content: @Composable () -> Unit = {
+                if (hasBadges) SocialPostBadges(illust)
+                if (stats.isNotEmpty()) Text(
+                    text = stats, style = typography.labelMedium, color = colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-            SocialPostMedia(illust, settings)
+            if (compact) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) { content() }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+            }
+        }
+        if (maxWidth < if (settings.cardShowQuickDownload) 182.dp else 130.dp) {
+            Column(Modifier.fillMaxWidth()) {
+                if (hasBadges || stats.isNotEmpty()) metadata()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    SocialPostActions(illust, settings, bookmarked, onDownload)
+                }
+            }
+        } else {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = buildString {
-                        if (settings.cardShowBookmarks) append("收藏 ${illust.totalBookmarks}")
-                        if (illust.pageCount > 1) {
-                            if (isNotEmpty()) append(" · ")
-                            append("${illust.pageCount} 张")
-                        }
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(Modifier.weight(1f)) { if (hasBadges || stats.isNotEmpty()) metadata() }
                 SocialPostActions(illust, settings, bookmarked, onDownload)
             }
         }
     }
 }
 
-@Composable
-private fun SocialPostHeader(
-    illust: IllustSummaryDto,
-    settings: PtiloSettings,
-    onOpenArtist: (() -> Unit)?
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 14.dp, top = 12.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        val authorLabel = "查看画师 ${illust.authorName}"
-        PtiloAuthorAvatar(
-            avatarUrl = illust.authorAvatarUrl,
-            authorName = illust.authorName,
-            settings = settings,
-            size = 48.dp,
-            modifier = if (onOpenArtist == null) Modifier else Modifier
-                .clickable(role = Role.Button, onClick = onOpenArtist)
-                .semantics { contentDescription = authorLabel }
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = illust.authorName.ifBlank { "未知画师" },
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = buildList {
-                    if (illust.isAi) add("AI")
-                    if (illust.isR18) add("R-18")
-                    if (illust.seriesId != null) add("系列")
-                }.joinToString(" · ").ifBlank { "插画作品" },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+internal fun buildSocialAuthorSubtitle(illust: IllustSummaryDto): String {
+    val parts = buildList {
+        val series = illust.seriesTitle?.takeIf { it.isNotBlank() }
+        if (series != null) {
+            add("系列 · $series")
+        } else if (illust.seriesId != null) {
+            add("系列作品")
         }
-        if (illust.pageCount > 1) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-            ) {
-                Text("${illust.pageCount}P", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-            }
+        val tagSummary = illust.tags
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.equals("R-18", ignoreCase = true) }
+            .take(2)
+            .joinToString(" ") { "#$it" }
+        if (tagSummary.isNotBlank()) add(tagSummary)
+        val datePart = illust.createDate.take(10).takeIf { it.length == 10 }
+        if (datePart != null) add(datePart)
+    }
+    return parts.joinToString(" · ").ifBlank { "插画作品" }
+}
+
+internal fun buildSocialStatsLine(illust: IllustSummaryDto, settings: PtiloSettings, compact: Boolean): String = buildList {
+    if (settings.cardShowBookmarks) {
+        add("收藏 ${formatCompactCount(illust.totalBookmarks)}")
+        if (!compact && illust.totalViews > 0) {
+            add("浏览 ${formatCompactCount(illust.totalViews)}")
         }
     }
+    if (illust.pageCount > 1) {
+        add("${illust.pageCount} 张")
+    }
+}.joinToString(" · ")
+
+internal fun formatCompactCount(count: Int): String = when {
+    count >= 10_000 -> {
+        val w = count / 1000
+        "${w / 10}.${w % 10}w"
+    }
+    count >= 1_000 -> {
+        val k = count / 100
+        "${k / 10}.${k % 10}k"
+    }
+    else -> count.toString()
 }
 
 @Composable
@@ -169,16 +196,23 @@ internal fun rememberSocialPostBookmark(illust: IllustSummaryDto): Boolean {
 }
 
 @Composable
-internal fun SocialPostActions(
+private fun SocialPostActions(
     illust: IllustSummaryDto,
     settings: PtiloSettings,
     bookmarked: Boolean,
     onDownload: () -> Unit
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilledTonalIconButton(
-            onClick = { PtiloBookmarkStore.toggle(illust) },
-            shapes = IconButtonDefaults.shapes(),
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FilledTonalIconToggleButton(
+            checked = bookmarked,
+            onCheckedChange = { PtiloBookmarkStore.toggle(illust) },
+            shapes = IconButtonDefaults.toggleableShapes(),
+            colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                containerColor = colorScheme.surfaceContainerHighest,
+                contentColor = colorScheme.onSurfaceVariant,
+                checkedContainerColor = colorScheme.tertiaryContainer,
+                checkedContentColor = colorScheme.onTertiaryContainer
+            ),
             modifier = Modifier.size(48.dp)
         ) {
             Icon(
@@ -191,13 +225,13 @@ internal fun SocialPostActions(
             FilledTonalIconButton(
                 onClick = onDownload,
                 shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = colorScheme.surfaceContainerHigh,
+                    contentColor = colorScheme.onSurfaceVariant
+                ),
                 modifier = Modifier.size(48.dp)
             ) {
-                Icon(
-                    painter = painterResource(Res.drawable.download),
-                    contentDescription = "下载",
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(painterResource(Res.drawable.download), contentDescription = "下载", modifier = Modifier.size(18.dp))
             }
         }
     }

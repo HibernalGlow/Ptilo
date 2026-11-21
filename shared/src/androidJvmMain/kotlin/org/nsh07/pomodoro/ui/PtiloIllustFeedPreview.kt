@@ -13,6 +13,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.UserDetailDto
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.MultiImageLayoutMode
 import org.ptilo.core.domain.PtiloSettings
@@ -57,6 +58,13 @@ private fun AdaptiveSocialFeedDesktopPreview() = FeedPreview(
     settings = PtiloSettings(mergeSingleImagePosts = true, cardShowQuickDownload = true)
 )
 
+@Preview(name = "Illustrations · compact author profiles · large text", widthDp = 320, heightDp = 820, fontScale = 1.3f)
+@Composable
+private fun AdaptiveSocialFeedLargeTextPreview() = FeedPreview(
+    layout = FeedLayoutMode.SOCIAL, interleaveAlbum = true,
+    settings = PtiloSettings(mergeSingleImagePosts = true, cardShowQuickDownload = true)
+)
+
 @Preview(name = "Adaptive merging switch · large text", widthDp = 320, fontScale = 1.3f)
 @Composable
 private fun MergeSingleImagePostsSettingPreview() {
@@ -88,13 +96,54 @@ private fun FeedPreview(
     settings: PtiloSettings = PtiloSettings()
 ) {
     val single = IllustSummaryDto(
-        id = 101, title = "沿着海岸回家", authorId = 1, authorName = "纸风车工作室",
-        width = 1160, height = 780, pageCount = 1, totalBookmarks = 327, totalViews = 1810,
-        isBookmarked = true, isAi = false, isR18 = false, tags = emptyList(), previewUrl = "fixture:coast"
+        id = 101,
+        title = "沿着海岸回家",
+        authorId = 1,
+        authorName = "纸风车工作室",
+        width = 1160,
+        height = 780,
+        pageCount = 1,
+        totalBookmarks = 327,
+        totalViews = 1810,
+        isBookmarked = true,
+        isAi = false,
+        isR18 = false,
+        tags = listOf("風景", "海辺", "夕方"),
+        previewUrl = "fixture:coast",
+        createDate = "2026-11-20T18:30:00+09:00"
     )
-    val portrait = single.copy(id = 102, title = "深夜车站与最后一班列车", width = 780, height = 1180, isBookmarked = false)
-    val album = single.copy(id = 103, title = "六张冬日速写", pageCount = 6, pageUrls = List(6) { "fixture:page/$it" })
-    CompositionLocalProvider(LocalInspectionMode provides true) {
+    val portrait = single.copy(
+        id = 102,
+        title = "深夜车站与最后一班列车",
+        authorId = 2,
+        authorName = "夜行猫",
+        width = 780,
+        height = 1180,
+        totalBookmarks = 1293,
+        totalViews = 14200,
+        isBookmarked = false,
+        isR18 = true,
+        tags = listOf("オリジナル", "夜"),
+        createDate = "2026-11-21T01:15:00+09:00"
+    )
+    val album = single.copy(
+        id = 103,
+        title = "六张冬日速写",
+        authorId = 3,
+        authorName = "冬木",
+        pageCount = 6,
+        pageUrls = List(6) { "fixture:page/$it" },
+        tags = listOf("スケッチ", "冬")
+    )
+    val artistProfiles = mapOf(
+        1L to UserDetailDto(1, "纸风车工作室", "paperwind", "", "画海边的日常，也收集傍晚的颜色。"),
+        2L to UserDetailDto(2, "夜行猫", "nightcat", "", "记录夜晚的街景、末班车和那些错过的故事。")
+    )
+    CompositionLocalProvider(
+        LocalInspectionMode provides true,
+        LocalPtiloOpenArtist provides { _, _ -> },
+        LocalSocialArtistPreviewProfiles provides artistProfiles
+    ) {
         TomatoTheme(darkTheme = dark, dynamicColor = false) {
             Surface {
                 PtiloIllustFeedLayout(
@@ -108,7 +157,7 @@ private fun FeedPreview(
                     selectedId = portrait.id,
                     bottomPadding = 12.dp,
                     minCardWidth = 140.dp,
-                    spacing = 8.dp,
+                    spacing = 12.dp,
                     onSelectIllust = {},
                     onQuickDownload = {},
                     modifier = Modifier.padding(12.dp)
