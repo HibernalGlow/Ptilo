@@ -1,0 +1,46 @@
+package org.ptilo.infrastructure.network
+
+import okhttp3.Request
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.ptilo.core.domain.ProxyType
+import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.network.PixivNetworkMode.*
+import org.ptilo.core.domain.network.PixivNetworkPolicy
+import org.ptilo.core.domain.network.PixivNetworkTarget.*
+import java.io.IOException
+import java.net.Proxy
+
+class PixivNetworkDispatcherTest {
+    @Test
+    fun modesAreAppliedIndependentlyToClients() {
+        val settings = PtiloSettings(
+            directConnect = true,
+            pixivNetworkPolicy = PixivNetworkPolicy(appApi = STANDARD, oauth = ENHANCED, web = COMPATIBLE, image = QUIC)
+        )
+        assertNull(PixivNetworkFactory.createApiClient(settings).proxy)
+        assertEquals(Proxy.NO_PROXY, PixivNetworkFactory.createWebClient(settings).proxy)
+        assertEquals(Proxy.NO_PROXY, PixivNetworkFactory.createImageClient(settings).proxy)
+        assertEquals(PixivCompatibleNetworkBackend, PixivNetworkDispatcher.plan(settings, IMAGE).backend)
+        val call = PixivNetworkFactory.createOAuthClient(settings).newCall(
+            Request.Builder().url("https://oauth.secure.pixiv.net/auth/token").build()
+        )
+        assertTrue(assertThrows(IOException::class.java) { call.execute().close() }.message.orEmpty().contains("ECH"))
+    }
+
+    @Test
+    fun explicitProxyWinsWithoutChangingIndependentRoutes() {
+        val settings = PtiloSettings(
+            desktopProxyType = ProxyType.HTTP,
+            pixivNetworkPolicy = PixivNetworkPolicy(appApi = QUIC, oauth = ENHANCED)
+        )
+        assertEquals(Proxy.Type.HTTP, PixivNetworkFactory.createApiClient(settings).proxy!!.type())
+        assertNull(PixivNetworkDispatcher.plan(settings, OAUTH).backend)
+        val reverseProxy = settings.copy(desktopProxyType = ProxyType.SYSTEM, appApiProxy = "https://proxy.example")
+        assertEquals(StandardPixivNetworkBackend, PixivNetworkDispatcher.plan(reverseProxy, APP_API).backend)
+        assertNull(PixivNetworkDispatcher.plan(reverseProxy, OAUTH).backend)
+    }
+}

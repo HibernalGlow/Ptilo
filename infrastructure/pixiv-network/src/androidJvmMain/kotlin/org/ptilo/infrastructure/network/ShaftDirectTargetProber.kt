@@ -297,7 +297,8 @@ internal class ShaftDirectTargetProber(
 
     private fun buildHandshakeClient(cfg: TargetConfig, settings: PtiloSettings): OkHttpClient {
         val base = when (cfg.kind) {
-            TargetKind.APP_API, TargetKind.WEB_API -> PixivNetworkFactory.createApiClient(settings)
+            TargetKind.APP_API -> PixivNetworkFactory.createApiClient(settings)
+            TargetKind.WEB_API -> PixivNetworkFactory.createWebClient(settings)
             TargetKind.IMAGE -> PixivNetworkFactory.createImageClient(settings)
             TargetKind.PIXSHAFT -> OkHttpClient.Builder().apply {
                 PixivNetworkFactory.applyProxy(this, settings)

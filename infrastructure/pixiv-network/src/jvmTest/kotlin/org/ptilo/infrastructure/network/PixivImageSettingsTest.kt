@@ -7,7 +7,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.PtiloSettings
@@ -22,18 +22,13 @@ class PixivImageSettingsTest {
     }
 
     @Test
-    fun noSniUsesUpstreamTlsOnlyForExplicitOfficialImageCompatibility() {
-        val compatibility = PtiloSettings(directConnect = true, allowInsecureNoSniImageTls = true)
-        val client = PixivNetworkFactory.createImageClient(compatibility)
-        assertTrue(client.sslSocketFactory is RubySSLSocketFactory)
-        assertEquals(listOf(Protocol.HTTP_1_1), client.protocols)
-        assertFalse(PixivNetworkFactory.createApiClient(compatibility).sslSocketFactory is RubySSLSocketFactory)
-        assertFalse(PixivNetworkFactory.createOAuthClient(compatibility).sslSocketFactory is RubySSLSocketFactory)
-        for (normal in listOf(compatibility.copy(directConnect = false),
-            compatibility.copy(allowInsecureNoSniImageTls = false),
-            compatibility.copy(imageHostMode = ImageHostMode.CUSTOM, customImageHost = "images.example.test"))) {
-            assertFalse(PixivNetworkFactory.createImageClient(normal).sslSocketFactory is RubySSLSocketFactory)
-        }
+    fun importedInsecureFlagDoesNotDisableCertificateOrHostnameVerification() {
+        val legacy = PtiloSettings(directConnect = true, allowInsecureNoSniImageTls = true)
+        val client = PixivNetworkFactory.createImageClient(legacy)
+        val verified = okhttp3.OkHttpClient()
+        assertSame(verified.hostnameVerifier, client.hostnameVerifier)
+        assertFalse(client.sslSocketFactory is RubySSLSocketFactory)
+        assertEquals(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1), client.protocols)
     }
 
     @Test

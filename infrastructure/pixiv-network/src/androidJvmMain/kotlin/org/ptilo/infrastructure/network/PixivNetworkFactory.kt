@@ -1,8 +1,6 @@
 package org.ptilo.infrastructure.network
 
 import ceui.lisa.http.BufferCorruptionGuardInterceptor
-import ceui.lisa.http.RubySSLSocketFactory
-import ceui.lisa.http.TrustAllCertManager
 import ceui.lisa.http.AppApiTimeouts
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
@@ -10,9 +8,9 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
-import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.network.PixivNetworkTarget
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
@@ -27,15 +25,26 @@ object PixivNetworkFactory {
         settings: PtiloSettings,
         bearerTokenProvider: () -> String? = { null },
         onRefreshToken: (() -> String?)? = null
+    ): OkHttpClient = createAppOrWebClient(settings, PixivNetworkTarget.APP_API, bearerTokenProvider, onRefreshToken)
+
+    fun createWebClient(settings: PtiloSettings): OkHttpClient =
+        createAppOrWebClient(settings, PixivNetworkTarget.WEB, { null }, null)
+
+    private fun createAppOrWebClient(
+        settings: PtiloSettings,
+        target: PixivNetworkTarget,
+        bearerTokenProvider: () -> String?,
+        onRefreshToken: (() -> String?)?
     ): OkHttpClient {
+        val plan = PixivNetworkDispatcher.plan(settings, target)
         val builder = OkHttpClient.Builder()
             .connectTimeout(AppApiTimeouts.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(AppApiTimeouts.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(AppApiTimeouts.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.directConnect || settings.desktopProxyType == ProxyType.DIRECT))
+            .dns(dnsFor(settings, plan))
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
 
-        configureProxy(builder, settings)
+        configureProxy(builder, settings, plan.directConnect)
 
         builder.addInterceptor { chain ->
             val original = chain.request()
@@ -60,7 +69,7 @@ object PixivNetworkFactory {
             builder.addInterceptor(TokenRefreshInterceptor(onRefreshToken))
         }
 
-        if (settings.appApiProxy.isNotBlank()) {
+        if (target == PixivNetworkTarget.APP_API && settings.appApiProxy.isNotBlank()) {
             builder.addInterceptor { chain ->
                 val req = chain.request()
                 val rewritten = AppApiProxyRewriter.rewrite(req.url, settings.appApiProxy)
@@ -68,19 +77,20 @@ object PixivNetworkFactory {
             }
         }
 
-        installDirectTransport(builder, settings)
+        PixivNetworkDispatcher.install(builder, settings, plan)
         return builder.build()
     }
 
     fun createOAuthClient(settings: PtiloSettings): OkHttpClient {
+        val plan = PixivNetworkDispatcher.plan(settings, PixivNetworkTarget.OAUTH)
         val builder = OkHttpClient.Builder()
             .connectTimeout(AppApiTimeouts.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(AppApiTimeouts.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(AppApiTimeouts.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.directConnect || settings.desktopProxyType == ProxyType.DIRECT))
+            .dns(dnsFor(settings, plan))
             .protocols(listOf(Protocol.HTTP_1_1))
 
-        configureProxy(builder, settings)
+        configureProxy(builder, settings, plan.directConnect)
 
         builder.addInterceptor { chain ->
             val original = chain.request()
@@ -99,13 +109,14 @@ object PixivNetworkFactory {
             chain.proceed(reqBuilder.build())
         }
 
-        installDirectTransport(builder, settings)
+        PixivNetworkDispatcher.install(builder, settings, plan)
         return builder.build()
     }
 
     fun createImageClient(settings: PtiloSettings): OkHttpClient {
+        val plan = PixivNetworkDispatcher.plan(settings, PixivNetworkTarget.IMAGE)
         val rawTimeout = if (settings.imageReadTimeoutSeconds > 0) settings.imageReadTimeoutSeconds else settings.imageReadTimeout
-        val timeout = ceui.lisa.http.ImageReadTimeout.clampSeconds(rawTimeout, settings.directConnect).toLong()
+        val timeout = ceui.lisa.http.ImageReadTimeout.clampSeconds(rawTimeout, plan.directConnect).toLong()
         // 桌面瀑布流同时展示 16~24 张缩略图，默认 maxRequestsPerHost=5 会导致严重排队；提升单域名并发与连接池复用
         val imageDispatcher = Dispatcher().apply {
             maxRequests = 64
@@ -117,21 +128,11 @@ object PixivNetworkFactory {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(timeout, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.directConnect || settings.desktopProxyType == ProxyType.DIRECT))
+            .dns(dnsFor(settings, plan))
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
             .addNetworkInterceptor(BufferCorruptionGuardInterceptor())
 
-        configureProxy(builder, settings)
-
-        val isolatedNoSni = settings.allowInsecureNoSniImageTls &&
-            settings.directConnect &&
-            settings.imageHostMode == ImageHostMode.PIXIV
-
-        if (isolatedNoSni) {
-            builder.protocols(listOf(Protocol.HTTP_1_1))
-            installNoSniTls(builder)
-        } else {
-            builder.protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
-        }
+        configureProxy(builder, settings, plan.directConnect)
 
         builder.addInterceptor { chain ->
             val req = chain.request()
@@ -144,13 +145,15 @@ object PixivNetworkFactory {
             chain.proceed(newReq)
         }
 
+        PixivNetworkDispatcher.install(builder, settings, plan)
         return builder.build()
     }
 
-    internal fun installNoSniTls(builder: OkHttpClient.Builder, hostAllowList: Set<String> = DoHDnsResolver.PIXIV_IMAGE_HOSTS) {
-        builder.sslSocketFactory(RubySSLSocketFactory(), TrustAllCertManager())
-        builder.hostnameVerifier { host, _ -> host.lowercase() in hostAllowList }
-    }
+    private fun dnsFor(settings: PtiloSettings, plan: PixivNetworkPlan) = DoHDnsResolver(
+        useSecureDns = plan.directConnect || settings.useSecureDns,
+        directConnect = plan.directConnect,
+        bypassProxy = plan.directConnect || settings.desktopProxyType == ProxyType.DIRECT
+    )
 
     internal fun applyProxy(builder: OkHttpClient.Builder, settings: PtiloSettings) = configureProxy(builder, settings)
 
@@ -163,13 +166,17 @@ object PixivNetworkFactory {
         return PlatformDirectConnectBridge.installDirectApiInterceptor(builder)
     }
 
-    private fun configureProxy(builder: OkHttpClient.Builder, settings: PtiloSettings) {
+    private fun configureProxy(
+        builder: OkHttpClient.Builder,
+        settings: PtiloSettings,
+        directConnect: Boolean = settings.directConnect
+    ) {
         when (settings.desktopProxyType) {
             ProxyType.DIRECT -> builder.proxy(Proxy.NO_PROXY)
             // Direct mode is an explicit transport choice. Do not let a JVM/OS
             // ProxySelector silently route the API back through a fake-IP tunnel.
             // Explicit HTTP/SOCKS5 modes remain opt-in and are handled below.
-            ProxyType.SYSTEM -> if (settings.directConnect) builder.proxy(Proxy.NO_PROXY)
+            ProxyType.SYSTEM -> if (directConnect) builder.proxy(Proxy.NO_PROXY)
             ProxyType.HTTP -> if (settings.desktopProxyHost.isNotBlank() && settings.desktopProxyPort > 0) {
                 builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(settings.desktopProxyHost, settings.desktopProxyPort)))
             }

@@ -149,7 +149,7 @@ internal class ShaftDirectImageProber(
     }
 
     fun buildWebProbeClient(settings: PtiloSettings): OkHttpClient {
-        val builder = PixivNetworkFactory.createApiClient(settings).newBuilder()
+        val builder = PixivNetworkFactory.createWebClient(settings).newBuilder()
             .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS)

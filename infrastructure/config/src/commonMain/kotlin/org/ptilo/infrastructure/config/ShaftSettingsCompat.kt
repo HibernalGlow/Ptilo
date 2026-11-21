@@ -365,6 +365,7 @@ object ShaftSettingsCompat {
             desktopProxyHost = desktopProxyHost,
             desktopProxyPort = desktopProxyPort,
             allowInsecureNoSniImageTls = allowInsecureNoSni,
+            pixivNetworkPolicy = readPixivNetworkPolicy(extObj["pixivNetworkPolicy"]),
             appTheme = extObj["appTheme"]?.jsonPrimitive?.content ?: "auto",
             seedColorArgb = extObj["seedColorArgb"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0xFF6B5CE7L,
             blackTheme = extObj["blackTheme"]?.jsonPrimitive?.booleanOrNull ?: false,
@@ -662,6 +663,7 @@ object ShaftSettingsCompat {
                     put("desktopProxyHost", settings.desktopProxyHost)
                     put("desktopProxyPort", settings.desktopProxyPort)
                     put("allowInsecureNoSniImageTls", settings.allowInsecureNoSniImageTls)
+                    put("pixivNetworkPolicy", writePixivNetworkPolicy(settings.pixivNetworkPolicy))
                     put("novelFontSize", settings.novelFontSize)
                     put("novelLineSpacing", settings.novelLineSpacing)
                     put("fileNameTemplate", settings.fileNameTemplate)
@@ -758,6 +760,7 @@ object ShaftSettingsCompat {
     }
 
     fun getByKey(settings: PtiloSettings, key: String): String? {
+        pixivNetworkTargetForKey(key)?.let { return settings.pixivNetworkPolicy.modeFor(it).name }
         return when (key.lowercase()) {
             "network.directconnect", "autofuckchina" -> settings.directConnect.toString()
             "network.usesecuredns", "usesecuredns" -> settings.useSecureDns.toString()
@@ -798,6 +801,7 @@ object ShaftSettingsCompat {
     }
 
     fun setByKey(settings: PtiloSettings, key: String, value: String): PtiloSettings? {
+        pixivNetworkTargetForKey(key)?.let { return setPixivNetworkMode(settings, it, value) }
         return when (key.lowercase()) {
             "network.directconnect", "autofuckchina" -> settings.copy(directConnect = value.toBooleanStrictOrNull() ?: return null)
             "network.usesecuredns", "usesecuredns" -> settings.copy(useSecureDns = value.toBooleanStrictOrNull() ?: return null)

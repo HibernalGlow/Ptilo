@@ -2,6 +2,7 @@ package org.ptilo.core.domain
 
 import kotlinx.serialization.Serializable
 import org.ptilo.core.domain.download.OverwritePolicy
+import org.ptilo.core.domain.network.PixivNetworkPolicy
 
 @Serializable
 enum class ImageHostMode(val ordinalValue: Int, val displayName: String) {
@@ -408,6 +409,8 @@ data class PtiloSettings(
     val desktopProxyHost: String = "127.0.0.1",
     val desktopProxyPort: Int = 7890,
     val allowInsecureNoSniImageTls: Boolean = false,
+    /** Per-target policy; legacy directConnect remains the compatibility switch. */
+    val pixivNetworkPolicy: PixivNetworkPolicy = PixivNetworkPolicy(),
 
     // Tomato Expressive 外观、主题色板、对比度与多语言持久化（Ptilo 拓展）
     val appTheme: String = "auto",

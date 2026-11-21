@@ -17,7 +17,8 @@ class PixivDiagnosticsClient : NetworkDiagnosticsGateway {
         // 1. App API 连通性 + 提取真实样本图 URL
         val (appApiItem, sampleImageUrl) = probeAppApiAndExtractSample(apiClient)
         // 2. Web API 连通性
-        val webApiItem = probe(apiClient, "Web API", "https://www.pixiv.net/", true)
+        val webClient = PixivNetworkFactory.createWebClient(settings)
+        val webApiItem = probe(webClient, "Web API", "https://www.pixiv.net/", true)
         // 3. 图床握手（走当前 ImageHostMode 重写逻辑）
         val imageHostItem = probe(
             imageClient,
@@ -28,7 +29,7 @@ class PixivDiagnosticsClient : NetworkDiagnosticsGateway {
         // 4. 样本吞吐测速（优先使用 Walkthrough 返回的真实缩略图，否则回退 Web 静态资源）
         val throughputTarget = sampleImageUrl ?: "https://www.pixiv.net/favicon.ico"
         val throughputItem = probeThroughput(
-            client = if (sampleImageUrl != null) imageClient else apiClient,
+            client = if (sampleImageUrl != null) imageClient else webClient,
             name = "Sample Throughput",
             url = throughputTarget
         )

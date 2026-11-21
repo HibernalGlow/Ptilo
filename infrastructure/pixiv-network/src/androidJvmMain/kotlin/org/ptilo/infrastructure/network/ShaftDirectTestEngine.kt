@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Adapts Shaft's NetworkTestViewModel and CfBlockDetector diagnostics for CMP and CLI.
  * Android uses the upstream Cronet adapter. Desktop uses HTTP/3 curl for API transport.
- * Both platforms compile Shaft's original image-only No-SNI TLS implementation.
+ * The compatibility path retains standard HTTPS certificate and hostname verification.
  */
 class ShaftDirectTestEngine {
 
@@ -128,6 +128,11 @@ class ShaftDirectTestEngine {
                     "直连 ${onOff(direct)} · App API 代理 ${proxyRoot?.let(::maskProxyUrl) ?: "关"} · 图床 $imageHostLabel"
             )
             log("")
+
+            org.ptilo.core.domain.network.PixivNetworkTarget.entries.forEach { target ->
+                val plan = PixivNetworkDispatcher.plan(settings, target)
+                log("策略 ${target.displayName}: ${plan.requestedMode.name} · ${plan.reason}（配置，非握手结果）")
+            }
 
             val appApiCfg = targetProber.buildAppApiConfig(proxyRoot)
             val appApiTitle = appApiCfg.displayName ?: appApiCfg.host

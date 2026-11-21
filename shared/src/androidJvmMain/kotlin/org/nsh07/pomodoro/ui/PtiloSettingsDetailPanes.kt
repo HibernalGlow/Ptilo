@@ -100,7 +100,7 @@ internal fun NetworkSettingsDetailPane(
             )
             Spacer(Modifier.height(14.dp))
         }
-        // 第 1 组：直连 / DoH / 隔离 No-SNI / 超时滑块
+        // 第 1 组：直连 / DoH / 超时滑块
         item {
             ExpressiveSwitchItem(
                 checked = settings.directConnect,
@@ -108,7 +108,7 @@ internal fun NetworkSettingsDetailPane(
                 title = s.directConnectTitle,
                 description = s.directConnectDesc,
                 index = 0,
-                count = 4,
+                count = 3,
                 onCheckedChange = {
                     val defaultTimeout = ImageReadTimeout.defaultSeconds(it)
                     onUpdateSettings(settings.copy(
@@ -126,19 +126,8 @@ internal fun NetworkSettingsDetailPane(
                 title = s.secureDnsTitle,
                 description = s.secureDnsDesc,
                 index = 1,
-                count = 4,
+                count = 3,
                 onCheckedChange = { onUpdateSettings(settings.copy(useSecureDns = it)) }
-            )
-        }
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.allowInsecureNoSniImageTls,
-                icon = Res.drawable.contrast,
-                title = s.noSniTitle,
-                description = s.noSniDesc,
-                index = 2,
-                count = 4,
-                onCheckedChange = { onUpdateSettings(settings.copy(allowInsecureNoSniImageTls = it)) }
             )
         }
         item {
@@ -167,6 +156,7 @@ internal fun NetworkSettingsDetailPane(
             )
         }
 
+        item { PtiloNetworkModeSettings(settings, onUpdateSettings) }
         item { Spacer(Modifier.height(14.dp)) }
 
         // 第 2 组：完整 5 档 ImageHostMode（直接复用 Shaft ImageHostManager）
