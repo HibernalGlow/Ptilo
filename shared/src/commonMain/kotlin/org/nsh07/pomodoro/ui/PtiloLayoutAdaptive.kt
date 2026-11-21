@@ -25,32 +25,45 @@ enum class PtiloWindowTier(val label: String) {
 }
 
 val defaultDockOrder = listOf(
+    "RECOMMEND",
     "DISCOVER",
-    "RANKING",
     "FOLLOWING",
     "ME",
+    "RANKING",
     "SEARCH",
     "LIBRARY",
-    "NOVELS",
     "DOWNLOADS",
+    "STATS",
     "SETTINGS"
 )
-val lockedDockTabs = setOf("DISCOVER", "ME")
+val lockedDockTabs = setOf("RECOMMEND", "ME")
 
+/**
+ * 合并已保存的 Dock 顺序与默认顺序：
+ * 已保存的项保持用户排序；新加入的项（如 later 新增的「推荐」）按默认位置插入，
+ * 而不是统统追加到末尾，避免新 Tab 落在「设置」后面看起来像没显示。
+ */
 fun resolveDockTabOrder(settings: PtiloSettings): List<String> {
-    val valid = settings.dockTabOrder.filter { it in defaultDockOrder }.distinct()
-    return valid + defaultDockOrder.filterNot { it in valid }
+    val saved = settings.dockTabOrder.filter { it in defaultDockOrder }.distinct()
+    val result = saved.toMutableList()
+    defaultDockOrder.forEachIndexed { defaultIndex, key ->
+        if (key in result) return@forEachIndexed
+        val anchor = defaultDockOrder.subList(0, defaultIndex).lastOrNull { it in result }
+        result.add(if (anchor != null) result.indexOf(anchor) + 1 else 0, key)
+    }
+    return result
 }
 
 fun dockTabDisplayName(key: String, s: PtiloStrings): String = when (key) {
+    "RECOMMEND" -> s.tabRecommend
     "DISCOVER" -> s.tabDiscover
     "RANKING" -> s.tabRanking
     "FOLLOWING" -> s.tabFollowing
     "ME" -> s.tabMe
     "SEARCH" -> s.tabSearch
     "LIBRARY" -> s.tabLibrary
-    "NOVELS" -> s.tabNovels
     "DOWNLOADS" -> s.tabDownloads
+    "STATS" -> s.tabStats
     "SETTINGS" -> s.tabSettings
     else -> key
 }
@@ -60,7 +73,6 @@ object PtiloTabGroups {
     const val RANKING_PERIOD = "ranking_periods"
     const val SEARCH_MODE = "search_modes"
     const val LIBRARY_SUB = "library_tabs"
-    const val NOVEL_TAB = "novel_tabs"
     const val DOWNLOAD_FILTER = "download_filters"
     const val SETTINGS_SECTION = "settings_sections"
     const val MUTE_CATEGORY = "mute_tabs"
@@ -69,13 +81,12 @@ object PtiloTabGroups {
     val defaultOrders: Map<String, List<String>> = mapOf(
         DISCOVER_CHANNEL to listOf("RANKING", "RECOMMENDED", "FOLLOWING", "NEW_ILLUSTS", "MYPIXIV"),
         RANKING_PERIOD to listOf("DAY", "WEEK", "MONTH", "ORIGINAL", "ROOKIE"),
-        SEARCH_MODE to listOf("ILLUST", "USER"),
-        LIBRARY_SUB to listOf("BOOKMARKS", "WATCH_LATER", "HISTORY"),
-        NOVEL_TAB to listOf("SEARCH", "BOOKMARKS", "RECOMMENDED", "RANKING", "NEW"),
+        SEARCH_MODE to listOf("ILLUST", "NOVEL", "USER"),
+        LIBRARY_SUB to listOf("BOOKMARKS", "WATCH_LATER", "HISTORY", "RECOMMENDATION_HISTORY"),
         DOWNLOAD_FILTER to listOf("ALL", "RUNNING", "COMPLETED", "FAILED"),
         SETTINGS_SECTION to listOf("NETWORK", "THEME", "APPEARANCE", "AI_TRANSLATE", "MUTE", "PLUGINS", "BACKUP", "DOWNLOAD", "ABOUT"),
         MUTE_CATEGORY to listOf("TAGS", "ARTISTS", "WORKS"),
-        ARTIST_TAB to listOf("WORKS", "BOOKMARKS")
+        ARTIST_TAB to listOf("WORKS", "NOVELS", "BOOKMARKS")
     )
 
     val allGroupTitles: List<Pair<String, String>> = listOf(
@@ -83,7 +94,6 @@ object PtiloTabGroups {
         RANKING_PERIOD to "发现页排行榜周期",
         SEARCH_MODE to "搜索页模式切换",
         LIBRARY_SUB to "收藏库子标签",
-        NOVEL_TAB to "小说工作区标签",
         DOWNLOAD_FILTER to "下载中心状态筛选",
         SETTINGS_SECTION to "设置页左侧分区",
         MUTE_CATEGORY to "屏蔽管理分类",
@@ -121,6 +131,7 @@ internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrin
     }
     PtiloTabGroups.SEARCH_MODE -> when (itemKey) {
         "ILLUST" -> "插画"
+        "NOVEL" -> "小说"
         "USER" -> "画师"
         else -> itemKey
     }
@@ -128,14 +139,7 @@ internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrin
         "BOOKMARKS" -> "我的收藏"
         "WATCH_LATER" -> "稍后再看"
         "HISTORY" -> "浏览历史"
-        else -> itemKey
-    }
-    PtiloTabGroups.NOVEL_TAB -> when (itemKey) {
-        "SEARCH" -> "搜索小说"
-        "BOOKMARKS" -> "我的收藏"
-        "RECOMMENDED" -> "推荐小说"
-        "RANKING" -> "小说排行"
-        "NEW" -> "最新小说"
+        "RECOMMENDATION_HISTORY" -> "推荐历史"
         else -> itemKey
     }
     PtiloTabGroups.DOWNLOAD_FILTER -> when (itemKey) {
@@ -160,10 +164,12 @@ internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrin
     PtiloTabGroups.MUTE_CATEGORY -> when (itemKey) {
         "TAGS" -> "标签屏蔽"
         "ARTISTS" -> "画师屏蔽"
+        "NOVELS" -> "小说"
         "WORKS" -> "作品屏蔽"
         else -> itemKey
     }
     PtiloTabGroups.ARTIST_TAB -> when (itemKey) {
+        "NOVELS" -> "小说"
         "WORKS" -> "画师作品"
         "BOOKMARKS" -> "画师收藏"
         else -> itemKey

@@ -124,7 +124,7 @@ fun PtiloPrimeTagsDialog(
                         items(filteredTags, key = { it.tag.name }) { item ->
                             Surface(
                                 onClick = {
-                                    onSelectTag(item.displayName)
+                                    onSelectTag(item.tag.name)
                                     onDismiss()
                                 },
                                 shape = shapes.medium,

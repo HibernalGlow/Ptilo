@@ -99,7 +99,7 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("自定义种子色 (HEX) 与配色风格", "自定义 HEX、MaterialKolor 风格与对比度", "hex seed color palette contrast 种子色 对比度", PtiloSettingSection.THEME, 9),
     SettingSearchEntry("精细画框与插画卡片设置", "圆角、间距、描边、阴影、叠层透明度、标题行数", "frame card 画框 卡片 描边 间距 圆角 阴影 密度", PtiloSettingSection.APPEARANCE, 24),
     SettingSearchEntry("Dock 与顶栏布局", "底部悬浮 Dock、左侧栏、Tab 排序与顶栏图标", "dock sidebar topbar 导航 侧栏 顶栏", PtiloSettingSection.APPEARANCE, 0),
-    SettingSearchEntry("作品详情默认展开方式", "左右侧栏停靠、悬浮居中、圆顶展开", "detail inspector 详情 侧栏 悬浮 圆顶", PtiloSettingSection.APPEARANCE, 1),
+    SettingSearchEntry("作品详情默认展开方式", "左右侧栏停靠、悬浮居中、圆顶展开，侧栏宽度与占位面板", "detail inspector 详情 侧栏 悬浮 圆顶 宽度 占位", PtiloSettingSection.APPEARANCE, 1),
     SettingSearchEntry("界面语言 (Language)", "切换简体中文、English、日本語", "language zh en ja 语言 中文 英文 日文", PtiloSettingSection.APPEARANCE, 2),
     SettingSearchEntry("WebDAV 云同步", "配置坚果云 / Nextcloud / Alist 双向同步", "webdav sync cloud 坚果云 同步 云同步", PtiloSettingSection.BACKUP, 7),
     SettingSearchEntry("GitHub 仓库同步", "通过 GitHub PAT 同步至私有仓库", "github repo token sync 仓库 同步", PtiloSettingSection.BACKUP, 7),
@@ -107,11 +107,16 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("漫画与小说云端翻译引擎", "免密钥 Google 翻译与 OpenAI 兼容多模态漫画识图", "translate manga novel google openai 翻译 漫画 小说", PtiloSettingSection.AI_TRANSLATE, 0),
     SettingSearchEntry("AI 标签辅助识别规则", "24 条内置 AI 标签与自定义规则管理", "ai tag rules 识别 标签 过滤", PtiloSettingSection.AI_TRANSLATE, 4),
     SettingSearchEntry("就地隐藏已收藏与妨碍搜索过滤", "列表就地生效无需刷新", "bookmarked obstruction 就地 收藏 妨碍搜索", PtiloSettingSection.AI_TRANSLATE, 8),
-    SettingSearchEntry("网络直连、DoH 与图床镜像", "免翻直连、安全 DNS、5 档图床与代理设置", "network doh proxy image host 直连 代理 图床 诊断", PtiloSettingSection.NETWORK, 0),
+    SettingSearchEntry(
+        "连接方式（ECH / QUIC）", "按请求切换 PiPixiv ECH、Shaft QUIC 或兼容直连",
+        "pixiv pipixiv shaft ech quic http/3 传输 连接方式", PtiloSettingSection.NETWORK, 0
+    ),
+    SettingSearchEntry("网络直连、DoH 与图床镜像", "免翻直连、安全 DNS、5 档图床与代理设置", "network doh proxy image host 直连 代理 图床 诊断", PtiloSettingSection.NETWORK, 3),
     SettingSearchEntry("屏蔽管理", "标签、画师与作品黑名单", "mute block blacklist 屏蔽 黑名单", PtiloSettingSection.MUTE, 0),
     SettingSearchEntry("下载目录与并发线程", "下载路径、命名模板与 Aria2 远程下载", "download dir template aria2 下载 目录 并发", PtiloSettingSection.DOWNLOAD, 0),
     SettingSearchEntry("足迹记录与私密收藏", "记录足迹历史、默认私密收藏/关注与取消收藏", "history bookmark star private 足迹 历史 收藏 私密 关注 取消", PtiloSettingSection.BROWSE, 0),
-    SettingSearchEntry("已收藏作品过滤", "榜单、推荐流与搜索结果中过滤已收藏作品", "filter bookmark star 过滤 收藏 榜单 推荐 搜索", PtiloSettingSection.BROWSE, 5),
+    SettingSearchEntry("收藏后自动插入相关推荐", "在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方并同步推荐历史", "showRelatedWhenStar related star bookmark 相关推荐 关联推荐 收藏 插入", PtiloSettingSection.BROWSE, 1),
+    SettingSearchEntry("已收藏作品过滤与自动加载", "榜单、推荐流与搜索结果中过滤已收藏作品，及推荐页自动向下加载", "filter bookmark star auto load 过滤 收藏 榜单 推荐 搜索 自动加载", PtiloSettingSection.BROWSE, 5),
     SettingSearchEntry("小说与评论过滤规则", "小说最小/最大字数限制、标签广告过滤与评论反垃圾", "novel comment filter 小说 评论 过滤 字数 垃圾 广告", PtiloSettingSection.BROWSE, 9),
     SettingSearchEntry("关于 Ptilo 与开源协议", "版本号、Tomato / Shaft / NeriPlayer 致谢与 GPL-3.0", "about version license gpl 关于 协议", PtiloSettingSection.ABOUT, 0)
 )
@@ -144,7 +149,8 @@ fun PtiloSettingsScreen(
     onOpenCardCustomize: () -> Unit = {},
     onRunDiagnostics: () -> Unit,
     onExportJson: () -> String,
-    onImportJson: (String) -> Boolean
+    onImportJson: (String) -> Boolean,
+    onAccountRestored: () -> Unit = {}
 ) {
     val strings = LocalPtiloStrings.current
     val isCompact = windowTier == PtiloWindowTier.PHONE
@@ -339,6 +345,7 @@ fun PtiloSettingsScreen(
                         diagLoading = diagLoading,
                         bottomPadding = bottomPadding,
                         onBack = compactBack,
+                        initialJumpItemIndex = pendingJumpIndex,
                         onUpdateSettings = onUpdateSettings,
                         onRunDiagnostics = onRunDiagnostics
                     )
@@ -397,7 +404,8 @@ fun PtiloSettingsScreen(
                         initialJumpItemIndex = pendingJumpIndex,
                         onUpdateSettings = onUpdateSettings,
                         onExportJson = onExportJson,
-                        onImportJson = onImportJson
+                        onImportJson = onImportJson,
+                        onAccountRestored = onAccountRestored
                     )
 
                     PtiloSettingSection.DOWNLOAD -> DownloadSettingsDetailPane(

@@ -157,6 +157,7 @@ fun PtiloPersonalProfileDialog(
             modifier = Modifier
                 .fillMaxWidth(if (isPhone) 0.96f else 0.86f)
                 .fillMaxHeight(if (isPhone) 0.92f else 0.88f)
+                .expressiveDialogEntrance()
         ) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(if (isPhone) 16.dp else 24.dp),

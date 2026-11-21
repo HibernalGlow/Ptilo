@@ -1,0 +1,435 @@
+package org.nsh07.pomodoro.ui.reader
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.shapes
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.PtiloPlatformBackHandler
+import org.nsh07.pomodoro.ui.ptiloNeedsMacTrafficLightInset
+import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.contracts.NovelReadDto
+import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.reader.ReaderPreferences
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_back
+
+@Composable
+internal fun PtiloNovelReader(
+    pixivUseCases: PixivUseCases,
+    novelId: Long?,
+    accountId: Long?,
+    settings: PtiloSettings,
+    onClose: () -> Unit,
+    onShowMessage: (String) -> Unit,
+    initialMarkerPage: Int? = null
+) {
+    val platform = rememberReaderPlatform()
+    val store = remember { ReaderStore() }
+    val message by rememberUpdatedState(onShowMessage)
+    var source by remember(novelId, accountId) {
+        mutableStateOf(novelId?.let { ReaderSource.pixiv(accountId, it) })
+    }
+    val defaults = remember { ReaderPreferences(fontSize = settings.novelFontSize.toFloat(), lineHeight = settings.novelLineSpacing).normalized() }
+    var preferences by remember { mutableStateOf(defaults) }
+    LaunchedEffect(store) {
+        try {
+            preferences = withContext(Dispatchers.IO) { store.preferences(defaults) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            message("读取阅读设置失败：${failure.message}")
+        }
+    }
+
+    PtiloPlatformBackHandler(enabled = true, onBack = onClose)
+    Box(Modifier.fillMaxSize().background(preferences.paper())) {
+        val current = source
+        if (current == null) {
+            ReaderLocalLibrary(store, platform, accountId, onClose, { source = it }, { message(it) })
+        } else key(current) {
+            val scope = rememberCoroutineScope()
+            val session = remember(pixivUseCases, current) { ReaderSession(current, pixivUseCases, store, scope) { message(it) } }
+            DisposableEffect(session) {
+                session.load()
+                onDispose {
+                    platform.stop()
+                    session.dispose()
+                }
+            }
+            var appliedMarker by remember { mutableStateOf(false) }
+            LaunchedEffect(session.document, initialMarkerPage) {
+                if (!appliedMarker && session.document != null && session.novelId == novelId && initialMarkerPage != null) {
+                    appliedMarker = true
+                    val offset = session.document?.jump(initialMarkerPage)
+                    if (offset == null) message("此版本正文没有原文第 $initialMarkerPage 页")
+                    else session.seek(offset)
+                }
+            }
+            ReaderBook(
+                session = session,
+                platform = platform,
+                preferences = preferences,
+                settings = settings,
+                onClose = onClose,
+                onOpenNovel = { source = ReaderSource.pixiv(accountId, it) },
+                onPreferences = { next ->
+                    val normalized = next.normalized()
+                    preferences = normalized
+                    try {
+                        store.savePreferences(normalized)
+                    } catch (failure: Exception) {
+                        message("保存阅读设置失败：${failure.message}")
+                    }
+                },
+                onMessage = { message(it) }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ReaderLocalLibrary(
+    store: ReaderStore,
+    platform: ReaderPlatform,
+    accountId: Long?,
+    onClose: () -> Unit,
+    onOpen: (ReaderSource) -> Unit,
+    onMessage: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var entries by remember { mutableStateOf<List<ReaderLocalEntry>>(emptyList()) }
+    var importing by remember { mutableStateOf(false) }
+    LaunchedEffect(store, accountId) {
+        try {
+            entries = withContext(Dispatchers.IO) { store.localEntries(accountId) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            onMessage("读取本地书库失败：${failure.message}")
+        }
+    }
+    val topPad = if (ptiloNeedsMacTrafficLightInset) 38.dp else 18.dp
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colorScheme.surface)
+            .safeDrawingPadding()
+            .padding(start = 20.dp, end = 20.dp, top = topPad, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledTonalIconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
+            }
+            Text("本地 TXT 小说书库", style = typography.headlineSmall, modifier = Modifier.weight(1f))
+            Button(
+                enabled = !importing,
+                shape = CircleShape,
+                onClick = {
+                    importing = true
+                    scope.launch {
+                        try {
+                            val picked = platform.importTxt() ?: return@launch
+                            require(picked.text.isNotBlank()) { "TXT 没有可读正文" }
+                            val source = ReaderSource.local(accountId, picked.identity)
+                            withContext(Dispatchers.IO) {
+                                store.cache(source, NovelReadDto(0, picked.title, "", picked.text))
+                                store.rememberLocal(source, picked.title)
+                            }
+                            onOpen(source)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            onMessage("导入失败：${failure.message}")
+                        } finally {
+                            importing = false
+                        }
+                    }
+                }
+            ) {
+                Text(if (importing) "正在导入…" else "导入 TXT")
+            }
+        }
+        ReaderChoices(entries, { it.title }) { onOpen(it.source) }
+    }
+}
+
+private enum class ReaderPanel(val title: String) {
+    OUTLINE("目录"), SERIES("系列目录"), SEARCH("正文搜索"), MARKS("书签与批注"),
+    SETTINGS("阅读与排版设置"), MORE("更多操作"), NOTE("批注")
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ReaderBook(
+    session: ReaderSession,
+    platform: ReaderPlatform,
+    preferences: ReaderPreferences,
+    settings: PtiloSettings,
+    onClose: () -> Unit,
+    onOpenNovel: (Long) -> Unit,
+    onPreferences: (ReaderPreferences) -> Unit,
+    onMessage: (String) -> Unit
+) {
+    val motion = motionScheme
+    var panel by remember { mutableStateOf<ReaderPanel?>(null) }
+    var settingsInitialTab by remember { mutableIntStateOf(0) }
+    var chrome by remember { mutableStateOf(false) }
+    var autoScroll by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<org.ptilo.core.domain.reader.ReaderMark?>(null) }
+    var lastLightTheme by remember { mutableStateOf(preferences.theme.takeUnless { it == "night" || it == "charcoal" } ?: "paper") }
+    val speech by platform.speech.collectAsState()
+    val document = session.document
+    val content = session.content
+
+    ReaderWindowEffect(platform, preferences, chrome)
+    LaunchedEffect(preferences.theme) {
+        if (!preferences.isDarkTheme() && preferences.theme != "custom") {
+            lastLightTheme = preferences.theme
+        }
+    }
+    LaunchedEffect(speech.offset, speech.status) {
+        if (speech.status == "playing") speech.offset?.let(session::seek)
+    }
+    LaunchedEffect(speech.error) { speech.error?.let(onMessage) }
+    if (preferences.eyeBreakMinutes > 0) {
+        LaunchedEffect(preferences.eyeBreakMinutes) {
+            while (true) {
+                kotlinx.coroutines.delay(preferences.eyeBreakMinutes * 60_000L)
+                onMessage("已阅读 ${preferences.eyeBreakMinutes} 分钟，休息一下眼睛吧")
+            }
+        }
+    }
+
+    fun toggleSpeech() {
+        val doc = document ?: return
+        when (speech.status) {
+            "playing", "preparing" -> platform.pause()
+            "paused" -> platform.resume()
+            else -> platform.speak(doc.speech(session.offset), preferences)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(preferences.paper())) {
+        if (document != null && content != null) {
+            // 正文全屏铺底（默认沉浸），点击正文呼出 Expressive 悬浮控制栏，朗读时高亮当前句
+            Box(Modifier.fillMaxSize()) {
+                ReaderViewport(
+                    session = session,
+                    preferences = preferences,
+                    settings = settings,
+                    autoScroll = autoScroll && preferences.mode == "scroll",
+                    speech = speech,
+                    onToggleChrome = { chrome = !chrome },
+                    onMessage = onMessage
+                )
+            }
+
+            // 悬浮 Expressive 顶栏
+            AnimatedVisibility(
+                visible = chrome,
+                enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { -it },
+                exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { -it },
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                ReaderExpressiveTopBar(
+                    title = content.title,
+                    author = content.authorName,
+                    preferences = preferences,
+                    isLocal = session.isLocal,
+                    isBookmarked = content.isBookmarked,
+                    hasCloudMarker = session.cloudMarker != null,
+                    marksCount = session.marks.size,
+                    bookmarkBusy = session.bookmarkBusy,
+                    cloudBusy = session.cloudBusy,
+                    onClose = onClose,
+                    onOpenMarks = { panel = ReaderPanel.MARKS },
+                    onToggleBookmark = session::toggleBookmark,
+                    onToggleCloudMarker = {
+                        if (session.cloudMarker != null) session.saveCloudMarker(remove = true)
+                        else session.saveCloudMarker()
+                    },
+                    onToggleImmersive = { chrome = false },
+                    onOpenMore = { panel = ReaderPanel.MORE }
+                )
+            }
+
+            // 底部叠加区：选中工具条 + 原生 TTS 浮动迷你播放器 + Expressive 底栏 Dock
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                session.selection?.let {
+                    ReaderSelectionPill(
+                        preferences = preferences,
+                        onHighlight = { session.addMark(bookmark = false) },
+                        onNote = { editing = null; panel = ReaderPanel.NOTE },
+                        onDismiss = { session.selection = null }
+                    )
+                }
+                if (speech.status in listOf("playing", "preparing", "paused")) {
+                    ReaderTtsFloatingPill(
+                        speech = speech,
+                        preferences = preferences,
+                        onPrevSegment = platform::skipPrevious,
+                        onTogglePauseResume = ::toggleSpeech,
+                        onNextSegment = platform::skipNext,
+                        onCycleRate = {
+                            val steps = listOf(0.8f, 1.0f, 1.25f, 1.5f, 2.0f)
+                            val nextRate = steps.firstOrNull { it > preferences.speechRate + 0.05f } ?: steps.first()
+                            val updated = preferences.copy(speechRate = nextRate)
+                            onPreferences(updated)
+                            platform.updateSpeechPreferences(updated)
+                        },
+                        onOpenVoiceSettings = { settingsInitialTab = 2; panel = ReaderPanel.SETTINGS },
+                        onStop = platform::stop
+                    )
+                }
+                AnimatedVisibility(
+                    visible = chrome,
+                    enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { it },
+                    exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { it }
+                ) {
+                    ReaderExpressiveBottomDock(
+                        session = session,
+                        preferences = preferences,
+                        settings = settings,
+                        speech = speech,
+                        speechAvailable = platform.speechAvailable,
+                        hasSeries = content.seriesId != null,
+                        hasPrev = content.prevNovelId != null,
+                        hasNext = content.nextNovelId != null,
+                        onPrevNovel = { content.prevNovelId?.let(onOpenNovel) },
+                        onNextNovel = { content.nextNovelId?.let(onOpenNovel) },
+                        onOpenOutline = { panel = ReaderPanel.OUTLINE },
+                        onOpenSeries = { session.loadSeries(); panel = ReaderPanel.SERIES },
+                        onOpenSearch = { panel = ReaderPanel.SEARCH },
+                        onToggleSpeech = ::toggleSpeech,
+                        onToggleDayNight = {
+                            val nextTheme = if (preferences.isDarkTheme()) lastLightTheme else "night"
+                            onPreferences(preferences.copy(theme = nextTheme))
+                        },
+                        onOpenSettings = { settingsInitialTab = 0; panel = ReaderPanel.SETTINGS },
+                        onMessage = onMessage
+                    )
+                }
+            }
+        } else {
+            val startInset = if (ptiloNeedsMacTrafficLightInset) 74.dp else 14.dp
+            val topInset = if (ptiloNeedsMacTrafficLightInset) 12.dp else 10.dp
+            FilledTonalIconButton(
+                onClick = onClose,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .safeDrawingPadding()
+                    .padding(start = startInset, top = topInset)
+            ) {
+                Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
+            }
+            Column(
+                modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val error = session.error
+                if (error == null || session.loading) {
+                    ContainedLoadingIndicator()
+                    Text("正在加载小说正文…", style = typography.bodyMedium, color = preferences.ink().copy(alpha = 0.72f))
+                } else {
+                    Surface(
+                        shape = shapes.extraLargeIncreased,
+                        color = preferences.chromeSurface(),
+                        border = BorderStroke(1.dp, preferences.ink().copy(alpha = 0.14f)),
+                        modifier = Modifier.widthIn(max = 460.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text("小说正文加载失败", style = typography.titleMedium, color = preferences.ink())
+                            Text(error, style = typography.bodySmall, color = preferences.ink().copy(alpha = 0.8f))
+                            if (!session.isLocal) {
+                                Button(onClick = { session.load(refresh = true) }, shape = CircleShape) {
+                                    Text("重试")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val activePanel = panel
+    if (activePanel != null && document != null && content != null) {
+        val close = { panel = null }
+        if (activePanel == ReaderPanel.NOTE) {
+            ReaderNoteDialog(editing, close) { note, color ->
+                val mark = editing
+                if (mark == null) session.addMark(bookmark = false, note, color)
+                else session.editMark(mark, note, color)
+                close()
+            }
+        } else {
+            ReaderExpressiveSheet(activePanel.title, close) {
+                when (activePanel) {
+                    ReaderPanel.OUTLINE -> ReaderChoices(document.outline, { it.title }) { session.seek(it.offset); close() }
+                    ReaderPanel.SERIES -> {
+                        if (session.seriesLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        ReaderChoices(session.series, { it.title }) { close(); onOpenNovel(it.id) }
+                        if (!session.seriesLoading && session.series.isEmpty()) {
+                            FilledTonalButton(onClick = session::loadSeries, shape = CircleShape) { Text("重试系列目录") }
+                        }
+                    }
+                    ReaderPanel.SEARCH -> ReaderSearchPanel(session, close)
+                    ReaderPanel.MARKS -> ReaderMarksPanel(session, close) { editing = it; panel = ReaderPanel.NOTE }
+                    ReaderPanel.SETTINGS -> ReaderSettingsPanel(
+                        platform = platform,
+                        settings = preferences,
+                        initialSection = settingsInitialTab,
+                        update = { next ->
+                            onPreferences(next)
+                            if (next.speechRate != preferences.speechRate || next.speechPitch != preferences.speechPitch || next.speechLocale != preferences.speechLocale) {
+                                platform.updateSpeechPreferences(next)
+                            }
+                        }
+                    )
+                    ReaderPanel.MORE -> ReaderMorePanel(
+                        session = session,
+                        platform = platform,
+                        preferences = preferences,
+                        settings = settings,
+                        autoScroll = autoScroll,
+                        onAutoScroll = { autoScroll = !autoScroll; close() },
+                        onOpenNovel = { close(); onOpenNovel(it) },
+                        onSeries = { session.loadSeries(); panel = ReaderPanel.SERIES }
+                    )
+                    ReaderPanel.NOTE -> Unit
+                }
+            }
+        }
+    }
+}

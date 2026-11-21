@@ -20,6 +20,7 @@ import org.nsh07.pomodoro.ui.settingsScreen.components.SliderListItem
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.bottomListItemShape
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
+import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.HistoryRepository
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SettingsRepository
@@ -36,6 +37,7 @@ import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.github
 import tomato.shared.generated.resources.globe
 import tomato.shared.generated.resources.info
+import tomato.shared.generated.resources.pfp
 import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.restore
 import java.io.File
@@ -62,16 +64,19 @@ internal fun PtiloSyncSettingsPane(
     onUpdateSettings: (PtiloSettings) -> Unit,
     onExportJson: () -> String,
     onImportJson: (String) -> Boolean,
+    onAccountRestored: () -> Unit = {},
     settingsRepository: SettingsRepository = koinInject(),
-    historyRepository: HistoryRepository = koinInject()
+    historyRepository: HistoryRepository = koinInject(),
+    accountRepository: AccountRepository = koinInject()
 ) {
     val s = LocalPtiloStrings.current
     val scope = rememberCoroutineScope()
     val credentialStore = remember { createDefaultSyncCredentialStore() }
-    val coordinator = remember(settingsRepository, historyRepository, credentialStore) {
+    val coordinator = remember(settingsRepository, historyRepository, credentialStore, accountRepository) {
         PtiloSyncCoordinator(
             settingsRepository = settingsRepository,
             historyRepository = historyRepository,
+            accountRepository = accountRepository,
             credentialStore = credentialStore
         )
     }
@@ -115,9 +120,9 @@ internal fun PtiloSyncSettingsPane(
     val jumpSections = remember {
         listOf(
             SettingJumpSection("导出", 0, Res.drawable.backup),
-            SettingJumpSection("导入", 4, Res.drawable.restore),
-            SettingJumpSection("同步配置", 7, Res.drawable.globe),
-            SettingJumpSection("JSON 互导", 14, Res.drawable.info)
+            SettingJumpSection("导入", 5, Res.drawable.restore),
+            SettingJumpSection("同步配置", 8, Res.drawable.globe),
+            SettingJumpSection("JSON 互导", 15, Res.drawable.info)
         )
     }
 
@@ -147,8 +152,19 @@ internal fun PtiloSyncSettingsPane(
                 title = "包含下载的作品文件",
                 description = "导出时一并打包已下载的插画与漫画文件",
                 index = 0,
-                count = 2,
+                count = 3,
                 onCheckedChange = { onUpdateSettings(settings.copy(syncIncludeDownloadsInZip = it)) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.syncIncludeAccount,
+                icon = Res.drawable.pfp,
+                title = "包含当前 Pixiv 账号",
+                description = "将当前账号的 Token 写入备份，换设备导入后可免登录恢复；备份文件请妥善保管",
+                index = 1,
+                count = 3,
+                onCheckedChange = { onUpdateSettings(settings.copy(syncIncludeAccount = it)) }
             )
         }
         item {
@@ -178,7 +194,7 @@ internal fun PtiloSyncSettingsPane(
                 supportingContent = { Text("将设置、预设、历史与数据打包为 zip") },
                 trailingContent = { Text(">", style = typography.titleMedium, color = colorScheme.onSurfaceVariant) },
                 colors = listItemColors,
-                shapes = segmentedListItemShapes(1, 2)
+                shapes = segmentedListItemShapes(2, 3)
             )
         }
         item { Spacer(Modifier.height(14.dp)) }
@@ -229,6 +245,7 @@ internal fun PtiloSyncSettingsPane(
                                     val res = coordinator.importZip(File(zipPath.trim()), settings)
                                     res.onSuccess { restored ->
                                         onUpdateSettings(restored)
+                                        onAccountRestored()
                                         statusMessage = "已成功从 ZIP 恢复设置与元数据"
                                         statusIsError = false
                                     }.onFailure { err ->

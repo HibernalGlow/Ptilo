@@ -6,6 +6,8 @@ import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_1_2
+import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_2_3
+import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_3_4
 import org.nsh07.pomodoro.data.ptilo.PtiloRoomDatabase
 import org.nsh07.pomodoro.data.ptilo.RoomPtiloStorageProvider
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -23,7 +25,7 @@ class RecommendationRoomTest {
     private fun open(): RoomPtiloStorageProvider {
         database = Room.databaseBuilder<PtiloRoomDatabase>(name = path)
             .setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO)
-            .addMigrations(PTILO_MIGRATION_1_2).build()
+            .addMigrations(PTILO_MIGRATION_1_2, PTILO_MIGRATION_2_3, PTILO_MIGRATION_3_4).build()
         return RoomPtiloStorageProvider(database!!)
     }
 
@@ -93,6 +95,43 @@ class RecommendationRoomTest {
         repo.clear(42)
         database!!.close()
         assertNull(open().recommendationHistoryRepository.createBatch(batch, listOf(card(1)), "legacy-key"))
+    }
+
+    @Test fun `Room locates persisted batches by ID and time with account isolation and paging`() = runBlocking {
+        var repo = open().recommendationHistoryRepository
+        repeat(4) { index ->
+            repo.createBatch(RecommendationBatch("a1b2-$index", 42, "illust", 100 + index.toLong(), 100, 100, RecommendationStatus.COMPLETE, null), listOf(card(index.toLong())))
+        }
+        repo.createBatch(RecommendationBatch("a1b2-foreign", 43, "illust", 101, 101, 101, RecommendationStatus.COMPLETE, null), emptyList())
+        assertEquals(listOf("a1b2-3", "a1b2-2"), repo.searchBatches(42, RecommendationBatchLookup.IdPrefix("A1B2"), 2).map { it.id })
+        assertEquals(listOf("a1b2-1", "a1b2-0"), repo.searchBatches(42, RecommendationBatchLookup.IdPrefix("a1b2"), 2, 2).map { it.id })
+        assertEquals(listOf("a1b2-2", "a1b2-1"), repo.searchBatches(42, RecommendationBatchLookup.CreatedBetween(101, 103)).map { it.id })
+        assertTrue(repo.searchBatches(43, RecommendationBatchLookup.IdPrefix("a1b2-0")).isEmpty())
+        database!!.close()
+        repo = open().recommendationHistoryRepository
+        assertEquals(listOf("a1b2-0"), repo.searchBatches(42, RecommendationBatchLookup.CreatedBetween(100, 101)).map { it.id })
+    }
+
+    @Test fun `bookmark state survives reopen and stays isolated per account`() = runBlocking {
+        var repository = open().bookmarkStateRepository
+        repository.set(42, 1001, true)
+        repository.set(42, 1002, false)
+        repository.set(43, 1001, false)
+        assertEquals(true, repository.get(42, 1001))
+        assertEquals(false, repository.get(42, 1002))
+        assertEquals(false, repository.get(43, 1001))
+        assertNull(repository.get(42, 9999))
+        assertEquals(mapOf(1001L to true, 1002L to false), repository.list(42))
+
+        database!!.close()
+        repository = open().bookmarkStateRepository
+        assertEquals(true, repository.get(42, 1001))
+        assertTrue(repository.remove(42, 1001))
+        assertNull(repository.get(42, 1001))
+        assertEquals(mapOf(1002L to false), repository.list(42))
+        repository.clearAccount(42)
+        assertTrue(repository.list(42).isEmpty())
+        assertEquals(false, repository.get(43, 1001))
     }
 
     private fun card(id: Long) = IllustSummaryDto(id, "Title $id", 7, "Author", 800, 600, 1, 0, 0, false, false, false, emptyList(), "url")

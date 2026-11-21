@@ -7,6 +7,7 @@ import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.application.SettingsUseCases
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.AuthGateway
+import org.ptilo.core.domain.BookmarkStateRepository
 import org.ptilo.core.domain.DownloadGateway
 import org.ptilo.core.domain.HistoryRepository
 import org.ptilo.core.domain.MuteRepository
@@ -35,8 +36,11 @@ fun ptiloSharedCoreModule(platformName: String) = module {
     single<HistoryRepository> { get<PtiloStorageProvider>().historyRepository }
     single<MuteRepository> { get<PtiloStorageProvider>().muteRepository }
     single<WatchLaterRepository> { get<PtiloStorageProvider>().watchLaterRepository }
+    single<BookmarkStateRepository> { get<PtiloStorageProvider>().bookmarkStateRepository }
     single<org.ptilo.core.domain.RecommendationHistoryRepository> { get<PtiloStorageProvider>().recommendationHistoryRepository }
+    single<org.ptilo.core.domain.statistics.StatisticsRepository> { get<PtiloStorageProvider>().statisticsRepository }
     single { org.ptilo.core.application.RecommendationHistoryUseCase(get(), get(), get()) }
+    single { org.ptilo.core.application.statistics.StatisticsUseCases(get(), get(), get()) }
 
     single { AuthUseCases(get<AuthGateway>(), get(), get()) }
     single {
@@ -52,7 +56,7 @@ fun ptiloSharedCoreModule(platformName: String) = module {
         )
     }
     single { DownloadAndTaskUseCases(get<PixivGateway>(), get<DownloadGateway>(), get(), get(), get()) }
-    single { SettingsUseCases(get(), get<NetworkDiagnosticsGateway>()) }
+    single { SettingsUseCases(get(), get<NetworkDiagnosticsGateway>(), get()) }
     single {
         PtiloPluginHost(
             pixivUseCases = get(),

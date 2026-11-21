@@ -141,7 +141,7 @@ fun PtiloTabRouter(
     } else {
         when (tab) {
             // ── Shaft 真正的发现页面（内容货架版） ──
-            PtiloTab.DISCOVER -> PtiloDiscoverShelfPage(
+            PtiloTab.RECOMMEND, PtiloTab.DISCOVER -> PtiloDiscoverShelfPage(
                 shelfState = shelfState,
                 settings = settings,
                 windowTier = windowTier,
@@ -212,7 +212,6 @@ fun PtiloTabRouter(
                 minBookmarks = searchMinBookmarks,
                 startDate = searchStartDate,
                 endDate = searchEndDate,
-                dateRangeLabel = searchDateRangeLabel,
                 items = searchItems,
                 userItems = userSearchItems,
                 trendingTags = trendingTags,
@@ -269,16 +268,6 @@ fun PtiloTabRouter(
                 onQuickDownload = onQuickDownload
             )
 
-            PtiloTab.NOVELS -> PtiloNovelScreen(
-                pixivUseCases = pixivUseCases,
-                settings = settings,
-                windowTier = windowTier,
-                bottomPadding = bottomPad,
-                onUpdateSettings = onUpdateSettings,
-                onOpenLogin = onOpenLogin,
-                onShowMessage = onShowMessage
-            )
-
             PtiloTab.DOWNLOADS -> DownloadsPage(
                 tasks = tasks,
                 settings = settings,
@@ -286,6 +275,14 @@ fun PtiloTabRouter(
                 onRefresh = onRefreshTasks,
                 onCancel = onCancelTask,
                 onOpenFolder = onOpenDownloadFolder
+            )
+
+            PtiloTab.STATS -> org.nsh07.pomodoro.ui.stats.PtiloStatisticsPage(
+                accountId = authStatus?.activeAccount?.userId,
+                windowTier = windowTier,
+                bottomPadding = bottomPad,
+                onSearchTag = onSelectTagSearch,
+                onShowMessage = onShowMessage
             )
 
             PtiloTab.ME -> PtiloMeHostView(

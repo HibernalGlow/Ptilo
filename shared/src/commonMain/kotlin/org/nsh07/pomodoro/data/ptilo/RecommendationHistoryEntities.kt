@@ -61,3 +61,14 @@ val PTILO_MIGRATION_1_2 = object : Migration(1, 2) {
         RecommendationHistorySchema.statements.forEach { connection.execSQL(it) }
     }
 }
+
+val PTILO_MIGRATION_2_3 = object : Migration(2, 3) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `ptilo_bookmark_states` (" +
+                "`accountId` INTEGER NOT NULL, `illustId` INTEGER NOT NULL, " +
+                "`bookmarked` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`accountId`, `illustId`))"
+        )
+    }
+}

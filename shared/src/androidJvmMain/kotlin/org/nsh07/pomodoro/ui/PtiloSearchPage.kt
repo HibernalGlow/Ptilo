@@ -42,6 +42,7 @@ import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.contracts.UserSummaryDto
+import org.nsh07.pomodoro.ui.novelfeed.*
 import org.ptilo.core.domain.AiFilterMode
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.R18FilterMode
@@ -49,48 +50,14 @@ import org.ptilo.core.domain.SearchPreset
 import org.ptilo.core.domain.SearchSizeFilter
 import org.ptilo.core.domain.SearchSortType
 import org.ptilo.core.domain.SearchTargetType
+import org.ptilo.core.domain.keywordBucketFrom
+import org.ptilo.core.domain.ShaftSearchFilterV3
+import org.ptilo.core.domain.ShaftSearchOptionsResponse
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-
-internal val ISO_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
-
-internal enum class QuickDateRangeOption(val label: String) {
-    ALL("全部时间"),
-    TODAY("今天"),
-    WEEK("近 7 天"),
-    ONE_MONTH("近 1 个月"),
-    THREE_MONTHS("最近 3 个月"),
-    HALF_YEAR("半年内"),
-    ONE_YEAR("近 1 年");
-
-    fun resolveRange(today: LocalDate = LocalDate.now()): Pair<String?, String?> = when (this) {
-        ALL -> null to null
-        TODAY -> today.format(ISO_DATE_FMT) to today.format(ISO_DATE_FMT)
-        WEEK -> today.minusDays(7).format(ISO_DATE_FMT) to today.format(ISO_DATE_FMT)
-        ONE_MONTH -> today.minusMonths(1).format(ISO_DATE_FMT) to today.format(ISO_DATE_FMT)
-        THREE_MONTHS -> today.minusMonths(3).format(ISO_DATE_FMT) to today.format(ISO_DATE_FMT)
-        HALF_YEAR -> today.minusMonths(6).format(ISO_DATE_FMT) to today.format(ISO_DATE_FMT)
-        ONE_YEAR -> today.minusYears(1).format(ISO_DATE_FMT) to today.format(ISO_DATE_FMT)
-    }
-}
-
-
-internal fun applyUsersIriTag(query: String, threshold: Int?): String {
-    val cleaned = query.replace(Regex("\\s*\\d+users入り"), "").trim()
-    if (threshold == null || threshold <= 0) return cleaned
-    val tag = "${threshold}users入り"
-    return if (cleaned.isBlank()) tag else "$cleaned $tag"
-}
-
-internal fun extractUsersIriThreshold(query: String): Int? =
-    Regex("(\\d+)users入り").find(query)?.groupValues?.getOrNull(1)?.toIntOrNull()
-
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -100,16 +67,16 @@ internal fun extractUsersIriThreshold(query: String): Int? =
 @Composable
 internal fun SearchPage(
     mode: Int,
+    novelSearch: NovelFeedSource.Search? = null,
     query: String,
     sort: SearchSortType,
-    searchTarget: SearchTargetType,
-    ai: AiFilterMode,
-    r18: R18FilterMode,
-    sizeFilter: SearchSizeFilter,
-    minBookmarks: Int,
-    startDate: String?,
-    endDate: String?,
-    dateRangeLabel: String?,
+    searchTarget: SearchTargetType = SearchTargetType.PARTIAL_MATCH_FOR_TAGS,
+    ai: AiFilterMode = AiFilterMode.DO_NOT_FILTER,
+    r18: R18FilterMode = R18FilterMode.ALL,
+    sizeFilter: SearchSizeFilter = SearchSizeFilter.ALL,
+    minBookmarks: Int = 0,
+    startDate: String? = null,
+    endDate: String? = null,
     items: List<IllustSummaryDto>,
     userItems: List<UserSummaryDto>,
     trendingTags: List<TrendingTagDto>,
@@ -128,12 +95,12 @@ internal fun SearchPage(
     onClearSearchHistory: () -> Unit,
     onLoadMore: () -> Unit,
     onSortChange: (SearchSortType) -> Unit,
-    onSearchTargetChange: (SearchTargetType) -> Unit,
-    onAiChange: (AiFilterMode) -> Unit,
-    onR18Change: (R18FilterMode) -> Unit,
-    onSizeFilterChange: (SearchSizeFilter) -> Unit,
-    onMinBookmarksChange: (Int) -> Unit,
-    onDateRangeChange: (startDate: String?, endDate: String?, label: String?) -> Unit,
+    onSearchTargetChange: (SearchTargetType) -> Unit = {},
+    onAiChange: (AiFilterMode) -> Unit = {},
+    onR18Change: (R18FilterMode) -> Unit = {},
+    onSizeFilterChange: (SearchSizeFilter) -> Unit = {},
+    onMinBookmarksChange: (Int) -> Unit = {},
+    onDateRangeChange: (startDate: String?, endDate: String?, label: String?) -> Unit = { _, _, _ -> },
     onSavePreset: (name: String, autoCheck: Boolean) -> Unit,
     onApplyPreset: (SearchPreset) -> Unit,
     onDeletePreset: (String) -> Unit,
@@ -142,7 +109,11 @@ internal fun SearchPage(
     onOpenLogin: () -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onOpenArtist: (UserSummaryDto) -> Unit,
-    onQuickDownload: (IllustSummaryDto) -> Unit
+    onQuickDownload: (IllustSummaryDto) -> Unit,
+    filterV3: ShaftSearchFilterV3? = null,
+    searchOptions: ShaftSearchOptionsResponse? = null,
+    isPremium: Boolean = false,
+    onFilterV3Change: ((ShaftSearchFilterV3) -> Unit)? = null
 ) {
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
@@ -161,24 +132,37 @@ internal fun SearchPage(
         PtiloWindowTier.DESKTOP -> 12.dp
     }
 
-    var showFilterSheet by remember { mutableStateOf(false) }
+    var selectedFilterDimension by remember { mutableStateOf<FilterDimension?>(null) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
-    var shiftDateWindow by remember { mutableStateOf(false) }
 
-    val activeUsersIri = remember(query) { extractUsersIriThreshold(query) }
+    val effectiveFilter = filterV3 ?: legacySearchFilterV3(
+        sort = sort,
+        searchTarget = searchTarget,
+        ai = ai,
+        r18 = r18,
+        size = sizeFilter,
+        minBookmarks = minBookmarks,
+        usersIri = keywordBucketFrom(query)?.min,
+        startDate = startDate,
+        endDate = endDate
+    )
     val presetsWithUpdates = remember(settings.searchPresets) {
         settings.searchPresets.count { it.unreadNewCount > 0 || it.countDelta > 0 }
     }
-    val activeFilterCount = remember(sort, searchTarget, ai, r18, sizeFilter, minBookmarks, activeUsersIri, startDate, endDate) {
-        var c = 0
-        if (sort != SearchSortType.DATE_DESC) c++
-        if (searchTarget != SearchTargetType.PARTIAL_MATCH_FOR_TAGS) c++
-        if (ai != AiFilterMode.DO_NOT_FILTER) c++
-        if (r18 != R18FilterMode.ALL) c++
-        if (sizeFilter != SearchSizeFilter.ALL) c++
-        if (minBookmarks > 0 || activeUsersIri != null) c++
-        if (startDate != null || endDate != null) c++
-        c
+    val activeFilterCount = FilterDimension.entries.count { filterDimensionActive(effectiveFilter, it) }
+    val applyFilterChange: (ShaftSearchFilterV3) -> Unit = { next ->
+        if (onFilterV3Change != null) {
+            onFilterV3Change(next)
+        } else {
+            val legacy = next.toLegacySearchState()
+            onSortChange(legacy.sort)
+            onSearchTargetChange(legacy.searchTarget)
+            onAiChange(legacy.ai)
+            onR18Change(legacy.r18)
+            onSizeFilterChange(legacy.size)
+            onMinBookmarksChange(legacy.minBookmarks)
+            onDateRangeChange(legacy.startDate, legacy.endDate, legacy.dateRangeLabel)
+        }
     }
 
     Column(
@@ -209,7 +193,11 @@ internal fun SearchPage(
                     ) {
                         if (query.isEmpty()) {
                             Text(
-                                text = if (mode == 0) "搜索标签、作品名或角色..." else "搜索画师昵称或账号...",
+                                text = when (mode) {
+                                    NOVEL_SEARCH_MODE -> "搜索小说标题或标签…"
+                                    1 -> "搜索画师昵称或账号…"
+                                    else -> "搜索标签、作品名或角色…"
+                                },
                                 style = typography.bodyMedium,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -266,7 +254,7 @@ internal fun SearchPage(
 
         val orderedSearchModes = remember(settings.tabOrders) {
             resolveTabOrder(settings, PtiloTabGroups.SEARCH_MODE).map { key ->
-                if (key == "USER") 1 to "画师" else 0 to "插画"
+                searchModeId(key) to when (key) { "USER" -> "画师"; "NOVEL" -> "小说"; else -> "插画" }
             }
         }
 
@@ -289,7 +277,7 @@ internal fun SearchPage(
                 }
                 if (mode == 0) {
                     FilledTonalButton(
-                        onClick = { showFilterSheet = true },
+                        onClick = { selectedFilterDimension = FilterDimension.SORT },
                         shape = CircleShape,
                         colors = if (activeFilterCount > 0) {
                             ButtonDefaults.filledTonalButtonColors(
@@ -337,7 +325,7 @@ internal fun SearchPage(
                 searchBarContent(Modifier.weight(1f))
                 if (mode == 0) {
                     FilledTonalButton(
-                        onClick = { showFilterSheet = true },
+                        onClick = { selectedFilterDimension = FilterDimension.SORT },
                         shape = CircleShape,
                         colors = if (activeFilterCount > 0) {
                             ButtonDefaults.filledTonalButtonColors(
@@ -357,108 +345,9 @@ internal fun SearchPage(
             }
         }
 
-        // 精简条件摘要流（FlowRow 自动换行，绝不截断到屏幕右侧；点任意胶囊即打开完整 Expressive 筛选面板）
+        // 条件摘要只展示已启用维度，完整维度入口在筛选面板中固定可见
         if (mode == 0) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                FilterChip(
-                    selected = sort != SearchSortType.DATE_DESC,
-                    onClick = { showFilterSheet = true },
-                    label = { Text("排序: ${sort.displayName}", style = typography.labelSmall) },
-                    shape = CircleShape
-                )
-                val hotLabel = when {
-                    activeUsersIri != null && minBookmarks > 0 -> "${activeUsersIri}users · ≥$minBookmarks"
-                    activeUsersIri != null -> "${activeUsersIri}users入り"
-                    minBookmarks > 0 -> "收藏 ≥$minBookmarks"
-                    else -> "收藏热度: 不限"
-                }
-                FilterChip(
-                    selected = activeUsersIri != null || minBookmarks > 0,
-                    onClick = { showFilterSheet = true },
-                    label = { Text(hotLabel, style = typography.labelSmall) },
-                    shape = CircleShape
-                )
-                val dateLabel = when {
-                    startDate != null || endDate != null -> {
-                        if (!dateRangeLabel.isNullOrBlank() && dateRangeLabel != "自定义区间") {
-                            "时间: $dateRangeLabel"
-                        } else {
-                            "${startDate ?: "..."} ~ ${endDate ?: "今"}"
-                        }
-                    }
-                    else -> "时间: 全部"
-                }
-                FilterChip(
-                    selected = startDate != null || endDate != null,
-                    onClick = { showFilterSheet = true },
-                    label = { Text(dateLabel, style = typography.labelSmall) },
-                    shape = CircleShape
-                )
-                if (searchTarget != SearchTargetType.PARTIAL_MATCH_FOR_TAGS) {
-                    InputChip(
-                        selected = true,
-                        onClick = { showFilterSheet = true },
-                        label = { Text(searchTarget.displayName, style = typography.labelSmall) },
-                        trailingIcon = {
-                            Icon(
-                                painterResource(Res.drawable.clear),
-                                contentDescription = "重置匹配方式",
-                                modifier = Modifier.size(14.dp).clickable { onSearchTargetChange(SearchTargetType.PARTIAL_MATCH_FOR_TAGS) }
-                            )
-                        },
-                        shape = CircleShape
-                    )
-                }
-                if (ai != AiFilterMode.DO_NOT_FILTER) {
-                    InputChip(
-                        selected = true,
-                        onClick = { showFilterSheet = true },
-                        label = { Text(ai.displayName, style = typography.labelSmall) },
-                        trailingIcon = {
-                            Icon(
-                                painterResource(Res.drawable.clear),
-                                contentDescription = "清除 AI 筛选",
-                                modifier = Modifier.size(14.dp).clickable { onAiChange(AiFilterMode.DO_NOT_FILTER) }
-                            )
-                        },
-                        shape = CircleShape
-                    )
-                }
-                if (r18 != R18FilterMode.ALL) {
-                    InputChip(
-                        selected = true,
-                        onClick = { showFilterSheet = true },
-                        label = { Text(r18.displayName, style = typography.labelSmall) },
-                        trailingIcon = {
-                            Icon(
-                                painterResource(Res.drawable.clear),
-                                contentDescription = "清除年龄筛选",
-                                modifier = Modifier.size(14.dp).clickable { onR18Change(R18FilterMode.ALL) }
-                            )
-                        },
-                        shape = CircleShape
-                    )
-                }
-                if (sizeFilter != SearchSizeFilter.ALL) {
-                    InputChip(
-                        selected = true,
-                        onClick = { showFilterSheet = true },
-                        label = { Text(sizeFilter.displayName, style = typography.labelSmall) },
-                        trailingIcon = {
-                            Icon(
-                                painterResource(Res.drawable.clear),
-                                contentDescription = "清除尺寸筛选",
-                                modifier = Modifier.size(14.dp).clickable { onSizeFilterChange(SearchSizeFilter.ALL) }
-                            )
-                        },
-                        shape = CircleShape
-                    )
-                }
-            }
+            ActiveFilterChips(effectiveFilter, searchOptions, isPremium) { selectedFilterDimension = it }
 
             // 保存的搜索预设 + 自动更新数量徽章栏
             if (settings.searchPresets.isNotEmpty()) {
@@ -646,6 +535,7 @@ internal fun SearchPage(
         }
 
         when {
+            mode == NOVEL_SEARCH_MODE -> PeerNovelSearch(novelSearch, sort, bottomPadding, onSortChange, onSearch)
             isLoading && (if (mode == 0) items.isEmpty() else userItems.isEmpty()) ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在搜索" })
@@ -692,6 +582,16 @@ internal fun SearchPage(
                             )
                         }
                     }
+                }
+            }
+            items.isEmpty() && hasMore -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("这一页没有符合条件的作品", style = typography.bodyMedium)
+                    FilledTonalButton(onClick = onLoadMore, enabled = !isLoading) { Text("继续加载") }
                 }
             }
             items.isEmpty() -> {
@@ -781,42 +681,29 @@ internal fun SearchPage(
     }
 
     // 完整 Expressive 搜索筛选面板（手机端底部抽屉 ModalBottomSheet / 桌面平板端圆角 Dialog）
-    if (showFilterSheet) {
+    selectedFilterDimension?.takeIf { mode == 0 }?.let { dimension ->
         SearchFilterSheet(
-            isCompact = isCompact,
+            windowTier = windowTier,
             query = query,
-            sort = sort,
-            searchTarget = searchTarget,
-            ai = ai,
-            r18 = r18,
-            sizeFilter = sizeFilter,
-            minBookmarks = minBookmarks,
-            activeUsersIri = activeUsersIri,
-            startDate = startDate,
-            endDate = endDate,
-            shiftDateWindow = shiftDateWindow,
-            onDismiss = { showFilterSheet = false },
-            onQueryChange = onQueryChange,
-            onSortChange = onSortChange,
-            onSearchTargetChange = onSearchTargetChange,
-            onAiChange = onAiChange,
-            onR18Change = onR18Change,
-            onSizeFilterChange = onSizeFilterChange,
-            onMinBookmarksChange = onMinBookmarksChange,
-            onDateRangeChange = onDateRangeChange,
-            onShiftDateWindowChange = { shiftDateWindow = it },
+            filter = effectiveFilter,
+            searchOptions = searchOptions,
+            isPremium = isPremium,
+            initialDimension = dimension,
+            onDismiss = { selectedFilterDimension = null },
+            onFilterChange = applyFilterChange,
             onSearch = onSearch,
         )
     }
 
     // 保存搜索预设弹窗
     if (showSavePresetDialog) {
-        val suggestedName = remember(query, minBookmarks, dateRangeLabel, startDate) {
+        val suggestedName = remember(query, effectiveFilter) {
             buildList {
                 add(query.trim())
-                if (minBookmarks > 0) add("≥${minBookmarks}收藏")
-                if (!dateRangeLabel.isNullOrBlank()) add(dateRangeLabel)
-                else if (!startDate.isNullOrBlank()) add("$startDate~")
+                effectiveFilter.bookmarkRange?.let { add("${it.displayLabel()} 收藏") }
+                if (filterDimensionActive(effectiveFilter, FilterDimension.DURATION)) {
+                    add(filterDimensionSummary(effectiveFilter, FilterDimension.DURATION))
+                }
             }.joinToString(" · ").take(42)
         }
         var presetName by remember(suggestedName) { mutableStateOf(suggestedName) }

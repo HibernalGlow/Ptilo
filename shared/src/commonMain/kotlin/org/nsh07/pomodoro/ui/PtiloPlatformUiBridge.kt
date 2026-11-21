@@ -31,8 +31,13 @@ object PtiloOAuthCallbackBus {
 
 /**
  * 独立图片 CDN 通道拉取字节（严格走 Shaft `PixivNetworkFactory.createImageClient`，不与 API 通道混用）。
+ * [onProgress] 在分块读取时回调已下载字节数与总字节数；总长度未知时 total 为 -1。
  */
-expect suspend fun fetchPtiloImageBytes(url: String, settings: PtiloSettings): ByteArray?
+expect suspend fun fetchPtiloImageBytes(
+    url: String,
+    settings: PtiloSettings,
+    onProgress: ((downloaded: Long, total: Long) -> Unit)? = null
+): ByteArray?
 
 /**
  * 平台原生图片字节解码：Android 保留原生 `BitmapFactory`，Desktop 使用 Skia。

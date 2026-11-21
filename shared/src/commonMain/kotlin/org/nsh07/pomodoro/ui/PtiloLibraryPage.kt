@@ -23,9 +23,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.saveable.rememberSaveable
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.novelfeed.PtiloContentSwitch
+import org.nsh07.pomodoro.ui.novelfeed.PtiloContentType
+import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelLibrary
+import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.delete
 import tomato.shared.generated.resources.refresh
@@ -33,7 +40,8 @@ import tomato.shared.generated.resources.refresh
 enum class LibrarySubTab(val label: String) {
     BOOKMARKS("我的收藏"),
     WATCH_LATER("稍后再看"),
-    HISTORY("浏览历史")
+    HISTORY("浏览历史"),
+    RECOMMENDATION_HISTORY("推荐历史")
 }
 
 /**
@@ -54,6 +62,10 @@ fun PtiloLibraryPage(
     error: String?,
     isLoggedIn: Boolean,
     bottomPadding: Dp,
+    accountId: Long? = null,
+    pixivUseCases: PixivUseCases? = null,
+    shaftSource: ShaftRecommendationCacheSource? = null,
+    onUpdateSettings: (PtiloSettings) -> Unit = {},
     onSelectSubTab: (LibrarySubTab) -> Unit,
     onRefresh: () -> Unit,
     onClearHistory: () -> Unit,
@@ -82,6 +94,45 @@ fun PtiloLibraryPage(
         PtiloWindowTier.DESKTOP -> settings.cardMinWidthDp.coerceIn(140, 320).dp
     }
 
+    val novelNavigation = LocalNovelNavigation.current
+    var contentType by rememberSaveable { mutableStateOf(PtiloContentType.PICTURES) }
+    if (novelNavigation != null && contentType == PtiloContentType.NOVELS) {
+        Box(Modifier.fillMaxSize().padding(horizontal = horizontalPad)) {
+            PtiloNovelLibrary(
+                pixiv = novelNavigation.pixiv,
+                accountId = novelNavigation.accountId,
+                bottomPadding = bottomPadding,
+                refreshKey = 0,
+                onOpenLocal = { novelNavigation.open(null, null) },
+                onOpenNovel = novelNavigation.selectNovel,
+                onOpenAuthor = novelNavigation.author,
+                onSearchTag = novelNavigation.search,
+                onOpenMarker = { novelNavigation.open(it.novel.id, it.markerPage) },
+                contentSwitch = { PtiloContentSwitch(contentType) { contentType = it } },
+                showRecommendationHistoryInitially = subTab == LibrarySubTab.RECOMMENDATION_HISTORY,
+                recommendationHistoryContent = {
+                    key(novelNavigation.accountId) {
+                        RecommendationHistoryPage(
+                            accountId = novelNavigation.accountId,
+                            settings = settings,
+                            pixiv = novelNavigation.pixiv,
+                            bottomPadding = bottomPadding,
+                            detailOpen = selectedId != null,
+                            embedded = true,
+                            windowTier = windowTier,
+                            onBack = {},
+                            onOpenLogin = onOpenLogin,
+                            onSelectIllust = onSelectIllust,
+                            onQuickDownload = onQuickDownload,
+                            onUpdateSettings = onUpdateSettings,
+                            recommendationType = org.ptilo.core.application.RecommendationHistoryUseCase.NOVEL
+                        )
+                    }
+                }
+            )
+        }
+        return
+    }
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -95,6 +146,7 @@ fun PtiloLibraryPage(
                 LibrarySubTab.BOOKMARKS -> bookmarkItems.size
                 LibrarySubTab.WATCH_LATER -> watchLaterItems.size
                 LibrarySubTab.HISTORY -> historyItems.size
+                LibrarySubTab.RECOMMENDATION_HISTORY -> 0
             }
         }
 
@@ -114,7 +166,7 @@ fun PtiloLibraryPage(
                     items(orderedLibraryTabs.size) { index ->
                         val tab = orderedLibraryTabs[index]
                         PtiloMobileTabChip(
-                            // 手机上省略计数，保证三个子标签能在一屏内完整显示
+                            // 手机上省略计数，保证子标签能在一屏内完整显示
                             label = tab.label,
                             selected = subTab == tab,
                             onClick = { onSelectSubTab(tab) }
@@ -139,6 +191,9 @@ fun PtiloLibraryPage(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (novelNavigation != null) {
+                    PtiloContentSwitch(contentType) { contentType = it }
+                }
                 if (isLoggedIn && !isPhone) {
                     FilledTonalButton(
                         onClick = onOpenFollowingUsers,
@@ -206,6 +261,34 @@ fun PtiloLibraryPage(
                         onSelectIllust = onSelectIllust,
                         onQuickDownload = onQuickDownload
                     )
+                }
+                currentTab == LibrarySubTab.RECOMMENDATION_HISTORY -> {
+                    if (pixivUseCases != null && shaftSource != null) {
+                        key(accountId) {
+                            RecommendationHistoryPage(
+                                accountId = accountId,
+                                settings = settings,
+                                pixiv = pixivUseCases,
+                                shaftSource = shaftSource,
+                                bottomPadding = bottomPadding,
+                                detailOpen = selectedId != null,
+                                embedded = true,
+                                windowTier = windowTier,
+                                onBack = { onSelectSubTab(LibrarySubTab.BOOKMARKS) },
+                                onOpenLogin = onOpenLogin,
+                                onSelectIllust = onSelectIllust,
+                                onQuickDownload = onQuickDownload,
+                                onUpdateSettings = onUpdateSettings
+                            )
+                        }
+                    } else {
+                        ExpressiveEmptyCard(
+                            title = "推荐历史暂不可用",
+                            subtitle = "请先登录账号并刷新收藏库后重试。",
+                            actionLabel = if (!isLoggedIn) "立即登录" else null,
+                            onAction = onOpenLogin
+                        )
+                    }
                 }
                 currentTab == LibrarySubTab.BOOKMARKS && !isLoggedIn -> {
                     ExpressiveEmptyCard(

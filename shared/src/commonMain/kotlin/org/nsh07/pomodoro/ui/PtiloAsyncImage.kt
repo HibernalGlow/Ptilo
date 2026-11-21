@@ -1,22 +1,40 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.painterResource
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.pfp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +58,11 @@ object PtiloDesktopImageCache {
     private val mapMutex = Mutex()
     private val memory = LinkedHashMap<String, ImageBitmap>(MAX_MEM, 0.75f, true)
     private val inFlight = mutableMapOf<Pair<String, PtiloImageNetworkSettings>, Deferred<ImageBitmap?>>()
+
+    /** 网络原图的实时下载进度（0..1）；null 表示总长度未知，用于不确定进度动画。 */
+    private val loadProgress = mutableStateMapOf<String, Float?>()
+
+    fun progressOf(url: String): Float? = loadProgress[url]
 
     private fun cacheFilePath(url: String): String {
         val fs = defaultPlatformFileSystem()
@@ -77,12 +100,21 @@ object PtiloDesktopImageCache {
                                 .getOrNull()
                                 ?.also { putMemory(url, it); return@async it }
                         }
-                        val bytes = fetchPtiloImageBytes(url, settings) ?: return@async null
+                        val bytes = fetchPtiloImageBytes(url, settings) { downloaded, total ->
+                            loadProgress[url] = if (total > 0L) {
+                                (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                null
+                            }
+                        } ?: return@async null
+                        // 下载完成即移除进度；解码阶段若仍未就绪，UI 会回落到不确定进度动画。
+                        loadProgress.remove(url)
                         val bmp = decodePtiloImageBitmap(bytes) ?: return@async null
                         runCatching { fs.writeBytes(diskPath, bytes) }
                         putMemory(url, bmp)
                         bmp
                     } finally {
+                        loadProgress.remove(url)
                         mapMutex.withLock { inFlight.remove(requestKey) }
                     }
                 }
@@ -126,7 +158,8 @@ fun PtiloAsyncImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     placeholderUrl: String? = null,
-    backgroundColor: Color? = null
+    backgroundColor: Color? = null,
+    showProgress: Boolean = false
 ) {
     var retry by remember { mutableIntStateOf(0) }
     val networkSettings = settings.imageNetworkSettings()
@@ -143,7 +176,7 @@ fun PtiloAsyncImage(
         mutableStateOf(placeholderUrl?.let { PtiloDesktopImageCache.peek(it) })
     }
 
-    LaunchedEffect(placeholderUrl) {
+    LaunchedEffect(placeholderUrl, networkSettings) {
         if (placeholder == null && !placeholderUrl.isNullOrBlank()) {
             placeholder = PtiloDesktopImageCache.load(placeholderUrl, settings)
         }
@@ -179,6 +212,9 @@ fun PtiloAsyncImage(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+                if (showProgress) {
+                    PtiloImageLoadingProgress(url = url)
+                }
             }
             is ImgState.Ready -> {
                 // 大图就绪后交叉淡入，缩略图同步淡出，视觉上无缝衔接。
@@ -212,6 +248,120 @@ fun PtiloAsyncImage(
                 }
                 TextButton(onClick = { retry++ }) {
                     Text("重试", style = typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 原图加载浮层：有 Content-Length 时显示确定进度与百分比，否则显示不确定进度动画。
+ * 仅在查看大图等需要明确原图加载状态的场景启用。
+ */
+@Composable
+private fun PtiloImageLoadingProgress(url: String) {
+    val progress = PtiloDesktopImageCache.progressOf(url)
+    Surface(
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.58f),
+        contentColor = Color.White
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (progress != null) {
+                CircularProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.size(44.dp),
+                    color = Color.White,
+                    trackColor = Color.White.copy(alpha = 0.28f),
+                    strokeWidth = 4.dp
+                )
+                Text(
+                    text = "${(progress * 100).toInt()}%",
+                    style = typography.labelMedium,
+                    color = Color.White
+                )
+            } else {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(44.dp),
+                    color = Color.White,
+                    trackColor = Color.White.copy(alpha = 0.28f),
+                    strokeWidth = 4.dp
+                )
+            }
+            Text(
+                text = "加载原图中",
+                style = typography.labelSmall,
+                color = Color.White.copy(alpha = 0.86f)
+            )
+        }
+    }
+}
+
+/**
+ * 精致的画师/用户头像组件（支持详情页与瀑布流卡片小头像）：
+ * - 命中 `PtiloDesktopImageCache` 时首帧直接展示，无闪烁
+ * - 无头像 URL 或加载失败时优雅回退为首字母圆形徽标或默认头像图标，不渲染"重试"按钮
+ */
+@Composable
+fun PtiloAuthorAvatar(
+    avatarUrl: String,
+    authorName: String,
+    settings: PtiloSettings = PtiloSettings(),
+    size: Dp = 22.dp,
+    shape: Shape = CircleShape,
+    borderColor: Color? = null,
+    modifier: Modifier = Modifier
+) {
+    val networkSettings = settings.imageNetworkSettings()
+    val initialCached = remember(avatarUrl) { PtiloDesktopImageCache.peek(avatarUrl) }
+    var bitmap by remember(avatarUrl, networkSettings) { mutableStateOf(initialCached) }
+
+    LaunchedEffect(avatarUrl, networkSettings) {
+        if (bitmap == null && avatarUrl.isNotBlank()) {
+            bitmap = PtiloDesktopImageCache.load(avatarUrl, settings)
+        }
+    }
+
+    val effectiveBorderColor = borderColor ?: colorScheme.outlineVariant.copy(alpha = 0.45f)
+    Surface(
+        shape = shape,
+        color = colorScheme.primaryContainer,
+        border = BorderStroke(0.75.dp, effectiveBorderColor),
+        modifier = modifier.size(size).clip(shape)
+    ) {
+        val loaded = bitmap
+        if (loaded != null) {
+            Image(
+                bitmap = loaded,
+                contentDescription = authorName.ifBlank { null },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val initial = authorName.trim().firstOrNull()?.uppercaseChar()
+                if (initial != null) {
+                    Text(
+                        text = initial.toString(),
+                        style = typography.labelSmall.copy(
+                            fontSize = (size.value * 0.46f).coerceIn(9f, 15f).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = (size.value * 0.55f).sp
+                        ),
+                        color = colorScheme.onPrimaryContainer,
+                        maxLines = 1
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(Res.drawable.pfp),
+                        contentDescription = null,
+                        tint = colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(size * 0.58f)
+                    )
                 }
             }
         }

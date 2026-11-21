@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -281,407 +283,417 @@ fun PtiloAiEnhanceDialogDesktop(
             color = colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
             shadowElevation = 14.dp,
-            modifier = Modifier.widthIn(min = 680.dp, max = 840.dp).padding(16.dp)
+            modifier = Modifier
+                .widthIn(min = 680.dp, max = 840.dp)
+                .heightIn(max = 760.dp)
+                .padding(16.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // 顶部标题
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
+            Column(modifier = Modifier.padding(24.dp)) {
+                // 中部内容可滚动，底部操作栏固定可见，避免「开始 AI 处理」按钮被裁切
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    // 顶部标题
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = colorScheme.primaryContainer,
-                            modifier = Modifier.size(42.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painterResource(Res.drawable.bolt),
-                                    contentDescription = null,
-                                    tint = colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(24.dp)
+                            Surface(
+                                shape = CircleShape,
+                                color = colorScheme.primaryContainer,
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painterResource(Res.drawable.bolt),
+                                        contentDescription = null,
+                                        tint = colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "AI 画质增强工坊 (AI Studio)",
+                                    style = typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${illust.title.ifBlank { "作品 #${illust.id}" }}  •  ${selectedType.subtitle}",
+                                    style = typography.bodySmall,
+                                    color = colorScheme.outline,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "AI 画质增强工坊 (AI Studio)",
-                                style = typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "${illust.title.ifBlank { "作品 #${illust.id}" }}  •  ${selectedType.subtitle}",
-                                style = typography.bodySmall,
-                                color = colorScheme.outline,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+
+                        FilledTonalIconButton(
+                            onClick = onDismiss,
+                            enabled = !isProcessing,
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
+                        }
+                    }
+
+                    // 核心模式切换选项卡
+                    PrimaryTabRow(
+                        selectedTabIndex = selectedType.ordinal,
+                        containerColor = colorScheme.surfaceContainerHigh,
+                        divider = {}
+                    ) {
+                        PtiloAiEnhanceType.entries.forEach { type ->
+                            Tab(
+                                selected = selectedType == type,
+                                onClick = {
+                                    if (!isProcessing) {
+                                        selectedType = type
+                                        enhanceResult = null
+                                    }
+                                },
+                                text = { Text(type.title, style = typography.titleSmall) }
                             )
                         }
                     }
 
-                    FilledTonalIconButton(
-                        onClick = onDismiss,
-                        enabled = !isProcessing,
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
-                    }
-                }
-
-                // 核心模式切换选项卡
-                PrimaryTabRow(
-                    selectedTabIndex = selectedType.ordinal,
-                    containerColor = colorScheme.surfaceContainerHigh,
-                    divider = {}
-                ) {
-                    PtiloAiEnhanceType.entries.forEach { type ->
-                        Tab(
-                            selected = selectedType == type,
-                            onClick = {
-                                if (!isProcessing) {
-                                    selectedType = type
-                                    enhanceResult = null
-                                }
-                            },
-                            text = { Text(type.title, style = typography.titleSmall) }
-                        )
-                    }
-                }
-
-                // 中部交互视窗：对比滑动器 (Split-view Comparison View)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(300.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF14171A))
-                ) {
-                    val resultBmp = enhanceResult?.processedBitmap
-
-                    // Canvas 渲染双层对比与拖动手柄
-                    Canvas(
+                    // 中部交互视窗：对比滑动器 (Split-view Comparison View)
+                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(resultBmp) {
-                                if (resultBmp != null) {
-                                    detectDragGestures { change, _ ->
-                                        change.consume()
-                                        splitPosition = (change.position.x / size.width).coerceIn(0.05f, 0.95f)
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF14171A))
+                    ) {
+                        val resultBmp = enhanceResult?.processedBitmap
+
+                        // Canvas 渲染双层对比与拖动手柄
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(resultBmp) {
+                                    if (resultBmp != null) {
+                                        detectDragGestures { change, _ ->
+                                            change.consume()
+                                            splitPosition = (change.position.x / size.width).coerceIn(0.05f, 0.95f)
+                                        }
                                     }
                                 }
-                            }
-                    ) {
-                        val canvasW = size.width
-                        val canvasH = size.height
+                        ) {
+                            val canvasW = size.width
+                            val canvasH = size.height
 
-                        // 绘制底图（原图）
-                        if (previewBitmap != null) {
-                            val imgW = previewBitmap.width.toFloat()
-                            val imgH = previewBitmap.height.toFloat()
-                            val scale = (canvasW / imgW).coerceAtMost(canvasH / imgH)
-                            val drawW = (imgW * scale).toInt()
-                            val drawH = (imgH * scale).toInt()
-                            val dstOffset = IntOffset(((canvasW - drawW) / 2f).toInt(), ((canvasH - drawH) / 2f).toInt())
-
-                            drawImage(
-                                image = previewBitmap,
-                                dstOffset = dstOffset,
-                                dstSize = IntSize(drawW, drawH)
-                            )
-                        }
-
-                        // 如果已完成增强，裁剪右半边绘制处理后图像
-                        if (resultBmp != null) {
-                            val splitX = canvasW * splitPosition
-
-                            clipRect(left = splitX, top = 0f, right = canvasW, bottom = canvasH) {
-                                val imgW = resultBmp.width.toFloat()
-                                val imgH = resultBmp.height.toFloat()
+                            // 绘制底图（原图）
+                            if (previewBitmap != null) {
+                                val imgW = previewBitmap.width.toFloat()
+                                val imgH = previewBitmap.height.toFloat()
                                 val scale = (canvasW / imgW).coerceAtMost(canvasH / imgH)
                                 val drawW = (imgW * scale).toInt()
                                 val drawH = (imgH * scale).toInt()
                                 val dstOffset = IntOffset(((canvasW - drawW) / 2f).toInt(), ((canvasH - drawH) / 2f).toInt())
 
                                 drawImage(
-                                    image = resultBmp,
+                                    image = previewBitmap,
                                     dstOffset = dstOffset,
                                     dstSize = IntSize(drawW, drawH)
                                 )
                             }
 
-                            // 绘制对比分割线
-                            drawLine(
-                                color = Color.White,
-                                start = Offset(splitX, 0f),
-                                end = Offset(splitX, canvasH),
-                                strokeWidth = 3.dp.toPx()
-                            )
+                            // 如果已完成增强，裁剪右半边绘制处理后图像
+                            if (resultBmp != null) {
+                                val splitX = canvasW * splitPosition
 
-                            // 绘制中心圆形滑动把手
-                            drawCircle(
-                                color = Color.White,
-                                radius = 14.dp.toPx(),
-                                center = Offset(splitX, canvasH / 2f)
-                            )
+                                clipRect(left = splitX, top = 0f, right = canvasW, bottom = canvasH) {
+                                    val imgW = resultBmp.width.toFloat()
+                                    val imgH = resultBmp.height.toFloat()
+                                    val scale = (canvasW / imgW).coerceAtMost(canvasH / imgH)
+                                    val drawW = (imgW * scale).toInt()
+                                    val drawH = (imgH * scale).toInt()
+                                    val dstOffset = IntOffset(((canvasW - drawW) / 2f).toInt(), ((canvasH - drawH) / 2f).toInt())
+
+                                    drawImage(
+                                        image = resultBmp,
+                                        dstOffset = dstOffset,
+                                        dstSize = IntSize(drawW, drawH)
+                                    )
+                                }
+
+                                // 绘制对比分割线
+                                drawLine(
+                                    color = Color.White,
+                                    start = Offset(splitX, 0f),
+                                    end = Offset(splitX, canvasH),
+                                    strokeWidth = 3.dp.toPx()
+                                )
+
+                                // 绘制中心圆形滑动把手
+                                drawCircle(
+                                    color = Color.White,
+                                    radius = 14.dp.toPx(),
+                                    center = Offset(splitX, canvasH / 2f)
+                                )
+                            }
                         }
-                    }
 
-                    // 左侧原图与右侧增强标签徽章
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth().padding(12.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0x99000000)
+                        // 左侧原图与右侧增强标签徽章
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth().padding(12.dp)
                         ) {
-                            Text(
-                                text = "原始图像",
-                                style = typography.labelSmall,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-
-                        if (resultBmp != null) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = colorScheme.primary.copy(alpha = 0.9f)
+                                color = Color(0x99000000)
                             ) {
                                 Text(
-                                    text = "AI 增强结果 (${(splitPosition * 100).toInt()}% 对比)",
+                                    text = "原始图像",
                                     style = typography.labelSmall,
-                                    color = colorScheme.onPrimary,
+                                    color = Color.White,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
-                        }
-                    }
 
-                    // 未处理时的占位提示
-                    if (resultBmp == null && !isProcessing) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
-                            modifier = Modifier.align(Alignment.Center).padding(16.dp)
-                        ) {
-                            Text(
-                                text = "点击下方「开始 AI 处理」预览画质对比效果",
-                                style = typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                            )
+                            if (resultBmp != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = colorScheme.primary.copy(alpha = 0.9f)
+                                ) {
+                                    Text(
+                                        text = "AI 增强结果 (${(splitPosition * 100).toInt()}% 对比)",
+                                        style = typography.labelSmall,
+                                        color = colorScheme.onPrimary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    // 处理中进度指示条
-                    if (isProcessing) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
-                            modifier = Modifier.align(Alignment.Center).padding(20.dp)
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(20.dp).widthIn(min = 240.dp)
+                        // 未处理时的占位提示
+                        if (resultBmp == null && !isProcessing) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
+                                modifier = Modifier.align(Alignment.Center).padding(16.dp)
                             ) {
-                                CircularProgressIndicator(
-                                    progress = { progressVal },
-                                    modifier = Modifier.size(36.dp)
+                                Text(
+                                    text = "点击下方「开始 AI 处理」预览画质对比效果",
+                                    style = typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                                 )
-                                Text(text = progressStatus, style = typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-
-                // 参数控制区（根据所选模式自适应显示）
-                when (selectedType) {
-                    PtiloAiEnhanceType.SUPER_RESOLUTION -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-                            // 放大倍率
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(text = "超分放大倍率", style = typography.labelMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf(2 to "2x 快速超分", 4 to "4x 极致超分").forEach { (sc, title) ->
-                                        FilterChip(
-                                            selected = scaleFactor == sc,
-                                            onClick = { scaleFactor = sc },
-                                            label = { Text(title) },
-                                            enabled = !isProcessing
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 降噪等级
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(text = "动漫降噪等级", style = typography.labelMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf(0 to "无", 1 to "低", 2 to "中", 3 to "强").forEach { (lvl, title) ->
-                                        FilterChip(
-                                            selected = denoiseLevel == lvl,
-                                            onClick = { denoiseLevel = lvl },
-                                            label = { Text(title) },
-                                            enabled = !isProcessing
-                                        )
-                                    }
-                                }
                             }
                         }
 
-                        // 神经模型选择
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(text = "推理引擎与神经网络模型", style = typography.labelMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                PtiloSrModel.entries.forEach { model ->
-                                    FilterChip(
-                                        selected = selectedSrModel == model,
-                                        onClick = { selectedSrModel = model },
-                                        label = { Text(model.displayName) },
-                                        enabled = !isProcessing
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    PtiloAiEnhanceType.MANGA_TRANSLATION -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(text = "目标汉化语言", style = typography.labelMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PtiloMangaTargetLang.entries.forEach { lang ->
-                                    FilterChip(
-                                        selected = targetLang == lang,
-                                        onClick = { targetLang = lang },
-                                        label = { Text(lang.displayName) },
-                                        enabled = !isProcessing
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "集成 Manga-OCR 提取原文，自动消除气泡内日文字符并排版中文译文",
-                                style = typography.bodySmall,
-                                color = colorScheme.outline
-                            )
-                        }
-                    }
-
-                    PtiloAiEnhanceType.SMART_CUTOUT -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(text = "前景角色提取", style = typography.labelMedium)
-                            Text(
-                                text = "基于 BiRefNet Anime 模型精准分离角色前景，背景透明化并自动做边缘抗锯齿羽化处理",
-                                style = typography.bodySmall,
-                                color = colorScheme.outline
-                            )
-                        }
-                    }
-                }
-
-                // 错误提示
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage ?: "",
-                        style = typography.bodySmall,
-                        color = colorScheme.error
-                    )
-                }
-
-                // 底部操作按钮栏
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                ) {
-                    if (enhanceResult != null) {
-                        Text(
-                            text = "耗时: ${enhanceResult?.durationMs}ms",
-                            style = typography.labelSmall,
-                            color = colorScheme.outline
-                        )
-                    } else {
-                        Spacer(Modifier.width(1.dp))
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = onDismiss,
-                            enabled = !isProcessing
-                        ) {
-                            Text("关闭")
-                        }
-
-                        // 如果已产出增强结果，提供保存按钮
-                        if (enhanceResult != null) {
-                            Button(
-                                onClick = {
-                                    val outDir = File(System.getProperty("user.home"), "Pictures/Ptilo").also { it.mkdirs() }
-                                    val ext = if (selectedType == PtiloAiEnhanceType.SMART_CUTOUT) "png" else "jpg"
-                                    val outFile = File(outDir, "${illust.id}_ai_${selectedType.name.lowercase()}.$ext")
-                                    ImageIO.write(enhanceResult!!.processedImage, ext, outFile)
-                                    savedFilePath = outFile.absolutePath
-                                    if (Desktop.isDesktopSupported()) {
-                                        runCatching { Desktop.getDesktop().open(outFile.parentFile) }
-                                    }
-                                }
+                        // 处理中进度指示条
+                        if (isProcessing) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
+                                modifier = Modifier.align(Alignment.Center).padding(20.dp)
                             ) {
-                                Icon(painterResource(Res.drawable.folder), contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (savedFilePath != null) "已保存并打开" else "保存高清大图")
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(20.dp).widthIn(min = 240.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        progress = { progressVal },
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                    Text(text = progressStatus, style = typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+
+                    // 参数控制区（根据所选模式自适应显示）
+                    when (selectedType) {
+                        PtiloAiEnhanceType.SUPER_RESOLUTION -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                                // 放大倍率
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(text = "超分放大倍率", style = typography.labelMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(2 to "2x 快速超分", 4 to "4x 极致超分").forEach { (sc, title) ->
+                                            FilterChip(
+                                                selected = scaleFactor == sc,
+                                                onClick = { scaleFactor = sc },
+                                                label = { Text(title) },
+                                                enabled = !isProcessing
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // 降噪等级
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(text = "动漫降噪等级", style = typography.labelMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf(0 to "无", 1 to "低", 2 to "中", 3 to "强").forEach { (lvl, title) ->
+                                            FilterChip(
+                                                selected = denoiseLevel == lvl,
+                                                onClick = { denoiseLevel = lvl },
+                                                label = { Text(title) },
+                                                enabled = !isProcessing
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 神经模型选择
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(text = "推理引擎与神经网络模型", style = typography.labelMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    PtiloSrModel.entries.forEach { model ->
+                                        FilterChip(
+                                            selected = selectedSrModel == model,
+                                            onClick = { selectedSrModel = model },
+                                            label = { Text(model.displayName) },
+                                            enabled = !isProcessing
+                                        )
+                                    }
+                                }
                             }
                         }
 
-                        // 执行增强按钮
-                        FilledTonalButton(
-                            onClick = {
-                                isProcessing = true
-                                errorMessage = null
-                                savedFilePath = null
-                                progressVal = 0f
-                                progressStatus = "正在初始化..."
-
-                                coroutineScope.launch {
-                                    try {
-                                        val req = PtiloAiEnhanceRequest(
-                                            type = selectedType,
-                                            sourceImage = originalBufferedImage,
-                                            scaleFactor = scaleFactor,
-                                            srModel = selectedSrModel,
-                                            denoiseLevel = denoiseLevel,
-                                            targetLang = targetLang
+                        PtiloAiEnhanceType.MANGA_TRANSLATION -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(text = "目标汉化语言", style = typography.labelMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PtiloMangaTargetLang.entries.forEach { lang ->
+                                        FilterChip(
+                                            selected = targetLang == lang,
+                                            onClick = { targetLang = lang },
+                                            label = { Text(lang.displayName) },
+                                            enabled = !isProcessing
                                         )
-                                        val res = processor.process(req) { phase, prog ->
-                                            progressStatus = phase
-                                            progressVal = prog
-                                        }
-                                        enhanceResult = res
-                                        isProcessing = false
-                                    } catch (e: Exception) {
-                                        errorMessage = e.message ?: "处理失败"
-                                        isProcessing = false
                                     }
                                 }
-                            },
-                            enabled = !isProcessing
-                        ) {
-                            Text(if (isProcessing) "处理中..." else "开始 AI 处理")
+                                Text(
+                                    text = "集成 Manga-OCR 提取原文，自动消除气泡内日文字符并排版中文译文",
+                                    style = typography.bodySmall,
+                                    color = colorScheme.outline
+                                )
+                            }
+                        }
+
+                        PtiloAiEnhanceType.SMART_CUTOUT -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(text = "前景角色提取", style = typography.labelMedium)
+                                Text(
+                                    text = "基于 BiRefNet Anime 模型精准分离角色前景，背景透明化并自动做边缘抗锯齿羽化处理",
+                                    style = typography.bodySmall,
+                                    color = colorScheme.outline
+                                )
+                            }
                         }
                     }
+
+                    // 错误提示
+                    if (errorMessage != null) {
+                        Text(
+                            text = errorMessage ?: "",
+                            style = typography.bodySmall,
+                            color = colorScheme.error
+                        )
+                    }
+
                 }
+
+            // 底部操作按钮栏（固定在底部，始终可见）
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            ) {
+                if (enhanceResult != null) {
+                    Text(
+                        text = "耗时: ${enhanceResult?.durationMs}ms",
+                        style = typography.labelSmall,
+                        color = colorScheme.outline
+                    )
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        enabled = !isProcessing
+                    ) {
+                        Text("关闭")
+                    }
+
+                    // 如果已产出增强结果，提供保存按钮
+                    if (enhanceResult != null) {
+                        Button(
+                            onClick = {
+                                val outDir = File(System.getProperty("user.home"), "Pictures/Ptilo").also { it.mkdirs() }
+                                val ext = if (selectedType == PtiloAiEnhanceType.SMART_CUTOUT) "png" else "jpg"
+                                val outFile = File(outDir, "${illust.id}_ai_${selectedType.name.lowercase()}.$ext")
+                                ImageIO.write(enhanceResult!!.processedImage, ext, outFile)
+                                savedFilePath = outFile.absolutePath
+                                if (Desktop.isDesktopSupported()) {
+                                    runCatching { Desktop.getDesktop().open(outFile.parentFile) }
+                                }
+                            }
+                        ) {
+                            Icon(painterResource(Res.drawable.folder), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (savedFilePath != null) "已保存并打开" else "保存高清大图")
+                        }
+                    }
+
+                    // 执行增强按钮
+                    FilledTonalButton(
+                        onClick = {
+                            isProcessing = true
+                            errorMessage = null
+                            savedFilePath = null
+                            progressVal = 0f
+                            progressStatus = "正在初始化..."
+
+                            coroutineScope.launch {
+                                try {
+                                    val req = PtiloAiEnhanceRequest(
+                                        type = selectedType,
+                                        sourceImage = originalBufferedImage,
+                                        scaleFactor = scaleFactor,
+                                        srModel = selectedSrModel,
+                                        denoiseLevel = denoiseLevel,
+                                        targetLang = targetLang
+                                    )
+                                    val res = processor.process(req) { phase, prog ->
+                                        progressStatus = phase
+                                        progressVal = prog
+                                    }
+                                    enhanceResult = res
+                                    isProcessing = false
+                                } catch (e: Exception) {
+                                    errorMessage = e.message ?: "处理失败"
+                                    isProcessing = false
+                                }
+                            }
+                        },
+                        enabled = !isProcessing
+                    ) {
+                        Text(if (isProcessing) "处理中..." else "开始 AI 处理")
+                    }
+                }
+            }
             }
         }
     }

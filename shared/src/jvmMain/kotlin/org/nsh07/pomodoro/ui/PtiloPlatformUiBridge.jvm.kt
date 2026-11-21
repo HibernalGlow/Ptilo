@@ -22,7 +22,11 @@ import org.ptilo.infrastructure.network.PixivNetworkFactory
 private var jvmCachedSettings: PtiloImageNetworkSettings? = null
 private var jvmCachedClient: OkHttpClient? = null
 
-actual suspend fun fetchPtiloImageBytes(url: String, settings: PtiloSettings): ByteArray? = withContext(Dispatchers.IO) {
+actual suspend fun fetchPtiloImageBytes(
+    url: String,
+    settings: PtiloSettings,
+    onProgress: ((Long, Long) -> Unit)?
+): ByteArray? = withContext(Dispatchers.IO) {
     val networkSettings = settings.imageNetworkSettings()
     val client = synchronized(JvmPtiloSvgRenderer) {
         if (jvmCachedClient == null || jvmCachedSettings != networkSettings) {
@@ -35,7 +39,24 @@ actual suspend fun fetchPtiloImageBytes(url: String, settings: PtiloSettings): B
     runCatching {
         val req = Request.Builder().url(url).get().build()
         client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) null else resp.body?.bytes()?.takeIf { it.isNotEmpty() }
+            if (!resp.isSuccessful) return@use null
+            val body = resp.body ?: return@use null
+            val total = body.contentLength()
+            body.byteStream().use { input ->
+                val output = java.io.ByteArrayOutputStream(
+                    if (total in 1L..(8L * 1024 * 1024)) total.toInt() else 32 * 1024
+                )
+                val buffer = ByteArray(16 * 1024)
+                var downloaded = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    downloaded += read
+                    onProgress?.invoke(downloaded, total)
+                }
+                output.toByteArray().takeIf { it.isNotEmpty() }
+            }
         }
     }.getOrNull()
 }

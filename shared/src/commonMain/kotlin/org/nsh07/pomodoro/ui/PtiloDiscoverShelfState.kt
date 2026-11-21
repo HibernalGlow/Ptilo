@@ -1,5 +1,7 @@
 package org.nsh07.pomodoro.ui
 
+import org.ptilo.infrastructure.network.shaft.*
+
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -14,7 +16,7 @@ import org.ptilo.core.contracts.PrimeTagsParser
 import org.ptilo.core.contracts.ShaftDiscoverShelvesDto
 import org.ptilo.core.contracts.SpotlightArticleDto
 import org.ptilo.core.contracts.UserSummaryDto
-import org.ptilo.infrastructure.network.ShaftDiscoverClient
+import org.ptilo.infrastructure.network.shaft.ShaftDiscoverClient
 import tomato.shared.generated.resources.Res
 
 class PtiloDiscoverShelfState(
@@ -36,6 +38,7 @@ class PtiloDiscoverShelfState(
     val subChannelNextCursor = mutableStateOf<String?>(null)
     val subChannelLoading = mutableStateOf(false)
     val subChannelError = mutableStateOf<String?>(null)
+    private var subChannelRecommendationBatchId: String? = null
 
     private var hasLoaded = false
 
@@ -139,6 +142,7 @@ class PtiloDiscoverShelfState(
         subChannelUsers.value = emptyList()
         subChannelNextCursor.value = null
         subChannelError.value = null
+        subChannelRecommendationBatchId = null
         loadSubChannelPage(channel, append = false)
     }
 
@@ -149,6 +153,7 @@ class PtiloDiscoverShelfState(
         subChannelUsers.value = emptyList()
         subChannelNextCursor.value = null
         subChannelError.value = null
+        subChannelRecommendationBatchId = null
     }
 
     fun loadMoreSubChannel() {
@@ -261,7 +266,12 @@ class PtiloDiscoverShelfState(
                         handleIllustResponse(resp, append)
                     }
                     ShaftDiscoverSubChannel.DISCOVERY_FEED, ShaftDiscoverSubChannel.WEB_DISCOVERY -> {
-                        val resp = pixiv.getHomeFeed(mode = "recommended", limit = 30, cursor = cursor)
+                        val resp = pixiv.getHomeFeed(
+                            mode = "recommended",
+                            limit = 30,
+                            cursor = cursor,
+                            recommendationBatchId = subChannelRecommendationBatchId.takeIf { append }
+                        )
                         handleIllustResponse(resp, append)
                     }
                     ShaftDiscoverSubChannel.NICE_FRIENDS -> {
@@ -269,7 +279,12 @@ class PtiloDiscoverShelfState(
                         handleIllustResponse(resp, append)
                     }
                     else -> {
-                        val resp = pixiv.getHomeFeed(mode = "recommended", limit = 30, cursor = cursor)
+                        val resp = pixiv.getHomeFeed(
+                            mode = "recommended",
+                            limit = 30,
+                            cursor = cursor,
+                            recommendationBatchId = subChannelRecommendationBatchId.takeIf { append }
+                        )
                         handleIllustResponse(resp, append)
                     }
                 }
@@ -308,6 +323,7 @@ class PtiloDiscoverShelfState(
             val merged = if (append) (subChannelItems.value + data.items).distinctBy { it.id } else data.items
             subChannelItems.value = merged
             subChannelNextCursor.value = data.nextCursor
+            data.recommendationBatchId?.let { subChannelRecommendationBatchId = it }
             prefetch(data.items)
         } else {
             subChannelError.value = resp.error?.message ?: "加载失败"

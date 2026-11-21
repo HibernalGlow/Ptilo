@@ -6,6 +6,7 @@ import org.nsh07.pomodoro.ui.DiscoverChannel
 import org.nsh07.pomodoro.ui.RankingPeriod
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.application.getNovelMarkers
+import org.ptilo.core.application.loadNovelRecommendations
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.SearchSortType
 
@@ -41,6 +42,14 @@ data class NovelFeedEntry(
 )
 
 suspend fun PixivUseCases.fetchNovelFeed(source: NovelFeedSource, cursor: String?): FeedPage<NovelFeedEntry> {
+    if (source == NovelFeedSource.Recommended) {
+        val result = loadNovelRecommendations(cursor)
+        return FeedPage(
+            result.page.items.map { NovelFeedEntry(it) },
+            result.page.nextCursor,
+            result.rankingPreview.map { NovelFeedEntry(it) }
+        )
+    }
     if (source == NovelFeedSource.Markers) {
         val response = getNovelMarkers(limit = 100, cursor = cursor)
         check(response.ok) { response.error?.message ?: "读取小说书签失败" }
@@ -54,21 +63,30 @@ suspend fun PixivUseCases.fetchNovelFeed(source: NovelFeedSource, cursor: String
         check(response.ok) { response.error?.message ?: "读取小说历史失败" }
         return FeedPage(response.data.orEmpty().filter { it.workType == "novel" }.map {
             NovelFeedEntry(
-                NovelSummaryDto(it.workId, it.title, it.authorId, it.authorName, 0, 0, false, tags = emptyList()),
+                NovelSummaryDto(
+                    id = it.workId,
+                    title = it.title,
+                    authorId = it.authorId,
+                    authorName = it.authorName,
+                    textLength = 0,
+                    totalBookmarks = 0,
+                    isBookmarked = false,
+                    tags = emptyList(),
+                    coverUrl = it.coverUrl
+                ),
                 fromHistory = true
             )
         })
     }
     // Do not truncate a remote page: its cursor already points beyond every item it contains.
     val response = when (source) {
-        NovelFeedSource.Recommended -> getRecommendedNovels(limit = 100, cursor = cursor)
         NovelFeedSource.New -> getNewNovels(limit = 100, cursor = cursor)
         is NovelFeedSource.Following -> getFollowingNovels(source.restrict, limit = 100, cursor = cursor)
         is NovelFeedSource.Ranking -> getNovelRanking(source.mode, limit = 100, cursor = cursor)
         is NovelFeedSource.Search -> searchNovels(source.query, source.sort, limit = 100, cursor = cursor)
         NovelFeedSource.Bookmarks -> listNovelBookmarks(limit = 100, cursor = cursor)
         is NovelFeedSource.Author -> getUserNovels(source.userId, limit = 100, cursor = cursor)
-        NovelFeedSource.Markers, NovelFeedSource.History -> error("Handled above")
+        NovelFeedSource.Recommended, NovelFeedSource.Markers, NovelFeedSource.History -> error("Handled above")
     }
     check(response.ok) { response.error?.message ?: "小说加载失败" }
     val page = requireNotNull(response.data)
@@ -76,13 +94,13 @@ suspend fun PixivUseCases.fetchNovelFeed(source: NovelFeedSource, cursor: String
 }
 
 /** Distinguishes a local import from a closed reader (both otherwise have a null novel id). */
-data class NovelReaderTarget(val novelId: Long?, val accountId: Long?)
+data class NovelReaderTarget(val novelId: Long?, val accountId: Long?, val markerPage: Int? = null)
 
 class NovelReaderRouter {
     var target by androidx.compose.runtime.mutableStateOf<NovelReaderTarget?>(null)
         private set
 
-    fun open(novelId: Long?, accountId: Long?) { target = NovelReaderTarget(novelId, accountId) }
+    fun open(novelId: Long?, accountId: Long?, markerPage: Int? = null) { target = NovelReaderTarget(novelId, accountId, markerPage) }
     fun close() { target = null }
     fun resetAccount(accountId: Long?) { if (target?.accountId != accountId) close() }
 }

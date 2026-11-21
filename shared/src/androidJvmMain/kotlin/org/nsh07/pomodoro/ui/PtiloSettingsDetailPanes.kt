@@ -1,10 +1,7 @@
 package org.nsh07.pomodoro.ui
 
-import ceui.lisa.http.ImageReadTimeout
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
@@ -30,16 +27,12 @@ import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.switchColors
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.PANE_MAX_WIDTH
-import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.bottomListItemShape
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.topListItemShape
-import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.domain.CardAspectMode
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
-import org.ptilo.core.domain.ImageHostMode
-import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.download.DownloadNaming
 
@@ -71,211 +64,6 @@ import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.view_day
 
 // DetailPaneScaffold 与 ExpressiveSwitchItem 已迁入 shared/commonMain/PtiloSettingsComponents.kt 供全端复用。
-
-@Composable
-internal fun NetworkSettingsDetailPane(
-    settings: PtiloSettings,
-    diagnostics: DiagnosticReportDto?,
-    diagLoading: Boolean,
-    bottomPadding: Dp,
-    onBack: (() -> Unit)? = null,
-    onUpdateSettings: (PtiloSettings) -> Unit,
-    onRunDiagnostics: () -> Unit
-) {
-    val s = LocalPtiloStrings.current
-    var showDirectTest by remember { mutableStateOf(false) }
-    if (showDirectTest) {
-        PtiloDirectTestPane(settings = settings, bottomPadding = bottomPadding, onBack = { showDirectTest = false })
-        return
-    }
-    DetailPaneScaffold(title = s.catNetworkTitle, subtitle = s.networkPaneSub, bottomPadding = bottomPadding, onBack = onBack) {
-        item {
-            SegmentedListItem(
-                onClick = { showDirectTest = true },
-                content = { Text("Shaft 完整直连测试") },
-                supportingContent = { Text("DNS 污染、QUIC/TLS、CDN 节点、图片下载与作品 API") },
-                leadingContent = { Icon(painterResource(Res.drawable.query_stats), null) },
-                colors = listItemColors,
-                shapes = segmentedListItemShapes(0, 1)
-            )
-            Spacer(Modifier.height(14.dp))
-        }
-        // 第 1 组：直连 / DoH / 超时滑块
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.directConnect,
-                icon = Res.drawable.bolt,
-                title = s.directConnectTitle,
-                description = s.directConnectDesc,
-                index = 0,
-                count = 3,
-                onCheckedChange = {
-                    val defaultTimeout = ImageReadTimeout.defaultSeconds(it)
-                    onUpdateSettings(settings.copy(
-                        directConnect = it,
-                        imageReadTimeout = defaultTimeout,
-                        imageReadTimeoutSeconds = defaultTimeout
-                    ))
-                }
-            )
-        }
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.useSecureDns,
-                icon = Res.drawable.globe,
-                title = s.secureDnsTitle,
-                description = s.secureDnsDesc,
-                index = 1,
-                count = 3,
-                onCheckedChange = { onUpdateSettings(settings.copy(useSecureDns = it)) }
-            )
-        }
-        item {
-            SliderListItem(
-                value = ImageReadTimeout.clampSeconds(
-                    if (settings.imageReadTimeoutSeconds > 0) settings.imageReadTimeoutSeconds else settings.imageReadTimeout,
-                    settings.directConnect
-                ).toFloat(),
-                valueRange = ImageReadTimeout.MIN_SECONDS.toFloat()..ImageReadTimeout.maxSeconds(settings.directConnect).toFloat(),
-                enabled = true,
-                label = s.imageTimeoutLabel,
-                trailingLabel = { "${it.roundToInt()} ${s.secondsUnit}" },
-                trailingIcon = {
-                    IconButton(onClick = {
-                        val seconds = ImageReadTimeout.defaultSeconds(settings.directConnect)
-                        onUpdateSettings(settings.copy(imageReadTimeout = seconds, imageReadTimeoutSeconds = seconds))
-                    }) {
-                        Icon(painterResource(Res.drawable.refresh), contentDescription = "重置")
-                    }
-                },
-                shape = bottomListItemShape,
-                onValueChangeFinished = {
-                    val seconds = it.roundToInt()
-                    onUpdateSettings(settings.copy(imageReadTimeout = seconds, imageReadTimeoutSeconds = seconds))
-                }
-            )
-        }
-
-        item { PtiloNetworkModeSettings(settings, onUpdateSettings) }
-        item { Spacer(Modifier.height(14.dp)) }
-
-        // 第 2 组：完整 5 档 ImageHostMode（直接复用 Shaft ImageHostManager）
-        itemsIndexed(ImageHostMode.entries) { index, mode ->
-            SegmentedListItem(
-                onClick = { onUpdateSettings(settings.copy(imageHostMode = mode)) },
-                leadingContent = {
-                    RadioButton(selected = settings.imageHostMode == mode, onClick = null)
-                },
-                content = { Text(mode.displayName) },
-                supportingContent = {
-                    Text(if (index == 0) "Shaft ImageHostManager · #${mode.ordinalValue}" else "#${mode.ordinalValue}")
-                },
-                selected = settings.imageHostMode == mode,
-                colors = listItemColors,
-                shapes = segmentedListItemShapes(index, ImageHostMode.entries.size)
-            )
-        }
-
-        item { Spacer(Modifier.height(14.dp)) }
-
-        // 第 3 组：完整 Shaft 反代前缀 + GitHub 代理 + 桌面 HTTP/SOCKS5 主机与端口
-        item {
-            SegmentedListItem(
-                onClick = {},
-                colors = listItemColors,
-                shapes = segmentedListItemShapes(0, 2),
-                content = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                        if (settings.imageHostMode == ImageHostMode.CUSTOM) {
-                            OutlinedTextField(
-                                value = settings.customImageHost,
-                                onValueChange = { onUpdateSettings(settings.copy(customImageHost = it)) },
-                                label = { Text(s.customImageHostLabel) },
-                                singleLine = true,
-                                shape = shapes.large,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        OutlinedTextField(
-                            value = settings.appApiProxy,
-                            onValueChange = { onUpdateSettings(settings.copy(appApiProxy = it)) },
-                            label = { Text(s.appApiProxyLabel) },
-                            singleLine = true,
-                            shape = shapes.large,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = settings.githubProxy,
-                            onValueChange = { onUpdateSettings(settings.copy(githubProxy = it)) },
-                            label = { Text(s.githubProxyLabel) },
-                            singleLine = true,
-                            shape = shapes.large,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ProxyType.entries.forEach { p ->
-                                FilterChip(
-                                    selected = settings.desktopProxyType == p,
-                                    onClick = { onUpdateSettings(settings.copy(desktopProxyType = p)) },
-                                    label = { Text(p.displayName) },
-                                    shape = CircleShape
-                                )
-                            }
-                        }
-                        if (settings.desktopProxyType == ProxyType.HTTP || settings.desktopProxyType == ProxyType.SOCKS5) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(
-                                    value = settings.desktopProxyHost,
-                                    onValueChange = { onUpdateSettings(settings.copy(desktopProxyHost = it)) },
-                                    label = { Text(s.proxyHostLabel) },
-                                    singleLine = true,
-                                    shape = shapes.large,
-                                    modifier = Modifier.weight(2f)
-                                )
-                                OutlinedTextField(
-                                    value = settings.desktopProxyPort.toString(),
-                                    onValueChange = { raw ->
-                                        raw.filter { it.isDigit() }.toIntOrNull()?.let { port ->
-                                            onUpdateSettings(settings.copy(desktopProxyPort = port.coerceIn(1, 65535)))
-                                        }
-                                    },
-                                    label = { Text(s.proxyPortLabel) },
-                                    singleLine = true,
-                                    shape = shapes.large,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-                }
-            )
-        }
-        item {
-            SegmentedListItem(
-                onClick = onRunDiagnostics,
-                enabled = !diagLoading,
-                leadingContent = { Icon(painterResource(Res.drawable.refresh), null) },
-                content = { Text(if (diagLoading) s.diagnosticsRunning else s.diagnosticsRun) },
-                supportingContent = {
-                    if (diagnostics == null) {
-                        Text(s.diagnosticsDesc)
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            diagnostics.items.forEach { item ->
-                                Text(
-                                    "${if (item.success) "✓" else "✗"} ${item.name}: ${item.message}",
-                                    color = if (item.success) colorScheme.primary else colorScheme.error
-                                )
-                            }
-                        }
-                    }
-                },
-                colors = listItemColors,
-                shapes = segmentedListItemShapes(1, 2)
-            )
-        }
-    }
-}
 
 @Composable
 internal fun AppearanceSettingsDetailPane(
@@ -344,7 +132,66 @@ internal fun AppearanceSettingsDetailPane(
                                         selected = settings.detailSidebarSide == side,
                                         onClick = { onUpdateSettings(settings.copy(detailSidebarSide = side)) },
                                         shape = SegmentedButtonDefaults.itemShape(index = idx, count = DetailSidebarSide.entries.size),
-                                        label = { Text("Pin 在${side.displayName}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                        label = { Text(side.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("固定侧栏（Pin）", style = typography.bodyMedium)
+                                    Text(
+                                        if (settings.detailSidebarPinned) {
+                                            "开启时详情栏停靠在主内容旁；关闭后以悬浮侧栏覆盖显示，不会挤占或重排底层界面"
+                                        } else {
+                                            "当前为悬浮侧栏模式：在左右侧弹出覆盖主界面，点击空白处关闭，不影响底层排版"
+                                        },
+                                        style = typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = settings.detailSidebarPinned,
+                                    onCheckedChange = {
+                                        onUpdateSettings(settings.copy(detailSidebarPinned = it))
+                                    }
+                                )
+                            }
+                            var sidebarWidthDraft by remember(settings.detailSidebarWidthDp) {
+                                mutableFloatStateOf(
+                                    settings.detailSidebarWidthDp.coerceIn(
+                                        DETAIL_SIDEBAR_MIN_WIDTH_DP,
+                                        DETAIL_SIDEBAR_MAX_WIDTH_DP
+                                    ).toFloat()
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("侧栏宽度", style = typography.bodyMedium)
+                                Slider(
+                                    value = sidebarWidthDraft,
+                                    onValueChange = { sidebarWidthDraft = it },
+                                    valueRange = DETAIL_SIDEBAR_MIN_WIDTH_DP.toFloat()..DETAIL_SIDEBAR_MAX_WIDTH_DP.toFloat(),
+                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                    onValueChangeFinished = {
+                                        onUpdateSettings(settings.copy(detailSidebarWidthDp = sidebarWidthDraft.roundToInt()))
+                                    }
+                                )
+                                Text("${sidebarWidthDraft.roundToInt()}dp", style = typography.labelMedium)
+                            }
+                            if (settings.detailSidebarPinned) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("未选中作品时显示占位面板", style = typography.bodyMedium)
+                                        Text(
+                                            "点击作品前也保留侧栏区域，避免内容宽度跳变；拖拽面板内侧边缘可调宽，轻点握把即可收起",
+                                            style = typography.bodySmall,
+                                            color = colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = settings.detailSidebarPlaceholderEnabled,
+                                        onCheckedChange = {
+                                            onUpdateSettings(settings.copy(detailSidebarPlaceholderEnabled = it))
+                                        }
                                     )
                                 }
                             }
@@ -668,7 +515,7 @@ internal fun AppearanceSettingsDetailPane(
                 title = "显示作品标题",
                 description = "在卡片下方栏或底部叠层展示插画标题",
                 index = 3,
-                count = 8,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(cardShowTitle = it)) }
             )
         }
@@ -679,8 +526,19 @@ internal fun AppearanceSettingsDetailPane(
                 title = "显示画师名称",
                 description = "在卡片副标题展示作者昵称",
                 index = 4,
-                count = 8,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(cardShowAuthor = it)) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.cardShowAuthorAvatar,
+                icon = Res.drawable.palette,
+                title = "显示画师头像",
+                description = "在瀑布流图片卡片下方展示作者圆形头像",
+                index = 5,
+                count = 9,
+                onCheckedChange = { onUpdateSettings(settings.copy(cardShowAuthorAvatar = it)) }
             )
         }
         item {
@@ -689,8 +547,8 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.bolt,
                 title = "显示收藏数量",
                 description = "展示作品热度与收藏数",
-                index = 5,
-                count = 8,
+                index = 6,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(cardShowBookmarks = it)) }
             )
         }
@@ -700,8 +558,8 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.contrast,
                 title = "显示左上角角标",
                 description = "显示多页 (2P+)、AI、R-18 与系列角标",
-                index = 6,
-                count = 8,
+                index = 7,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(cardShowBadges = it)) }
             )
         }
@@ -711,8 +569,8 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.folder,
                 title = "显示快捷下载按钮（可选）",
                 description = "在卡片收藏按钮旁额外提供一键下载原图按钮；默认关闭",
-                index = 7,
-                count = 8,
+                index = 8,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(cardShowQuickDownload = it)) }
             )
         }
@@ -748,8 +606,18 @@ internal fun BrowseSettingsDetailPane(
                 icon = Res.drawable.restore,
                 title = "记录足迹",
                 description = "查看作品时保存到历史足迹",
-                index = 0, count = 5,
+                index = 0, count = 6,
                 onCheckedChange = { onUpdateSettings(settings.copy(saveViewHistory = it)) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.showRelatedWhenStar,
+                icon = Res.drawable.bolt,
+                title = "收藏后自动插入相关推荐",
+                description = "在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方并同步更新推荐历史",
+                index = 1, count = 6,
+                onCheckedChange = { onUpdateSettings(settings.copy(showRelatedWhenStar = it)) }
             )
         }
         item {
@@ -758,7 +626,7 @@ internal fun BrowseSettingsDetailPane(
                 icon = Res.drawable.favorite,
                 title = "默认私密收藏",
                 description = "添加收藏时默认使用私密收藏模式",
-                index = 1, count = 5,
+                index = 2, count = 6,
                 onCheckedChange = { onUpdateSettings(settings.copy(privateStar = it)) }
             )
         }
@@ -768,7 +636,7 @@ internal fun BrowseSettingsDetailPane(
                 icon = Res.drawable.clear,
                 title = "允许取消收藏",
                 description = "再次点击已收藏按钮时取消收藏",
-                index = 2, count = 5,
+                index = 3, count = 6,
                 onCheckedChange = { onUpdateSettings(settings.copy(deleteStarIllust = it)) }
             )
         }
@@ -778,7 +646,7 @@ internal fun BrowseSettingsDetailPane(
                 icon = Res.drawable.check,
                 title = "收藏后自动关注",
                 description = "收藏画作后自动关注该作者",
-                index = 3, count = 5,
+                index = 4, count = 6,
                 onCheckedChange = { onUpdateSettings(settings.copy(autoFollowAfterStar = it)) }
             )
         }
@@ -788,7 +656,7 @@ internal fun BrowseSettingsDetailPane(
                 icon = Res.drawable.contrast,
                 title = "默认私密关注",
                 description = "关注画师时默认使用私密关注模式",
-                index = 4, count = 5,
+                index = 5, count = 6,
                 onCheckedChange = { onUpdateSettings(settings.copy(privateFollow = it)) }
             )
         }
@@ -830,8 +698,18 @@ internal fun BrowseSettingsDetailPane(
                 icon = Res.drawable.query_stats,
                 title = "搜索过滤已收藏",
                 description = "在搜索结果中自动过滤已收藏的作品",
-                index = 2, count = 3,
+                index = 2, count = 4,
                 onCheckedChange = { onUpdateSettings(settings.copy(searchFilterBookmarked = it)) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.autoLoadMoreRecommendations,
+                icon = Res.drawable.refresh,
+                title = "推荐页自动向下加载",
+                description = "滚动接近推荐列表底部时自动加载下一页，并同步更新当前推荐历史批次",
+                index = 3, count = 4,
+                onCheckedChange = { onUpdateSettings(settings.copy(autoLoadMoreRecommendations = it)) }
             )
         }
 

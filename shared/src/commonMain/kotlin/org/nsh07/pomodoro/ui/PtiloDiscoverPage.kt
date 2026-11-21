@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -19,7 +20,9 @@ import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -78,7 +81,7 @@ fun DiscoverPage(
     onOpenLogin: () -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
-    onOpenRecommendationHistory: () -> Unit = {}
+    headerTrailing: (@Composable RowScope.() -> Unit)? = null
 ) {
     val motion = motionScheme
     val isCompact = windowTier == PtiloWindowTier.PHONE
@@ -143,6 +146,7 @@ fun DiscoverPage(
                 Spacer(Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                headerTrailing?.invoke(this)
                 if (!isLoggedIn && !isCompact) {
                     FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) { Text("登录解锁完整排行") }
                 }
@@ -198,11 +202,6 @@ fun DiscoverPage(
             }
         }
 
-        if (channel == DiscoverChannel.RECOMMENDED) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onOpenRecommendationHistory) { Text("推荐历史") }
-            }
-        }
         if (error != null && items.isNotEmpty()) {
             Text(error, color = colorScheme.error, style = typography.bodyMedium)
         }
@@ -217,13 +216,29 @@ fun DiscoverPage(
                 actionLabel = if (!isLoggedIn) "登录账号" else "重试",
                 onAction = if (!isLoggedIn) onOpenLogin else onRefresh
             )
-            else -> LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
-                contentPadding = PaddingValues(bottom = bottomPadding),
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-                verticalItemSpacing = spacing,
-                modifier = Modifier.fillMaxSize()
-            ) {
+            else -> {
+                val gridState = rememberLazyStaggeredGridState()
+                LaunchedEffect(gridState, channel, settings.autoLoadMoreRecommendations, hasMore, isLoading) {
+                    if (channel != DiscoverChannel.RECOMMENDED || !settings.autoLoadMoreRecommendations || !hasMore) return@LaunchedEffect
+                    snapshotFlow {
+                        val info = gridState.layoutInfo
+                        val total = info.totalItemsCount
+                        val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+                        total > 0 && lastVisible >= total - 6
+                    }.collect { nearBottom ->
+                        if (nearBottom && !isLoading && hasMore) {
+                            onLoadMore()
+                        }
+                    }
+                }
+                LazyVerticalStaggeredGrid(
+                    state = gridState,
+                    columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
+                    contentPadding = PaddingValues(bottom = bottomPadding),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    verticalItemSpacing = spacing,
+                    modifier = Modifier.fillMaxSize()
+                ) {
                 items(items, key = { it.id }) { illust ->
                     PtiloIllustMasonryCard(
                         illust = illust,
@@ -242,6 +257,7 @@ fun DiscoverPage(
                         }
                     }
                 }
+            }
             }
         }
     }

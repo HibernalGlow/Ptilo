@@ -1,9 +1,21 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -72,7 +84,16 @@ fun PtiloMainTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (showBackButton) {
+        val motion = motionScheme
+        AnimatedVisibility(
+            visible = showBackButton,
+            enter = expandHorizontally(motion.fastSpatialSpec()) +
+                fadeIn(motion.fastEffectsSpec()) +
+                scaleIn(motion.fastSpatialSpec(), initialScale = 0.82f),
+            exit = shrinkHorizontally(motion.fastSpatialSpec()) +
+                fadeOut(motion.fastEffectsSpec()) +
+                scaleOut(motion.fastSpatialSpec(), targetScale = 0.82f)
+        ) {
             FilledTonalIconButton(
                 onClick = onBack,
                 shapes = IconButtonDefaults.shapes(),
@@ -91,25 +112,46 @@ fun PtiloMainTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (!effectiveSidebar && !showBackButton) {
+                AnimatedVisibility(
+                    visible = !effectiveSidebar && !showBackButton,
+                    enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                    exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
+                ) {
                     PtiloExpressiveLogo(size = if (isPhone) 28.dp else 30.dp)
                 }
+                AnimatedContent(
+                    targetState = subPageTitle ?: "Ptilo",
+                    transitionSpec = {
+                        val enteringSub = targetState != "Ptilo"
+                        val dir = if (enteringSub) 1 else -1
+                        (fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { it / 3 * dir })
+                            .togetherWith(fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { -it / 3 * dir })
+                    },
+                    label = "topbar_title_transition"
+                ) { titleText ->
+                    Text(
+                        text = titleText,
+                        style = if (isPhone) typography.titleLargeEmphasized else typography.headlineSmallEmphasized,
+                        color = colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        } else {
+            AnimatedVisibility(
+                visible = subPageTitle != null,
+                enter = fadeIn(motion.fastEffectsSpec()) + expandHorizontally(motion.fastSpatialSpec()),
+                exit = fadeOut(motion.fastEffectsSpec()) + shrinkHorizontally(motion.fastSpatialSpec())
+            ) {
                 Text(
-                    text = subPageTitle ?: "Ptilo",
-                    style = if (isPhone) typography.titleLargeEmphasized else typography.headlineSmallEmphasized,
+                    text = subPageTitle.orEmpty(),
+                    style = typography.titleLargeEmphasized,
                     color = colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        } else if (subPageTitle != null) {
-            Text(
-                text = subPageTitle,
-                style = typography.titleLargeEmphasized,
-                color = colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
 
         if (settings.topBarShowHostBadge && !isPhone) {

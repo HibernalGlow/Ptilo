@@ -11,6 +11,7 @@ import androidx.room3.RoomDatabase
 import kotlinx.coroutines.runBlocking
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.AccountSession
+import org.ptilo.core.domain.BookmarkStateRepository
 import org.ptilo.core.domain.BrowseHistoryEntry
 import org.ptilo.core.domain.DownloadTask
 import org.ptilo.core.domain.DownloadTaskState
@@ -25,6 +26,8 @@ import org.ptilo.core.domain.TaskRepository
 import org.ptilo.core.domain.WatchLaterEntry
 import org.ptilo.core.domain.WatchLaterRepository
 import org.ptilo.core.domain.currentTimeMillis
+import org.ptilo.core.domain.statistics.BehaviorEvent
+import org.ptilo.core.domain.statistics.StatisticsRepository
 import org.ptilo.infrastructure.config.ShaftSettingsCompat
 import org.ptilo.infrastructure.storage.PtiloStorageProvider
 
@@ -107,6 +110,14 @@ data class PtiloWatchLaterEntity(
     val authorName: String,
     val coverUrl: String,
     val addedAt: Long
+)
+
+@Entity(tableName = "ptilo_bookmark_states", primaryKeys = ["accountId", "illustId"])
+data class PtiloBookmarkStateEntity(
+    val accountId: Long,
+    val illustId: Long,
+    val bookmarked: Boolean,
+    val updatedAt: Long
 )
 
 @Dao
@@ -218,6 +229,38 @@ interface PtiloRoomDao {
 
     @Query("DELETE FROM ptilo_watch_later")
     suspend fun clearWatchLater()
+
+    // Bookmark states
+    @Query("SELECT * FROM ptilo_bookmark_states WHERE accountId = :accountId")
+    suspend fun listBookmarkStates(accountId: Long): List<PtiloBookmarkStateEntity>
+
+    @Query("SELECT bookmarked FROM ptilo_bookmark_states WHERE accountId = :accountId AND illustId = :illustId LIMIT 1")
+    suspend fun getBookmarkState(accountId: Long, illustId: Long): Boolean?
+
+    @Insert(onConflict = REPLACE)
+    suspend fun upsertBookmarkState(entity: PtiloBookmarkStateEntity)
+
+    @Query("DELETE FROM ptilo_bookmark_states WHERE accountId = :accountId AND illustId = :illustId")
+    suspend fun deleteBookmarkState(accountId: Long, illustId: Long): Int
+
+    @Query("DELETE FROM ptilo_bookmark_states WHERE accountId = :accountId")
+    suspend fun clearBookmarkStates(accountId: Long): Int
+
+    // Behavior events
+    @Insert(onConflict = androidx.room3.OnConflictStrategy.IGNORE)
+    suspend fun insertBehaviorEvents(events: List<PtiloBehaviorEventEntity>)
+
+    @Query("SELECT * FROM ptilo_behavior_events WHERE accountId = :accountId AND (:fromMs IS NULL OR occurredAt >= :fromMs) AND (:toMs IS NULL OR occurredAt <= :toMs) ORDER BY occurredAt DESC LIMIT :limit OFFSET :offset")
+    suspend fun listBehaviorEvents(accountId: Long, fromMs: Long?, toMs: Long?, limit: Int, offset: Int): List<PtiloBehaviorEventEntity>
+
+    @Query("SELECT COUNT(*) FROM ptilo_behavior_events WHERE accountId = :accountId")
+    suspend fun countBehaviorEvents(accountId: Long): Int
+
+    @Query("DELETE FROM ptilo_behavior_events WHERE accountId = :accountId AND occurredAt < :cutoffMs")
+    suspend fun deleteBehaviorEventsOlderThan(accountId: Long, cutoffMs: Long): Int
+
+    @Query("DELETE FROM ptilo_behavior_events WHERE accountId = :accountId")
+    suspend fun clearBehaviorEvents(accountId: Long): Int
 }
 
 /**
@@ -233,12 +276,14 @@ interface PtiloRoomDao {
         PtiloMutedUserEntity::class,
         PtiloMutedWorkEntity::class,
         PtiloWatchLaterEntity::class,
+        PtiloBookmarkStateEntity::class,
+        PtiloBehaviorEventEntity::class,
         RecommendationBatchEntity::class,
         RecommendationHistoryItemEntity::class,
         RecommendationPageEntity::class,
         RecommendationImportEntity::class
     ],
-    version = 2,
+    version = 4,
     exportSchema = false
 )
 abstract class PtiloRoomDatabase : RoomDatabase() {
@@ -364,6 +409,60 @@ class RoomPtiloStorageProvider(
             dao.countWatchLater(workId, workType) > 0
         }
         override fun clearAll() = runBlocking { dao.clearWatchLater() }
+    }
+
+    override val bookmarkStateRepository: BookmarkStateRepository = object : BookmarkStateRepository {
+        override fun get(accountId: Long, illustId: Long): Boolean? = runBlocking {
+            dao.getBookmarkState(accountId, illustId)
+        }
+
+        override fun list(accountId: Long): Map<Long, Boolean> = runBlocking {
+            dao.listBookmarkStates(accountId).associate { it.illustId to it.bookmarked }
+        }
+
+        override fun set(accountId: Long, illustId: Long, bookmarked: Boolean) = runBlocking {
+            dao.upsertBookmarkState(
+                PtiloBookmarkStateEntity(
+                    accountId = accountId,
+                    illustId = illustId,
+                    bookmarked = bookmarked,
+                    updatedAt = currentTimeMillis()
+                )
+            )
+        }
+
+        override fun remove(accountId: Long, illustId: Long): Boolean = runBlocking {
+            dao.deleteBookmarkState(accountId, illustId) > 0
+        }
+
+        override fun clearAccount(accountId: Long) {
+            runBlocking { dao.clearBookmarkStates(accountId) }
+        }
+    }
+
+    override val statisticsRepository: StatisticsRepository = object : StatisticsRepository {
+        override fun recordEvent(event: BehaviorEvent) = recordEvents(listOf(event))
+
+        override fun recordEvents(events: List<BehaviorEvent>) {
+            if (events.isEmpty()) return
+            runBlocking { dao.insertBehaviorEvents(events.map { it.toEntity() }) }
+        }
+
+        override fun listEvents(accountId: Long, fromEpochMs: Long?, toEpochMs: Long?, limit: Int, offset: Int): List<BehaviorEvent> = runBlocking {
+            dao.listBehaviorEvents(accountId, fromEpochMs, toEpochMs, limit, offset).map { it.toDomain() }
+        }
+
+        override fun countEvents(accountId: Long): Int = runBlocking {
+            dao.countBehaviorEvents(accountId)
+        }
+
+        override fun deleteEventsOlderThan(accountId: Long, cutoffEpochMs: Long): Int = runBlocking {
+            dao.deleteBehaviorEventsOlderThan(accountId, cutoffEpochMs)
+        }
+
+        override fun clearEvents(accountId: Long): Int = runBlocking {
+            dao.clearBehaviorEvents(accountId)
+        }
     }
 }
 

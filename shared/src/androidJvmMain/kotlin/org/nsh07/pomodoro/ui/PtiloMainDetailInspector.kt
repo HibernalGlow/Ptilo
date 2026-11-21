@@ -1,0 +1,229 @@
+package org.nsh07.pomodoro.ui
+
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MotionScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.ptilo.core.application.AuthUseCases
+import org.ptilo.core.application.DownloadAndTaskUseCases
+import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.contracts.AccountSummaryDto
+import org.ptilo.core.contracts.AuthStatusDto
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
+import org.ptilo.core.domain.DetailPresentationStyle
+import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.PtiloSettings
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PtiloMainDetailLayer(
+    showIllustDetail: Boolean,
+    effectiveDetailStyle: DetailPresentationStyle,
+    isPhone: Boolean,
+    windowTier: PtiloWindowTier,
+    motion: MotionScheme,
+    settings: PtiloSettings,
+    selectedIllust: IllustSummaryDto?,
+    selectedNovel: NovelSummaryDto? = null,
+    viewerIllust: IllustSummaryDto?,
+    viewerPageUrls: List<String>,
+    viewerInitialPage: Int,
+    artistTarget: Pair<Long, String>?,
+    seriesTarget: Pair<Long, String>?,
+    showCardCustomize: Boolean,
+    showDockCustomize: Boolean,
+    showPersonalProfile: Boolean,
+    showFollowingUsers: Boolean,
+    showAuthDialog: Boolean,
+    authStatus: AuthStatusDto?,
+    accounts: List<AccountSummaryDto>,
+    pixivUseCases: PixivUseCases,
+    downloadUseCases: DownloadAndTaskUseCases,
+    authUseCases: AuthUseCases,
+    bottomPadding: Dp,
+    onUpdateSettings: (PtiloSettings) -> Unit,
+    onSelectIllust: (IllustSummaryDto) -> Unit,
+    onClearSelectedIllust: () -> Unit,
+    onClearViewer: () -> Unit,
+    onRefreshTasks: () -> Unit,
+    onShowMessage: (String?) -> Unit,
+    onOpenArtist: (IllustSummaryDto) -> Unit,
+    onOpenSeries: (Long, String) -> Unit,
+    onSelectRelated: (IllustSummaryDto) -> Unit,
+    onOpenViewer: (IllustSummaryDto, List<String>, Int) -> Unit,
+    onSearchTag: (String) -> Unit,
+    onBookmarkUpdated: (IllustSummaryDto) -> Unit,
+    onDownloadRequested: (IllustSummaryDto) -> Unit,
+    onStartReadingNovel: (NovelSummaryDto) -> Unit = {},
+    onOpenNovelAuthor: (Long, String) -> Unit = { _, _ -> },
+    onNovelTagClick: (String) -> Unit = onSearchTag,
+    onNovelBookmarkUpdated: (NovelSummaryDto) -> Unit = {},
+    onRequireAuth: () -> Unit,
+    onCollapsePlaceholder: () -> Unit,
+    onClearArtistTarget: () -> Unit,
+    onClearSeriesTarget: () -> Unit,
+    onDismissCardCustomize: () -> Unit,
+    onDismissDockCustomize: () -> Unit,
+    onDismissPersonalProfile: () -> Unit,
+    onOpenFollowingUsers: () -> Unit,
+    onDismissFollowingUsers: () -> Unit,
+    onSelectFollowingUser: (Long, String) -> Unit,
+    onDismissAuthDialog: () -> Unit,
+    onOpenAccountManage: () -> Unit,
+    onRefreshAuth: () -> Unit,
+    onReloadDiscover: () -> Unit,
+) {
+    @Composable
+    fun renderInspector(
+        presentationStyle: DetailPresentationStyle,
+        isWideOverlay: Boolean,
+        inspectorPadding: Dp = 16.dp,
+    ) {
+        PtiloMainDetailInspector(
+            illust = selectedIllust,
+            novel = selectedNovel,
+            settings = settings,
+            pixivUseCases = pixivUseCases,
+            presentationStyle = presentationStyle,
+            isPhone = isPhone,
+            isWideOverlay = isWideOverlay,
+            bottomPadding = inspectorPadding,
+            onChangeStyle = { style, side ->
+                onUpdateSettings(settings.copy(detailPresentationStyle = style, detailSidebarSide = side))
+            },
+            onToggleSidebarPinned = { pinned ->
+                onUpdateSettings(settings.copy(detailSidebarPinned = pinned))
+            },
+            onChangeSidebarWidth = { width -> onUpdateSettings(settings.copy(detailSidebarWidthDp = width)) },
+            onUpdateSettings = onUpdateSettings,
+            onClose = onClearSelectedIllust,
+            onOpenArtist = onOpenArtist,
+            onOpenSeries = onOpenSeries,
+            onSelectRelated = onSelectRelated,
+            onOpenViewer = onOpenViewer,
+            onTagClick = { tag ->
+                if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) onClearSelectedIllust()
+                onSearchTag(tag)
+            },
+            onBookmarkUpdated = onBookmarkUpdated,
+            onDownloadRequested = onDownloadRequested,
+            onStartReadingNovel = onStartReadingNovel,
+            onOpenNovelAuthor = onOpenNovelAuthor,
+            onNovelTagClick = { tag ->
+                if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) onClearSelectedIllust()
+                onNovelTagClick(tag)
+            },
+            onNovelBookmarkUpdated = onNovelBookmarkUpdated,
+            onMessage = onShowMessage,
+            onRequireAuth = onRequireAuth,
+            onCollapsePlaceholder = onCollapsePlaceholder,
+        )
+    }
+
+    PtiloMainOverlays(
+        showIllustDetail = showIllustDetail,
+        effectiveDetailStyle = effectiveDetailStyle,
+        isPhone = isPhone,
+        windowTier = windowTier,
+        motion = motion,
+        settings = settings,
+        selectedIllust = selectedIllust,
+        viewerIllust = viewerIllust,
+        viewerPageUrls = viewerPageUrls,
+        viewerInitialPage = viewerInitialPage,
+        artistTarget = artistTarget,
+        seriesTarget = seriesTarget,
+        showCardCustomize = showCardCustomize,
+        showDockCustomize = showDockCustomize,
+        showPersonalProfile = showPersonalProfile,
+        showFollowingUsers = showFollowingUsers,
+        showAuthDialog = showAuthDialog,
+        authStatus = authStatus,
+        accounts = accounts,
+        pixivUseCases = pixivUseCases,
+        downloadUseCases = downloadUseCases,
+        authUseCases = authUseCases,
+        renderInspector = { style, wide, padding -> renderInspector(style, wide, padding) },
+        onSelectIllust = onSelectIllust,
+        onClearSelectedIllust = onClearSelectedIllust,
+        onClearViewer = onClearViewer,
+        onRefreshTasks = onRefreshTasks,
+        onShowMessage = onShowMessage,
+        onClearArtistTarget = onClearArtistTarget,
+        onClearSeriesTarget = onClearSeriesTarget,
+        onDismissCardCustomize = onDismissCardCustomize,
+        onDismissDockCustomize = onDismissDockCustomize,
+        onDismissPersonalProfile = onDismissPersonalProfile,
+        onOpenFollowingUsers = onOpenFollowingUsers,
+        onDismissFollowingUsers = onDismissFollowingUsers,
+        onSelectFollowingUser = onSelectFollowingUser,
+        onDismissAuthDialog = onDismissAuthDialog,
+        onOpenAccountManage = onOpenAccountManage,
+        onUpdateSettings = onUpdateSettings,
+        onRefreshAuth = onRefreshAuth,
+        onReloadDiscover = onReloadDiscover,
+    )
+}
+
+@Composable
+private fun PtiloMainDetailInspector(
+    illust: IllustSummaryDto?,
+    novel: NovelSummaryDto?,
+    settings: PtiloSettings,
+    pixivUseCases: PixivUseCases,
+    presentationStyle: DetailPresentationStyle,
+    isPhone: Boolean,
+    isWideOverlay: Boolean,
+    bottomPadding: Dp,
+    onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
+    onToggleSidebarPinned: (Boolean) -> Unit,
+    onChangeSidebarWidth: (Int) -> Unit,
+    onUpdateSettings: (PtiloSettings) -> Unit,
+    onClose: () -> Unit,
+    onOpenArtist: (IllustSummaryDto) -> Unit,
+    onOpenSeries: (Long, String) -> Unit,
+    onSelectRelated: (IllustSummaryDto) -> Unit,
+    onOpenViewer: (IllustSummaryDto, List<String>, Int) -> Unit,
+    onTagClick: (String) -> Unit,
+    onBookmarkUpdated: (IllustSummaryDto) -> Unit,
+    onDownloadRequested: (IllustSummaryDto) -> Unit,
+    onStartReadingNovel: (NovelSummaryDto) -> Unit,
+    onOpenNovelAuthor: (Long, String) -> Unit,
+    onNovelTagClick: (String) -> Unit,
+    onNovelBookmarkUpdated: (NovelSummaryDto) -> Unit,
+    onMessage: (String?) -> Unit,
+    onRequireAuth: () -> Unit,
+    onCollapsePlaceholder: () -> Unit,
+) {
+    DetailInspectorHost(
+        illust = illust,
+        novel = novel,
+        settings = settings,
+        pixivUseCases = pixivUseCases,
+        presentationStyle = presentationStyle,
+        isPhone = isPhone,
+        isWideOverlay = isWideOverlay,
+        bottomPadding = bottomPadding,
+        onChangeStyle = onChangeStyle,
+        onToggleSidebarPinned = onToggleSidebarPinned,
+        onChangeSidebarWidth = onChangeSidebarWidth,
+        onUpdateSettings = onUpdateSettings,
+        onClose = onClose,
+        onOpenArtist = onOpenArtist,
+        onOpenSeries = onOpenSeries,
+        onSelectRelated = onSelectRelated,
+        onOpenViewer = onOpenViewer,
+        onTagClick = onTagClick,
+        onBookmarkUpdated = onBookmarkUpdated,
+        onDownloadRequested = onDownloadRequested,
+        onStartReadingNovel = onStartReadingNovel,
+        onOpenNovelAuthor = onOpenNovelAuthor,
+        onNovelTagClick = onNovelTagClick,
+        onNovelBookmarkUpdated = onNovelBookmarkUpdated,
+        onMessage = onMessage,
+        onRequireAuth = onRequireAuth,
+        onCollapsePlaceholder = onCollapsePlaceholder,
+    )
+}

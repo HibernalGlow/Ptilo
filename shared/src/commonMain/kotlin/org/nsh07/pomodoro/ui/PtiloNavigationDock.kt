@@ -40,9 +40,9 @@ import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.menu
-import tomato.shared.generated.resources.mobile_text
 import tomato.shared.generated.resources.monitoring
 import tomato.shared.generated.resources.query_stats
+import tomato.shared.generated.resources.recommend
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.settings_filled
 import tomato.shared.generated.resources.view_day
@@ -51,25 +51,27 @@ enum class PtiloTab(
     val icon: DrawableResource,
     val selectedIcon: DrawableResource = icon
 ) {
+    RECOMMEND(Res.drawable.recommend),
     DISCOVER(Res.drawable.grid_view),
     RANKING(Res.drawable.monitoring),
     FOLLOWING(Res.drawable.view_day),
     ME(Res.drawable.menu),
     SEARCH(Res.drawable.query_stats),
     LIBRARY(Res.drawable.favorite),
-    NOVELS(Res.drawable.mobile_text),
     DOWNLOADS(Res.drawable.download),
+    STATS(Res.drawable.monitoring),
     SETTINGS(Res.drawable.settings, Res.drawable.settings_filled);
 
     fun label(s: PtiloStrings): String = when (this) {
+        RECOMMEND -> s.tabRecommend
         DISCOVER -> s.tabDiscover
         RANKING -> s.tabRanking
         FOLLOWING -> s.tabFollowing
         ME -> s.tabMe
         SEARCH -> s.tabSearch
         LIBRARY -> s.tabLibrary
-        NOVELS -> s.tabNovels
         DOWNLOADS -> s.tabDownloads
+        STATS -> s.tabStats
         SETTINGS -> s.tabSettings
     }
 }

@@ -1,0 +1,223 @@
+package org.nsh07.pomodoro.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.novelfeed.PtiloContentSwitch
+import org.nsh07.pomodoro.ui.novelfeed.PtiloContentType
+import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelRanking
+import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelRecommendationPage
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.TrendingTagDto
+import org.ptilo.core.domain.PtiloSettings
+
+/**
+ * 「发现」频道页宿主：把开关频道、切换排行周期、刷新与加载更多直接转给现有发现流。
+ * 抽成独立文件只为让主面板保持在行数上限内，行为与内联调用完全一致。
+ */
+@Composable
+internal fun DiscoverTabHost(
+    tab: PtiloTab,
+    pixivUseCases: PixivUseCases,
+    restrict: String,
+    onSelectRestrict: (String) -> Unit,
+    channel: DiscoverChannel,
+    period: RankingPeriod,
+    items: List<IllustSummaryDto>,
+    hasMore: Boolean,
+    selectedId: Long?,
+    settings: PtiloSettings,
+    windowTier: PtiloWindowTier,
+    isLoading: Boolean,
+    error: String?,
+    isLoggedIn: Boolean,
+    bottomPadding: Dp,
+    onSelectChannel: (DiscoverChannel) -> Unit,
+    onSelectPeriod: (RankingPeriod) -> Unit,
+    onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
+    onOpenLogin: () -> Unit,
+    onOpenPictureSearch: () -> Unit,
+    onSearchPictureTag: (String) -> Unit,
+    onSelectIllust: (IllustSummaryDto) -> Unit,
+    onQuickDownload: (IllustSummaryDto) -> Unit
+) {
+    val navigation = LocalNovelNavigation.current
+    val scope = rememberCoroutineScope()
+    val shelfScope = remember(scope, pixivUseCases, navigation?.accountId) {
+        CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
+    }
+    DisposableEffect(shelfScope) { onDispose { shelfScope.cancel() } }
+    val shelfState = remember(pixivUseCases, shelfScope) {
+        PtiloDiscoverShelfState(shelfScope, pixivUseCases)
+    }
+    val uriHandler = LocalUriHandler.current
+    var showNovels by rememberSaveable { mutableStateOf(false) }
+    PtiloPlatformBackHandler(tab == PtiloTab.DISCOVER && showNovels, settings.predictiveBackEnabled) { showNovels = false }
+    when (tab) {
+        PtiloTab.DISCOVER -> if (showNovels && navigation != null) {
+            PtiloNovelRecommendationPage(
+                navigation = navigation,
+                settings = settings,
+                bottomPadding = bottomPadding,
+                onBack = { showNovels = false }
+            )
+        } else {
+            PtiloDiscoverShelfPage(
+                shelfState, settings, windowTier, selectedId, isLoggedIn, bottomPadding,
+                onOpenSearch = onOpenPictureSearch, onOpenLogin = onOpenLogin,
+                onSelectTagSearch = onSearchPictureTag, onSelectIllust = onSelectIllust,
+                onQuickDownload = onQuickDownload, onOpenNovels = { showNovels = true },
+                onArticleClick = { article -> if (article.articleUrl.isNotBlank()) uriHandler.openUri(article.articleUrl) }
+            )
+        }
+        PtiloTab.FOLLOWING -> PtiloFollowingPage(
+            restrict, items, hasMore, selectedId, settings, windowTier, isLoading, error, isLoggedIn, bottomPadding,
+            onSelectRestrict, onRefresh, onLoadMore, onOpenLogin, onSelectIllust, onQuickDownload
+        )
+        PtiloTab.RANKING -> {
+            var rankingContentType by rememberSaveable { mutableStateOf(PtiloContentType.PICTURES) }
+            if (navigation != null && rankingContentType == PtiloContentType.NOVELS) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                    if (navigation.accountId == null) {
+                        PtiloContentSwitch(rankingContentType) { rankingContentType = it }
+                        ExpressiveEmptyCard("登录后查看小说排行榜", "", "登录", navigation.login)
+                    } else {
+                        PtiloNovelRanking(
+                            navigation = navigation,
+                            bottomPadding = bottomPadding,
+                            showR18 = settings.showR18TabInRecommend,
+                            contentSwitch = { PtiloContentSwitch(rankingContentType) { rankingContentType = it } }
+                        )
+                    }
+                }
+            } else {
+                DiscoverPage(
+                    channel = channel,
+                    period = period,
+                    items = items,
+                    hasMore = hasMore,
+                    selectedId = selectedId,
+                    settings = settings,
+                    windowTier = windowTier,
+                    isLoading = isLoading,
+                    error = error,
+                    isLoggedIn = isLoggedIn,
+                    bottomPadding = bottomPadding,
+                    onSelectChannel = onSelectChannel,
+                    onSelectPeriod = onSelectPeriod,
+                    onRefresh = onRefresh,
+                    onLoadMore = onLoadMore,
+                    onOpenLogin = onOpenLogin,
+                    onSelectIllust = onSelectIllust,
+                    onQuickDownload = onQuickDownload,
+                    headerTrailing = if (navigation != null) {
+                        { PtiloContentSwitch(rankingContentType) { rankingContentType = it } }
+                    } else null
+                )
+            }
+        }
+        else -> Unit
+    }
+}
+
+/**
+ * 「推荐」首页宿主：维护热门标签页与可选的 R-18 榜单页的本地状态，
+ * 推荐插画流本身仍由主面板的发现流状态提供，切 Tab 不重复请求。
+ */
+@Composable
+internal fun RecommendTabHost(
+    rankingPreviewItems: List<IllustSummaryDto>,
+    recommendedItems: List<IllustSummaryDto>,
+    trendingTags: List<TrendingTagDto>,
+    hasMore: Boolean,
+    selectedId: Long?,
+    settings: PtiloSettings,
+    windowTier: PtiloWindowTier,
+    isLoading: Boolean,
+    error: String?,
+    isLoggedIn: Boolean,
+    bottomPadding: Dp,
+    pixivUseCases: PixivUseCases,
+    onRefreshRecommended: () -> Unit,
+    onLoadMoreRecommended: () -> Unit,
+    onOpenLogin: () -> Unit,
+    onOpenFullRanking: () -> Unit,
+    onSelectIllust: (IllustSummaryDto) -> Unit,
+    onQuickDownload: (IllustSummaryDto) -> Unit,
+    onSelectTagSearch: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var r18Visible by remember(settings.showR18TabInRecommend) { mutableStateOf(settings.showR18TabInRecommend) }
+    var r18Mode by remember { mutableStateOf(R18ChannelMode.DAY_R18) }
+    var r18Items by remember { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
+    var r18Loading by remember { mutableStateOf(false) }
+    var r18Error by remember { mutableStateOf<String?>(null) }
+
+    suspend fun loadR18(mode: R18ChannelMode = r18Mode) {
+        r18Loading = true
+        r18Error = null
+        val res = pixivUseCases.getRankingFeed(mode = mode.apiMode, limit = 30)
+        r18Items = if (res.ok) res.data?.items.orEmpty() else emptyList()
+        r18Error = if (res.ok) null else res.error?.message
+        r18Loading = false
+    }
+
+    LaunchedEffect(r18Visible, r18Mode) {
+        if (r18Visible) {
+            r18Items = emptyList()
+            loadR18()
+        }
+    }
+
+    PtiloRecommendPage(
+        rankingPreviewItems = rankingPreviewItems,
+        recommendedItems = recommendedItems,
+        trendingTags = trendingTags,
+        hasMore = hasMore,
+        selectedId = selectedId,
+        settings = settings,
+        windowTier = windowTier,
+        isLoading = isLoading,
+        error = error,
+        isLoggedIn = isLoggedIn,
+        bottomPadding = bottomPadding,
+        onRefresh = onRefreshRecommended,
+        onLoadMore = onLoadMoreRecommended,
+        onOpenLogin = onOpenLogin,
+        onOpenFullRanking = onOpenFullRanking,
+        onSelectIllust = onSelectIllust,
+        onQuickDownload = onQuickDownload,
+        onSelectTagSearch = onSelectTagSearch,
+        showR18Tab = r18Visible,
+        r18Mode = r18Mode,
+        r18Items = r18Items,
+        r18HasMore = false,
+        r18Loading = r18Loading,
+        r18Error = r18Error,
+        onToggleR18Tab = { r18Visible = !r18Visible },
+        onSelectR18Mode = { mode -> r18Mode = mode },
+        onRefreshR18 = { scope.launch { loadR18() } },
+        onLoadMoreR18 = {}
+    )
+}

@@ -35,6 +35,7 @@ fun PtiloDockCustomizeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.expressiveDialogEntrance(),
         shape = shapes.extraLargeIncreased,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -338,7 +339,7 @@ fun PtiloDockCustomizeDialog(
                                 dockLabelMode = DockLabelMode.SELECTED_ONLY,
                                 dockVibrant = true,
                                 dockTabOrder = defaultDockOrder,
-                                dockHiddenTabs = listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
+                                dockHiddenTabs = listOf("RANKING", "SEARCH", "LIBRARY", "DOWNLOADS", "SETTINGS"),
                                 searchAsTab = false,
                                 downloadsAsTab = false,
                                 settingsAsTab = false,

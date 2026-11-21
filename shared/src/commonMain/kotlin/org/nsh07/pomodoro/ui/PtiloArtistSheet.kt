@@ -27,6 +27,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
+import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelFeed
 import org.ptilo.core.application.DownloadAndTaskUseCases
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -55,11 +58,12 @@ fun PtiloArtistDialog(
 ) {
     val scope = rememberCoroutineScope()
     val motion = motionScheme
+    val novelNavigation = LocalNovelNavigation.current
     var profile by remember(userId) { mutableStateOf<UserDetailDto?>(null) }
-    val orderedArtistTabs = remember(userId, settings.tabOrders) {
+    val orderedArtistTabs = remember(userId, settings.tabOrders, novelNavigation != null) {
         resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB).map { key ->
-            if (key == "BOOKMARKS") 1 else 0
-        }
+            when (key) { "BOOKMARKS" -> 1; "NOVELS" -> 2; else -> 0 }
+        }.filter { it != 2 || novelNavigation != null }
     }
     var tab by remember(userId) { mutableIntStateOf(orderedArtistTabs.firstOrNull() ?: 0) } // 0 = 作品, 1 = 收藏
     var works by remember(userId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
@@ -207,7 +211,11 @@ fun PtiloArtistDialog(
                 ) {
                     items(orderedArtistTabs.size) { idx ->
                         val targetTab = orderedArtistTabs[idx]
-                        val label = if (targetTab == 0) "画师作品 (${works.size})" else "画师收藏 (${bookmarks.size})"
+                        val label = when (targetTab) {
+                            0 -> "插画 / 漫画 (${works.size})"
+                            2 -> "小说"
+                            else -> "画师收藏 (${bookmarks.size})"
+                        }
                         PtiloMobileTabChip(
                             label = label,
                             selected = tab == targetTab,
@@ -223,6 +231,12 @@ fun PtiloArtistDialog(
                     },
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 ) { currentTab ->
+                    if (currentTab == 2 && novelNavigation != null) {
+                        PtiloNovelFeed(NovelFeedSource.Author(userId), pixivUseCases, novelNavigation.accountId, 8.dp,
+                            onOpenNovel = { novelNavigation.selectNovel(it); onDismiss() },
+                            onSearchTag = { novelNavigation.search(it); onDismiss() })
+                        return@AnimatedContent
+                    }
                     val currentItems = if (currentTab == 0) works else bookmarks
                     when {
                         loading && currentItems.isEmpty() -> {

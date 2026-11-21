@@ -19,6 +19,7 @@ import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import org.ptilo.core.contracts.AccountSummaryDto
 import org.ptilo.core.contracts.AuthLoginStartDto
 import org.ptilo.infrastructure.network.OAuthConfigStore
@@ -33,6 +34,7 @@ internal fun AuthManageDialog(
     onStartPkce: () -> AuthLoginStartDto?,
     onCompletePkce: suspend (String, String) -> Pair<Boolean, String>,
     onRefreshTokenLogin: suspend (String) -> Pair<Boolean, String>,
+    onCopyRefreshToken: (Long) -> String?,
     onSwitch: (Long) -> Unit,
     onRemove: (Long) -> Unit,
     onDismiss: () -> Unit
@@ -91,6 +93,7 @@ internal fun AuthManageDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.expressiveDialogEntrance(),
         shape = shapes.extraLargeIncreased,
         title = { Text("Pixiv 账号登录与切换", style = typography.titleLargeEmphasized) },
         text = {
@@ -109,7 +112,22 @@ internal fun AuthManageDialog(
                                 leadingContent = { Icon(painterResource(Res.drawable.pfp), contentDescription = null, modifier = Modifier.size(24.dp)) },
                                 content = { Text(acc.userName) },
                                 supportingContent = { Text("@${acc.userAccount} • UID ${acc.userId}") },
-                                trailingContent = { TextButton(onClick = { onRemove(acc.userId) }) { Text("移除") } },
+                                trailingContent = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(
+                                            onClick = {
+                                                val token = onCopyRefreshToken(acc.userId)
+                                                if (token.isNullOrBlank()) {
+                                                    feedback = "该账号暂无可复制的 Refresh Token"
+                                                } else {
+                                                    clipboardManager.setText(AnnotatedString(token))
+                                                    feedback = "已复制 ${acc.userName} 的 Refresh Token"
+                                                }
+                                            }
+                                        ) { Text("复制 RT") }
+                                        TextButton(onClick = { onRemove(acc.userId) }) { Text("移除") }
+                                    }
+                                },
                                 colors = listItemColors,
                                 shapes = segmentedListItemShapes(index, accounts.size)
                             )

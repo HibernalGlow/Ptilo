@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import org.ptilo.core.domain.CardAspectMode
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
@@ -58,8 +60,13 @@ internal fun PtiloIllustMasonryCard(
         animationSpec = motionScheme.defaultSpatialSpec(),
         label = "cardCorner"
     )
+    val isRelatedInsert = illust.recommendedFromIllustId != null
     val cardContainerColor by animateColorAsState(
-        targetValue = if (selected) colorScheme.primaryContainer.copy(alpha = 0.52f) else colorScheme.surfaceBright,
+        targetValue = when {
+            selected -> colorScheme.primaryContainer.copy(alpha = 0.52f)
+            isRelatedInsert -> colorScheme.tertiaryContainer.copy(alpha = 0.24f)
+            else -> colorScheme.surfaceBright
+        },
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "cardColor"
     )
@@ -72,14 +79,50 @@ internal fun PtiloIllustMasonryCard(
     }
     val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
     val bookmarked = bookmarkOverrides[illust.id] ?: illust.isBookmarked
+    // 接口已明确说收藏着的条目，补进本地快照，供推荐历史等冷启动场景使用。
+    LaunchedEffect(illust.id, illust.isBookmarked) {
+        PtiloBookmarkStore.seedBookmarked(illust.id, illust.isBookmarked)
+        org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordImpression(illust)
+    }
 
     Surface(
         shape = cardShape,
         color = cardContainerColor,
-        border = if (selected) BorderStroke(2.dp, colorScheme.primary) else null,
+        border = when {
+            selected -> BorderStroke(2.dp, colorScheme.primary)
+            isRelatedInsert -> BorderStroke(1.2.dp, colorScheme.tertiary.copy(alpha = 0.58f))
+            else -> null
+        },
         modifier = Modifier.fillMaxWidth().clip(cardShape).clickable(onClick = onClick)
     ) {
         Column {
+            // 收藏触发插入的相关推荐来源标识条（同时兼容 BELOW / OVERLAY / MINIMAL 与推荐历史）
+            if (isRelatedInsert) {
+                val sourceLabel = illust.recommendedFromTitle?.takeIf { it.isNotBlank() }
+                    ?: "#${illust.recommendedFromIllustId}"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colorScheme.tertiaryContainer.copy(alpha = 0.90f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(Res.drawable.bolt),
+                        contentDescription = null,
+                        tint = colorScheme.onTertiaryContainer,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "关联推荐 · 源自《$sourceLabel》",
+                        style = typography.labelSmall,
+                        color = colorScheme.onTertiaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             Box(modifier = Modifier.fillMaxWidth().aspectRatio(ratio)) {
                 PtiloAsyncImage(
                     url = illust.previewUrl,
@@ -131,12 +174,28 @@ internal fun PtiloIllustMasonryCard(
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             if (settings.cardShowTitle) {
-                                Text(illust.title.ifBlank { "无题" }, style = typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(illust.title.ifBlank { "无题" }, style = typography.titleSmall, color = Color.White, maxLines = settings.cardTitleMaxLines, overflow = TextOverflow.Ellipsis)
                             }
-                            if (subtitleText.isNotEmpty()) {
-                                Text(subtitleText, style = typography.bodySmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (settings.cardShowAuthorAvatar) {
+                                        PtiloAuthorAvatar(
+                                            avatarUrl = illust.authorAvatarUrl,
+                                            authorName = illust.authorName,
+                                            settings = settings,
+                                            size = 18.dp,
+                                            borderColor = Color.White.copy(alpha = 0.35f)
+                                        )
+                                    }
+                                    if (subtitleText.isNotEmpty()) {
+                                        Text(subtitleText, style = typography.bodySmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
                         PtiloCardQuickActions(
@@ -167,18 +226,33 @@ internal fun PtiloIllustMasonryCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (settings.cardShowTitle) {
-                            Text(illust.title.ifBlank { "无题" }, style = typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(illust.title.ifBlank { "无题" }, style = typography.titleSmall, maxLines = settings.cardTitleMaxLines, overflow = TextOverflow.Ellipsis)
                         }
-                        if (subtitleText.isNotEmpty()) {
-                            Text(
-                                subtitleText,
-                                style = typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (settings.cardShowAuthorAvatar) {
+                                    PtiloAuthorAvatar(
+                                        avatarUrl = illust.authorAvatarUrl,
+                                        authorName = illust.authorName,
+                                        settings = settings,
+                                        size = 20.dp
+                                    )
+                                }
+                                if (subtitleText.isNotEmpty()) {
+                                    Text(
+                                        subtitleText,
+                                        style = typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                     PtiloCardQuickActions(

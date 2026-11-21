@@ -36,6 +36,7 @@ fun PtiloCardCustomizeDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.expressiveDialogEntrance(),
         shape = shapes.extraLargeIncreased,
         title = { Text("画框与插画卡片精细自定义", style = typography.titleLargeEmphasized) },
         text = {
@@ -118,6 +119,9 @@ fun PtiloCardCustomizeDialog(
                 CardSwitchRow("显示画师名称", settings.cardShowAuthor) {
                     onUpdateSettings(settings.copy(cardShowAuthor = it))
                 }
+                CardSwitchRow("显示画师头像", settings.cardShowAuthorAvatar) {
+                    onUpdateSettings(settings.copy(cardShowAuthorAvatar = it))
+                }
                 CardSwitchRow("显示收藏热度", settings.cardShowBookmarks) {
                     onUpdateSettings(settings.copy(cardShowBookmarks = it))
                 }
@@ -146,6 +150,7 @@ fun PtiloCardCustomizeDialog(
                                 cardTitleMaxLines = 1,
                                 cardShowTitle = true,
                                 cardShowAuthor = true,
+                                cardShowAuthorAvatar = true,
                                 cardShowBookmarks = true,
                                 cardShowBadges = true,
                                 cardShowQuickDownload = false
@@ -205,15 +210,28 @@ internal fun CardFrameLivePreview(settings: PtiloSettings) {
                                 if (settings.cardShowTitle) {
                                     Text("夏夜星轨与海风", style = typography.labelMedium, color = Color.White, maxLines = settings.cardTitleMaxLines, overflow = TextOverflow.Ellipsis)
                                 }
-                                if (settings.cardShowAuthor || settings.cardShowBookmarks) {
-                                    Text(
-                                        text = listOfNotNull(
+                                if (settings.cardShowAuthorAvatar || settings.cardShowAuthor || settings.cardShowBookmarks) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        if (settings.cardShowAuthorAvatar) {
+                                            PtiloAuthorAvatar(
+                                                avatarUrl = "",
+                                                authorName = "Heca",
+                                                settings = settings,
+                                                size = 16.dp,
+                                                borderColor = Color.White.copy(alpha = 0.35f)
+                                            )
+                                        }
+                                        val sub = listOfNotNull(
                                             if (settings.cardShowAuthor) "Heca" else null,
                                             if (settings.cardShowBookmarks) "收藏 4,820" else null
-                                        ).joinToString(" · "),
-                                        style = typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.85f)
-                                    )
+                                        ).joinToString(" · ")
+                                        if (sub.isNotEmpty()) {
+                                            Text(text = sub, style = typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -222,20 +240,32 @@ internal fun CardFrameLivePreview(settings: PtiloSettings) {
                 if (settings.cardInfoStyle == CardInfoStyle.BELOW) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         if (settings.cardShowTitle) {
                             Text("夏夜星轨与海风", style = typography.labelMedium, color = colorScheme.onSurface, maxLines = settings.cardTitleMaxLines, overflow = TextOverflow.Ellipsis)
                         }
-                        if (settings.cardShowAuthor || settings.cardShowBookmarks) {
-                            Text(
-                                text = listOfNotNull(
+                        if (settings.cardShowAuthorAvatar || settings.cardShowAuthor || settings.cardShowBookmarks) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (settings.cardShowAuthorAvatar) {
+                                    PtiloAuthorAvatar(
+                                        avatarUrl = "",
+                                        authorName = "Heca",
+                                        settings = settings,
+                                        size = 18.dp
+                                    )
+                                }
+                                val sub = listOfNotNull(
                                     if (settings.cardShowAuthor) "Heca" else null,
                                     if (settings.cardShowBookmarks) "收藏 4,820" else null
-                                ).joinToString(" · "),
-                                style = typography.labelSmall,
-                                color = colorScheme.onSurfaceVariant
-                            )
+                                ).joinToString(" · ")
+                                if (sub.isNotEmpty()) {
+                                    Text(text = sub, style = typography.labelSmall, color = colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
                 }

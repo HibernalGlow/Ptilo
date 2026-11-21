@@ -2,10 +2,13 @@ package org.nsh07.pomodoro.ui
 
 import kotlinx.coroutines.delay
 import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.application.searchIllustrationsV3
 import org.ptilo.core.domain.SearchPreset
+import org.ptilo.core.domain.filterFromSearchPreset
+import java.time.LocalDate
 
 /**
- * 异步检查保存的搜索预设更新（从 PtiloPixivPanel 抽离，保持主面板精简）。
+ * 异步检查保存的搜索预设更新（复用 Shaft 原生 [ShaftSearchFilterV3]）。
  */
 suspend fun checkSearchPresetsForUpdates(
     pixivUseCases: PixivUseCases,
@@ -13,6 +16,7 @@ suspend fun checkSearchPresetsForUpdates(
     force: Boolean
 ): Pair<List<SearchPreset>, Int> {
     val now = System.currentTimeMillis()
+    val todayIso = LocalDate.now().toString()
     val targets = presets.filter { preset ->
         preset.autoCheckEnabled && (force || now - preset.lastCheckedAt >= 5 * 60 * 1000L)
     }
@@ -21,16 +25,10 @@ suspend fun checkSearchPresetsForUpdates(
     var updatedPresets = presets
     var totalUpdatedPresets = 0
     for (preset in targets) {
-        val resp = pixivUseCases.searchIllustrations(
+        val resp = pixivUseCases.searchIllustrationsV3(
             query = preset.query,
-            sort = preset.sort,
-            aiFilter = preset.aiFilter,
-            r18Filter = preset.r18Filter,
-            sizeFilter = preset.sizeFilter,
-            searchTarget = preset.searchTarget,
-            startDate = preset.startDate,
-            endDate = preset.endDate,
-            minBookmarks = preset.minBookmarks,
+            filter = filterFromSearchPreset(preset),
+            todayIso = todayIso,
             limit = 40
         )
         if (resp.ok) {

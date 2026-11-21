@@ -1,0 +1,253 @@
+package org.nsh07.pomodoro.ui.stats
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.shapes
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.koin.compose.koinInject
+import org.nsh07.pomodoro.ui.PtiloWindowTier
+import org.ptilo.core.application.statistics.StatisticsUseCases
+import org.ptilo.core.domain.defaultPlatformFileSystem
+import org.ptilo.core.domain.statistics.StatisticsRange
+import org.ptilo.plugins.api.PluginStatsContext
+import org.ptilo.plugins.host.ContributedStatsWidget
+import org.ptilo.plugins.host.PtiloPluginHost
+
+private enum class StatsSubTab(val title: String, val sectionKey: String) {
+    OVERVIEW("总览", "overview"),
+    BROWSING("浏览", "browsing"),
+    INTERESTS("兴趣", "interests"),
+    DISCOVERY("发现", "discovery"),
+    LIBRARY("图库", "library")
+}
+
+@Composable
+fun PtiloStatisticsPage(
+    accountId: Long?,
+    windowTier: PtiloWindowTier,
+    bottomPadding: Dp,
+    onSearchTag: (String) -> Unit,
+    onShowMessage: (String) -> Unit,
+    statisticsUseCases: StatisticsUseCases = koinInject(),
+    pluginHost: PtiloPluginHost = koinInject()
+) {
+    var range by remember { mutableStateOf(StatisticsRange.DAYS_30) }
+    var subTab by remember { mutableStateOf(StatsSubTab.OVERVIEW) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var showCleanDialog by remember { mutableStateOf(false) }
+
+    val resolvedAccountId = accountId ?: 0L
+    val snapshot = remember(resolvedAccountId, range, refreshTick) {
+        statisticsUseCases.getSnapshot(range = range, accountId = resolvedAccountId)
+    }
+
+    var pluginWidgets by remember { mutableStateOf<List<ContributedStatsWidget>>(emptyList()) }
+    LaunchedEffect(resolvedAccountId, range, refreshTick) {
+        val ctx = PluginStatsContext(
+            accountId = resolvedAccountId,
+            range = range.name,
+            totalViews = snapshot.overview.totalViews,
+            totalBookmarks = snapshot.overview.totalBookmarks,
+            totalDownloads = snapshot.overview.totalDownloads,
+            topTags = snapshot.topTagsByViews.take(10).map { it.tag },
+            topAuthors = snapshot.topArtistsByViews.take(10).map { it.authorName }
+        )
+        pluginWidgets = runCatching { pluginHost.listStatsWidgets(ctx) }.getOrDefault(emptyList())
+    }
+
+    val isPhone = windowTier == PtiloWindowTier.PHONE
+    val horizontalPad = when (windowTier) {
+        PtiloWindowTier.PHONE -> 14.dp
+        PtiloWindowTier.TABLET -> 20.dp
+        PtiloWindowTier.DESKTOP -> 28.dp
+    }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            contentPadding = PaddingValues(
+                start = horizontalPad,
+                end = horizontalPad,
+                top = 12.dp,
+                bottom = bottomPadding + 16.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxHeight().widthIn(max = 1080.dp).fillMaxWidth()
+        ) {
+            // 顶部标题 + 时间范围筛选 + 导出/清理操作
+            item(key = "stats_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("数据中心 · Statistics", style = typography.headlineSmall)
+                            Text(
+                                text = "本地优先行为分析 · 账号 ${if (resolvedAccountId > 0L) "#$resolvedAccountId" else "访客"}",
+                                style = typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilledTonalButton(
+                                onClick = {
+                                    val fs = defaultPlatformFileSystem()
+                                    val dir = fs.ensureDirectory(fs.defaultDownloadsDir())
+                                    val path = fs.joinPath(dir, "ptilo-stats-${resolvedAccountId}.csv")
+                                    fs.writeText(path, statisticsUseCases.exportEventsCsv(resolvedAccountId))
+                                    onShowMessage("已导出 CSV：$path")
+                                },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) { Text("导出 CSV", style = typography.labelMedium) }
+
+                            FilledTonalButton(
+                                onClick = {
+                                    val fs = defaultPlatformFileSystem()
+                                    val dir = fs.ensureDirectory(fs.defaultDownloadsDir())
+                                    val path = fs.joinPath(dir, "ptilo-stats-${resolvedAccountId}.json")
+                                    fs.writeText(path, statisticsUseCases.exportEventsJson(resolvedAccountId))
+                                    onShowMessage("已导出 JSON：$path")
+                                },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) { Text("导出 JSON", style = typography.labelMedium) }
+
+                            OutlinedButton(
+                                onClick = { showCleanDialog = true },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) { Text("清理", style = typography.labelMedium) }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StatisticsRange.entries.forEach { item ->
+                            FilterChip(
+                                selected = range == item,
+                                onClick = { range = item },
+                                label = { Text(item.displayName, style = typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 顶部 4 项总览指标卡
+            item(key = "stats_overview_cards") {
+                val ov = snapshot.overview
+                if (isPhone) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OverviewMetricCard("浏览作品", ov.totalViews.toString(), "独立 ${ov.uniqueWorksViewed} 件", Modifier.weight(1f))
+                            OverviewMetricCard("收藏作品", ov.totalBookmarks.toString(), "取消 ${ov.totalUnbookmarks} 次", Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OverviewMetricCard("浏览画师", ov.uniqueAuthorsViewed.toString(), "标签 ${ov.uniqueTagsViewed} 个", Modifier.weight(1f))
+                            OverviewMetricCard("下载作品", ov.totalDownloads.toString(), formatBytes(ov.totalDownloadBytes), Modifier.weight(1f))
+                        }
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OverviewMetricCard("浏览作品", ov.totalViews.toString(), "独立 ${ov.uniqueWorksViewed} 件", Modifier.weight(1f))
+                        OverviewMetricCard("收藏作品", ov.totalBookmarks.toString(), "取消 ${ov.totalUnbookmarks} 次", Modifier.weight(1f))
+                        OverviewMetricCard("浏览画师", ov.uniqueAuthorsViewed.toString(), "标签 ${ov.uniqueTagsViewed} 个", Modifier.weight(1f))
+                        OverviewMetricCard("下载作品", ov.totalDownloads.toString(), formatBytes(ov.totalDownloadBytes), Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // 分类 Tab 切换（总览 / 浏览 / 兴趣 / 发现 / 图库）
+            item(key = "stats_tabs") {
+                PrimaryTabRow(selectedTabIndex = subTab.ordinal) {
+                    StatsSubTab.entries.forEach { t ->
+                        Tab(
+                            selected = subTab == t,
+                            onClick = { subTab = t },
+                            text = { Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
+                }
+            }
+
+            item(key = "stats_tab_content_${subTab.name}") {
+                val sectionWidgets = pluginWidgets.filter {
+                    it.spec.section.equals(subTab.sectionKey, ignoreCase = true) ||
+                        it.spec.section.equals("all", ignoreCase = true)
+                }
+                when (subTab) {
+                    StatsSubTab.OVERVIEW -> StatsOverviewTab(snapshot, sectionWidgets)
+                    StatsSubTab.BROWSING -> StatsBrowsingTab(snapshot, sectionWidgets)
+                    StatsSubTab.INTERESTS -> StatsInterestsTab(snapshot, sectionWidgets, onSearchTag)
+                    StatsSubTab.DISCOVERY -> StatsDiscoveryTab(snapshot, sectionWidgets)
+                    StatsSubTab.LIBRARY -> StatsLibraryTab(snapshot, sectionWidgets)
+                }
+            }
+        }
+    }
+
+    if (showCleanDialog) {
+        AlertDialog(
+            onDismissRequest = { showCleanDialog = false },
+            title = { Text("清理本地统计事件") },
+            text = { Text("仅清理当前账号的本地行为记录（不会影响 Pixiv 账号收藏或已下载文件）。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val removed = statisticsUseCases.pruneOldEvents(90, resolvedAccountId)
+                        showCleanDialog = false
+                        refreshTick++
+                        onShowMessage("已清理 90 天前记录（$removed 条）")
+                    }
+                ) { Text("清理 90 天前") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            val removed = statisticsUseCases.clearAllEvents(resolvedAccountId)
+                            showCleanDialog = false
+                            refreshTick++
+                            onShowMessage("已清空统计记录（$removed 条）")
+                        }
+                    ) { Text("全部清空", color = colorScheme.error) }
+                    TextButton(onClick = { showCleanDialog = false }) { Text("取消") }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun OverviewMetricCard(
+    title: String,
+    value: String,
+    caption: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = shapes.large,
+        color = colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(title, style = typography.labelMedium, color = colorScheme.onSurfaceVariant)
+            Text(value, style = typography.headlineMedium, color = colorScheme.primary, maxLines = 1)
+            Text(caption, style = typography.labelSmall, color = colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}

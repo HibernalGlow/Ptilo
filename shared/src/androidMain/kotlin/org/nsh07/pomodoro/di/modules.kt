@@ -91,7 +91,11 @@ private fun createPtiloDatabase(context: Context): PtiloRoomDatabase {
             PtiloRoomDatabase::class.java,
             "ptilo_room.db"
         )
-        .addMigrations(org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_1_2)
+        .addMigrations(
+            org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_1_2,
+            org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_2_3,
+            org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_3_4
+        )
         .build()
 }
 

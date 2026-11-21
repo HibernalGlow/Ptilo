@@ -5,8 +5,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -35,6 +39,7 @@ import org.ptilo.core.contracts.AccountSummaryDto
 import org.ptilo.core.contracts.AuthStatusDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
+import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.PtiloSettings
 
 /**
@@ -97,6 +102,40 @@ internal fun PtiloMainOverlays(
         predictiveEnabled = settings.predictiveBackEnabled,
         onBack = onClearSelectedIllust
     )
+
+    // 浮层形态 0：左右悬浮侧栏（取消 Pin 时覆盖在主内容之上，不触发布局重排）
+    val isRightFloatingSide = settings.detailSidebarSide == DetailSidebarSide.RIGHT
+    AnimatedVisibility(
+        visible = showIllustDetail && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && !settings.detailSidebarPinned,
+        enter = fadeIn(motion.fastEffectsSpec()) +
+            slideInHorizontally(motion.defaultSpatialSpec()) { if (isRightFloatingSide) it else -it } +
+            scaleIn(motion.defaultSpatialSpec(), initialScale = 0.97f),
+        exit = fadeOut(motion.fastEffectsSpec()) +
+            slideOutHorizontally(motion.defaultSpatialSpec()) { if (isRightFloatingSide) it else -it } +
+            scaleOut(motion.defaultSpatialSpec(), targetScale = 0.97f)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.24f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onClearSelectedIllust() },
+            contentAlignment = if (isRightFloatingSide) Alignment.CenterEnd else Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+            ) {
+                renderInspector(DetailPresentationStyle.SIDE_PANEL, false, 16.dp)
+            }
+        }
+    }
 
     // 浮层形态 1：悬浮居中模态弹窗（带背景遮罩与缩放动效）
     AnimatedVisibility(
@@ -164,6 +203,7 @@ internal fun PtiloMainOverlays(
                     pageUrls = viewerPageUrls.ifEmpty { listOf(illust.previewUrl) },
                     initialPage = viewerInitialPage,
                     settings = settings,
+                    isPhone = isPhone,
                     onClose = { onClearViewer() },
                     onDownload = {
                         scope.launch {
@@ -172,7 +212,24 @@ internal fun PtiloMainOverlays(
                             onRefreshTasks()
                             onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
                         }
-                    }
+                    },
+                    onBookmark = {
+                        scope.launch {
+                            val target = !PtiloBookmarkStore.isBookmarked(illust)
+                            val res = if (target) pixivUseCases.addBookmark(illust.id) else pixivUseCases.removeBookmark(illust.id)
+                            if (res.ok) {
+                                PtiloBookmarkStore.recordServerState(illust.id, target)
+                                onShowMessage(if (target) "已收藏 #${illust.id}" else "已取消收藏")
+                            } else {
+                                onShowMessage(res.error?.message)
+                            }
+                        }
+                    },
+                    onOpenArtist = if (illust.authorId > 0L) ({
+                        onClearViewer()
+                        onSelectFollowingUser(illust.authorId, illust.authorName)
+                    }) else null,
+                    onShowMessage = { onShowMessage(it) }
                 )
             }
         }
@@ -271,6 +328,7 @@ internal fun PtiloMainOverlays(
                 }
                 res.ok to (res.error?.message ?: "登录成功：${res.data?.userName}")
             },
+            onCopyRefreshToken = { uid -> authUseCases.refreshTokenFor(uid) },
             onSwitch = { uid ->
                 authUseCases.switchAccount(uid)
                 onRefreshAuth()
