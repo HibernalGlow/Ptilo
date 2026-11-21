@@ -129,7 +129,8 @@ internal fun DetailExternalOpenMenuButton(
     savedProgramPath: String,
     onSaveProgramPath: (String) -> Unit,
     onOpenFileWithProgram: suspend (programPath: String?) -> Result<Unit>,
-    onMessage: (String?) -> Unit
+    onMessage: (String?) -> Unit,
+    additionalActions: (@Composable (dismiss: () -> Unit) -> Unit)? = null
 ) {
     val opener = rememberPtiloExternalOpener()
     val scope = rememberCoroutineScope()
@@ -169,7 +170,7 @@ internal fun DetailExternalOpenMenuButton(
     Box {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-            tooltip = { PlainTooltip { Text("使用系统默认或指定程序打开") } },
+            tooltip = { PlainTooltip { Text(if (additionalActions == null) "使用系统默认或指定程序打开" else "更多操作") } },
             state = rememberTooltipState()
         ) {
             FilledTonalIconButton(
@@ -187,7 +188,7 @@ internal fun DetailExternalOpenMenuButton(
                 } else {
                     Icon(
                         painterResource(Res.drawable.open_in_browser),
-                        contentDescription = "外部程序打开",
+                        contentDescription = if (additionalActions == null) "外部程序打开" else "更多操作",
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -199,6 +200,10 @@ internal fun DetailExternalOpenMenuButton(
             onDismissRequest = { menuExpanded = false },
             shape = shapes.largeIncreased
         ) {
+            if (additionalActions != null) {
+                additionalActions { menuExpanded = false }
+                HorizontalDivider()
+            }
             DropdownMenuItem(
                 text = { Text("用系统默认程序打开$contentLabel") },
                 leadingIcon = {

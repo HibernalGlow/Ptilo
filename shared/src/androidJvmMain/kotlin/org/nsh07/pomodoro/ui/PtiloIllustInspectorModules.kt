@@ -223,7 +223,6 @@ internal fun InspectorMetaActionModule(
     onMessage: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val externalOpener = rememberPtiloExternalOpener()
     val motion = motionScheme
     val authorInteraction = remember { MutableInteractionSource() }
     val authorHovered by authorInteraction.collectIsHoveredAsState()
@@ -239,37 +238,6 @@ internal fun InspectorMetaActionModule(
         label = "detail_author_arrow_mod"
     )
 
-    @Composable
-    fun ExternalOpenButton() {
-        DetailExternalOpenMenuButton(
-            contentLabel = "图片",
-            pixivUrl = "https://www.pixiv.net/artworks/${illust.id}",
-            savedProgramPath = settings.ptiloExtensions.externalImageProgram,
-            onSaveProgramPath = { nextPath ->
-                onUpdateSettings(
-                    settings.copy(
-                        ptiloExtensions = settings.ptiloExtensions.copy(
-                            externalImageProgram = nextPath
-                        )
-                    )
-                )
-            },
-            onOpenFileWithProgram = { programPath ->
-                val url = pageUrls.getOrElse(activePageIndex) { illust.previewUrl }
-                    .ifBlank { illust.previewUrl }
-                val bytes = fetchPtiloImageBytes(url, settings)
-                    ?: return@DetailExternalOpenMenuButton Result.failure(IllegalStateException("未能获取图片数据"))
-                val (ext, mime) = detectImageExtensionAndMime(bytes, url)
-                val pageSuffix = if (pageUrls.size > 1) "_p${activePageIndex + 1}" else ""
-                val safeTitle = sanitizeExternalFileName(
-                    "${illust.id}_${illust.title}$pageSuffix",
-                    "illust_${illust.id}"
-                )
-                externalOpener.openFile("$safeTitle.$ext", bytes, mime, programPath)
-            },
-            onMessage = onMessage
-        )
-    }
 
     if (compactHorizontalBar) {
         Surface(
@@ -392,7 +360,7 @@ internal fun InspectorMetaActionModule(
                             modifier = Modifier.size(17.dp)
                         )
                     }
-                    ExternalOpenButton()
+                    InspectorExternalOpenButton(illust, pageUrls, activePageIndex, settings, onUpdateSettings, onMessage)
                 }
             }
         }
@@ -556,7 +524,7 @@ internal fun InspectorMetaActionModule(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                        ExternalOpenButton()
+                        InspectorExternalOpenButton(illust, pageUrls, activePageIndex, settings, onUpdateSettings, onMessage)
                     }
                 }
             }
@@ -564,3 +532,44 @@ internal fun InspectorMetaActionModule(
     }
 }
 
+@Composable
+internal fun InspectorExternalOpenButton(
+    illust: IllustSummaryDto,
+    pageUrls: List<String>,
+    activePageIndex: Int,
+    settings: PtiloSettings,
+    onUpdateSettings: (PtiloSettings) -> Unit,
+    onMessage: (String?) -> Unit,
+    additionalActions: (@Composable (dismiss: () -> Unit) -> Unit)? = null
+) {
+    val externalOpener = rememberPtiloExternalOpener()
+    DetailExternalOpenMenuButton(
+        contentLabel = "图片",
+        pixivUrl = "https://www.pixiv.net/artworks/${illust.id}",
+        savedProgramPath = settings.ptiloExtensions.externalImageProgram,
+        onSaveProgramPath = { nextPath ->
+            onUpdateSettings(
+                settings.copy(
+                    ptiloExtensions = settings.ptiloExtensions.copy(
+                        externalImageProgram = nextPath
+                    )
+                )
+            )
+        },
+        onOpenFileWithProgram = { programPath ->
+            val url = pageUrls.getOrElse(activePageIndex) { illust.previewUrl }
+                .ifBlank { illust.previewUrl }
+            val bytes = fetchPtiloImageBytes(url, settings)
+                ?: return@DetailExternalOpenMenuButton Result.failure(IllegalStateException("未能获取图片数据"))
+            val (ext, mime) = detectImageExtensionAndMime(bytes, url)
+            val pageSuffix = if (pageUrls.size > 1) "_p${activePageIndex + 1}" else ""
+            val safeTitle = sanitizeExternalFileName(
+                "${illust.id}_${illust.title}$pageSuffix",
+                "illust_${illust.id}"
+            )
+            externalOpener.openFile("$safeTitle.$ext", bytes, mime, programPath)
+        },
+        onMessage = onMessage,
+        additionalActions = additionalActions
+    )
+}

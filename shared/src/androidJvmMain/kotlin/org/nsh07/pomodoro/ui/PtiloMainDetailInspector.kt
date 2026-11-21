@@ -104,7 +104,9 @@ internal fun PtiloMainDetailLayer(
             onSelectRelated = onSelectRelated,
             onOpenViewer = onOpenViewer,
             onTagClick = { tag ->
-                if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) onClearSelectedIllust()
+                if (presentationStyle != DetailPresentationStyle.SIDE_PANEL || !settings.detailSidebarPinned) {
+                    onClearSelectedIllust()
+                }
                 onSearchTag(tag)
             },
             onBookmarkUpdated = onBookmarkUpdated,

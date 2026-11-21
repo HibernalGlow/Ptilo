@@ -449,6 +449,7 @@ fun PtiloMainScreen(
         val effectiveDetailStyle = if (isPhone) DetailPresentationStyle.DOME_SHEET else settings.detailPresentationStyle
         val showDetailPlaceholder = !isPhone && selectedIllust == null && selectedNovel == null && detailTabActive && !detailSidebarClosed &&
             settings.detailSidebarPinned && settings.detailSidebarPlaceholderEnabled && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL
+        val showModalDetail = showIllustDetail && (effectiveDetailStyle != DetailPresentationStyle.SIDE_PANEL || !settings.detailSidebarPinned)
         val showDockedSidebar = (showIllustDetail || showDetailPlaceholder) && settings.detailSidebarPinned
         val showPinnedLeft = showDockedSidebar && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.LEFT
         val showPinnedRight = showDockedSidebar && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.RIGHT
@@ -541,7 +542,7 @@ fun PtiloMainScreen(
                 },
                 bottomBar = {
                     val hideDockForBubbleBar = workspaceManager.workspaces.isNotEmpty() && workspaceManager.barState == BubbleBarVisualState.EXPANDED
-                    if (!effectiveSidebar && !hideDockForBubbleBar) {
+                    if (!effectiveSidebar && !hideDockForBubbleBar && !showModalDetail) {
                         PtiloBottomDockBar(
                             visibleTabs = visibleTabs, activeTab = activeTab,
                             settings = settings,
@@ -931,14 +932,14 @@ fun PtiloMainScreen(
                 }
                 PtiloMainWorkspaceLayer(
                     manager = workspaceManager, settings = settings, pixivUseCases = pixivUseCases, downloadUseCases = downloadUseCases,
-                    isPhone = isPhone, windowTier = windowTier, hasSideRail = effectiveSidebar, hideBubbleBar = reader.target != null || viewerIllust != null,
+                    isPhone = isPhone, windowTier = windowTier, hasSideRail = effectiveSidebar, hideBubbleBar = reader.target != null || viewerIllust != null || showModalDetail,
                     onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) }, onOpenSeries = { sid, title -> seriesTarget = sid to title },
                     onOpenViewer = { target, pages, initial -> viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target },
                     onSearchTag = { tag -> activeTab = PtiloTab.SEARCH; searchMode = 0; executeSearch(tag) }, onShowMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }
                 )
             }
             }
-        PtiloPlatformBackHandler(enabled = workspaceManager.barState == BubbleBarVisualState.EXPANDED || workspaceManager.isWorkspaceFocused, predictiveEnabled = settings.predictiveBackEnabled) {
+        PtiloPlatformBackHandler(enabled = !showModalDetail && (workspaceManager.barState == BubbleBarVisualState.EXPANDED || workspaceManager.isWorkspaceFocused), predictiveEnabled = settings.predictiveBackEnabled) {
             if (workspaceManager.barState == BubbleBarVisualState.EXPANDED) workspaceManager.setBarState(BubbleBarVisualState.COLLAPSED) else workspaceManager.collapseToFeed()
         }
         PtiloMainBackHandlers(

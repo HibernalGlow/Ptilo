@@ -1,0 +1,50 @@
+package org.nsh07.pomodoro.ui
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PtiloCompactIllustInspectorTest {
+    @Test
+    fun `portrait phone and narrow desktop never use the scrolling overlay`() {
+        assertEquals(CompactInspectorPlacement.Stacked, compactInspectorPlacement(360f, 660f, isPhone = true))
+        assertEquals(CompactInspectorPlacement.Stacked, compactInspectorPlacement(396f, 750f, isPhone = false))
+    }
+
+    @Test
+    fun `short landscape puts information next to the media`() {
+        assertEquals(CompactInspectorPlacement.Beside, compactInspectorPlacement(640f, 256f, isPhone = true))
+        assertEquals(CompactInspectorPlacement.Beside, compactInspectorPlacement(800f, 320f, isPhone = false))
+    }
+
+    @Test
+    fun `short sidebars use compact rows without changing spacious desktop layouts`() {
+        assertEquals(CompactInspectorPlacement.Stacked, compactInspectorPlacement(460f, 520f, isPhone = false))
+        assertNull(compactInspectorPlacement(520f, 720f, isPhone = false))
+    }
+
+    @Test
+    fun `short views show multiple real thumbnails in one row`() {
+        val plan = inspectorRelatedTiles(300f, 48f, 12)
+        assertEquals(1, plan.rows)
+        assertEquals(5, plan.columns)
+        assertEquals(48f, plan.sizeDp)
+    }
+
+    @Test
+    fun `extra height shows more thumbnails within the available viewport`() {
+        val plan = inspectorRelatedTiles(404f, 176f, 12)
+        assertEquals(2, plan.rows)
+        assertEquals(5, plan.columns)
+        assertTrue(plan.rows * plan.sizeDp + (plan.rows - 1) * 6f <= 176f)
+        assertTrue(plan.columns * plan.sizeDp + (plan.columns - 1) * 6f <= 404f)
+        assertEquals(1, inspectorRelatedTiles(404f, 400f, 4).rows)
+    }
+
+    @Test
+    fun `comment preview starts with readable content and has a fallback for empty text`() {
+        assertEquals("画得真好。 喜欢色彩。", inspectorCommentPreviewText("  \r\n  画得真好。\n喜欢色彩。 "))
+        assertEquals("无文字内容 · 查看评论", inspectorCommentPreviewText(" \r\n "))
+    }
+}

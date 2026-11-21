@@ -54,7 +54,8 @@ internal fun InspectorTagsModule(
     illust: IllustSummaryDto,
     detailTags: List<WorkTagDto>,
     onTagClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showTitle: Boolean = true
 ) {
     val tags = remember(detailTags, illust.tagDetails, illust.tags) {
         detailTags.ifEmpty { illust.tagDetails }.ifEmpty { illust.tags.map { WorkTagDto(it) } }.distinctBy { it.name }
@@ -62,7 +63,7 @@ internal fun InspectorTagsModule(
     if (tags.isEmpty()) return
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        DetailSectionHeader(title = "作品标签", badgeText = "${tags.size}", accentColor = colorScheme.primary)
+        if (showTitle) DetailSectionHeader(title = "作品标签", badgeText = "${tags.size}", accentColor = colorScheme.primary)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(5.dp)

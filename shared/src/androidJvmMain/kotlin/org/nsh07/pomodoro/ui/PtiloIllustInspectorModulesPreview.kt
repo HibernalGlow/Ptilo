@@ -65,8 +65,6 @@ private fun PreviewScrollableSidebarNarrow() {
                     detailTags = previewIllustPortrait3P.tagDetails,
                     relatedItems = emptyList(),
                     comments = previewComments,
-                    commentDraft = "",
-                    postingComment = false,
                     bookmarked = true,
                     isWatchLater = false,
                     settings = PtiloSettings(),
@@ -80,9 +78,7 @@ private fun PreviewScrollableSidebarNarrow() {
                     onTagClick = {},
                     onDownload = {},
                     onBookmark = {},
-                    onDraftChange = {},
-                    onSendComment = {},
-                    onExpandFullComments = {},
+                    onOpenComments = {},
                     onUpdateSettings = {},
                     onMessage = {}
                 )

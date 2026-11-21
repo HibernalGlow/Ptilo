@@ -1,17 +1,13 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,135 +24,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.WorkTagDto
 import org.ptilo.core.domain.PtiloSettings
-import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.clear
-
-/**
- * 模块 5：局部独立内滚评论模块 + 右上角「完整查看」独立展开入口
- */
-@Composable
-internal fun InspectorCommentsModule(
-    comments: List<IllustCommentDto>,
-    commentDraft: String,
-    postingComment: Boolean,
-    settings: PtiloSettings,
-    onDraftChange: (String) -> Unit,
-    onSendComment: () -> Unit,
-    onExpandFullComments: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = shapes.extraLarge,
-        color = colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(9.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colorScheme.tertiary,
-                        modifier = Modifier.size(width = 4.dp, height = 13.dp)
-                    ) {}
-                    Text(
-                        text = "评论",
-                        style = typography.titleSmallEmphasized,
-                        color = colorScheme.onSurface
-                    )
-                    Surface(shape = CircleShape, color = colorScheme.surfaceContainerHigh) {
-                        Text(
-                            text = "${comments.size}",
-                            style = typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-                Surface(
-                    onClick = onExpandFullComments,
-                    shape = CircleShape,
-                    color = colorScheme.tertiaryContainer,
-                    contentColor = colorScheme.onTertiaryContainer
-                ) {
-                    Text(
-                        text = "⤢ 完整查看",
-                        style = typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            if (comments.isEmpty()) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "暂无评论，抢个沙发吧",
-                        style = typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    items(comments, key = { "${it.id}_${it.userId}" }) { c ->
-                        CommentRowItem(comment = c, settings = settings, compact = true)
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = commentDraft,
-                    onValueChange = onDraftChange,
-                    placeholder = { Text("发表评论...", style = typography.bodySmall) },
-                    singleLine = true,
-                    shape = CircleShape,
-                    textStyle = typography.bodySmall,
-                    modifier = Modifier.weight(1f).heightIn(min = 38.dp)
-                )
-                FilledTonalButton(
-                    onClick = onSendComment,
-                    enabled = !postingComment && commentDraft.isNotBlank(),
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
-                    modifier = Modifier.height(38.dp)
-                ) {
-                    Text("发送", style = typography.labelMedium)
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun CommentRowItem(
     comment: IllustCommentDto,
-    settings: PtiloSettings,
-    compact: Boolean
+    settings: PtiloSettings
 ) {
     val openCommentUser = LocalPtiloOpenArtist.current
     Surface(
@@ -166,7 +42,7 @@ private fun CommentRowItem(
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(if (compact) 7.dp else 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Top
         ) {
@@ -174,7 +50,7 @@ private fun CommentRowItem(
                 avatarUrl = comment.userAvatarUrl,
                 authorName = comment.userName,
                 settings = settings,
-                size = if (compact) 22.dp else 28.dp,
+                size = 28.dp,
                 modifier = Modifier
                     .clip(CircleShape)
                     .then(
@@ -186,14 +62,14 @@ private fun CommentRowItem(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                 Text(
                     text = comment.userName,
-                    style = if (compact) typography.labelMedium else typography.labelLarge,
+                    style = typography.labelLarge,
                     color = colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = comment.comment,
-                    style = if (compact) typography.bodySmall else typography.bodyMedium,
+                    text = comment.comment.ifBlank { "无文字内容" },
+                    style = typography.bodyMedium,
                     color = colorScheme.onSurface
                 )
             }
@@ -201,94 +77,63 @@ private fun CommentRowItem(
     }
 }
 
-/**
- * 独立完整评论浮层：在侧栏内部拉起，完整浏览所有评论与发评，点返回不丢失作品详情上下文。
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Only the detail body is replaced; the Return action stays in the fixed inspector header. */
 @Composable
-internal fun InspectorFullCommentsSheet(
-    visible: Boolean,
+internal fun InspectorFullComments(
     comments: List<IllustCommentDto>,
+    status: InspectorLoadStatus,
+    initialCommentId: Long?,
+    onRetry: () -> Unit,
     commentDraft: String,
     postingComment: Boolean,
     settings: PtiloSettings,
     onDraftChange: (String) -> Unit,
     onSendComment: () -> Unit,
-    onClose: () -> Unit
+    modifier: Modifier = Modifier
 ) {
-    val motion = motionScheme
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { it / 3 },
-        exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { it / 3 }
+    Column(
+        modifier = modifier.fillMaxSize().imePadding().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Surface(
-            color = colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    DetailSectionHeader(
-                        title = "全部评论",
-                        badgeText = "${comments.size}",
-                        accentColor = colorScheme.tertiary
-                    )
-                    FilledTonalButton(
-                        onClick = onClose,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(34.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.clear), contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("返回详情", style = typography.labelMedium)
-                    }
-                }
-                HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
-
-                if (comments.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("暂无评论", style = typography.bodyMedium, color = colorScheme.onSurfaceVariant)
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(comments, key = { "full_${it.id}_${it.userId}" }) { c ->
-                            CommentRowItem(comment = c, settings = settings, compact = false)
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = commentDraft,
-                        onValueChange = onDraftChange,
-                        placeholder = { Text("发表评论...", style = typography.bodyMedium) },
-                        singleLine = true,
-                        shape = CircleShape,
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilledTonalButton(
-                        onClick = onSendComment,
-                        enabled = !postingComment && commentDraft.isNotBlank(),
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                    ) { Text("发送") }
+        if (comments.isEmpty()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                when (status) {
+                    InspectorLoadStatus.Loading -> Text("正在加载评论…", style = typography.bodyMedium)
+                    InspectorLoadStatus.Ready -> Text("暂无评论", style = typography.bodyMedium)
+                    InspectorLoadStatus.Failed -> TextButton(onClick = onRetry) { Text("评论未加载 · 重试") }
                 }
             }
+        } else {
+            val initialIndex = comments.indexOfFirst { it.id == initialCommentId }.coerceAtLeast(0)
+            LazyColumn(
+                state = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(comments, key = { it.id }) { comment ->
+                    CommentRowItem(comment, settings)
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = commentDraft,
+                onValueChange = onDraftChange,
+                placeholder = { Text("发表评论…", style = typography.bodyMedium) },
+                singleLine = true,
+                shape = CircleShape,
+                modifier = Modifier.weight(1f)
+            )
+            FilledTonalButton(
+                onClick = onSendComment,
+                enabled = !postingComment && commentDraft.isNotBlank(),
+                shape = CircleShape
+            ) { Text("发送") }
         }
     }
 }
@@ -335,7 +180,7 @@ internal fun InspectorSplitDragHandle(
 }
 
 /**
- * 侧栏内部滚动容器。求解器决定首屏的媒体尺寸，内容超出时仍按自然高度完整测量。
+ * 侧栏按实际剩余高度展示推荐，窗口极矮或大字号时才需要纵向滚动。
  */
 @Composable
 internal fun ScrollableSidebarInspectorContent(
@@ -348,8 +193,6 @@ internal fun ScrollableSidebarInspectorContent(
     detailTags: List<WorkTagDto>,
     relatedItems: List<IllustSummaryDto>,
     comments: List<IllustCommentDto>,
-    commentDraft: String,
-    postingComment: Boolean,
     bookmarked: Boolean,
     isWatchLater: Boolean,
     settings: PtiloSettings,
@@ -363,9 +206,10 @@ internal fun ScrollableSidebarInspectorContent(
     onTagClick: (String) -> Unit,
     onDownload: () -> Unit,
     onBookmark: () -> Unit,
-    onDraftChange: (String) -> Unit,
-    onSendComment: () -> Unit,
-    onExpandFullComments: () -> Unit,
+    onOpenComments: (Long?) -> Unit,
+    commentsStatus: InspectorLoadStatus = InspectorLoadStatus.Ready,
+    relatedStatus: InspectorLoadStatus = InspectorLoadStatus.Ready,
+    onRetryRelated: () -> Unit = {},
     onUpdateSettings: (PtiloSettings) -> Unit,
     onMessage: (String?) -> Unit
 ) {
@@ -375,7 +219,7 @@ internal fun ScrollableSidebarInspectorContent(
         0.85f
     }
     val innerW = (availableWidthDp - 20f).coerceAtLeast(300f)
-    val innerH = (availableHeightDp - 18f).coerceAtLeast(480f)
+    val innerH = availableHeightDp - 18f
     val effectivePageCount = maxOf(activeIllust.pageCount, pageUrls.size)
     val hasTags = detailTags.isNotEmpty() || activeIllust.tagDetails.isNotEmpty() || activeIllust.tags.isNotEmpty()
 
@@ -398,6 +242,14 @@ internal fun ScrollableSidebarInspectorContent(
             userTopHeightRatio = userTopHeightRatio
         )
     }
+
+    val tagHeight = if (hasTags) 58f else 0f
+    // 14dp handle, 48dp comments and the gaps between rows are reserved before sizing thumbnails.
+    val relatedHeight = when (solver.topology) {
+        SidebarTopology.DUAL_RAIL -> innerH - solver.mediaSlotHeightDp - 8f
+        SidebarTopology.L_SPLIT_TOP -> innerH - solver.mediaSlotHeightDp - tagHeight - 14f - 48f - 14f
+        else -> innerH - solver.mediaSlotHeightDp - tagHeight - 14f - 48f - 21f - 106f
+    }.dp
 
     val body = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(horizontal = 10.dp, vertical = 9.dp)
@@ -452,21 +304,15 @@ internal fun ScrollableSidebarInspectorContent(
                         detailTags = detailTags,
                         onTagClick = onTagClick
                     )
-                    InspectorRelatedModule(
-                        relatedItems = relatedItems,
+                    InspectorRelatedPreview(
+                        items = relatedItems,
+                        status = relatedStatus,
                         settings = settings,
-                        onSelectRelated = onSelectRelated
+                        availableHeight = relatedHeight,
+                        onSelect = onSelectRelated,
+                        onRetry = onRetryRelated
                     )
-                    InspectorCommentsModule(
-                        comments = comments,
-                        commentDraft = commentDraft,
-                        postingComment = postingComment,
-                        settings = settings,
-                        onDraftChange = onDraftChange,
-                        onSendComment = onSendComment,
-                        onExpandFullComments = onExpandFullComments,
-                        modifier = Modifier.height(152.dp)
-                    )
+                    InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
                 }
             }
         }
@@ -517,21 +363,15 @@ internal fun ScrollableSidebarInspectorContent(
                         detailTags = detailTags,
                         onTagClick = onTagClick
                     )
-                    InspectorRelatedModule(
-                        relatedItems = relatedItems,
+                    InspectorRelatedPreview(
+                        items = relatedItems,
+                        status = relatedStatus,
                         settings = settings,
-                        onSelectRelated = onSelectRelated
+                        availableHeight = relatedHeight,
+                        onSelect = onSelectRelated,
+                        onRetry = onRetryRelated
                     )
-                    InspectorCommentsModule(
-                        comments = comments,
-                        commentDraft = commentDraft,
-                        postingComment = postingComment,
-                        settings = settings,
-                        onDraftChange = onDraftChange,
-                        onSendComment = onSendComment,
-                        onExpandFullComments = onExpandFullComments,
-                        modifier = Modifier.height(152.dp)
-                    )
+                    InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
                 }
             }
         }
@@ -554,10 +394,13 @@ internal fun ScrollableSidebarInspectorContent(
                         onSelectPage = onSelectPage,
                         onOpenViewer = onOpenViewer
                     )
-                    InspectorRelatedModule(
-                        relatedItems = relatedItems,
+                    InspectorRelatedPreview(
+                        items = relatedItems,
+                        status = relatedStatus,
                         settings = settings,
-                        onSelectRelated = onSelectRelated
+                        availableHeight = relatedHeight,
+                        onSelect = onSelectRelated,
+                        onRetry = onRetryRelated
                     )
                 }
                 Column(
@@ -586,16 +429,7 @@ internal fun ScrollableSidebarInspectorContent(
                         detailTags = detailTags,
                         onTagClick = onTagClick
                     )
-                    InspectorCommentsModule(
-                        comments = comments,
-                        commentDraft = commentDraft,
-                        postingComment = postingComment,
-                        settings = settings,
-                        onDraftChange = onDraftChange,
-                        onSendComment = onSendComment,
-                        onExpandFullComments = onExpandFullComments,
-                        modifier = Modifier.height(152.dp)
-                    )
+                    InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
                 }
             }
         }
