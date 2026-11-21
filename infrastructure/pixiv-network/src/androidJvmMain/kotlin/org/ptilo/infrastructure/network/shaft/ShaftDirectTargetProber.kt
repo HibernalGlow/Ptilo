@@ -1,4 +1,6 @@
-package org.ptilo.infrastructure.network
+package org.ptilo.infrastructure.network.shaft
+
+import org.ptilo.infrastructure.network.*
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -13,20 +15,20 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.PtiloSettings
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.APP_API_HOST
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.EXTREME_LATENCY_MS
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.HIGH_LATENCY_MS
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.PIXIV_CIDRS
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.SAMPLE_ILLUST_ID
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.TRACE_PATH
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.TRACE_TIMEOUT_SECONDS
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.WEB_USER_AGENT
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.analyzeSysDns
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.isIpInCidr
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.isPixivDomain
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.maskProxyUrl
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.maskTraceIps
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.parseCdnTrace
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.APP_API_HOST
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.EXTREME_LATENCY_MS
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.HIGH_LATENCY_MS
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.PIXIV_CIDRS
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.SAMPLE_ILLUST_ID
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.TRACE_PATH
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.TRACE_TIMEOUT_SECONDS
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.WEB_USER_AGENT
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.analyzeSysDns
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.isIpInCidr
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.isPixivDomain
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.maskProxyUrl
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.maskTraceIps
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.parseCdnTrace
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress

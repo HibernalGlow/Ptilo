@@ -1,5 +1,7 @@
 package org.ptilo.infrastructure.network
 
+import org.ptilo.infrastructure.network.shaft.*
+
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import okhttp3.FormBody

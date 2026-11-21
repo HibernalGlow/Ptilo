@@ -1,4 +1,8 @@
 import java.util.zip.ZipFile
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.Sync
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -64,32 +68,66 @@ val syncUpstreamShaftNetworkSources = tasks.register<Sync>("syncUpstreamShaftNet
     into(layout.buildDirectory.dir("generated/upstream-shaft/kotlin"))
 }
 
-// PiPixiv provides the strict Conscrypt trust policy and the no-proxy sockets.
-val syncPiPixivTls = tasks.register<Sync>("syncPiPixivTls") {
-    val sourceRoot = rootProject.file(
-        "upstream/pipixiv/common/network/src/androidJvmMain/kotlin/com/mrl/pixiv/common/network"
-    )
-    val sources = listOf("PixivEchTls.kt", "DirectSocketFactory.kt")
-    doFirst {
-        check(sources.all { sourceRoot.resolve(it).isFile }) {
-            "Run git submodule update --init upstream/pipixiv before building."
+abstract class SyncShaftSearchApi : DefaultTask() {
+    @get:InputFile abstract val upstreamApi: RegularFileProperty
+    @get:OutputFile abstract val apiSource: RegularFileProperty
+
+    @TaskAction
+    fun generate() {
+        val api = upstreamApi.get().asFile.readText()
+        val methods = listOf("searchIllust" to "ListIllust", "popularPreviewLegacy" to "ListIllust",
+            "searchOptions" to "ceui.pixiv.ui.search.v3.SearchOptionsResponse")
+        val declarations = methods.joinToString("\n\n") { (name, response) ->
+            val signature = "    suspend fun $name("
+            val method = api.indexOf(signature)
+            val start = api.lastIndexOf("    @GET(", method)
+            val end = api.indexOf("    ): $response", method)
+            check(start >= 0 && method > start && end > method) { "Review Shaft API method $name." }
+            // Keep the upstream Retrofit annotations and defaults; Ptilo owns JSON decoding.
+            api.substring(start, end) + "    ): ResponseBody"
+        }
+        apiSource.get().asFile.apply {
+            parentFile.mkdirs()
+            writeText("""
+                package org.ptilo.infrastructure.network.shaft
+
+                import okhttp3.ResponseBody
+                import retrofit2.http.GET
+                import retrofit2.http.Query
+
+                internal interface ShaftIllustSearchApi {
+                $declarations
+                }
+            """.trimIndent())
         }
     }
-    from(sourceRoot) {
-        include(sources)
-        filter { line: String ->
-            when {
-                line.startsWith("package ") -> "package org.ptilo.infrastructure.network"
-                line.startsWith("import com.mrl.pixiv.common.data.Constants.") -> ""
-                else -> line.replace(
-                    "API_HOST, AUTH_HOST",
-                    "PIXIV_APP_API_HOST, PIXIV_OAUTH_HOST, PIXIV_WEB_HOST"
-                )
-            }
-        }
-    }
-    into(layout.buildDirectory.dir("generated/upstream-pipixiv/kotlin"))
 }
+
+val syncShaftSearchApi = tasks.register<SyncShaftSearchApi>("syncShaftSearchApi") {
+    upstreamApi.set(rootProject.layout.projectDirectory.file("upstream/pixiv-shaft/app/src/main/java/ceui/pixiv/api/API.kt"))
+    apiSource.set(layout.buildDirectory.file("generated/shaft-search-api/ShaftIllustSearchApi.kt"))
+}
+
+// PiPixiv provides the strict Conscrypt trust policy and the no-proxy sockets.
+// These are source roots from the submodule, not generated copies. The source-set
+// filters keep PiPixiv's other Android-network implementation out of this module
+// until its Ktor client graph is intentionally adopted.
+val piPixivTlsSources = objects
+    .sourceDirectorySet("piPixivTls", "PiPixiv TLS sources")
+    .apply {
+        srcDir(rootProject.file(
+            "upstream/pipixiv/common/network/src/androidJvmMain/kotlin/com/mrl/pixiv/common/network"
+        ))
+        include("PixivEchTls.kt", "DirectSocketFactory.kt")
+    }
+
+val piPixivConstantsSources = objects
+    .sourceDirectorySet("piPixivConstants", "PiPixiv constants sources")
+    .apply {
+        srcDir(rootProject.file("upstream/pipixiv/common/data/src/commonMain/kotlin/com/mrl/pixiv/common/data"))
+        include("Constants.kt")
+    }
+
 
 val conscryptVersion = "2.9.0"
 
@@ -208,7 +246,9 @@ kotlin {
             dependsOn(commonMain)
             kotlin.srcDir(syncUpstreamShaftNetworkSources)
             kotlin.srcDir(syncUpstreamShaftTransferSources)
-            kotlin.srcDir(syncPiPixivTls)
+            kotlin.source(piPixivTlsSources)
+            kotlin.source(piPixivConstantsSources)
+            kotlin.srcDir(syncShaftSearchApi.map { it.apiSource.get().asFile.parentFile })
             dependencies {
                 api(libs.okhttp)
                 compileOnly("org.conscrypt:conscrypt-openjdk-uber:$conscryptVersion")

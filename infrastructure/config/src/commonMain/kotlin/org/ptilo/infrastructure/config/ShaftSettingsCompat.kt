@@ -17,6 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import org.ptilo.core.domain.AccountSession
 import org.ptilo.core.domain.AiFilterMode
 import org.ptilo.core.domain.CardAspectMode
 import org.ptilo.core.domain.CardInfoStyle
@@ -45,14 +46,16 @@ import org.ptilo.core.domain.download.OverwritePolicy
 data class SettingsImportResult(
     val settings: PtiloSettings,
     val preservedUnknownFields: Int,
-    val strippedSensitiveKeys: Int
+    val strippedSensitiveKeys: Int,
+    val account: AccountSession? = null
 )
 
 /**
  * Clean-room Shaft Settings JSON 兼容与点路径读写工具：
  * - 根 JSON 100% 对齐上游 `ceui.lisa.utils.Settings` 全部字段名与语义（`autoFuckChina`, `imageReadTimeoutSeconds`, `maxConcurrentDownloads`, `aiBlockStrength`, ...）
  * - Ptilo 专属拓展设置全部隔离在 `"ptiloExtensions"` 拓展字段中（兼容读取历史 `"ptiloDesktop"`），确保与原项目字段零重叠
- * - 导入/导出自动剔除凭据字段（token, cookie, password, secret 等）
+ * - 导入/导出自动剔除凭据字段（token, cookie, password, secret 等）；
+ *   仅显式开启账号备份时，通过独立 `ptiloAccount` 段携带并恢复当前账号凭据
  * - 支持 CLI 点路径查询/修改（如 `network.imageHostMode`）
  */
 object ShaftSettingsCompat {
@@ -124,7 +127,7 @@ object ShaftSettingsCompat {
         "customThemeColor", "tagTranslationColorIndex", "tagTranslationColorCustomHex",
         "relatedIllustNoLimit", "trendsForPrivate", "viewHistoryAnimate",
         "settingsAnimate", "moonAppliedVersions",
-        "ptiloExtensions", "ptiloDesktop"
+        "ptiloExtensions", "ptiloDesktop", "ptiloAccount"
     )
 
     private fun JsonElement?.stringList(): List<String> =
@@ -146,6 +149,27 @@ object ShaftSettingsCompat {
         }
 
         val unknownCount = sanitized.keys.count { it !in shaftRootKeys }
+
+        // 可选账号备份段：仅在明确导出账号时存在，凭据随该段落盘
+        val account = (sanitized["ptiloAccount"] as? JsonObject)?.let { acc ->
+            val refresh = acc["refreshToken"]?.jsonPrimitive?.content.orEmpty()
+            val access = acc["accessToken"]?.jsonPrimitive?.content.orEmpty()
+            val uid = acc["userId"]?.jsonPrimitive?.longOrNull ?: 0L
+            if (uid <= 0L || (refresh.isBlank() && access.isBlank())) {
+                null
+            } else {
+                AccountSession(
+                    userId = uid,
+                    userName = acc["userName"]?.jsonPrimitive?.content.orEmpty(),
+                    userAccount = acc["userAccount"]?.jsonPrimitive?.content.orEmpty(),
+                    avatarUrl = acc["avatarUrl"]?.jsonPrimitive?.content.orEmpty(),
+                    accessToken = access,
+                    refreshToken = refresh,
+                    expiresAt = acc["expiresAt"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    isPremium = acc["isPremium"]?.jsonPrimitive?.booleanOrNull ?: false
+                )
+            }
+        }
 
         // 优先读取新命名空间 `ptiloExtensions`，并兼容历史 `ptiloDesktop`
         val extObj = (sanitized["ptiloExtensions"] as? JsonObject)
@@ -412,16 +436,21 @@ object ShaftSettingsCompat {
                 ?.let { name -> DetailPresentationStyle.entries.find { it.name == name } } ?: DetailPresentationStyle.SIDE_PANEL,
             detailSidebarSide = extObj["detailSidebarSide"]?.jsonPrimitive?.content
                 ?.let { name -> DetailSidebarSide.entries.find { it.name == name } } ?: DetailSidebarSide.RIGHT,
+            detailSidebarPinned = extObj["detailSidebarPinned"]?.jsonPrimitive?.booleanOrNull ?: true,
+            detailSidebarWidthDp = (extObj["detailSidebarWidthDp"]?.jsonPrimitive?.intOrNull ?: 360).coerceIn(280, 640),
+            detailSidebarPlaceholderEnabled = extObj["detailSidebarPlaceholderEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
             cardAspectMode = extObj["cardAspectMode"]?.jsonPrimitive?.content
                 ?.let { name -> CardAspectMode.entries.find { it.name == name } } ?: CardAspectMode.MASONRY,
             cardInfoStyle = extObj["cardInfoStyle"]?.jsonPrimitive?.content
                 ?.let { name -> CardInfoStyle.entries.find { it.name == name } } ?: CardInfoStyle.BELOW,
             recommendationHistoryMaxBatches = (extObj["recommendationHistoryMaxBatches"]?.jsonPrimitive?.intOrNull ?: 100).coerceIn(1, 5000),
             recommendationHistoryMaxAgeDays = (extObj["recommendationHistoryMaxAgeDays"]?.jsonPrimitive?.intOrNull ?: 30).coerceIn(0, 3650),
+            autoLoadMoreRecommendations = extObj["autoLoadMoreRecommendations"]?.jsonPrimitive?.booleanOrNull ?: false,
             cardMinWidthDp = (extObj["cardMinWidthDp"]?.jsonPrimitive?.intOrNull ?: 210).coerceIn(140, 340),
             cardCornerRadiusDp = (extObj["cardCornerRadiusDp"]?.jsonPrimitive?.intOrNull ?: 18).coerceIn(8, 28),
             cardShowTitle = extObj["cardShowTitle"]?.jsonPrimitive?.booleanOrNull ?: true,
             cardShowAuthor = extObj["cardShowAuthor"]?.jsonPrimitive?.booleanOrNull ?: true,
+            cardShowAuthorAvatar = extObj["cardShowAuthorAvatar"]?.jsonPrimitive?.booleanOrNull ?: true,
             cardShowBookmarks = extObj["cardShowBookmarks"]?.jsonPrimitive?.booleanOrNull ?: true,
             cardShowBadges = extObj["cardShowBadges"]?.jsonPrimitive?.booleanOrNull ?: true,
             cardShowQuickDownload = extObj["cardShowQuickDownload"]?.jsonPrimitive?.booleanOrNull ?: false,
@@ -446,6 +475,7 @@ object ShaftSettingsCompat {
             syncGithubBranch = extObj["syncGithubBranch"]?.jsonPrimitive?.content ?: "main",
             syncGithubFilePath = extObj["syncGithubFilePath"]?.jsonPrimitive?.content ?: "ptilo-sync.json",
             syncIncludeDownloadsInZip = extObj["syncIncludeDownloadsInZip"]?.jsonPrimitive?.booleanOrNull ?: false,
+            syncIncludeAccount = extObj["syncIncludeAccount"]?.jsonPrimitive?.booleanOrNull ?: false,
             syncIncludeSettings = extObj["syncIncludeSettings"]?.jsonPrimitive?.booleanOrNull ?: true,
             syncIncludeSearchPresets = extObj["syncIncludeSearchPresets"]?.jsonPrimitive?.booleanOrNull ?: true,
             syncIncludeHistory = extObj["syncIncludeHistory"]?.jsonPrimitive?.booleanOrNull ?: true,
@@ -483,11 +513,16 @@ object ShaftSettingsCompat {
         return SettingsImportResult(
             settings = settings,
             preservedUnknownFields = unknownCount,
-            strippedSensitiveKeys = strippedCount
+            strippedSensitiveKeys = strippedCount,
+            account = account
         )
     }
 
-    fun exportToJson(settings: PtiloSettings, includeDesktopSection: Boolean = true): String {
+    fun exportToJson(
+        settings: PtiloSettings,
+        includeDesktopSection: Boolean = true,
+        account: AccountSession? = null
+    ): String {
         val mergedAiTags = (settings.aiTagUserTags + settings.aiTagCustomTags).distinct()
         val concurrent = settings.maxConcurrentDownloads.coerceIn(1, 5)
         val obj = buildJsonObject {
@@ -707,14 +742,19 @@ object ShaftSettingsCompat {
                     })
                     put("detailPresentationStyle", settings.detailPresentationStyle.name)
                     put("detailSidebarSide", settings.detailSidebarSide.name)
+                    put("detailSidebarPinned", settings.detailSidebarPinned)
+                    put("detailSidebarWidthDp", settings.detailSidebarWidthDp)
+                    put("detailSidebarPlaceholderEnabled", settings.detailSidebarPlaceholderEnabled)
                     put("cardAspectMode", settings.cardAspectMode.name)
                     put("cardInfoStyle", settings.cardInfoStyle.name)
                     put("recommendationHistoryMaxBatches", settings.recommendationHistoryMaxBatches)
                     put("recommendationHistoryMaxAgeDays", settings.recommendationHistoryMaxAgeDays)
+                    put("autoLoadMoreRecommendations", settings.autoLoadMoreRecommendations)
                     put("cardMinWidthDp", settings.cardMinWidthDp)
                     put("cardCornerRadiusDp", settings.cardCornerRadiusDp)
                     put("cardShowTitle", settings.cardShowTitle)
                     put("cardShowAuthor", settings.cardShowAuthor)
+                    put("cardShowAuthorAvatar", settings.cardShowAuthorAvatar)
                     put("cardShowBookmarks", settings.cardShowBookmarks)
                     put("cardShowBadges", settings.cardShowBadges)
                     put("cardShowQuickDownload", settings.cardShowQuickDownload)
@@ -735,6 +775,7 @@ object ShaftSettingsCompat {
                     put("syncGithubBranch", settings.syncGithubBranch)
                     put("syncGithubFilePath", settings.syncGithubFilePath)
                     put("syncIncludeDownloadsInZip", settings.syncIncludeDownloadsInZip)
+                    put("syncIncludeAccount", settings.syncIncludeAccount)
                     put("syncIncludeSettings", settings.syncIncludeSettings)
                     put("syncIncludeSearchPresets", settings.syncIncludeSearchPresets)
                     put("syncIncludeHistory", settings.syncIncludeHistory)
@@ -753,6 +794,20 @@ object ShaftSettingsCompat {
                     put("searchPresets", json.encodeToJsonElement(ListSerializer(SearchPreset.serializer()), settings.searchPresets.take(30)))
                     put("predictiveBackEnabled", settings.predictiveBackEnabled)
                     put("confirmExitEnabled", settings.confirmExitEnabled)
+                })
+            }
+
+            // ── 可选账号备份段（默认不导出，需显式开启） ──
+            if (account != null) {
+                put("ptiloAccount", buildJsonObject {
+                    put("userId", account.userId)
+                    put("userName", account.userName)
+                    put("userAccount", account.userAccount)
+                    put("avatarUrl", account.avatarUrl)
+                    put("accessToken", account.accessToken)
+                    put("refreshToken", account.refreshToken)
+                    put("expiresAt", account.expiresAt)
+                    put("isPremium", account.isPremium)
                 })
             }
         }

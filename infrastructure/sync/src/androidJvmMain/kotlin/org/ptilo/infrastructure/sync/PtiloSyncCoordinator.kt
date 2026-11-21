@@ -2,6 +2,7 @@ package org.ptilo.infrastructure.sync
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.HistoryRepository
 import org.ptilo.core.domain.MuteRepository
 import org.ptilo.core.domain.PtiloSettings
@@ -22,15 +23,20 @@ class PtiloSyncCoordinator(
     private val historyRepository: HistoryRepository? = null,
     private val watchLaterRepository: WatchLaterRepository? = null,
     private val muteRepository: MuteRepository? = null,
+    private val accountRepository: AccountRepository? = null,
     val credentialStore: PtiloSyncCredentialStore = createDefaultSyncCredentialStore(),
     private val webDavClient: WebDavSyncClient = WebDavSyncClient(),
     private val githubClient: GitHubRepoSyncClient = GitHubRepoSyncClient()
 ) {
 
-    fun buildLocalEnvelope(settings: PtiloSettings = settingsRepository.load()): PtiloSyncEnvelope {
+    fun buildLocalEnvelope(
+        settings: PtiloSettings = settingsRepository.load(),
+        includeAccount: Boolean = false
+    ): PtiloSyncEnvelope {
         val now = System.currentTimeMillis()
-        val settingsJson = if (settings.syncIncludeSettings) {
-            ShaftSettingsCompat.exportToJson(settings, includeDesktopSection = true)
+        val account = if (includeAccount) accountRepository?.getActiveAccount() else null
+        val settingsJson = if (settings.syncIncludeSettings || account != null) {
+            ShaftSettingsCompat.exportToJson(settings, includeDesktopSection = true, account = account)
         } else null
 
         return PtiloSyncEnvelope(
@@ -49,12 +55,21 @@ class PtiloSyncCoordinator(
         )
     }
 
-    fun applyEnvelopeToLocal(envelope: PtiloSyncEnvelope, currentSettings: PtiloSettings): PtiloSettings {
+    fun applyEnvelopeToLocal(
+        envelope: PtiloSyncEnvelope,
+        currentSettings: PtiloSettings,
+        restoreAccount: Boolean = false
+    ): PtiloSettings {
         var nextSettings = currentSettings
-        if (currentSettings.syncIncludeSettings && !envelope.settingsJson.isNullOrBlank()) {
-            val imported = ShaftSettingsCompat.importFromJson(envelope.settingsJson).settings
+        val imported = envelope.settingsJson
+            ?.takeIf { it.isNotBlank() }
+            ?.let { ShaftSettingsCompat.importFromJson(it) }
+        if (restoreAccount) {
+            imported?.account?.let { accountRepository?.saveAndActivate(it) }
+        }
+        if (currentSettings.syncIncludeSettings && imported != null) {
             // 保留本机同步配置字段避免被旧配置覆盖掉当前同步通道
-            nextSettings = imported.copy(
+            nextSettings = imported.settings.copy(
                 syncProvider = currentSettings.syncProvider,
                 syncAutoEnabled = currentSettings.syncAutoEnabled,
                 syncIntervalMinutes = currentSettings.syncIntervalMinutes,
@@ -184,7 +199,7 @@ class PtiloSyncCoordinator(
 
     suspend fun exportZip(destZip: File, settings: PtiloSettings = settingsRepository.load()): Result<File> =
         withContext(Dispatchers.IO) {
-            val env = buildLocalEnvelope(settings)
+            val env = buildLocalEnvelope(settings, includeAccount = settings.syncIncludeAccount)
             val downloadsDir = if (settings.syncIncludeDownloadsInZip) {
                 if (settings.desktopDownloadDir.isNotBlank()) File(settings.desktopDownloadDir)
                 else File(System.getProperty("user.home"), "Downloads/PtiloDownloads")
@@ -197,7 +212,7 @@ class PtiloSyncCoordinator(
             val restoreDir = if (settings.desktopDownloadDir.isNotBlank()) File(settings.desktopDownloadDir)
             else File(System.getProperty("user.home"), "Downloads/PtiloDownloads")
             PtiloZipBackupEngine.importFromZip(sourceZip, restoreDir).map { env ->
-                applyEnvelopeToLocal(env, settings)
+                applyEnvelopeToLocal(env, settings, restoreAccount = true)
             }
         }
 }

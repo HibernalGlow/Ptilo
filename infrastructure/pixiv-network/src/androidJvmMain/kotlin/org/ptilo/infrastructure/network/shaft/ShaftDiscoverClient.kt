@@ -1,4 +1,6 @@
-package org.ptilo.infrastructure.network
+package org.ptilo.infrastructure.network.shaft
+
+import org.ptilo.infrastructure.network.*
 
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -6,7 +8,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -16,6 +20,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.UserSummaryDto
+import org.ptilo.core.contracts.WorkTagDto
 
 object ShaftDiscoverClient {
     const val DEFAULT_BASE_URL = "http://36.138.103.18:30009"
@@ -125,7 +130,12 @@ object ShaftDiscoverClient {
                 val xRestrict = bean["x_restrict"]?.jsonPrimitive?.intOrNull ?: meta?.get("x_restrict")?.jsonPrimitive?.intOrNull ?: 0
                 val aiType = bean["illust_ai_type"]?.jsonPrimitive?.intOrNull ?: 0
                 val isBookmarked = bean["is_bookmarked"]?.jsonPrimitive?.booleanOrNull ?: false
-                val tags = bean["tags"]?.jsonArray?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.content } ?: emptyList()
+                val tags = (bean["tags"] as? JsonArray).orEmpty().mapNotNull { item ->
+                    val tag = item as? JsonObject ?: return@mapNotNull null
+                    val name = (tag["name"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                        ?: return@mapNotNull null
+                    WorkTagDto(name, (tag["translated_name"] as? JsonPrimitive)?.contentOrNull)
+                }
                 val width = bean["width"]?.jsonPrimitive?.intOrNull ?: 1200
                 val height = bean["height"]?.jsonPrimitive?.intOrNull ?: 1200
                 val pageCount = bean["page_count"]?.jsonPrimitive?.intOrNull ?: 1
@@ -144,7 +154,8 @@ object ShaftDiscoverClient {
                     isBookmarked = isBookmarked,
                     isAi = aiType > 0,
                     isR18 = xRestrict > 0,
-                    tags = tags,
+                    tags = tags.map { it.name },
+                    tagDetails = tags,
                     previewUrl = preview,
                     type = type
                 )

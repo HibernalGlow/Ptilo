@@ -16,7 +16,8 @@ import org.ptilo.core.domain.SyncConflictPolicy
 import org.ptilo.core.domain.WatchLaterEntry
 
 /**
- * 跨设备元数据同步包（不携带任何 Pixiv OAuth Token、WebDAV 密码或 GitHub PAT）。
+ * 跨设备元数据同步包（默认不携带任何 Pixiv OAuth Token、WebDAV 密码或 GitHub PAT；
+ * 仅本地 ZIP 备份在用户显式开启「包含当前 Pixiv 账号」时，settingsJson 内才会附带账号段）。
  */
 @Serializable
 data class PtiloSyncEnvelope(

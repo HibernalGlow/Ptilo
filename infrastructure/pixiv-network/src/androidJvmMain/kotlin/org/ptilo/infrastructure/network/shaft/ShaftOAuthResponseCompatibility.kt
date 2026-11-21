@@ -1,4 +1,6 @@
-package org.ptilo.infrastructure.network
+package org.ptilo.infrastructure.network.shaft
+
+import org.ptilo.infrastructure.network.*
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject

@@ -2,6 +2,7 @@ package org.ptilo.infrastructure.storage
 
 import kotlinx.serialization.json.*
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.WorkTagDto
 import org.ptilo.core.domain.RecommendationBatch
 import org.ptilo.core.domain.RecommendationHistoryRepository
 import org.ptilo.core.domain.RecommendationStatus
@@ -79,16 +80,19 @@ class ShaftRecommendationCacheAdapter(
         val user = o["user"] as? JsonObject ?: JsonObject(emptyMap())
         val urls = o["image_urls"] as? JsonObject ?: JsonObject(emptyMap())
         val series = o["series"] as? JsonObject
+        val tags = (o["tags"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val tagDetails = tags.mapNotNull { tag ->
+            val name = tag.string("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            WorkTagDto(name, tag.string("translated_name"))
+        }
         return IllustSummaryDto(
             id = id, title = o.string("title").orEmpty(), authorId = user.long("id"), authorName = user.string("name").orEmpty(),
             width = o.int("width"), height = o.int("height"), pageCount = o.int("page_count", 1),
             totalBookmarks = o.int("total_bookmarks"), totalViews = o.int("total_view"),
             isBookmarked = o["is_bookmarked"]?.jsonPrimitive?.booleanOrNull ?: false,
             isAi = o.int("illust_ai_type") == 2, isR18 = o.int("x_restrict") > 0,
-            tags = (o["tags"] as? JsonArray).orEmpty().mapNotNull {
-                val tag = it as? JsonObject ?: return@mapNotNull null
-                tag.string("translated_name") ?: tag.string("name")
-            },
+            tags = tags.mapNotNull { it.string("translated_name") ?: it.string("name") },
+            tagDetails = tagDetails,
             previewUrl = urls.string("medium") ?: urls.string("square_medium") ?: urls.string("large").orEmpty(),
             seriesId = series?.long("id")?.takeIf { it > 0 }, seriesTitle = series?.string("title"),
             type = o.string("type") ?: "illust"

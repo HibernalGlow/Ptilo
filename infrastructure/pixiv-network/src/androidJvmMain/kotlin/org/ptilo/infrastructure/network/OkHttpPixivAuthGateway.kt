@@ -1,5 +1,7 @@
 package org.ptilo.infrastructure.network
 
+import org.ptilo.infrastructure.network.shaft.*
+
 import ceui.pixiv.login.PixivOAuthClient
 import ceui.pixiv.login.PixivOAuthConfig
 import ceui.pixiv.login.PixivOAuthResult

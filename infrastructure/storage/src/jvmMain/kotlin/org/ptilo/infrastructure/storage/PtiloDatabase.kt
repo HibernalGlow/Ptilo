@@ -117,11 +117,21 @@ object PtiloDatabase {
                                 PRIMARY KEY (work_id, work_type)
                             );
                         """.trimIndent())
+                        stmt.execute("""
+                            CREATE TABLE IF NOT EXISTS bookmark_states (
+                                account_id INTEGER NOT NULL,
+                                illust_id INTEGER NOT NULL,
+                                bookmarked INTEGER NOT NULL,
+                                updated_at INTEGER NOT NULL,
+                                PRIMARY KEY (account_id, illust_id)
+                            );
+                        """.trimIndent())
                     }
                     conn.autoCommit = false
                     try {
                         conn.createStatement().use { statement ->
                             RecommendationHistorySchema.statements.forEach { statement.execute(it) }
+                            BehaviorEventsSchema.statements.forEach { statement.execute(it) }
                         }
                         conn.commit()
                     } catch (error: Throwable) {

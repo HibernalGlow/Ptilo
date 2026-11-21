@@ -1,11 +1,13 @@
 package org.ptilo.infrastructure.storage
 
 import org.ptilo.core.domain.AccountRepository
+import org.ptilo.core.domain.BookmarkStateRepository
 import org.ptilo.core.domain.HistoryRepository
 import org.ptilo.core.domain.MuteRepository
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.TaskRepository
 import org.ptilo.core.domain.WatchLaterRepository
+import org.ptilo.core.domain.statistics.StatisticsRepository
 
 /**
  * 统一的跨平台存储工厂契约（Android 使用原生 SQLiteOpenHelper WAL，JVM 使用 sqlite-jdbc WAL）。
@@ -17,5 +19,7 @@ interface PtiloStorageProvider {
     val historyRepository: HistoryRepository
     val muteRepository: MuteRepository
     val watchLaterRepository: WatchLaterRepository
+    val bookmarkStateRepository: BookmarkStateRepository
     val recommendationHistoryRepository: org.ptilo.core.domain.RecommendationHistoryRepository
+    val statisticsRepository: StatisticsRepository
 }

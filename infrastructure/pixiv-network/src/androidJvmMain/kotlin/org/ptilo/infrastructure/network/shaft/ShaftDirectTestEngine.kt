@@ -1,4 +1,6 @@
-package org.ptilo.infrastructure.network
+package org.ptilo.infrastructure.network.shaft
+
+import org.ptilo.infrastructure.network.*
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -11,9 +13,9 @@ import okhttp3.OkHttpClient
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.PixivGateway
 import org.ptilo.core.domain.PtiloSettings
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.PIXIV_CIDRS
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.PXIMG_CIDRS
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.maskProxyUrl
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.PIXIV_CIDRS
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.PXIMG_CIDRS
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.maskProxyUrl
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 

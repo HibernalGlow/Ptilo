@@ -1,4 +1,6 @@
-package org.ptilo.infrastructure.network
+package org.ptilo.infrastructure.network.shaft
+
+import org.ptilo.infrastructure.network.*
 
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -14,16 +16,16 @@ import okhttp3.Protocol
 import okhttp3.Request
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.PtiloSettings
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.FALLBACK_AVATAR_URL
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.FALLBACK_ILLUST_URL
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.IMAGE_TTFB_EXTREME_MS
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.IMAGE_TTFB_HIGH_MS
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.MAX_IMAGE_DOWNLOAD_BYTES
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.MIN_SPEED_SAMPLE_BYTES
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.SAMPLE_ILLUST_ID
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.SLOW_THROUGHPUT_KBS
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.WEB_USER_AGENT
-import org.ptilo.infrastructure.network.ShaftNetworkDiagnosticsUtils.maskProxyUrl
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.FALLBACK_AVATAR_URL
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.FALLBACK_ILLUST_URL
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.IMAGE_TTFB_EXTREME_MS
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.IMAGE_TTFB_HIGH_MS
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.MAX_IMAGE_DOWNLOAD_BYTES
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.MIN_SPEED_SAMPLE_BYTES
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.SAMPLE_ILLUST_ID
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.SLOW_THROUGHPUT_KBS
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.WEB_USER_AGENT
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.maskProxyUrl
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.concurrent.TimeUnit

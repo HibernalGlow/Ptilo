@@ -62,6 +62,57 @@ class SqlRecommendationHistoryRepository(private val store: RecommendationHistor
         get(accountId, batchId)
     }
 
+    override suspend fun insertItemsAfter(
+        accountId: Long,
+        batchId: String,
+        anchorArtworkId: Long,
+        items: List<IllustSummaryDto>,
+        insertedAt: Long
+    ) = store.write {
+        val batch = get(accountId, batchId) ?: return@write null
+        require(batch.schemaVersion == 1) { "Unsupported recommendation history schema" }
+        val anchorRow = query(
+            "SELECT position,pageIndex FROM recommendation_items WHERE batchId=? AND artworkId=?",
+            batchId, anchorArtworkId.toString()
+        ).firstOrNull() ?: return@write batch
+        val anchorPos = anchorRow[0]!!.toInt()
+        val anchorPage = anchorRow[1]!!.toInt()
+
+        val fresh = items.distinctBy { it.id }.filter { item ->
+            query(
+                "SELECT artworkId FROM recommendation_items WHERE batchId=? AND artworkId=?",
+                batchId, item.id.toString()
+            ).isEmpty()
+        }
+        if (fresh.isEmpty()) return@write batch
+
+        // 两段式负区间平移，确保在 (batchId, position) 唯一索引下安全将锚点之后的作品整体后移
+        val delta = fresh.size
+        execute(
+            "UPDATE recommendation_items SET position=-(position+?+1) WHERE batchId=? AND position>?",
+            delta.toString(), batchId, anchorPos.toString()
+        )
+        execute(
+            "UPDATE recommendation_items SET position=-(position+1) WHERE batchId=? AND position<0",
+            batchId
+        )
+
+        fresh.forEachIndexed { idx, item ->
+            val pos = anchorPos + 1 + idx
+            execute(
+                "INSERT INTO recommendation_items (batchId,artworkId,position,pageIndex,snapshot,savedAt,schemaVersion) VALUES (?,?,?,?,?,?,?)",
+                batchId, item.id.toString(), pos.toString(), anchorPage.toString(),
+                json.encodeToString(IllustSummaryDto.serializer(), item), insertedAt.toString(), "1"
+            )
+        }
+        execute(
+            "UPDATE recommendation_batches SET itemCount=?,updatedAt=? WHERE id=? AND accountId=?",
+            (batch.itemCount + delta).toString(), maxOf(batch.updatedAt, insertedAt).toString(),
+            batchId, accountId.toString()
+        )
+        get(accountId, batchId)
+    }
+
     override suspend fun getBatch(accountId: Long, batchId: String) = store.read { get(accountId, batchId) }
 
     override suspend fun latestBatch(accountId: Long, recommendationType: String) = store.read {

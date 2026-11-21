@@ -5,6 +5,7 @@ import kotlinx.serialization.json.*
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import org.ptilo.core.contracts.WorkTagDto
 import org.ptilo.core.domain.RecommendationHistoryRepository
 import java.nio.file.Files
 import kotlin.test.*
@@ -42,6 +43,7 @@ class ShaftRecommendationCacheAdapterTest {
         assertEquals("Artist", items.first().snapshot.authorName)
         assertEquals("https://i.pximg.net/9.jpg", items.first().snapshot.previewUrl)
         assertEquals(listOf("天空"), items.first().snapshot.tags)
+        assertEquals(listOf(WorkTagDto("空", "天空")), items.first().snapshot.tagDetails)
         assertEquals(33L, items.first().snapshot.seriesId)
         assertTrue(items.first().snapshot.isAi)
         assertTrue(items.first().snapshot.isR18)

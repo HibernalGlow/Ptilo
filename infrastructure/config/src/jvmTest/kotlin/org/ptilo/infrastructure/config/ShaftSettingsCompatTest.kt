@@ -2,6 +2,7 @@ package org.ptilo.infrastructure.config
 
 import org.junit.Assert.*
 import org.junit.Test
+import org.ptilo.core.domain.AccountSession
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.PtiloSettings
 
@@ -85,6 +86,23 @@ class ShaftSettingsCompatTest {
     }
 
     @Test
+    fun testDetailSidebarWidthAndPlaceholderRoundTrip() {
+        val custom = PtiloSettings(
+            detailSidebarWidthDp = 480,
+            detailSidebarPlaceholderEnabled = true
+        )
+        val imported = ShaftSettingsCompat.importFromJson(ShaftSettingsCompat.exportToJson(custom)).settings
+        assertEquals(480, imported.detailSidebarWidthDp)
+        assertTrue(imported.detailSidebarPlaceholderEnabled)
+
+        val clamped = ShaftSettingsCompat.importFromJson(
+            """{"ptiloExtensions":{"detailSidebarWidthDp":9999}}"""
+        ).settings
+        assertEquals(640, clamped.detailSidebarWidthDp)
+        assertFalse(clamped.detailSidebarPlaceholderEnabled)
+    }
+
+    @Test
     fun testUpstreamShaftRootFieldsAndPtiloExtensionsIsolation() {
         val custom = PtiloSettings(
             directConnect = true,
@@ -117,5 +135,37 @@ class ShaftSettingsCompatTest {
         assertEquals("zh", imported.appLanguage)
         assertEquals("dark", imported.appTheme)
         assertTrue(imported.useSidebarNavigation)
+    }
+
+    @Test
+    fun testAccountExportIsOptInAndRoundTrips() {
+        val account = AccountSession(
+            userId = 42L,
+            userName = "tester",
+            userAccount = "tester_account",
+            avatarUrl = "https://example.com/a.png",
+            accessToken = "access",
+            refreshToken = "refresh",
+            expiresAt = 1000L,
+            isPremium = true
+        )
+        val settings = PtiloSettings(syncIncludeAccount = true)
+
+        val withoutAccount = ShaftSettingsCompat.exportToJson(settings)
+        assertFalse(withoutAccount.contains("ptiloAccount"))
+        assertFalse(withoutAccount.contains("\"refreshToken\""))
+
+        val withAccount = ShaftSettingsCompat.exportToJson(settings, account = account)
+        assertTrue(withAccount.contains("\"ptiloAccount\""))
+        val result = ShaftSettingsCompat.importFromJson(withAccount)
+        assertTrue(result.settings.syncIncludeAccount)
+        assertNotNull(result.account)
+        val restored = result.account!!
+        assertEquals(42L, restored.userId)
+        assertEquals("tester", restored.userName)
+        assertEquals("access", restored.accessToken)
+        assertEquals("refresh", restored.refreshToken)
+        assertTrue(restored.isPremium)
+        assertNull(ShaftSettingsCompat.importFromJson(withoutAccount).account)
     }
 }

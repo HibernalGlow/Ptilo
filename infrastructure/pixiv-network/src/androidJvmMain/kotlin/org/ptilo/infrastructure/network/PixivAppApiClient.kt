@@ -1,5 +1,7 @@
 package org.ptilo.infrastructure.network
 
+import org.ptilo.infrastructure.network.shaft.*
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -26,6 +28,7 @@ import org.ptilo.core.domain.PixivUser
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SearchSortType
 import org.ptilo.core.domain.SearchTargetType
+import org.ptilo.core.domain.toWorkTagDetails
 import java.io.IOException
 
 class PixivAppApiClient(
@@ -37,14 +40,18 @@ class PixivAppApiClient(
     private val json = Json { ignoreUnknownKeys = true }
     private val refreshLock = Any()
 
-    private fun getJson(settings: PtiloSettings, url: String, boundAccount: org.ptilo.core.domain.AccountSession? = null): JsonObject {
+    private fun getText(settings: PtiloSettings, url: String, boundAccount: org.ptilo.core.domain.AccountSession? = null): String {
         val client = createClient(settings, boundAccount)
         val req = Request.Builder().url(url).get().build()
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) throw IOException("API HTTP ${resp.code}: ${body.take(160)}")
-            return json.parseToJsonElement(body).jsonObject
+            return body
         }
+    }
+
+    private fun getJson(settings: PtiloSettings, url: String, boundAccount: org.ptilo.core.domain.AccountSession? = null): JsonObject {
+        return json.parseToJsonElement(getText(settings, url, boundAccount)).jsonObject
     }
 
     private fun postForm(settings: PtiloSettings, url: String, form: FormBody) {
@@ -180,6 +187,41 @@ class PixivAppApiClient(
         parseIllustList(getJson(settings, url))
     }
 
+    override suspend fun searchIllustsV3(
+        settings: PtiloSettings,
+        query: String,
+        filter: org.ptilo.core.domain.ShaftSearchFilterV3,
+        todayIso: String,
+        offset: Int,
+        cursor: String?
+    ): PagedItems<PixivIllust> {
+        val account = accountRepository.getActiveAccount()
+        return withContext(Dispatchers.IO) {
+            if (cursor != null) return@withContext parseIllustList(getJson(settings, cursor, account))
+            val client = createClient(settings, account).newBuilder().apply {
+                if (offset > 0) addInterceptor { chain ->
+                    val request = chain.request()
+                    val url = if (request.url.encodedPath == "/v1/search/illust") {
+                        request.url.newBuilder().addQueryParameter("offset", offset.toString()).build()
+                    } else request.url
+                    chain.proceed(request.newBuilder().url(url).build())
+                }
+            }.build()
+            shaftIllustSearchApi(apiHost, client).search(query, filter, todayIso, account?.isPremium == true).use { body ->
+                parseIllustList(json.parseToJsonElement(body.string()).jsonObject)
+            }
+        }
+    }
+
+    override suspend fun getSearchOptions(
+        settings: PtiloSettings,
+        word: String
+    ): org.ptilo.core.domain.ShaftSearchOptionsResponse? = withContext(Dispatchers.IO) {
+        shaftIllustSearchApi(apiHost, createClient(settings)).searchOptions(word.ifBlank { "pixiv" }).use { body ->
+            json.decodeFromString(org.ptilo.core.domain.ShaftSearchOptionsResponse.serializer(), body.string())
+        }
+    }
+
     override suspend fun searchNovels(
         settings: PtiloSettings,
         query: String,
@@ -288,23 +330,25 @@ class PixivAppApiClient(
     }
 
     override suspend fun getNovelDetail(settings: PtiloSettings, novelId: Long) = withContext(Dispatchers.IO) {
-        val obj = getJson(settings, "$apiHost/v1/novel/detail?novel_id=$novelId")
+        val obj = getJson(settings, "$apiHost/v2/novel/detail?novel_id=$novelId")
         parseNovel(obj["novel"]?.jsonObject ?: throw IOException("Novel #$novelId not found"))
     }
 
     override suspend fun getNovelContent(settings: PtiloSettings, novelId: Long) = withContext(Dispatchers.IO) {
-        val detail = getNovelDetail(settings, novelId)
-        val obj = getJson(settings, "$apiHost/v1/novel/text?novel_id=$novelId")
+        val detail = runCatching { getNovelDetail(settings, novelId) }.getOrNull()
+        val html = getText(settings, "$apiHost/webview/v2/novel?id=$novelId")
+        val parsed = WebNovelHtmlParser.parse(html)
+            ?: throw IOException("无法解析小说 #$novelId 正文内容")
         NovelContent(
             novelId = novelId,
-            title = detail.title,
-            authorName = detail.user.name,
-            text = obj["novel_text"]?.jsonPrimitive?.content.orEmpty(),
-            prevNovelId = obj["series_prev"]?.jsonObject?.get("id")?.jsonPrimitive?.longOrNull,
-            nextNovelId = obj["series_next"]?.jsonObject?.get("id")?.jsonPrimitive?.longOrNull,
-            isBookmarked = detail.isBookmarked,
-            seriesId = detail.seriesId,
-            seriesTitle = detail.seriesTitle
+            title = detail?.title?.takeIf { it.isNotBlank() } ?: parsed.title.orEmpty(),
+            authorName = detail?.user?.name.orEmpty(),
+            text = parsed.text,
+            prevNovelId = parsed.prevNovelId,
+            nextNovelId = parsed.nextNovelId,
+            isBookmarked = detail?.isBookmarked ?: false,
+            seriesId = detail?.seriesId ?: parsed.seriesId,
+            seriesTitle = detail?.seriesTitle ?: parsed.seriesTitle
         )
     }
 
@@ -393,6 +437,7 @@ class PixivAppApiClient(
                     isAi = il.isAi,
                     isR18 = il.isR18,
                     tags = il.tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
+                    tagDetails = il.tags.toWorkTagDetails(),
                     previewUrl = il.previewUrl,
                     seriesId = il.seriesId ?: seriesId,
                     seriesTitle = il.seriesTitle ?: detail?.get("title")?.jsonPrimitive?.content,
@@ -428,7 +473,10 @@ class PixivAppApiClient(
                     isBookmarked = n.isBookmarked,
                     seriesId = n.seriesId ?: seriesId,
                     seriesTitle = n.seriesTitle ?: detail?.get("title")?.jsonPrimitive?.content,
-                    tags = n.tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() }
+                    tags = n.tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
+                    tagDetails = n.tags.toWorkTagDetails(),
+                    coverUrl = n.coverUrl,
+                    caption = n.caption
                 )
             },
             nextCursor = paged.nextCursor
@@ -855,6 +903,11 @@ class PixivAppApiClient(
 
     private fun parseNovel(obj: JsonObject): PixivNovel {
         val series = obj["series"] as? JsonObject
+        val imgs = obj["image_urls"] as? JsonObject
+        val coverUrl = imgs?.get("medium")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+            ?: imgs?.get("large")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+            ?: imgs?.get("square_medium")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+            ?: ""
         val tags = obj["tags"]?.jsonArray?.map {
             val t = it.jsonObject
             PixivTag(t["name"]?.jsonPrimitive?.content.orEmpty(), t["translated_name"]?.jsonPrimitive?.content?.takeIf { s -> s != "null" })
@@ -869,7 +922,8 @@ class PixivAppApiClient(
             totalBookmarks = obj["total_bookmarks"]?.jsonPrimitive?.intOrNull ?: 0,
             isBookmarked = obj["is_bookmarked"]?.jsonPrimitive?.booleanOrNull ?: false,
             seriesId = series?.get("id")?.jsonPrimitive?.longOrNull,
-            seriesTitle = series?.get("title")?.jsonPrimitive?.content?.takeIf { it != "null" }
+            seriesTitle = series?.get("title")?.jsonPrimitive?.content?.takeIf { it != "null" },
+            coverUrl = coverUrl
         )
     }
 
