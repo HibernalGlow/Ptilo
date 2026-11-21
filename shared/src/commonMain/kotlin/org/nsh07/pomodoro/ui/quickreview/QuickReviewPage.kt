@@ -33,11 +33,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.ptilo.core.contracts.IllustSummaryDto
+
+internal const val QUICK_REVIEW_RESTART_MESSAGE = "应用组件版本不一致。请完全退出 Ptilo，再重新启动。"
 
 internal data class QuickReviewPageState(
     val batch: QuickReviewBatchSnapshot? = null,
@@ -45,7 +49,8 @@ internal data class QuickReviewPageState(
     val reviewedCount: Int = 0,
     val busy: Boolean = false,
     val canUndo: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val requiresRestart: Boolean = false
 )
 
 internal enum class QuickReviewAction { Start, Previous, Next, Open, Read, Skip, Undo, Clear }
@@ -61,7 +66,7 @@ internal fun QuickReviewPage(
     val batch = state.batch
     val work = batch?.works?.getOrNull(batch.currentIndex)
     var confirmClear by rememberSaveable(batch?.id) { mutableStateOf(false) }
-    val enabled = !state.busy
+    val enabled = !state.busy && !state.requiresRestart
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val compact = maxWidth < 600.dp
@@ -72,7 +77,11 @@ internal fun QuickReviewPage(
         ) {
             state.error?.let { error ->
                 Surface(shape = shapes.medium, color = colorScheme.errorContainer) {
-                    Text(error, Modifier.fillMaxWidth().padding(16.dp), style = typography.bodyMedium)
+                    Text(
+                        error,
+                        Modifier.fillMaxWidth().padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = typography.bodyMedium
+                    )
                 }
             }
             if (batch != null && work != null) {
@@ -112,7 +121,7 @@ internal fun QuickReviewPage(
                         )
                         if (state.busy) {
                             Box(contentAlignment = Alignment.CenterStart) { LoadingIndicator() }
-                        } else {
+                        } else if (enabled) {
                             Button(onClick = { onAction(QuickReviewAction.Start) }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text(if (state.error == null) "开始回顾" else "重试")
                             }
@@ -147,7 +156,7 @@ private fun QuickReviewControls(
     onAction: (QuickReviewAction) -> Unit,
     onClearRequest: () -> Unit
 ) {
-    val enabled = !state.busy
+    val enabled = !state.busy && !state.requiresRestart
     val touchTarget = Modifier.heightIn(min = 48.dp)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { onAction(QuickReviewAction.Open) }, modifier = touchTarget, enabled = enabled) {

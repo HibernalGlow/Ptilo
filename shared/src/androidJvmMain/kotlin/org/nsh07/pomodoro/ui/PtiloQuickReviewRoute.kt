@@ -11,7 +11,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -22,8 +21,10 @@ import org.nsh07.pomodoro.ui.quickreview.QuickReviewAction
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewPage
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewPageState
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewReadState
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewSourceException
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewStore
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewUndoToken
+import org.nsh07.pomodoro.ui.quickreview.recoverQuickReviewOperation
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
@@ -50,38 +51,43 @@ internal fun PtiloQuickReviewRoute(
     val showMessage by rememberUpdatedState(onShowMessage)
 
     LaunchedEffect(pixiv) {
-        state = try {
+        state = recoverQuickReviewOperation(
+            previous = QuickReviewPageState(),
+            fallback = "无法恢复回顾批次，请重试。",
+            onFailure = { it }
+        ) {
             quickReviewTransaction { it.pageState(accountId) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            QuickReviewPageState(error = "无法恢复回顾批次，请重试。")
         }
     }
 
     QuickReviewPage(state, bottomPadding, onAction = { action ->
-        if (!state.busy) {
+        if (!state.busy && !state.requiresRestart) {
             val previous = state
             val token = undoToken
             state = state.copy(busy = true, error = null)
             scope.launch {
-                try {
-                    val result = if (action == QuickReviewAction.Start) {
+                val result = recoverQuickReviewOperation<ReviewResult?>(
+                    previous = previous,
+                    fallback = if (action == QuickReviewAction.Start) {
+                        "无法创建回顾批次，请重试。"
+                    } else {
+                        "无法保存回顾进度，请重试。"
+                    },
+                    onFailure = {
+                        state = it
+                        null
+                    }
+                ) {
+                    if (action == QuickReviewAction.Start) {
                         ReviewResult(startReview(pixiv, accountId))
                     } else {
                         quickReviewTransaction { it.applyAction(accountId, previous, action, token) }
                     }
-                    undoToken = result.undoToken
-                    state = result.state
-                    result.notice?.let(showMessage)
-                    result.openWork?.let(openWork)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: QuickReviewSourceException) {
-                    state = previous.copy(error = failure.message)
-                } catch (_: Exception) {
-                    state = previous.copy(error = "无法保存回顾进度，请重试。")
-                }
+                } ?: return@launch
+                undoToken = result.undoToken
+                state = result.state
+                result.notice?.let(showMessage)
+                result.openWork?.let(openWork)
             }
         }
     }) { work, modifier ->
@@ -118,8 +124,6 @@ private suspend fun startReview(pixiv: PixivUseCases, accountId: Long?): QuickRe
         if (state.batch == null) state.copy(error = "还没有可回顾的作品。收藏或浏览一些作品后再试。") else state
     }
 }
-
-private class QuickReviewSourceException(message: String) : Exception(message)
 
 private data class ReviewResult(
     val state: QuickReviewPageState,

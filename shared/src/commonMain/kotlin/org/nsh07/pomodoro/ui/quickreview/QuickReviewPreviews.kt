@@ -24,6 +24,13 @@ private fun QuickReviewExpandedPreview() = ReviewPreview(dark = true, state = sa
 @Composable
 private fun QuickReviewStartPreview() = ReviewPreview(dark = false, state = QuickReviewPageState())
 
+@Preview(name = "Quick Review — restart required", widthDp = 360, heightDp = 640)
+@Composable
+private fun QuickReviewRestartPreview() = ReviewPreview(
+    dark = true,
+    state = QuickReviewPageState(error = QUICK_REVIEW_RESTART_MESSAGE, requiresRestart = true)
+)
+
 @Composable
 private fun ReviewPreview(dark: Boolean, state: QuickReviewPageState) {
     TomatoTheme(darkTheme = dark, dynamicColor = false) {

@@ -38,6 +38,8 @@ For UI development, run with automatic hot reload:
 
 The launcher disables Gradle’s configuration cache for hot reload only, so continuous builds can rebuild the task graph. On macOS, it avoids reusing a Gradle daemon, which can leave the app stuck with only a Dock icon. If regular startup has the same symptom, run `./gradlew --no-daemon :desktopApp:run`.
 
+Use hot reload for UI iteration. After changing a data model constructor, an interface signature, or a cross-module dependency, stop the hot-reload session and relaunch. If a `NoSuchMethodError` appears, dismissing the dialog or returning to the page does not reload the affected classes.
+
 Package a native installer (`.dmg`, `.exe`, `.AppImage`, `.deb`, or `.rpm`):
 
 ```bash
