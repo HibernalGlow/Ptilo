@@ -27,6 +27,12 @@ kotlin {
     }
 
     sourceSets {
+        val androidJvmMain by creating {
+            dependsOn(commonMain.get())
+        }
+        androidMain.get().dependsOn(androidJvmMain)
+        jvmMain.get().dependsOn(androidJvmMain)
+
         commonMain.dependencies {
             api(project(":core:domain"))
             api(project(":core:contracts"))

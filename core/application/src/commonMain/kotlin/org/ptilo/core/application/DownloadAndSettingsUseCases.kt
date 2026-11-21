@@ -1,5 +1,6 @@
 package org.ptilo.core.application
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -172,10 +173,19 @@ class DownloadAndTaskUseCases(
                     )
                     val res = try {
                         semaphore.withPermit {
-                            downloadGateway.downloadFile(url, destPath, settings) { downloaded, total ->
+                            val download = downloadGateway.downloadFile(url, destPath, settings) { downloaded, total ->
                                 progressChannel.trySend(index to (downloaded to total))
                             }
+                            if (download.isSuccess && settings.writeTagsToImageExif &&
+                                writeImageKeywords(destPath, illust.tags.map { it.name })
+                            ) {
+                                Result.success(fileSystem.fileSize(destPath).takeIf { it > 0L } ?: download.getOrThrow())
+                            } else {
+                                download
+                            }
                         }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (e: Throwable) {
                         Result.failure(e)
                     }

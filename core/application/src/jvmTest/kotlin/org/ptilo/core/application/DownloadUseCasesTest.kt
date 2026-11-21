@@ -454,4 +454,44 @@ class DownloadUseCasesTest {
         assertEquals(1, savedTasks.size)
         assertEquals(org.ptilo.core.domain.DownloadTaskState.FAILED, savedTasks.first().state)
     }
+
+    @Test
+    fun downloadedJpegReceivesKeywordsOnlyWhenEnabled() = runBlocking {
+        val directory = java.nio.file.Files.createTempDirectory("ptilo-download-keywords").toFile()
+        try {
+            val pixiv = TestPixivGateway()
+            pixiv.illusts[9100L] = PixivIllust(
+                id = 9100L,
+                title = "Tagged",
+                user = PixivUser(id = 1L, name = "Author"),
+                tags = listOf(org.ptilo.core.domain.PixivTag(name = "cat & dog")),
+                pageUrls = listOf("https://i.pximg.net/9100_p0.jpg")
+            )
+            val gateway = object : DownloadGateway {
+                override suspend fun downloadFile(
+                    url: String,
+                    destPath: String,
+                    settings: PtiloSettings,
+                    onProgress: (Long, Long) -> Unit
+                ): Result<Long> {
+                    val bytes = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xd9.toByte())
+                    java.io.File(destPath).apply { parentFile.mkdirs(); writeBytes(bytes) }
+                    return Result.success(bytes.size.toLong())
+                }
+            }
+            val settings = TestSettingsRepo(PtiloSettings(writeTagsToImageExif = true))
+            val useCases = DownloadAndTaskUseCases(pixiv, gateway, TestTaskRepo(), settings)
+            val enabled = useCases.downloadIllustration(9100L, outputDir = directory.path)
+            assertTrue(enabled.ok)
+            val file = java.io.File(enabled.data!!.files.single().path)
+            assertTrue(file.readBytes().decodeToString().contains("cat &amp; dog"))
+            assertEquals(file.length(), enabled.data!!.files.single().sizeBytes)
+            settings.save(PtiloSettings(writeTagsToImageExif = false))
+            val disabled = useCases.downloadIllustration(9100L, outputDir = directory.path)
+            assertTrue(disabled.ok)
+            assertEquals(4L, file.length())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 }
