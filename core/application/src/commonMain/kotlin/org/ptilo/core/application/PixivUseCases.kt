@@ -947,7 +947,8 @@ class PixivUseCases(
         seriesTitle = seriesTitle,
         type = type,
         authorAvatarUrl = user.avatarUrl,
-        tagDetails = tags.toWorkTagDetails()
+        tagDetails = tags.toWorkTagDetails(),
+        createDate = createDate
     )
 
     internal fun PixivNovel.toSummaryDto() = NovelSummaryDto(

@@ -130,7 +130,8 @@ data class IllustSummaryDto(
     val recommendedFromIllustId: Long? = null,
     val recommendedFromTitle: String? = null,
     /** Use these original names for tag searches; legacy [tags] may contain translated labels. */
-    val tagDetails: List<WorkTagDto> = emptyList()
+    val tagDetails: List<WorkTagDto> = emptyList(),
+    val createDate: String = ""
 ) {
     val isUgoira: Boolean get() = type.equals("ugoira", ignoreCase = true) || tags.any {
         it.contains("うごイラ") || it.equals("ugoira", ignoreCase = true) || it.contains("动图") || it.contains("動图")

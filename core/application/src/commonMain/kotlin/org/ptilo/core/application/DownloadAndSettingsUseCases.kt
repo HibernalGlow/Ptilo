@@ -271,6 +271,37 @@ class DownloadAndTaskUseCases(
         )
     }
 
+    suspend fun downloadIllustrations(
+        illustIds: List<Long>,
+        outputDir: String? = null
+    ): PtiloResponse<PagedResult<DownloadTaskDto>> {
+        val uniqueIds = illustIds.distinct()
+        if (uniqueIds.isEmpty()) {
+            return PtiloResponse.success(
+                data = PagedResult(items = emptyList(), nextCursor = null),
+                meta = PtiloMeta(command = "download.batch")
+            )
+        }
+        val settings = settingsRepository.load()
+        val semaphore = getSemaphore(settings.downloadConcurrentTasks)
+        val results = coroutineScope {
+            uniqueIds.map { id ->
+                async {
+                    downloadIllustration(
+                        illustId = id,
+                        outputDir = outputDir,
+                        executeNow = true,
+                        sharedSemaphore = semaphore
+                    ).data
+                }
+            }.awaitAll().filterNotNull()
+        }
+        return PtiloResponse.success(
+            data = PagedResult(items = results, nextCursor = null),
+            meta = PtiloMeta(command = "download.batch")
+        )
+    }
+
     fun listTasks(limit: Int = 50, offset: Int = 0): PtiloResponse<PagedResult<DownloadTaskDto>> {
         val list = taskRepository.listTasks(limit, offset).map { it.toDto() }
         return PtiloResponse.success(

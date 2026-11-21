@@ -462,6 +462,8 @@ data class PtiloSettings(
     val dockStyle: DockStyle = DockStyle.FLOATING_BOTTOM,
     val dockLabelMode: DockLabelMode = DockLabelMode.SELECTED_ONLY,
     val dockVibrant: Boolean = true,
+    val workspaceBubblesInBottomDockMobile: Boolean = true,
+    val workspaceBubblesInBottomDockDesktop: Boolean = false,
     val dockTabOrder: List<String> = listOf("DISCOVER", "RANKING", "FOLLOWING", "ME", "SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
     val dockHiddenTabs: List<String> = listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
     val showR18TabInRecommend: Boolean = false,
@@ -621,7 +623,8 @@ data class PixivIllust(
     val illustAiType: Int = 0,
     val seriesId: Long? = null,
     val seriesTitle: String? = null,
-    val pagePreviewUrls: List<String> = emptyList()
+    val pagePreviewUrls: List<String> = emptyList(),
+    val createDate: String = ""
 ) {
     val isAi: Boolean get() = illustAiType == 2
     val isR18: Boolean get() = xRestrict > 0
