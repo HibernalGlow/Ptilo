@@ -511,7 +511,7 @@ object ShaftSettingsCompat {
         )
 
         return SettingsImportResult(
-            settings = settings.withFeedPresentationSettings(extObj, sanitized),
+            settings = settings.withFeedPresentationSettings(extObj, JsonObject(sanitized)),
             preservedUnknownFields = unknownCount,
             strippedSensitiveKeys = strippedCount,
             account = account

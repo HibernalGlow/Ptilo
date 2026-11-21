@@ -903,7 +903,8 @@ class PixivAppApiClient(
             xRestrict = obj["x_restrict"]?.jsonPrimitive?.intOrNull ?: 0,
             illustAiType = obj["illust_ai_type"]?.jsonPrimitive?.intOrNull ?: 0,
             seriesId = series?.get("id")?.jsonPrimitive?.longOrNull,
-            seriesTitle = series?.get("title")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+            seriesTitle = series?.get("title")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" },
+            createDate = obj["create_date"]?.jsonPrimitive?.contentOrNull.orEmpty()
         )
     }
 
