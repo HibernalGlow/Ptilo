@@ -38,6 +38,8 @@
 
 脚本仅为热重载禁用 Gradle 配置缓存，避免持续构建读不到任务图。在 macOS 上，这个脚本会避免复用 Gradle 守护进程，以免启动时只出现 Dock 图标。若普通启动也遇到此问题，运行 `./gradlew --no-daemon :desktopApp:run`。
 
+热重载用于界面迭代。修改数据模型的构造函数、接口签名或跨模块依赖后，请结束当前热重载会话并重新启动；若出现 `NoSuchMethodError`，仅关闭报错弹窗或重新进入页面不会更新已加载的类。
+
 打包原生安装包（支持 macOS `.dmg`、Windows `.exe`、Linux `.AppImage` / `.deb` / `.rpm`）：
 
 ```bash
