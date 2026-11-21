@@ -24,6 +24,9 @@ import kotlinx.coroutines.withContext
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.LocalFeedMediaFilters
 import org.nsh07.pomodoro.ui.novelfeed.NovelNavigation
+import org.nsh07.pomodoro.ui.quickreview.LocalNovelReadMarks
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
+import org.nsh07.pomodoro.ui.quickreview.rememberReviewMarks
 import org.ptilo.core.contracts.UserDetailDto
 import org.ptilo.core.domain.FeedMediaFilterRepository
 import kotlin.time.Duration.Companion.minutes
@@ -48,6 +51,7 @@ internal fun ProvidePtiloFeedLocals(
     }
     CompositionLocalProvider(
         LocalNovelNavigation provides navigation,
+        LocalNovelReadMarks provides rememberReviewMarks(accountId, QuickReviewMedia.NOVELS),
         LocalPtiloOpenArtist provides openArtist,
         LocalFeedMediaFilters provides feedMediaFilters,
         LocalSocialArtistProfiles provides profiles,

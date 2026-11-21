@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.ui
 
+import org.nsh07.pomodoro.ui.quickreview.recordBookmarkedWork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -156,7 +157,10 @@ object PtiloBookmarkStore {
             }
             // 服务端确认后再落盘：进程在请求途中被杀时，本地仍保留上一个已确认的状态。
             accountId?.let { runCatching { bookmarkRepository()?.set(it, illust.id, target) } }
-            if (target) _bookmarkedEvents.tryEmit(illust.copy(isBookmarked = true))
+            if (target) {
+                recordBookmarkedWork(res.meta?.activeUserId, illust.id)
+                _bookmarkedEvents.tryEmit(illust.copy(isBookmarked = true))
+            }
         }
     }
 

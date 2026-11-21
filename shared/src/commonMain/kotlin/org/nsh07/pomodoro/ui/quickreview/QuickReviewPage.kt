@@ -18,7 +18,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
@@ -29,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,9 +41,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.painterResource
-import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.settings
 
 internal const val QUICK_REVIEW_RESTART_MESSAGE = "应用组件版本不一致。请完全退出 Ptilo，再重新启动。"
 
@@ -62,7 +59,6 @@ internal data class QuickReviewPageState(
 internal sealed interface QuickReviewCommand {
     data class SelectWork(val index: Int) : QuickReviewCommand
     data class SelectPage(val index: Int) : QuickReviewCommand
-    data class SaveSettings(val preferences: QuickReviewPreferences) : QuickReviewCommand
 }
 
 internal enum class QuickReviewAction : QuickReviewCommand {
@@ -79,10 +75,17 @@ internal fun QuickReviewPage(
     artwork: ReviewArt
 ) {
     val batch = state.batch
-    val work = batch?.works?.getOrNull(batch.currentIndex)
+    val work = batch?.displayWorks?.getOrNull(batch.currentIndex)
     var confirmClear by rememberSaveable(batch?.id) { mutableStateOf(false) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
     var showFocusedWork by rememberSaveable(batch?.id, state.preferences.layout) { mutableStateOf(false) }
+    var pendingFocus by rememberSaveable(batch?.id) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(pendingFocus, batch?.currentIndex, state.busy) {
+        val target = pendingFocus
+        if (target != null && !state.busy) {
+            if (target == batch?.currentIndex) showFocusedWork = true
+            pendingFocus = null
+        }
+    }
     val useGrid = state.preferences.layout == QuickReviewLayout.GRID
     val showGrid = batch != null && useGrid && !showFocusedWork
     val enabled = !state.busy && !state.requiresRestart
@@ -94,12 +97,9 @@ internal fun QuickReviewPage(
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            QuickReviewToolbar(
-                enabled = enabled,
-                showGalleryBack = useGrid && work != null && !showGrid,
-                onBackToGallery = { showFocusedWork = false },
-                onOpenSettings = { showSettings = true }
-            )
+            if (useGrid && work != null && !showGrid) {
+                TextButton(onClick = { showFocusedWork = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text("返回网格") }
+            }
             state.error?.let { error ->
                 Surface(shape = shapes.medium, color = colorScheme.errorContainer) {
                     Text(
@@ -111,12 +111,12 @@ internal fun QuickReviewPage(
             }
             if (batch != null && work != null) {
                 Text(
-                    "第 ${batch.currentIndex + 1} / ${batch.works.size} 件作品 · 已处理 ${state.reviewedCount} 件",
+                    (batch.source?.let { "${it.label} · " } ?: "") + "第 ${batch.currentIndex + 1} / ${batch.displayWorks.size} 件作品 · 已处理 ${state.reviewedCount} 件",
                     Modifier.semantics { heading() },
                     style = typography.titleMedium
                 )
                 LinearWavyProgressIndicator(
-                    progress = { state.reviewedCount.toFloat() / batch.works.size },
+                    progress = { state.reviewedCount.toFloat() / batch.displayWorks.size },
                     modifier = Modifier.fillMaxWidth()
                 )
                 val gridState = key(batch.id) { rememberLazyGridState(batch.currentIndex) }
@@ -130,8 +130,10 @@ internal fun QuickReviewPage(
                         }
                     }
                     QuickReviewGallery(batch, state.statuses, gridState, compact, bottomPadding, enabled, onSelect = { index ->
-                        showFocusedWork = true
-                        if (index != batch.currentIndex) onAction(QuickReviewCommand.SelectWork(index))
+                        if (index == batch.currentIndex) showFocusedWork = true else {
+                            pendingFocus = index
+                            onAction(QuickReviewCommand.SelectWork(index))
+                        }
                     }, artwork = artwork)
                 } else {
                     val scroll = rememberScrollState()
@@ -144,15 +146,8 @@ internal fun QuickReviewPage(
                     }
                 }
             } else {
-                QuickReviewStart(state, compact, bottomPadding, enabled, onStart = { onAction(QuickReviewAction.Start) })
+                QuickReviewStart(state, if (hasAccount) state.preferences.source else QuickReviewSource.HISTORY, compact, bottomPadding, enabled, onStart = { onAction(QuickReviewAction.Start) })
             }
-        }
-    }
-
-    if (showSettings) {
-        QuickReviewSettingsDialog(state.preferences, hasAccount, onDismiss = { showSettings = false }) { preferences ->
-            showSettings = false
-            if (preferences != state.preferences) onAction(QuickReviewCommand.SaveSettings(preferences))
         }
     }
 
@@ -160,7 +155,7 @@ internal fun QuickReviewPage(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("结束当前批次？") },
-            text = { Text("会清除这批作品的顺序与停留位置，保留已读和跳过标记。") },
+            text = { Text("会清除这批作品的顺序与停留位置，保留已读记录和跳过标记。") },
             confirmButton = {
                 TextButton(enabled = enabled, onClick = {
                     confirmClear = false
@@ -172,23 +167,9 @@ internal fun QuickReviewPage(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QuickReviewToolbar(enabled: Boolean, showGalleryBack: Boolean, onBackToGallery: () -> Unit, onOpenSettings: () -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onOpenSettings, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-            Icon(painterResource(Res.drawable.settings), contentDescription = null)
-            Text("回顾设置", Modifier.padding(start = 8.dp))
-        }
-        if (showGalleryBack) {
-            TextButton(onClick = onBackToGallery, modifier = Modifier.heightIn(min = 48.dp)) { Text("返回网格") }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun QuickReviewStart(state: QuickReviewPageState, compact: Boolean, bottomPadding: Dp, enabled: Boolean, onStart: () -> Unit) {
+private fun QuickReviewStart(state: QuickReviewPageState, source: QuickReviewSource, compact: Boolean, bottomPadding: Dp, enabled: Boolean, onStart: () -> Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = bottomPadding + 16.dp)) {
         Surface(shape = shapes.largeIncreased, color = colorScheme.surfaceContainerLow) {
             Column(
@@ -196,7 +177,8 @@ private fun QuickReviewStart(state: QuickReviewPageState, compact: Boolean, bott
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("开始一批回顾", Modifier.semantics { heading() }, style = typography.headlineSmall)
-                Text("根据回顾设置创建批次。离开后可以回到上次停留的作品和图片。", style = typography.bodyLarge)
+                Text("${state.preferences.media.label} · ${source.label} · ${state.preferences.batchSize.takeIf { it > 0 }?.let { "最多 $it 件" } ?: "不限数量"}", style = typography.bodyLarge)
+                Text("在设置 → 浏览与过滤 → 快速回顾中更改。", style = typography.bodyMedium)
                 if (state.busy) {
                     Box(contentAlignment = Alignment.CenterStart) { LoadingIndicator() }
                 } else if (enabled) {
@@ -221,7 +203,7 @@ private fun QuickReviewControls(
     val touchTarget = Modifier.heightIn(min = 48.dp)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { onAction(QuickReviewAction.Open) }, modifier = touchTarget, enabled = enabled) {
-            Text("打开作品")
+            Text(if (batch.media == QuickReviewMedia.NOVELS) "打开小说详情" else "打开作品")
         }
         OutlinedButton(onClick = { onAction(QuickReviewAction.Read) }, modifier = touchTarget,
             enabled = enabled && state.status != QuickReviewReadState.READ) { Text("标为已读") }
@@ -234,7 +216,7 @@ private fun QuickReviewControls(
         TextButton(onClick = { onAction(QuickReviewAction.Previous) }, modifier = touchTarget,
             enabled = enabled && batch.currentIndex > 0) { Text("上一件作品") }
         TextButton(onClick = { onAction(QuickReviewAction.Next) }, modifier = touchTarget,
-            enabled = enabled && batch.currentIndex < batch.works.lastIndex) { Text("下一件作品") }
+            enabled = enabled && batch.currentIndex < batch.displayWorks.lastIndex) { Text("下一件作品") }
         if (state.canUndo) {
             TextButton(onClick = { onAction(QuickReviewAction.Undo) }, modifier = touchTarget, enabled = enabled) {
                 Text("撤销已读")
@@ -247,7 +229,7 @@ private fun QuickReviewControls(
 internal val QuickReviewReadState.label: String
     get() = when (this) {
         QuickReviewReadState.UNREAD -> "未读"
-        QuickReviewReadState.VIEWED -> "已查看"
+        QuickReviewReadState.VIEWED -> "部分已读"
         QuickReviewReadState.READ -> "已读"
         QuickReviewReadState.SKIPPED -> "已跳过"
     }

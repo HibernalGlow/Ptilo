@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.coroutines.cancellation.CancellationException
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
+import org.nsh07.pomodoro.ui.quickreview.recordBookmarkedWork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -189,6 +191,7 @@ internal class ReaderSession(
                 val result = if (book.isBookmarked) useCases.removeNovelBookmark(id) else useCases.addNovelBookmark(id)
                 verifyAccount()
                 check(result.ok) { result.error?.message ?: "收藏操作失败" }
+                if (!book.isBookmarked) recordBookmarkedWork(result.meta?.activeUserId, id, QuickReviewMedia.NOVELS)
                 content = content?.copy(isBookmarked = !book.isBookmarked)
                 content?.let { updated -> withContext(Dispatchers.IO) { store.cache(source, updated) } }
             } catch (cancelled: CancellationException) {

@@ -601,10 +601,11 @@ internal fun BrowseSettingsDetailPane(
 ) {
     DetailPaneScaffold(
         title = "浏览与过滤",
-        subtitle = "足迹历史、私密收藏与关注、已收藏过滤、小说字数与评论过滤",
+        subtitle = "快速回顾、足迹历史、收藏与内容过滤",
         bottomPadding = bottomPadding,
         onBack = onBack
     ) {
+        item(key = "quick-review") { org.nsh07.pomodoro.ui.quickreview.QuickReviewSettingsItem() }
         // 第 1 组：浏览足迹、收藏与关注偏好
         item {
             Text(

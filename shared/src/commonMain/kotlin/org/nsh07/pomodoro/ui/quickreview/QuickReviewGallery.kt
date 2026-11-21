@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-internal typealias ReviewArt = @Composable (url: String, description: String?, modifier: Modifier) -> Unit
+internal typealias ReviewArt = @Composable (url: String, description: String?, modifier: Modifier, visit: ReviewImageVisit?) -> Unit
 
 @Composable
 internal fun QuickReviewGallery(
@@ -44,7 +44,7 @@ internal fun QuickReviewGallery(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        itemsIndexed(batch.works, key = { _, work -> work.id }) { index, work ->
+        itemsIndexed(batch.displayWorks, key = { _, work -> work.id }) { index, work ->
             val current = index == batch.currentIndex
             Surface(
                 onClick = { onSelect(index) },
@@ -57,7 +57,7 @@ internal fun QuickReviewGallery(
                     artwork(
                         work.previewUrl.ifBlank { work.reviewPageUrls().firstOrNull().orEmpty() },
                         null,
-                        Modifier.fillMaxWidth().aspectRatio(1.2f)
+                        Modifier.fillMaxWidth().aspectRatio(1.2f), null
                     )
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(work.title.ifBlank { "作品 #${work.id}" }, maxLines = 2, overflow = TextOverflow.Ellipsis,

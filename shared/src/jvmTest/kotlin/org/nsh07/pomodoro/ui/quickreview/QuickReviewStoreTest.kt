@@ -129,9 +129,7 @@ class QuickReviewStoreTest {
         store.startBatch(null, listOf(work(1), work(3)))
         store.saveViewport(null, currentIndex = 1, scrollIndex = 0, scrollOffset = 0)
         val path = fs.joinPath(fs.joinPath(fs.defaultConfigDir(), "quick-review-v1"), "state.json")
-        val legacy = fs.readText(path).replace(
-            ""","preferences":{"layout":"GRID","source":"BOTH","batchSize":100}""", ""
-        )
+        val legacy = fs.readText(path).replace(Regex(""","preferences":\{[^}]*}"""), "")
         assertFalse("preferences" in legacy)
         fs.writeText(path, legacy)
 
@@ -144,7 +142,7 @@ class QuickReviewStoreTest {
     fun `sources are interleaved deduplicated and bounded with richer bookmark metadata`() {
         val bookmarks = listOf(work(1).copy(pageUrls = listOf("cover", "second", "third")), work(2), work(3))
         val history = listOf(work(4), work(1), work(5))
-        val preferences = QuickReviewPreferences(batchSize = 3)
+        val preferences = QuickReviewPreferences(source = QuickReviewSource.BOTH, batchSize = 3)
         assertEquals(listOf(1L, 4L, 2L), preferences.batchItems(bookmarks, history).map { it.id })
         assertEquals(bookmarks.first(), preferences.batchItems(bookmarks, listOf(work(1))).first())
         assertEquals(history, preferences.copy(source = QuickReviewSource.HISTORY).batchItems(bookmarks, history))
@@ -195,6 +193,81 @@ class QuickReviewStoreTest {
         }
         assertEquals(listOf(null, 5L), calls)
         assertEquals(listOf(1L), result.map { it.id })
+    }
+
+    @Test
+    fun `following is the default with arbitrary and unlimited batch sizes`() = withDisk { fs ->
+        val store = QuickReviewStore(fs)
+        assertEquals(QuickReviewSource.FOLLOWING, store.preferences(7).source)
+        for (size in listOf(1, 37, 305, 0)) {
+            store.savePreferences(7, QuickReviewPreferences(batchSize = size))
+            assertEquals(size, QuickReviewStore(fs).preferences(7).batchSize)
+        }
+        assertEquals(Int.MAX_VALUE, store.preferences(7).limit)
+        assertEquals(0, parseReviewSize(""))
+        assertEquals(137, parseReviewSize("137"))
+        for (invalid in listOf("0", "-2", "cats", "2147483648")) assertNull(parseReviewSize(invalid))
+    }
+
+    @Test
+    fun `following pages past seen works deduplicates and stops at the last cursor`() = runBlocking {
+        val seen = QuickReviewWorkState(1, status = QuickReviewReadState.READ)
+        val calls = mutableListOf<String?>()
+        val result = collectUnseenFollowing(Int.MAX_VALUE, mapOf(1L to seen)) { cursor ->
+            calls += cursor
+            when (cursor) {
+                null -> PagedResult(listOf(work(1)), "a")
+                "a" -> PagedResult(listOf(work(2), work(2)), "b")
+                else -> PagedResult(listOf(work(1), work(3)), "b")
+            }
+        }
+        assertEquals(listOf(null, "a", "b"), calls)
+        assertEquals(listOf(2L, 3L), result.map { it.id })
+        var pages = 0
+        val limited = collectUnseenFollowing(137, emptyMap()) {
+            val offset = pages++ * 10
+            PagedResult((1..10).map { work((it + offset).toLong()) }, "$pages")
+        }
+        assertEquals(137, limited.size)
+        assertEquals(14, pages)
+    }
+
+    @Test
+    fun `only seen images leave the backlog and timeline badges agree after restart`() = withDisk { fs ->
+        val work = work(5).copy(previewUrl = "cover", pageUrls = listOf("p0", "p1", "p2"))
+        val store = QuickReviewStore(fs)
+        assertTrue(store.recordSeenPage(1, work.id, 1))
+        assertFalse(store.recordSeenPage(1, work.id, 1))
+        assertEquals(0, store.state(1, work.id).firstUnseen(work))
+        assertEquals(mapOf("p1" to "这张已看"), followingImageBadges(listOf(work), store.marks(1)))
+        assertTrue(followingImageBadges(listOf(work), store.marks(2)).isEmpty())
+        store.recordSeenPage(1, work.id, 0)
+        assertEquals(2, store.state(1, work.id).firstUnseen(work))
+        store.startBatch(1, listOf(work), firstPages = mapOf(work.id to 2))
+        assertEquals(2, store.currentBatch(1)?.lastPageByWork?.get(work.id))
+        store.recordSeenPage(1, work.id, 2)
+        store.clearBatch(1)
+        val persisted = QuickReviewStore(fs)
+        assertNull(persisted.state(1, work.id).firstUnseen(work))
+        assertEquals(setOf("已看完"), followingImageBadges(listOf(work), persisted.marks(1)).values.toSet())
+        assertEquals(0, persisted.state(2, work.id).firstUnseen(work))
+    }
+
+    @Test
+    fun `old openings import just covers and manual marks and undo respect page visits`() = withDisk { fs ->
+        val store = QuickReviewStore(fs)
+        val work = work(8)
+        store.importWorkViews(1, setOf(8))
+        store.importWorkViews(1, setOf(9))
+        assertEquals(1, store.state(1, 8).firstUnseen(work))
+        assertEquals(0, store.state(1, 9).firstUnseen(work(9)))
+        val token = store.markRead(1, 8)
+        assertNull(store.state(1, 8).firstUnseen(work))
+        store.recordSeenPage(1, 8, 1)
+        assertTrue(store.undo(token))
+        assertEquals(2, store.state(1, 8).firstUnseen(work))
+        store.markSkipped(1, 8)
+        assertNull(store.state(1, 8).firstUnseen(work))
     }
 
     private fun withDisk(block: (PlatformFileSystem) -> Unit) {

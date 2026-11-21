@@ -181,28 +181,30 @@ fun PtiloFollowingPage(
                     if (lens != PtiloMediaLens.PICTURES) novelFeedState?.refresh()
                 }
             )
-            else -> PtiloUnifiedFeedLayout(
-                lens = if (navigation == null) PtiloMediaLens.PICTURES else lens,
-                illustItems = items,
-                novelSnapshot = novelSnapshot,
-                settings = settings,
-                layoutMode = settings.followingFeedLayout,
-                selectedIllustId = selectedId,
-                bottomPadding = bottomPadding,
-                minCardWidth = gridMinDp,
-                spacing = spacing,
-                illustHasMore = hasMore,
-                illustLoading = isLoading,
-                onLoadMoreIllusts = onLoadMore,
-                onSelectIllust = onSelectIllust,
-                onQuickDownload = onQuickDownload,
-                onOpenNovel = { novel -> navigation?.selectNovel?.invoke(novel) },
-                onOpenAuthor = navigation?.author,
-                onSearchTag = navigation?.search,
-                onRefreshNovels = { novelFeedState?.refresh() },
-                onRetryNovels = { novelFeedState?.retry() },
-                onLoadMoreNovels = { novelFeedState?.loadMore() }
-            )
+            else -> org.nsh07.pomodoro.ui.quickreview.FollowingImageMarks(navigation?.accountId, items) {
+                PtiloUnifiedFeedLayout(
+                    lens = if (navigation == null) PtiloMediaLens.PICTURES else lens,
+                    illustItems = items,
+                    novelSnapshot = novelSnapshot,
+                    settings = settings,
+                    layoutMode = settings.followingFeedLayout,
+                    selectedIllustId = selectedId,
+                    bottomPadding = bottomPadding,
+                    minCardWidth = gridMinDp,
+                    spacing = spacing,
+                    illustHasMore = hasMore,
+                    illustLoading = isLoading,
+                    onLoadMoreIllusts = onLoadMore,
+                    onSelectIllust = onSelectIllust,
+                    onQuickDownload = onQuickDownload,
+                    onOpenNovel = { novel -> navigation?.selectNovel?.invoke(novel) },
+                    onOpenAuthor = navigation?.author,
+                    onSearchTag = navigation?.search,
+                    onRefreshNovels = { novelFeedState?.refresh() },
+                    onRetryNovels = { novelFeedState?.retry() },
+                    onLoadMoreNovels = { novelFeedState?.loadMore() }
+                )
+            }
         }
     }
 }

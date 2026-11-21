@@ -3,6 +3,8 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.Dp
+import org.nsh07.pomodoro.ui.quickreview.recordBookmarkedWork
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
 import kotlinx.coroutines.launch
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -75,6 +77,7 @@ internal fun DetailInspectorHost(
                     val res = if (target) pixivUseCases.addNovelBookmark(current.id)
                     else pixivUseCases.removeNovelBookmark(current.id)
                     if (res.ok) {
+                        if (target) recordBookmarkedWork(res.meta?.activeUserId, current.id, QuickReviewMedia.NOVELS)
                         onNovelBookmarkUpdated(current.copy(isBookmarked = target))
                         onMessage(if (target) "已收藏小说 #${current.id}" else "已取消小说收藏")
                     } else {
@@ -130,6 +133,7 @@ internal fun DetailInspectorHost(
                 else pixivUseCases.removeBookmark(illust.id)
                 if (res.ok) {
                     PtiloBookmarkStore.recordServerState(illust.id, target)
+                    if (target) recordBookmarkedWork(res.meta?.activeUserId, illust.id)
                     if (target) PtiloBookmarkStore.notifyBookmarked(illust.copy(isBookmarked = true))
                     onBookmarkUpdated(illust.copy(isBookmarked = target))
                     onMessage(if (target) "已收藏 #${illust.id}" else "已取消收藏")

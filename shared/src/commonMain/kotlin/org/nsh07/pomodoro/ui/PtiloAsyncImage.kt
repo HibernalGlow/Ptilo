@@ -171,7 +171,8 @@ fun PtiloAsyncImage(
     contentScale: ContentScale = ContentScale.Crop,
     placeholderUrl: String? = null,
     backgroundColor: Color? = null,
-    showProgress: Boolean = false
+    showProgress: Boolean = false,
+    onImageDisplayed: (@Composable () -> Unit)? = null
 ) {
     if (LocalInspectionMode.current) {
         val tones = listOf(colorScheme.primaryContainer, colorScheme.secondaryContainer, colorScheme.tertiaryContainer)
@@ -253,6 +254,7 @@ fun PtiloAsyncImage(
                         this.alpha = if (s.fromCache) 1f else alpha
                     }
                 )
+                onImageDisplayed?.invoke()
             }
             is ImgState.Failed -> {
                 placeholder?.let {
@@ -268,6 +270,7 @@ fun PtiloAsyncImage(
                 }
             }
         }
+        org.nsh07.pomodoro.ui.quickreview.FollowingImageBadge(url, Modifier.align(Alignment.CenterEnd))
     }
 }
 

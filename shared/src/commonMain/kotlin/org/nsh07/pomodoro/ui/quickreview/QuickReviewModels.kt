@@ -1,7 +1,9 @@
 package org.nsh07.pomodoro.ui.quickreview
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
 
 /** The shared reading state used by ordinary browsing and Quick Review. */
 @Serializable
@@ -18,7 +20,8 @@ data class QuickReviewWorkState(
     val status: QuickReviewReadState = QuickReviewReadState.UNREAD,
     val lastPage: Int = 0,
     val updatedAt: Long = 0L,
-    val revision: Long = 0L
+    val revision: Long = 0L,
+    val seenPages: Set<Int> = emptySet()
 )
 
 /**
@@ -35,20 +38,29 @@ data class QuickReviewBatchSnapshot(
     val currentIndex: Int = 0,
     val scrollIndex: Int = 0,
     val scrollOffset: Int = 0,
-    val lastPageByWork: Map<Long, Int> = emptyMap()
+    val lastPageByWork: Map<Long, Int> = emptyMap(),
+    val source: QuickReviewSource? = null,
+    val novels: List<NovelSummaryDto> = emptyList()
 ) {
+    val media: QuickReviewMedia get() = if (novels.isEmpty()) QuickReviewMedia.ILLUSTRATIONS else QuickReviewMedia.NOVELS
+
+    @Transient
+    val displayWorks = if (novels.isEmpty()) works else novels.map { it.reviewCover() }
+
     fun normalized(): QuickReviewBatchSnapshot {
-        val uniqueWorks = works.distinctBy { it.id }
-        val ids = workIds.filter { id -> uniqueWorks.any { it.id == id } }.distinct()
-        val completeIds = ids + uniqueWorks.map { it.id }.filterNot(ids::contains)
+        val byId = displayWorks.distinctBy { it.id }.associateBy { it.id }
+        val ids = workIds.filterTo(linkedSetOf()) { it in byId }
+        ids.addAll(byId.keys)
+        val completeIds = ids.toList()
         val maxIndex = (completeIds.size - 1).coerceAtLeast(0)
         return copy(
             workIds = completeIds,
-            works = completeIds.mapNotNull { id -> uniqueWorks.firstOrNull { it.id == id } },
+            works = if (novels.isEmpty()) completeIds.map(byId::getValue) else emptyList(),
+            novels = novels.associateBy { it.id }.let { byNovelId -> completeIds.mapNotNull(byNovelId::get) },
             currentIndex = currentIndex.coerceIn(0, maxIndex),
             scrollIndex = scrollIndex.coerceAtLeast(0),
             scrollOffset = scrollOffset.coerceAtLeast(0),
-            lastPageByWork = lastPageByWork.filterKeys { it in completeIds }.mapValues { (_, page) -> page.coerceAtLeast(0) }
+            lastPageByWork = lastPageByWork.filterKeys { it in ids }.mapValues { (_, page) -> page.coerceAtLeast(0) }
         )
     }
 }
@@ -57,10 +69,14 @@ data class QuickReviewBatchSnapshot(
 data class QuickReviewAccountSnapshot(
     val currentBatch: QuickReviewBatchSnapshot? = null,
     val works: List<QuickReviewWorkState> = emptyList(),
-    val preferences: QuickReviewPreferences = QuickReviewPreferences()
+    val preferences: QuickReviewPreferences = QuickReviewPreferences(),
+    val importedWorkViews: Boolean = false,
+    val novels: List<QuickReviewWorkState> = emptyList()
 ) {
-    fun stateFor(workId: Long): QuickReviewWorkState =
-        works.firstOrNull { it.workId == workId } ?: QuickReviewWorkState(workId)
+    fun marksFor(media: QuickReviewMedia) = if (media == QuickReviewMedia.NOVELS) novels else works
+
+    fun stateFor(workId: Long, media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS): QuickReviewWorkState =
+        marksFor(media).firstOrNull { it.workId == workId } ?: QuickReviewWorkState(workId)
 }
 
 @Serializable
@@ -74,7 +90,8 @@ data class QuickReviewUndoToken(
     val accountId: Long?,
     val workId: Long,
     val previous: QuickReviewWorkState,
-    val expectedRevision: Long
+    val expectedRevision: Long,
+    val media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
 )
 
 internal fun quickReviewAccountKey(accountId: Long?): String = accountId?.toString() ?: "guest"
