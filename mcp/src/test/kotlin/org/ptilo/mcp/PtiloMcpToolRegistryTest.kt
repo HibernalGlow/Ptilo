@@ -75,7 +75,7 @@ class PtiloMcpToolRegistryTest {
             AuthUseCases(authGateway, accountRepo, settingsRepo),
             PixivUseCases(pixivGateway, accountRepo, settingsRepo, historyRepo),
             DownloadAndTaskUseCases(pixivGateway, dlGateway, taskRepo, settingsRepo),
-            SettingsUseCases(settingsRepo, diagGateway)
+            SettingsUseCases(settingsRepo, diagGateway, accountRepo)
         )
         val names = registry.listToolSpecs().map { it.name }
         assertTrue("search_illustrations" in names)

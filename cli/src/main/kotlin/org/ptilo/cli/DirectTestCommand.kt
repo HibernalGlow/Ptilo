@@ -1,5 +1,7 @@
 package org.ptilo.cli
 
+import org.ptilo.infrastructure.network.shaft.*
+
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.requireObject

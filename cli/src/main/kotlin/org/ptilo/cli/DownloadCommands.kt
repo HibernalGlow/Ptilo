@@ -77,7 +77,7 @@ class DownloadUserCommand : CliktCommand(name = "user") {
 class DownloadNovelCommand : CliktCommand(name = "novel") {
     private val rt by requireObject<CliRuntime>()
     private val novelId by argument(help = "小说 ID").long()
-    private val format by option("--format").default("txt")
+    private val format by option("--format").default("")
     private val outputDir by option("--output", "-o")
 
     override fun run() = runBlocking {

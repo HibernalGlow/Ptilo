@@ -4,16 +4,22 @@ import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.requireObject
 import com.github.ajalt.clikt.parameters.arguments.argument
+import com.github.ajalt.clikt.parameters.arguments.optional
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.long
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import org.ptilo.core.contracts.AccountSummaryDto
 import org.ptilo.core.contracts.AuthLoginStartDto
 import org.ptilo.core.contracts.AuthStatusDto
 import org.ptilo.core.contracts.ErrorCode
+import org.ptilo.core.contracts.PtiloMeta
 import org.ptilo.core.contracts.PtiloResponse
 import java.awt.Desktop
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
 import java.net.URI
 
 class AuthCommand : CliktCommand(name = "auth") {
@@ -84,6 +90,47 @@ class AuthLoginCommand : CliktCommand(name = "login") {
                 }
             }
         }
+    }
+}
+
+class AuthCopyTokenCommand : CliktCommand(name = "copy-token") {
+    override fun help(context: Context) = "将 Refresh Token 直接复制到系统剪贴板（不打印 Token 本身）"
+    private val rt by requireObject<CliRuntime>()
+    private val userId by argument(help = "目标账号 UID，省略时使用当前活跃账号").long().optional()
+
+    override fun run() {
+        val uid = userId ?: rt.auth.status().data?.activeAccount?.userId
+        val token = uid?.let { rt.auth.refreshTokenFor(it) }
+        if (uid == null || token.isNullOrBlank()) {
+            rt.emit(
+                PtiloResponse.failure<Map<String, String>>(
+                    ErrorCode.NOT_FOUND,
+                    if (uid == null) "当前未登录任何 Pixiv 账号" else "账号 UID=$uid 没有可复制的 Refresh Token"
+                ),
+                MapSerializer(String.serializer(), String.serializer())
+            ) { "" }
+            return
+        }
+        val copied = runCatching {
+            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(token), null)
+        }.isSuccess
+        if (!copied) {
+            rt.emit(
+                PtiloResponse.failure<Map<String, String>>(
+                    ErrorCode.IO_ERROR,
+                    "无法访问系统剪贴板，请确认当前环境支持图形界面"
+                ),
+                MapSerializer(String.serializer(), String.serializer())
+            ) { "" }
+            return
+        }
+        rt.emit(
+            PtiloResponse.success(
+                data = mapOf("userId" to uid.toString()),
+                meta = PtiloMeta(command = "auth.copy_token", activeUserId = uid)
+            ),
+            MapSerializer(String.serializer(), String.serializer())
+        ) { "已复制账号 UID=$uid 的 Refresh Token 到剪贴板" }
     }
 }
 

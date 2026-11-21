@@ -81,7 +81,7 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
             )
         )
         val downloadUseCases = DownloadAndTaskUseCases(apiGateway, downloadGateway, taskRepo, settingsRepo)
-        val settingsUseCases = SettingsUseCases(settingsRepo, diagnosticsGateway)
+        val settingsUseCases = SettingsUseCases(settingsRepo, diagnosticsGateway, accountRepo)
         val pluginHostLazy = lazy {
             PtiloPluginHost(
                 pixivUseCases = pixivUseCases,
@@ -109,7 +109,7 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
 }
 
 fun buildPtiloCli(): CliktCommand = PtiloRootCommand().subcommands(
-    AuthCommand().subcommands(AuthStatusCommand(), AuthLoginCommand(), AuthListCommand(), AuthSwitchCommand(), AuthRemoveCommand()),
+    AuthCommand().subcommands(AuthStatusCommand(), AuthLoginCommand(), AuthListCommand(), AuthSwitchCommand(), AuthRemoveCommand(), AuthCopyTokenCommand()),
     FeedCommand().subcommands(
         FeedHomeCommand(),
         FeedFollowingCommand(),

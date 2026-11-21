@@ -205,10 +205,10 @@ class PtiloNewCliCommandsTest {
     @Test
     fun testUgoiraExportArgumentValidation() {
         // 测试非法格式参数
-        val invalidFormat = buildPtiloCli().test("--json ugoira export 12345 --format webp")
+        val invalidFormat = buildPtiloCli().test("--json ugoira export 12345 --format invalid_format")
         assertEquals(ErrorCode.INVALID_ARGUMENT.exitCode, invalidFormat.statusCode)
         assertTrue(invalidFormat.stdout.contains("INVALID_ARGUMENT"))
-        assertTrue(invalidFormat.stdout.contains("仅支持 gif 或 zip"))
+        assertTrue(invalidFormat.stdout.contains("动图导出格式仅支持"))
 
         // 测试格式为 zip 时的执行与 JSON 输出
         val validFormat = buildPtiloCli().test("--json ugoira export 12345 --format zip -o ${tempDir.absolutePath}")

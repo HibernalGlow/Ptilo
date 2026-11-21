@@ -1,5 +1,7 @@
 package org.ptilo.cli
 
+import org.ptilo.infrastructure.network.shaft.*
+
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.testing.test
 import kotlinx.coroutines.delay
@@ -12,8 +14,8 @@ import org.junit.Test
 import org.ptilo.core.contracts.ExitCodes
 import org.ptilo.core.contracts.PtiloJson
 import org.ptilo.core.domain.PtiloSettings
-import org.ptilo.infrastructure.network.DirectOverallStatus
-import org.ptilo.infrastructure.network.DirectTestSnapshot
+import org.ptilo.infrastructure.network.shaft.DirectOverallStatus
+import org.ptilo.infrastructure.network.shaft.DirectTestSnapshot
 import org.ptilo.infrastructure.storage.PtiloDatabase
 import org.ptilo.infrastructure.storage.SqliteSettingsRepository
 import java.nio.file.Files
