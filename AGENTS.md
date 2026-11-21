@@ -19,5 +19,6 @@
 ## Compose UI 与视觉验收
 
 - 所有 Ptilo Compose UI 的新增、重写和审查均先读取并遵循 `.agents/skills/ptilo-expressive-preview/SKILL.md` 与项目的 Material 3 Expressive skill；使用现有 Tomato 主题和设计 token，保持跨平台架构。
+- **减少摩擦**：做设计时除了遵守 Expressive 规范，还要把操作路径缩到最短——能一步完成的就不要拆成两步，能不用操作（自动/默认即达成）的就不要让用户多操作一次；不为形式上的"规范"增加额外点击、确认或设置步骤。
 - 新增或大幅修改的视觉组件应提供可离线、无需启动应用的确定性 Compose Preview；确有技术限制时记录原因。预览不替代真实交互、可访问性及运行时测试，也不能将编译通过描述为预览已渲染。
 - 需要保留的截图依照该 skill 分类、命名和记录来源，先审查隐私与素材授权，再用于 README 或更新说明；不得覆盖历史截图。

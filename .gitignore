@@ -20,3 +20,6 @@ local.properties
 
 # Local-only upstream/reference checkout; never sync Flare source into Ptilo.
 /ref/Flare/
+
+# JVM crash logs
+hs_err_pid*.log
