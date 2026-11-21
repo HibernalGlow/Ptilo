@@ -430,6 +430,7 @@ private fun DiscoverSubChannelView(
     onQuickDownload: (IllustSummaryDto) -> Unit,
     onArticleClick: (SpotlightArticleDto) -> Unit
 ) {
+    val openArtistFromLocal = LocalPtiloOpenArtist.current
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -490,6 +491,7 @@ private fun DiscoverSubChannelView(
             ) {
                 items(shelfState.subChannelUsers.value, key = { it.id }) { user ->
                     Surface(
+                        onClick = { openArtistFromLocal?.invoke(user.id, user.name) },
                         shape = shapes.large,
                         color = colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth().padding(4.dp)
@@ -499,19 +501,12 @@ private fun DiscoverSubChannelView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier.size(44.dp).clip(CircleShape).background(colorScheme.surfaceContainerHighest)
-                            ) {
-                                if (user.avatarUrl.isNotBlank()) {
-                                    PtiloAsyncImage(
-                                        url = user.avatarUrl,
-                                        contentDescription = user.name,
-                                        contentScale = ContentScale.Crop,
-                                        settings = settings,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
+                            PtiloAuthorAvatar(
+                                avatarUrl = user.avatarUrl,
+                                authorName = user.name,
+                                settings = settings,
+                                size = 44.dp
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(user.name, style = typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
                                 Text("@${user.account}", style = typography.bodySmall, color = colorScheme.onSurfaceVariant, maxLines = 1)

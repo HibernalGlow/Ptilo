@@ -216,49 +216,21 @@ fun DiscoverPage(
                 actionLabel = if (!isLoggedIn) "登录账号" else "重试",
                 onAction = if (!isLoggedIn) onOpenLogin else onRefresh
             )
-            else -> {
-                val gridState = rememberLazyStaggeredGridState()
-                LaunchedEffect(gridState, channel, settings.autoLoadMoreRecommendations, hasMore, isLoading) {
-                    if (channel != DiscoverChannel.RECOMMENDED || !settings.autoLoadMoreRecommendations || !hasMore) return@LaunchedEffect
-                    snapshotFlow {
-                        val info = gridState.layoutInfo
-                        val total = info.totalItemsCount
-                        val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-                        total > 0 && lastVisible >= total - 6
-                    }.collect { nearBottom ->
-                        if (nearBottom && !isLoading && hasMore) {
-                            onLoadMore()
-                        }
-                    }
-                }
-                LazyVerticalStaggeredGrid(
-                    state = gridState,
-                    columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
-                    contentPadding = PaddingValues(bottom = bottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
-                    verticalItemSpacing = spacing,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                items(items, key = { it.id }) { illust ->
-                    PtiloIllustMasonryCard(
-                        illust = illust,
-                        settings = settings,
-                        selected = illust.id == selectedId,
-                        onClick = { onSelectIllust(illust) },
-                        onDownload = { onQuickDownload(illust) }
-                    )
-                }
-                if (hasMore) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                            FilledTonalButton(onClick = onLoadMore, enabled = !isLoading, shape = CircleShape) {
-                                Text(if (isLoading) "正在加载更多..." else "加载更多作品")
-                            }
-                        }
-                    }
-                }
-            }
-            }
+            else -> PtiloIllustFeedLayout(
+                items = items,
+                settings = settings,
+                layoutMode = settings.discoverFeedLayout,
+                selectedId = selectedId,
+                bottomPadding = bottomPadding,
+                hasMore = hasMore,
+                isLoading = isLoading,
+                minCardWidth = gridMinDp,
+                spacing = spacing,
+                autoLoadMore = channel == DiscoverChannel.RECOMMENDED && settings.autoLoadMoreRecommendations,
+                onLoadMore = onLoadMore,
+                onSelectIllust = onSelectIllust,
+                onQuickDownload = onQuickDownload
+            )
         }
     }
 }

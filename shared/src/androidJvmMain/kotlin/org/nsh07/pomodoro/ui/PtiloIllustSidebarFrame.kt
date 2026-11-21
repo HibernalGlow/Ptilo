@@ -42,7 +42,7 @@ import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.list_view
 
 internal const val DETAIL_SIDEBAR_MIN_WIDTH_DP = 280
-internal const val DETAIL_SIDEBAR_MAX_WIDTH_DP = 640
+internal const val DETAIL_SIDEBAR_MAX_WIDTH_DP = 820
 
 /**
  * 侧栏停靠模式下的调宽手柄：横向拖动改变侧栏宽度，轻点中间的握把条则收起侧栏。

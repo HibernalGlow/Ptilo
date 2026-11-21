@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -352,25 +353,45 @@ private fun MeHeroProfileCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (isPhone) 12.dp else 16.dp)
                 ) {
-                    Surface(
-                        onClick = { if (activeAccount != null) onOpenPersonalProfile() else onOpenAuth() },
-                        interactionSource = avatarInteraction,
-                        shape = avatarShape,
-                        color = colorScheme.primaryContainer,
-                        contentColor = colorScheme.onPrimaryContainer,
-                        modifier = Modifier
-                            .size(if (isPhone) 56.dp else 64.dp)
-                            .graphicsLayer {
-                                scaleX = avatarScale
-                                scaleY = avatarScale
+                    if (activeAccount != null) {
+                        PtiloAuthorAvatar(
+                            avatarUrl = activeAccount.avatarUrl,
+                            authorName = activeAccount.userName,
+                            settings = settings,
+                            size = if (isPhone) 56.dp else 64.dp,
+                            shape = avatarShape,
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = avatarScale
+                                    scaleY = avatarScale
+                                }
+                                .clickable(
+                                    interactionSource = avatarInteraction,
+                                    indication = null,
+                                    onClick = onOpenPersonalProfile
+                                )
+                        )
+                    } else {
+                        Surface(
+                            onClick = onOpenAuth,
+                            interactionSource = avatarInteraction,
+                            shape = avatarShape,
+                            color = colorScheme.primaryContainer,
+                            contentColor = colorScheme.onPrimaryContainer,
+                            modifier = Modifier
+                                .size(if (isPhone) 56.dp else 64.dp)
+                                .graphicsLayer {
+                                    scaleX = avatarScale
+                                    scaleY = avatarScale
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painterResource(Res.drawable.pfp),
+                                    contentDescription = "个人账号",
+                                    modifier = Modifier.size(if (isPhone) 26.dp else 30.dp)
+                                )
                             }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painterResource(Res.drawable.pfp),
-                                contentDescription = "个人账号",
-                                modifier = Modifier.size(if (isPhone) 26.dp else 30.dp)
-                            )
                         }
                     }
 

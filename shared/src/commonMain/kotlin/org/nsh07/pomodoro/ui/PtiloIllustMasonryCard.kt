@@ -42,8 +42,13 @@ internal fun PtiloIllustMasonryCard(
     settings: PtiloSettings,
     selected: Boolean,
     onClick: () -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    onOpenArtist: (() -> Unit)? = null
 ) {
+    val openArtistFromLocal = LocalPtiloOpenArtist.current
+    val resolvedOpenArtist: (() -> Unit)? = onOpenArtist ?: if (illust.authorId > 0L && openArtistFromLocal != null) {
+        { openArtistFromLocal(illust.authorId, illust.authorName) }
+    } else null
     val ratio = remember(illust.id, illust.width, illust.height, settings.cardAspectMode) {
         when (settings.cardAspectMode) {
             CardAspectMode.SQUARE -> 1f
@@ -181,14 +186,18 @@ internal fun PtiloIllustMasonryCard(
                             if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .then(if (resolvedOpenArtist != null) Modifier.clickable(onClick = resolvedOpenArtist) else Modifier)
+                                        .padding(end = 4.dp, top = 2.dp, bottom = 2.dp)
                                 ) {
                                     if (settings.cardShowAuthorAvatar) {
                                         PtiloAuthorAvatar(
                                             avatarUrl = illust.authorAvatarUrl,
                                             authorName = illust.authorName,
                                             settings = settings,
-                                            size = 18.dp,
+                                            size = 20.dp,
                                             borderColor = Color.White.copy(alpha = 0.35f)
                                         )
                                     }
@@ -233,14 +242,18 @@ internal fun PtiloIllustMasonryCard(
                         if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .then(if (resolvedOpenArtist != null) Modifier.clickable(onClick = resolvedOpenArtist) else Modifier)
+                                    .padding(end = 4.dp, top = 2.dp, bottom = 2.dp)
                             ) {
                                 if (settings.cardShowAuthorAvatar) {
                                     PtiloAuthorAvatar(
                                         avatarUrl = illust.authorAvatarUrl,
                                         authorName = illust.authorName,
                                         settings = settings,
-                                        size = 20.dp
+                                        size = 22.dp
                                     )
                                 }
                                 if (subtitleText.isNotEmpty()) {

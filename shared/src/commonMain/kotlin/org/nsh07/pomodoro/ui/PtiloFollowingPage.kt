@@ -151,32 +151,20 @@ fun PtiloFollowingPage(
                 actionLabel = if (!isLoggedIn) "登录账号" else "刷新",
                 onAction = if (!isLoggedIn) onOpenLogin else onRefresh
             )
-            else -> LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
-                contentPadding = PaddingValues(bottom = bottomPadding),
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-                verticalItemSpacing = spacing,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(items, key = { it.id }) { illust ->
-                    PtiloIllustMasonryCard(
-                        illust = illust,
-                        settings = settings,
-                        selected = illust.id == selectedId,
-                        onClick = { onSelectIllust(illust) },
-                        onDownload = { onQuickDownload(illust) }
-                    )
-                }
-                if (hasMore) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                            FilledTonalButton(onClick = onLoadMore, enabled = !isLoading, shape = CircleShape) {
-                                Text(if (isLoading) "正在加载更多..." else "加载更多动态")
-                            }
-                        }
-                    }
-                }
-            }
+            else -> PtiloIllustFeedLayout(
+                items = items,
+                settings = settings,
+                layoutMode = settings.followingFeedLayout,
+                selectedId = selectedId,
+                bottomPadding = bottomPadding,
+                hasMore = hasMore,
+                isLoading = isLoading,
+                minCardWidth = gridMinDp,
+                spacing = spacing,
+                onLoadMore = onLoadMore,
+                onSelectIllust = onSelectIllust,
+                onQuickDownload = onQuickDownload
+            )
         }
     }
 }

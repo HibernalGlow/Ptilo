@@ -159,9 +159,9 @@ internal fun NovelInspectorPane(
                     }
                 }
 
-                // 顶部共享样式控制栏（与插画详情侧栏保持一致）
+                // 顶部共享样式控制栏（与插画详情侧栏保持一致，紧凑省空间）
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -303,16 +303,12 @@ internal fun NovelInspectorPane(
                                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
                                             ) {
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = colorScheme.primaryContainer,
-                                                    contentColor = colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.size(32.dp)
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Icon(painterResource(Res.drawable.pfp), null, modifier = Modifier.size(16.dp))
-                                                    }
-                                                }
+                                                PtiloAuthorAvatar(
+                                                    avatarUrl = active.authorAvatarUrl,
+                                                    authorName = active.authorName,
+                                                    settings = settings,
+                                                    size = 32.dp
+                                                )
                                                 Column(Modifier.weight(1f)) {
                                                     Text(
                                                         text = active.authorName.ifBlank { "作者 #${active.authorId}" },
@@ -527,9 +523,21 @@ internal fun NovelInspectorPane(
                                             border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.18f)),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(c.userName, style = typography.labelLarge, color = colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text(c.comment, style = typography.bodySmall, color = colorScheme.onSurface)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.Top
+                                            ) {
+                                                PtiloAuthorAvatar(
+                                                    avatarUrl = c.userAvatarUrl,
+                                                    authorName = c.userName,
+                                                    settings = settings,
+                                                    size = 26.dp
+                                                )
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    Text(c.userName, style = typography.labelLarge, color = colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(c.comment, style = typography.bodySmall, color = colorScheme.onSurface)
+                                                }
                                             }
                                         }
                                     }
@@ -538,24 +546,34 @@ internal fun NovelInspectorPane(
                         }
                     }
 
-                    if (isWideOverlay) {
-                        Row(
-                            modifier = Modifier.fillMaxSize().padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(18.dp)
-                        ) {
-                            coverBox(Modifier.weight(0.9f).fillMaxHeight())
-                            metadataBody(Modifier.weight(1.1f).fillMaxHeight().verticalScroll(rememberScrollState()))
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            coverBox(Modifier.fillMaxWidth().height(230.dp))
-                            metadataBody(Modifier.fillMaxWidth())
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val useSplit = !isPhone && maxWidth >= 640.dp
+                        if (useSplit) {
+                            val metaWidth = (maxWidth.value * 0.42f).coerceIn(320f, 460f)
+                            Row(
+                                modifier = Modifier.fillMaxSize().padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                coverBox(Modifier.weight(1f).fillMaxHeight())
+                                metadataBody(
+                                    Modifier
+                                        .width(metaWidth.dp)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState())
+                                )
+                            }
+                        } else {
+                            val coverHeight = (maxHeight.value * 0.46f).coerceIn(220f, 420f)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                coverBox(Modifier.fillMaxWidth().height(coverHeight.dp))
+                                metadataBody(Modifier.fillMaxWidth())
+                            }
                         }
                     }
                 }

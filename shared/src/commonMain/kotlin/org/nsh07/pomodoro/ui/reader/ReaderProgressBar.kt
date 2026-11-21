@@ -59,8 +59,8 @@ internal fun ReaderProgressRow(
     onNextNovel: () -> Unit,
     onMessage: (String) -> Unit
 ) {
-    val ink = preferences.ink()
-    val accent = preferences.themePreset().accent
+    val ink = MaterialTheme.colorScheme.onSurface
+    val accent = MaterialTheme.colorScheme.primary
     val markers = remember(document) { document.imageMarkers }
     var drag by remember(document) { mutableStateOf<Float?>(null) }
     var hoveredMarker by remember(document) { mutableStateOf<ReaderImageMarker?>(null) }
@@ -123,7 +123,7 @@ internal fun ReaderProgressRow(
                 colors = SliderDefaults.colors(
                     thumbColor = accent,
                     activeTrackColor = accent,
-                    inactiveTrackColor = ink.copy(alpha = 0.18f)
+                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -131,13 +131,13 @@ internal fun ReaderProgressRow(
 
         Surface(
             shape = CircleShape,
-            color = ink.copy(alpha = 0.10f)
+            color = MaterialTheme.colorScheme.secondaryContainer
         ) {
             Text(
                 text = "$pct%",
                 style = typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = ink,
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
             )
         }
 
@@ -270,8 +270,8 @@ private fun ReaderImageMarkerPreviewCard(
     settings: PtiloSettings,
     onJump: () -> Unit
 ) {
-    val ink = preferences.ink()
-    val accent = preferences.themePreset().accent
+    val ink = MaterialTheme.colorScheme.onSurface
+    val accent = MaterialTheme.colorScheme.primary
     var url by remember(marker.target) { mutableStateOf(session.peekResolvedImage(marker.target)) }
     var failed by remember(marker.target) { mutableStateOf(false) }
 
@@ -289,12 +289,12 @@ private fun ReaderImageMarkerPreviewCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = preferences.chromeSurface(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = ink,
         tonalElevation = 8.dp,
         shadowElevation = 12.dp,
-        border = BorderStroke(1.dp, ink.copy(alpha = 0.16f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier.width(182.dp)
     ) {
         Column(

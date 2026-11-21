@@ -3,7 +3,11 @@ package org.nsh07.pomodoro.ui.reader
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -176,7 +180,7 @@ private fun ReaderLocalLibrary(
 
 private enum class ReaderPanel(val title: String) {
     OUTLINE("目录"), SERIES("系列目录"), SEARCH("正文搜索"), MARKS("书签与批注"),
-    SETTINGS("阅读与排版设置"), MORE("更多操作"), NOTE("批注")
+    SETTINGS("排版与主题"), MORE("更多操作"), NOTE("批注")
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -230,9 +234,16 @@ private fun ReaderBook(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(preferences.paper())) {
+    fun toggleDayNight() {
+        val nextTheme = if (preferences.isDarkTheme()) lastLightTheme else "night"
+        onPreferences(preferences.copy(theme = nextTheme))
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(preferences.paper())) {
+        val isWide = maxWidth >= 720.dp
+
         if (document != null && content != null) {
-            // 正文全屏铺底（默认沉浸），点击正文呼出 Expressive 悬浮控制栏，朗读时高亮当前句
+            // 正文全屏铺底（默认沉浸），点击正文或两侧留白任意位置呼出非对称 M3E 悬浮岛
             Box(Modifier.fillMaxSize()) {
                 ReaderViewport(
                     session = session,
@@ -245,38 +256,63 @@ private fun ReaderBook(
                 )
             }
 
-            // 悬浮 Expressive 顶栏
+            // 左上角紧凑返回与标题浮岛（非通栏）
             AnimatedVisibility(
                 visible = chrome,
-                enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { -it },
-                exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { -it },
-                modifier = Modifier.align(Alignment.TopCenter)
+                enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { -it / 2 } + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.94f),
+                exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { -it / 2 } + scaleOut(motion.fastEffectsSpec(), targetScale = 0.94f),
+                modifier = Modifier.align(Alignment.TopStart)
             ) {
-                ReaderExpressiveTopBar(
+                ReaderFloatingHeaderPill(
                     title = content.title,
                     author = content.authorName,
-                    preferences = preferences,
-                    isLocal = session.isLocal,
-                    isBookmarked = content.isBookmarked,
-                    hasCloudMarker = session.cloudMarker != null,
-                    marksCount = session.marks.size,
-                    bookmarkBusy = session.bookmarkBusy,
-                    cloudBusy = session.cloudBusy,
-                    onClose = onClose,
-                    onOpenMarks = { panel = ReaderPanel.MARKS },
-                    onToggleBookmark = session::toggleBookmark,
-                    onToggleCloudMarker = {
-                        if (session.cloudMarker != null) session.saveCloudMarker(remove = true)
-                        else session.saveCloudMarker()
-                    },
-                    onToggleImmersive = { chrome = false },
-                    onOpenMore = { panel = ReaderPanel.MORE }
+                    onClose = onClose
                 )
             }
 
-            // 底部叠加区：选中工具条 + 原生 TTS 浮动迷你播放器 + Expressive 底栏 Dock
+            // 宽屏：右侧留白区悬浮 M3E 纵向工具岛 + 独立主 FAB（零遮挡正文）
+            if (isWide) {
+                AnimatedVisibility(
+                    visible = chrome && panel == null,
+                    enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { it },
+                    exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { it },
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                ) {
+                    ReaderFloatingSideRail(
+                        preferences = preferences,
+                        isLocal = session.isLocal,
+                        isBookmarked = content.isBookmarked,
+                        hasCloudMarker = session.cloudMarker != null,
+                        marksCount = session.marks.size,
+                        bookmarkBusy = session.bookmarkBusy,
+                        cloudBusy = session.cloudBusy,
+                        speech = speech,
+                        speechAvailable = platform.speechAvailable,
+                        hasSeries = content.seriesId != null,
+                        onToggleBookmark = session::toggleBookmark,
+                        onToggleCloudMarker = {
+                            if (session.cloudMarker != null) session.saveCloudMarker(remove = true)
+                            else session.saveCloudMarker()
+                        },
+                        onOpenOutline = { panel = ReaderPanel.OUTLINE },
+                        onOpenSeries = { session.loadSeries(); panel = ReaderPanel.SERIES },
+                        onOpenSearch = { panel = ReaderPanel.SEARCH },
+                        onOpenMarks = { panel = ReaderPanel.MARKS },
+                        onToggleSpeech = ::toggleSpeech,
+                        onToggleDayNight = ::toggleDayNight,
+                        onOpenSettings = { settingsInitialTab = 0; panel = ReaderPanel.SETTINGS },
+                        onOpenMore = { panel = ReaderPanel.MORE }
+                    )
+                }
+            }
+
+            // 底部精简悬浮区：选中胶囊 + TTS 迷你播放器 + 精简进度胶囊（窄屏附带 M3E FloatingToolbar + FAB）
             Column(
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .safeDrawingPadding()
+                    .padding(bottom = if (isWide) 14.dp else 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -311,28 +347,37 @@ private fun ReaderBook(
                     enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { it },
                     exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { it }
                 ) {
-                    ReaderExpressiveBottomDock(
-                        session = session,
-                        preferences = preferences,
-                        settings = settings,
-                        speech = speech,
-                        speechAvailable = platform.speechAvailable,
-                        hasSeries = content.seriesId != null,
-                        hasPrev = content.prevNovelId != null,
-                        hasNext = content.nextNovelId != null,
-                        onPrevNovel = { content.prevNovelId?.let(onOpenNovel) },
-                        onNextNovel = { content.nextNovelId?.let(onOpenNovel) },
-                        onOpenOutline = { panel = ReaderPanel.OUTLINE },
-                        onOpenSeries = { session.loadSeries(); panel = ReaderPanel.SERIES },
-                        onOpenSearch = { panel = ReaderPanel.SEARCH },
-                        onToggleSpeech = ::toggleSpeech,
-                        onToggleDayNight = {
-                            val nextTheme = if (preferences.isDarkTheme()) lastLightTheme else "night"
-                            onPreferences(preferences.copy(theme = nextTheme))
-                        },
-                        onOpenSettings = { settingsInitialTab = 0; panel = ReaderPanel.SETTINGS },
-                        onMessage = onMessage
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ReaderFloatingScrubberCapsule(
+                            session = session,
+                            preferences = preferences,
+                            settings = settings,
+                            hasPrev = content.prevNovelId != null,
+                            hasNext = content.nextNovelId != null,
+                            onPrevNovel = { content.prevNovelId?.let(onOpenNovel) },
+                            onNextNovel = { content.nextNovelId?.let(onOpenNovel) },
+                            onMessage = onMessage
+                        )
+                        if (!isWide) {
+                            ReaderCompactFloatingToolbar(
+                                preferences = preferences,
+                                isLocal = session.isLocal,
+                                isBookmarked = content.isBookmarked,
+                                speech = speech,
+                                speechAvailable = platform.speechAvailable,
+                                onToggleBookmark = session::toggleBookmark,
+                                onOpenOutline = { panel = ReaderPanel.OUTLINE },
+                                onOpenSearch = { panel = ReaderPanel.SEARCH },
+                                onToggleSpeech = ::toggleSpeech,
+                                onToggleDayNight = ::toggleDayNight,
+                                onOpenMore = { panel = ReaderPanel.MORE },
+                                onOpenSettings = { settingsInitialTab = 0; panel = ReaderPanel.SETTINGS }
+                            )
+                        }
+                    }
                 }
             }
         } else {
@@ -360,8 +405,8 @@ private fun ReaderBook(
                 } else {
                     Surface(
                         shape = shapes.extraLargeIncreased,
-                        color = preferences.chromeSurface(),
-                        border = BorderStroke(1.dp, preferences.ink().copy(alpha = 0.14f)),
+                        color = colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
                         modifier = Modifier.widthIn(max = 460.dp)
                     ) {
                         Column(
@@ -369,8 +414,8 @@ private fun ReaderBook(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text("小说正文加载失败", style = typography.titleMedium, color = preferences.ink())
-                            Text(error, style = typography.bodySmall, color = preferences.ink().copy(alpha = 0.8f))
+                            Text("小说正文加载失败", style = typography.titleMedium, color = colorScheme.onSurface)
+                            Text(error, style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                             if (!session.isLocal) {
                                 Button(onClick = { session.load(refresh = true) }, shape = CircleShape) {
                                     Text("重试")
@@ -381,53 +426,53 @@ private fun ReaderBook(
                 }
             }
         }
-    }
 
-    val activePanel = panel
-    if (activePanel != null && document != null && content != null) {
-        val close = { panel = null }
-        if (activePanel == ReaderPanel.NOTE) {
-            ReaderNoteDialog(editing, close) { note, color ->
-                val mark = editing
-                if (mark == null) session.addMark(bookmark = false, note, color)
-                else session.editMark(mark, note, color)
-                close()
-            }
-        } else {
-            ReaderExpressiveSheet(activePanel.title, close) {
-                when (activePanel) {
-                    ReaderPanel.OUTLINE -> ReaderChoices(document.outline, { it.title }) { session.seek(it.offset); close() }
-                    ReaderPanel.SERIES -> {
-                        if (session.seriesLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        ReaderChoices(session.series, { it.title }) { close(); onOpenNovel(it.id) }
-                        if (!session.seriesLoading && session.series.isEmpty()) {
-                            FilledTonalButton(onClick = session::loadSeries, shape = CircleShape) { Text("重试系列目录") }
-                        }
-                    }
-                    ReaderPanel.SEARCH -> ReaderSearchPanel(session, close)
-                    ReaderPanel.MARKS -> ReaderMarksPanel(session, close) { editing = it; panel = ReaderPanel.NOTE }
-                    ReaderPanel.SETTINGS -> ReaderSettingsPanel(
-                        platform = platform,
-                        settings = preferences,
-                        initialSection = settingsInitialTab,
-                        update = { next ->
-                            onPreferences(next)
-                            if (next.speechRate != preferences.speechRate || next.speechPitch != preferences.speechPitch || next.speechLocale != preferences.speechLocale) {
-                                platform.updateSpeechPreferences(next)
+        val activePanel = panel
+        if (activePanel != null && document != null && content != null) {
+            val close = { panel = null }
+            if (activePanel == ReaderPanel.NOTE) {
+                ReaderNoteDialog(editing, close) { note, color ->
+                    val mark = editing
+                    if (mark == null) session.addMark(bookmark = false, note, color)
+                    else session.editMark(mark, note, color)
+                    close()
+                }
+            } else {
+                ReaderExpressiveSheet(activePanel.title, isWide = isWide, close = close) {
+                    when (activePanel) {
+                        ReaderPanel.OUTLINE -> ReaderChoices(document.outline, { it.title }) { session.seek(it.offset); close() }
+                        ReaderPanel.SERIES -> {
+                            if (session.seriesLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            ReaderChoices(session.series, { it.title }) { close(); onOpenNovel(it.id) }
+                            if (!session.seriesLoading && session.series.isEmpty()) {
+                                FilledTonalButton(onClick = session::loadSeries, shape = CircleShape) { Text("重试系列目录") }
                             }
                         }
-                    )
-                    ReaderPanel.MORE -> ReaderMorePanel(
-                        session = session,
-                        platform = platform,
-                        preferences = preferences,
-                        settings = settings,
-                        autoScroll = autoScroll,
-                        onAutoScroll = { autoScroll = !autoScroll; close() },
-                        onOpenNovel = { close(); onOpenNovel(it) },
-                        onSeries = { session.loadSeries(); panel = ReaderPanel.SERIES }
-                    )
-                    ReaderPanel.NOTE -> Unit
+                        ReaderPanel.SEARCH -> ReaderSearchPanel(session, close)
+                        ReaderPanel.MARKS -> ReaderMarksPanel(session, close) { editing = it; panel = ReaderPanel.NOTE }
+                        ReaderPanel.SETTINGS -> ReaderSettingsPanel(
+                            platform = platform,
+                            settings = preferences,
+                            initialSection = settingsInitialTab,
+                            update = { next ->
+                                onPreferences(next)
+                                if (next.speechRate != preferences.speechRate || next.speechPitch != preferences.speechPitch || next.speechLocale != preferences.speechLocale) {
+                                    platform.updateSpeechPreferences(next)
+                                }
+                            }
+                        )
+                        ReaderPanel.MORE -> ReaderMorePanel(
+                            session = session,
+                            platform = platform,
+                            preferences = preferences,
+                            settings = settings,
+                            autoScroll = autoScroll,
+                            onAutoScroll = { autoScroll = !autoScroll; close() },
+                            onOpenNovel = { close(); onOpenNovel(it) },
+                            onSeries = { session.loadSeries(); panel = ReaderPanel.SERIES }
+                        )
+                        ReaderPanel.NOTE -> Unit
+                    }
                 }
             }
         }

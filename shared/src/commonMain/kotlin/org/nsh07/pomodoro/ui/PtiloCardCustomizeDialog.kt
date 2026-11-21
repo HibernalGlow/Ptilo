@@ -47,6 +47,10 @@ fun PtiloCardCustomizeDialog(
                 // 实时画框预览
                 CardFrameLivePreview(settings = settings)
 
+                PtiloFeedPresentationSettings(settings = settings, onUpdateSettings = onUpdateSettings)
+
+                HorizontalDivider()
+
                 Text("图片裁剪比例", style = typography.labelLarge, color = colorScheme.primary)
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     CardAspectMode.entries.forEachIndexed { idx, mode ->

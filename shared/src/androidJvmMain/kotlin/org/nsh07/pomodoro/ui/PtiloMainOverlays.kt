@@ -148,11 +148,11 @@ internal fun PtiloMainOverlays(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.62f))
                 .clickable { onClearSelectedIllust() }
-                .padding(if (isPhone) 12.dp else 28.dp),
+                .padding(if (isPhone) 8.dp else 14.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(modifier = Modifier.fillMaxSize().clickable(enabled = false) {}) {
-                renderInspector(DetailPresentationStyle.FLOATING_CENTER, !isPhone, 16.dp)
+                renderInspector(DetailPresentationStyle.FLOATING_CENTER, !isPhone, 12.dp)
             }
         }
     }
@@ -171,15 +171,15 @@ internal fun PtiloMainOverlays(
             contentAlignment = Alignment.BottomCenter
         ) {
             Surface(
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
                 color = colorScheme.surfaceContainerLow,
                 tonalElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(if (isPhone) 0.94f else 0.88f)
+                    .fillMaxHeight(if (isPhone) 0.96f else 0.94f)
                     .clickable(enabled = false) {}
             ) {
-                renderInspector(DetailPresentationStyle.DOME_SHEET, !isPhone, 16.dp)
+                renderInspector(DetailPresentationStyle.DOME_SHEET, !isPhone, 12.dp)
             }
         }
     }

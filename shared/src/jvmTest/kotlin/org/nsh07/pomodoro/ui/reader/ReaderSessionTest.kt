@@ -111,6 +111,43 @@ class ReaderSessionTest {
         }
     }
 
+    @Test
+    fun legacyCacheWithImagesIsRefreshedAndPersisted(): Unit = runBlocking {
+        provider.accountRepository.saveAndActivate(AccountSession(1, "user", "account", "", "token", "refresh", Long.MAX_VALUE))
+        store.cache(source, NovelReadDto(42, "书名", "作者", "[uploadedimage:42]"))
+        val urls = mapOf("uploadedimage:42" to "https://i.pximg.net/test.jpg", "pixivimage:42-2" to "https://i.pximg.net/page2.jpg")
+        val online = Proxy.newProxyInstance(PixivGateway::class.java.classLoader, arrayOf(PixivGateway::class.java)) { _, method, _ ->
+            check(method.name == "getNovelContent")
+            NovelContent(42, "书名", "作者", "[uploadedimage:42]", images = urls)
+        } as PixivGateway
+        val useCases = PixivUseCases(online, provider.accountRepository, provider.settingsRepository, provider.historyRepository)
+        val session = ReaderSession(source, useCases, store, this, {})
+        try {
+            session.load()
+            waitForLoad(session)
+            assertEquals(urls, session.content?.images)
+            assertEquals(urls, store.cached(source)?.images)
+            assertEquals(urls["uploadedimage:42"], session.resolveImage("uploadedimage:42"))
+            assertEquals(urls["pixivimage:42-2"], session.resolveImage("pixivimage:42-2"))
+        } finally { session.dispose() }
+    }
+
+    @Test
+    fun legacyCacheWithImagesRemainsReadableOffline(): Unit = runBlocking {
+        provider.accountRepository.saveAndActivate(AccountSession(1, "user", "account", "", "token", "refresh", Long.MAX_VALUE))
+        store.cache(source, NovelReadDto(42, "书名", "作者", "[uploadedimage:42]"))
+        val messages = mutableListOf<String>()
+        val useCases = PixivUseCases(gateway, provider.accountRepository, provider.settingsRepository, provider.historyRepository)
+        val session = ReaderSession(source, useCases, store, this, messages::add)
+        try {
+            session.load()
+            waitForLoad(session)
+            assertEquals("[uploadedimage:42]", session.content?.text)
+            assertTrue(session.cached)
+            assertTrue(messages.any { it.contains("离线缓存") })
+        } finally { session.dispose() }
+    }
+
     private suspend fun waitForLoad(session: ReaderSession) {
         withTimeout(10_000) {
             while (session.content == null && session.error == null) delay(5)

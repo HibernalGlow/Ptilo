@@ -372,6 +372,8 @@ internal fun IllustMediaShowcase(
     settings: PtiloSettings,
     fillAvailableHeight: Boolean,
     isPhone: Boolean = false,
+    maxHeightDp: Dp = 540.dp,
+    carouselHeightDp: Dp = 420.dp,
     onOpenViewer: (List<String>, Int) -> Unit,
     onCurrentPageChange: (Int) -> Unit = {},
     modifier: Modifier = Modifier
@@ -381,7 +383,7 @@ internal fun IllustMediaShowcase(
     }
     val naturalRatio = remember(illust.id, illust.width, illust.height) {
         if (illust.width > 0 && illust.height > 0) {
-            (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.5f, 1.85f)
+            (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.42f, 2.35f)
         } else 0.85f
     }
 
@@ -389,19 +391,19 @@ internal fun IllustMediaShowcase(
         LaunchedEffect(illust.id) { onCurrentPageChange(0) }
         val boxModifier = when {
             fillAvailableHeight -> Modifier.fillMaxSize()
-            // 手机档单图铺满屏宽，高度按作品原始比例自适应，不再受固定最大高度限制。
             isPhone -> Modifier
                 .fillMaxWidth()
+                .heightIn(min = 220.dp, max = maxHeightDp)
                 .aspectRatio(naturalRatio, matchHeightConstraintsFirst = false)
             else -> Modifier
                 .fillMaxWidth()
-                .heightIn(min = 210.dp, max = 430.dp)
+                .heightIn(min = 240.dp, max = maxHeightDp)
                 .aspectRatio(naturalRatio, matchHeightConstraintsFirst = false)
         }
         Surface(
             shape = shapes.extraLarge,
-            color = colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.24f)),
+            color = colorScheme.surfaceContainerLowest.copy(alpha = 0.65f),
+            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.20f)),
             modifier = modifier
                 .then(boxModifier)
                 .clip(shapes.extraLarge)
@@ -414,15 +416,16 @@ internal fun IllustMediaShowcase(
                     contentDescription = illust.title,
                     contentScale = ContentScale.Fit,
                     placeholderUrl = illust.previewUrl,
-                    modifier = Modifier.fillMaxSize().padding(6.dp)
+                    backgroundColor = Color.Transparent,
+                    modifier = Modifier.fillMaxSize()
                 )
                 Surface(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
                     shape = CircleShape,
-                    color = colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)
+                    color = colorScheme.surfaceContainerHighest.copy(alpha = 0.88f)
                 ) {
                     Text(
-                        text = "点击查看大图",
+                        text = "查看大图",
                         style = typography.labelSmall,
                         color = colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
@@ -449,16 +452,16 @@ internal fun IllustMediaShowcase(
         BoxWithConstraints(
             modifier = if (fillAvailableHeight) modifier.fillMaxSize() else modifier.fillMaxWidth()
         ) {
-            val carouselHeight = if (fillAvailableHeight) maxHeight else 340.dp
-            // 留出约 22% 宽度给相邻图片露边预览（Material 3 Expressive Multi-Browse Carousel）
-            val preferredItemWidth = (maxWidth * 0.78f).coerceAtLeast(180.dp)
+            val carouselHeight = if (fillAvailableHeight) maxHeight else carouselHeightDp
+            // 留出约 16% 宽度给相邻图片露边预览，最大化当前聚焦页的画面面积
+            val preferredItemWidth = (maxWidth * 0.84f).coerceAtLeast(200.dp)
 
             Box(modifier = Modifier.fillMaxWidth().height(carouselHeight)) {
                 HorizontalMultiBrowseCarousel(
                     state = carouselState,
                     preferredItemWidth = preferredItemWidth,
-                    itemSpacing = 10.dp,
-                    contentPadding = PaddingValues(horizontal = 4.dp),
+                    itemSpacing = 8.dp,
+                    contentPadding = PaddingValues(horizontal = 2.dp),
                     modifier = Modifier.fillMaxSize()
                 ) { index ->
                     val pageUrl = urls[index]
@@ -467,7 +470,7 @@ internal fun IllustMediaShowcase(
                         modifier = Modifier
                             .fillMaxSize()
                             .maskClip(shapes.extraLarge)
-                            .background(colorScheme.surfaceContainer)
+                            .background(colorScheme.surfaceContainerLowest.copy(alpha = 0.65f))
                             .clickable {
                                 if (isFocused) {
                                     onOpenViewer(urls, index)
@@ -487,14 +490,15 @@ internal fun IllustMediaShowcase(
                             contentDescription = "${illust.title} (${index + 1}/${urls.size})",
                             contentScale = ContentScale.Fit,
                             placeholderUrl = if (index == 0) illust.previewUrl else null,
-                            modifier = Modifier.fillMaxSize().padding(6.dp)
+                            backgroundColor = Color.Transparent,
+                            modifier = Modifier.fillMaxSize()
                         )
                         Surface(
                             shape = CircleShape,
                             color = if (isFocused) {
-                                colorScheme.primaryContainer.copy(alpha = 0.92f)
+                                colorScheme.primaryContainer.copy(alpha = 0.90f)
                             } else {
-                                colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
+                                colorScheme.surfaceContainerHighest.copy(alpha = 0.82f)
                             },
                             modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
                         ) {
@@ -515,7 +519,7 @@ internal fun IllustMediaShowcase(
                         .clip(CircleShape)
                         .clickable { onOpenViewer(urls, carouselState.currentItem) },
                     shape = CircleShape,
-                    color = colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)
+                    color = colorScheme.surfaceContainerHighest.copy(alpha = 0.88f)
                 ) {
                     Text(
                         text = "查看大图 (${carouselState.currentItem + 1}/${urls.size})",

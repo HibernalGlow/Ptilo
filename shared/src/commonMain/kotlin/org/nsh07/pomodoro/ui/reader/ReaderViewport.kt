@@ -285,9 +285,11 @@ private fun ReaderPieceView(
 ) {
     val density = LocalDensity.current
     val uriHandler = LocalUriHandler.current
+    val searchHighlightColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
+    val speechHighlightColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.68f)
     when (piece.block.kind) {
         ReaderBlockKind.TEXT, ReaderBlockKind.CHAPTER -> {
-            val annotated = remember(piece, session.marks, session.search, speech) {
+            val annotated = remember(piece, session.marks, session.search, speech, searchHighlightColor, speechHighlightColor) {
                 buildAnnotatedString {
                     append(piece.text)
                     fun range(start: Int, end: Int, span: SpanStyle) {
@@ -299,12 +301,12 @@ private fun ReaderPieceView(
                         val start = it.anchor.resolve(session.document?.source.orEmpty())
                         range(start, it.end + (start - it.anchor.offset), SpanStyle(background = Color(it.color)))
                     }
-                    session.search.hits.forEach { range(it.start, it.end, SpanStyle(background = Color(0x6680BFFF))) }
+                    session.search.hits.forEach { range(it.start, it.end, SpanStyle(background = searchHighlightColor)) }
                     if (speech.status in listOf("playing", "paused") && speech.offset != null && speech.endOffset != null) {
                         range(
                             speech.offset,
                             speech.endOffset,
-                            SpanStyle(background = preferences.themePreset().accent.copy(alpha = 0.28f))
+                            SpanStyle(background = speechHighlightColor)
                         )
                     }
                     piece.block.spans.filter { it.kind == "jumpuri" }.forEach {

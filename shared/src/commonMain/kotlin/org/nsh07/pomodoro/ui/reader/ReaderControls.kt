@@ -1,9 +1,10 @@
 package org.nsh07.pomodoro.ui.reader
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
@@ -25,7 +27,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.ExpressiveShapeRole
 import org.nsh07.pomodoro.ui.ptiloNeedsMacTrafficLightInset
+import org.nsh07.pomodoro.ui.rememberRoleMorphShape
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.reader.ReaderMark
 import org.ptilo.core.domain.reader.ReaderPreferences
@@ -51,14 +55,84 @@ import tomato.shared.generated.resources.skip_next
 import tomato.shared.generated.resources.stop
 
 /**
- * Material 3 Expressive 悬浮顶栏（参考 DropSauce / FrogReader，使用 M3E 动态色彩角色与形变图标按钮）：
- * 返回、标题/作者、书签批注、Pixiv 收藏、Pixiv 云端书签（しおり）与更多操作。
+ * Material 3 Expressive 紧凑左上角返回与标题浮岛（非通栏顶栏，按内容自适应收缩，不遮挡正文）：
+ * 仅承载返回按钮 + 标题/作者胶囊，全程使用动态取色角色。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ReaderFloatingHeaderPill(
+    title: String,
+    author: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val startInset = if (ptiloNeedsMacTrafficLightInset) 74.dp else 16.dp
+    val topInset = if (ptiloNeedsMacTrafficLightInset) 10.dp else 12.dp
+    val backBadgeShape = rememberRoleMorphShape(
+        role = ExpressiveShapeRole.FEATURE_BADGE,
+        groupKey = "reader_back_badge",
+        index = 0
+    )
+
+    Row(
+        modifier = modifier
+            .safeDrawingPadding()
+            .padding(start = startInset, end = 16.dp, top = topInset)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Surface(
+            onClick = onClose,
+            shape = backBadgeShape,
+            color = colorScheme.primaryContainer,
+            contentColor = colorScheme.onPrimaryContainer,
+            shadowElevation = 10.dp,
+            modifier = Modifier.size(44.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回", modifier = Modifier.size(20.dp))
+            }
+        }
+
+        Surface(
+            shape = CircleShape,
+            color = colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            contentColor = colorScheme.onSurface,
+            tonalElevation = 6.dp,
+            shadowElevation = 10.dp,
+            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.32f)),
+            modifier = Modifier.widthIn(max = 360.dp)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(
+                    text = title.ifBlank { "小说阅读" },
+                    style = typography.titleSmallEmphasized,
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (author.isNotBlank()) {
+                    Text(
+                        text = author,
+                        style = typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 宽屏（桌面 / 平板）右侧悬浮 Expressive 纵向工具岛 + 独立变形主 FAB：
+ * 打破传统“上顶栏 + 下底栏”三明治结构，悬停于右侧留白区，零遮挡正文阅读区。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ReaderExpressiveTopBar(
-    title: String,
-    author: String,
+internal fun ReaderFloatingSideRail(
     preferences: ReaderPreferences,
     isLocal: Boolean,
     isBookmarked: Boolean,
@@ -66,304 +140,352 @@ internal fun ReaderExpressiveTopBar(
     marksCount: Int,
     bookmarkBusy: Boolean,
     cloudBusy: Boolean,
-    onClose: () -> Unit,
-    onOpenMarks: () -> Unit,
+    speech: ReaderSpeechState,
+    speechAvailable: Boolean,
+    hasSeries: Boolean,
     onToggleBookmark: () -> Unit,
     onToggleCloudMarker: () -> Unit,
-    onToggleImmersive: () -> Unit,
-    onOpenMore: () -> Unit
+    onOpenOutline: () -> Unit,
+    onOpenSeries: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenMarks: () -> Unit,
+    onToggleSpeech: () -> Unit,
+    onToggleDayNight: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenMore: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val startInset = if (ptiloNeedsMacTrafficLightInset) 74.dp else 14.dp
-    val topInset = if (ptiloNeedsMacTrafficLightInset) 10.dp else 8.dp
+    val isDark = preferences.isDarkTheme()
+    val isSpeaking = speech.status in listOf("playing", "preparing")
+    val fabShape = rememberRoleMorphShape(
+        role = ExpressiveShapeRole.FEATURE_BADGE,
+        groupKey = "reader_palette_fab",
+        index = 1
+    )
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
+    Column(
+        modifier = modifier
             .safeDrawingPadding()
-            .padding(start = startInset, end = 14.dp, top = topInset, bottom = 4.dp)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .padding(end = 16.dp, top = 16.dp, bottom = 16.dp)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
-            shape = shapes.extraLargeIncreased,
-            color = colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(32.dp),
+            color = colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
             contentColor = colorScheme.onSurface,
-            tonalElevation = 6.dp,
-            shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            modifier = Modifier.fillMaxWidth()
+            tonalElevation = 8.dp,
+            shadowElevation = 14.dp,
+            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.30f))
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                FilledTonalIconButton(
-                    onClick = onClose,
-                    shapes = IconButtonDefaults.shapes(),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = colorScheme.secondaryContainer,
-                        contentColor = colorScheme.onSecondaryContainer
-                    ),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回", modifier = Modifier.size(19.dp))
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title.ifBlank { "小说阅读" },
-                        style = typography.titleSmallEmphasized,
-                        color = colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (author.isNotBlank()) {
-                        Text(
-                            text = author,
-                            style = typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                FilledTonalButton(
-                    onClick = onOpenMarks,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colorScheme.surfaceContainerHighest,
-                        contentColor = colorScheme.onSurface
-                    ),
-                    modifier = Modifier.height(36.dp)
-                ) {
-                    Icon(painterResource(Res.drawable.label), contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(if (marksCount > 0) "批注 $marksCount" else "批注", style = typography.labelMedium, maxLines = 1)
-                }
-
                 if (!isLocal) {
-                    FilledTonalIconToggleButton(
+                    ReaderRailToggleIcon(
+                        tooltip = if (isBookmarked) "取消收藏" else "收藏小说",
                         checked = isBookmarked,
-                        onCheckedChange = { if (!bookmarkBusy) onToggleBookmark() },
                         enabled = !bookmarkBusy,
-                        shapes = IconButtonDefaults.toggleableShapes(),
-                        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                            containerColor = colorScheme.surfaceContainerHighest,
-                            contentColor = colorScheme.onSurfaceVariant,
-                            checkedContainerColor = colorScheme.tertiaryContainer,
-                            checkedContentColor = colorScheme.onTertiaryContainer
-                        ),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            painterResource(if (isBookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                            contentDescription = "收藏",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    FilledTonalIconToggleButton(
+                        icon = if (isBookmarked) Res.drawable.favorite else Res.drawable.favorite_border,
+                        checkedContainer = colorScheme.tertiaryContainer,
+                        checkedContent = colorScheme.onTertiaryContainer,
+                        onToggle = onToggleBookmark
+                    )
+                    ReaderRailToggleIcon(
+                        tooltip = if (hasCloudMarker) "移除云端书签" else "同步云端书签",
                         checked = hasCloudMarker,
-                        onCheckedChange = { if (!cloudBusy) onToggleCloudMarker() },
                         enabled = !cloudBusy,
-                        shapes = IconButtonDefaults.toggleableShapes(),
-                        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                            containerColor = colorScheme.surfaceContainerHighest,
-                            contentColor = colorScheme.onSurfaceVariant,
-                            checkedContainerColor = colorScheme.primaryContainer,
-                            checkedContentColor = colorScheme.onPrimaryContainer
-                        ),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            painterResource(if (hasCloudMarker) Res.drawable.bookmark else Res.drawable.bookmark_border),
-                            contentDescription = "云端书签",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                        icon = if (hasCloudMarker) Res.drawable.bookmark else Res.drawable.bookmark_border,
+                        checkedContainer = colorScheme.primaryContainer,
+                        checkedContent = colorScheme.onPrimaryContainer,
+                        onToggle = onToggleCloudMarker
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.width(24.dp).padding(vertical = 2.dp),
+                        color = colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    )
                 }
 
-                FilledTonalIconButton(
-                    onClick = onOpenMore,
-                    shapes = IconButtonDefaults.shapes(),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = colorScheme.surfaceContainerHighest,
-                        contentColor = colorScheme.onSurface
-                    ),
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(painterResource(Res.drawable.info), contentDescription = "更多", modifier = Modifier.size(18.dp))
+                ReaderRailIcon("目录", Res.drawable.list_view, onOpenOutline)
+                if (hasSeries) ReaderRailIcon("系列目录", Res.drawable.mobile_text, onOpenSeries)
+                ReaderRailIcon("搜索正文", Res.drawable.search, onOpenSearch)
+                ReaderRailIcon(
+                    tooltip = if (marksCount > 0) "书签与批注 ($marksCount)" else "书签与批注",
+                    icon = Res.drawable.label,
+                    highlighted = marksCount > 0,
+                    onClick = onOpenMarks
+                )
+                if (speechAvailable) {
+                    ReaderRailToggleIcon(
+                        tooltip = if (isSpeaking) "暂停朗读" else "听书朗读",
+                        checked = isSpeaking,
+                        enabled = true,
+                        icon = Res.drawable.airwave,
+                        checkedContainer = colorScheme.tertiaryContainer,
+                        checkedContent = colorScheme.onTertiaryContainer,
+                        onToggle = onToggleSpeech
+                    )
+                }
+                ReaderRailIcon(
+                    tooltip = if (isDark) "切换日间主题" else "切换夜间主题",
+                    icon = if (isDark) Res.drawable.light_mode else Res.drawable.dark_mode,
+                    onClick = onToggleDayNight
+                )
+                ReaderRailIcon("更多操作", Res.drawable.info, onOpenMore)
+            }
+        }
+
+        // 独立 M3E 变形主 FAB：一键打开排版与主题浮层
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Start),
+            tooltip = { PlainTooltip { Text("排版与主题") } },
+            state = rememberTooltipState()
+        ) {
+            Surface(
+                onClick = onOpenSettings,
+                shape = fabShape,
+                color = colorScheme.primary,
+                contentColor = colorScheme.onPrimary,
+                shadowElevation = 12.dp,
+                modifier = Modifier.size(54.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(painterResource(Res.drawable.palette), contentDescription = "排版与主题", modifier = Modifier.size(24.dp))
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ReaderRailIcon(
+    tooltip: String,
+    icon: DrawableResource,
+    onClick: () -> Unit,
+    highlighted: Boolean = false
+) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Start),
+        tooltip = { PlainTooltip { Text(tooltip) } },
+        state = rememberTooltipState()
+    ) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            shapes = IconButtonDefaults.shapes(),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = if (highlighted) colorScheme.secondaryContainer else Color.Transparent,
+                contentColor = if (highlighted) colorScheme.onSecondaryContainer else colorScheme.onSurfaceVariant
+            ),
+            modifier = Modifier.size(40.dp)
+        ) {
+            Icon(painterResource(icon), contentDescription = tooltip, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ReaderRailToggleIcon(
+    tooltip: String,
+    checked: Boolean,
+    enabled: Boolean,
+    icon: DrawableResource,
+    checkedContainer: Color,
+    checkedContent: Color,
+    onToggle: () -> Unit
+) {
+    val bg by animateColorAsState(
+        targetValue = if (checked) checkedContainer else Color.Transparent,
+        animationSpec = motionScheme.fastEffectsSpec()
+    )
+    val fg by animateColorAsState(
+        targetValue = if (checked) checkedContent else colorScheme.onSurfaceVariant,
+        animationSpec = motionScheme.fastEffectsSpec()
+    )
+    val corner by animateDpAsState(
+        targetValue = if (checked) 12.dp else 20.dp,
+        animationSpec = motionScheme.fastSpatialSpec()
+    )
+
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Start),
+        tooltip = { PlainTooltip { Text(tooltip) } },
+        state = rememberTooltipState()
+    ) {
+        Surface(
+            onClick = { if (enabled) onToggle() },
+            shape = RoundedCornerShape(corner),
+            color = bg,
+            contentColor = fg,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), contentDescription = tooltip, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
 /**
- * Material 3 Expressive 悬浮控制底栏（参考 DropSauce Floating Toolbar + FrogReader 进度控制）：
- * - 上行：带插图节点悬停缩略图预览的进度条 + 上下篇切换；
- * - 下行：带 Material 图标与形变容器的 Expressive 操作栏（目录 / 系列 / 搜索 / 听书 / 日夜 / 排版）。
+ * 底部精简悬浮进度胶囊（仅承载进度滑块 + 插图预览节点 + 百分比，告别厚重底栏）。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ReaderExpressiveBottomDock(
+internal fun ReaderFloatingScrubberCapsule(
     session: ReaderSession,
     preferences: ReaderPreferences,
     settings: PtiloSettings,
-    speech: ReaderSpeechState,
-    speechAvailable: Boolean,
-    hasSeries: Boolean,
     hasPrev: Boolean,
     hasNext: Boolean,
     onPrevNovel: () -> Unit,
     onNextNovel: () -> Unit,
+    onMessage: (String) -> Unit
+) {
+    val document = session.document ?: return
+    if (document.source.isEmpty()) return
+
+    Surface(
+        shape = CircleShape,
+        color = colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
+        contentColor = colorScheme.onSurface,
+        tonalElevation = 8.dp,
+        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.30f)),
+        modifier = Modifier
+            .widthIn(max = 560.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+            ReaderProgressRow(
+                session = session,
+                document = document,
+                preferences = preferences,
+                settings = settings,
+                hasPrev = hasPrev,
+                hasNext = hasNext,
+                onPrevNovel = onPrevNovel,
+                onNextNovel = onNextNovel,
+                onMessage = onMessage
+            )
+        }
+    }
+}
+
+/**
+ * 窄屏（手机）底部 M3E Floating Toolbar + 独立主 FAB 组合：
+ * 符合 Material 3 Expressive 标志性的“悬浮工具胶囊 + 右侧分离主按钮”范式。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ReaderCompactFloatingToolbar(
+    preferences: ReaderPreferences,
+    isLocal: Boolean,
+    isBookmarked: Boolean,
+    speech: ReaderSpeechState,
+    speechAvailable: Boolean,
+    onToggleBookmark: () -> Unit,
     onOpenOutline: () -> Unit,
-    onOpenSeries: () -> Unit,
     onOpenSearch: () -> Unit,
     onToggleSpeech: () -> Unit,
     onToggleDayNight: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onMessage: (String) -> Unit
+    onOpenMore: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
-    val document = session.document
     val isDark = preferences.isDarkTheme()
     val isSpeaking = speech.status in listOf("playing", "preparing")
+    val fabShape = rememberRoleMorphShape(
+        role = ExpressiveShapeRole.FEATURE_BADGE,
+        groupKey = "reader_compact_fab",
+        index = 2
+    )
 
-    Box(
+    Row(
         modifier = Modifier
-            .fillMaxWidth()
             .safeDrawingPadding()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-        contentAlignment = Alignment.Center
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-            contentColor = colorScheme.onSurface,
+            shape = CircleShape,
+            color = colorScheme.secondaryContainer.copy(alpha = 0.96f),
+            contentColor = colorScheme.onSecondaryContainer,
             tonalElevation = 8.dp,
-            shadowElevation = 14.dp,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()
+            shadowElevation = 12.dp
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                if (document != null && document.source.isNotEmpty()) {
-                    ReaderProgressRow(
-                        session = session,
-                        document = document,
-                        preferences = preferences,
-                        settings = settings,
-                        hasPrev = hasPrev,
-                        hasNext = hasNext,
-                        onPrevNovel = onPrevNovel,
-                        onNextNovel = onNextNovel,
-                        onMessage = onMessage
-                    )
+                IconButton(onClick = onOpenOutline, modifier = Modifier.size(40.dp)) {
+                    Icon(painterResource(Res.drawable.list_view), contentDescription = "目录", modifier = Modifier.size(20.dp))
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ReaderExpressiveDockButton(
-                        icon = Res.drawable.list_view,
-                        label = "目录",
-                        onClick = onOpenOutline
-                    )
-                    if (hasSeries) {
-                        ReaderExpressiveDockButton(
-                            icon = Res.drawable.mobile_text,
-                            label = "系列",
-                            onClick = onOpenSeries
+                IconButton(onClick = onOpenSearch, modifier = Modifier.size(40.dp)) {
+                    Icon(painterResource(Res.drawable.search), contentDescription = "搜索", modifier = Modifier.size(20.dp))
+                }
+                if (speechAvailable) {
+                    FilledTonalIconToggleButton(
+                        checked = isSpeaking,
+                        onCheckedChange = { onToggleSpeech() },
+                        shapes = IconButtonDefaults.toggleableShapes(),
+                        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = colorScheme.onSecondaryContainer,
+                            checkedContainerColor = colorScheme.tertiaryContainer,
+                            checkedContentColor = colorScheme.onTertiaryContainer
+                        ),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(painterResource(Res.drawable.airwave), contentDescription = "听书", modifier = Modifier.size(20.dp))
+                    }
+                }
+                if (!isLocal) {
+                    IconButton(onClick = onToggleBookmark, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            painterResource(if (isBookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                            contentDescription = "收藏",
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    ReaderExpressiveDockButton(
-                        icon = Res.drawable.search,
-                        label = "搜索",
-                        onClick = onOpenSearch
-                    )
-                    if (speechAvailable) {
-                        ToggleButton(
-                            checked = isSpeaking,
-                            onCheckedChange = { onToggleSpeech() },
-                            colors = ToggleButtonDefaults.colors(
-                                containerColor = colorScheme.surfaceContainerHighest,
-                                contentColor = colorScheme.onSurface,
-                                checkedContainerColor = colorScheme.tertiaryContainer,
-                                checkedContentColor = colorScheme.onTertiaryContainer
-                            ),
-                            shapes = ToggleButtonShapes(
-                                shape = shapes.large,
-                                pressedShape = shapes.small,
-                                checkedShape = CircleShape
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            modifier = Modifier.height(40.dp)
-                        ) {
-                            Icon(painterResource(Res.drawable.airwave), contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = if (isSpeaking) "朗读中" else if (speech.status == "paused") "继续" else "听书",
-                                style = typography.labelLarge,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    ReaderExpressiveDockButton(
-                        icon = if (isDark) Res.drawable.light_mode else Res.drawable.dark_mode,
-                        label = if (isDark) "日间" else "夜间",
-                        onClick = onToggleDayNight
-                    )
-                    Button(
-                        onClick = onOpenSettings,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colorScheme.primaryContainer,
-                            contentColor = colorScheme.onPrimaryContainer
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        modifier = Modifier.height(40.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.palette), contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("排版", style = typography.labelLarge, maxLines = 1)
-                    }
                 }
+                IconButton(onClick = onToggleDayNight, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        painterResource(if (isDark) Res.drawable.light_mode else Res.drawable.dark_mode),
+                        contentDescription = "日夜切换",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(onClick = onOpenMore, modifier = Modifier.size(40.dp)) {
+                    Icon(painterResource(Res.drawable.info), contentDescription = "更多", modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+
+        Surface(
+            onClick = onOpenSettings,
+            shape = fabShape,
+            color = colorScheme.primary,
+            contentColor = colorScheme.onPrimary,
+            shadowElevation = 12.dp,
+            modifier = Modifier.size(52.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(painterResource(Res.drawable.palette), contentDescription = "排版与主题", modifier = Modifier.size(22.dp))
             }
         }
     }
 }
 
-@Composable
-private fun ReaderExpressiveDockButton(
-    icon: DrawableResource,
-    label: String,
-    onClick: () -> Unit
-) {
-    FilledTonalButton(
-        onClick = onClick,
-        shape = CircleShape,
-        colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = colorScheme.surfaceContainerHighest,
-            contentColor = colorScheme.onSurface
-        ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        modifier = Modifier.height(40.dp)
-    ) {
-        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = typography.labelLarge, maxLines = 1)
-    }
-}
-
 /**
- * 原生 TTS 浮动迷你播放器（参考 Grimoire / DropSauce M3 Expressive）：
+ * 原生 TTS 浮动迷你播放器（M3E 独立动态取色浮岛）：
  * 支持播放/暂停、上一段、下一段、独立语速切换与快捷打开音色/语言设置。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -434,7 +556,7 @@ internal fun ReaderTtsFloatingPill(
             Surface(
                 onClick = onCycleRate,
                 shape = CircleShape,
-                color = colorScheme.surface.copy(alpha = 0.65f),
+                color = colorScheme.surface.copy(alpha = 0.72f),
                 contentColor = colorScheme.onSurface
             ) {
                 Text(
@@ -491,45 +613,60 @@ internal fun ReaderSelectionPill(
 }
 
 /**
- * Expressive 底部圆顶抽屉面板（用于目录、系列、搜索、批注、排版设置、更多操作）。
+ * 自适应 Expressive 面板容器：
+ * - 宽屏（桌面/平板）：右侧悬浮大圆角侧卡（实时预览排版与配色变化，不遮挡正文）；
+ * - 窄屏（手机）：底部圆顶抽屉。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ReaderExpressiveSheet(
     title: String,
+    isWide: Boolean,
     close: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color.Black.copy(alpha = if (isWide) 0.22f else 0.45f))
             .clickable(onClick = close),
-        contentAlignment = Alignment.BottomCenter
+        contentAlignment = if (isWide) Alignment.CenterEnd else Alignment.BottomCenter
     ) {
-        Surface(
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            color = colorScheme.surfaceContainerLow,
-            tonalElevation = 6.dp,
-            shadowElevation = 18.dp,
-            modifier = Modifier
+        val cardShape = if (isWide) shapes.extraLargeIncreased else RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        val cardModifier = if (isWide) {
+            Modifier
+                .safeDrawingPadding()
+                .padding(end = 18.dp, top = 18.dp, bottom = 18.dp)
+                .width(380.dp)
+                .fillMaxHeight(0.88f)
+        } else {
+            Modifier
                 .widthIn(max = 680.dp)
                 .fillMaxWidth()
-                .clickable(enabled = false) {}
+        }
+        Surface(
+            shape = cardShape,
+            color = colorScheme.surfaceContainerLow,
+            tonalElevation = 8.dp,
+            shadowElevation = 20.dp,
+            border = if (isWide) BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.30f)) else null,
+            modifier = cardModifier.clickable(enabled = false) {}
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .safeDrawingPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .then(if (!isWide) Modifier.safeDrawingPadding() else Modifier)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colorScheme.onSurfaceVariant.copy(alpha = 0.34f),
-                        modifier = Modifier.width(40.dp).height(4.dp)
-                    ) {}
+                if (!isWide) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.onSurfaceVariant.copy(alpha = 0.34f),
+                            modifier = Modifier.width(40.dp).height(4.dp)
+                        ) {}
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -558,7 +695,7 @@ internal fun <T> ReaderChoices(entries: List<T>, label: (T) -> String, choose: (
         return
     }
     LazyColumn(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         items(entries) { entry ->
@@ -638,7 +775,7 @@ internal fun ReaderMarksPanel(session: ReaderSession, close: () -> Unit, edit: (
         return
     }
     LazyColumn(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(session.marks, key = { it.id }) { mark ->
@@ -688,7 +825,7 @@ internal fun ReaderNoteDialog(mark: ReaderMark?, close: () -> Unit, save: (Strin
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(note, { note = it }, label = { Text("笔记内容") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("暖黄" to 0x66F1C453L, "天蓝" to 0x6680BFFFL, "樱粉" to 0x66FF9FAFL).forEach { (label, value) ->
+                    listOf("暖黄" to 0x66F1C453L, "嫩绿" to 0x6681C784L, "樱粉" to 0x66FF9FAFL).forEach { (label, value) ->
                         FilterChip(
                             selected = color == value,
                             onClick = { color = value },
@@ -719,7 +856,7 @@ internal fun ReaderMorePanel(
 ) {
     val book = session.content ?: return
     Column(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (book.authorName.isNotBlank()) {

@@ -1,0 +1,302 @@
+package org.nsh07.pomodoro.ui.workspace
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.DetailPresentationStyle
+import org.ptilo.core.domain.DetailSidebarSide
+
+/**
+ * 借鉴 Android 17 AOSP BubbleBarView 的三态视觉模型：
+ * - [STASHED]: 收缩成小把手，最小化屏幕占用
+ * - [COLLAPSED]: 收纳堆叠态，最多展示 2 个头像 + 计数
+ * - [EXPANDED]: 横向展开最多 5 个可见气泡 + 溢出入口
+ */
+enum class BubbleBarVisualState {
+    STASHED,
+    COLLAPSED,
+    EXPANDED
+}
+
+enum class BubbleEdgeSide {
+    LEFT,
+    RIGHT
+}
+
+data class WorkspacePresentationState(
+    val style: DetailPresentationStyle = DetailPresentationStyle.SIDE_PANEL,
+    val sidebarSide: DetailSidebarSide = DetailSidebarSide.RIGHT,
+    val sidebarPinned: Boolean = true
+)
+
+data class ArtistWorkspace(
+    val workspaceId: String,
+    val artistId: Long,
+    val artistName: String,
+    val avatarUrl: String = "",
+    val artworkTabs: List<IllustSummaryDto> = emptyList(),
+    val activeWorkId: Long? = null,
+    val activeArtistTab: Int = 0,
+    val presentationState: WorkspacePresentationState = WorkspacePresentationState(),
+    val lastUsedAt: Long = 0L,
+    val dormant: Boolean = false
+) {
+    val activeWork: IllustSummaryDto?
+        get() = artworkTabs.firstOrNull { it.id == activeWorkId } ?: artworkTabs.firstOrNull()
+}
+
+/**
+ * Ptilo 画师工作区与气泡栏状态管理器。
+ *
+ * 设计要点（借鉴 AOSP BubbleBarController 与 WindowManager Shell 职责分离）：
+ * 1. 每个工作区拥有独立 [ArtistWorkspace.workspaceId]，同一画师多次打开互不串状态。
+ * 2. 每个工作区独立持有 [ArtistWorkspace.presentationState] 与 [ArtistWorkspace.artworkTabs]，
+ *    切换气泡仅切换宿主工作区，不覆盖各自详情呈现模式。
+ * 3. 收起气泡栏（[setBarState]）与返回主 Feed（[collapseToFeed]）只改变视觉容器，不销毁工作区；
+ *    只有显式关闭（[dismissWorkspace]）才移除实例。
+ * 4. 超过 [LRU_ACTIVE_LIMIT] 个工作区时自动标记较久未用实例为 [ArtistWorkspace.dormant] 休眠，
+ *    再次切回时自动唤醒。
+ */
+@Stable
+class WorkspaceManager(
+    initialWorkspaces: List<ArtistWorkspace> = emptyList(),
+    initialSelectedId: String? = null
+) {
+    companion object {
+        const val MAX_VISIBLE_EXPANDED = 5
+        const val MAX_VISIBLE_COLLAPSED = 2
+        const val LRU_ACTIVE_LIMIT = 4
+    }
+
+    private var seq = 1L
+    private var tick = 1L
+
+    val workspaces = mutableStateListOf<ArtistWorkspace>().apply {
+        addAll(initialWorkspaces)
+        seq = (size + 1).toLong()
+        tick = (maxOfOrNull { it.lastUsedAt } ?: 0L) + 1L
+    }
+
+    var selectedWorkspaceId by mutableStateOf(initialSelectedId)
+        private set
+
+    var isWorkspaceFocused by mutableStateOf(initialSelectedId != null)
+        private set
+
+    var barState by mutableStateOf(BubbleBarVisualState.COLLAPSED)
+        private set
+
+    var overflowOpen by mutableStateOf(false)
+        private set
+
+    var phoneEdgeSide by mutableStateOf(BubbleEdgeSide.RIGHT)
+        private set
+
+    var phoneVerticalFraction by mutableFloatStateOf(0.72f)
+        private set
+
+    var lastWakeupMessage by mutableStateOf<String?>(null)
+        private set
+
+    var lastTick by mutableLongStateOf(tick)
+        private set
+
+    val activeWorkspace: ArtistWorkspace?
+        get() = selectedWorkspaceId?.let { id -> workspaces.firstOrNull { it.workspaceId == id } }
+
+    fun visibleCollapsedBubbles(): List<ArtistWorkspace> =
+        workspaces.take(MAX_VISIBLE_COLLAPSED)
+
+    fun visibleExpandedBubbles(): List<ArtistWorkspace> =
+        workspaces.take(MAX_VISIBLE_EXPANDED)
+
+    fun overflowWorkspaces(): List<ArtistWorkspace> =
+        if (workspaces.size > MAX_VISIBLE_EXPANDED) workspaces.drop(MAX_VISIBLE_EXPANDED) else emptyList()
+
+    fun openArtist(
+        artistId: Long,
+        artistName: String,
+        avatarUrl: String = "",
+        defaultPresentation: WorkspacePresentationState = WorkspacePresentationState(),
+        forceNew: Boolean = false
+    ): ArtistWorkspace {
+        if (!forceNew) {
+            val existing = workspaces.firstOrNull { it.artistId == artistId }
+            if (existing != null) {
+                selectWorkspace(existing.workspaceId, collapseBar = true)
+                return activeWorkspace ?: existing
+            }
+        }
+        val id = "ws-${seq++}"
+        val now = ++tick
+        lastTick = now
+        val created = ArtistWorkspace(
+            workspaceId = id,
+            artistId = artistId,
+            artistName = artistName,
+            avatarUrl = avatarUrl,
+            presentationState = defaultPresentation,
+            lastUsedAt = now,
+            dormant = false
+        )
+        workspaces.add(0, created)
+        selectedWorkspaceId = id
+        isWorkspaceFocused = true
+        barState = BubbleBarVisualState.COLLAPSED
+        overflowOpen = false
+        recomputeLruDormancy()
+        return workspaces.first { it.workspaceId == id }
+    }
+
+    fun selectWorkspace(workspaceId: String, collapseBar: Boolean = false) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        val current = workspaces[index]
+        val wasDormant = current.dormant
+        val now = ++tick
+        lastTick = now
+        workspaces[index] = current.copy(lastUsedAt = now, dormant = false)
+        selectedWorkspaceId = workspaceId
+        isWorkspaceFocused = true
+        overflowOpen = false
+        if (collapseBar) {
+            barState = BubbleBarVisualState.COLLAPSED
+        }
+        recomputeLruDormancy()
+        lastWakeupMessage = if (wasDormant) "已从后台休眠恢复 ${current.artistName}" else null
+    }
+
+    fun collapseToFeed() {
+        isWorkspaceFocused = false
+        overflowOpen = false
+        if (barState == BubbleBarVisualState.EXPANDED) {
+            barState = BubbleBarVisualState.COLLAPSED
+        }
+    }
+
+    fun dismissWorkspace(workspaceId: String) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        workspaces.removeAt(index)
+        if (selectedWorkspaceId == workspaceId) {
+            val next = workspaces.firstOrNull()
+            selectedWorkspaceId = next?.workspaceId
+            if (next == null) {
+                isWorkspaceFocused = false
+                barState = BubbleBarVisualState.COLLAPSED
+            }
+        }
+        if (overflowWorkspaces().isEmpty()) {
+            overflowOpen = false
+        }
+        recomputeLruDormancy()
+    }
+
+    @JvmName("updateBarState")
+    fun setBarState(next: BubbleBarVisualState) {
+        barState = next
+        if (next != BubbleBarVisualState.EXPANDED) {
+            overflowOpen = false
+        }
+    }
+
+    fun toggleOverflow() {
+        if (overflowWorkspaces().isNotEmpty()) {
+            overflowOpen = !overflowOpen
+        } else {
+            overflowOpen = false
+        }
+    }
+
+    fun openArtworkInWorkspace(workspaceId: String, illust: IllustSummaryDto) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        val ws = workspaces[index]
+        val existingIdx = ws.artworkTabs.indexOfFirst { it.id == illust.id }
+        val updatedTabs = if (existingIdx >= 0) {
+            ws.artworkTabs.toMutableList().apply { set(existingIdx, illust) }
+        } else {
+            ws.artworkTabs + illust
+        }
+        workspaces[index] = ws.copy(
+            artworkTabs = updatedTabs,
+            activeWorkId = illust.id,
+            lastUsedAt = ++tick,
+            dormant = false
+        )
+        recomputeLruDormancy()
+    }
+
+    fun closeArtworkTab(workspaceId: String, workId: Long) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        val ws = workspaces[index]
+        val remaining = ws.artworkTabs.filterNot { it.id == workId }
+        val nextActive = if (ws.activeWorkId == workId) remaining.firstOrNull()?.id else ws.activeWorkId
+        workspaces[index] = ws.copy(artworkTabs = remaining, activeWorkId = nextActive)
+    }
+
+    fun updatePresentation(
+        workspaceId: String,
+        style: DetailPresentationStyle,
+        side: DetailSidebarSide,
+        pinned: Boolean? = null
+    ) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        val ws = workspaces[index]
+        workspaces[index] = ws.copy(
+            presentationState = ws.presentationState.copy(
+                style = style,
+                sidebarSide = side,
+                sidebarPinned = pinned ?: ws.presentationState.sidebarPinned
+            )
+        )
+    }
+
+    fun updateArtistMeta(workspaceId: String, name: String, avatarUrl: String) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        val ws = workspaces[index]
+        if (ws.artistName == name && ws.avatarUrl == avatarUrl) return
+        workspaces[index] = ws.copy(
+            artistName = name.ifBlank { ws.artistName },
+            avatarUrl = avatarUrl.ifBlank { ws.avatarUrl }
+        )
+    }
+
+    fun setActiveArtistSubTab(workspaceId: String, tab: Int) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        workspaces[index] = workspaces[index].copy(activeArtistTab = tab)
+    }
+
+    fun updatePhonePosition(side: BubbleEdgeSide, verticalFraction: Float) {
+        phoneEdgeSide = side
+        phoneVerticalFraction = verticalFraction.coerceIn(0.12f, 0.84f)
+    }
+
+    fun consumeWakeupMessage() {
+        lastWakeupMessage = null
+    }
+
+    private fun recomputeLruDormancy() {
+        val recentIds = workspaces
+            .sortedByDescending { it.lastUsedAt }
+            .take(LRU_ACTIVE_LIMIT)
+            .map { it.workspaceId }
+            .toSet()
+        for (i in workspaces.indices) {
+            val ws = workspaces[i]
+            val shouldDormant = ws.workspaceId !in recentIds
+            if (ws.dormant != shouldDormant) {
+                workspaces[i] = ws.copy(dormant = shouldDormant)
+            }
+        }
+    }
+}

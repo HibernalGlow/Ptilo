@@ -94,6 +94,17 @@ object PtiloDesktopImageCache {
                 scope.async {
                     try {
                         val fs = defaultPlatformFileSystem()
+                        if (url.startsWith("file://")) {
+                            val localPath = url.removePrefix("file://")
+                            if (fs.exists(localPath) && fs.fileSize(localPath) > 0L) {
+                                val bmp = runCatching { decodePtiloImageBitmap(fs.readBytes(localPath)) }.getOrNull()
+                                if (bmp != null) {
+                                    putMemory(url, bmp)
+                                    return@async bmp
+                                }
+                            }
+                            return@async null
+                        }
                         val diskPath = cacheFilePath(url)
                         if (fs.exists(diskPath) && fs.fileSize(diskPath) > 0L) {
                             runCatching { decodePtiloImageBitmap(fs.readBytes(diskPath)) }
@@ -300,6 +311,8 @@ private fun PtiloImageLoadingProgress(url: String) {
         }
     }
 }
+
+val LocalPtiloOpenArtist = staticCompositionLocalOf<((Long, String) -> Unit)?> { null }
 
 /**
  * 精致的画师/用户头像组件（支持详情页与瀑布流卡片小头像）：

@@ -1,0 +1,641 @@
+package org.nsh07.pomodoro.ui.workspace
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.shapes
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.PtiloAsyncImage
+import org.nsh07.pomodoro.ui.PtiloWindowTier
+import org.ptilo.core.domain.PtiloSettings
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.add
+import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.arrow_down
+import kotlin.math.roundToInt
+
+/**
+ * Workspace Bubble Bar（平板/桌面固定在底栏右侧，手机端表现为可左右吸附的悬浮气泡栈）。
+ * 借鉴 Android 17 AOSP BubbleBarView 的 Stashed / Collapsed / Expanded 三态模型。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PtiloWorkspaceBubbleBarOverlay(
+    manager: WorkspaceManager,
+    settings: PtiloSettings,
+    windowTier: PtiloWindowTier,
+    onSelectWorkspace: (String) -> Unit,
+    onDismissWorkspace: (String) -> Unit,
+    onOpenDiscoverFeed: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (manager.workspaces.isEmpty()) return
+
+    val motion = motionScheme
+    val isPhone = windowTier == PtiloWindowTier.PHONE
+    val density = LocalDensity.current
+
+    var draggingBubbleId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var dropHot by remember { mutableStateOf(false) }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize().zIndex(24f)) {
+        val containerWidthPx = with(density) { maxWidth.toPx() }
+        val containerHeightPx = with(density) { maxHeight.toPx() }
+
+        // 展开态外部遮罩：点击空白处收起为 Collapsed，不销毁工作区
+        AnimatedVisibility(
+            visible = manager.barState == BubbleBarVisualState.EXPANDED,
+            enter = fadeIn(motion.fastEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec())
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.16f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        manager.setBarState(BubbleBarVisualState.COLLAPSED)
+                    }
+            )
+        }
+
+        // 拖拽关闭目标区域（底部居中红色胶囊）
+        AnimatedVisibility(
+            visible = draggingBubbleId != null,
+            enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.85f),
+            exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.85f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp)
+                .zIndex(30f)
+        ) {
+            val zoneContainer by animateColorAsState(
+                if (dropHot) colorScheme.error else colorScheme.errorContainer
+            )
+            val zoneContent by animateColorAsState(
+                if (dropHot) colorScheme.onError else colorScheme.onErrorContainer
+            )
+            Surface(
+                shape = CircleShape,
+                color = zoneContainer,
+                contentColor = zoneContent,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(Res.drawable.clear),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (dropHot) "松手关闭该工作区" else "拖到此处关闭工作区",
+                        style = typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // 溢出列表弹层（超出 MAX_VISIBLE_EXPANDED = 5 的工作区）
+        val overflowItems = manager.overflowWorkspaces()
+        AnimatedVisibility(
+            visible = manager.barState == BubbleBarVisualState.EXPANDED && manager.overflowOpen && overflowItems.isNotEmpty(),
+            enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.92f),
+            exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.92f),
+            modifier = Modifier
+                .align(if (isPhone) Alignment.BottomCenter else Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(
+                    start = 16.dp,
+                    end = 18.dp,
+                    bottom = 86.dp
+                )
+                .zIndex(28f)
+        ) {
+            Surface(
+                shape = shapes.extraLarge,
+                color = colorScheme.surfaceContainerLow,
+                tonalElevation = 8.dp,
+                shadowElevation = 12.dp,
+                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                modifier = Modifier.widthIn(min = 240.dp, max = 300.dp).heightIn(max = 280.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "更多后台工作区 (${overflowItems.size})",
+                        style = typography.labelLarge,
+                        color = colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(overflowItems, key = { it.workspaceId }) { ws ->
+                            Surface(
+                                shape = shapes.medium,
+                                color = colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(shapes.medium)
+                                    .clickable { onSelectWorkspace(ws.workspaceId) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    BubbleAvatarImage(
+                                        workspace = ws,
+                                        settings = settings,
+                                        selected = false,
+                                        sizeDp = 32.dp
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = ws.artistName.ifBlank { "画师 #${ws.artistId}" },
+                                            style = typography.labelLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${ws.artworkTabs.size} 个作品${if (ws.dormant) " · 休眠" else ""}",
+                                            style = typography.labelSmall,
+                                            color = colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    TextButton(onClick = { onDismissWorkspace(ws.workspaceId) }) {
+                                        Text("关闭", color = colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 手机端收起/把手态可沿左右边缘拖动吸附；平板/桌面及手机展开态定位在底部
+        val isPhoneFloatingEdge = isPhone && manager.barState != BubbleBarVisualState.EXPANDED
+        var phoneTempDragX by remember { mutableFloatStateOf(0f) }
+        var phoneTempDragY by remember { mutableFloatStateOf(0f) }
+        var isDraggingPhoneStack by remember { mutableStateOf(false) }
+
+        val bubbleAlignment = when {
+            isPhoneFloatingEdge -> if (manager.phoneEdgeSide == BubbleEdgeSide.LEFT) Alignment.TopStart else Alignment.TopEnd
+            isPhone -> Alignment.BottomCenter
+            else -> Alignment.BottomEnd
+        }
+
+        val phoneTopDp = with(density) {
+            (containerHeightPx * manager.phoneVerticalFraction).toDp().coerceIn(72.dp, maxHeight - 104.dp)
+        }
+
+        Box(
+            modifier = Modifier
+                .align(bubbleAlignment)
+                .then(
+                    if (isPhoneFloatingEdge) {
+                        Modifier
+                            .padding(
+                                top = phoneTopDp,
+                                start = if (manager.phoneEdgeSide == BubbleEdgeSide.LEFT) 10.dp else 0.dp,
+                                end = if (manager.phoneEdgeSide == BubbleEdgeSide.RIGHT) 10.dp else 0.dp
+                            )
+                            .offset {
+                                if (isDraggingPhoneStack) IntOffset(phoneTempDragX.roundToInt(), phoneTempDragY.roundToInt())
+                                else IntOffset.Zero
+                            }
+                            .pointerInput(manager.phoneEdgeSide, manager.phoneVerticalFraction, containerWidthPx, containerHeightPx) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        isDraggingPhoneStack = true
+                                        phoneTempDragX = 0f
+                                        phoneTempDragY = 0f
+                                    },
+                                    onDragEnd = {
+                                        val baseX = if (manager.phoneEdgeSide == BubbleEdgeSide.LEFT) 40f else containerWidthPx - 40f
+                                        val finalX = baseX + phoneTempDragX
+                                        val nextSide = if (finalX < containerWidthPx * 0.5f) BubbleEdgeSide.LEFT else BubbleEdgeSide.RIGHT
+                                        val baseY = containerHeightPx * manager.phoneVerticalFraction
+                                        val nextFraction = ((baseY + phoneTempDragY) / containerHeightPx.coerceAtLeast(1f)).coerceIn(0.14f, 0.82f)
+                                        manager.updatePhonePosition(nextSide, nextFraction)
+                                        isDraggingPhoneStack = false
+                                        phoneTempDragX = 0f
+                                        phoneTempDragY = 0f
+                                    },
+                                    onDragCancel = {
+                                        isDraggingPhoneStack = false
+                                        phoneTempDragX = 0f
+                                        phoneTempDragY = 0f
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        phoneTempDragX += dragAmount.x
+                                        phoneTempDragY += dragAmount.y
+                                    }
+                                )
+                            }
+                    } else {
+                        Modifier
+                            .navigationBarsPadding()
+                            .padding(
+                                start = 14.dp,
+                                end = if (isPhone) 14.dp else 18.dp,
+                                bottom = if (isPhone) 14.dp else 18.dp
+                            )
+                    }
+                )
+        ) {
+            AnimatedContent(
+                targetState = manager.barState,
+                transitionSpec = {
+                    (fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.9f))
+                        .togetherWith(fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastEffectsSpec(), targetScale = 0.9f))
+                }
+            ) { currentBarState ->
+                when (currentBarState) {
+                    BubbleBarVisualState.STASHED -> {
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.inverseSurface.copy(alpha = 0.9f),
+                            contentColor = colorScheme.inverseOnSurface,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { manager.setBarState(BubbleBarVisualState.COLLAPSED) }
+                                .semantics { contentDescription = "展开画师工作区气泡栏" }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(26.dp)
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(colorScheme.inverseOnSurface.copy(alpha = 0.78f))
+                                )
+                                Text(
+                                    text = "${manager.workspaces.size}",
+                                    style = typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    BubbleBarVisualState.COLLAPSED -> {
+                        val visible = manager.visibleCollapsedBubbles()
+                        val extra = (manager.workspaces.size - visible.size).coerceAtLeast(0)
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.surfaceContainer,
+                            tonalElevation = 6.dp,
+                            shadowElevation = 8.dp,
+                            border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { manager.setBarState(BubbleBarVisualState.EXPANDED) }
+                                .semantics { contentDescription = "展开画师工作区列表，当前共 ${manager.workspaces.size} 个" }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 6.dp, end = if (extra > 0) 10.dp else 6.dp, top = 5.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                visible.forEachIndexed { idx, ws ->
+                                    Box(modifier = Modifier.offset(x = (-10 * idx).dp)) {
+                                        BubbleAvatarImage(
+                                            workspace = ws,
+                                            settings = settings,
+                                            selected = manager.isWorkspaceFocused && ws.workspaceId == manager.selectedWorkspaceId,
+                                            sizeDp = 38.dp
+                                        )
+                                    }
+                                }
+                                if (extra > 0) {
+                                    Spacer(Modifier.width((2 - visible.size * 4).coerceAtLeast(2).dp))
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colorScheme.primaryContainer,
+                                        contentColor = colorScheme.onPrimaryContainer
+                                    ) {
+                                        Text(
+                                            text = "+$extra",
+                                            style = typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    BubbleBarVisualState.EXPANDED -> {
+                        val visible = manager.visibleExpandedBubbles()
+                        val overflowCount = manager.overflowWorkspaces().size
+                        Surface(
+                            shape = RoundedCornerShape(28.dp),
+                            color = colorScheme.surfaceContainer,
+                            tonalElevation = 8.dp,
+                            shadowElevation = 12.dp,
+                            border = BorderStroke(1.dp, colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                visible.forEach { ws ->
+                                    val isSelected = manager.isWorkspaceFocused && ws.workspaceId == manager.selectedWorkspaceId
+                                    val isBeingDragged = draggingBubbleId == ws.workspaceId
+                                    val sameArtistCount = manager.workspaces.count { it.artistId == ws.artistId }
+                                    Box(
+                                        modifier = Modifier
+                                            .then(
+                                                if (isBeingDragged) {
+                                                    Modifier
+                                                        .offset { IntOffset(dragOffsetX.roundToInt(), dragOffsetY.roundToInt()) }
+                                                        .zIndex(40f)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .pointerInput(ws.workspaceId) {
+                                                detectDragGestures(
+                                                    onDragStart = {
+                                                        draggingBubbleId = ws.workspaceId
+                                                        dragOffsetX = 0f
+                                                        dragOffsetY = 0f
+                                                        dropHot = false
+                                                    },
+                                                    onDragEnd = {
+                                                        val shouldDismiss = dropHot
+                                                        draggingBubbleId = null
+                                                        dragOffsetX = 0f
+                                                        dragOffsetY = 0f
+                                                        dropHot = false
+                                                        if (shouldDismiss) onDismissWorkspace(ws.workspaceId)
+                                                    },
+                                                    onDragCancel = {
+                                                        draggingBubbleId = null
+                                                        dragOffsetX = 0f
+                                                        dragOffsetY = 0f
+                                                        dropHot = false
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        dragOffsetX += dragAmount.x
+                                                        dragOffsetY += dragAmount.y
+                                                        // 向下或向底部中心拖出即高亮关闭区
+                                                        dropHot = dragOffsetY > 42f || dragOffsetY < -110f
+                                                    }
+                                                )
+                                            }
+                                    ) {
+                                        BubbleItemTile(
+                                            workspace = ws,
+                                            settings = settings,
+                                            selected = isSelected,
+                                            showInstanceBadge = sameArtistCount > 1,
+                                            onClick = { onSelectWorkspace(ws.workspaceId) },
+                                            onDismiss = { onDismissWorkspace(ws.workspaceId) }
+                                        )
+                                    }
+                                }
+
+                                if (overflowCount > 0) {
+                                    FilledTonalIconButton(
+                                        onClick = { manager.toggleOverflow() },
+                                        shapes = IconButtonDefaults.shapes(),
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Text("+$overflowCount", style = typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
+                                FilledTonalIconButton(
+                                    onClick = onOpenDiscoverFeed,
+                                    shapes = IconButtonDefaults.shapes(),
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(Res.drawable.add),
+                                        contentDescription = "返回发现流打开新画师",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                FilledTonalIconButton(
+                                    onClick = { manager.setBarState(BubbleBarVisualState.STASHED) },
+                                    shapes = IconButtonDefaults.shapes(),
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(Res.drawable.arrow_down),
+                                        contentDescription = "收起为把手（不关闭工作区）",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BubbleItemTile(
+    workspace: ArtistWorkspace,
+    settings: PtiloSettings,
+    selected: Boolean,
+    showInstanceBadge: Boolean,
+    onClick: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(modifier = Modifier.size(46.dp)) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .clickable(onClick = onClick)
+                .semantics {
+                    contentDescription = "${workspace.artistName} 工作区 ${workspace.workspaceId}"
+                }
+        ) {
+            BubbleAvatarImage(
+                workspace = workspace,
+                settings = settings,
+                selected = selected,
+                sizeDp = 42.dp
+            )
+        }
+
+        // 作品标签数量徽标
+        if (workspace.artworkTabs.isNotEmpty()) {
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.tertiary,
+                contentColor = colorScheme.onTertiary,
+                modifier = Modifier.align(Alignment.BottomEnd)
+            ) {
+                Text(
+                    text = "${workspace.artworkTabs.size}",
+                    style = typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+        } else if (showInstanceBadge) {
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.secondaryContainer,
+                contentColor = colorScheme.onSecondaryContainer,
+                modifier = Modifier.align(Alignment.BottomEnd)
+            ) {
+                Text(
+                    text = workspace.workspaceId.removePrefix("ws-"),
+                    style = typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+        }
+
+        // 选中态或展开态可点击右上角 × 关闭工作区
+        if (selected) {
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.error,
+                contentColor = colorScheme.onError,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onDismiss)
+                    .semantics { contentDescription = "关闭 ${workspace.artistName} 工作区" }
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        painter = painterResource(Res.drawable.clear),
+                        contentDescription = null,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BubbleAvatarImage(
+    workspace: ArtistWorkspace,
+    settings: PtiloSettings,
+    selected: Boolean,
+    sizeDp: androidx.compose.ui.unit.Dp
+) {
+    val cornerRadius by animateDpAsState(targetValue = if (selected) 14.dp else sizeDp / 2)
+    val shape = RoundedCornerShape(cornerRadius)
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.primary else colorScheme.surfaceContainerLowest
+    )
+    Surface(
+        shape = shape,
+        color = colorScheme.primaryContainer,
+        border = BorderStroke(if (selected) 2.5.dp else 1.5.dp, borderColor),
+        modifier = Modifier
+            .size(sizeDp)
+            .alpha(if (workspace.dormant) 0.58f else 1f)
+    ) {
+        if (workspace.avatarUrl.isNotBlank()) {
+            PtiloAsyncImage(
+                url = workspace.avatarUrl,
+                settings = settings,
+                contentDescription = workspace.artistName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().clip(shape)
+            )
+        } else {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Text(
+                    text = workspace.artistName.take(2).ifBlank { "P" },
+                    style = typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colorScheme.onPrimaryContainer
+                )
+            }
+        }
+    }
+}

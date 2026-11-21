@@ -16,10 +16,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.application.addNovelMarker
 import org.ptilo.core.application.getNovelMarkers
@@ -81,7 +77,7 @@ internal class ReaderSession(
             loading = true; error = null
             try {
                 val saved = withContext(Dispatchers.IO) { store.cached(source) }
-                val value = if (saved != null && !refresh) { cached = true; saved } else {
+                val value = if (saved != null && !refresh && (isLocal || saved.images != null || !saved.text.contains("[uploadedimage:") && !saved.text.contains("[pixivimage:"))) { cached = true; saved } else {
                     val id = novelId ?: error("本地缓存不存在，请重新导入 TXT")
                     verifyAccount()
                     val response = useCases.readNovel(id, recordVisit = false)
@@ -113,8 +109,8 @@ internal class ReaderSession(
                 verifyAccount()
                 val resume = if (content == null) savedPosition.first.resolve(value.text) else ReaderAnchor.at(document?.source.orEmpty(), offset).resolve(value.text)
                 content = value; document = parsed; marks = savedPosition.second
-                // Additive DTO metadata is optional, keeping the reader source-compatible with older caches.
-                images = Json.encodeToJsonElement(value).jsonObject["images"]?.jsonObject?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
+                images = value.images.orEmpty()
+                resolvedImageUrls.clear()
                 seek(resume)
             } catch (cancel: CancellationException) { throw cancel }
             catch (failure: Exception) { error = failure.message ?: "读取失败" }
@@ -282,15 +278,15 @@ internal class ReaderSession(
         }
     }
     fun peekResolvedImage(target: String): String? {
-        val reference = target.substringAfter(':')
-        return resolvedImageUrls[target] ?: images[target] ?: images[reference]
+        val firstPage = target.removeSuffix("-0")
+        return resolvedImageUrls[target] ?: images[target] ?: images[firstPage].takeIf { firstPage != target }
     }
     suspend fun resolveImage(target: String): String? {
         peekResolvedImage(target)?.let { return it }
         val reference = target.substringAfter(':')
         if (!target.startsWith("pixivimage:")) return null
         val id = reference.substringBefore('-').toLongOrNull() ?: return null
-        val page = reference.substringAfter('-', "1").toIntOrNull()?.minus(1)?.coerceAtLeast(0) ?: 0
+        val page = reference.substringAfter('-', "0").toIntOrNull()?.coerceAtLeast(0) ?: 0
         verifyAccount()
         val result = useCases.getIllustrationDetail(id)
         currentCoroutineContext().ensureActive(); verifyAccount()

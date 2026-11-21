@@ -46,7 +46,9 @@ fun PtiloMeHostView(
     onRefreshTasks: () -> Unit,
     onCancelTask: (String) -> Unit,
     onOpenDownloadFolder: () -> Unit,
-    renderSettingsPage: @Composable () -> Unit
+    renderSettingsPage: @Composable () -> Unit,
+    onRetryTask: (String?) -> Unit = {},
+    onOpenDownloadedWork: (DownloadTaskDto) -> Unit = {}
 ) {
     val motion = motionScheme
     val subStateHolder = rememberSaveableStateHolder()
@@ -115,7 +117,12 @@ fun PtiloMeHostView(
                     bottomPadding = bottomPadding,
                     onRefresh = onRefreshTasks,
                     onCancel = onCancelTask,
-                    onOpenFolder = onOpenDownloadFolder
+                    onOpenFolder = onOpenDownloadFolder,
+                    windowTier = windowTier,
+                    selectedIllustId = selectedIllustId,
+                    onRetry = onRetryTask,
+                    onOpenIllust = onOpenDownloadedWork,
+                    onOpenNovel = onOpenDownloadedWork
                 )
                 MeSubDestination.STATS -> org.nsh07.pomodoro.ui.stats.PtiloStatisticsPage(
                     accountId = authStatus?.activeAccount?.userId,

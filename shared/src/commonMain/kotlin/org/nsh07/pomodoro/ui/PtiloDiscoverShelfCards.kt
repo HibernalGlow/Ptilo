@@ -319,6 +319,7 @@ fun DiscoverIllustHorizontalCard(
             }
 
             // Bottom info
+            val openArtistFromLocal = LocalPtiloOpenArtist.current
             Column(
                 modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
@@ -329,13 +330,35 @@ fun DiscoverIllustHorizontalCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = illust.authorName,
-                    style = typography.labelSmall.copy(fontSize = 11.sp),
-                    color = Color.White.copy(alpha = 0.75f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .then(
+                            if (illust.authorId > 0L && openArtistFromLocal != null) {
+                                Modifier.clickable { openArtistFromLocal(illust.authorId, illust.authorName) }
+                            } else Modifier
+                        )
+                        .padding(vertical = 1.dp)
+                ) {
+                    if (settings.cardShowAuthorAvatar) {
+                        PtiloAuthorAvatar(
+                            avatarUrl = illust.authorAvatarUrl,
+                            authorName = illust.authorName,
+                            settings = settings,
+                            size = 16.dp,
+                            borderColor = Color.White.copy(alpha = 0.35f)
+                        )
+                    }
+                    Text(
+                        text = illust.authorName,
+                        style = typography.labelSmall.copy(fontSize = 11.sp),
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

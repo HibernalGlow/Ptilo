@@ -255,10 +255,20 @@ fun PtiloMainTopBar(
                 contentPadding = PaddingValues(horizontal = if (isPhone) 10.dp else 14.dp, vertical = 8.dp),
                 modifier = Modifier.height(40.dp)
             ) {
-                Icon(painterResource(Res.drawable.pfp), contentDescription = null, modifier = Modifier.size(18.dp))
+                val activeAcc = authStatus?.activeAccount
+                if (activeAcc != null) {
+                    PtiloAuthorAvatar(
+                        avatarUrl = activeAcc.avatarUrl,
+                        authorName = activeAcc.userName,
+                        settings = settings,
+                        size = 22.dp
+                    )
+                } else {
+                    Icon(painterResource(Res.drawable.pfp), contentDescription = null, modifier = Modifier.size(18.dp))
+                }
                 if (!isPhone) {
                     Spacer(Modifier.width(6.dp))
-                    Text(authStatus?.activeAccount?.userName ?: strings.notLoggedIn, style = typography.labelLarge)
+                    Text(activeAcc?.userName ?: strings.notLoggedIn, style = typography.labelLarge)
                 }
             }
         }

@@ -274,7 +274,10 @@ fun PtiloTabRouter(
                 bottomPadding = bottomPad,
                 onRefresh = onRefreshTasks,
                 onCancel = onCancelTask,
-                onOpenFolder = onOpenDownloadFolder
+                onOpenFolder = onOpenDownloadFolder,
+                windowTier = windowTier,
+                selectedIllustId = selectedIllust?.id,
+                onOpenIllust = onSelectIllust.let { select -> { task -> select(task.toIllustSummary()) } }
             )
 
             PtiloTab.STATS -> org.nsh07.pomodoro.ui.stats.PtiloStatisticsPage(

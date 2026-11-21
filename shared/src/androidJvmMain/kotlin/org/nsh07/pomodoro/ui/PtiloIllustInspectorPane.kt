@@ -202,11 +202,11 @@ internal fun IllustInspectorPane(
                     }
                 }
 
-                // 顶部 Expressive 标题与形态/Pin 控制栏
+                // 顶部 Expressive 标题与形态/Pin 控制栏（紧凑高度，把最大面积留给画作）
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -274,6 +274,7 @@ internal fun IllustInspectorPane(
                 @Composable
                 fun MetadataAndActionsContent(
                     targetIllust: IllustSummaryDto,
+                    twoColumnBento: Boolean = false,
                     modifier: Modifier = Modifier
                 ) {
                     val authorInteraction = remember { MutableInteractionSource() }
@@ -290,20 +291,17 @@ internal fun IllustInspectorPane(
                         label = "detail_author_arrow"
                     )
 
-                    Column(
-                        modifier = modifier,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        // 1. Expressive 作品标题 + 画师 + 指标胶囊 Hero 卡片
+                    @Composable
+                    fun HeroCard(cardModifier: Modifier = Modifier) {
                         Surface(
                             shape = shapes.extraLarge,
                             color = colorScheme.surfaceContainer,
                             border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = cardModifier
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
                                     text = targetIllust.title.ifBlank { "无题" },
@@ -313,7 +311,6 @@ internal fun IllustInspectorPane(
                                     overflow = TextOverflow.Ellipsis
                                 )
 
-                                // 画师卡片入口 + 系列入口
                                 Surface(
                                     onClick = onOpenArtist,
                                     interactionSource = authorInteraction,
@@ -324,22 +321,15 @@ internal fun IllustInspectorPane(
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)
                                     ) {
-                                        Surface(
-                                            shape = authorAvatarShape,
-                                            color = colorScheme.primaryContainer,
-                                            contentColor = colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(34.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    painterResource(Res.drawable.pfp),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
+                                        PtiloAuthorAvatar(
+                                            avatarUrl = targetIllust.authorAvatarUrl,
+                                            authorName = targetIllust.authorName,
+                                            settings = settings,
+                                            size = 32.dp,
+                                            shape = authorAvatarShape
+                                        )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = targetIllust.authorName.ifBlank { "画师 #${targetIllust.authorId}" },
@@ -374,7 +364,7 @@ internal fun IllustInspectorPane(
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                         ) {
                                             Text(
                                                 text = "系列 · 《$stitle》",
@@ -391,7 +381,6 @@ internal fun IllustInspectorPane(
                                     }
                                 }
 
-                                // 语义配色指标胶囊条
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -435,17 +424,19 @@ internal fun IllustInspectorPane(
                                 }
                             }
                         }
+                    }
 
-                        // 2. Expressive 核心操作行（下载原图 + 弹性收藏 + 稍后再看）
+                    @Composable
+                    fun ActionRow(rowModifier: Modifier = Modifier) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = rowModifier,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
                                 onClick = onDownload,
                                 shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                 modifier = Modifier.weight(1f).height(44.dp)
                             ) {
                                 Icon(
@@ -540,133 +531,140 @@ internal fun IllustInspectorPane(
                                 onMessage = onMessage
                             )
                         }
+                    }
 
-                        // 3. 标签区（Expressive 胶囊芯片）
-                        val searchableTags = detailTags.ifEmpty { targetIllust.tagDetails }.distinctBy { it.name }
-                        val legacyLabels = if (searchableTags.isEmpty()) targetIllust.tags.distinct() else emptyList()
-                        if (searchableTags.isNotEmpty() || legacyLabels.isNotEmpty()) {
-                            DetailSectionHeader(
-                                title = "作品标签",
-                                badgeText = "${searchableTags.size + legacyLabels.size}",
-                                accentColor = colorScheme.primary
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                searchableTags.forEach { tag ->
-                                    DetailExpressiveTagChip(
-                                        tag = tag.displayName,
-                                        onClick = { onTagClick(tag.name) }
-                                    )
+                    @Composable
+                    fun TagsAndRelatedSection(sectionModifier: Modifier = Modifier) {
+                        Column(modifier = sectionModifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val searchableTags = detailTags.ifEmpty { targetIllust.tagDetails }.distinctBy { it.name }
+                            val legacyLabels = if (searchableTags.isEmpty()) targetIllust.tags.distinct() else emptyList()
+                            if (searchableTags.isNotEmpty() || legacyLabels.isNotEmpty()) {
+                                DetailSectionHeader(
+                                    title = "作品标签",
+                                    badgeText = "${searchableTags.size + legacyLabels.size}",
+                                    accentColor = colorScheme.primary
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    searchableTags.forEach { tag ->
+                                        DetailExpressiveTagChip(
+                                            tag = tag.displayName,
+                                            onClick = { onTagClick(tag.name) }
+                                        )
+                                    }
+                                    legacyLabels.forEach { label ->
+                                        Text("#$label", style = typography.labelSmall, color = colorScheme.primary)
+                                    }
                                 }
-                                legacyLabels.forEach { label ->
-                                    Text("#$label", style = typography.labelSmall, color = colorScheme.primary)
+                            }
+
+                            if (relatedItems.isNotEmpty()) {
+                                DetailSectionHeader(
+                                    title = "相关作品推荐",
+                                    badgeText = "${relatedItems.size}",
+                                    accentColor = colorScheme.secondary
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    relatedItems.forEach { rel ->
+                                        DetailRelatedThumbCard(
+                                            illust = rel,
+                                            settings = settings,
+                                            onClick = { onSelectRelated(rel) }
+                                        )
+                                    }
                                 }
                             }
                         }
+                    }
 
-                        // 4. 相关作品推荐（带悬停轻缩放与多页角标）
-                        if (relatedItems.isNotEmpty()) {
+                    @Composable
+                    fun CommentsSection(sectionModifier: Modifier = Modifier) {
+                        Column(modifier = sectionModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             DetailSectionHeader(
-                                title = "相关作品推荐",
-                                badgeText = "${relatedItems.size}",
-                                accentColor = colorScheme.secondary
+                                title = "评论",
+                                badgeText = "${comments.size}",
+                                accentColor = colorScheme.tertiary
                             )
                             Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                relatedItems.forEach { rel ->
-                                    DetailRelatedThumbCard(
-                                        illust = rel,
-                                        settings = settings,
-                                        onClick = { onSelectRelated(rel) }
-                                    )
-                                }
-                            }
-                        }
-
-                        // 5. 评论区
-                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
-                        DetailSectionHeader(
-                            title = "评论",
-                            badgeText = "${comments.size}",
-                            accentColor = colorScheme.tertiary
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = commentDraft,
-                                onValueChange = { commentDraft = it },
-                                placeholder = { Text("发表评论...", style = typography.bodyMedium) },
-                                singleLine = true,
-                                shape = CircleShape,
-                                modifier = Modifier.weight(1f)
-                            )
-                            FilledTonalButton(
-                                onClick = {
-                                    if (commentDraft.isBlank() || postingComment) return@FilledTonalButton
-                                    postingComment = true
-                                    scope.launch {
-                                        val res = pixivUseCases.postIllustComment(targetIllust.id, commentDraft)
-                                        if (res.ok) {
-                                            commentDraft = ""
-                                            comments = pixivUseCases.getIllustComments(targetIllust.id).data.orEmpty()
+                                OutlinedTextField(
+                                    value = commentDraft,
+                                    onValueChange = { commentDraft = it },
+                                    placeholder = { Text("发表评论...", style = typography.bodyMedium) },
+                                    singleLine = true,
+                                    shape = CircleShape,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilledTonalButton(
+                                    onClick = {
+                                        if (commentDraft.isBlank() || postingComment) return@FilledTonalButton
+                                        postingComment = true
+                                        scope.launch {
+                                            val res = pixivUseCases.postIllustComment(targetIllust.id, commentDraft)
+                                            if (res.ok) {
+                                                commentDraft = ""
+                                                comments = pixivUseCases.getIllustComments(targetIllust.id).data.orEmpty()
+                                            }
+                                            postingComment = false
                                         }
-                                        postingComment = false
-                                    }
-                                },
-                                enabled = !postingComment && commentDraft.isNotBlank(),
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                            ) { Text("发送") }
-                        }
-                        if (comments.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                comments.take(8).forEach { c ->
-                                    Surface(
-                                        shape = shapes.large,
-                                        color = colorScheme.surfaceContainer,
-                                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.18f)),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalAlignment = Alignment.Top
+                                    },
+                                    enabled = !postingComment && commentDraft.isNotBlank(),
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                                ) { Text("发送") }
+                            }
+                            if (comments.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    comments.take(8).forEach { c ->
+                                        Surface(
+                                            shape = shapes.large,
+                                            color = colorScheme.surfaceContainer,
+                                            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.18f)),
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = colorScheme.primaryContainer.copy(alpha = 0.72f),
-                                                contentColor = colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(28.dp)
+                                            val openCommentUser = LocalPtiloOpenArtist.current
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.Top
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
+                                                PtiloAuthorAvatar(
+                                                    avatarUrl = c.userAvatarUrl,
+                                                    authorName = c.userName,
+                                                    settings = settings,
+                                                    size = 28.dp,
+                                                    modifier = Modifier
+                                                        .clip(CircleShape)
+                                                        .then(
+                                                            if (c.userId > 0L && openCommentUser != null) {
+                                                                Modifier.clickable { openCommentUser(c.userId, c.userName) }
+                                                            } else Modifier
+                                                        )
+                                                )
+                                                Column(
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
                                                     Text(
-                                                        text = c.userName.take(1).ifBlank { "?" },
-                                                        style = typography.labelMedium
+                                                        text = c.userName,
+                                                        style = typography.labelLarge,
+                                                        color = colorScheme.primary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = c.comment,
+                                                        style = typography.bodySmall,
+                                                        color = colorScheme.onSurface
                                                     )
                                                 }
-                                            }
-                                            Column(
-                                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(
-                                                    text = c.userName,
-                                                    style = typography.labelLarge,
-                                                    color = colorScheme.primary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = c.comment,
-                                                    style = typography.bodySmall,
-                                                    color = colorScheme.onSurface
-                                                )
                                             }
                                         }
                                     }
@@ -674,9 +672,58 @@ internal fun IllustInspectorPane(
                             }
                         }
                     }
+
+                    if (twoColumnBento) {
+                        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                HeroCard(Modifier.weight(1.25f))
+                                Surface(
+                                    shape = shapes.extraLarge,
+                                    color = colorScheme.surfaceContainer,
+                                    border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            text = "快捷操作",
+                                            style = typography.labelLarge,
+                                            color = colorScheme.onSurfaceVariant
+                                        )
+                                        ActionRow(Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                TagsAndRelatedSection(Modifier.weight(1.1f))
+                                CommentsSection(Modifier.weight(1f))
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = modifier,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            HeroCard(Modifier.fillMaxWidth())
+                            ActionRow(Modifier.fillMaxWidth())
+                            TagsAndRelatedSection(Modifier.fillMaxWidth())
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
+                            CommentsSection(Modifier.fillMaxWidth())
+                        }
+                    }
                 }
 
-                // 切换不同作品时的丝滑淡入轻缩放转场
+                // 切换不同作品时的丝滑淡入轻缩放转场 + 图片显示面积优先响应式排版
                 AnimatedContent(
                     targetState = illust,
                     contentKey = { it.id },
@@ -687,59 +734,81 @@ internal fun IllustInspectorPane(
                     label = "detail_illust_content_switch",
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 ) { activeIllust ->
-                    if (isWideOverlay) {
-                        // 悬浮居中 / 圆顶展开 宽屏双栏 Expressive 布局：左侧完整画作与多图 Carousel，右侧信息与互动
-                        Row(
-                            modifier = Modifier.fillMaxSize().padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(18.dp)
-                        ) {
-                            Box(
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val imageRatio = if (activeIllust.width > 0 && activeIllust.height > 0) {
+                            activeIllust.width.toFloat() / activeIllust.height.toFloat()
+                        } else {
+                            0.85f
+                        }
+                        val plan = remember(maxWidth, maxHeight, imageRatio, isPhone, pageUrls.size) {
+                            computeDetailResponsivePlan(
+                                availableWidthDp = (maxWidth.value - 24f).coerceAtLeast(240f),
+                                availableHeightDp = (maxHeight.value - 24f).coerceAtLeast(320f),
+                                imageAspectRatio = imageRatio,
+                                isPhone = isPhone,
+                                isMultiPage = pageUrls.size > 1
+                            )
+                        }
+
+                        if (plan.mode == DetailResponsiveMode.SPLIT_HORIZONTAL) {
+                            // 宽画布 + 紧凑侧信息栏：把 68%~74% 宽度留给画作，消除大面积留白
+                            Row(
+                                modifier = Modifier.fillMaxSize().padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                ) {
+                                    IllustMediaShowcase(
+                                        illust = activeIllust,
+                                        pageUrls = pageUrls,
+                                        settings = settings,
+                                        fillAvailableHeight = true,
+                                        isPhone = isPhone,
+                                        carouselHeightDp = plan.carouselHeightDp.dp,
+                                        onOpenViewer = onOpenViewer,
+                                        onCurrentPageChange = { activePageIndex = it },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                MetadataAndActionsContent(
+                                    targetIllust = activeIllust,
+                                    twoColumnBento = false,
+                                    modifier = Modifier
+                                        .width(plan.sideMetaWidthDp.dp)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState())
+                                )
+                            }
+                        } else {
+                            // 全宽大图置顶 + 下方响应式信息区（宽屏自动双栏 Bento，侧栏/手机流畅单栏）
+                            Column(
                                 modifier = Modifier
-                                    .weight(1.15f)
-                                    .fillMaxHeight()
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 IllustMediaShowcase(
                                     illust = activeIllust,
                                     pageUrls = pageUrls,
                                     settings = settings,
-                                    fillAvailableHeight = true,
+                                    fillAvailableHeight = false,
                                     isPhone = isPhone,
+                                    maxHeightDp = plan.stackedMediaMaxHeightDp.dp,
+                                    carouselHeightDp = plan.carouselHeightDp.dp,
                                     onOpenViewer = onOpenViewer,
                                     onCurrentPageChange = { activePageIndex = it },
-                                    modifier = Modifier.fillMaxSize()
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                MetadataAndActionsContent(
+                                    targetIllust = activeIllust,
+                                    twoColumnBento = plan.stackedTwoColumnMeta,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
-                            MetadataAndActionsContent(
-                                targetIllust = activeIllust,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState())
-                            )
-                        }
-                    } else {
-                        // 侧栏（固定 / 悬浮）与手机单栏布局
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            IllustMediaShowcase(
-                                illust = activeIllust,
-                                pageUrls = pageUrls,
-                                settings = settings,
-                                fillAvailableHeight = false,
-                                isPhone = isPhone,
-                                onOpenViewer = onOpenViewer,
-                                onCurrentPageChange = { activePageIndex = it },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            MetadataAndActionsContent(
-                                targetIllust = activeIllust,
-                                modifier = Modifier.fillMaxWidth()
-                            )
                         }
                     }
                 }

@@ -35,8 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import androidx.compose.foundation.clickable
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
+import org.nsh07.pomodoro.ui.LocalPtiloOpenArtist
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
+import org.nsh07.pomodoro.ui.PtiloAuthorAvatar
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PtiloSettings
@@ -349,23 +352,30 @@ fun PtiloNovelCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (onOpenAuthor != null && novel.authorId > 0) {
-                    TextButton(
-                        onClick = { onOpenAuthor(novel.authorId, novel.authorName) },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.heightIn(min = 24.dp)
-                    ) {
-                        Text(
-                            novel.authorName.ifBlank { "作者 #${novel.authorId}" },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else {
+                val openArtistFromLocal = LocalPtiloOpenArtist.current
+                val resolvedOpenAuthor: (() -> Unit)? = when {
+                    novel.authorId > 0 && onOpenAuthor != null -> ({ onOpenAuthor(novel.authorId, novel.authorName) })
+                    novel.authorId > 0 && openArtistFromLocal != null -> ({ openArtistFromLocal(novel.authorId, novel.authorName) })
+                    else -> null
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .then(if (resolvedOpenAuthor != null) Modifier.clickable(onClick = resolvedOpenAuthor) else Modifier)
+                        .padding(end = 4.dp, top = 2.dp, bottom = 2.dp)
+                ) {
+                    PtiloAuthorAvatar(
+                        avatarUrl = novel.authorAvatarUrl,
+                        authorName = novel.authorName,
+                        settings = settings ?: PtiloSettings(),
+                        size = 20.dp
+                    )
                     Text(
-                        novel.authorName.ifBlank { "作者未知" },
+                        novel.authorName.ifBlank { if (novel.authorId > 0) "作者 #${novel.authorId}" else "作者未知" },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (resolvedOpenAuthor != null) colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
