@@ -1,6 +1,7 @@
 package org.ptilo.core.domain
 
 import kotlinx.serialization.Serializable
+import org.ptilo.core.domain.download.OverwritePolicy
 
 @Serializable
 enum class ImageHostMode(val ordinalValue: Int, val displayName: String) {
@@ -396,6 +397,9 @@ data class PtiloSettings(
     // 下载偏好（Ptilo 拓展）
     val downloadConcurrentTasks: Int = 3,
     val fileNameTemplate: String = "{id}_{title}_p{page}",
+    val downloadOverwritePolicy: OverwritePolicy = OverwritePolicy.Replace,
+    val downloadPageIndexFrom1: Boolean = true,
+    val downloadPadPageNumber: Boolean = false,
     val ugoiraSaveFormat: Int = 1,
 
     // 桌面与 CLI 专属命名空间（Ptilo 拓展）

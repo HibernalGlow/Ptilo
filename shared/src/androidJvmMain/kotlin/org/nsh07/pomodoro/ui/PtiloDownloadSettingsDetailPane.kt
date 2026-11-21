@@ -81,7 +81,9 @@ internal fun DownloadSettingsDetailPane(
                             shape = shapes.large,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        val previewName = remember(settings.fileNameTemplate) {
+                        val previewName = remember(
+                            settings.fileNameTemplate, settings.downloadPageIndexFrom1, settings.downloadPadPageNumber
+                        ) {
                             DownloadNaming.renderIllustPath(
                                 template = settings.fileNameTemplate,
                                 id = 123456,
@@ -90,6 +92,8 @@ internal fun DownloadSettingsDetailPane(
                                 totalPages = 3,
                                 ext = "jpg",
                                 authorName = "示例画师",
+                                pageIndexFrom1 = settings.downloadPageIndexFrom1,
+                                padPageNumber = settings.downloadPadPageNumber,
                             )
                         }
                         Text(
@@ -106,6 +110,9 @@ internal fun DownloadSettingsDetailPane(
                 }
             )
         }
+
+        item { Spacer(Modifier.height(14.dp)) }
+        illustrationNamingOptions(settings, onUpdateSettings)
 
         item { Spacer(Modifier.height(14.dp)) }
 

@@ -151,6 +151,20 @@ class DownloadTemplateTest {
     }
 
     @Test
+    fun shaftPlannerChecksConflictsAfterApplyingLegacyExtensionAndNumbering() {
+        val occupied = setOf("123_p00.jpg", "123_p00 (1).jpg")
+        val path = planIllustDownloadPath(
+            template = "{id}_p{page}",
+            meta = meta(page = 0, totalPages = 3),
+            extension = "jpg",
+            numbering = PageNumbering(indexFrom1 = false, padded = true),
+            overwrite = OverwritePolicy.Rename,
+            exists = occupied::contains,
+        )
+        assertEquals(IllustDownloadPath("123_p00 (2).jpg", skip = false), path)
+    }
+
+    @Test
     fun namingKeepsExplicitExtAndSupportsShaftDefault() {
         val out = DownloadNaming.renderIllustPath(
             template = DefaultTemplates.ILLUST,

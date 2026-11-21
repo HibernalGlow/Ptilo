@@ -19,6 +19,7 @@ import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.TaskRepository
 import org.ptilo.core.domain.UgoiraMetadata
+import org.ptilo.core.domain.download.OverwritePolicy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
@@ -453,6 +454,51 @@ class DownloadUseCasesTest {
         val savedTasks = taskRepo.listTasks(10, 0)
         assertEquals(1, savedTasks.size)
         assertEquals(org.ptilo.core.domain.DownloadTaskState.FAILED, savedTasks.first().state)
+    }
+
+    @Test
+    fun skipPolicyDoesNotTransferExistingFiles() = runBlocking {
+        val fs = TestFileSystem()
+        val pixiv = TestPixivGateway()
+        val gateway = ConcurrencyTrackingDownloadGateway(fs)
+        val settings = TestSettingsRepo(PtiloSettings(downloadOverwritePolicy = OverwritePolicy.Skip))
+        val tasks = TestTaskRepo()
+        val path = "/mock/downloads/123_Test_p1.jpg"
+        fs.files[path] = 200L
+        pixiv.illusts[123] = PixivIllust(
+            id = 123, title = "Test", pageUrls = listOf("https://i.pximg.net/123.jpg")
+        )
+
+        val response = DownloadAndTaskUseCases(pixiv, gateway, tasks, settings, fs).downloadIllustration(123)
+
+        assertTrue(response.ok)
+        assertTrue(gateway.downloadedUrls.isEmpty())
+        assertEquals(path, response.data?.files?.single()?.path)
+        assertEquals(200L, response.data?.files?.single()?.sizeBytes)
+    }
+
+    @Test
+    fun renamePolicyReservesDistinctPathsAndPersistsFirstActualName() = runBlocking {
+        val fs = TestFileSystem()
+        val pixiv = TestPixivGateway()
+        val gateway = ConcurrencyTrackingDownloadGateway(fs)
+        val tasks = TestTaskRepo()
+        val settings = TestSettingsRepo(PtiloSettings(
+            fileNameTemplate = "{id}", downloadOverwritePolicy = OverwritePolicy.Rename,
+        ))
+        val path = "/mock/downloads/123.jpg"
+        fs.files[path] = 200L
+        pixiv.illusts[123] = PixivIllust(
+            id = 123, title = "Test", pageUrls = listOf("https://i.pximg.net/123_p0.jpg", "https://i.pximg.net/123_p1.jpg")
+        )
+
+        val response = DownloadAndTaskUseCases(pixiv, gateway, tasks, settings, fs).downloadIllustration(123)
+
+        assertTrue(response.ok)
+        val files = requireNotNull(response.data).files
+        assertEquals(setOf("/mock/downloads/123 (1).jpg", "/mock/downloads/123 (2).jpg"), files.map { it.path }.toSet())
+        assertEquals(200L, fs.files[path])
+        assertEquals(files.first().path, tasks.tasks.values.single().destFilePath)
     }
 
     @Test

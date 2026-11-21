@@ -5,7 +5,7 @@ package org.ptilo.core.domain.download
  *
  * 上游 Shaft 的模板引擎支持变量、条件块、页码补零、系列变量、非法字符清理与损坏模板
  * 兜底；Ptilo 的 `PtiloSettings.fileNameTemplate` 直接复用这套语法。本对象负责把
- * 扁平的设置参数组装成 [ItemMeta]，调用 [SafeTemplateRender] 完成渲染。
+ * 扁平的设置参数组装成 [ItemMeta]，通过 Shaft 渲染保存路径。
  *
  * 约定：模板若已含扩展名（如 `.{ext}` 或 `.gif`），结果原样保留；否则追加 `.{ext}`，
  * 以兼容 Ptilo 旧默认模板 `{id}_{title}_p{page}`（不含 `{ext}`）。
@@ -38,14 +38,11 @@ object DownloadNaming {
             totalPages = totalPages,
             flags = flags,
         )
-        val rendered = SafeTemplateRender.render(
-            source = template,
-            bucket = Bucket.Illust,
+        return planIllustDownloadPath(
+            template = template,
             meta = meta,
-            ext = ext,
+            extension = ext,
             numbering = PageNumbering(indexFrom1 = pageIndexFrom1, padded = padPageNumber),
-        ).joinTo("/")
-        val hasExt = ext.isNotEmpty() && rendered.endsWith(".$ext", ignoreCase = true)
-        return if (hasExt) rendered else "$rendered.$ext"
+        ).relativePath
     }
 }

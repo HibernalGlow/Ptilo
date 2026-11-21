@@ -26,7 +26,7 @@ actual class Template private constructor(private val shaft: ShaftTemplate) {
 internal actual fun cleanShaftPathSegment(raw: String, preserveExtension: Boolean): String =
     ShaftFsSanitizer.cleanSegment(raw, preserveExtension)
 
-private fun ItemMeta.toShaft() = ShaftItemMeta(
+internal fun ItemMeta.toShaft() = ShaftItemMeta(
     id = id,
     title = title,
     author = ShaftAuthor(author.id, author.name),

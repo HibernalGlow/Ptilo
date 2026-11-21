@@ -29,7 +29,6 @@ import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.TaskRepository
 import org.ptilo.core.domain.currentTimeMillis
 import org.ptilo.core.domain.defaultPlatformFileSystem
-import org.ptilo.core.domain.download.DownloadNaming
 import org.ptilo.core.domain.randomUuidString
 import org.ptilo.infrastructure.config.ShaftSettingsCompat
 
@@ -40,6 +39,7 @@ class DownloadAndTaskUseCases(
     private val settingsRepository: SettingsRepository,
     private val fileSystem: PlatformFileSystem = defaultPlatformFileSystem()
 ) {
+    private val illustrationPaths = IllustrationDownloadPaths(fileSystem)
     private val semaphoreMutex = Mutex()
     private var cachedSemaphore: Pair<Int, Semaphore>? = null
 
@@ -89,26 +89,10 @@ class DownloadAndTaskUseCases(
         }
 
         val dir = resolveDownloadDir(settings, outputDir, illust)
-        val safeTitle = illust.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "illust_$illustId" }
         val taskId = randomUuidString()
 
-        val firstUrl = urls.first()
-        val firstExt = firstUrl.substringAfterLast('.', "jpg").substringBefore('?').take(4)
-        val firstPath = fileSystem.joinPath(
-            dir,
-            buildFileName(
-                settings = settings,
-                id = illustId,
-                title = safeTitle,
-                page = 0,
-                ext = firstExt,
-                authorName = illust.user.name,
-                authorId = illust.user.id,
-                isR18 = illust.isR18,
-                isAi = illust.isAi,
-                totalPages = allUrls.size
-            )
-        )
+        val firstPage = IllustrationDownloadPage(urls.first(), 0)
+        val firstPath = illustrationPaths.canonicalPath(settings, illust, dir, firstPage)
 
         var task = DownloadTask(
             taskId = taskId,
@@ -116,9 +100,9 @@ class DownloadAndTaskUseCases(
             title = illust.title,
             authorName = illust.user.name,
             workType = "illust",
-            sourceUrl = firstUrl,
+            sourceUrl = firstPage.url,
             destFilePath = firstPath,
-            format = firstExt,
+            format = firstPage.extension,
             state = if (executeNow) DownloadTaskState.RUNNING else DownloadTaskState.QUEUED
         )
         taskRepository.saveTask(task)
@@ -155,46 +139,33 @@ class DownloadAndTaskUseCases(
 
             val results = urls.mapIndexed { index, url ->
                 async {
-                    val ext = url.substringAfterLast('.', "jpg").substringBefore('?').take(4)
-                    val destPath = fileSystem.joinPath(
-                        dir,
-                        buildFileName(
-                            settings = settings,
-                            id = illustId,
-                            title = safeTitle,
-                            page = index,
-                            ext = ext,
-                            authorName = illust.user.name,
-                            authorId = illust.user.id,
-                            isR18 = illust.isR18,
-                            isAi = illust.isAi,
-                            totalPages = allUrls.size
-                        )
-                    )
-                    val res = try {
+                    val page = IllustrationDownloadPage(url, index)
+                    try {
                         semaphore.withPermit {
-                            val download = downloadGateway.downloadFile(url, destPath, settings) { downloaded, total ->
-                                progressChannel.trySend(index to (downloaded to total))
-                            }
-                            if (download.isSuccess && settings.writeTagsToImageExif &&
-                                writeImageKeywords(destPath, illust.tags.map { it.name })
-                            ) {
-                                Result.success(fileSystem.fileSize(destPath).takeIf { it > 0L } ?: download.getOrThrow())
-                            } else {
-                                download
+                            illustrationPaths.withDestination(settings, illust, dir, page) { destination ->
+                                val path = destination.path
+                                if (destination.skip) {
+                                    val bytes = onDownloadPathIo { fileSystem.fileSize(path) }
+                                    PageDownloadResult(index, path, page.extension, bytes)
+                                } else {
+                                    val download = downloadGateway.downloadFile(url, path, settings) { downloaded, total ->
+                                        progressChannel.trySend(index to (downloaded to total))
+                                    }
+                                    val bytes = if (download.isSuccess && settings.writeTagsToImageExif &&
+                                        writeImageKeywords(path, illust.tags.map { it.name })
+                                    ) {
+                                        fileSystem.fileSize(path).takeIf { it > 0L } ?: download.getOrThrow()
+                                    } else {
+                                        download.getOrDefault(0L)
+                                    }
+                                    PageDownloadResult(index, path, page.extension, bytes, download.exceptionOrNull())
+                                }
                             }
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (e: Throwable) {
-                        Result.failure(e)
-                    }
-
-                    if (res.isFailure) {
-                        PageDownloadResult(index, destPath, ext, 0L, res.exceptionOrNull())
-                    } else {
-                        val bytes = res.getOrDefault(fileSystem.fileSize(destPath))
-                        PageDownloadResult(index, destPath, ext, bytes, null)
+                    } catch (e: Exception) {
+                        PageDownloadResult(index, firstPath, page.extension, 0L, e)
                     }
                 }
             }.awaitAll()
@@ -223,6 +194,7 @@ class DownloadAndTaskUseCases(
         val totalDownloaded = files.sumOf { it.sizeBytes }
 
         task = task.copy(
+            destFilePath = files.first().path,
             downloadedBytes = totalDownloaded,
             totalBytes = totalDownloaded,
             state = DownloadTaskState.COMPLETED,
@@ -329,32 +301,6 @@ class DownloadAndTaskUseCases(
             dir = fileSystem.joinPath(dir, "${safeAuthor}_${illust.user.id}")
         }
         return fileSystem.ensureDirectory(dir)
-    }
-
-    private fun buildFileName(
-        settings: PtiloSettings,
-        id: Long,
-        title: String,
-        page: Int,
-        ext: String,
-        authorName: String = "",
-        authorId: Long = 0L,
-        isR18: Boolean = false,
-        isAi: Boolean = false,
-        totalPages: Int = 1,
-    ): String {
-        return DownloadNaming.renderIllustPath(
-            template = settings.fileNameTemplate,
-            id = id,
-            title = title,
-            pageIndex = page,
-            totalPages = totalPages,
-            ext = ext,
-            authorName = authorName,
-            authorId = authorId,
-            isR18 = isR18,
-            isAi = isAi,
-        )
     }
 
     private fun DownloadTask.toDto(files: List<FileOutputInfo> = emptyList()): DownloadTaskDto {

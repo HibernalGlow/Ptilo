@@ -40,6 +40,7 @@ import org.ptilo.core.domain.SyncProviderType
 import org.ptilo.core.domain.ThemePaletteStyle
 import org.ptilo.core.domain.ThemePreset
 import org.ptilo.core.domain.TranslateEngineType
+import org.ptilo.core.domain.download.OverwritePolicy
 
 data class SettingsImportResult(
     val settings: PtiloSettings,
@@ -355,6 +356,10 @@ object ShaftSettingsCompat {
             downloadConcurrentTasks = maxConcurrent,
             fileNameTemplate = extObj["fileNameTemplate"]?.jsonPrimitive?.content
                 ?: sanitized["fileNameTemplate"]?.jsonPrimitive?.content ?: "{id}_{title}_p{page}",
+            downloadOverwritePolicy = downloadOverwritePolicy(extObj["downloadOverwritePolicy"]?.jsonPrimitive?.content)
+                ?: OverwritePolicy.Replace,
+            downloadPageIndexFrom1 = extObj["downloadPageIndexFrom1"]?.jsonPrimitive?.booleanOrNull ?: true,
+            downloadPadPageNumber = extObj["downloadPadPageNumber"]?.jsonPrimitive?.booleanOrNull ?: false,
             desktopDownloadDir = desktopDownloadDir,
             desktopProxyType = desktopProxyType,
             desktopProxyHost = desktopProxyHost,
@@ -660,6 +665,9 @@ object ShaftSettingsCompat {
                     put("novelFontSize", settings.novelFontSize)
                     put("novelLineSpacing", settings.novelLineSpacing)
                     put("fileNameTemplate", settings.fileNameTemplate)
+                    put("downloadOverwritePolicy", settings.downloadOverwritePolicy.name)
+                    put("downloadPageIndexFrom1", settings.downloadPageIndexFrom1)
+                    put("downloadPadPageNumber", settings.downloadPadPageNumber)
                     put("appTheme", settings.appTheme)
                     put("seedColorArgb", settings.seedColorArgb.toString())
                     put("blackTheme", settings.blackTheme)
@@ -765,6 +773,9 @@ object ShaftSettingsCompat {
             "download.dir" -> settings.desktopDownloadDir
             "download.concurrent", "maxconcurrentdownloads" -> settings.maxConcurrentDownloads.toString()
             "download.template" -> settings.fileNameTemplate
+            "download.overwrite" -> settings.downloadOverwritePolicy.name
+            "download.pageindexfrom1" -> settings.downloadPageIndexFrom1.toString()
+            "download.padpagenumber" -> settings.downloadPadPageNumber.toString()
             "search.sort" -> settings.searchSortType.name
             "search.ai" -> settings.aiFilter.name
             "search.r18" -> settings.r18Filter.name
@@ -816,6 +827,9 @@ object ShaftSettingsCompat {
                 settings.copy(downloadConcurrentTasks = n, maxConcurrentDownloads = n)
             }
             "download.template" -> settings.copy(fileNameTemplate = value.trim())
+            "download.overwrite" -> settings.copy(downloadOverwritePolicy = downloadOverwritePolicy(value) ?: return null)
+            "download.pageindexfrom1" -> settings.copy(downloadPageIndexFrom1 = value.toBooleanStrictOrNull() ?: return null)
+            "download.padpagenumber" -> settings.copy(downloadPadPageNumber = value.toBooleanStrictOrNull() ?: return null)
             "search.sort" -> {
                 val sort = SearchSortType.entries.find { it.name.equals(value, ignoreCase = true) } ?: return null
                 settings.copy(searchSortType = sort)
@@ -867,3 +881,6 @@ object ShaftSettingsCompat {
         }
     }
 }
+
+private fun downloadOverwritePolicy(value: String?): OverwritePolicy? =
+    OverwritePolicy.entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) }

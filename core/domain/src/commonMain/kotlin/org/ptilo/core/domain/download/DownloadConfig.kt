@@ -1,6 +1,9 @@
 package org.ptilo.core.domain.download
 
+import kotlinx.serialization.Serializable
+
 /** 目标路径已存在时后端应采取的动作。 */
+@Serializable
 enum class OverwritePolicy {
     /** 复用已存在文件，跳过写入。 */
     Skip,
