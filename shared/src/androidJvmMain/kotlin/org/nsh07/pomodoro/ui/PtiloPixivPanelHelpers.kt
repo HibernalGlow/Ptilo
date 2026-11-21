@@ -158,7 +158,7 @@ internal fun buildNewSearchPreset(
     presetName: String,
     query: String,
     filter: ShaftSearchFilterV3,
-    currentItems: List<IllustSummaryDto>,
+    currentItems: List<IllustSummaryDto>?,
     autoCheck: Boolean
 ): SearchPreset = SearchPreset(
     id = UUID.randomUUID().toString(),
@@ -191,31 +191,47 @@ internal fun buildNewSearchPreset(
     dateRangeLabel = filter.durationBucket?.displayName,
     startDate = filter.startDate,
     endDate = filter.endDate,
-    lastKnownCount = currentItems.size,
-    lastTopIllustId = currentItems.firstOrNull()?.id,
-    lastCheckedAt = System.currentTimeMillis(),
+    lastKnownCount = currentItems?.size ?: 0,
+    lastTopIllustId = currentItems?.firstOrNull()?.id,
+    lastWorkIds = currentItems?.presetPageIds(),
+    lastCheckedAt = if (currentItems != null) System.currentTimeMillis() else 0L,
     unreadNewCount = 0,
     countDelta = 0,
     autoCheckEnabled = autoCheck,
     filterV3 = filter,
 )
 
+/** Only a successful matching first page is a valid baseline (never appended or stale results). */
+internal data class SearchPresetFirstPage(
+    val accountId: Long?,
+    val query: String,
+    val filter: ShaftSearchFilterV3,
+    val items: List<IllustSummaryDto>
+) {
+    fun matches(query: String, filter: ShaftSearchFilterV3): Boolean =
+        shaftSearchKeyword(query) == this.query && filter == this.filter
+
+    fun itemsFor(accountId: Long?, query: String, filter: ShaftSearchFilterV3): List<IllustSummaryDto>? =
+        items.takeIf { accountId == this.accountId && matches(query, filter) }
+}
+
 internal fun syncPresetOnSearchSuccess(
     settings: PtiloSettings,
-    presetIdToSync: String,
-    incoming: List<IllustSummaryDto>
+    presetId: String,
+    firstPage: SearchPresetFirstPage
 ): PtiloSettings {
-    val now = System.currentTimeMillis()
-    val updatedPresets = settings.searchPresets.map { p ->
-        if (p.id == presetIdToSync) {
-            p.copy(
-                lastKnownCount = incoming.size,
-                lastTopIllustId = incoming.firstOrNull()?.id ?: p.lastTopIllustId,
-                lastCheckedAt = now,
-                unreadNewCount = 0,
-                countDelta = 0
-            )
-        } else p
-    }
-    return settings.copy(search = settings.search.copy(searchPresets = updatedPresets))
+    val preset = settings.searchPresets.firstOrNull { it.id == presetId } ?: return settings
+    if (!firstPage.matches(preset.query, filterFromSearchPreset(preset))) return settings
+    val incoming = firstPage.items
+    val acknowledged = preset.copy(
+        lastKnownCount = incoming.size,
+        lastTopIllustId = incoming.firstOrNull()?.id,
+        lastWorkIds = incoming.presetPageIds(),
+        lastCheckedAt = System.currentTimeMillis(),
+        unreadNewCount = 0,
+        countDelta = 0
+    )
+    return settings.copy(search = settings.search.copy(searchPresets = settings.searchPresets.map {
+        if (it.id == presetId) acknowledged else it
+    }))
 }

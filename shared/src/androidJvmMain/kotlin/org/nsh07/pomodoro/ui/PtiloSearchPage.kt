@@ -52,6 +52,7 @@ import org.ptilo.core.domain.SearchTargetType
 import org.ptilo.core.domain.keywordBucketFrom
 import org.ptilo.core.domain.ShaftSearchFilterV3
 import org.ptilo.core.domain.ShaftSearchOptionsResponse
+import org.ptilo.core.domain.ShaftSortType
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.menu
@@ -146,7 +147,7 @@ internal fun SearchPage(
         endDate = endDate
     )
     val presetsWithUpdates = remember(settings.searchPresets) {
-        settings.searchPresets.count { it.unreadNewCount > 0 || it.countDelta > 0 }
+        settings.searchPresets.count { it.unreadNewCount > 0 }
     }
     val activeFilterCount = FilterDimension.entries.count { filterDimensionActive(effectiveFilter, it) }
     val applyFilterChange: (ShaftSearchFilterV3) -> Unit = { next ->
@@ -400,7 +401,9 @@ internal fun SearchPage(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             settings.searchPresets.forEach { preset ->
-                                val hasUpdate = preset.unreadNewCount > 0 || preset.countDelta > 0
+                                val hasUpdate = preset.unreadNewCount > 0
+                                val sort = preset.filterV3?.sort ?: ShaftSortType.fromLegacy(preset.sort)
+                                val isPopularPreview = ShaftSortType.usesPopularPreview(sort, isPremium)
                                 Surface(
                                     shape = shapes.medium,
                                     color = if (hasUpdate) colorScheme.tertiaryContainer.copy(alpha = 0.55f) else colorScheme.surfaceContainerHigh,
@@ -428,25 +431,17 @@ internal fun SearchPage(
                                                 if (preset.unreadNewCount > 0) {
                                                     Surface(shape = CircleShape, color = colorScheme.primary) {
                                                         Text(
-                                                            text = "+${preset.unreadNewCount} 新作品",
+                                                            text = "+${preset.unreadNewCount} ${if (isPopularPreview) "新入榜" else "新作品"}",
                                                             style = typography.labelSmall,
                                                             color = colorScheme.onPrimary,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                                        )
-                                                    }
-                                                } else if (preset.countDelta > 0) {
-                                                    Surface(shape = CircleShape, color = colorScheme.secondary) {
-                                                        Text(
-                                                            text = "数量 +${preset.countDelta}",
-                                                            style = typography.labelSmall,
-                                                            color = colorScheme.onSecondary,
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                                         )
                                                     }
                                                 }
                                             }
                                             val subtitle = buildList {
-                                                add("上次 ${preset.lastKnownCount} 项")
+                                                if (isPopularPreview) add("热度预览")
+                                                else add("上次 ${preset.lastKnownCount} 项")
                                                 if (preset.minBookmarks > 0) add("≥${preset.minBookmarks}收藏")
                                                 if (!preset.startDate.isNullOrBlank()) add("${preset.startDate}~${preset.endDate ?: "今"}")
                                                 add(if (preset.autoCheckEnabled) "自动监测" else "已暂停")
