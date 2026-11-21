@@ -9,7 +9,6 @@ import okhttp3.Protocol
 import okhttp3.Request
 import java.net.Inet4Address
 import java.net.InetAddress
-import java.net.Proxy
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -52,7 +51,7 @@ class DoHDnsResolver(
     private val json = Json { ignoreUnknownKeys = true }
     private val dohClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .apply { if (bypassProxy) proxy(Proxy.NO_PROXY).socketFactory(DirectSocketFactory) }
+            .apply { if (bypassProxy) PiPixivApiBridge.direct(this) }
             .protocols(listOf(Protocol.HTTP_1_1))
             .followRedirects(false)
             .connectTimeout(3, TimeUnit.SECONDS)
@@ -82,7 +81,8 @@ class DoHDnsResolver(
             val resolved = cached ?: resolveViaDoH(lookupHost).also {
                 if (it.isNotEmpty()) sharedCache[cacheKey] = DohCacheEntry(it, now + CACHE_TTL_MS)
             }
-            if (resolved.isNotEmpty()) return (resolved + fallback).distinct()
+            val usable = if (directConnect) noFakePixivAddresses(resolved) else resolved
+            if (usable.isNotEmpty()) return (usable + fallback).distinct()
         }
 
         val system = try {
@@ -169,6 +169,6 @@ class DoHDnsResolver(
             "comic.pixiv.net",
             "api.fanbox.cc"
         )
-        val PIXIV_IMAGE_HOSTS = setOf("i.pximg.net", "s.pximg.net")
+        val PIXIV_IMAGE_HOSTS = setOf(PiPixivApiBridge.IMAGE_HOST, PiPixivApiBridge.STATIC_IMAGE_HOST)
     }
 }

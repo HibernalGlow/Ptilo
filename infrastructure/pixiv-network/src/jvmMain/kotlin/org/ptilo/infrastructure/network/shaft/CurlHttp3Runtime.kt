@@ -1,4 +1,4 @@
-package org.ptilo.infrastructure.network
+package org.ptilo.infrastructure.network.shaft
 
 import java.io.File
 import java.util.concurrent.TimeUnit

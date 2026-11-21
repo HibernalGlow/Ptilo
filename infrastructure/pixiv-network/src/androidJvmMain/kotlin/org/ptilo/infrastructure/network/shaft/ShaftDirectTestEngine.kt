@@ -197,7 +197,7 @@ class ShaftDirectTestEngine {
                             DirectStepStatus.INFO
                         )
                     )
-                    targetProber.probePxveEndpoints(idx, cfg, settings, ::addStep, ::updateStep, ::setStatus, ::log)
+                    targetProber.probeAppApiEndpoints(idx, cfg, settings, ::addStep, ::updateStep, ::setStatus, ::log)
                     if (work[idx].status == DirectTargetStatus.RUNNING) {
                         setStatus(idx, DirectTargetStatus.OK)
                     }
@@ -230,7 +230,7 @@ class ShaftDirectTestEngine {
                         log = ::log
                     )
                     if (cfg.kind == TargetKind.APP_API && result.second) {
-                        targetProber.probePxveEndpoints(idx, cfg, settings, ::addStep, ::updateStep, ::setStatus, ::log)
+                        targetProber.probeAppApiEndpoints(idx, cfg, settings, ::addStep, ::updateStep, ::setStatus, ::log)
                     }
                     if (result.first) {
                         polluted.add(cfg.host)

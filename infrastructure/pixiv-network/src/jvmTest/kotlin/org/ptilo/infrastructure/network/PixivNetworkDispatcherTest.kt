@@ -32,6 +32,15 @@ class PixivNetworkDispatcherTest {
     }
 
     @Test
+    fun webUsesVerifiedHttpsWithoutAdvertisingUnsupportedEch() {
+        val settings = PtiloSettings(directConnect = true)
+        assertEquals(PixivCompatibleNetworkBackend, PixivNetworkDispatcher.plan(settings, WEB).backend)
+        val enhanced = settings.copy(pixivNetworkPolicy = PixivNetworkPolicy(web = ENHANCED))
+        assertNull(PixivNetworkDispatcher.plan(enhanced, WEB).backend)
+        assertTrue(!PixivNetworkFactory.supportsEnhanced(WEB))
+    }
+
+    @Test
     fun explicitProxyWinsWithoutChangingIndependentRoutes() {
         val settings = PtiloSettings(
             desktopProxyType = ProxyType.HTTP,

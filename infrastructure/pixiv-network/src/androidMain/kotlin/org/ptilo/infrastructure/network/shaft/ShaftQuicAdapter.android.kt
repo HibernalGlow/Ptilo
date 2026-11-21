@@ -1,5 +1,6 @@
-package org.ptilo.infrastructure.network
+package org.ptilo.infrastructure.network.shaft
 
+import org.ptilo.infrastructure.network.withQuicFallback
 import android.content.Context
 import ceui.lisa.http.CronetInterceptor
 import okhttp3.OkHttpClient
@@ -8,7 +9,7 @@ import org.chromium.net.NetworkException
 import java.io.IOException
 
 /** Uses the original Shaft Java adapter and embedded native Cronet library. */
-actual object PlatformDirectConnectBridge {
+actual object ShaftQuicAdapter {
     @Volatile
     private var appContext: Context? = null
 

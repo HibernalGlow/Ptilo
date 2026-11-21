@@ -1,6 +1,5 @@
 package org.ptilo.infrastructure.network
 
-import ceui.lisa.http.BufferCorruptionGuardInterceptor
 import ceui.lisa.http.AppApiTimeouts
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
@@ -11,6 +10,7 @@ import okhttp3.Response
 import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.network.PixivNetworkTarget
+import org.ptilo.infrastructure.network.shaft.withShaftImageIntegrityGuard
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
@@ -134,15 +134,11 @@ object PixivNetworkFactory {
             .writeTimeout(15, TimeUnit.SECONDS)
             .dns(dnsFor(settings, plan))
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
-            .addNetworkInterceptor(BufferCorruptionGuardInterceptor())
+            .withShaftImageIntegrityGuard()
 
         configureProxy(builder, settings, plan.directConnect)
         if (plan.directConnect && PixivEchNetworkBackend.available) {
-            // PiPixiv's image route omits SNI, while OkHttp still verifies the requested host.
-            builder.sslSocketFactory(
-                PixivDirectTlsSocketFactory(PixivEchTls.socketFactory, imageNoSni = true),
-                PixivEchTls.trustManager
-            )
+            PiPixivApiBridge.images(builder)
         }
 
         builder.addInterceptor { chain ->
@@ -182,7 +178,7 @@ object PixivNetworkFactory {
         settings: PtiloSettings,
         directConnect: Boolean = settings.directConnect
     ) {
-        if (directConnect) builder.socketFactory(DirectSocketFactory)
+        if (directConnect) PiPixivApiBridge.direct(builder)
         when (settings.desktopProxyType) {
             ProxyType.DIRECT -> builder.proxy(Proxy.NO_PROXY)
             // Direct mode is an explicit transport choice. Do not let a JVM/OS

@@ -6,6 +6,7 @@ import org.chromium.net.NetworkException
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.ptilo.infrastructure.network.shaft.canFallbackFromCronet
 import java.io.IOException
 
 class CronetFallbackTest {

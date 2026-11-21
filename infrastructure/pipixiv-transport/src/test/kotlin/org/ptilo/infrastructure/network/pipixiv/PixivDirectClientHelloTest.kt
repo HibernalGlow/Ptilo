@@ -1,5 +1,9 @@
-package org.ptilo.infrastructure.network
+package org.ptilo.infrastructure.network.pipixiv
 
+import com.mrl.pixiv.common.network.DirectSocketFactory
+import com.mrl.pixiv.common.network.PixivEchSslSocketFactory
+import com.mrl.pixiv.common.network.PixivEchTls
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -13,6 +17,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 /** Local wire test based on PiPixiv's PixivEchTlsTest (Apache-2.0). */
 class PixivDirectClientHelloTest {
@@ -22,8 +27,9 @@ class PixivDirectClientHelloTest {
             "AEX+DQBBMAAgACCpWXjgfCszTextDRaGYJ7Pmcjt97+vFUzo9eu5OxjAFQAEAAEAAQAS" +
                 "Y2xvdWRmbGFyZS1lY2guY29tAAA="
         )
-        for (host in pixivEchHosts) {
-            val hello = captureHello(host, PixivDirectTlsSocketFactory(PixivEchTls.socketFactory, { config }))
+        for (host in listOf(PiPixivTransportAdapter.APP_API_HOST, PiPixivTransportAdapter.OAUTH_HOST)) {
+            val factory = PixivEchSslSocketFactory(PixivEchTls.socketFactory) { PixivEchTls.configure(it, config) }
+            val hello = captureHello(host, factory)
             val extensions = extensions(hello)
             assertTrue(0xfe0d in extensions)
             assertTrue(extensions.getValue(0).toString(Charsets.US_ASCII).endsWith("cloudflare-ech.com"))
@@ -33,14 +39,14 @@ class PixivDirectClientHelloTest {
 
     @Test
     fun omitsSniOnlyOnOfficialImageHosts() {
-        val factory = PixivDirectTlsSocketFactory(PixivEchTls.socketFactory, imageNoSni = true)
-        for (host in DoHDnsResolver.PIXIV_IMAGE_HOSTS) {
+        val factory = PiPixivTransportAdapter.images(OkHttpClient.Builder()).build().sslSocketFactory
+        for (host in listOf(PiPixivTransportAdapter.IMAGE_HOST, PiPixivTransportAdapter.STATIC_IMAGE_HOST)) {
             assertFalse(0 in extensions(captureHello(host, factory)))
         }
         assertTrue(0 in extensions(captureHello("custom.example", factory)))
     }
 
-    private fun captureHello(host: String, factory: PixivDirectTlsSocketFactory): ByteArray {
+    private fun captureHello(host: String, factory: SSLSocketFactory): ByteArray {
         val executor = Executors.newSingleThreadExecutor()
         try {
             val loopback = InetAddress.getLoopbackAddress()

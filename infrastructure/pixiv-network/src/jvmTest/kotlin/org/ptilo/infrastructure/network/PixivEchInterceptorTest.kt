@@ -1,5 +1,6 @@
 package org.ptilo.infrastructure.network
 
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -13,52 +14,31 @@ import org.junit.Test
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
+import java.net.InetAddress
+import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 
 class PixivEchInterceptorTest {
     @Test
-    fun configParserChecksOwnerAndLengthAndBoundsTtl() {
-        fun answer(host: String, config: String) =
-            """{"Answer":[{"name":"$host","TTL":999,"type":65,"data":"1 . ech=\"$config\""}]}"""
-        val parsed = PixivEchConfigSource.parse(answer("cloudflare-ech.com.", "AAEB"))!!
-        assertArrayEquals(byteArrayOf(0, 1, 1), parsed.first)
-        assertEquals(300L, parsed.second)
-        assertNull(PixivEchConfigSource.parse(answer("example.org.", "AAEB")))
-        assertNull(PixivEchConfigSource.parse(answer("cloudflare-ech.com.", "AAIB")))
-    }
-
-    @Test
-    fun bootstrapTriesAnotherResolverWhenTheFirstTimesOut() {
-        val queried = mutableListOf<String>()
-        val client = OkHttpClient.Builder().addInterceptor { chain ->
-            val request = chain.request()
-            queried += request.url.host
-            assertEquals("HTTPS", request.url.queryParameter("type"))
-            if (queried.size == 1) throw InterruptedIOException("resolver timeout")
-            response(request, 200, """{"Answer":[{"name":"cloudflare-ech.com.","TTL":45,"type":65,"data":"1 . ech=AAEB"}]}""")
-        }.build()
-        val (config, ttl) = PixivEchConfigSource.lookup(client)
-        assertArrayEquals(byteArrayOf(0, 1, 1), config)
-        assertEquals(45L, ttl)
-        assertEquals(listOf("223.5.5.5", "223.6.6.6"), queried)
-    }
-
-    @Test
-    fun onlyAutoUsesTheNextTransportWhenEchBootstrapFails() {
-        for (strict in listOf(false, true)) {
-            val inner = OkHttpClient.Builder().addInterceptor { error("No ECH config, no handshake") }.build()
-            val failure = IOException("resolver offline")
-            val client = OkHttpClient.Builder()
-                .addInterceptor(PixivEchInterceptor(strict, { throw failure }, client = inner))
-                .addInterceptor { chain ->
-                    assertFalse("Enhanced must not enter the next transport", strict)
-                    assertEquals("ECH 配置不可用", chain.request().tag(EchTrace::class.java)?.status)
-                    response(chain.request(), 200, "fallback")
-                }.build()
-            val call = client.newCall(request())
-            if (strict) assertSame(failure, assertThrows(IOException::class.java) { call.execute().close() })
-            else call.execute().use { assertEquals("fallback", it.body!!.string()) }
+    fun directEchKeepsUpstreamOriginsAndDiscardsFakeIps() {
+        val fake = InetAddress.getByAddress(byteArrayOf(198.toByte(), 18, 1, 2))
+        val first = InetAddress.getByAddress(byteArrayOf(104, 18, 42, 1))
+        val second = InetAddress.getByAddress(byteArrayOf(104, 18, 42, 2))
+        val upstream = Dns { listOf(fake, first, second) }.withoutFakeEchOrigins()
+        assertEquals(listOf(first, second), upstream.lookup(PIXIV_APP_API_HOST))
+        assertEquals(listOf(first, second), upstream.lookup(PIXIV_OAUTH_HOST))
+        assertEquals(listOf(fake, first, second), upstream.lookup("custom.example"))
+        assertThrows(UnknownHostException::class.java) {
+            Dns { listOf(fake) }.withoutFakeEchOrigins().lookup(PIXIV_APP_API_HOST)
         }
+    }
+
+    @Test
+    fun webHostCannotEnterTheStrictPiPixivClient() {
+        val inner = OkHttpClient.Builder().addInterceptor { error("Web is not a PiPixiv ECH origin") }.build()
+        val client = OkHttpClient.Builder().addInterceptor(PixivEchInterceptor(true, client = inner)).build()
+        val request = Request.Builder().url("https://www.pixiv.net/").build()
+        assertThrows(IOException::class.java) { client.newCall(request).execute().close() }
     }
 
     @Test
@@ -93,7 +73,7 @@ class PixivEchInterceptorTest {
             assertEquals("grant_type=refresh_token", sink.readUtf8())
             response(chain.request(), 201, "{}")
         }.build()
-        val interceptor = PixivEchInterceptor(true, { ByteArray(0) }, client = inner)
+        val interceptor = PixivEchInterceptor(true, client = inner)
         OkHttpClient.Builder().addInterceptor(interceptor).build().newCall(request()).execute().use {
             assertEquals(201, it.code)
             assertEquals("{}", it.body!!.string())
@@ -109,7 +89,7 @@ class PixivEchInterceptorTest {
             val inner = OkHttpClient.Builder().retryOnConnectionFailure(true).addInterceptor { chain ->
                 chain.proceed(chain.request().newBuilder().url(server.url("/auth/token")).build())
             }.build()
-            val interceptor = PixivEchInterceptor(true, { ByteArray(0) }, client = inner)
+            val interceptor = PixivEchInterceptor(true, client = inner)
             val client = OkHttpClient.Builder().addInterceptor(interceptor).build()
             client.newCall(request()).execute().use { assertEquals(503, it.code) }
             assertEquals(1, server.requestCount)
@@ -122,7 +102,7 @@ class PixivEchInterceptorTest {
 
     private fun client(strict: Boolean, error: IOException, onFallback: () -> Unit): OkHttpClient {
         val inner = OkHttpClient.Builder().addInterceptor { throw error }.build()
-        return OkHttpClient.Builder().addInterceptor(PixivEchInterceptor(strict, { ByteArray(0) }, client = inner))
+        return OkHttpClient.Builder().addInterceptor(PixivEchInterceptor(strict, client = inner))
             .addInterceptor { chain ->
                 onFallback()
                 response(chain.request(), 200, "fallback")

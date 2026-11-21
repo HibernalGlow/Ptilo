@@ -1,7 +1,5 @@
 package org.ptilo.infrastructure.network
 
-import org.ptilo.infrastructure.network.shaft.*
-
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import okhttp3.FormBody
@@ -14,6 +12,7 @@ import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.network.PixivNetworkMode
 import org.ptilo.core.domain.network.PixivNetworkPolicy
 import org.ptilo.core.domain.network.PixivNetworkTarget
+import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils
 
 class PixivEchLiveTest {
     @Test
@@ -61,7 +60,7 @@ class PixivEchLiveTest {
     }
 
     @Test
-    fun directWebReturnsPublicAjaxMetadataOverEch() {
+    fun directWebReturnsPublicAjaxMetadataWithoutClaimingEch() {
         assumeTrue(System.getenv("PTILO_ECH_LIVE_TEST") == "1")
         val settings = PtiloSettings(directConnect = true)
         val request = Request.Builder().url("https://$PIXIV_WEB_HOST/ajax/illust/73949833?lang=zh").build()
@@ -71,7 +70,8 @@ class PixivEchLiveTest {
             val body = Json.parseToJsonElement(it.body!!.string()).jsonObject
             assertTrue(body["error"].toString() == "false")
             assertNotNull(body["body"])
-            assertTrue(it.request.tag(EchTrace::class.java)!!.status.startsWith("ECH 已接受"))
+            assertTrue(it.request.tag(EchTrace::class.java) == null)
+            assertNotNull(it.handshake)
         }
     }
 

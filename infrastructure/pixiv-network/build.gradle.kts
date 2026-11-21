@@ -108,29 +108,6 @@ val syncShaftSearchApi = tasks.register<SyncShaftSearchApi>("syncShaftSearchApi"
     apiSource.set(layout.buildDirectory.file("generated/shaft-search-api/ShaftIllustSearchApi.kt"))
 }
 
-// PiPixiv provides the strict Conscrypt trust policy and the no-proxy sockets.
-// These are source roots from the submodule, not generated copies. The source-set
-// filters keep PiPixiv's other Android-network implementation out of this module
-// until its Ktor client graph is intentionally adopted.
-val piPixivTlsSources = objects
-    .sourceDirectorySet("piPixivTls", "PiPixiv TLS sources")
-    .apply {
-        srcDir(rootProject.file(
-            "upstream/pipixiv/common/network/src/androidJvmMain/kotlin/com/mrl/pixiv/common/network"
-        ))
-        include("PixivEchTls.kt", "DirectSocketFactory.kt")
-    }
-
-val piPixivConstantsSources = objects
-    .sourceDirectorySet("piPixivConstants", "PiPixiv constants sources")
-    .apply {
-        srcDir(rootProject.file("upstream/pipixiv/common/data/src/commonMain/kotlin/com/mrl/pixiv/common/data"))
-        include("Constants.kt")
-    }
-
-
-val conscryptVersion = "2.9.0"
-
 // Keep the upstream transfer algorithms intact and exclude Android URI/display entry points.
 val syncUpstreamShaftTransferSources = tasks.register("syncUpstreamShaftTransferSources") {
     val sourceRoot = rootProject.file("upstream/pixiv-shaft/app/src/main/java")
@@ -180,26 +157,11 @@ val syncUpstreamShaftTransferTests = tasks.register<Sync>("syncUpstreamShaftTran
 val syncUpstreamShaftAndroidNetworkSources = tasks.register<Sync>("syncUpstreamShaftAndroidNetworkSources") {
     from(rootProject.file("upstream/pixiv-shaft/app/src/main/java")) {
         include(
-            "ceui/lisa/http/CronetInterceptor.java",
-            "ceui/lisa/http/RubySSLSocketFactory.java",
-            "ceui/lisa/http/TrustAllCertManager.java"
+            "ceui/lisa/http/CronetInterceptor.java"
         )
     }
     includeEmptyDirs = false
     into(layout.buildDirectory.dir("generated/upstream-shaft-android/java"))
-}
-
-// Reuse the same TLS implementation on JVM, removing Android-only logging and lint annotations.
-val syncUpstreamShaftJvmTlsSources = tasks.register<Sync>("syncUpstreamShaftJvmTlsSources") {
-    from(rootProject.file("upstream/pixiv-shaft/app/src/main/java")) {
-        include("ceui/lisa/http/RubySSLSocketFactory.java", "ceui/lisa/http/TrustAllCertManager.java")
-        filter { line: String ->
-            if (line.startsWith("import android.") || line.startsWith("@SuppressLint(") ||
-                line.trimStart().startsWith("Log.d(")) "" else line
-        }
-    }
-    includeEmptyDirs = false
-    into(layout.buildDirectory.dir("generated/upstream-shaft-jvm/java"))
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -246,16 +208,14 @@ kotlin {
             dependsOn(commonMain)
             kotlin.srcDir(syncUpstreamShaftNetworkSources)
             kotlin.srcDir(syncUpstreamShaftTransferSources)
-            kotlin.source(piPixivTlsSources)
-            kotlin.source(piPixivConstantsSources)
             kotlin.srcDir(syncShaftSearchApi.map { it.apiSource.get().asFile.parentFile })
             dependencies {
                 api(libs.okhttp)
-                compileOnly("org.conscrypt:conscrypt-openjdk-uber:$conscryptVersion")
+                implementation(project(":infrastructure:pipixiv-transport"))
                 api(libs.kotlinx.serialization.json)
                 implementation("com.google.code.gson:gson:2.11.0")
                 implementation("com.squareup.retrofit2:retrofit:3.0.0")
-                implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+                implementation(libs.okhttp.logging.interceptor)
                 implementation(files(extractPixivLoginClasses))
             }
         }
@@ -265,15 +225,14 @@ kotlin {
             kotlin.srcDir(syncUpstreamShaftAndroidNetworkSources)
             dependencies {
                 implementation(libs.cronet)
-                implementation("org.conscrypt:conscrypt-android:$conscryptVersion")
+                implementation(libs.conscrypt.android)
             }
         }
 
         val jvmMain by getting {
             dependsOn(androidJvmMain)
-            kotlin.srcDir(syncUpstreamShaftJvmTlsSources)
             dependencies {
-                implementation("org.conscrypt:conscrypt-openjdk-uber:$conscryptVersion")
+                implementation(libs.conscrypt.openjdk)
             }
         }
 
@@ -292,16 +251,10 @@ kotlin {
         val jvmTest by getting {
             kotlin.srcDir(syncUpstreamShaftTransferTests)
             dependencies {
-                implementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+                implementation(libs.okhttp.mockwebserver)
                 implementation(libs.junit4)
             }
         }
-    }
-}
-
-extensions.configure<JavaPluginExtension> {
-    sourceSets.named("jvmMain") {
-        java.srcDir(syncUpstreamShaftJvmTlsSources)
     }
 }
 

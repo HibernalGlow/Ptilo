@@ -1,4 +1,4 @@
-package org.ptilo.infrastructure.network
+package org.ptilo.infrastructure.network.shaft
 
 import okhttp3.Headers
 import okhttp3.Interceptor
@@ -8,6 +8,8 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.buffer
 import okio.sink
+import org.ptilo.infrastructure.network.DoHDnsResolver
+import org.ptilo.infrastructure.network.withQuicFallback
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException

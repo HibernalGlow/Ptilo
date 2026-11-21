@@ -1,9 +1,9 @@
-package org.ptilo.infrastructure.network
+package org.ptilo.infrastructure.network.shaft
 
 import okhttp3.OkHttpClient
 
-/** Desktop API requests use HTTP/3 curl while images use Shaft's portable TLS source. */
-actual object PlatformDirectConnectBridge {
+/** Shaft's separate desktop HTTP/3 adapter; it does not configure TLS or sockets for OkHttp. */
+actual object ShaftQuicAdapter {
     actual val engineName: String
         get() = if (supportsDirectApi) "JVM curl HTTP/3 + OkHttp 图床"
         else "JVM OkHttp (缺少 HTTP/3 curl)"

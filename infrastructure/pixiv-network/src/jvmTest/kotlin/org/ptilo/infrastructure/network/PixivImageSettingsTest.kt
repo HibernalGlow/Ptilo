@@ -1,6 +1,5 @@
 package org.ptilo.infrastructure.network
 
-import ceui.lisa.http.RubySSLSocketFactory
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -27,7 +26,7 @@ class PixivImageSettingsTest {
         val client = PixivNetworkFactory.createImageClient(legacy)
         val verified = okhttp3.OkHttpClient()
         assertSame(verified.hostnameVerifier, client.hostnameVerifier)
-        assertFalse(client.sslSocketFactory is RubySSLSocketFactory)
+        assertFalse(verified.sslSocketFactory === client.sslSocketFactory)
         assertEquals(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1), client.protocols)
     }
 

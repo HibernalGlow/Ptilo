@@ -7,20 +7,16 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
 import okio.BufferedSink
-import org.conscrypt.EchRejectedException
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
-import java.net.Proxy
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
-/** A separate, strict OkHttp connection; never recycles a non-ECH connection or follows a redirect. */
+/** Routes requests to PiPixiv's isolated strict client and governs Ptilo fallback only. */
 internal class PixivEchInterceptor(
     private val strict: Boolean,
-    private val config: () -> ByteArray = PixivEchConfigSource::get,
-    private val invalidateConfig: () -> Unit = PixivEchConfigSource::invalidate,
-    private val client: OkHttpClient = echClient(config)
+    private val client: OkHttpClient = echClient()
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -29,23 +25,8 @@ internal class PixivEchInterceptor(
             return chain.proceed(request)
         }
 
-        try {
-            config()
-        } catch (failure: IOException) {
-            if (strict || chain.call().isCanceled()) throw failure
-            return chain.proceed(request.withEchTrace("ECH 配置不可用"))
-        }
-
         return try {
-            val reply = try {
-                exchange(chain, request)
-            } catch (failure: EchRejectedException) {
-                if (chain.call().isCanceled()) throw failure
-                // The handshake rejected ECH before sending HTTP. Refresh rotated keys once.
-                invalidateConfig()
-                config()
-                exchange(chain, request)
-            }
+            val reply = exchange(chain, request)
             reply.newBuilder().request(reply.request.withEchTrace("ECH 已接受 · 证书及主机名验证通过")).build()
         } catch (failure: IOException) {
             // TLS and post-connect failures are terminal. An ambiguous OAuth POST must not be replayed.
@@ -77,15 +58,11 @@ private fun Request.withOneShotBody(): Request {
 }
 
 internal fun isSafeEchFallback(error: IOException): Boolean =
-    error is EchRejectedException || error is ConnectException || error is NoRouteToHostException ||
+    PiPixivApiBridge.wasEchRejected(error) || error is ConnectException || error is NoRouteToHostException ||
         error is UnknownHostException
 
-private fun echClient(config: () -> ByteArray): OkHttpClient = OkHttpClient.Builder()
-    .proxy(Proxy.NO_PROXY)
-    .socketFactory(DirectSocketFactory)
-    .sslSocketFactory(PixivDirectTlsSocketFactory(PixivEchTls.socketFactory, config), PixivEchTls.trustManager)
-    .dns(DoHDnsResolver(useSecureDns = true, directConnect = true, bypassProxy = true))
-    // OkHttp 4 may misidentify the platform of a per-client Conscrypt socket. HTTP/1.1 does not need ALPN.
+private fun echClient(): OkHttpClient = PiPixivApiBridge.ech(OkHttpClient.Builder())
+    // HTTP/1.1 avoids relying on platform-specific ALPN for the per-client Conscrypt provider.
     .protocols(listOf(Protocol.HTTP_1_1))
     // Recover from an unreachable edge without repeating an OAuth or other body-bearing request.
     .retryOnConnectionFailure(true)
@@ -93,6 +70,7 @@ private fun echClient(config: () -> ByteArray): OkHttpClient = OkHttpClient.Buil
     .callTimeout(20, TimeUnit.SECONDS)
     .connectTimeout(4, TimeUnit.SECONDS)
     .build()
+    .let { upstream -> upstream.newBuilder().dns(upstream.dns.withoutFakeEchOrigins()).build() }
 
 private fun Request.withEchTrace(status: String): Request = newBuilder().tag(EchTrace::class.java, EchTrace(status)).build()
 

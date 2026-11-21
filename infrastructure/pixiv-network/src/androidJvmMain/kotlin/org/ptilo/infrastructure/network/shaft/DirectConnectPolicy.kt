@@ -1,4 +1,4 @@
-package org.ptilo.infrastructure.network
+package org.ptilo.infrastructure.network.shaft
 
 import okhttp3.Request
 import java.net.Proxy

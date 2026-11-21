@@ -55,6 +55,7 @@ include(":core:domain")
 include(":core:application")
 include(":infrastructure:config")
 include(":infrastructure:pixiv-network")
+include(":infrastructure:pipixiv-transport")
 include(":infrastructure:storage")
 include(":infrastructure:sync")
 

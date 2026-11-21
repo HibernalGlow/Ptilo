@@ -6,13 +6,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.ConnectionPool
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.network.shaft.ShaftNetworkDiagnosticsUtils.APP_API_HOST
@@ -52,7 +56,9 @@ internal data class HandshakeResult(val ok: Boolean, val avgMs: Int, val maxMs: 
 
 internal class ShaftDirectTargetProber(
     private val activeClients: MutableSet<OkHttpClient>,
-    private val json: Json = Json { ignoreUnknownKeys = true }
+    private val json: Json = Json { ignoreUnknownKeys = true },
+    private val createAppApiClient: (PtiloSettings) -> OkHttpClient = { PixivNetworkFactory.createApiClient(it) },
+    private val createOAuthClient: (PtiloSettings) -> OkHttpClient = PixivNetworkFactory::createOAuthClient
 ) {
 
     fun buildAppApiConfig(proxyRoot: String?): TargetConfig {
@@ -452,7 +458,7 @@ internal class ShaftDirectTargetProber(
         }
     }
 
-    fun probePxveEndpoints(
+    fun probeAppApiEndpoints(
         idx: Int,
         cfg: TargetConfig,
         settings: PtiloSettings,
@@ -461,7 +467,73 @@ internal class ShaftDirectTargetProber(
         setStatus: (Int, DirectTargetStatus) -> Unit,
         log: (String) -> Unit
     ) {
-        val root = (cfg.rootUrl ?: "http://${cfg.host}").trimEnd('/')
+        if (cfg.rootUrl != null) {
+            probePxveEndpoints(idx, cfg, settings, addStep, updateStep, setStatus, log)
+            return
+        }
+        val appApiOk = probeOfficialEndpoint(
+            idx, createAppApiClient(settings), "App API · 官方推荐",
+            Request.Builder().url("https://$PIXIV_APP_API_HOST/v1/walkthrough/illusts").build(),
+            addStep, updateStep, log
+        ) { response -> response.isSuccessful && jsonFields(response)?.get("illusts") is JsonArray }
+        val oauthOk = probeOfficialEndpoint(
+            idx, createOAuthClient(settings), "OAuth · 官方令牌端点（无凭据）",
+            Request.Builder().url("https://$PIXIV_OAUTH_HOST/auth/token")
+                .post(FormBody.Builder().add("grant_type", "ptilo_transport_smoke_test").build()).build(),
+            addStep, updateStep, log
+        ) { response -> response.code in setOf(400, 401) && jsonFields(response)?.get("error") != null }
+        if (!appApiOk) setStatus(idx, DirectTargetStatus.FAILED)
+        else if (!oauthOk) setStatus(idx, DirectTargetStatus.DEGRADED)
+    }
+
+    private fun jsonFields(response: Response): JsonObject? = runCatching {
+        json.parseToJsonElement(response.peekBody(1024L * 1024).string()) as? JsonObject
+    }.getOrNull()
+
+    private fun probeOfficialEndpoint(
+        idx: Int,
+        client: OkHttpClient,
+        label: String,
+        request: Request,
+        addStep: (Int, DirectTestStep) -> Int,
+        updateStep: (Int, Int, String?, DirectStepStatus) -> Unit,
+        log: (String) -> Unit,
+        matches: (Response) -> Boolean
+    ): Boolean {
+        val stepIdx = addStep(idx, DirectTestStep(label, "请求中...", DirectStepStatus.RUNNING))
+        activeClients.add(client)
+        return try {
+            client.newCall(request).execute().use { response ->
+                val ok = matches(response)
+                val detail = "HTTP ${response.code} · ${response.transportDescription()}" +
+                    if (ok) "" else " · 未收到预期的 Pixiv 应用响应"
+                updateStep(idx, stepIdx, detail, if (ok) DirectStepStatus.OK else DirectStepStatus.FAIL)
+                log("$label: $detail")
+                ok
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val detail = "请求失败：${e.javaClass.simpleName}: ${e.message}"
+            updateStep(idx, stepIdx, detail, DirectStepStatus.FAIL)
+            log("$label: $detail")
+            false
+        } finally {
+            activeClients.remove(client)
+            client.connectionPool.evictAll()
+            client.dispatcher.executorService.shutdown()
+        }
+    }
+
+    private fun probePxveEndpoints(
+        idx: Int,
+        cfg: TargetConfig,
+        settings: PtiloSettings,
+        addStep: (Int, DirectTestStep) -> Int,
+        updateStep: (Int, Int, String?, DirectStepStatus) -> Unit,
+        setStatus: (Int, DirectTargetStatus) -> Unit,
+        log: (String) -> Unit
+    ) {
+        val root = requireNotNull(cfg.rootUrl).trimEnd('/')
         val client = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)

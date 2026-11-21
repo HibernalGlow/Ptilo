@@ -5,6 +5,7 @@ import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.network.PixivNetworkMode
 import org.ptilo.core.domain.network.PixivNetworkTarget
+import org.ptilo.infrastructure.network.shaft.ShaftQuicNetworkBackend
 import java.io.IOException
 
 internal data class PixivNetworkPlan(
@@ -45,8 +46,9 @@ internal object PixivNetworkDispatcher {
             PixivNetworkMode.COMPATIBLE -> plan(compatible, "使用自定义 DNS 与经验证的 HTTPS")
             PixivNetworkMode.AUTO -> when {
                 ech.supports(target) && ech.available -> plan(ech, "优先尝试 ECH")
-                quic.supports(target) && quic.available -> plan(quic, "ECH 不可用，优先尝试 QUIC")
-                else -> plan(compatible, "ECH 和 QUIC 不可用，使用兼容直连")
+                target != PixivNetworkTarget.WEB && quic.supports(target) && quic.available ->
+                    plan(quic, "ECH 不可用，优先尝试 QUIC")
+                else -> plan(compatible, "使用经验证的兼容直连")
             }
             PixivNetworkMode.STANDARD -> error("Standard HTTPS is handled above")
         }

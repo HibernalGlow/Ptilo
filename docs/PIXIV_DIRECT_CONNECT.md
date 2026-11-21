@@ -1,21 +1,29 @@
-# Pixiv 直连
+# Pixiv 直连与上游边界
 
 ```sh
 git submodule update --init upstream/pixiv-shaft upstream/pipixiv
 ```
 
-Ptilo 的 Android、桌面与 CLI 默认构建通过 Gradle 引入 Conscrypt，不需要另外安装 Rust、NDK 或复制 ECH 库。API 和 OAuth 的严格 ECH 信任策略及直连 Socket 取自 Apache-2.0 许可的 PiPixiv 子模块，使用其固定提交，不引入整个上游应用。
+| 来源 | 接入位置 | 职责 |
+| --- | --- | --- |
+| `upstream/pipixiv`（Apache-2.0） | `:infrastructure:pipixiv-transport` 的文件白名单 | 直接编译 `common/network/src/androidJvmMain/kotlin` 的 `OkHttpEch.kt`、`PixivEchConfig.kt`、`PixivEchTls.kt`、`DirectSocketFactory.kt`；`Constants.kt` 与 `Json.kt` 来自上游各自的 `commonMain`。不复制、不生成、不重写包名。 |
+| `PiPixivTransportAdapter.kt` 与 `PiPixivApiBridge.kt` | 独立传输模块与 Ptilo 的 `androidJvmMain` | 将上游 `bypassECH`、图床 TLS 工厂与直连 Socket 装配到各自的 OkHttp 客户端。ECH 客户端保留上游 DNS 的候选顺序与配置轮换，只在 Ptilo 路由层丢弃本地 TUN 的 `198.18.0.0/15` 假地址。`PtiloBootstrapBinding.kt` 只为上游的默认 DoH 常量提供编译接口，不引入 PiPixiv 的应用偏好模型。 |
+| `upstream/pixiv-shaft` | 对应 `shaft/` 下的 Android、JVM 与共用适配层 | QUIC/Cronet、搜索增强、下载续传与图片完整性。QUIC 后端只接管其选中的请求，不给共享 OkHttp 客户端安装另一套 ECH、TLS 或 Socket 工厂。 |
+| Ptilo | `PixivNetworkDispatcher`、`PixivNetworkFactory` | 目标路由、代理优先级、通用 DNS 策略、请求头、回退与诊断；不实现 ECH 协议、配置解析、轮换或证书验证。 |
 
-- 开启「直连模式」，App API、OAuth 和 Web API 保持「自动选择」即可优先尝试 ECH。选「ECH 加密连接」可要求服务端接受 ECH，并禁止回退到其他传输。仍需通过双方约定的 TLS 验证：证书信任链与原请求主机名均须匹配。
-- ECH 配置使用多个直连 DoH 端点，首个解析器超时或返回无效记录时会尝试其他端点。自动模式仅在 ECH 无法建立时尝试 QUIC 或兼容 HTTPS，不会因证书错误而降级。QUIC 连接出错后只允许无请求体的 GET／HEAD 回退，不重发 OAuth POST。
-- App API、OAuth、Web 各自通过各自的 CDN DNS 别名查找真实地址，保持原始 HTTPS URL。App API 和 OAuth 不使用网站的 ECH 入口作为回退。ECH 直连不使用系统代理，与显式 HTTP/SOCKS 或 API 反代不可并用。
-- 图片使用独立路线：官方图床在直连时省略 SNI，仍正常验证证书和原图床域名。自定义图床不会修改 SNI。
-- 浏览器登录页或 Android WebView 仍使用各自的网络栈；应用内 OAuth 令牌请求使用上述直连策略。
+- 「直连模式」开启后，App API 与 OAuth 的「自动选择」优先走 PiPixiv ECH。「ECH 加密连接」要求 ECH 成功，不回退；证书和原始主机名始终验证。显式 HTTP/SOCKS 与 API 反代优先于自动 ECH。
+- PiPixiv 当前固定版本只为 App API 和 OAuth 强制 ECH。Web 自动模式使用兼容 HTTPS，也可以显式选 QUIC；已有 Web ECH 设置会报不支持，请切回自动。图片由 PiPixiv 的独立 No-SNI 路径负责，仍验证证书及图床主机名。
+- App API 与 OAuth 使用隔离的 ECH 客户端，拒绝将非官方目标当成严格 ECH。QUIC 遇到连接故障时只允许无请求体的 GET／HEAD 回退，不重放 OAuth POST。
+- 浏览器登录页或 Android WebView 仍使用各自网络栈；应用内 OAuth 令牌请求才使用上述直连策略。
 
-无需账号凭据即可用真实业务端点验证当前网络：
+同步时分别更新对应子模块的 gitlink。优先检查上游源路径、消费接口及 Conscrypt 版本；如果上游扩展 ECH 目标，更新 Ptilo 的目标映射，不在 Ptilo 另造 TLS 策略。
 
 ```sh
+./gradlew :infrastructure:pipixiv-transport:test :infrastructure:pixiv-network:jvmTest
 PTILO_ECH_LIVE_TEST=1 ./gradlew :infrastructure:pixiv-network:jvmTest --tests '*PixivEchLiveTest' --rerun
+./gradlew :infrastructure:pixiv-network:testAndroidHostTest :androidApp:assembleFossDebug
 ```
 
-测试验证 App API 返回应用层 JSON、OAuth 请求到达 Pixiv 令牌端点，Web AJAX 返回实际作品元数据，以及图片真正可下载。只得到 HTTP 403/421 不算成功。OAuth 无凭据测试返回应用层错误是预期行为，不能用来判断登录是否已成功。
+Android 和 JVM 使用对应平台的 Conscrypt artifact。OkHttp 主库、日志和 MockWebServer 从同一个版本目录解析，避免传输模块与 Shaft 测试运行在不同的 API 版本。
+
+「Shaft 完整直连测试」只在配置了 PxveAPI 反代时探测转发路径。否则用各目标的实际设置请求官方 App API、OAuth、Web 和图片，区分应用层响应与 CDN 阻断。OAuth 无凭据测试的 HTTP 400 是预期结果，不代表账号登录成功。
