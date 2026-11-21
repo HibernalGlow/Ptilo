@@ -24,50 +24,6 @@ enum class PtiloWindowTier(val label: String) {
     }
 }
 
-val defaultDockOrder = listOf(
-    "RECOMMEND",
-    "DISCOVER",
-    "FOLLOWING",
-    "ME",
-    "RANKING",
-    "SEARCH",
-    "LIBRARY",
-    "DOWNLOADS",
-    "STATS",
-    "SETTINGS"
-)
-val lockedDockTabs = setOf("RECOMMEND", "ME")
-
-/**
- * 合并已保存的 Dock 顺序与默认顺序：
- * 已保存的项保持用户排序；新加入的项（如 later 新增的「推荐」）按默认位置插入，
- * 而不是统统追加到末尾，避免新 Tab 落在「设置」后面看起来像没显示。
- */
-fun resolveDockTabOrder(settings: PtiloSettings): List<String> {
-    val saved = settings.dockTabOrder.filter { it in defaultDockOrder }.distinct()
-    val result = saved.toMutableList()
-    defaultDockOrder.forEachIndexed { defaultIndex, key ->
-        if (key in result) return@forEachIndexed
-        val anchor = defaultDockOrder.subList(0, defaultIndex).lastOrNull { it in result }
-        result.add(if (anchor != null) result.indexOf(anchor) + 1 else 0, key)
-    }
-    return result
-}
-
-fun dockTabDisplayName(key: String, s: PtiloStrings): String = when (key) {
-    "RECOMMEND" -> s.tabRecommend
-    "DISCOVER" -> s.tabDiscover
-    "RANKING" -> s.tabRanking
-    "FOLLOWING" -> s.tabFollowing
-    "ME" -> s.tabMe
-    "SEARCH" -> s.tabSearch
-    "LIBRARY" -> s.tabLibrary
-    "DOWNLOADS" -> s.tabDownloads
-    "STATS" -> s.tabStats
-    "SETTINGS" -> s.tabSettings
-    else -> key
-}
-
 object PtiloTabGroups {
     const val DISCOVER_CHANNEL = "discover_channels"
     const val RANKING_PERIOD = "ranking_periods"

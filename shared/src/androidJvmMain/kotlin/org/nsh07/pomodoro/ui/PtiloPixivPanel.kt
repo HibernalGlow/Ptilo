@@ -36,6 +36,7 @@ import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.withDockProfile
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SearchPreset
 import org.ptilo.core.domain.SearchSortType
@@ -81,13 +82,8 @@ fun PtiloMainScreen(
     val strings = LocalPtiloStrings.current
 
     var settings by remember { mutableStateOf(settingsRepository.load()) }
-    var activeTab by remember {
-        val initial = resolveDockTabOrder(settings)
-            .mapNotNull { name -> PtiloTab.entries.find { it.name == name } }
-            .firstOrNull { it == PtiloTab.DISCOVER || it == PtiloTab.ME || it.name !in settings.dockHiddenTabs }
-            ?: PtiloTab.DISCOVER
-        mutableStateOf(initial)
-    }
+    val dockProfile = remember(settings) { settings.activeDockProfile }
+    var activeTab by remember { mutableStateOf(dockProfile.initialTab()) }
     var meSubDest by remember { mutableStateOf(MeSubDestination.ROOT) }
     var quickBackTab by remember { mutableStateOf(PtiloTab.DISCOVER) }
 
@@ -368,6 +364,8 @@ fun PtiloMainScreen(
     }
 
     LaunchedEffect(Unit) {
+        if (activeTab == PtiloTab.LIBRARY) loadLibrary()
+
         val initialChannel = when (activeTab) {
             PtiloTab.RANKING -> DiscoverChannel.RANKING
             PtiloTab.FOLLOWING -> DiscoverChannel.FOLLOWING
@@ -424,27 +422,8 @@ fun PtiloMainScreen(
         val isTablet = windowTier == PtiloWindowTier.TABLET
         val isDesktop = windowTier == PtiloWindowTier.DESKTOP
 
-        // 手机档强制底部导航不常驻侧栏；平板/桌面尊重自定义 DockStyle
-        val effectiveDockStyle = if (isPhone && settings.dockStyle == DockStyle.SIDE_RAIL) {
-            DockStyle.FLOATING_BOTTOM
-        } else {
-            settings.dockStyle
-        }
-        val effectiveSidebar = effectiveDockStyle == DockStyle.SIDE_RAIL
-
-        val visibleTabs = remember(settings.dockTabOrder, settings.dockHiddenTabs, settings.searchAsTab, settings.downloadsAsTab, settings.settingsAsTab) {
-            resolveDockTabOrder(settings)
-                .mapNotNull { name -> PtiloTab.entries.find { it.name == name } }
-                .filter { tab ->
-                    when (tab) {
-                        PtiloTab.RECOMMEND, PtiloTab.DISCOVER, PtiloTab.ME -> true
-                        PtiloTab.SEARCH -> settings.searchAsTab || tab.name !in settings.dockHiddenTabs
-                        PtiloTab.DOWNLOADS -> settings.downloadsAsTab || tab.name !in settings.dockHiddenTabs
-                        PtiloTab.SETTINGS -> settings.settingsAsTab || tab.name !in settings.dockHiddenTabs
-                        else -> tab.name !in settings.dockHiddenTabs
-                    }
-                }
-        }
+        val effectiveSidebar = dockProfile.styleAt(windowTier) == DockStyle.SIDE_RAIL
+        val visibleTabs = remember(dockProfile) { dockProfile.visibleTabs() }
 
         fun handleSelectTab(tab: PtiloTab) {
             workspaceManager.collapseToFeed()
@@ -515,7 +494,7 @@ fun PtiloMainScreen(
                     onTabSelect = ::handleSelectTab,
                     onOpenDockCustomize = { showDockCustomize = true },
                     onToggleExpand = {
-                        val updated = settings.copy(sidebarExpanded = !settings.sidebarExpanded)
+                        val updated = settings.withDockProfile(ptiloDockPlatform, dockProfile.copy(sidebarExpanded = !dockProfile.sidebarExpanded))
                         settings = updated
                         settingsRepository.save(updated)
                     },
@@ -568,7 +547,7 @@ fun PtiloMainScreen(
                             settings = settings,
                             windowTier = windowTier,
                             onTabSelect = ::handleSelectTab,
-                            workspaceSlot = if ((if (isPhone) settings.workspaceBubblesInBottomDockMobile else settings.workspaceBubblesInBottomDockDesktop) && workspaceManager.workspaces.isNotEmpty()) ({ PtiloBottomBarWorkspaceChip(workspaceManager, settings) }) else null
+                            workspaceSlot = if (dockProfile.workspaceBubblesInBottomDock && workspaceManager.workspaces.isNotEmpty()) ({ PtiloBottomBarWorkspaceChip(workspaceManager, settings) }) else null
                         )
                     }
                 }

@@ -29,6 +29,7 @@ import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.PANE_MAX_WIDTH
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.topListItemShape
+import org.ptilo.core.domain.withDockProfile
 import org.ptilo.core.domain.CardAspectMode
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.DetailPresentationStyle
@@ -78,6 +79,10 @@ internal fun AppearanceSettingsDetailPane(
     onOpenCardCustomize: () -> Unit = {}
 ) {
     val s = LocalPtiloStrings.current
+    val dockProfile = settings.activeDockProfile
+    fun updateDockVisibility(tab: PtiloTab, visible: Boolean) {
+        onUpdateSettings(settings.withDockProfile(ptiloDockPlatform, dockProfile.withTabVisibility(tab, visible)))
+    }
     val jumpSections = remember {
         listOf(
             SettingJumpSection("导航与详情布局", 0, Res.drawable.menu),
@@ -100,7 +105,7 @@ internal fun AppearanceSettingsDetailPane(
                 leadingContent = { Icon(painterResource(Res.drawable.menu), contentDescription = null) },
                 content = { Text("自定义 Dock 与 Tab 顺序") },
                 supportingContent = {
-                    Text("${settings.dockStyle.displayName} · ${settings.dockLabelMode.displayName} · 全站 Tab 排序")
+                    Text("${ptiloDockPlatform.label} · ${dockProfile.style.displayName} · 启动页与 Tab 排序")
                 },
                 trailingContent = { Text("配置 >", color = colorScheme.primary, style = typography.labelMedium) },
                 colors = listItemColors,
@@ -240,7 +245,7 @@ internal fun AppearanceSettingsDetailPane(
         item { Spacer(Modifier.height(16.dp)) }
         item {
             Text(
-                "独立导航入口（底部 Dock）",
+                "${ptiloDockPlatform.label} Dock 入口",
                 style = typography.titleMediumEmphasized,
                 color = colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
@@ -248,44 +253,35 @@ internal fun AppearanceSettingsDetailPane(
         }
         item {
             ExpressiveSwitchItem(
-                checked = settings.searchAsTab,
+                checked = dockProfile.showsTab(PtiloTab.SEARCH),
                 icon = Res.drawable.menu,
-                title = "将「搜索」作为独立底部 Tab",
+                title = "将「搜索」作为独立 Dock 入口",
                 description = "关闭时默认在顶部标题栏常驻搜索框；开启后在 Dock 中显示搜索标签",
                 index = 0,
                 count = 3,
-                onCheckedChange = { enabled ->
-                    val nextHidden = if (enabled) settings.dockHiddenTabs - "SEARCH" else (settings.dockHiddenTabs + "SEARCH").distinct()
-                    onUpdateSettings(settings.copy(searchAsTab = enabled, dockHiddenTabs = nextHidden))
-                }
+                onCheckedChange = { updateDockVisibility(PtiloTab.SEARCH, it) }
             )
         }
         item {
             ExpressiveSwitchItem(
-                checked = settings.downloadsAsTab,
+                checked = dockProfile.showsTab(PtiloTab.DOWNLOADS),
                 icon = Res.drawable.download,
-                title = "将「下载」作为独立底部 Tab",
-                description = "默认收起在「我的」页面中，开启后作为独立底部入口直接访问",
+                title = "将「下载」作为独立 Dock 入口",
+                description = "默认收起在「我的」页面中，开启后可从 Dock 或侧栏访问",
                 index = 1,
                 count = 3,
-                onCheckedChange = { enabled ->
-                    val nextHidden = if (enabled) settings.dockHiddenTabs - "DOWNLOADS" else (settings.dockHiddenTabs + "DOWNLOADS").distinct()
-                    onUpdateSettings(settings.copy(downloadsAsTab = enabled, dockHiddenTabs = nextHidden))
-                }
+                onCheckedChange = { updateDockVisibility(PtiloTab.DOWNLOADS, it) }
             )
         }
         item {
             ExpressiveSwitchItem(
-                checked = settings.settingsAsTab,
+                checked = dockProfile.showsTab(PtiloTab.SETTINGS),
                 icon = Res.drawable.settings,
-                title = "将「设置」作为独立底部 Tab",
-                description = "默认收起在「我的」页面中，开启后作为独立底部入口直接访问",
+                title = "将「设置」作为独立 Dock 入口",
+                description = "默认收起在「我的」页面中，开启后可从 Dock 或侧栏访问",
                 index = 2,
                 count = 3,
-                onCheckedChange = { enabled ->
-                    val nextHidden = if (enabled) settings.dockHiddenTabs - "SETTINGS" else (settings.dockHiddenTabs + "SETTINGS").distinct()
-                    onUpdateSettings(settings.copy(settingsAsTab = enabled, dockHiddenTabs = nextHidden))
-                }
+                onCheckedChange = { updateDockVisibility(PtiloTab.SETTINGS, it) }
             )
         }
 

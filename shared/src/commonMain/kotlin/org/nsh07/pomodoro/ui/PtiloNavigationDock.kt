@@ -88,12 +88,13 @@ fun PtiloNavigationRailBar(
     onToggleExpand: (() -> Unit)? = null,
     workspaceBubbleSlot: (@Composable (Boolean) -> Unit)? = null
 ) {
+    val profile = settings.activeDockProfile
     val strings = LocalPtiloStrings.current
     val motion = motionScheme
     val haptic = LocalHapticFeedback.current
     val isTablet = windowTier == PtiloWindowTier.TABLET
 
-    var localExpanded by remember(settings.sidebarExpanded) { mutableStateOf(settings.sidebarExpanded) }
+    var localExpanded by remember(profile.sidebarExpanded) { mutableStateOf(profile.sidebarExpanded) }
     val isExpanded = localExpanded
 
     val toggleExpand: () -> Unit = {
@@ -112,7 +113,7 @@ fun PtiloNavigationRailBar(
     )
 
     Surface(
-        color = if (settings.dockVibrant) colorScheme.surfaceContainerLow else colorScheme.surfaceContainer,
+        color = if (profile.vibrant) colorScheme.surfaceContainerLow else colorScheme.surfaceContainer,
         tonalElevation = 2.dp,
         modifier = Modifier.width(animatedWidth).fillMaxHeight()
     ) {
@@ -184,9 +185,9 @@ fun PtiloNavigationRailBar(
                                 .fillMaxWidth()
                                 .height(48.dp),
                             colors = NavigationDrawerItemDefaults.colors(
-                                selectedContainerColor = if (settings.dockVibrant) colorScheme.primaryContainer else colorScheme.secondaryContainer,
-                                selectedIconColor = if (settings.dockVibrant) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer,
-                                selectedTextColor = if (settings.dockVibrant) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer,
+                                selectedContainerColor = if (profile.vibrant) colorScheme.primaryContainer else colorScheme.secondaryContainer,
+                                selectedIconColor = if (profile.vibrant) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer,
+                                selectedTextColor = if (profile.vibrant) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer,
                                 unselectedContainerColor = Color.Transparent,
                                 unselectedIconColor = colorScheme.onSurfaceVariant,
                                 unselectedTextColor = colorScheme.onSurfaceVariant
@@ -203,8 +204,8 @@ fun PtiloNavigationRailBar(
                                     contentDescription = tabLabel
                                 )
                             },
-                            label = if (settings.dockLabelMode == DockLabelMode.ICON_ONLY) null else ({ Text(tabLabel, maxLines = 1) }),
-                            alwaysShowLabel = settings.dockLabelMode == DockLabelMode.ALWAYS
+                            label = if (profile.labelMode == DockLabelMode.ICON_ONLY) null else ({ Text(tabLabel, maxLines = 1) }),
+                            alwaysShowLabel = profile.labelMode == DockLabelMode.ALWAYS
                         )
                     }
                 }
@@ -309,20 +310,21 @@ fun PtiloBottomDockBar(
     onTabSelect: (PtiloTab) -> Unit,
     workspaceSlot: (@Composable () -> Unit)? = null
 ) {
+    val profile = settings.activeDockProfile
     val strings = LocalPtiloStrings.current
     val motion = motionScheme
     val isPhone = windowTier == PtiloWindowTier.PHONE
     val isTablet = windowTier == PtiloWindowTier.TABLET
 
-    val dockContainer = if (settings.dockVibrant) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh
-    val dockContent = if (settings.dockVibrant) colorScheme.onPrimaryContainer else colorScheme.onSurface
-    val dockCheckedContainer = if (settings.dockVibrant) colorScheme.primary else colorScheme.secondaryContainer
-    val dockCheckedContent = if (settings.dockVibrant) colorScheme.onPrimary else colorScheme.onSecondaryContainer
+    val dockContainer = if (profile.vibrant) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh
+    val dockContent = if (profile.vibrant) colorScheme.onPrimaryContainer else colorScheme.onSurface
+    val dockCheckedContainer = if (profile.vibrant) colorScheme.primary else colorScheme.secondaryContainer
+    val dockCheckedContent = if (profile.vibrant) colorScheme.onPrimary else colorScheme.onSecondaryContainer
 
     val dockItemContent: @Composable (PtiloTab) -> Unit = { tab ->
         val selected = activeTab == tab
         val tabLabel = tab.label(strings)
-        val showLabel = when (settings.dockLabelMode) {
+        val showLabel = when (profile.labelMode) {
             DockLabelMode.ICON_ONLY -> false
             DockLabelMode.ALWAYS -> !isPhone || selected
             DockLabelMode.SELECTED_ONLY -> selected
@@ -376,7 +378,7 @@ fun PtiloBottomDockBar(
         }
     }
 
-    if (settings.dockStyle == DockStyle.DOCKED_BOTTOM) {
+    if (profile.style == DockStyle.DOCKED_BOTTOM) {
         // 底部通栏圆角导航条（含 Android 导航栏安全区）
         Surface(
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),

@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.activeDockProfile
 import org.nsh07.pomodoro.ui.DetailInspectorHost
 import org.nsh07.pomodoro.ui.DetailStyleSwitcher
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
@@ -590,7 +591,7 @@ internal fun PtiloArtistWorkspaceHost(
                             }
                         }
 
-                        val mergeBubblesInBottomBar = if (isPhone) settings.workspaceBubblesInBottomDockMobile else settings.workspaceBubblesInBottomDockDesktop
+                        val mergeBubblesInBottomBar = settings.activeDockProfile.workspaceBubblesInBottomDock
                         if (mergeBubblesInBottomBar && manager.workspaces.isNotEmpty()) {
                             PtiloBottomBarWorkspaceChip(manager = manager, settings = settings)
                         }

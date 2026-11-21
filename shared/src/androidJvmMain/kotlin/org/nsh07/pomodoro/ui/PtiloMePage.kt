@@ -163,8 +163,8 @@ fun PtiloMePage(
         MeEntrySpec(
             icon = Res.drawable.menu,
             title = "Dock 与 Tab 顺序",
-            subtitle = "${settings.dockStyle.displayName} · 独立入口与自定义排序",
-            badgeText = settings.dockStyle.displayName,
+            subtitle = "${ptiloDockPlatform.label} · 独立入口、顺序与启动页",
+            badgeText = settings.activeDockProfile.styleAt(windowTier).displayName,
             containerColor = colorScheme.tertiaryContainer,
             contentColor = colorScheme.onTertiaryContainer,
             onClick = onOpenDockCustomize
