@@ -2,6 +2,7 @@ package org.nsh07.pomodoro.ui.quickreview
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import org.ptilo.infrastructure.sync.ReadingDecisionVersion
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 
@@ -21,7 +22,8 @@ data class QuickReviewWorkState(
     val lastPage: Int = 0,
     val updatedAt: Long = 0L,
     val revision: Long = 0L,
-    val seenPages: Set<Int> = emptySet()
+    val seenPages: Set<Int> = emptySet(),
+    val decisionVersion: ReadingDecisionVersion? = null
 )
 
 /**
@@ -71,7 +73,8 @@ data class QuickReviewAccountSnapshot(
     val works: List<QuickReviewWorkState> = emptyList(),
     val preferences: QuickReviewPreferences = QuickReviewPreferences(),
     val importedWorkViews: Boolean = false,
-    val novels: List<QuickReviewWorkState> = emptyList()
+    val novels: List<QuickReviewWorkState> = emptyList(),
+    val sync: QuickReviewSyncMetadata = QuickReviewSyncMetadata()
 ) {
     fun marksFor(media: QuickReviewMedia) = if (media == QuickReviewMedia.NOVELS) novels else works
 

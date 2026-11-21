@@ -270,6 +270,54 @@ class QuickReviewStoreTest {
         assertNull(store.state(1, 8).firstUnseen(work))
     }
 
+    @Test
+    fun `two devices merge typed visits and newer undo without losing observed pages`() = withDisk { aFs -> withDisk { bFs ->
+        val empty = org.ptilo.infrastructure.sync.ReadingMarks()
+        val a = QuickReviewStore(aFs, now = { 10 }, newId = { "a" })
+        val b = QuickReviewStore(bFs, now = { 20 }, newId = { "b" })
+        a.recordSeenPage(42, 7, 0)
+        b.recordSeenPage(42, 7, 2)
+        b.recordSeenPage(42, 7, 0, QuickReviewMedia.NOVELS)
+        val token = a.markRead(42, 7)
+        b.mergeCloudMarks(42, a.mergeCloudMarks(42, empty))
+        assertEquals(QuickReviewReadState.READ, b.state(42, 7).status)
+        assertTrue(a.undo(token))
+        val merged = b.mergeCloudMarks(42, a.mergeCloudMarks(42, b.mergeCloudMarks(42, empty)))
+        assertEquals(setOf(0, 2), b.state(42, 7).seenPages)
+        assertEquals(1, b.state(42, 7).firstUnseen(work(7)))
+        assertEquals(setOf(0), b.marks(42, QuickReviewMedia.NOVELS).getValue(7).seenPages)
+        assertEquals(QuickReviewReadState.UNREAD, b.state(43, 7).status)
+        assertEquals(merged, QuickReviewStore(bFs).mergeCloudMarks(42, empty))
+    } }
+
+    @Test
+    fun `newer cursor moving backwards wins and closed batch never resurrects`() = withDisk { aFs -> withDisk { bFs ->
+        val empty = org.ptilo.infrastructure.sync.ReadingReviewState()
+        val a = QuickReviewStore(aFs, now = { 10 }, newId = { "a" })
+        val b = QuickReviewStore(bFs, now = { 20 }, newId = { "b" })
+        val prefs = QuickReviewPreferences(layout = QuickReviewLayout.FOCUSED, includePartialImages = false)
+        a.savePreferences(42, prefs)
+        a.startBatch(42, listOf(work(7), work(3))).also { assertEquals(listOf(7L, 3L), it.workIds) }
+        a.saveProgress(42, 7, 2)
+        a.saveViewport(42, 1, 0, 0)
+        val fromA = a.mergeCloudReview(42, empty)
+        b.mergeCloudReview(42, fromA)
+        assertEquals(prefs, b.preferences(42))
+        assertEquals(1, b.currentBatch(42)?.currentIndex)
+        assertTrue(b.currentBatch(42)!!.works.all { it.previewUrl.isEmpty() && it.authorId == 0L })
+        b.saveViewport(42, 0, 0, 0)
+        b.saveProgress(42, 7, 1)
+        val back = b.mergeCloudReview(42, fromA)
+        a.mergeCloudReview(42, back)
+        assertEquals(0, a.currentBatch(42)?.currentIndex)
+        assertEquals(1, a.currentBatch(42)?.lastPageByWork?.get(7))
+        a.clearBatch(42)
+        val closed = QuickReviewStore(aFs).mergeCloudReview(42, back)
+        assertNull(closed.batch)
+        assertNull(b.mergeCloudReview(42, closed).batch)
+        assertNull(QuickReviewStore(bFs).mergeCloudReview(42, fromA).batch)
+    } }
+
     private fun withDisk(block: (PlatformFileSystem) -> Unit) {
         val directory = createTempDirectory("ptilo-quick-review").toFile()
         try {

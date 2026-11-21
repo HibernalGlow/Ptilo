@@ -45,7 +45,12 @@ data class PtiloSyncCredentials(
     val webDavUsername: String = "",
     val webDavPassword: String = "",
     val githubToken: String = "",
-    val aiTranslateApiKey: String = ""
+    val aiTranslateApiKey: String = "",
+    val readingSyncKey: String = "",
+    val readingSyncAccountId: Long = 0,
+    val readingSyncUrl: String = "",
+    val readingSyncPath: String = "",
+    val readingSyncRecommendations: Boolean = true
 )
 
 enum class SyncDirection(val label: String) {

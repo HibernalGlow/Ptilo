@@ -94,8 +94,7 @@ fun PtiloMainScreen(
     val activeAccountId = authStatus?.activeAccount?.userId
     val shelfState = rememberDiscoverShelfState(pixivUseCases, activeAccountId)
     LaunchedEffect(activeAccountId) { PtiloBookmarkStore.refresh(activeAccountId) }
-    LaunchedEffect(statisticsUseCases) { org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.bind(statisticsUseCases) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000L); org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordHeartbeat(60_000L) } }
+    PtiloPanelServices(activeAccountId, settings, statisticsUseCases)
 
     val showRelatedWhenStarState by rememberUpdatedState(settings.showRelatedWhenStar)
 

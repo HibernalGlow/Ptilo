@@ -46,6 +46,8 @@ import org.ptilo.core.domain.RecommendationHistoryItem
 import org.ptilo.core.domain.RecommendationRetention
 import org.ptilo.core.domain.RecommendationStatus
 import org.ptilo.core.domain.currentTimeMillis
+import org.ptilo.infrastructure.storage.SYNCED_RECOMMENDATION_PLACEHOLDER
+import org.nsh07.pomodoro.ui.quickreview.importedRecommendationsRevision
 import org.ptilo.infrastructure.storage.ShaftCacheImportResult
 import org.ptilo.infrastructure.storage.ShaftRecommendationCacheAdapter
 import org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource
@@ -218,6 +220,26 @@ fun RecommendationHistoryPage(
             }
         } finally {
             busy = false
+        }
+    }
+
+    val imported by importedRecommendationsRevision.collectAsState()
+    var appliedImport by remember(accountId, recommendationType) { mutableStateOf(imported) }
+    LaunchedEffect(accountId, recommendationType, imported, busy) {
+        if (imported == appliedImport || busy) return@LaunchedEffect
+        try {
+            val selectedId = selected?.id
+            loadBatches()
+            if (selectedId != null) {
+                val batch = history.repository.getBatch(accountId, selectedId)
+                if (batch == null) { selected = null; items = emptyList() }
+                else openBatch(batch)
+            }
+            appliedImport = imported
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            message = "同步后的推荐历史暂未能刷新"
         }
     }
 
@@ -547,6 +569,7 @@ fun RecommendationHistoryPage(
                     }
 
                     val novelNav = LocalNovelNavigation.current
+                    val loader = remember(accountId, batch.id) { SyncedRecommendationLoader() }
                     if (batch.recommendationType == RecommendationHistoryUseCase.NOVEL) {
                         LazyColumn(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -554,7 +577,14 @@ fun RecommendationHistoryPage(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(items, key = { it.id }) { item ->
-                                val novel = item.snapshot.toNovelSummaryFromSnapshot()
+                                val novel = if (item.snapshot.type == SYNCED_RECOMMENDATION_PLACEHOLDER) {
+                                    val (loaded, loading) = rememberSyncedRecommendation(item.artworkId, loader) { pixiv.getNovelDetail(item.artworkId).data }
+                                    if (loaded == null) {
+                                        SyncedRecommendationPlaceholder(item.artworkId, loading)
+                                        return@items
+                                    }
+                                    loaded
+                                } else item.snapshot.toNovelSummaryFromSnapshot()
                                 PtiloNovelCard(
                                     entry = NovelFeedEntry(novel),
                                     onOpen = { novelNav?.selectNovel?.invoke(novel) },
@@ -598,7 +628,8 @@ fun RecommendationHistoryPage(
                         }
                     } else {
                         key(batch.id) {
-                            val snapshots = remember(items) { items.map { it.snapshot } }
+                            val hydrated = remember(accountId, batch.id) { mutableStateMapOf<Long, IllustSummaryDto>() }
+                            val snapshots = items.map { hydrated[it.artworkId] ?: it.snapshot }
                             PtiloIllustFeedLayout(
                                 items = snapshots,
                                 settings = settings,
@@ -611,6 +642,14 @@ fun RecommendationHistoryPage(
                                 onQuickDownload = onQuickDownload,
                                 modifier = Modifier.weight(1f),
                                 itemKey = { index, _ -> items[index].id },
+                                itemContent = { snapshot, card ->
+                                    if (snapshot.type != SYNCED_RECOMMENDATION_PLACEHOLDER) card()
+                                    else {
+                                        val (loaded, loading) = rememberSyncedRecommendation(snapshot.id, loader) { pixiv.getIllustrationInfo(snapshot.id).data }
+                                        LaunchedEffect(loaded) { if (loaded != null) hydrated[snapshot.id] = loaded }
+                                        SyncedRecommendationPlaceholder(snapshot.id, loading || loaded != null)
+                                    }
+                                },
                                 footer = {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),

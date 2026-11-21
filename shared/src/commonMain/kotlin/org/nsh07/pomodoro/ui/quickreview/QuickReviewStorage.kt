@@ -18,6 +18,8 @@ class QuickReviewStore(
     private val file get() = fs.joinPath(root, "state.json")
 
     private var snapshot: QuickReviewFileSnapshot = readSnapshot()
+    internal var syncDirtyAccount: Long? = null
+        private set
 
     private fun readSnapshot(): QuickReviewFileSnapshot {
         val primary = file
@@ -52,14 +54,48 @@ class QuickReviewStore(
     private fun account(accountId: Long?): QuickReviewAccountSnapshot =
         snapshot.accounts[quickReviewAccountKey(accountId)] ?: QuickReviewAccountSnapshot()
 
-    private fun updateAccount(accountId: Long?, transform: (QuickReviewAccountSnapshot) -> QuickReviewAccountSnapshot) {
+    private fun updateAccount(
+        accountId: Long?,
+        trackSync: Boolean = true,
+        decision: Pair<QuickReviewMedia, Long>? = null,
+        transform: (QuickReviewAccountSnapshot) -> QuickReviewAccountSnapshot
+    ) {
         val key = quickReviewAccountKey(accountId)
         val old = account(accountId)
         val next = transform(old)
-        if (next === old) return
-        snapshot = snapshot.copy(accounts = snapshot.accounts + (key to next))
+        if (next == old) return
+        val tracked = if (trackSync && accountId != null) next.trackLocalReadingChange(old, decision, now, newId) else next
+        snapshot = snapshot.copy(accounts = snapshot.accounts + (key to tracked))
         persist()
+        if (trackSync && accountId != null) syncDirtyAccount = accountId
     }
+
+    internal fun mergeCloudMarks(accountId: Long, remote: org.ptilo.infrastructure.sync.ReadingMarks): org.ptilo.infrastructure.sync.ReadingMarks {
+        var result = remote
+        updateAccount(accountId, trackSync = false) { account ->
+            result = account.cloudMarks().merge(remote)
+            account.withCloudMarks(result)
+        }
+        return result
+    }
+
+    internal fun cloudReviewSnapshot(accountId: Long) = account(accountId).cloudReview()
+
+    internal fun mergeCloudReview(accountId: Long, remote: org.ptilo.infrastructure.sync.ReadingReviewState): org.ptilo.infrastructure.sync.ReadingReviewState {
+        var result = remote
+        updateAccount(accountId, trackSync = false) { account ->
+            result = account.cloudReview().merge(remote)
+            account.withCloudReview(accountId, result)
+        }
+        return result
+    }
+
+    internal fun updateNovelPreview(accountId: Long?, batchId: String, novel: NovelSummaryDto) =
+        updateAccount(accountId, trackSync = false) { account ->
+            val batch = account.currentBatch ?: return@updateAccount account
+            if (batch.id != batchId || novel.id !in batch.workIds) return@updateAccount account
+            account.copy(currentBatch = batch.copy(novels = batch.novels.map { if (it.id == novel.id) novel else it }))
+        }
 
     fun reload() {
         snapshot = readSnapshot()
@@ -73,7 +109,7 @@ class QuickReviewStore(
         updateAccount(accountId) { it.copy(preferences = preferences.normalized()) }
 
     internal fun updatePreview(accountId: Long?, batchId: String, work: IllustSummaryDto) =
-        updateAccount(accountId) { account ->
+        updateAccount(accountId, trackSync = false) { account ->
             val batch = account.currentBatch ?: return@updateAccount account
             if (batch.id != batchId || work.id !in batch.workIds) return@updateAccount account
             account.copy(currentBatch = batch.copy(works = batch.works.map { if (it.id == work.id) work else it }))
@@ -154,11 +190,7 @@ class QuickReviewStore(
         var result = state(accountId, workId)
         updateAccount(accountId) { account ->
             val previous = account.stateFor(workId)
-            result = if (previous.status == QuickReviewReadState.READ) previous else previous.copy(
-                status = QuickReviewReadState.VIEWED,
-                updatedAt = at,
-                revision = previous.revision + 1
-            )
+            result = previous.withSeenPage(0).copy(updatedAt = at)
             putState(account, result)
         }
         return result
@@ -168,7 +200,7 @@ class QuickReviewStore(
         accountId: Long?, workId: Long, at: Long = now(), media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
     ): QuickReviewUndoToken {
         var token: QuickReviewUndoToken? = null
-        updateAccount(accountId) { account ->
+        updateAccount(accountId, decision = media to workId) { account ->
             val previous = account.stateFor(workId, media)
             val next = previous.copy(
                 status = QuickReviewReadState.READ,
@@ -185,7 +217,7 @@ class QuickReviewStore(
         accountId: Long?, workId: Long, at: Long = now(), media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
     ): QuickReviewWorkState {
         var result = account(accountId).stateFor(workId, media)
-        updateAccount(accountId) { account ->
+        updateAccount(accountId, decision = media to workId) { account ->
             val previous = account.stateFor(workId, media)
             result = previous.copy(
                 status = QuickReviewReadState.SKIPPED,
@@ -199,7 +231,7 @@ class QuickReviewStore(
 
     fun undo(token: QuickReviewUndoToken): Boolean {
         var restored = false
-        updateAccount(token.accountId) { account ->
+        updateAccount(token.accountId, decision = token.media to token.workId) { account ->
             val current = account.stateFor(token.workId, token.media)
             if (current.revision != token.expectedRevision) return@updateAccount account
             restored = true
