@@ -167,6 +167,48 @@ interface PtiloMcpToolContributionService : ZiplineService {
     suspend fun invokeMcpTool(toolName: String, argumentsJson: String): PluginMcpToolResult
 }
 
+// 10. Statistics Widgets（Logic-only UI Extension：由数据中心页面原生渲染）
+@Serializable
+data class PluginStatsContext(
+    val accountId: Long = 0L,
+    val range: String = "DAYS_30",
+    val totalViews: Int = 0,
+    val totalBookmarks: Int = 0,
+    val totalDownloads: Int = 0,
+    val topTags: List<String> = emptyList(),
+    val topAuthors: List<String> = emptyList()
+)
+
+@Serializable
+data class PluginStatsMetric(
+    val label: String,
+    val value: String,
+    val hint: String = ""
+)
+
+@Serializable
+data class PluginStatsBarItem(
+    val label: String,
+    val value: Float,
+    val displayValue: String = ""
+)
+
+@Serializable
+data class PluginStatsWidgetSpec(
+    val id: String,
+    val title: String,
+    val subtitle: String = "",
+    val section: String = "overview",
+    val kind: String = "metric_cards",
+    val metrics: List<PluginStatsMetric> = emptyList(),
+    val items: List<PluginStatsBarItem> = emptyList(),
+    val note: String = ""
+)
+
+interface PtiloStatsWidgetService : ZiplineService {
+    suspend fun listStatsWidgets(context: PluginStatsContext): List<PluginStatsWidgetSpec>
+}
+
 object PtiloPluginServices {
     const val HOST_BRIDGE = "ptilo.host.bridge"
     const val COMMANDS = "ptilo.ext.commands"
@@ -175,4 +217,5 @@ object PtiloPluginServices {
     const val WORK_ACTIONS = "ptilo.ext.work_actions"
     const val EVENTS = "ptilo.ext.events"
     const val MCP_TOOLS = "ptilo.ext.mcp_tools"
+    const val STATS_WIDGETS = "ptilo.ext.stats_widgets"
 }

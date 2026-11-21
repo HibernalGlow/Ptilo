@@ -26,6 +26,8 @@ import org.ptilo.plugins.api.PluginMcpToolResult
 import org.ptilo.plugins.api.PluginMcpToolSpec
 import org.ptilo.plugins.api.PluginSearchProviderSpec
 import org.ptilo.plugins.api.PluginSorterSpec
+import org.ptilo.plugins.api.PluginStatsContext
+import org.ptilo.plugins.api.PluginStatsWidgetSpec
 import org.ptilo.plugins.api.PluginUserProfile
 import org.ptilo.plugins.api.PluginWorkActionResult
 import org.ptilo.plugins.api.PluginWorkActionSpec
@@ -37,6 +39,7 @@ import org.ptilo.plugins.api.PtiloHostBridgeService
 import org.ptilo.plugins.api.PtiloMcpToolContributionService
 import org.ptilo.plugins.api.PtiloPluginServices
 import org.ptilo.plugins.api.PtiloSearchProviderService
+import org.ptilo.plugins.api.PtiloStatsWidgetService
 import org.ptilo.plugins.api.PtiloWorkActionService
 
 data class ContributedCommand(val pluginId: String, val spec: PluginCommandSpec)
@@ -45,6 +48,7 @@ data class ContributedFilter(val pluginId: String, val spec: PluginFilterSpec)
 data class ContributedSorter(val pluginId: String, val spec: PluginSorterSpec)
 data class ContributedWorkAction(val pluginId: String, val spec: PluginWorkActionSpec)
 data class ContributedMcpTool(val pluginId: String, val spec: PluginMcpToolSpec)
+data class ContributedStatsWidget(val pluginId: String, val spec: PluginStatsWidgetSpec)
 
 /**
  * Ptilo 专属插件宿主适配器：
@@ -237,6 +241,14 @@ class PtiloPluginHost(
             inst.runSafely { svc.onEvent(event) }
         }
     }
+
+    suspend fun listStatsWidgets(context: PluginStatsContext): List<ContributedStatsWidget> =
+        activeEnabledInstances().flatMap { inst ->
+            val svc = inst.takeTracked { take<PtiloStatsWidgetService>(PtiloPluginServices.STATS_WIDGETS) }.getOrNull()
+                ?: return@flatMap emptyList()
+            inst.runSafely { svc.listStatsWidgets(context) }.getOrDefault(emptyList())
+                .map { ContributedStatsWidget(inst.manifest.id, it) }
+        }
 }
 
 private class PermissionGuardedHostBridge(
