@@ -61,7 +61,9 @@ data class SearchPreset(
     val unreadNewCount: Int = 0,
     val countDelta: Int = 0,
     val autoCheckEnabled: Boolean = true,
-    val filterV3: ShaftSearchFilterV3? = null
+    val filterV3: ShaftSearchFilterV3? = null,
+    // null = no comparable first page yet; an empty list is a successful empty result.
+    val lastWorkIds: List<Long>? = null
 )
 
 @Serializable

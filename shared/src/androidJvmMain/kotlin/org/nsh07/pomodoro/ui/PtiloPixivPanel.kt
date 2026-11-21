@@ -143,7 +143,7 @@ fun PtiloMainScreen(
     var searchFilterV3 by remember(activeAccountId) { mutableStateOf(defaultIllustSearchFilter(settings)) }
     var searchRequest by remember { mutableStateOf<Job?>(null) }
     var activePresetId by remember { mutableStateOf<String?>(null) }
-    var checkingSearchPresets by remember { mutableStateOf(false) }
+    var presetFirstPage by remember { mutableStateOf<SearchPresetFirstPage?>(null) }
     var searchItems by remember { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
     var searchNextCursor by remember { mutableStateOf<String?>(null) }
     var userSearchItems by remember { mutableStateOf<List<UserSummaryDto>>(emptyList()) }
@@ -271,7 +271,10 @@ fun PtiloMainScreen(
         if (mode == 0) searchFilterV3 = effectiveFilter
         searchQuery = word
         searchRequest?.cancel()
-        if (!append) searchNextCursor = null
+        if (!append) {
+            searchNextCursor = null
+            presetFirstPage = null
+        }
         searchLoading = false
         if (word.isBlank()) return
         if (!append) {
@@ -305,7 +308,7 @@ fun PtiloMainScreen(
                     query = word,
                     filter = effectiveFilter,
                     todayIso = java.time.LocalDate.now().toString(),
-                    limit = 40,
+                    limit = SEARCH_PRESET_SNAPSHOT_LIMIT,
                     cursor = cursorToUse
                 )
                 ensureActive()
@@ -315,10 +318,16 @@ fun PtiloMainScreen(
                     searchItems = merged
                     searchNextCursor = resp.data?.nextCursor
                     PtiloDesktopImageCache.prefetch(incoming.map { it.previewUrl }, settings, maxCount = 16)
-                    if (!append && presetIdToSync != null) {
-                        val updated = syncPresetOnSearchSuccess(settings, presetIdToSync, incoming)
-                        settings = updated
-                        settingsRepository.save(updated)
+                    if (!append && resp.data != null && activeAccountId == authStatus?.activeAccount?.userId) {
+                        val firstPage = SearchPresetFirstPage(activeAccountId, word, effectiveFilter, incoming)
+                        presetFirstPage = firstPage
+                        if (presetIdToSync != null) {
+                            val updated = syncPresetOnSearchSuccess(settings, presetIdToSync, firstPage)
+                            if (updated != settings) {
+                                settings = updated
+                                settingsRepository.save(updated)
+                            }
+                        }
                     }
                 } else {
                     searchError = resp.error?.message ?: "搜索失败"
@@ -328,34 +337,15 @@ fun PtiloMainScreen(
         }
     }
 
-    fun checkSearchPresetsUpdates(force: Boolean = false) {
-        if (checkingSearchPresets) return
-        checkingSearchPresets = true
-        scope.launch {
-            val (updatedPresets, updatedCount) = checkSearchPresetsForUpdates(pixivUseCases, settings.searchPresets, force)
-            checkingSearchPresets = false
-            if (updatedCount < 0) {
-                if (force) snackbarMessage = "没有可检查的自动监测预设"
-                return@launch
-            }
-            val nextSettings = settings.copy(search = settings.search.copy(searchPresets = updatedPresets))
-            settings = nextSettings
-            settingsRepository.save(nextSettings)
-            if (force || updatedCount > 0) {
-                snackbarMessage = if (updatedCount > 0) {
-                    "搜索预设检查完成：$updatedCount 个预设发现新作品或数量更新"
-                } else {
-                    "搜索预设检查完成，暂无新增更新"
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(activeTab, settings.searchPresets.size) {
-        if (activeTab == PtiloTab.SEARCH && settings.searchPresets.any { it.autoCheckEnabled }) {
-            checkSearchPresetsUpdates(force = false)
-        }
-    }
+    val presetChecks = rememberSearchPresetChecks(
+        pixivUseCases = pixivUseCases,
+        inSearch = activeTab == PtiloTab.SEARCH,
+        accountId = activeAccountId,
+        presetCount = settings.searchPresets.size,
+        settings = { settings },
+        commit = { settings = it; settingsRepository.save(it) },
+        showMessage = { snackbarMessage = it }
+    )
 
     LaunchedEffect(activeTab, activeAccountId) {
         if (activeTab == PtiloTab.SEARCH && activeAccountId != null && searchOptions == null) {
@@ -703,7 +693,7 @@ fun PtiloMainScreen(
                                         settings = settings,
                                         windowTier = windowTier,
                                         isLoading = searchLoading,
-                                        checkingPresets = checkingSearchPresets,
+                                        checkingPresets = presetChecks.running,
                                         error = searchError,
                                         bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
                                         onModeChange = { next ->
@@ -726,11 +716,12 @@ fun PtiloMainScreen(
                                         onLoadMore = { executeSearch(searchQuery, append = true) },
                                         onSortChange = { novelSort = it; executeSearch() },
                                         onSavePreset = { presetName, autoCheck ->
+                                            val savedFilter = searchFilterV3.withKeywordBucketFrom(searchQuery)
                                             val newPreset = buildNewSearchPreset(
                                                 presetName = presetName,
                                                 query = searchQuery,
-                                                filter = searchFilterV3,
-                                                currentItems = searchItems,
+                                                filter = savedFilter,
+                                                currentItems = presetFirstPage?.itemsFor(activeAccountId, searchQuery, savedFilter),
                                                 autoCheck = autoCheck
                                             )
                                             val updated = settings.copy(
@@ -771,7 +762,7 @@ fun PtiloMainScreen(
                                             settings = updated
                                             settingsRepository.save(updated)
                                         },
-                                        onCheckPresetsNow = { checkSearchPresetsUpdates(force = true) },
+                                        onCheckPresetsNow = { presetChecks.run(true) },
                                         onOpenLogin = { showAuthDialog = true },
                                         onSelectIllust = { selectedIllust = it },
                                         onOpenArtist = { user -> openArtistWs(user.id, user.name) },
