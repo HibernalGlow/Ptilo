@@ -512,9 +512,11 @@ data class PtiloSettings(
     val libraryFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     val watchLaterFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     val historyFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val recommendationHistoryFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     val r18FeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     val multiImageLayoutMode: MultiImageLayoutMode = MultiImageLayoutMode.GRID,
     val socialPostColumnMode: SocialPostColumnMode = SocialPostColumnMode.SINGLE,
+    val mergeSingleImagePosts: Boolean = false,
 
     // 云同步配置（Ptilo 拓展）
     val syncProvider: SyncProviderType = SyncProviderType.NONE,
@@ -618,7 +620,8 @@ data class PixivIllust(
     val xRestrict: Int = 0,
     val illustAiType: Int = 0,
     val seriesId: Long? = null,
-    val seriesTitle: String? = null
+    val seriesTitle: String? = null,
+    val pagePreviewUrls: List<String> = emptyList()
 ) {
     val isAi: Boolean get() = illustAiType == 2
     val isR18: Boolean get() = xRestrict > 0
@@ -687,6 +690,12 @@ data class DownloadTask(
 )
 
 @Serializable
+data class IllustPreviewPages(
+    val count: Int = 1,
+    val urls: List<String> = emptyList()
+)
+
+@Serializable
 data class BrowseHistoryEntry(
     val workId: Long,
     val title: String,
@@ -694,7 +703,8 @@ data class BrowseHistoryEntry(
     val authorName: String,
     val coverUrl: String,
     val workType: String,
-    val visitedAt: Long = currentTimeMillis()
+    val visitedAt: Long = currentTimeMillis(),
+    val previewPages: IllustPreviewPages = IllustPreviewPages()
 )
 
 @Serializable
@@ -755,7 +765,8 @@ data class WatchLaterEntry(
     val title: String = "",
     val authorName: String = "",
     val coverUrl: String = "",
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val previewPages: IllustPreviewPages = IllustPreviewPages()
 )
 
 @Serializable

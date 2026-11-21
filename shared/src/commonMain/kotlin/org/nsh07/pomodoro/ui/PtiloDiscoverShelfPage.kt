@@ -7,9 +7,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +16,7 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +30,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.SpotlightArticleDto
 import org.ptilo.core.contracts.UserSummaryDto
+import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
@@ -74,6 +74,7 @@ fun PtiloDiscoverShelfPage(
     }
 
     var showPrimeTagsDialog by remember { mutableStateOf(false) }
+    var showChannels by rememberSaveable(settings.discoverFeedLayout) { mutableStateOf(false) }
 
     PtiloPlatformBackHandler(
         enabled = shelfState.activeSubChannel.value != null,
@@ -159,6 +160,41 @@ fun PtiloDiscoverShelfPage(
                 }
             } else {
                 val shelves = shelfState.shelves.value
+
+                if (settings.discoverFeedLayout == FeedLayoutMode.SOCIAL) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = !showChannels,
+                            onClick = { showChannels = false },
+                            label = { Text("最新作品") }
+                        )
+                        FilterChip(
+                            selected = showChannels,
+                            onClick = { showChannels = true },
+                            label = { Text("发现频道") }
+                        )
+                    }
+                    if (!showChannels && shelves.latest.isNotEmpty()) {
+                        PtiloIllustFeedLayout(
+                            items = shelves.latest,
+                            settings = settings,
+                            layoutMode = settings.discoverFeedLayout,
+                            selectedId = selectedId,
+                            bottomPadding = bottomPadding,
+                            minCardWidth = gridMinDp,
+                            spacing = 8.dp,
+                            hasMore = true,
+                            loadMoreLabel = "查看更多最新作品",
+                            onLoadMore = { shelfState.openSubChannel(ShaftDiscoverSubChannel.LATEST) },
+                            onSelectIllust = onSelectIllust,
+                            onQuickDownload = onQuickDownload
+                        )
+                        return@Column
+                    }
+                }
 
                 Column(
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -516,50 +552,22 @@ private fun DiscoverSubChannelView(
                 }
             }
         } else {
-            val gridState = key(channel) { rememberLazyStaggeredGridState() }
-            LaunchedEffect(gridState, settings.autoLoadMoreRecommendations, shelfState.subChannelNextCursor.value, shelfState.subChannelLoading.value) {
-                if (!settings.autoLoadMoreRecommendations || shelfState.subChannelNextCursor.value == null) return@LaunchedEffect
-                snapshotFlow {
-                    val info = gridState.layoutInfo
-                    val total = info.totalItemsCount
-                    val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-                    total > 0 && lastVisible >= total - 6
-                }.collect { nearBottom ->
-                    if (nearBottom && !shelfState.subChannelLoading.value && shelfState.subChannelNextCursor.value != null) {
-                        shelfState.loadMoreSubChannel()
-                    }
-                }
-            }
-            LazyVerticalStaggeredGrid(
-                state = gridState,
-                columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
-                contentPadding = PaddingValues(bottom = bottomPadding + 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalItemSpacing = 8.dp,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(shelfState.subChannelItems.value, key = { it.id }) { illust ->
-                    PtiloIllustMasonryCard(
-                        illust = illust,
-                        settings = settings,
-                        selected = illust.id == selectedId,
-                        onClick = { onSelectIllust(illust) },
-                        onDownload = { onQuickDownload(illust) }
-                    )
-                }
-                if (shelfState.subChannelNextCursor.value != null) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                            FilledTonalButton(
-                                onClick = { shelfState.loadMoreSubChannel() },
-                                enabled = !shelfState.subChannelLoading.value,
-                                shape = CircleShape
-                            ) {
-                                Text(if (shelfState.subChannelLoading.value) "正在加载更多..." else "加载更多作品")
-                            }
-                        }
-                    }
-                }
+            key(channel) {
+                PtiloIllustFeedLayout(
+                    items = shelfState.subChannelItems.value,
+                    settings = settings,
+                    layoutMode = settings.discoverFeedLayout,
+                    selectedId = selectedId,
+                    bottomPadding = bottomPadding + 20.dp,
+                    minCardWidth = gridMinDp,
+                    spacing = 8.dp,
+                    hasMore = shelfState.subChannelNextCursor.value != null,
+                    isLoading = shelfState.subChannelLoading.value,
+                    autoLoadMore = settings.autoLoadMoreRecommendations && shelfState.subChannelError.value == null,
+                    onLoadMore = { shelfState.loadMoreSubChannel() },
+                    onSelectIllust = onSelectIllust,
+                    onQuickDownload = onQuickDownload
+                )
             }
         }
     }

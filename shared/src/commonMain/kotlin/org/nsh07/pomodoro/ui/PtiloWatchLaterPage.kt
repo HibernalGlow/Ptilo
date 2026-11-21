@@ -3,11 +3,7 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -18,8 +14,6 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -274,50 +268,30 @@ fun PtiloWatchLaterPage(
                     }
                 )
             }
-            else -> {
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
-                    contentPadding = PaddingValues(bottom = bottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
-                    verticalItemSpacing = spacing,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(filteredItems, key = { "wl_${it.id}" }) { illust ->
-                        Box {
-                            PtiloMutedCardContainer(illust = illust) {
-                                PtiloIllustMasonryCard(
-                                    illust = illust,
-                                    settings = settings,
-                                    selected = illust.id == selectedId,
-                                    onClick = { onSelectIllust(illust) },
-                                    onDownload = { onQuickDownload(illust) }
-                                )
-                            }
-
-                            // 卡片右上角快捷从稍后再看移除按钮
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.55f),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .clickable { PtiloWatchLaterStore.remove(illust.id) }
+            else -> PtiloIllustFeedLayout(
+                items = filteredItems,
+                settings = settings,
+                layoutMode = settings.watchLaterFeedLayout,
+                selectedId = selectedId,
+                bottomPadding = bottomPadding,
+                minCardWidth = gridMinDp,
+                spacing = spacing,
+                onSelectIllust = onSelectIllust,
+                onQuickDownload = onQuickDownload,
+                itemContent = { illust, card ->
+                    Column {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            IconButton(
+                                onClick = { PtiloWatchLaterStore.remove(illust.id) },
+                                modifier = Modifier.size(48.dp)
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        painter = painterResource(Res.drawable.clear),
-                                        contentDescription = "移出稍后再看",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
+                                Icon(painterResource(Res.drawable.clear), contentDescription = "移出稍后再看")
                             }
                         }
+                        PtiloMutedCardContainer(illust = illust) { card() }
                     }
                 }
-            }
+            )
         }
     }
 

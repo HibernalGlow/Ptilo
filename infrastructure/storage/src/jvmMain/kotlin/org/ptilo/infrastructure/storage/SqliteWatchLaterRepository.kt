@@ -7,13 +7,14 @@ class SqliteWatchLaterRepository : WatchLaterRepository {
 
     override fun addWatchLater(entry: WatchLaterEntry) {
         val sql = """
-            INSERT INTO watch_later (work_id, work_type, title, author_name, cover_url, added_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO watch_later (work_id, work_type, title, author_name, cover_url, added_at, preview_pages_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(work_id, work_type) DO UPDATE SET
                 title = excluded.title,
                 author_name = excluded.author_name,
                 cover_url = excluded.cover_url,
-                added_at = excluded.added_at;
+                added_at = excluded.added_at,
+                preview_pages_json = excluded.preview_pages_json;
         """.trimIndent()
         PtiloDatabase.getConnection().use { conn ->
             conn.prepareStatement(sql).use { stmt ->
@@ -23,6 +24,7 @@ class SqliteWatchLaterRepository : WatchLaterRepository {
                 stmt.setString(4, entry.authorName)
                 stmt.setString(5, entry.coverUrl)
                 stmt.setLong(6, entry.addedAt)
+                stmt.setString(7, IllustPreviewPagesJson.encode(entry.previewPages))
                 stmt.executeUpdate()
             }
         }
@@ -40,7 +42,7 @@ class SqliteWatchLaterRepository : WatchLaterRepository {
 
     override fun listWatchLater(limit: Int, offset: Int): List<WatchLaterEntry> {
         val list = mutableListOf<WatchLaterEntry>()
-        val sql = "SELECT work_id, work_type, title, author_name, cover_url, added_at FROM watch_later ORDER BY added_at DESC, rowid DESC LIMIT ? OFFSET ?;"
+        val sql = "SELECT work_id, work_type, title, author_name, cover_url, added_at, preview_pages_json FROM watch_later ORDER BY added_at DESC, rowid DESC LIMIT ? OFFSET ?;"
         PtiloDatabase.getConnection().use { conn ->
             conn.prepareStatement(sql).use { stmt ->
                 stmt.setInt(1, limit)
@@ -54,7 +56,8 @@ class SqliteWatchLaterRepository : WatchLaterRepository {
                             title = rs.getString("title"),
                             authorName = rs.getString("author_name"),
                             coverUrl = rs.getString("cover_url"),
-                            addedAt = rs.getLong("added_at")
+                            addedAt = rs.getLong("added_at"),
+                            previewPages = IllustPreviewPagesJson.decode(rs.getString("preview_pages_json"))
                         )
                     )
                 }

@@ -103,7 +103,7 @@ class ShaftRecommendationCacheAdapter(
     private fun parsePageUrls(obj: JsonObject): List<String> {
         val pages = obj["meta_pages"]?.jsonArray.orEmpty().mapNotNull { page ->
             val images = page.jsonObject["image_urls"]?.jsonObject
-            images?.string("original") ?: images?.string("large")
+            images?.string("medium") ?: images?.string("large") ?: images?.string("original")
         }
         if (pages.isNotEmpty()) return pages
         return listOfNotNull(obj["meta_single_page"]?.jsonObject?.string("original_image_url"))

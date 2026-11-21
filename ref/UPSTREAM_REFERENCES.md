@@ -13,5 +13,6 @@ git clone --depth 1 https://github.com/cwuom/NeriPlayer.git ref/NeriPlayer
 
 3. **Flare** (`https://github.com/flaresocialapp/Flare`)
    - Referenced for CMP social timelines, multi-image grid/carousel media, and per-page presentation overrides.
-   - Local path: `ref/Flare`
+   - Reviewed at `d1246f4`; Ptilo uses its own Compose components and settings schema.
+   - Local path: `ref/Flare` (`git clone --depth 1 https://github.com/flaresocialapp/Flare.git ref/Flare`).
    - Reference only: it is a regular local clone, not a Git submodule, and is excluded from repository sync.

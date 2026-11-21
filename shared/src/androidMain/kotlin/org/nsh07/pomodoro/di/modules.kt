@@ -94,7 +94,8 @@ private fun createPtiloDatabase(context: Context): PtiloRoomDatabase {
         .addMigrations(
             org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_1_2,
             org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_2_3,
-            org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_3_4
+            org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_3_4,
+            org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_4_5
         )
         .build()
 }

@@ -2,25 +2,21 @@ package org.nsh07.pomodoro.ui
 
 import org.ptilo.core.contracts.IllustSummaryDto
 
-internal const val MAX_SOCIAL_GRID_IMAGES = 4
+internal const val INITIAL_SOCIAL_GRID_IMAGES = 4
 
-/**
- * Resolves media already present in a list response. Older Shaft responses only contain
- * previewUrl, so the social feed always has a safe single-image fallback.
- */
-internal fun resolveIllustMediaUrls(illust: IllustSummaryDto): List<String> =
-    (illust.pageUrls.ifEmpty { listOf(illust.previewUrl) })
-        .filter(String::isNotBlank)
-        .distinct()
+/** Uses the cover for single-page works and for older snapshots missing all page URLs. */
+internal fun resolveIllustMediaUrls(illust: IllustSummaryDto): List<String> {
+    val pages = illust.pageUrls.filter(String::isNotBlank).distinct()
+    val cover = illust.previewUrl.takeIf(String::isNotBlank)
+    return when {
+        cover == null -> pages
+        illust.pageCount <= 1 && pages.size <= 1 -> listOf(cover)
+        else -> pages.ifEmpty { listOf(cover) }
+    }
+}
 
-internal fun socialGridMediaUrls(illust: IllustSummaryDto): List<String> =
-    resolveIllustMediaUrls(illust).take(MAX_SOCIAL_GRID_IMAGES)
-
-internal fun socialGridRemainingCount(illust: IllustSummaryDto): Int =
-    (resolveIllustMediaUrls(illust).size - MAX_SOCIAL_GRID_IMAGES).coerceAtLeast(0)
-
-internal fun socialTiledMediaUrls(illust: IllustSummaryDto): List<String> =
-    resolveIllustMediaUrls(illust)
+internal fun socialPostSpan(illust: IllustSummaryDto, maxLineSpan: Int): Int =
+    if (illust.pageCount > 1 || resolveIllustMediaUrls(illust).size > 1) maxLineSpan else 1
 
 internal fun illustMediaAspectRatio(illust: IllustSummaryDto): Float =
     if (illust.width > 0 && illust.height > 0) {

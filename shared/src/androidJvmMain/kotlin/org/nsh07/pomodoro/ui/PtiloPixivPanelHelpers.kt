@@ -109,14 +109,15 @@ internal fun mapBrowseHistoryToIllustSummaries(history: List<BrowseHistoryDto>):
             authorName = it.authorName,
             width = 0,
             height = 0,
-            pageCount = 1,
+            pageCount = it.pageCount,
             totalBookmarks = 0,
             totalViews = 0,
             isBookmarked = false,
             isAi = false,
             isR18 = false,
             tags = emptyList(),
-            previewUrl = it.coverUrl
+            previewUrl = it.coverUrl,
+            pageUrls = it.pageUrls
         )
     }
 

@@ -7,11 +7,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -602,59 +597,56 @@ fun RecommendationHistoryPage(
                             }
                         }
                     } else {
-                        val gridState = key(batch.id) { rememberLazyStaggeredGridState() }
-                        LazyVerticalStaggeredGrid(
-                            state = gridState,
-                            columns = StaggeredGridCells.Adaptive(gridMinDp),
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(bottom = bottomPadding),
-                            horizontalArrangement = Arrangement.spacedBy(spacing),
-                            verticalItemSpacing = spacing
-                        ) {
-                            items(items, key = { it.id }) { item ->
-                                PtiloIllustMasonryCard(
-                                    illust = item.snapshot,
-                                    settings = settings,
-                                    selected = false,
-                                    onClick = { onSelectIllust(item.snapshot) },
-                                    onDownload = { onQuickDownload(item.snapshot) }
-                                )
-                            }
-                            item(span = StaggeredGridItemSpan.FullLine) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    if (items.size < batch.itemCount) {
-                                        FilledTonalButton(
-                                            onClick = { runAction { items = items + history.listItems(accountId, batch.id, items.size) } },
-                                            enabled = !busy,
-                                            shape = CircleShape
-                                        ) { Text("读取更多已保存作品") }
-                                    } else if (batch.nextCursor != null && batch.recommendationType == "illust") {
-                                        OutlinedButton(
-                                            onClick = {
-                                                runAction {
-                                                    val response = pixiv.getHomeFeed(
-                                                        mode = "recommended",
-                                                        limit = 40,
-                                                        cursor = batch.nextCursor,
-                                                        recommendationBatchId = batch.id
-                                                    )
-                                                    if (!response.ok) error(response.error?.message ?: "继续加载失败，已保存的内容不受影响")
-                                                    response.data?.persistenceWarning?.let { error(it) }
-                                                    val refreshed = history.repository.getBatch(accountId, batch.id) ?: error("此批次已被删除")
-                                                    val more = history.listItems(accountId, batch.id, items.size)
-                                                    items = items + more
-                                                    selected = refreshed
-                                                }
-                                            },
-                                            enabled = !busy,
-                                            shape = CircleShape
-                                        ) { Text("尝试联网继续此批次") }
+                        key(batch.id) {
+                            val snapshots = remember(items) { items.map { it.snapshot } }
+                            PtiloIllustFeedLayout(
+                                items = snapshots,
+                                settings = settings,
+                                layoutMode = settings.recommendationHistoryFeedLayout,
+                                selectedId = null,
+                                bottomPadding = bottomPadding,
+                                minCardWidth = gridMinDp,
+                                spacing = spacing,
+                                onSelectIllust = onSelectIllust,
+                                onQuickDownload = onQuickDownload,
+                                modifier = Modifier.weight(1f),
+                                itemKey = { index, _ -> items[index].id },
+                                footer = {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        if (items.size < batch.itemCount) {
+                                            FilledTonalButton(
+                                                onClick = { runAction { items = items + history.listItems(accountId, batch.id, items.size) } },
+                                                enabled = !busy,
+                                                shape = CircleShape
+                                            ) { Text("读取更多已保存作品") }
+                                        } else if (batch.nextCursor != null && batch.recommendationType == "illust") {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    runAction {
+                                                        val response = pixiv.getHomeFeed(
+                                                            mode = "recommended",
+                                                            limit = 40,
+                                                            cursor = batch.nextCursor,
+                                                            recommendationBatchId = batch.id
+                                                        )
+                                                        if (!response.ok) error(response.error?.message ?: "继续加载失败，已保存的内容不受影响")
+                                                        response.data?.persistenceWarning?.let { error(it) }
+                                                        val refreshed = history.repository.getBatch(accountId, batch.id) ?: error("此批次已被删除")
+                                                        val more = history.listItems(accountId, batch.id, items.size)
+                                                        items = items + more
+                                                        selected = refreshed
+                                                    }
+                                                },
+                                                enabled = !busy,
+                                                shape = CircleShape
+                                            ) { Text("尝试联网继续此批次") }
+                                        }
                                     }
                                 }
-                            }
+                            )
                         }
                     }
                 }

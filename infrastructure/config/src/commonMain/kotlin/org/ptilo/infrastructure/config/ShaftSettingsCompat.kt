@@ -511,7 +511,7 @@ object ShaftSettingsCompat {
         )
 
         return SettingsImportResult(
-            settings = settings,
+            settings = settings.withFeedPresentationSettings(extObj, sanitized),
             preservedUnknownFields = unknownCount,
             strippedSensitiveKeys = strippedCount,
             account = account
@@ -745,6 +745,7 @@ object ShaftSettingsCompat {
                     put("detailSidebarPinned", settings.detailSidebarPinned)
                     put("detailSidebarWidthDp", settings.detailSidebarWidthDp)
                     put("detailSidebarPlaceholderEnabled", settings.detailSidebarPlaceholderEnabled)
+                    putFeedPresentationSettings(settings)
                     put("cardAspectMode", settings.cardAspectMode.name)
                     put("cardInfoStyle", settings.cardInfoStyle.name)
                     put("recommendationHistoryMaxBatches", settings.recommendationHistoryMaxBatches)

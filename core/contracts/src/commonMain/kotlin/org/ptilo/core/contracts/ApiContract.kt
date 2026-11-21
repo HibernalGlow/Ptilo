@@ -234,7 +234,9 @@ data class BrowseHistoryDto(
     val authorName: String,
     val coverUrl: String,
     val workType: String,
-    val visitedAt: Long
+    val visitedAt: Long,
+    val pageCount: Int = 1,
+    val pageUrls: List<String> = emptyList()
 )
 
 @Serializable

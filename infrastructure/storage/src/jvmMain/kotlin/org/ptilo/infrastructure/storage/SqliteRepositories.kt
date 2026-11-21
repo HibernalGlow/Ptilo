@@ -270,12 +270,13 @@ class SqliteHistoryRepository : HistoryRepository {
 
     override fun recordVisit(entry: BrowseHistoryEntry) {
         val sql = """
-            INSERT INTO browse_history (work_id, title, author_id, author_name, cover_url, work_type, visited_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO browse_history (work_id, title, author_id, author_name, cover_url, work_type, visited_at, preview_pages_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(work_id) DO UPDATE SET
                 visited_at = excluded.visited_at,
                 title = excluded.title,
-                cover_url = excluded.cover_url;
+                cover_url = excluded.cover_url,
+                preview_pages_json = excluded.preview_pages_json;
         """.trimIndent()
         PtiloDatabase.getConnection().use { conn ->
             conn.prepareStatement(sql).use { stmt ->
@@ -286,6 +287,7 @@ class SqliteHistoryRepository : HistoryRepository {
                 stmt.setString(5, entry.coverUrl)
                 stmt.setString(6, entry.workType)
                 stmt.setLong(7, entry.visitedAt)
+                stmt.setString(8, IllustPreviewPagesJson.encode(entry.previewPages))
                 stmt.executeUpdate()
             }
         }
@@ -306,7 +308,8 @@ class SqliteHistoryRepository : HistoryRepository {
                             authorName = rs.getString("author_name"),
                             coverUrl = rs.getString("cover_url"),
                             workType = rs.getString("work_type"),
-                            visitedAt = rs.getLong("visited_at")
+                            visitedAt = rs.getLong("visited_at"),
+                            previewPages = IllustPreviewPagesJson.decode(rs.getString("preview_pages_json"))
                         )
                     )
                 }

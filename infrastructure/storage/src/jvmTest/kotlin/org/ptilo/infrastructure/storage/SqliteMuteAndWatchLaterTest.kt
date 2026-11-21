@@ -4,6 +4,8 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import org.ptilo.core.domain.BrowseHistoryEntry
+import org.ptilo.core.domain.IllustPreviewPages
 import org.ptilo.core.domain.WatchLaterEntry
 import java.io.File
 
@@ -83,6 +85,23 @@ class SqliteMuteAndWatchLaterTest {
         assertTrue(removed)
         assertFalse(repo.isWorkMuted(999L, "illust"))
         assertEquals(1, repo.getMutedWorks().size)
+    }
+
+    @Test
+    fun previewPagesSurviveDatabaseReopenAndLegacyWritesStillWork() {
+        val pages = IllustPreviewPages(3, listOf("p0", "p1", "p2"))
+        SqliteHistoryRepository().recordVisit(BrowseHistoryEntry(1, "Title", 2, "Artist", "cover", "illust", previewPages = pages))
+        SqliteWatchLaterRepository().addWatchLater(WatchLaterEntry(1, previewPages = pages))
+        PtiloDatabase.getConnection().use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeUpdate("INSERT INTO watch_later (work_id, work_type, title, author_name, cover_url, added_at) VALUES (2, 'illust', '', '', 'legacy-cover', 0)")
+            }
+        }
+        PtiloDatabase.initialize(tempDir)
+        assertEquals(pages, SqliteHistoryRepository().listRecent().single().previewPages)
+        val restored = SqliteWatchLaterRepository().listWatchLater().associateBy { it.workId }
+        assertEquals(pages, restored.getValue(1).previewPages)
+        assertEquals(IllustPreviewPages(), restored.getValue(2).previewPages)
     }
 
     @Test

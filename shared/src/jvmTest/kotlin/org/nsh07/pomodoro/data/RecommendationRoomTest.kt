@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_1_2
 import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_2_3
 import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_3_4
+import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_4_5
 import org.nsh07.pomodoro.data.ptilo.PtiloRoomDatabase
 import org.nsh07.pomodoro.data.ptilo.RoomPtiloStorageProvider
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -25,7 +26,7 @@ class RecommendationRoomTest {
     private fun open(): RoomPtiloStorageProvider {
         database = Room.databaseBuilder<PtiloRoomDatabase>(name = path)
             .setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO)
-            .addMigrations(PTILO_MIGRATION_1_2, PTILO_MIGRATION_2_3, PTILO_MIGRATION_3_4).build()
+            .addMigrations(PTILO_MIGRATION_1_2, PTILO_MIGRATION_2_3, PTILO_MIGRATION_3_4, PTILO_MIGRATION_4_5).build()
         return RoomPtiloStorageProvider(database!!)
     }
 
@@ -132,6 +133,18 @@ class RecommendationRoomTest {
         repository.clearAccount(42)
         assertTrue(repository.list(42).isEmpty())
         assertEquals(false, repository.get(43, 1001))
+    }
+
+    @Test fun `preview pages survive local history and watch later reloads`() = runBlocking {
+        val pages = IllustPreviewPages(3, listOf("p0", "p1", "p2"))
+        val provider = open()
+        provider.historyRepository.recordVisit(BrowseHistoryEntry(1, "Title", 2, "Artist", "cover", "illust", previewPages = pages))
+        provider.watchLaterRepository.addWatchLater(WatchLaterEntry(1, coverUrl = "cover", previewPages = pages))
+        database!!.close()
+
+        val reopened = open()
+        assertEquals(pages, reopened.historyRepository.listRecent().single().previewPages)
+        assertEquals(pages, reopened.watchLaterRepository.listWatchLater().single().previewPages)
     }
 
     private fun card(id: Long) = IllustSummaryDto(id, "Title $id", 7, "Author", 800, 600, 1, 0, 0, false, false, false, emptyList(), "url")

@@ -1,21 +1,12 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
@@ -32,13 +23,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
-import org.ptilo.core.domain.MultiImageLayoutMode
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.download
@@ -54,15 +46,12 @@ internal fun PtiloSocialIllustPost(
     onDownload: () -> Unit,
     onOpenArtist: (() -> Unit)? = null
 ) {
-    val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
-    val bookmarked = bookmarkOverrides[illust.id] ?: illust.isBookmarked
-    val mediaUrls = resolveIllustMediaUrls(illust)
-    val cardShape = RoundedCornerShape(settings.cardCornerRadiusDp.coerceIn(10, 30).dp)
-
-    LaunchedEffect(illust.id, illust.isBookmarked) {
-        PtiloBookmarkStore.seedBookmarked(illust.id, illust.isBookmarked)
-        org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordImpression(illust)
+    val bookmarked = rememberSocialPostBookmark(illust)
+    val openArtist = LocalPtiloOpenArtist.current
+    val resolvedArtistAction = onOpenArtist ?: openArtist?.takeIf { illust.authorId > 0L }?.let { open ->
+        { open(illust.authorId, illust.authorName) }
     }
+    val cardShape = RoundedCornerShape(settings.cardCornerRadiusDp.coerceIn(10, 30).dp)
 
     Surface(
         shape = cardShape,
@@ -75,7 +64,7 @@ internal fun PtiloSocialIllustPost(
             .clickable(onClick = onClick)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SocialPostHeader(illust, settings, onOpenArtist)
+            SocialPostHeader(illust, settings, resolvedArtistAction)
             if (illust.title.isNotBlank()) {
                 Text(
                     text = illust.title,
@@ -104,34 +93,10 @@ internal fun PtiloSocialIllustPost(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalIconButton(
-                        onClick = { PtiloBookmarkStore.toggle(illust) },
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                            contentDescription = if (bookmarked) "取消收藏" else "收藏",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    if (settings.cardShowQuickDownload) {
-                        FilledTonalIconButton(
-                            onClick = onDownload,
-                            shapes = IconButtonDefaults.shapes(),
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(Res.drawable.download),
-                                contentDescription = "下载",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
+                SocialPostActions(illust, settings, bookmarked, onDownload)
             }
         }
     }
@@ -150,12 +115,15 @@ private fun SocialPostHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
+        val authorLabel = "查看画师 ${illust.authorName}"
         PtiloAuthorAvatar(
             avatarUrl = illust.authorAvatarUrl,
             authorName = illust.authorName,
             settings = settings,
-            size = 38.dp,
-            modifier = if (onOpenArtist != null) Modifier.clickable(onClick = onOpenArtist) else Modifier
+            size = 48.dp,
+            modifier = if (onOpenArtist == null) Modifier else Modifier
+                .clickable(role = Role.Button, onClick = onOpenArtist)
+                .semantics { contentDescription = authorLabel }
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -189,87 +157,48 @@ private fun SocialPostHeader(
 }
 
 @Composable
-private fun SocialPostMedia(illust: IllustSummaryDto, settings: PtiloSettings) {
-    val mediaUrls = resolveIllustMediaUrls(illust)
-    when {
-        mediaUrls.size <= 1 -> {
-            PtiloAsyncImage(
-                url = mediaUrls.firstOrNull().orEmpty(),
-                settings = settings,
-                contentDescription = illust.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 520.dp)
-                    .aspectRatio(illustMediaAspectRatio(illust))
-                    .clip(RoundedCornerShape(settings.cardCornerRadiusDp.coerceIn(8, 24).dp))
-            )
-        }
-        settings.multiImageLayoutMode == MultiImageLayoutMode.GRID -> SocialGridMedia(illust, settings)
-        else -> SocialTiledMedia(illust, settings)
+internal fun rememberSocialPostBookmark(illust: IllustSummaryDto): Boolean {
+    if (LocalInspectionMode.current) return illust.isBookmarked
+    val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
+    LaunchedEffect(illust.id, illust.isBookmarked) {
+        PtiloBookmarkStore.seedBookmarked(illust.id, illust.isBookmarked)
+        org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordImpression(illust)
     }
+
+    return bookmarkOverrides[illust.id] ?: illust.isBookmarked
 }
 
 @Composable
-private fun SocialGridMedia(illust: IllustSummaryDto, settings: PtiloSettings) {
-    val urls = socialGridMediaUrls(illust)
-    val remaining = socialGridRemainingCount(illust)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        urls.chunked(2).forEachIndexed { rowIndex, row ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                row.forEachIndexed { columnIndex, url ->
-                    val index = rowIndex * 2 + columnIndex
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(settings.cardCornerRadiusDp.coerceIn(6, 18).dp))
-                    ) {
-                        PtiloAsyncImage(
-                            url = url,
-                            settings = settings,
-                            contentDescription = "第 ${index + 1} 张图片",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(1f)
-                        )
-                        if (index == urls.lastIndex && remaining > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .background(Color.Black.copy(alpha = 0.48f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("+$remaining", style = MaterialTheme.typography.headlineSmall, color = Color.White)
-                            }
-                        }
-                    }
-                }
-                repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+internal fun SocialPostActions(
+    illust: IllustSummaryDto,
+    settings: PtiloSettings,
+    bookmarked: Boolean,
+    onDownload: () -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilledTonalIconButton(
+            onClick = { PtiloBookmarkStore.toggle(illust) },
+            shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                painter = painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                contentDescription = if (bookmarked) "取消收藏" else "收藏",
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        if (settings.cardShowQuickDownload) {
+            FilledTonalIconButton(
+                onClick = onDownload,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.download),
+                    contentDescription = "下载",
+                    modifier = Modifier.size(18.dp)
+                )
             }
-        }
-    }
-}
-
-@Composable
-private fun SocialTiledMedia(illust: IllustSummaryDto, settings: PtiloSettings) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        socialTiledMediaUrls(illust).forEachIndexed { index, url ->
-            PtiloAsyncImage(
-                url = url,
-                settings = settings,
-                contentDescription = "第 ${index + 1} 张图片",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .height(210.dp)
-                    .width(164.dp)
-                    .clip(RoundedCornerShape(settings.cardCornerRadiusDp.coerceIn(6, 18).dp))
-            )
         }
     }
 }
