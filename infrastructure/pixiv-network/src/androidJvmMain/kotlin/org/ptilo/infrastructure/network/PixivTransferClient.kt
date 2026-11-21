@@ -34,7 +34,8 @@ class PixivDiagnosticsClient : NetworkDiagnosticsGateway {
             url = throughputTarget
         )
 
-        val items = listOf(appApiItem, webApiItem, imageHostItem, throughputItem)
+        val oauthItem = probe(PixivNetworkFactory.createOAuthClient(settings), "OAuth", "https://oauth.secure.pixiv.net/", true)
+        val items = listOf(appApiItem, oauthItem, webApiItem, imageHostItem, throughputItem)
         DiagnosticReportDto(allSuccess = items.all { it.success }, items = items)
     }
 
@@ -51,7 +52,7 @@ class PixivDiagnosticsClient : NetworkDiagnosticsGateway {
                     ?.groupValues?.getOrNull(1)
                     ?.replace("\\/", "/")
                 val ok = resp.code in 200..404
-                DiagnosticItemDto("App API", url, ok, ms, resp.code, "HTTP ${resp.code} (${ms}ms)") to sampleUrl
+                DiagnosticItemDto("App API", url, ok, ms, resp.code, "HTTP ${resp.code} · ${resp.transportDescription()} (${ms}ms)") to sampleUrl
             }
         } catch (e: Exception) {
             val ms = System.currentTimeMillis() - start
@@ -66,7 +67,7 @@ class PixivDiagnosticsClient : NetworkDiagnosticsGateway {
             client.newCall(req).execute().use { resp ->
                 val ms = System.currentTimeMillis() - start
                 val ok = resp.code in 200..404
-                DiagnosticItemDto(name, url, ok, ms, resp.code, "HTTP ${resp.code} (${ms}ms)")
+                DiagnosticItemDto(name, url, ok, ms, resp.code, "HTTP ${resp.code} · ${resp.transportDescription()} (${ms}ms)")
             }
         } catch (e: Exception) {
             val ms = System.currentTimeMillis() - start

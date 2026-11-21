@@ -71,6 +71,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            proguardFiles("proguard-rules-ech.pro")
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
             buildConfigField("String", "REVENUECAT_API_KEY", "\"goog_jBpRIBjTYvhKYluCqkPXSHbuFbX\"")
@@ -113,6 +114,7 @@ android {
     }
     sourceSets {
         getByName("main") {
+            providers.gradleProperty("ptilo.ech.androidLibs").orNull?.let { jniLibs.srcDir(rootProject.file(it)) }
             res.directories.addAll(
                 listOf(
                     "src/main/res",

@@ -349,7 +349,7 @@ internal class ShaftDirectTargetProber(
                 try {
                     client.newCall(request).execute().use { resp ->
                         samples.add(System.currentTimeMillis() - t0)
-                        proto = resp.protocol.toString()
+                        proto = resp.transportDescription()
                         resp.handshake?.let {
                             tls = it.tlsVersion.javaName
                             cipher = it.cipherSuite.javaName

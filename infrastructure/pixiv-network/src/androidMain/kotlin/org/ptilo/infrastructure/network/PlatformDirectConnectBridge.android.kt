@@ -3,6 +3,9 @@ package org.ptilo.infrastructure.network
 import android.content.Context
 import ceui.lisa.http.CronetInterceptor
 import okhttp3.OkHttpClient
+import org.chromium.net.NetworkException
+import org.chromium.net.QuicException
+import java.io.IOException
 
 /** Uses the original Shaft Java adapter and embedded native Cronet library. */
 actual object PlatformDirectConnectBridge {
@@ -36,7 +39,17 @@ actual object PlatformDirectConnectBridge {
             val policy = builder.build()
             builder.addInterceptor { chain ->
                 if (DirectConnectPolicy.shouldIntercept(chain.request(), policy.proxy, policy.proxySelector)) {
-                    native.intercept(chain)
+                    try {
+                        native.intercept(chain)
+                    } catch (failure: IOException) {
+                        val request = chain.request()
+                        val cause = failure.cause
+                        val failedQuic = cause is QuicException && cause.errorCode == NetworkException.ERROR_QUIC_PROTOCOL_FAILED
+                        if (!failedQuic || request.method !in setOf("GET", "HEAD") || request.body != null || chain.call().isCanceled()) {
+                            throw failure
+                        }
+                        chain.proceed(request.withQuicFallback("Cronet QUIC 协商失败"))
+                    }
                 } else chain.proceed(chain.request())
             }
         }

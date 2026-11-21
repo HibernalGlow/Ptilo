@@ -1,0 +1,20 @@
+[package]
+name = "ptilo-ech"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.22.4"
+reqwest = { version = "0.13.4", default-features = false, features = ["blocking", "http2", "gzip", "rustls"] }
+rustls = "0.23.46"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+webpki-roots = "1"
+
+[profile.release]
+strip = "symbols"
+lto = "thin"

@@ -22,14 +22,21 @@ internal class CurlHttp3Interceptor(
     private val executable: String,
     private val proxy: Proxy?,
     private val proxySelector: ProxySelector?,
+    private val fallbackOnConnectivityFailure: Boolean = false,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
     private val startProcess: (ProcessBuilder) -> Process = { it.start() }
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (!DirectConnectPolicy.shouldIntercept(request, proxy, proxySelector)) return chain.proceed(request)
+        if (fallbackOnConnectivityFailure && isInCooldown(request.url.host, clockMillis())) {
+            return chain.proceed(request.withQuicFallback("QUIC 暂停重试"))
+        }
+        val replaySafe = request.method in setOf("GET", "HEAD") && request.body == null
         val directory = Files.createTempDirectory("ptilo-http3-").toFile()
         var process: Process? = null
         val started = System.currentTimeMillis()
+        val fallbackReason: String
         try {
             val bodyFile = File(directory, "body")
             val headersFile = File(directory, "headers")
@@ -47,13 +54,18 @@ internal class CurlHttp3Interceptor(
                 else callTimeout
             }
             val timeoutMs = minOf(callTimeout, remainingDeadline).coerceAtLeast(1L)
+            val connectTimeoutMs = if (fallbackOnConnectivityFailure) {
+                minOf(chain.connectTimeoutMillis().coerceAtLeast(1), FAST_FAIL_CONNECT_TIMEOUT_MS)
+            } else {
+                chain.connectTimeoutMillis().coerceAtLeast(1)
+            }
             val config = buildString {
                 fun option(name: String, value: String) { append(name).append(" = ").append(quote(value)).append('\n') }
                 append("http3-only\nsilent\nshow-error\ncompressed\n")
                 option("noproxy", "*")
                 option("proto", "=https")
                 option("url", request.url.toString())
-                option("connect-timeout", (chain.connectTimeoutMillis().coerceAtLeast(1) / 1000.0).toString())
+                option("connect-timeout", (connectTimeoutMs / 1000.0).toString())
                 option("max-time", (timeoutMs / 1000.0).toString())
                 option("max-filesize", MAX_RESPONSE_BYTES.toString())
                 if (request.url.host in DirectConnectPolicy.pinnedHosts) {
@@ -84,9 +96,13 @@ internal class CurlHttp3Interceptor(
                 if (bodyFile.length() > MAX_RESPONSE_BYTES) throw IOException("HTTP/3 response exceeds size limit")
             }
             if (chain.call().isCanceled()) throw IOException("Canceled")
-            if (process.exitValue() != 0) {
+            val exitCode = process.exitValue()
+            if (exitCode != 0) {
+                if (fallbackOnConnectivityFailure && replaySafe && exitCode in FALLBACK_EXIT_CODES) {
+                    throw QuicUnavailable("QUIC 连接失败（curl $exitCode）")
+                }
                 // Avoid copying curl stderr: it can contain a private URL or credentials.
-                throw IOException("curl HTTP/3 failed (exit=${process.exitValue()}); check UDP:443 connectivity")
+                throw IOException("curl HTTP/3 failed (exit=$exitCode); check UDP:443 connectivity")
             }
             val metadata = metaFile.readText().trim().lines()
             val code = metadata.firstOrNull()?.toIntOrNull() ?: throw IOException("Missing HTTP/3 response status")
@@ -97,6 +113,11 @@ internal class CurlHttp3Interceptor(
             return Response.Builder().request(request).protocol(Protocol.QUIC).code(code).message("")
                 .headers(headers).body(bytes.toResponseBody(headers["Content-Type"]?.toMediaTypeOrNull()))
                 .sentRequestAtMillis(started).receivedResponseAtMillis(System.currentTimeMillis()).build()
+        } catch (failure: QuicUnavailable) {
+            fallbackReason = failure.message.orEmpty()
+        } catch (failure: SocketTimeoutException) {
+            if (!fallbackOnConnectivityFailure || !replaySafe || chain.call().isCanceled()) throw failure
+            fallbackReason = "QUIC 超时"
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             throw InterruptedIOException("HTTP/3 request interrupted").apply { initCause(e) }
@@ -108,10 +129,29 @@ internal class CurlHttp3Interceptor(
             }
             directory.deleteRecursively()
         }
+        if (chain.call().isCanceled()) throw IOException("Canceled")
+        markCooldown(request.url.host, clockMillis())
+        return chain.proceed(request.withQuicFallback(fallbackReason))
     }
+
+    private class QuicUnavailable(reason: String) : IOException(reason)
 
     companion object {
         private const val MAX_RESPONSE_BYTES = 10L * 1024 * 1024
+        private const val FAST_FAIL_CONNECT_TIMEOUT_MS = 4_000
+        internal const val COOLDOWN_MS = 5L * 60L * 1000L
+        // No certificate or handshake verification errors in this list.
+        private val FALLBACK_EXIT_CODES = setOf(6, 7, 28, 52, 55, 56, 95)
+        private val cooldownByHost = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        private fun isInCooldown(host: String, nowMs: Long): Boolean =
+            (cooldownByHost[host] ?: 0) > nowMs
+
+        private fun markCooldown(host: String, nowMs: Long) {
+            cooldownByHost[host] = nowMs + COOLDOWN_MS
+        }
+
+        internal fun resetCooldownForTest() = cooldownByHost.clear()
 
         internal fun quote(value: String): String = "\"" + value.replace("\\", "\\\\")
             .replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n") + "\""

@@ -25,7 +25,7 @@ class PixivNetworkDispatcherTest {
         assertEquals(Proxy.NO_PROXY, PixivNetworkFactory.createWebClient(settings).proxy)
         assertEquals(Proxy.NO_PROXY, PixivNetworkFactory.createImageClient(settings).proxy)
         assertEquals(PixivCompatibleNetworkBackend, PixivNetworkDispatcher.plan(settings, IMAGE).backend)
-        val call = PixivNetworkFactory.createOAuthClient(settings).newCall(
+        val call = PixivNetworkFactory.createOAuthClient(settings.copy(appApiProxy = "https://proxy.example")).newCall(
             Request.Builder().url("https://oauth.secure.pixiv.net/auth/token").build()
         )
         assertTrue(assertThrows(IOException::class.java) { call.execute().close() }.message.orEmpty().contains("ECH"))

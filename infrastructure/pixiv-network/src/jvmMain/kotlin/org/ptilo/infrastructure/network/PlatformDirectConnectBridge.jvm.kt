@@ -13,7 +13,14 @@ actual object PlatformDirectConnectBridge {
     actual fun installDirectApiInterceptor(builder: OkHttpClient.Builder): Boolean {
         val executable = CurlHttp3Runtime.executable ?: return false
         val policy = builder.build()
-        builder.addInterceptor(CurlHttp3Interceptor(executable, policy.proxy, policy.proxySelector))
+        builder.addInterceptor(
+            CurlHttp3Interceptor(
+                executable = executable,
+                proxy = policy.proxy,
+                proxySelector = policy.proxySelector,
+                fallbackOnConnectivityFailure = true
+            )
+        )
         return true
     }
 }

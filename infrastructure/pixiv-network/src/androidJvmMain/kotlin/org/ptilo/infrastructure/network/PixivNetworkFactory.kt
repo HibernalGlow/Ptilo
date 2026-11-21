@@ -20,6 +20,10 @@ import java.util.concurrent.TimeUnit
  * 直接复用 `upstream/pixiv-shaft` 的 `PixivHeaders`、`AppApiTimeouts` 与 `ImageHostManager` 源码。
  */
 object PixivNetworkFactory {
+    /** Native capability, not proof of a successful handshake. */
+    fun supportsEnhanced(target: PixivNetworkTarget): Boolean =
+        PixivEchNetworkBackend.supports(target) && PixivEchNetworkBackend.available
+
 
     fun createApiClient(
         settings: PtiloSettings,

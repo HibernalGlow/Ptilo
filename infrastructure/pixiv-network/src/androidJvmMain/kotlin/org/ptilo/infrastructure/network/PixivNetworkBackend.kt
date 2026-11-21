@@ -21,18 +21,19 @@ internal object StandardPixivNetworkBackend : PixivNetworkBackend {
     override fun install(builder: OkHttpClient.Builder, settings: PtiloSettings, target: PixivNetworkTarget): Boolean = true
 }
 
-/**
- * Placeholder boundary for the future PiXEz/rhttp ECH implementation.
- *
- * This backend deliberately reports unavailable. A normal TLS client must never be
- * presented as an ECH connection, especially when the user explicitly selected ENHANCED.
- */
+/** PiXEz-style strict ECH over an independent Rustls transport. */
 internal object PixivEchNetworkBackend : PixivNetworkBackend {
     override val id: String = "ech"
-    override val available: Boolean = false
+    override val available: Boolean get() = PixivNativeEch.available
     override val mode: PixivNetworkMode = PixivNetworkMode.ENHANCED
-    override fun supports(target: PixivNetworkTarget): Boolean = target != PixivNetworkTarget.IMAGE
-    override fun install(builder: OkHttpClient.Builder, settings: PtiloSettings, target: PixivNetworkTarget): Boolean = false
+    override fun supports(target: PixivNetworkTarget): Boolean =
+        target == PixivNetworkTarget.APP_API || target == PixivNetworkTarget.OAUTH
+
+    override fun install(builder: OkHttpClient.Builder, settings: PtiloSettings, target: PixivNetworkTarget): Boolean {
+        if (!available) return false
+        builder.addInterceptor(PixivEchInterceptor(strict = settings.pixivNetworkPolicy.modeFor(target) == mode))
+        return true
+    }
 }
 
 internal object ShaftQuicNetworkBackend : PixivNetworkBackend {

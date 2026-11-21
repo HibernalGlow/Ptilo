@@ -53,7 +53,14 @@ internal object PixivNetworkDispatcher {
     }
 
     fun install(builder: OkHttpClient.Builder, settings: PtiloSettings, plan: PixivNetworkPlan) {
-        if (plan.backend?.install(builder, settings, plan.target) == true) return
+        if (plan.backend?.install(builder, settings, plan.target) == true) {
+            if (plan.backend == PixivEchNetworkBackend && plan.requestedMode == PixivNetworkMode.AUTO &&
+                ShaftQuicNetworkBackend.supports(plan.target)
+            ) {
+                ShaftQuicNetworkBackend.install(builder, settings, plan.target)
+            }
+            return
+        }
         // OkHttp is already configured for verified compatibility when QUIC failed to load.
         if (plan.backend == ShaftQuicNetworkBackend) return
         builder.addInterceptor { throw IOException("Pixiv 网络后端不可用：${plan.reason}") }

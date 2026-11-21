@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.network.PixivNetworkMode
 import org.ptilo.core.domain.network.PixivNetworkTarget
+import org.ptilo.infrastructure.network.PixivNetworkFactory
 
 @Composable
 internal fun PtiloNetworkModeSettings(settings: PtiloSettings, onUpdate: (PtiloSettings) -> Unit) {
@@ -36,7 +37,7 @@ internal fun PtiloNetworkModeSettings(settings: PtiloSettings, onUpdate: (PtiloS
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         PixivNetworkMode.entries.forEach { mode ->
                             val unavailable = when {
-                                mode == PixivNetworkMode.ENHANCED -> "当前版本未提供"
+                                mode == PixivNetworkMode.ENHANCED && !PixivNetworkFactory.supportsEnhanced(target) -> "当前目标不可用"
                                 mode == PixivNetworkMode.QUIC && target == PixivNetworkTarget.IMAGE -> "图片不支持"
                                 else -> null
                             }

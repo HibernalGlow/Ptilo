@@ -177,6 +177,23 @@ class DirectConnectTransportTest {
         }
     }
 
+    @Test
+    fun quicNeverReplaysPostOrRetriesCertificateFailure() {
+        val settings = listOf(
+            Request.Builder().url("https://oauth.secure.pixiv.net/").post("code=test".toRequestBody()).build() to 28,
+            Request.Builder().url("https://app-api.pixiv.net/").build() to 60
+        )
+        for ((request, exit) in settings) {
+            val client = OkHttpClient.Builder()
+                .addInterceptor(CurlHttp3Interceptor("test-curl", Proxy.NO_PROXY, null, fallbackOnConnectivityFailure = true) {
+                    FakeProcess(it, exit)
+                })
+                .addInterceptor { throw AssertionError("Unexpected QUIC fallback") }
+                .build()
+            org.junit.Assert.assertThrows(IOException::class.java) { client.newCall(request).execute().close() }
+        }
+    }
+
     private fun fakeClient(exit: Int = 0, version: String = "3", check: (String, ProcessBuilder) -> Unit = { _, _ -> }) =
         OkHttpClient.Builder().addInterceptor(CurlHttp3Interceptor("test-curl", Proxy.NO_PROXY, null) { builder ->
             FakeProcess(builder, exit, version, check = check)
