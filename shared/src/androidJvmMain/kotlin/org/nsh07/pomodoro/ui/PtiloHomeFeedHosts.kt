@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
-import org.nsh07.pomodoro.ui.novelfeed.PtiloContentSwitch
-import org.nsh07.pomodoro.ui.novelfeed.PtiloContentType
+import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
+import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensSelector
 import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelRanking
 import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelRecommendationPage
 import androidx.compose.runtime.LaunchedEffect
@@ -96,18 +96,21 @@ internal fun DiscoverTabHost(
             onSelectRestrict, onRefresh, onLoadMore, onOpenLogin, onSelectIllust, onQuickDownload
         )
         PtiloTab.RANKING -> {
-            var rankingContentType by rememberSaveable { mutableStateOf(PtiloContentType.PICTURES) }
-            if (navigation != null && rankingContentType == PtiloContentType.NOVELS) {
+            var rankingLens by rememberSaveable { mutableStateOf(PtiloMediaLens.PICTURES) }
+            val rankingOptions = listOf(PtiloMediaLens.PICTURES, PtiloMediaLens.NOVELS)
+            if (navigation != null && rankingLens == PtiloMediaLens.NOVELS) {
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                     if (navigation.accountId == null) {
-                        PtiloContentSwitch(rankingContentType) { rankingContentType = it }
+                        PtiloMediaLensSelector(rankingLens, { rankingLens = it }, options = rankingOptions, compact = windowTier == PtiloWindowTier.PHONE)
                         ExpressiveEmptyCard("登录后查看小说排行榜", "", "登录", navigation.login)
                     } else {
                         PtiloNovelRanking(
                             navigation = navigation,
                             bottomPadding = bottomPadding,
                             showR18 = settings.showR18TabInRecommend,
-                            contentSwitch = { PtiloContentSwitch(rankingContentType) { rankingContentType = it } }
+                            contentSwitch = {
+                                PtiloMediaLensSelector(rankingLens, { rankingLens = it }, options = rankingOptions, compact = windowTier == PtiloWindowTier.PHONE)
+                            }
                         )
                     }
                 }
@@ -132,7 +135,7 @@ internal fun DiscoverTabHost(
                     onSelectIllust = onSelectIllust,
                     onQuickDownload = onQuickDownload,
                     headerTrailing = if (navigation != null) {
-                        { PtiloContentSwitch(rankingContentType) { rankingContentType = it } }
+                        { PtiloMediaLensSelector(rankingLens, { rankingLens = it }, options = rankingOptions, compact = windowTier == PtiloWindowTier.PHONE) }
                     } else null
                 )
             }

@@ -28,6 +28,11 @@ enum class BubbleEdgeSide {
     RIGHT
 }
 
+enum class WorkspaceKind {
+    ARTIST,
+    NOVEL
+}
+
 data class WorkspacePresentationState(
     val style: DetailPresentationStyle = DetailPresentationStyle.SIDE_PANEL,
     val sidebarSide: DetailSidebarSide = DetailSidebarSide.RIGHT,
@@ -44,10 +49,24 @@ data class ArtistWorkspace(
     val activeArtistTab: Int = 0,
     val presentationState: WorkspacePresentationState = WorkspacePresentationState(),
     val lastUsedAt: Long = 0L,
-    val dormant: Boolean = false
+    val dormant: Boolean = false,
+    val kind: WorkspaceKind = WorkspaceKind.ARTIST,
+    val novelId: Long? = null,
+    val novelTitle: String = "",
+    val novelCoverUrl: String = "",
+    val novelAccountId: Long? = null,
+    val novelProgress: Float = 0f,
+    val novelMarkerPage: Int? = null
 ) {
     val activeWork: IllustSummaryDto?
         get() = artworkTabs.firstOrNull { it.id == activeWorkId } ?: artworkTabs.firstOrNull()
+
+    val displayTitle: String
+        get() = if (kind == WorkspaceKind.NOVEL) {
+            novelTitle.ifBlank { if (novelId != null) "小说 #$novelId" else "本地小说" }
+        } else {
+            artistName.ifBlank { "画师 #$artistId" }
+        }
 }
 
 /**
@@ -142,7 +161,8 @@ class WorkspaceManager(
             avatarUrl = avatarUrl,
             presentationState = defaultPresentation,
             lastUsedAt = now,
-            dormant = false
+            dormant = false,
+            kind = WorkspaceKind.ARTIST
         )
         workspaces.add(0, created)
         selectedWorkspaceId = id
@@ -151,6 +171,76 @@ class WorkspaceManager(
         overflowOpen = false
         recomputeLruDormancy()
         return workspaces.first { it.workspaceId == id }
+    }
+
+    fun openNovel(
+        novelId: Long?,
+        novelTitle: String = "",
+        coverUrl: String = "",
+        accountId: Long? = null,
+        progress: Float = 0f,
+        markerPage: Int? = null
+    ): ArtistWorkspace {
+        val existing = workspaces.firstOrNull {
+            it.kind == WorkspaceKind.NOVEL && it.novelId == novelId && it.novelAccountId == accountId
+        }
+        if (existing != null) {
+            if (markerPage != null) {
+                val idx = workspaces.indexOfFirst { it.workspaceId == existing.workspaceId }
+                if (idx >= 0) workspaces[idx] = workspaces[idx].copy(novelMarkerPage = markerPage)
+            }
+            selectWorkspace(existing.workspaceId, collapseBar = true)
+            return activeWorkspace ?: existing
+        }
+        val id = "ws-${seq++}"
+        val now = ++tick
+        lastTick = now
+        val created = ArtistWorkspace(
+            workspaceId = id,
+            artistId = 0L,
+            artistName = "",
+            lastUsedAt = now,
+            dormant = false,
+            kind = WorkspaceKind.NOVEL,
+            novelId = novelId,
+            novelTitle = novelTitle,
+            novelCoverUrl = coverUrl,
+            novelAccountId = accountId,
+            novelProgress = progress.coerceIn(0f, 1f),
+            novelMarkerPage = markerPage
+        )
+        workspaces.add(0, created)
+        selectedWorkspaceId = id
+        isWorkspaceFocused = true
+        barState = BubbleBarVisualState.COLLAPSED
+        overflowOpen = false
+        recomputeLruDormancy()
+        return workspaces.first { it.workspaceId == id }
+    }
+
+    fun updateNovelProgress(novelId: Long?, accountId: Long?, progress: Float) {
+        val clamped = progress.coerceIn(0f, 1f)
+        for (i in workspaces.indices) {
+            val ws = workspaces[i]
+            if (ws.kind == WorkspaceKind.NOVEL && ws.novelId == novelId && ws.novelAccountId == accountId) {
+                if (kotlin.math.abs(ws.novelProgress - clamped) >= 0.005f) {
+                    workspaces[i] = ws.copy(novelProgress = clamped)
+                }
+            }
+        }
+    }
+
+    fun updateNovelMeta(novelId: Long?, accountId: Long?, title: String, coverUrl: String = "") {
+        for (i in workspaces.indices) {
+            val ws = workspaces[i]
+            if (ws.kind == WorkspaceKind.NOVEL && ws.novelId == novelId && ws.novelAccountId == accountId) {
+                val nextTitle = title.ifBlank { ws.novelTitle }
+                val nextCover = coverUrl.ifBlank { ws.novelCoverUrl }
+                if (ws.novelTitle != nextTitle || ws.novelCoverUrl != nextCover) {
+                    workspaces[i] = ws.copy(novelTitle = nextTitle, novelCoverUrl = nextCover)
+                }
+            }
+        }
     }
 
     fun selectWorkspace(workspaceId: String, collapseBar: Boolean = false) {

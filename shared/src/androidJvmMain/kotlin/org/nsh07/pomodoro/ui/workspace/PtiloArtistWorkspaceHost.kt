@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -95,14 +97,15 @@ import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.add
 import tomato.shared.generated.resources.arrow_back
+import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.download
 
 /**
  * 画师工作区宿主容器：
- * - 承载当前激活的 [ArtistWorkspace]，与主导航流并行存在；
- * - 顶部提供「返回发现流（不销毁）」、「+ 新建独立实例」、「关闭工作区」与工作区级 [DetailStyleSwitcher]；
- * - 工作区内作品详情的呈现模式（侧栏/悬浮居中/圆顶）由当前工作区自身状态驱动，切换气泡时完整保留并恢复。
+ * - 在平板/桌面端作为限定在主内容区内的 Expressive 圆角卡片容器呈现，不遮挡左侧主导航栏；
+ * - 顶栏极简：仅展示画师头像、昵称、统计与关注切换；
+ * - 所有高频操作（返回、布局模式切换、批量下载、同画师多开、关闭）集中在底部悬浮 Expressive 操作胶囊中。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -131,6 +134,10 @@ internal fun PtiloArtistWorkspaceHost(
     var bookmarks by remember(workspace.workspaceId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
     var loading by remember(workspace.workspaceId) { mutableStateOf(true) }
     var followBusy by remember(workspace.workspaceId) { mutableStateOf(false) }
+    var multiSelectMode by remember(workspace.workspaceId) { mutableStateOf(false) }
+    var showRangeSelectPanel by remember(workspace.workspaceId) { mutableStateOf(false) }
+    var selectedWorkIds by remember(workspace.workspaceId) { mutableStateOf<Set<Long>>(emptySet()) }
+    var batchConfirmState by remember(workspace.workspaceId) { mutableStateOf<BatchDownloadConfirmState?>(null) }
 
     val orderedArtistTabs = remember(workspace.workspaceId, settings.tabOrders, novelNavigation != null) {
         resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB).map { key ->
@@ -184,8 +191,12 @@ internal fun PtiloArtistWorkspaceHost(
     @Composable
     fun renderWorkspaceDetail(style: DetailPresentationStyle, isWideOverlay: Boolean) {
         val activeIllust = workspace.activeWork ?: return
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 工作区内多作品标签切换栏
+        val detailContainerModifier = if (style == DetailPresentationStyle.SIDE_PANEL) {
+            Modifier.width(settings.detailSidebarWidthDp.coerceIn(300, 640).dp).fillMaxHeight()
+        } else {
+            Modifier.fillMaxSize()
+        }
+        Column(modifier = detailContainerModifier) {
             if (workspace.artworkTabs.isNotEmpty()) {
                 Row(
                     modifier = Modifier
@@ -241,7 +252,7 @@ internal fun PtiloArtistWorkspaceHost(
                 presentationStyle = style,
                 isPhone = isPhone,
                 isWideOverlay = isWideOverlay,
-                bottomPadding = bottomPadding,
+                bottomPadding = if (style == DetailPresentationStyle.SIDE_PANEL) bottomPadding else bottomPadding + 72.dp,
                 onChangeStyle = { nextStyle, nextSide ->
                     manager.updatePresentation(workspace.workspaceId, nextStyle, nextSide)
                 },
@@ -291,106 +302,87 @@ internal fun PtiloArtistWorkspaceHost(
         }
     }
 
-    Surface(
-        color = colorScheme.surface,
-        modifier = modifier.fillMaxSize().zIndex(18f)
+    // 桌面/平板端限定在内容区内的圆角悬浮容器（保留左侧栏与四周留白，点击外缘可收起回发现流）
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .zIndex(18f)
+            .then(
+                if (!isPhone) {
+                    Modifier
+                        .background(Color.Black.copy(alpha = 0.22f))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            manager.collapseToFeed()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                // 工作区顶栏
-                Surface(
-                    color = colorScheme.surfaceContainer,
-                    tonalElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+        val sheetShape = if (isPhone) RoundedCornerShape(0.dp) else shapes.extraLarge
+        Surface(
+            shape = sheetShape,
+            color = colorScheme.surface,
+            tonalElevation = if (isPhone) 0.dp else 4.dp,
+            shadowElevation = if (isPhone) 0.dp else 12.dp,
+            border = if (isPhone) null else BorderStroke(1.dp, colorScheme.outlineVariant),
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize().then(if (isPhone) Modifier.statusBarsPadding() else Modifier)) {
+                    // 极简画师头部：只保留身份信息、频道标签与关注按钮，不再堆放管理图标
+                    Surface(
+                        color = colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            FilledTonalIconButton(
-                                onClick = { manager.collapseToFeed() },
-                                shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.size(36.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(
-                                    painter = painterResource(Res.drawable.arrow_back),
-                                    contentDescription = "返回发现流（保留工作区）",
-                                    modifier = Modifier.size(18.dp)
+                                val avatarShape = rememberRoleMorphShape(
+                                    role = ExpressiveShapeRole.AVATAR,
+                                    groupKey = "ws_header_${workspace.workspaceId}",
+                                    index = 0
                                 )
-                            }
-                            val avatarShape = rememberRoleMorphShape(
-                                role = ExpressiveShapeRole.AVATAR,
-                                groupKey = "ws_header_${workspace.workspaceId}",
-                                index = 0
-                            )
-                            Box(modifier = Modifier.size(40.dp).clip(avatarShape)) {
-                                PtiloAsyncImage(
-                                    url = profile?.avatarUrl ?: workspace.avatarUrl,
-                                    settings = settings,
-                                    contentDescription = workspace.artistName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
+                                Box(modifier = Modifier.size(42.dp).clip(avatarShape)) {
+                                    PtiloAsyncImage(
+                                        url = profile?.avatarUrl ?: workspace.avatarUrl,
+                                        settings = settings,
+                                        contentDescription = workspace.artistName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = profile?.name ?: workspace.artistName,
                                         style = typography.titleMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Surface(
-                                        shape = shapes.extraSmall,
-                                        color = colorScheme.secondaryContainer,
-                                        contentColor = colorScheme.onSecondaryContainer
-                                    ) {
-                                        Text(
-                                            text = workspace.workspaceId,
-                                            style = typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = buildString {
+                                            append("UID ${workspace.artistId}")
+                                            profile?.let { append(" • 插画 ${it.totalIllusts}") }
+                                        },
+                                        style = typography.labelSmall,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                                Text(
-                                    text = buildString {
-                                        append("UID ${workspace.artistId}")
-                                        profile?.let { append(" • 插画 ${it.totalIllusts}") }
-                                        if (workspace.artworkTabs.isNotEmpty()) {
-                                            append(" • ${workspace.artworkTabs.size} 个详情标签")
-                                        }
-                                    },
-                                    style = typography.labelSmall,
-                                    color = colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (!isPhone) {
-                                DetailStyleSwitcher(
-                                    presentationStyle = workspace.presentationState.style,
-                                    sidebarSide = workspace.presentationState.sidebarSide,
-                                    onChangeStyle = { style, side ->
-                                        manager.updatePresentation(workspace.workspaceId, style, side)
-                                    }
-                                )
                             }
 
                             val isFollowed = profile?.isFollowed == true
@@ -423,72 +415,33 @@ internal fun PtiloArtistWorkspaceHost(
                                     pressedShape = shapes.small,
                                     checkedShape = CircleShape
                                 ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                             ) {
                                 Text(if (isFollowed) "已关注" else "+ 关注", style = typography.labelMedium)
                             }
-
-                            FilledTonalIconButton(
-                                onClick = {
-                                    manager.openArtist(
-                                        artistId = workspace.artistId,
-                                        artistName = profile?.name ?: workspace.artistName,
-                                        avatarUrl = profile?.avatarUrl ?: workspace.avatarUrl,
-                                        defaultPresentation = workspace.presentationState,
-                                        forceNew = true
-                                    )
-                                    onShowMessage("已为 ${workspace.artistName} 新建独立工作区")
-                                },
-                                shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(Res.drawable.add),
-                                    contentDescription = "同画师新开独立工作区",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-
-                            FilledTonalIconButton(
-                                onClick = { manager.dismissWorkspace(workspace.workspaceId) },
-                                shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(Res.drawable.clear),
-                                    contentDescription = "关闭当前工作区",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 主工作区内容（支持左侧/右侧固定侧栏分屏）
-                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    AnimatedVisibility(
-                        visible = showDockedLeft,
-                        enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { -it },
-                        exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { -it }
-                    ) {
-                        Box(modifier = Modifier.fillMaxHeight()) {
-                            renderWorkspaceDetail(DetailPresentationStyle.SIDE_PANEL, false)
                         }
                     }
 
-                    Column(
-                        modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                    // 主工作区内容（同界面共享侧栏多标签详情与画师网格）
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        AnimatedVisibility(
+                            visible = showDockedLeft,
+                            enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { -it },
+                            exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { -it }
+                        ) {
+                            Box(modifier = Modifier.fillMaxHeight()) {
+                                renderWorkspaceDetail(DetailPresentationStyle.SIDE_PANEL, false)
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             PtiloMobileTabStrip(
                                 selectedIndex = orderedArtistTabs.indexOf(currentTab).coerceAtLeast(0),
                                 itemCount = orderedArtistTabs.size,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 items(orderedArtistTabs.size) { idx ->
                                     val targetTab = orderedArtistTabs[idx]
@@ -504,174 +457,360 @@ internal fun PtiloArtistWorkspaceHost(
                                     )
                                 }
                             }
-                            Spacer(Modifier.width(8.dp))
-                            FilledTonalButton(
-                                onClick = {
-                                    scope.launch {
-                                        onShowMessage("开始批量下载画师 #${workspace.artistId} 作品...")
-                                        val res = downloadUseCases.downloadUserIllustrations(workspace.artistId, limit = 15)
-                                        onShowMessage(if (res.ok) "已加入 ${res.data?.count ?: 0} 个下载任务" else res.error?.message)
-                                    }
-                                },
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("批量下载", style = typography.labelMedium)
-                            }
-                        }
 
-                        AnimatedContent(
-                            targetState = currentTab,
-                            transitionSpec = { fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
-                            modifier = Modifier.weight(1f).fillMaxWidth()
-                        ) { tabIndex ->
-                            if (tabIndex == 2 && novelNavigation != null) {
-                                PtiloNovelFeed(
-                                    source = NovelFeedSource.Author(workspace.artistId),
-                                    pixiv = pixivUseCases,
-                                    accountId = novelNavigation.accountId,
-                                    bottomPadding = bottomPadding + 72.dp,
-                                    onOpenNovel = { novelNavigation.selectNovel(it) },
-                                    onSearchTag = {
-                                        manager.collapseToFeed()
-                                        novelNavigation.search(it)
-                                    }
+                            AnimatedVisibility(visible = multiSelectMode && showRangeSelectPanel && currentTab != 2) {
+                                val activeList = if (currentTab == 0) works else bookmarks
+                                PtiloWorkspaceRangeSelectPanel(
+                                    allItems = activeList,
+                                    selectedIds = selectedWorkIds,
+                                    onApplySelection = { selectedWorkIds = it },
+                                    onClosePanel = { showRangeSelectPanel = false }
                                 )
-                                return@AnimatedContent
                             }
-                            val currentItems = if (tabIndex == 0) works else bookmarks
-                            when {
-                                loading && currentItems.isEmpty() -> {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载画师作品" })
-                                    }
-                                }
-                                currentItems.isEmpty() -> {
-                                    ExpressiveEmptyCard(
-                                        title = "暂无公开作品",
-                                        subtitle = if (tabIndex == 0) "该画师尚未发布公开插画。" else "该画师未公开收藏列表。",
-                                        actionLabel = null,
-                                        onAction = {}
+
+                            AnimatedContent(
+                                targetState = currentTab,
+                                transitionSpec = { fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            ) { tabIndex ->
+                                if (tabIndex == 2 && novelNavigation != null) {
+                                    PtiloNovelFeed(
+                                        source = NovelFeedSource.Author(workspace.artistId),
+                                        pixiv = pixivUseCases,
+                                        accountId = novelNavigation.accountId,
+                                        bottomPadding = bottomPadding + 84.dp,
+                                        onOpenNovel = { novelNavigation.selectNovel(it) },
+                                        onSearchTag = {
+                                            manager.collapseToFeed()
+                                            novelNavigation.search(it)
+                                        }
                                     )
+                                    return@AnimatedContent
                                 }
-                                else -> {
-                                    LazyVerticalStaggeredGrid(
-                                        columns = StaggeredGridCells.Adaptive(minSize = 175.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalItemSpacing = 12.dp,
-                                        contentPadding = PaddingValues(bottom = bottomPadding + 76.dp),
-                                        modifier = Modifier.fillMaxSize()
-                                    ) {
-                                        items(currentItems, key = { "${workspace.workspaceId}_${tabIndex}_${it.id}" }) { illust ->
-                                            PtiloIllustMasonryCard(
-                                                illust = illust,
-                                                settings = settings,
-                                                selected = workspace.activeWorkId == illust.id,
-                                                onClick = { manager.openArtworkInWorkspace(workspace.workspaceId, illust) },
-                                                onDownload = {
-                                                    scope.launch {
-                                                        onShowMessage("开始下载 #${illust.id}...")
-                                                        val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
-                                                        onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
+                                val currentItems = if (tabIndex == 0) works else bookmarks
+                                when {
+                                    loading && currentItems.isEmpty() -> {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载画师作品" })
+                                        }
+                                    }
+                                    currentItems.isEmpty() -> {
+                                        ExpressiveEmptyCard(
+                                            title = "暂无公开作品",
+                                            subtitle = if (tabIndex == 0) "该画师尚未发布公开插画。" else "该画师未公开收藏列表。",
+                                            actionLabel = null,
+                                            onAction = {}
+                                        )
+                                    }
+                                    else -> {
+                                        LazyVerticalStaggeredGrid(
+                                            columns = StaggeredGridCells.Adaptive(minSize = 175.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalItemSpacing = 12.dp,
+                                            contentPadding = PaddingValues(bottom = bottomPadding + 88.dp),
+                                            modifier = Modifier.fillMaxSize()
+                                        ) {
+                                            items(currentItems, key = { "${workspace.workspaceId}_${tabIndex}_${it.id}" }) { illust ->
+                                                val isChecked = if (multiSelectMode) illust.id in selectedWorkIds else workspace.activeWorkId == illust.id
+                                                PtiloIllustMasonryCard(
+                                                    illust = illust,
+                                                    settings = settings,
+                                                    selected = isChecked,
+                                                    multiSelectMode = multiSelectMode,
+                                                    onClick = {
+                                                        if (multiSelectMode) {
+                                                            selectedWorkIds = if (illust.id in selectedWorkIds) selectedWorkIds - illust.id else selectedWorkIds + illust.id
+                                                        } else {
+                                                            manager.openArtworkInWorkspace(workspace.workspaceId, illust)
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        if (!multiSelectMode) {
+                                                            multiSelectMode = true
+                                                            showRangeSelectPanel = true
+                                                            selectedWorkIds = selectedWorkIds + illust.id
+                                                        }
+                                                    },
+                                                    onDownload = {
+                                                        scope.launch {
+                                                            onShowMessage("开始下载 #${illust.id}...")
+                                                            val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                                                            onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
+                                                        }
                                                     }
-                                                }
-                                            )
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    AnimatedVisibility(
-                        visible = showDockedRight,
-                        enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { it },
-                        exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { it }
+                        AnimatedVisibility(
+                            visible = showDockedRight,
+                            enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { it },
+                            exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { it }
+                        ) {
+                            Box(modifier = Modifier.fillMaxHeight()) {
+                                renderWorkspaceDetail(DetailPresentationStyle.SIDE_PANEL, false)
+                            }
+                        }
+                    }
+                }
+
+                // 底部悬浮 MD3E Expressive 操作胶囊：返回、布局切换、批量下载、多开、关闭一触即达
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.surfaceContainerHigh,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 10.dp,
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 16.dp)
+                        .zIndex(14f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(modifier = Modifier.fillMaxHeight()) {
+                        FilledTonalIconButton(
+                            onClick = { manager.collapseToFeed() },
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.arrow_back),
+                                contentDescription = "返回发现流（保留工作区）",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        if (!isPhone) {
+                            DetailStyleSwitcher(
+                                presentationStyle = workspace.presentationState.style,
+                                sidebarSide = workspace.presentationState.sidebarSide,
+                                onChangeStyle = { style, side ->
+                                    manager.updatePresentation(workspace.workspaceId, style, side)
+                                }
+                            )
+                        }
+
+                        val activeList = if (currentTab == 1) bookmarks else works
+                        if (multiSelectMode) {
+                            FilledTonalButton(
+                                onClick = { showRangeSelectPanel = !showRangeSelectPanel },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
+                            ) {
+                                Text("已选 ${selectedWorkIds.size} · 时间/数量", style = typography.labelMedium)
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    if (selectedWorkIds.isEmpty()) {
+                                        onShowMessage("请先选择至少一个作品")
+                                    } else {
+                                        batchConfirmState = BatchDownloadConfirmState(
+                                            artistName = profile?.name ?: workspace.artistName,
+                                            illustIds = selectedWorkIds.toList(),
+                                            scopeDescription = "多选列表已勾选的 ${selectedWorkIds.size} 个作品"
+                                        )
+                                    }
+                                },
+                                enabled = selectedWorkIds.isNotEmpty(),
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("下载 (${selectedWorkIds.size})", style = typography.labelMedium)
+                            }
+                            FilledTonalIconButton(
+                                onClick = {
+                                    multiSelectMode = false
+                                    showRangeSelectPanel = false
+                                    selectedWorkIds = emptySet()
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(painterResource(Res.drawable.clear), contentDescription = "退出多选", modifier = Modifier.size(18.dp))
+                            }
+                        } else {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    multiSelectMode = true
+                                    showRangeSelectPanel = true
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(painterResource(Res.drawable.check), contentDescription = "进入多选（支持按时间段与数量）", modifier = Modifier.size(18.dp))
+                            }
+
+                            FilledTonalButton(
+                                onClick = {
+                                    if (activeList.isEmpty()) {
+                                        onShowMessage("当前列表暂无可下载作品")
+                                    } else {
+                                        batchConfirmState = BatchDownloadConfirmState(
+                                            artistName = profile?.name ?: workspace.artistName,
+                                            illustIds = activeList.map { it.id },
+                                            scopeDescription = if (currentTab == 1) "画师收藏当前已加载的 ${activeList.size} 个作品" else "画师作品当前已加载的 ${activeList.size} 个作品"
+                                        )
+                                    }
+                                },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("批量下载 (${activeList.size})", style = typography.labelMedium)
+                            }
+
+                            FilledTonalIconButton(
+                                onClick = {
+                                    manager.openArtist(
+                                        artistId = workspace.artistId,
+                                        artistName = profile?.name ?: workspace.artistName,
+                                        avatarUrl = profile?.avatarUrl ?: workspace.avatarUrl,
+                                        defaultPresentation = workspace.presentationState,
+                                        forceNew = true
+                                    )
+                                    onShowMessage("已为 ${workspace.artistName} 新建独立工作区")
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.add),
+                                    contentDescription = "同画师新开独立工作区",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            FilledTonalIconButton(
+                                onClick = { manager.dismissWorkspace(workspace.workspaceId) },
+                                shapes = IconButtonDefaults.shapes(),
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = colorScheme.errorContainer,
+                                    contentColor = colorScheme.onErrorContainer
+                                ),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.clear),
+                                    contentDescription = "关闭当前工作区",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        val mergeBubblesInBottomBar = if (isPhone) settings.workspaceBubblesInBottomDockMobile else settings.workspaceBubblesInBottomDockDesktop
+                        if (mergeBubblesInBottomBar && manager.workspaces.isNotEmpty()) {
+                            PtiloBottomBarWorkspaceChip(manager = manager, settings = settings)
+                        }
+                    }
+                }
+
+                // 悬浮侧栏（取消固定时）
+                AnimatedVisibility(
+                    visible = workspace.activeWork != null && effectiveStyle == DetailPresentationStyle.SIDE_PANEL && !workspace.presentationState.sidebarPinned,
+                    enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) {
+                        if (sidebarSide == DetailSidebarSide.RIGHT) it else -it
+                    },
+                    exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) {
+                        if (sidebarSide == DetailSidebarSide.RIGHT) it else -it
+                    }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.24f))
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                                workspace.activeWorkId?.let { manager.closeArtworkTab(workspace.workspaceId, it) }
+                            },
+                        contentAlignment = if (sidebarSide == DetailSidebarSide.RIGHT) Alignment.CenterEnd else Alignment.CenterStart
+                    ) {
+                        Box(modifier = Modifier.fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}) {
                             renderWorkspaceDetail(DetailPresentationStyle.SIDE_PANEL, false)
                         }
                     }
                 }
-            }
 
-            // 悬浮侧栏（取消固定时）
-            AnimatedVisibility(
-                visible = workspace.activeWork != null && effectiveStyle == DetailPresentationStyle.SIDE_PANEL && !workspace.presentationState.sidebarPinned,
-                enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) {
-                    if (sidebarSide == DetailSidebarSide.RIGHT) it else -it
-                },
-                exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) {
-                    if (sidebarSide == DetailSidebarSide.RIGHT) it else -it
-                }
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.24f))
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            workspace.activeWorkId?.let { manager.closeArtworkTab(workspace.workspaceId, it) }
-                        },
-                    contentAlignment = if (sidebarSide == DetailSidebarSide.RIGHT) Alignment.CenterEnd else Alignment.CenterStart
+                // 悬浮居中详情
+                AnimatedVisibility(
+                    visible = workspace.activeWork != null && effectiveStyle == DetailPresentationStyle.FLOATING_CENTER,
+                    enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.92f),
+                    exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.92f)
                 ) {
-                    Box(modifier = Modifier.fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}) {
-                        renderWorkspaceDetail(DetailPresentationStyle.SIDE_PANEL, false)
-                    }
-                }
-            }
-
-            // 悬浮居中详情
-            AnimatedVisibility(
-                visible = workspace.activeWork != null && effectiveStyle == DetailPresentationStyle.FLOATING_CENTER,
-                enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.92f),
-                exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.92f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.58f))
-                        .clickable {
-                            workspace.activeWorkId?.let { manager.closeArtworkTab(workspace.workspaceId, it) }
-                        }
-                        .padding(if (isPhone) 8.dp else 18.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(modifier = Modifier.fillMaxSize().clickable(enabled = false) {}) {
-                        renderWorkspaceDetail(DetailPresentationStyle.FLOATING_CENTER, !isPhone)
-                    }
-                }
-            }
-
-            // 圆顶展开详情
-            AnimatedVisibility(
-                visible = workspace.activeWork != null && effectiveStyle == DetailPresentationStyle.DOME_SHEET,
-                enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { it },
-                exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { it }
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.50f))
-                        .clickable {
-                            workspace.activeWorkId?.let { manager.closeArtworkTab(workspace.workspaceId, it) }
-                        },
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                        color = colorScheme.surfaceContainerLow,
-                        tonalElevation = 6.dp,
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(if (isPhone) 0.95f else 0.92f)
-                            .clickable(enabled = false) {}
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.58f))
+                            .clickable {
+                                workspace.activeWorkId?.let { manager.closeArtworkTab(workspace.workspaceId, it) }
+                            }
+                            .padding(if (isPhone) 8.dp else 18.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        renderWorkspaceDetail(DetailPresentationStyle.DOME_SHEET, !isPhone)
+                        Box(modifier = Modifier.fillMaxSize().clickable(enabled = false) {}) {
+                            renderWorkspaceDetail(DetailPresentationStyle.FLOATING_CENTER, !isPhone)
+                        }
+                    }
+                }
+
+                // 圆顶展开详情
+                AnimatedVisibility(
+                    visible = workspace.activeWork != null && effectiveStyle == DetailPresentationStyle.DOME_SHEET,
+                    enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { it },
+                    exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { it }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.50f))
+                            .clickable {
+                                workspace.activeWorkId?.let { manager.closeArtworkTab(workspace.workspaceId, it) }
+                            },
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                            color = colorScheme.surfaceContainerLow,
+                            tonalElevation = 6.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(if (isPhone) 0.95f else 0.92f)
+                                .clickable(enabled = false) {}
+                        ) {
+                            renderWorkspaceDetail(DetailPresentationStyle.DOME_SHEET, !isPhone)
+                        }
                     }
                 }
             }
         }
+    }
+    batchConfirmState?.let { confirm ->
+        PtiloBatchDownloadConfirmDialog(
+            state = confirm,
+            onConfirm = {
+                val ids = confirm.illustIds
+                batchConfirmState = null
+                scope.launch {
+                    onShowMessage("开始批量下载 ${ids.size} 个作品...")
+                    val res = downloadUseCases.downloadIllustrations(ids)
+                    onShowMessage(if (res.ok) "已完成 ${res.data?.items?.size ?: 0} / ${ids.size} 个作品下载" else res.error?.message)
+                }
+                if (multiSelectMode) {
+                    multiSelectMode = false
+                    showRangeSelectPanel = false
+                    selectedWorkIds = emptySet()
+                }
+            },
+            onDismiss = { batchConfirmState = null }
+        )
     }
 }

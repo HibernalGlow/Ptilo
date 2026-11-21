@@ -106,6 +106,21 @@ internal fun IllustInspectorPane(
     var comments by remember(illust.id) { mutableStateOf<List<IllustCommentDto>>(emptyList()) }
     var commentDraft by remember(illust.id) { mutableStateOf("") }
     var postingComment by remember(illust.id) { mutableStateOf(false) }
+    var showFullComments by remember(illust.id) { mutableStateOf(false) }
+    var userTopHeightRatio by remember(illust.id) { mutableStateOf<Float?>(null) }
+    val sendComment: (Long) -> Unit = { targetId ->
+        if (commentDraft.isNotBlank() && !postingComment) {
+            postingComment = true
+            scope.launch {
+                val res = pixivUseCases.postIllustComment(targetId, commentDraft)
+                if (res.ok) {
+                    commentDraft = ""
+                    comments = pixivUseCases.getIllustComments(targetId).data.orEmpty()
+                }
+                postingComment = false
+            }
+        }
+    }
     val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
     val bookmarked = bookmarkOverrides[illust.id] ?: illust.isBookmarked
     val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
@@ -740,6 +755,39 @@ internal fun IllustInspectorPane(
                         } else {
                             0.85f
                         }
+                        if (presentationStyle == DetailPresentationStyle.SIDE_PANEL && !isPhone) {
+                            SidebarZeroScrollContent(
+                                activeIllust = activeIllust,
+                                availableWidthDp = maxWidth.value,
+                                availableHeightDp = maxHeight.value,
+                                pageUrls = pageUrls,
+                                activePageIndex = activePageIndex,
+                                resolvedSeries = resolvedSeries,
+                                detailTags = detailTags,
+                                relatedItems = relatedItems,
+                                comments = comments,
+                                commentDraft = commentDraft,
+                                postingComment = postingComment,
+                                bookmarked = bookmarked,
+                                isWatchLater = isWatchLater,
+                                settings = settings,
+                                userTopHeightRatio = userTopHeightRatio,
+                                onChangeTopHeightRatio = { userTopHeightRatio = it },
+                                onSelectPage = { activePageIndex = it },
+                                onOpenViewer = onOpenViewer,
+                                onOpenArtist = onOpenArtist,
+                                onOpenSeries = onOpenSeries,
+                                onSelectRelated = onSelectRelated,
+                                onTagClick = onTagClick,
+                                onDownload = onDownload,
+                                onBookmark = onBookmark,
+                                onDraftChange = { commentDraft = it },
+                                onSendComment = { sendComment(activeIllust.id) },
+                                onExpandFullComments = { showFullComments = true },
+                                onUpdateSettings = onUpdateSettings,
+                                onMessage = onMessage
+                            )
+                        } else {
                         val plan = remember(maxWidth, maxHeight, imageRatio, isPhone, pageUrls.size) {
                             computeDetailResponsivePlan(
                                 availableWidthDp = (maxWidth.value - 24f).coerceAtLeast(240f),
@@ -810,9 +858,20 @@ internal fun IllustInspectorPane(
                                 )
                             }
                         }
+                        }
                     }
                 }
             }
+            InspectorFullCommentsSheet(
+                visible = showFullComments,
+                comments = comments,
+                commentDraft = commentDraft,
+                postingComment = postingComment,
+                settings = settings,
+                onDraftChange = { commentDraft = it },
+                onSendComment = { sendComment(illust.id) },
+                onClose = { showFullComments = false }
+            )
         }
         // 侧栏模式（无论固定还是悬浮）均支持内侧边缘拖拽实时调宽，轻点握把收起
         if (presentationStyle == DetailPresentationStyle.SIDE_PANEL) {

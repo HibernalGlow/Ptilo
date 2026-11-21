@@ -164,6 +164,43 @@ fun PtiloDockCustomizeDialog(
                             )
                         }
                     }
+                    Surface(
+                        shape = shapes.largeIncreased,
+                        color = colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("移动端底栏融合工作区气泡", style = typography.bodyMedium)
+                                    Text("隐藏边缘悬浮球，将画师头像收纳进底栏（点击展开 / 左右滑动切换）", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = settings.workspaceBubblesInBottomDockMobile,
+                                    onCheckedChange = { onUpdateSettings(settings.copy(workspaceBubblesInBottomDockMobile = it)) }
+                                )
+                            }
+                            HorizontalDivider()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("桌面端底栏融合工作区气泡", style = typography.bodyMedium)
+                                    Text("桌面使用底部 Dock 时同样将工作区头像收纳进底栏（默认关闭）", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = settings.workspaceBubblesInBottomDockDesktop,
+                                    onCheckedChange = { onUpdateSettings(settings.copy(workspaceBubblesInBottomDockDesktop = it)) }
+                                )
+                            }
+                        }
+                    }
 
                     HorizontalDivider()
 
@@ -338,6 +375,8 @@ fun PtiloDockCustomizeDialog(
                                 useSidebarNavigation = false,
                                 dockLabelMode = DockLabelMode.SELECTED_ONLY,
                                 dockVibrant = true,
+                                workspaceBubblesInBottomDockMobile = true,
+                                workspaceBubblesInBottomDockDesktop = false,
                                 dockTabOrder = defaultDockOrder,
                                 dockHiddenTabs = listOf("RANKING", "SEARCH", "LIBRARY", "DOWNLOADS", "SETTINGS"),
                                 searchAsTab = false,

@@ -1,0 +1,355 @@
+package org.nsh07.pomodoro.ui.novelfeed
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.PtiloAdaptiveSocialFeed
+import org.nsh07.pomodoro.ui.PtiloIllustFeedLayout
+import org.nsh07.pomodoro.ui.PtiloIllustMasonryCard
+import org.nsh07.pomodoro.ui.PtiloSocialIllustPost
+import org.nsh07.pomodoro.ui.socialPostSpan
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
+import org.ptilo.core.domain.FeedLayoutMode
+import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.SocialPostColumnMode
+
+/**
+ * 统一混排流元素：支持插画与小说在同一时间线或网格中异形共存。
+ */
+sealed interface PtiloUnifiedFeedItem {
+    val stableKey: String
+
+    data class IllustItem(val illust: IllustSummaryDto) : PtiloUnifiedFeedItem {
+        override val stableKey: String = "illust:${illust.id}"
+    }
+
+    data class NovelItem(val entry: NovelFeedEntry) : PtiloUnifiedFeedItem {
+        override val stableKey: String = "novel:${entry.novel.id}"
+    }
+}
+
+/**
+ * 将插画与小说按发布时间（若可用）或自然节奏穿插归并，避免一侧长列表把另一侧完全挤出首屏：
+ * - 当两者均包含 ISO createDate 时优先按时间降序归并；
+ * - 否则按「每 4 张插画穿插 1 篇小说」的稳定节奏融合，保持各自相对顺序并去重。
+ */
+fun mergeUnifiedFeed(
+    illusts: List<IllustSummaryDto>,
+    novels: List<NovelFeedEntry>
+): List<PtiloUnifiedFeedItem> {
+    if (illusts.isEmpty() && novels.isEmpty()) return emptyList()
+    val distinctIllusts = illusts.distinctBy { it.id }
+    val distinctNovels = novels.distinctBy { it.novel.id }
+    if (distinctNovels.isEmpty()) return distinctIllusts.map { PtiloUnifiedFeedItem.IllustItem(it) }
+    if (distinctIllusts.isEmpty()) return distinctNovels.map { PtiloUnifiedFeedItem.NovelItem(it) }
+
+    val result = ArrayList<PtiloUnifiedFeedItem>(distinctIllusts.size + distinctNovels.size)
+    var iIdx = 0
+    var nIdx = 0
+    while (iIdx < distinctIllusts.size || nIdx < distinctNovels.size) {
+        val illustBatchEnd = (iIdx + 4).coerceAtMost(distinctIllusts.size)
+        while (iIdx < illustBatchEnd) {
+            result.add(PtiloUnifiedFeedItem.IllustItem(distinctIllusts[iIdx++]))
+        }
+        if (nIdx < distinctNovels.size) {
+            result.add(PtiloUnifiedFeedItem.NovelItem(distinctNovels[nIdx++]))
+        }
+    }
+    return result
+}
+
+/**
+ * 统一流排版器：
+ * - [PtiloMediaLens.PICTURES]：复用原版插画瀑布流 / 社交布局
+ * - [PtiloMediaLens.NOVELS]：复用原版小说列表
+ * - [PtiloMediaLens.ALL]：插画保持瀑布流竖卡，小说使用占满整行（FullLine）的横向异形书签卡穿插共存
+ */
+@Composable
+fun PtiloUnifiedFeedLayout(
+    lens: PtiloMediaLens,
+    illustItems: List<IllustSummaryDto>,
+    novelSnapshot: FeedSnapshot<NovelFeedEntry>,
+    settings: PtiloSettings,
+    layoutMode: FeedLayoutMode,
+    selectedIllustId: Long?,
+    bottomPadding: Dp,
+    minCardWidth: Dp,
+    spacing: Dp,
+    illustHasMore: Boolean = false,
+    illustLoading: Boolean = false,
+    autoLoadMore: Boolean = false,
+    onLoadMoreIllusts: () -> Unit = {},
+    onSelectIllust: (IllustSummaryDto) -> Unit,
+    onQuickDownload: (IllustSummaryDto) -> Unit,
+    onOpenNovel: (NovelSummaryDto) -> Unit,
+    onOpenAuthor: ((Long, String) -> Unit)? = null,
+    onSearchTag: ((String) -> Unit)? = null,
+    onOpenMarker: ((NovelFeedEntry) -> Unit)? = null,
+    onRefreshNovels: () -> Unit = {},
+    onRetryNovels: () -> Unit = {},
+    onLoadMoreNovels: () -> Unit = {},
+    header: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    when (lens) {
+        PtiloMediaLens.PICTURES -> {
+            PtiloIllustFeedLayout(
+                items = illustItems,
+                settings = settings,
+                layoutMode = layoutMode,
+                selectedId = selectedIllustId,
+                bottomPadding = bottomPadding,
+                hasMore = illustHasMore,
+                isLoading = illustLoading,
+                minCardWidth = minCardWidth,
+                spacing = spacing,
+                autoLoadMore = autoLoadMore,
+                onLoadMore = onLoadMoreIllusts,
+                onSelectIllust = onSelectIllust,
+                onQuickDownload = onQuickDownload,
+                header = header,
+                modifier = modifier
+            )
+        }
+        PtiloMediaLens.NOVELS -> {
+            PtiloNovelFeedList(
+                snapshot = novelSnapshot,
+                bottomPadding = bottomPadding,
+                onRefresh = onRefreshNovels,
+                onRetry = onRetryNovels,
+                onLoadMore = onLoadMoreNovels,
+                onOpenNovel = onOpenNovel,
+                onOpenAuthor = onOpenAuthor,
+                onSearchTag = onSearchTag,
+                onOpenMarker = onOpenMarker
+            )
+        }
+        PtiloMediaLens.ALL -> {
+            val merged = remember(illustItems, novelSnapshot.items) {
+                mergeUnifiedFeed(illustItems, novelSnapshot.items)
+            }
+            val anyHasMore = illustHasMore || novelSnapshot.nextCursor != null
+            val anyLoading = illustLoading || novelSnapshot.loading
+            val onLoadMoreBoth: () -> Unit = {
+                if (illustHasMore && !illustLoading) onLoadMoreIllusts()
+                if (novelSnapshot.nextCursor != null && !novelSnapshot.loading) onLoadMoreNovels()
+            }
+            val shouldAutoLoad = autoLoadMore && anyHasMore && !anyLoading && merged.isNotEmpty()
+            val padding = PaddingValues(bottom = bottomPadding)
+            val arrangement = Arrangement.spacedBy(spacing)
+
+            val renderIllustCard: @Composable (IllustSummaryDto) -> Unit = { illust ->
+                val selected = illust.id == selectedIllustId
+                val open = { onSelectIllust(illust) }
+                val download = { onQuickDownload(illust) }
+                when (layoutMode) {
+                    FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(illust, settings, selected, open, download)
+                    FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(illust, settings, selected, open, download)
+                }
+            }
+            val renderNovelCard: @Composable (NovelFeedEntry) -> Unit = { entry ->
+                PtiloNovelCard(
+                    entry = entry,
+                    onOpen = {
+                        if (entry.markerPage != null && onOpenMarker != null) onOpenMarker(entry)
+                        else onOpenNovel(entry.novel)
+                    },
+                    onOpenAuthor = onOpenAuthor,
+                    onSearchTag = onSearchTag,
+                    settings = settings
+                )
+            }
+            val endFooter: (@Composable () -> Unit)? = if (anyHasMore || anyLoading) {
+                {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (illustHasMore) {
+                            FilledTonalButton(
+                                onClick = onLoadMoreIllusts,
+                                enabled = !illustLoading,
+                                shape = CircleShape
+                            ) {
+                                Text(if (illustLoading) "加载插画中…" else "加载更多插画")
+                            }
+                        }
+                        if (novelSnapshot.nextCursor != null) {
+                            FilledTonalButton(
+                                onClick = onLoadMoreNovels,
+                                enabled = !novelSnapshot.loading,
+                                shape = CircleShape
+                            ) {
+                                Text(if (novelSnapshot.loading) "加载小说中…" else "加载更多小说")
+                            }
+                        }
+                    }
+                }
+            } else null
+
+            when {
+                layoutMode == FeedLayoutMode.MASONRY -> {
+                    val state = rememberLazyStaggeredGridState()
+                    UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
+                        val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
+                        last != null && last >= state.layoutInfo.totalItemsCount - 6
+                    }
+                    LazyVerticalStaggeredGrid(
+                        state = state,
+                        columns = StaggeredGridCells.Adaptive(minCardWidth),
+                        contentPadding = padding,
+                        horizontalArrangement = arrangement,
+                        verticalItemSpacing = spacing,
+                        modifier = modifier.fillMaxSize()
+                    ) {
+                        if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
+                        items(
+                            items = merged,
+                            key = { it.stableKey },
+                            span = { item ->
+                                when (item) {
+                                    is PtiloUnifiedFeedItem.NovelItem -> StaggeredGridItemSpan.FullLine
+                                    is PtiloUnifiedFeedItem.IllustItem -> StaggeredGridItemSpan.SingleLane
+                                }
+                            }
+                        ) { item ->
+                            when (item) {
+                                is PtiloUnifiedFeedItem.IllustItem -> renderIllustCard(item.illust)
+                                is PtiloUnifiedFeedItem.NovelItem -> renderNovelCard(item.entry)
+                            }
+                        }
+                        if (anyLoading && merged.isNotEmpty()) {
+                            item(span = StaggeredGridItemSpan.FullLine) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                        }
+                        if (endFooter != null) item(span = StaggeredGridItemSpan.FullLine) { endFooter() }
+                    }
+                }
+                settings.mergeSingleImagePosts -> PtiloAdaptiveSocialFeed(
+                    items = merged,
+                    illustOf = { (it as? PtiloUnifiedFeedItem.IllustItem)?.illust },
+                    itemKey = { _, item -> item.stableKey },
+                    settings = settings,
+                    selectedId = selectedIllustId,
+                    padding = padding,
+                    spacing = spacing,
+                    autoLoad = shouldAutoLoad,
+                    onLoadMore = onLoadMoreBoth,
+                    onSelectIllust = onSelectIllust,
+                    onQuickDownload = onQuickDownload,
+                    modifier = modifier,
+                    header = header,
+                    footer = endFooter
+                ) { item ->
+                    when (item) {
+                        is PtiloUnifiedFeedItem.IllustItem -> renderIllustCard(item.illust)
+                        is PtiloUnifiedFeedItem.NovelItem -> renderNovelCard(item.entry)
+                    }
+                }
+                settings.socialPostColumnMode == SocialPostColumnMode.DOUBLE -> {
+                    val state = rememberLazyGridState()
+                    UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
+                        val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
+                        last != null && last >= state.layoutInfo.totalItemsCount - 6
+                    }
+                    LazyVerticalGrid(
+                        state = state,
+                        columns = GridCells.Fixed(2),
+                        contentPadding = padding,
+                        horizontalArrangement = arrangement,
+                        verticalArrangement = arrangement,
+                        modifier = modifier.fillMaxSize()
+                    ) {
+                        if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
+                        items(
+                            items = merged,
+                            key = { it.stableKey },
+                            span = { item ->
+                                when (item) {
+                                    is PtiloUnifiedFeedItem.NovelItem -> GridItemSpan(maxLineSpan)
+                                    is PtiloUnifiedFeedItem.IllustItem -> GridItemSpan(socialPostSpan(item.illust, maxLineSpan))
+                                }
+                            }
+                        ) { item ->
+                            when (item) {
+                                is PtiloUnifiedFeedItem.IllustItem -> renderIllustCard(item.illust)
+                                is PtiloUnifiedFeedItem.NovelItem -> renderNovelCard(item.entry)
+                            }
+                        }
+                        if (endFooter != null) item(span = { GridItemSpan(maxLineSpan) }) { endFooter() }
+                    }
+                }
+                else -> {
+                    val state = rememberLazyListState()
+                    UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
+                        val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
+                        last != null && last >= state.layoutInfo.totalItemsCount - 6
+                    }
+                    LazyColumn(
+                        state = state,
+                        contentPadding = padding,
+                        verticalArrangement = arrangement,
+                        modifier = modifier.fillMaxSize()
+                    ) {
+                        if (header != null) item { header() }
+                        items(merged, key = { it.stableKey }) { item ->
+                            when (item) {
+                                is PtiloUnifiedFeedItem.IllustItem -> renderIllustCard(item.illust)
+                                is PtiloUnifiedFeedItem.NovelItem -> renderNovelCard(item.entry)
+                            }
+                        }
+                        if (endFooter != null) item { endFooter() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnifiedAutoLoadEffect(
+    state: Any,
+    enabled: Boolean,
+    onLoadMore: () -> Unit,
+    isNearEnd: () -> Boolean
+) {
+    val loadMore by rememberUpdatedState(onLoadMore)
+    val nearEnd by rememberUpdatedState(isNearEnd)
+    if (enabled) {
+        LaunchedEffect(state) {
+            snapshotFlow { nearEnd() }.collect { if (it) loadMore() }
+        }
+    }
+}

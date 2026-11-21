@@ -44,7 +44,9 @@ internal fun PtiloNovelReader(
     settings: PtiloSettings,
     onClose: () -> Unit,
     onShowMessage: (String) -> Unit,
-    initialMarkerPage: Int? = null
+    initialMarkerPage: Int? = null,
+    onProgressChanged: ((Float) -> Unit)? = null,
+    onLoadedMeta: ((String) -> Unit)? = null
 ) {
     val platform = rememberReaderPlatform()
     val store = remember { ReaderStore() }
@@ -78,6 +80,12 @@ internal fun PtiloNovelReader(
                     platform.stop()
                     session.dispose()
                 }
+            }
+            LaunchedEffect(session.progress) {
+                onProgressChanged?.invoke(session.progress)
+            }
+            LaunchedEffect(session.content?.title) {
+                session.content?.title?.takeIf { it.isNotBlank() }?.let { onLoadedMeta?.invoke(it) }
             }
             var appliedMarker by remember { mutableStateOf(false) }
             LaunchedEffect(session.document, initialMarkerPage) {
