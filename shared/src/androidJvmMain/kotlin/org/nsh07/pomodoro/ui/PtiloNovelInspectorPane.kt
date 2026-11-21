@@ -17,6 +17,8 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
+import org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +74,7 @@ internal fun NovelInspectorPane(
     onBookmark: (NovelSummaryDto) -> Unit,
     onMessage: (String?) -> Unit
 ) {
+    ObserveReadVisit(novel.id, media = QuickReviewMedia.NOVELS, onFailure = onMessage)
     val scope = rememberCoroutineScope()
     val externalOpener = rememberPtiloExternalOpener()
     val motion = motionScheme

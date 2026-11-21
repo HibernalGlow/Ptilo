@@ -40,6 +40,8 @@ import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
 import org.nsh07.pomodoro.ui.LocalPtiloOpenArtist
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
 import org.nsh07.pomodoro.ui.PtiloAuthorAvatar
+import org.nsh07.pomodoro.ui.quickreview.LocalNovelReadMarks
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewReadState
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PtiloSettings
@@ -314,6 +316,8 @@ fun PtiloNovelCard(
     settings: PtiloSettings? = LocalNovelNavigation.current?.settings
 ) {
     val novel = entry.novel
+    val readMark = LocalNovelReadMarks.current[novel.id]
+    val read = novel.isBookmarked || readMark?.let { it.status == QuickReviewReadState.READ || 0 in it.seenPages } == true
     Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -352,6 +356,7 @@ fun PtiloNovelCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (read) Text("已读", style = MaterialTheme.typography.labelMedium, color = colorScheme.tertiary)
                 val openArtistFromLocal = LocalPtiloOpenArtist.current
                 val resolvedOpenAuthor: (() -> Unit)? = when {
                     novel.authorId > 0 && onOpenAuthor != null -> ({ onOpenAuthor(novel.authorId, novel.authorName) })

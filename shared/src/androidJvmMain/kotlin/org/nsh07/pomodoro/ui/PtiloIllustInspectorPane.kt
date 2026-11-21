@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -77,6 +78,10 @@ internal fun IllustInspectorPane(
     val motion = motionScheme
     var pageUrls by remember(illust.id) { mutableStateOf(illust.pageUrls.ifEmpty { listOf(illust.previewUrl) }) }
     var activePageIndex by remember(illust.id) { mutableIntStateOf(0) }
+    ObserveReadVisit(illust.id, onFailure = onMessage)
+    if (activePageIndex > 0 && activePageIndex in pageUrls.indices) {
+        ObserveReadVisit(illust.id, page = activePageIndex, onFailure = onMessage)
+    }
     var resolvedSeries by remember(illust.id) {
         mutableStateOf(illust.seriesId?.let { it to (illust.seriesTitle ?: "插画系列 #$it") })
     }

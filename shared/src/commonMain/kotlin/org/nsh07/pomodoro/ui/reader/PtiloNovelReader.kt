@@ -18,6 +18,8 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
+import org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +50,7 @@ internal fun PtiloNovelReader(
     onProgressChanged: ((Float) -> Unit)? = null,
     onLoadedMeta: ((String) -> Unit)? = null
 ) {
+    if (novelId != null) ObserveReadVisit(novelId, media = QuickReviewMedia.NOVELS, accountId = accountId, onFailure = onShowMessage)
     val platform = rememberReaderPlatform()
     val store = remember { ReaderStore() }
     val message by rememberUpdatedState(onShowMessage)

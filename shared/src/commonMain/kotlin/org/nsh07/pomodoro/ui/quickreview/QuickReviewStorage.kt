@@ -3,6 +3,7 @@ package org.nsh07.pomodoro.ui.quickreview
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PlatformFileSystem
 import org.ptilo.core.domain.defaultPlatformFileSystem
 
@@ -37,6 +38,7 @@ class QuickReviewStore(
             account.copy(
                 currentBatch = account.currentBatch?.normalized(),
                 works = account.works.distinctBy { it.workId },
+                novels = account.novels.distinctBy { it.workId },
                 preferences = account.preferences.normalized()
             )
         }
@@ -52,7 +54,9 @@ class QuickReviewStore(
 
     private fun updateAccount(accountId: Long?, transform: (QuickReviewAccountSnapshot) -> QuickReviewAccountSnapshot) {
         val key = quickReviewAccountKey(accountId)
-        val next = transform(account(accountId))
+        val old = account(accountId)
+        val next = transform(old)
+        if (next === old) return
         snapshot = snapshot.copy(accounts = snapshot.accounts + (key to next))
         persist()
     }
@@ -75,14 +79,26 @@ class QuickReviewStore(
             account.copy(currentBatch = batch.copy(works = batch.works.map { if (it.id == work.id) work else it }))
         }
 
-    fun startBatch(accountId: Long?, items: List<IllustSummaryDto>, createdAt: Long = now()): QuickReviewBatchSnapshot {
+    fun startBatch(accountId: Long?, items: List<IllustSummaryDto>, createdAt: Long = now(), firstPages: Map<Long, Int> = emptyMap()): QuickReviewBatchSnapshot {
         val works = items.distinctBy { it.id }
         val batch = QuickReviewBatchSnapshot(
             id = newId(),
             accountId = accountId,
             createdAt = createdAt,
             workIds = works.map { it.id },
-            works = works
+            works = works,
+            source = if (accountId == null) QuickReviewSource.HISTORY else preferences(accountId).source,
+            lastPageByWork = firstPages
+        ).normalized()
+        updateAccount(accountId) { it.copy(currentBatch = batch) }
+        return batch
+    }
+
+    internal fun startNovelBatch(accountId: Long?, novels: List<NovelSummaryDto>): QuickReviewBatchSnapshot {
+        val batch = QuickReviewBatchSnapshot(
+            id = newId(), accountId = accountId, createdAt = now(), workIds = novels.map { it.id },
+            works = emptyList(), novels = novels,
+            source = if (accountId == null) QuickReviewSource.HISTORY else preferences(accountId).source
         ).normalized()
         updateAccount(accountId) { it.copy(currentBatch = batch) }
         return batch
@@ -94,13 +110,45 @@ class QuickReviewStore(
 
     fun clearBatch(accountId: Long?) = updateAccount(accountId) { it.copy(currentBatch = null) }
 
+    internal fun marks(accountId: Long?, media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS) =
+        account(accountId).marksFor(media).associateBy { it.workId }
+
+    internal fun hasImportedWorkViews(accountId: Long) = account(accountId).importedWorkViews
+
+    internal fun importWorkViews(accountId: Long, ids: Set<Long>) = updateAccount(accountId) { account ->
+        if (account.importedWorkViews) return@updateAccount account
+        val marks = account.works.associateBy { it.workId }.toMutableMap()
+        for (id in ids) {
+            val old = marks[id] ?: QuickReviewWorkState(id)
+            marks[id] = old.withSeenPage(0)
+        }
+        account.copy(works = marks.values.toList(), importedWorkViews = true)
+    }
+
+    internal fun recordSeenPage(
+        accountId: Long?, workId: Long, page: Int, media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
+    ): Boolean {
+        val old = account(accountId).stateFor(workId, media)
+        if (workId <= 0 || page < 0 || page in old.seenPages) return false
+        updateAccount(accountId) { putState(it, old.withSeenPage(page).copy(updatedAt = now()), media) }
+        return true
+    }
+
     fun state(accountId: Long?, workId: Long): QuickReviewWorkState = account(accountId).stateFor(workId)
 
-    fun states(accountId: Long?, workIds: List<Long>): Map<Long, QuickReviewWorkState> =
-        workIds.distinct().associateWith { state(accountId, it) }
+    fun states(
+        accountId: Long?, workIds: List<Long>, media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
+    ): Map<Long, QuickReviewWorkState> =
+        marks(accountId, media).let { indexed -> workIds.associateWith { indexed[it] ?: QuickReviewWorkState(it) } }
 
-    private fun putState(account: QuickReviewAccountSnapshot, next: QuickReviewWorkState): QuickReviewAccountSnapshot =
-        account.copy(works = (account.works.filterNot { it.workId == next.workId } + next).takeLast(2000))
+    private fun putState(
+        account: QuickReviewAccountSnapshot,
+        next: QuickReviewWorkState,
+        media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
+    ): QuickReviewAccountSnapshot {
+        val marks = account.marksFor(media).filterNot { it.workId == next.workId } + next
+        return if (media == QuickReviewMedia.NOVELS) account.copy(novels = marks) else account.copy(works = marks)
+    }
 
     fun markViewed(accountId: Long?, workId: Long, at: Long = now()): QuickReviewWorkState {
         var result = state(accountId, workId)
@@ -116,31 +164,35 @@ class QuickReviewStore(
         return result
     }
 
-    fun markRead(accountId: Long?, workId: Long, at: Long = now()): QuickReviewUndoToken {
+    fun markRead(
+        accountId: Long?, workId: Long, at: Long = now(), media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
+    ): QuickReviewUndoToken {
         var token: QuickReviewUndoToken? = null
         updateAccount(accountId) { account ->
-            val previous = account.stateFor(workId)
+            val previous = account.stateFor(workId, media)
             val next = previous.copy(
                 status = QuickReviewReadState.READ,
                 updatedAt = at,
                 revision = previous.revision + 1
             )
-            token = QuickReviewUndoToken(accountId, workId, previous, next.revision)
-            putState(account, next)
+            token = QuickReviewUndoToken(accountId, workId, previous, next.revision, media)
+            putState(account, next, media)
         }
         return requireNotNull(token)
     }
 
-    fun markSkipped(accountId: Long?, workId: Long, at: Long = now()): QuickReviewWorkState {
-        var result = state(accountId, workId)
+    fun markSkipped(
+        accountId: Long?, workId: Long, at: Long = now(), media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
+    ): QuickReviewWorkState {
+        var result = account(accountId).stateFor(workId, media)
         updateAccount(accountId) { account ->
-            val previous = account.stateFor(workId)
+            val previous = account.stateFor(workId, media)
             result = previous.copy(
                 status = QuickReviewReadState.SKIPPED,
                 updatedAt = at,
                 revision = previous.revision + 1
             )
-            putState(account, result)
+            putState(account, result, media)
         }
         return result
     }
@@ -148,10 +200,17 @@ class QuickReviewStore(
     fun undo(token: QuickReviewUndoToken): Boolean {
         var restored = false
         updateAccount(token.accountId) { account ->
-            val current = account.stateFor(token.workId)
+            val current = account.stateFor(token.workId, token.media)
             if (current.revision != token.expectedRevision) return@updateAccount account
             restored = true
-            putState(account, token.previous.copy(revision = current.revision + 1, updatedAt = now()))
+            val previous = token.previous
+            val restoredState = previous.copy(
+                seenPages = current.seenPages + previous.seenPages,
+                status = if (previous.status == QuickReviewReadState.UNREAD && current.seenPages.isNotEmpty())
+                    QuickReviewReadState.VIEWED else previous.status,
+                revision = current.revision + 1, updatedAt = now()
+            )
+            putState(account, restoredState, token.media)
         }
         return restored
     }

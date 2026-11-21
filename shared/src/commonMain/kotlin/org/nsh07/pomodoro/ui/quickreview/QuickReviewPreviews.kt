@@ -13,6 +13,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
 
 @Preview(name = "Quick Review — compact light", widthDp = 360, heightDp = 720)
 @Composable
@@ -24,12 +25,22 @@ private fun QuickReviewExpandedPreview() = ReviewPreview(
     dark = true, state = sampleReviewState.copy(preferences = QuickReviewPreferences(layout = QuickReviewLayout.FOCUSED))
 )
 
-@Preview(name = "Quick Review — settings", widthDp = 360, heightDp = 620)
+@Preview(name = "Following image — partially viewed", widthDp = 200, heightDp = 140)
+@Composable
+private fun FollowingImageBadgePreview() {
+    TomatoTheme(darkTheme = false, dynamicColor = false) {
+        Surface(color = colorScheme.tertiaryContainer) {
+            Box(contentAlignment = Alignment.CenterEnd) { ReviewImageBadge("这张已看") }
+        }
+    }
+}
+
+@Preview(name = "Quick Review — settings", widthDp = 360, heightDp = 780)
 @Composable
 private fun QuickReviewSettingsPreview() {
     TomatoTheme(darkTheme = false, dynamicColor = false) {
         Surface {
-            QuickReviewSettingsContent(QuickReviewPreferences(), hasAccount = true, onChange = {}, Modifier.padding(24.dp))
+            QuickReviewSettingsContent(QuickReviewPreferences(), hasAccount = true, onSave = {}, Modifier.padding(24.dp))
         }
     }
 }
@@ -49,7 +60,7 @@ private fun QuickReviewRestartPreview() = ReviewPreview(
 private fun ReviewPreview(dark: Boolean, state: QuickReviewPageState) {
     TomatoTheme(darkTheme = dark, dynamicColor = false) {
         Surface {
-            QuickReviewPage(state, bottomPadding = 24.dp, hasAccount = true, onAction = {}) { _, _, modifier ->
+            QuickReviewPage(state, bottomPadding = 24.dp, hasAccount = true, onAction = {}) { _, _, modifier, _ ->
                 Surface(modifier, color = colorScheme.tertiaryContainer) {
                     Box(contentAlignment = Alignment.Center) {
                         Text("作品预览", style = typography.titleMedium)
@@ -92,4 +103,20 @@ private val sampleReviewState = QuickReviewPageState(
     reviewedCount = 1,
     canUndo = true,
     statuses = mapOf(1L to QuickReviewReadState.READ, 2L to QuickReviewReadState.VIEWED)
+)
+
+@Preview(name = "Quick Review — focused novel", widthDp = 400, heightDp = 740)
+@Composable
+private fun QuickReviewNovelPreview() = ReviewPreview(
+    dark = true,
+    state = QuickReviewPageState(
+        batch = QuickReviewBatchSnapshot(
+            id = "novel-preview", accountId = 1, createdAt = 0L, workIds = listOf(1L), works = emptyList(),
+            novels = listOf(NovelSummaryDto(
+                id = 1, title = "穿过街道的风", authorId = 1, authorName = "示例作者", textLength = 3000,
+                totalBookmarks = 0, isBookmarked = false, tags = emptyList(), coverUrl = "novel-cover"
+            ))
+        ),
+        preferences = QuickReviewPreferences(layout = QuickReviewLayout.FOCUSED, media = QuickReviewMedia.NOVELS)
+    )
 )

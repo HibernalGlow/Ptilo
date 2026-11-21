@@ -24,6 +24,18 @@ class StatisticsUseCases(
 
     fun activeAccountId(): Long = accountRepository.getActiveAccount()?.userId ?: 0L
 
+    /** Legacy work opens are evidence for the cover only, never the rest of a multipage work. */
+    fun openedIllustrationIds(accountId: Long): Set<Long> = buildSet {
+        var offset = 0
+        val cutoff = currentTimeMillis()
+        do {
+            val page = statisticsRepository.listEvents(accountId, toEpochMs = cutoff, limit = 512, offset = offset)
+            page.filter { it.eventType == BehaviorEventType.WORK_VIEW && it.workType != "novel" && it.workId > 0 }
+                .forEach { add(it.workId) }
+            offset += page.size
+        } while (page.size == 512)
+    }
+
     fun recordWorkView(
         work: IllustSummaryDto,
         source: DiscoverySource = DiscoverySource.UNKNOWN,

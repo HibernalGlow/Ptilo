@@ -66,6 +66,16 @@ private class FakeAccountRepo(private var activeId: Long) : AccountRepository {
 }
 
 class StatisticsUseCasesTest {
+    @Test
+    fun `backlog imports opened illustrations only for the requested account across pages`() {
+        val repo = InMemoryStatisticsRepository()
+        for (id in 1L..620L) repo.recordEvent(BehaviorEvent(accountId = 7, eventType = BehaviorEventType.WORK_VIEW, workId = id))
+        repo.recordEvent(BehaviorEvent(accountId = 8, eventType = BehaviorEventType.WORK_VIEW, workId = 1001))
+        repo.recordEvent(BehaviorEvent(accountId = 7, eventType = BehaviorEventType.WORK_VIEW, workId = 1002, workType = "novel"))
+        repo.recordEvent(BehaviorEvent(accountId = 7, eventType = BehaviorEventType.RECOMMEND_IMPRESSION, workId = 1003))
+        assertEquals((1L..620L).toSet(), StatisticsUseCases(repo, FakeAccountRepo(7)).openedIllustrationIds(7))
+    }
+
 
     @Test
     fun `aggregates overview tags artists sources library and respects account isolation`() {

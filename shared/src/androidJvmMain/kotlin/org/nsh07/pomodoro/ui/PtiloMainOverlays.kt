@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.ptilo.core.application.AuthUseCases
 import org.ptilo.core.application.DownloadAndTaskUseCases
+import org.nsh07.pomodoro.ui.quickreview.recordBookmarkedWork
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.AccountSummaryDto
 import org.ptilo.core.contracts.AuthStatusDto
@@ -231,6 +232,7 @@ internal fun PtiloMainOverlays(
                             val res = if (target) pixivUseCases.addBookmark(illust.id) else pixivUseCases.removeBookmark(illust.id)
                             if (res.ok) {
                                 PtiloBookmarkStore.recordServerState(illust.id, target)
+                                if (target) recordBookmarkedWork(res.meta?.activeUserId, illust.id)
                                 onShowMessage(if (target) "已收藏 #${illust.id}" else "已取消收藏")
                             } else {
                                 onShowMessage(res.error?.message)

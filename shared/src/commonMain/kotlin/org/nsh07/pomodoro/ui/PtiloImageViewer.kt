@@ -259,6 +259,7 @@ fun PtiloImageViewerOverlay(
                     placeholderUrl = if (pageIndex == 0) illust.previewUrl else null,
                     backgroundColor = Color.Transparent,
                     showProgress = true,
+                    onImageDisplayed = { org.nsh07.pomodoro.ui.quickreview.RememberDisplayedReviewPage(illust.id, pageIndex) },
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
