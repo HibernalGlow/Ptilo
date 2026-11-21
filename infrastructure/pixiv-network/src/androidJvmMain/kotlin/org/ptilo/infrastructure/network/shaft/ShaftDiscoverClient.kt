@@ -126,6 +126,7 @@ object ShaftDiscoverClient {
                 val user = bean["user"]?.jsonObject
                 val authorId = user?.get("id")?.jsonPrimitive?.longOrNull ?: meta?.get("user_id")?.jsonPrimitive?.longOrNull ?: 0L
                 val authorName = user?.get("name")?.jsonPrimitive?.content ?: meta?.get("user_name")?.jsonPrimitive?.content.orEmpty()
+                val authorAvatarUrl = user?.get("profile_image_urls")?.jsonObject?.get("medium")?.jsonPrimitive?.content.orEmpty()
                 val title = bean["title"]?.jsonPrimitive?.content ?: meta?.get("title")?.jsonPrimitive?.content.orEmpty()
                 val xRestrict = bean["x_restrict"]?.jsonPrimitive?.intOrNull ?: meta?.get("x_restrict")?.jsonPrimitive?.intOrNull ?: 0
                 val aiType = bean["illust_ai_type"]?.jsonPrimitive?.intOrNull ?: 0
@@ -140,6 +141,7 @@ object ShaftDiscoverClient {
                 val height = bean["height"]?.jsonPrimitive?.intOrNull ?: 1200
                 val pageCount = bean["page_count"]?.jsonPrimitive?.intOrNull ?: 1
                 val type = bean["type"]?.jsonPrimitive?.content ?: "illust"
+                val pageUrls = parsePageUrls(bean)
 
                 IllustSummaryDto(
                     id = targetId,
@@ -157,7 +159,9 @@ object ShaftDiscoverClient {
                     tags = tags.map { it.name },
                     tagDetails = tags,
                     previewUrl = preview,
-                    type = type
+                    pageUrls = pageUrls,
+                    type = type,
+                    authorAvatarUrl = authorAvatarUrl
                 )
             } else if (meta != null) {
                 val xRestrict = meta["x_restrict"]?.jsonPrimitive?.intOrNull ?: 0
@@ -176,9 +180,25 @@ object ShaftDiscoverClient {
                     isR18 = xRestrict > 0,
                     tags = emptyList(),
                     previewUrl = meta["thumb_url"]?.jsonPrimitive?.content.orEmpty(),
+                    pageUrls = listOfNotNull(
+                        meta["original_url"]?.jsonPrimitive?.contentOrNull,
+                        meta["original_image_url"]?.jsonPrimitive?.contentOrNull
+                    ).distinct(),
                     type = "illust"
                 )
             } else null
         }
+    }
+
+    private fun parsePageUrls(bean: JsonObject): List<String> {
+        val pages = bean["meta_pages"]?.jsonArray.orEmpty().mapNotNull { page ->
+            val images = page.jsonObject["image_urls"]?.jsonObject
+            images?.get("original")?.jsonPrimitive?.contentOrNull
+                ?: images?.get("large")?.jsonPrimitive?.contentOrNull
+        }
+        if (pages.isNotEmpty()) return pages
+        val single = bean["meta_single_page"]?.jsonObject?.get("original_image_url")
+            ?.jsonPrimitive?.contentOrNull
+        return listOfNotNull(single)
     }
 }

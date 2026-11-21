@@ -348,7 +348,8 @@ class PixivAppApiClient(
             nextNovelId = parsed.nextNovelId,
             isBookmarked = detail?.isBookmarked ?: false,
             seriesId = detail?.seriesId ?: parsed.seriesId,
-            seriesTitle = detail?.seriesTitle ?: parsed.seriesTitle
+            seriesTitle = detail?.seriesTitle ?: parsed.seriesTitle,
+            images = parsed.images
         )
     }
 
@@ -439,9 +440,11 @@ class PixivAppApiClient(
                     tags = il.tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
                     tagDetails = il.tags.toWorkTagDetails(),
                     previewUrl = il.previewUrl,
+                    pageUrls = il.pageUrls,
                     seriesId = il.seriesId ?: seriesId,
                     seriesTitle = il.seriesTitle ?: detail?.get("title")?.jsonPrimitive?.content,
-                    type = il.type
+                    type = il.type,
+                    authorAvatarUrl = il.user.avatarUrl
                 )
             },
             nextCursor = paged.nextCursor
@@ -476,7 +479,8 @@ class PixivAppApiClient(
                     tags = n.tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
                     tagDetails = n.tags.toWorkTagDetails(),
                     coverUrl = n.coverUrl,
-                    caption = n.caption
+                    caption = n.caption,
+                    authorAvatarUrl = n.user.avatarUrl
                 )
             },
             nextCursor = paged.nextCursor

@@ -94,9 +94,19 @@ class ShaftRecommendationCacheAdapter(
             tags = tags.mapNotNull { it.string("translated_name") ?: it.string("name") },
             tagDetails = tagDetails,
             previewUrl = urls.string("medium") ?: urls.string("square_medium") ?: urls.string("large").orEmpty(),
+            pageUrls = parsePageUrls(o),
             seriesId = series?.long("id")?.takeIf { it > 0 }, seriesTitle = series?.string("title"),
             type = o.string("type") ?: "illust"
         )
+    }
+
+    private fun parsePageUrls(obj: JsonObject): List<String> {
+        val pages = obj["meta_pages"]?.jsonArray.orEmpty().mapNotNull { page ->
+            val images = page.jsonObject["image_urls"]?.jsonObject
+            images?.string("original") ?: images?.string("large")
+        }
+        if (pages.isNotEmpty()) return pages
+        return listOfNotNull(obj["meta_single_page"]?.jsonObject?.string("original_image_url"))
     }
 
     private fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull

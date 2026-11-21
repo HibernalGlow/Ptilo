@@ -16,7 +16,8 @@ internal data class ParsedWebNovel(
     val prevNovelId: Long? = null,
     val nextNovelId: Long? = null,
     val seriesId: Long? = null,
-    val seriesTitle: String? = null
+    val seriesTitle: String? = null,
+    val images: Map<String, String> = emptyMap()
 )
 
 /**
@@ -44,7 +45,8 @@ internal object WebNovelHtmlParser {
             prevNovelId = nav?.get("prevNovel")?.asJsonObjectOrNull()?.get("id")?.asFlexibleLongOrNull(),
             nextNovelId = nav?.get("nextNovel")?.asJsonObjectOrNull()?.get("id")?.asFlexibleLongOrNull(),
             seriesId = novelObj["seriesId"]?.asFlexibleLongOrNull(),
-            seriesTitle = novelObj["seriesTitle"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+            seriesTitle = novelObj["seriesTitle"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" },
+            images = parseWebNovelImages(novelObj)
         )
     }
 
