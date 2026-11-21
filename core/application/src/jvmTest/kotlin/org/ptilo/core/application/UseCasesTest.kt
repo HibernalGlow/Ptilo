@@ -1,5 +1,8 @@
 package org.ptilo.core.application
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -17,7 +20,8 @@ class UseCasesTest {
     }
 
     private class FakeAccountRepo : AccountRepository {
-        override fun getActiveAccount(): AccountSession? = null
+        var active: AccountSession? = null
+        override fun getActiveAccount(): AccountSession? = active
         override fun getAllAccounts(): List<AccountSession> = emptyList()
         override fun saveAndActivate(account: AccountSession) {}
         override fun switchAccount(userId: Long) = false
@@ -77,6 +81,65 @@ class UseCasesTest {
     }
 
     @Test
+    fun novelVisitsUseTheSameHistoryEntryForCachedAndNetworkReads() = runBlocking {
+        val history = FakeHistoryRepo()
+        val useCases = PixivUseCases(FakePixivGateway(), FakeAccountRepo(), FakeSettingsRepo(), history)
+
+        assertTrue(useCases.readNovel(42L).ok)
+        useCases.recordNovelVisit(42L, "Novel #42", "Author")
+
+        assertEquals(2, history.entries.size)
+        history.entries.forEach { entry ->
+            assertEquals(42L, entry.workId)
+            assertEquals("Novel #42", entry.title)
+            assertEquals("Author", entry.authorName)
+            assertEquals("novel", entry.workType)
+        }
+    }
+
+    @Test
+    fun novelReadDoesNotRecordHistoryAfterAccountSwitch() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val response = CompletableDeferred<NovelContent>()
+        val gateway = object : PixivGateway by FakePixivGateway() {
+            override suspend fun getNovelContent(settings: PtiloSettings, novelId: Long): NovelContent {
+                started.complete(Unit)
+                return response.await()
+            }
+        }
+        val accounts = FakeAccountRepo()
+        accounts.active = AccountSession(1, "user", "account", "", "token", "refresh", Long.MAX_VALUE)
+        val history = FakeHistoryRepo()
+        val useCases = PixivUseCases(gateway, accounts, FakeSettingsRepo(), history)
+        val reading = async { useCases.readNovel(42) }
+        started.await()
+        accounts.active = AccountSession(2, "user", "account", "", "token", "refresh", Long.MAX_VALUE)
+        response.complete(NovelContent(42, "Title", "Author", "Body"))
+
+        assertFalse(reading.await().ok)
+        assertTrue(history.entries.isEmpty())
+    }
+
+    @Test
+    fun cancellingNovelReadDoesNotRecordHistory() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val gateway = object : PixivGateway by FakePixivGateway() {
+            override suspend fun getNovelContent(settings: PtiloSettings, novelId: Long): NovelContent {
+                started.complete(Unit)
+                return CompletableDeferred<NovelContent>().await()
+            }
+        }
+        val history = FakeHistoryRepo()
+        val useCases = PixivUseCases(gateway, FakeAccountRepo(), FakeSettingsRepo(), history)
+        val reading = async { useCases.readNovel(42) }
+        started.await()
+        reading.cancelAndJoin()
+
+        assertTrue(reading.isCancelled)
+        assertTrue(history.entries.isEmpty())
+    }
+
+    @Test
     fun testSearchFiltersAndBookmarkAuthGuard() = runBlocking {
         val useCases = PixivUseCases(FakePixivGateway(), FakeAccountRepo(), FakeSettingsRepo(), FakeHistoryRepo())
 
@@ -113,7 +176,7 @@ class UseCasesTest {
         val diagGateway = object : NetworkDiagnosticsGateway {
             override suspend fun runDiagnostics(settings: PtiloSettings) = DiagnosticReportDto(allSuccess = true, items = emptyList())
         }
-        val useCases = SettingsUseCases(FakeSettingsRepo(), diagGateway)
+        val useCases = SettingsUseCases(FakeSettingsRepo(), diagGateway, FakeAccountRepo())
         val res = useCases.runDiagnostics()
         assertTrue(res.ok)
         assertTrue(res.data!!.allSuccess)

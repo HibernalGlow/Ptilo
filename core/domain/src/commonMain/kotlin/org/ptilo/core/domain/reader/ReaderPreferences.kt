@@ -34,7 +34,7 @@ data class ReaderPreferences(
         verticalMargin = verticalMargin.safe(0f, 96f, 20f), maxWidth = maxWidth.safe(280f, 1600f, 800f),
         letterSpacing = letterSpacing.safe(-.5f, 4f, 0f), indent = indent.coerceIn(0, 4), weight = weight.coerceIn(100, 900),
         mode = if (mode == "paged") mode else "scroll", font = font.takeIf { it in listOf("serif", "sans", "mono", "system") } ?: "serif",
-        theme = theme.takeIf { it in listOf("paper", "light", "night", "green", "custom") } ?: "paper",
+        theme = theme.takeIf { it in listOf("kraft", "light", "green", "paper", "butter", "night", "charcoal", "custom") } ?: "paper",
         brightness = brightness.safe(-1f, 1f, -1f), autoScrollSpeed = autoScrollSpeed.safe(4f, 150f, 24f),
         eyeBreakMinutes = eyeBreakMinutes.coerceIn(0, 120), speechRate = speechRate.safe(.5f, 3f, 1f),
         speechPitch = speechPitch.safe(.5f, 2f, 1f)

@@ -1,4 +1,9 @@
 import org.gradle.api.tasks.Sync
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -79,6 +84,69 @@ val syncShaftDownloadNaming = tasks.register<Sync>("syncShaftDownloadNaming") {
     into(layout.buildDirectory.dir("generated/shaft-download-naming"))
 }
 
+abstract class SyncShaftSearch : DefaultTask() {
+    @get:InputFiles abstract val sources: ConfigurableFileCollection
+    @get:InputFile abstract val illustRepo: RegularFileProperty
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val target = output.get().asFile.apply { mkdirs() }
+        for (source in sources) {
+            val upstream = source.readText()
+            val portable = when (source.name) {
+                "SearchFilterV3.kt" -> {
+                    val start = "\n    companion object {"
+                    val end = "\n    /** 已经设置了几个非默认维度"
+                    check(upstream.indexOf(start) in 0 until upstream.indexOf(end)) {
+                        "Shaft's Android defaults changed; review the search adapter."
+                    }
+                    (upstream.substringBefore(start) + start + "}\n" + end + upstream.substringAfter(end))
+                        .replace("import ceui.lisa.activities.Shaft", "import kotlinx.datetime.DatePeriod\nimport kotlinx.datetime.minus")
+                        .replace("java.time.LocalDate", "kotlinx.datetime.LocalDate")
+                        .replace("today.minusDays(1)", "today - DatePeriod(days = 1)")
+                        .replace("today.minusWeeks(1)", "today - DatePeriod(days = 7)")
+                        .replace("today.minusMonths(1)", "today - DatePeriod(months = 1)")
+                        .replace("today.minusMonths(6)", "today - DatePeriod(months = 6)")
+                        .replace("today.minusYears(1)", "today - DatePeriod(years = 1)")
+                }
+                "SearchOptionsResponse.kt" -> upstream
+                    .replace("import com.google.gson.annotations.SerializedName\n", "")
+                    .replace("@SerializedName", "@kotlinx.serialization.SerialName")
+                else -> upstream
+            }
+            val serializable = portable.replace(Regex("(?m)^(data|enum) class "), "@kotlinx.serialization.Serializable\n$0")
+            target.resolve(source.name).writeText("// Generated from upstream/pixiv-shaft. Do not edit.\n$serializable")
+        }
+
+        // Direct-account route from SearchIllustRepo.initApi, with Shaft account borrowing disabled.
+        val repo = illustRepo.get().asFile.readText()
+        val start = "        val wantsPremiumOnlySort ="
+        val end = "        // 仅喜欢数筛选"
+        check(repo.indexOf(start) in 0 until repo.indexOf(end)) { "Review Shaft's illustration search routing." }
+        val route = repo.substring(repo.indexOf(start), repo.indexOf(end)).lineSequence()
+            .filterNot { it.trimStart().startsWith("//") }
+            .filterNot { "wantsPremiumBookmarkFilter" in it || "(bookmarkMin ?:" in it }
+            .joinToString("\n")
+            .replace("PixivSearchParamUtil.POPULAR_SORT_VALUE", "SortType.POPULAR_DESC")
+            .replace("remoteAppConfig.nana7miSearchEnabled", "false")
+        target.resolve("DirectIllustSearchRoute.kt").writeText(
+            "package ceui.pixiv.ui.search\n\n" +
+                "internal fun usePopularPreview(sortType: String, isPremium: Boolean?): Boolean {\n" +
+                route + "\n    return usePopularPreview\n}\n"
+        )
+    }
+}
+
+// Compile Shaft's filter rules and options schema from the pinned submodule.
+val shaftKotlinRoot = rootProject.layout.projectDirectory.dir("upstream/pixiv-shaft/app/src/main/java/ceui")
+val syncShaftSearch = tasks.register<SyncShaftSearch>("syncShaftSearch") {
+    val search = shaftKotlinRoot.dir("pixiv/ui/search")
+    sources.from(search.file("SortType.kt"), search.file("v3/SearchFilterV3.kt"), search.file("v3/SearchOptionsResponse.kt"))
+    illustRepo.set(shaftKotlinRoot.file("lisa/repo/SearchIllustRepo.kt"))
+    output.set(layout.buildDirectory.dir("generated/shaft-search"))
+}
+
 kotlin {
     android {
         namespace = "org.ptilo.core.domain"
@@ -101,6 +169,7 @@ kotlin {
     }
 
     sourceSets {
+        commonMain.get().kotlin.srcDir(syncShaftSearch)
         val androidJvmMain by creating {
             dependsOn(commonMain.get())
             kotlin.srcDir(syncShaftDownloadNaming)
@@ -111,6 +180,7 @@ kotlin {
         commonMain.dependencies {
             api(project(":core:contracts"))
             api(libs.kotlinx.coroutines.core)
+            api("org.jetbrains.kotlinx:kotlinx-datetime:0.7.1")
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

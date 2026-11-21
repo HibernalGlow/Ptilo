@@ -17,6 +17,7 @@ import org.ptilo.core.contracts.FileOutputInfo
 import org.ptilo.core.contracts.PagedResult
 import org.ptilo.core.contracts.PtiloMeta
 import org.ptilo.core.contracts.PtiloResponse
+import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.DownloadGateway
 import org.ptilo.core.domain.DownloadTask
 import org.ptilo.core.domain.DownloadTaskState
@@ -361,7 +362,8 @@ class DownloadAndTaskUseCases(
 
 class SettingsUseCases(
     private val settingsRepository: SettingsRepository,
-    private val diagnosticsGateway: NetworkDiagnosticsGateway
+    private val diagnosticsGateway: NetworkDiagnosticsGateway,
+    private val accountRepository: AccountRepository
 ) {
     fun get(key: String): PtiloResponse<Map<String, String>> {
         val settings = settingsRepository.load()
@@ -384,9 +386,10 @@ class SettingsUseCases(
         )
     }
 
-    fun exportJson(includeDesktop: Boolean = true): PtiloResponse<Map<String, String>> {
+    fun exportJson(includeDesktop: Boolean = true, includeAccount: Boolean = false): PtiloResponse<Map<String, String>> {
         val settings = settingsRepository.load()
-        val json = ShaftSettingsCompat.exportToJson(settings, includeDesktopSection = includeDesktop)
+        val account = if (includeAccount) accountRepository.getActiveAccount() else null
+        val json = ShaftSettingsCompat.exportToJson(settings, includeDesktopSection = includeDesktop, account = account)
         return PtiloResponse.success(
             data = mapOf("json" to json),
             meta = PtiloMeta(command = "settings.export")
@@ -396,10 +399,15 @@ class SettingsUseCases(
     fun importJson(rawJson: String): PtiloResponse<Map<String, Int>> {
         val result = ShaftSettingsCompat.importFromJson(rawJson)
         settingsRepository.save(result.settings)
+        val restoredAccount = result.account?.let { account ->
+            accountRepository.saveAndActivate(account)
+            1
+        } ?: 0
         return PtiloResponse.success(
             data = mapOf(
                 "preservedUnknownFields" to result.preservedUnknownFields,
-                "strippedSensitiveKeys" to result.strippedSensitiveKeys
+                "strippedSensitiveKeys" to result.strippedSensitiveKeys,
+                "restoredAccount" to restoredAccount
             ),
             meta = PtiloMeta(command = "settings.import")
         )

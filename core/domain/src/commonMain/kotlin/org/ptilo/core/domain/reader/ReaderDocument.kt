@@ -18,8 +18,25 @@ data class ReaderBlock(
 enum class ReaderBlockKind { TEXT, CHAPTER, PAGE_BREAK, IMAGE, JUMP, BLANK }
 data class ReaderSpan(val start: Int, val end: Int, val kind: String, val value: String)
 data class ReaderChapter(val title: String, val offset: Int)
+data class ReaderImageMarker(val index: Int, val offset: Int, val target: String, val fraction: Float)
 data class ReaderDocument(val source: String, val blocks: List<ReaderBlock>) {
     val pageStarts: List<Int> = listOf(0) + blocks.filter { it.kind == ReaderBlockKind.PAGE_BREAK }.map { it.end }
+    val imageMarkers: List<ReaderImageMarker>
+        get() {
+            val total = source.length.coerceAtLeast(1)
+            return blocks
+                .asSequence()
+                .filter { it.kind == ReaderBlockKind.IMAGE && it.target.isNotBlank() }
+                .mapIndexed { index, block ->
+                    ReaderImageMarker(
+                        index = index,
+                        offset = block.start,
+                        target = block.target,
+                        fraction = (block.start.toFloat() / total).coerceIn(0f, 1f)
+                    )
+                }
+                .toList()
+        }
     val outline: List<ReaderChapter> get() = buildList {
         val first = blocks.firstOrNull { it.kind !in listOf(ReaderBlockKind.BLANK, ReaderBlockKind.PAGE_BREAK) }
         if (first != null && first.kind != ReaderBlockKind.CHAPTER) add(ReaderChapter("开篇", first.start))

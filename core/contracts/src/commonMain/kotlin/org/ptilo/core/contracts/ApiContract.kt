@@ -122,7 +122,12 @@ data class IllustSummaryDto(
     val previewUrl: String,
     val seriesId: Long? = null,
     val seriesTitle: String? = null,
-    val type: String = "illust"
+    val type: String = "illust",
+    val authorAvatarUrl: String = "",
+    val recommendedFromIllustId: Long? = null,
+    val recommendedFromTitle: String? = null,
+    /** Use these original names for tag searches; legacy [tags] may contain translated labels. */
+    val tagDetails: List<WorkTagDto> = emptyList()
 ) {
     val isUgoira: Boolean get() = type.equals("ugoira", ignoreCase = true) || tags.any {
         it.contains("うごイラ") || it.equals("ugoira", ignoreCase = true) || it.contains("动图") || it.contains("動图")
@@ -152,7 +157,11 @@ data class NovelSummaryDto(
     val isBookmarked: Boolean,
     val seriesId: Long? = null,
     val seriesTitle: String? = null,
-    val tags: List<String>
+    val tags: List<String>,
+    val coverUrl: String = "",
+    val caption: String = "",
+    /** Use these original names for tag searches; legacy [tags] may contain translated labels. */
+    val tagDetails: List<WorkTagDto> = emptyList()
 )
 
 @Serializable

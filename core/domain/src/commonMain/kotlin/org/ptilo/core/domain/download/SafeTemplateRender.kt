@@ -21,10 +21,12 @@ object SafeTemplateRender {
         ext: String,
         numbering: PageNumbering,
     ): RelativePath = try {
-        Template.compile(source).render(meta, ext, numbering).forceUgoiraExt(bucket, ext)
+        val raw = Template.compile(source).render(meta, ext, numbering).forceUgoiraExt(bucket, ext)
+        FsSanitizer.clean(raw)
     } catch (e: Exception) {
         val fallback = DefaultTemplates.SOURCES[bucket] ?: DefaultTemplates.ILLUST
-        Template.compile(fallback).render(meta, ext, numbering).forceUgoiraExt(bucket, ext)
+        val raw = Template.compile(fallback).render(meta, ext, numbering).forceUgoiraExt(bucket, ext)
+        FsSanitizer.clean(raw)
     }
 
     /**
@@ -35,7 +37,7 @@ object SafeTemplateRender {
      * 分享、第三方 app 都按后缀判类型。这里是所有渲染路径的唯一必经点。
      */
     private fun RelativePath.forceUgoiraExt(bucket: Bucket, ext: String): RelativePath {
-        if (bucket != Bucket.Ugoira || ext.isEmpty()) return this
+        if ((bucket != Bucket.Ugoira && bucket != Bucket.UgoiraZip && bucket != Bucket.UgoiraGif) || ext.isEmpty()) return this
         if (filename.endsWith(".$ext", ignoreCase = true)) return this
         val dot = filename.lastIndexOf('.')
         val stem = if (dot > 0) filename.substring(0, dot) else filename

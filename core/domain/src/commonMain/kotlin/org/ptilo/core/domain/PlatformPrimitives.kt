@@ -54,6 +54,14 @@ interface UgoiraMediaGateway {
         frames: List<UgoiraFrame>,
         destGifPath: String
     ): Result<Long>
+
+    suspend fun encodeWebp(
+        framesDirPath: String,
+        frames: List<UgoiraFrame>,
+        destWebpPath: String
+    ): Result<Long> = Result.failure(
+        UnsupportedOperationException("WebP 动图导出暂未支持，请使用 GIF 或 ZIP")
+    )
 }
 
 expect fun defaultUgoiraMediaGateway(): UgoiraMediaGateway

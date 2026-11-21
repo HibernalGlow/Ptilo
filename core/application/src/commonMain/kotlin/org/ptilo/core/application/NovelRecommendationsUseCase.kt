@@ -12,7 +12,10 @@ data class NovelRecommendationFeed(
     val rankingPreview: List<NovelSummaryDto>
 )
 
-suspend fun PixivUseCases.loadNovelRecommendations(cursor: String? = null): NovelRecommendationFeed {
+suspend fun PixivUseCases.loadNovelRecommendations(
+    cursor: String? = null,
+    recommendationBatchId: String? = null
+): NovelRecommendationFeed {
     val accountId = accountRepository.getActiveAccount()?.userId
     val settings = settingsRepository.load()
     val result = pixivGateway.getNovelRecommendations(settings, cursor)
@@ -24,8 +27,33 @@ suspend fun PixivUseCases.loadNovelRecommendations(cursor: String? = null): Nove
         .filterNot { settings.filterMutedInFeeds && isNovelMuted(it) }
         .map { it.toSummaryDto() }
 
+    val items = visible(result.page.items)
+    var batchId = recommendationBatchId.takeIf { cursor != null }
+    var warning: String? = null
+    if (accountId != null && recommendationHistory != null &&
+        (items.isNotEmpty() || cursor != null && recommendationBatchId != null)) {
+        try {
+            batchId = recommendationHistory.saveNovelPage(
+                accountId = accountId,
+                batchId = recommendationBatchId,
+                requestCursor = cursor,
+                items = items,
+                nextCursor = result.page.nextCursor
+            )?.id
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            warning = "小说推荐历史保存失败：${error.message}"
+        }
+    }
+
     return NovelRecommendationFeed(
-        PagedResult(visible(result.page.items), result.page.nextCursor),
+        PagedResult(
+            items = items,
+            nextCursor = result.page.nextCursor,
+            recommendationBatchId = batchId,
+            persistenceWarning = warning
+        ),
         if (cursor == null) visible(result.rankingPreview) else emptyList()
     )
 }

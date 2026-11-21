@@ -1,5 +1,7 @@
 package org.ptilo.core.application
 
+import kotlinx.coroutines.ensureActive
+
 import org.ptilo.core.contracts.BrowseHistoryDto
 import org.ptilo.core.contracts.ErrorCode
 import org.ptilo.core.contracts.FileOutputInfo
@@ -35,6 +37,8 @@ import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.WatchLaterRepository
 import org.ptilo.core.domain.currentTimeMillis
 import org.ptilo.core.domain.defaultPlatformFileSystem
+import org.ptilo.core.domain.download.DownloadNaming
+import org.ptilo.core.domain.toWorkTagDetails
 
 class PixivUseCases(
     val pixivGateway: PixivGateway,
@@ -393,20 +397,43 @@ class PixivUseCases(
         }
     }
 
-    suspend fun readNovel(novelId: Long): PtiloResponse<NovelReadDto> {
+    fun recordNovelVisit(novelId: Long, title: String, authorName: String, coverUrl: String = "", authorId: Long = 0L) {
+        historyRepository.recordVisit(
+            BrowseHistoryEntry(
+                workId = novelId,
+                title = title,
+                authorId = authorId,
+                authorName = authorName,
+                coverUrl = coverUrl,
+                workType = "novel"
+            )
+        )
+    }
+
+    suspend fun getNovelDetail(novelId: Long): PtiloResponse<NovelSummaryDto> {
         val settings = settingsRepository.load()
         return runCatching {
-            val content = pixivGateway.getNovelContent(settings, novelId)
-            historyRepository.recordVisit(
-                BrowseHistoryEntry(
-                    workId = novelId,
-                    title = content.title,
-                    authorId = 0L,
-                    authorName = content.authorName,
-                    coverUrl = "",
-                    workType = "novel"
-                )
+            val novel = pixivGateway.getNovelDetail(settings, novelId)
+            recordNovelVisit(novel.id, novel.title, novel.user.name, novel.coverUrl, novel.user.id)
+            PtiloResponse.success(
+                data = novel.toSummaryDto(),
+                meta = PtiloMeta(command = "novel.detail", activeUserId = accountRepository.getActiveAccount()?.userId)
             )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取小说详情失败", retryable = true)
+        }
+    }
+
+    suspend fun readNovel(novelId: Long): PtiloResponse<NovelReadDto> = readNovel(novelId, recordVisit = true)
+
+    suspend fun readNovel(novelId: Long, recordVisit: Boolean): PtiloResponse<NovelReadDto> {
+        val settings = settingsRepository.load()
+        val accountId = accountRepository.getActiveAccount()?.userId
+        return runCatching {
+            val content = pixivGateway.getNovelContent(settings, novelId)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            check(accountRepository.getActiveAccount()?.userId == accountId) { "账号已切换，请重新打开阅读器" }
+            if (recordVisit) recordNovelVisit(novelId, content.title, content.authorName)
             PtiloResponse.success(
                 data = NovelReadDto(
                     id = content.novelId,
@@ -422,21 +449,46 @@ class PixivUseCases(
                 meta = PtiloMeta(command = "novel.read", activeUserId = accountRepository.getActiveAccount()?.userId)
             )
         }.getOrElse { err ->
+            if (err is kotlinx.coroutines.CancellationException) throw err
             PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "读取小说失败", retryable = true)
         }
     }
 
-    suspend fun exportNovel(novelId: Long, format: String = "txt", outputDir: String? = null): PtiloResponse<FileOutputInfo> {
+    suspend fun exportNovel(novelId: Long, format: String = "", outputDir: String? = null): PtiloResponse<FileOutputInfo> {
         val readResp = readNovel(novelId)
         val content = readResp.data ?: return PtiloResponse.failure(
             code = readResp.error?.code ?: ErrorCode.NETWORK_ERROR,
             message = readResp.error?.message ?: "无法导出小说"
         )
-        val ext = if (format.equals("md", ignoreCase = true)) "md" else "txt"
+        val settings = settingsRepository.load()
+        val chosenFormat = when {
+            format.isNotBlank() && !format.equals("default", ignoreCase = true) -> format
+            settings.defaultNovelExportFormat.isNotBlank() -> settings.defaultNovelExportFormat
+            else -> "txt"
+        }
+        val ext = if (chosenFormat.equals("md", ignoreCase = true)) "md" else "txt"
         val fs = defaultPlatformFileSystem()
-        val dir = fs.ensureDirectory(if (!outputDir.isNullOrBlank()) outputDir else fs.defaultNovelsDir())
-        val safeTitle = content.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "novel_$novelId" }
-        val filePath = fs.joinPath(dir, "${novelId}_${safeTitle}.$ext")
+        val dir = fs.ensureDirectory(
+            when {
+                !outputDir.isNullOrBlank() -> outputDir
+                settings.novelPath.isNotBlank() -> settings.novelPath
+                settings.desktopDownloadDir.isNotBlank() -> settings.desktopDownloadDir
+                else -> fs.defaultNovelsDir()
+            }
+        )
+        val relativePath = DownloadNaming.renderNovelPath(
+            template = settings.fileNameTemplate,
+            id = content.id,
+            title = content.title,
+            authorName = content.authorName,
+            authorId = 0L,
+            ext = ext
+        )
+        val filePath = fs.joinPath(dir, relativePath)
+        val parentDir = fs.parentPath(filePath)
+        if (!parentDir.isNullOrBlank()) {
+            fs.ensureDirectory(parentDir)
+        }
         val body = if (ext == "md") {
             "# ${content.title}\n\n> 作者：${content.authorName} (ID: ${content.id})\n\n${content.text}\n"
         } else {
@@ -888,7 +940,9 @@ class PixivUseCases(
         previewUrl = previewUrl,
         seriesId = seriesId,
         seriesTitle = seriesTitle,
-        type = type
+        type = type,
+        authorAvatarUrl = user.avatarUrl,
+        tagDetails = tags.toWorkTagDetails()
     )
 
     internal fun PixivNovel.toSummaryDto() = NovelSummaryDto(
@@ -901,7 +955,10 @@ class PixivUseCases(
         isBookmarked = isBookmarked,
         seriesId = seriesId,
         seriesTitle = seriesTitle,
-        tags = tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() }
+        tags = tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
+        coverUrl = coverUrl,
+        caption = caption,
+        tagDetails = tags.toWorkTagDetails()
     )
 
     internal fun PixivUser.toSummaryDto() = UserSummaryDto(

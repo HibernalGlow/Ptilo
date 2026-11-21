@@ -62,7 +62,8 @@ data class SearchPreset(
     val lastCheckedAt: Long = 0L,
     val unreadNewCount: Int = 0,
     val countDelta: Int = 0,
-    val autoCheckEnabled: Boolean = true
+    val autoCheckEnabled: Boolean = true,
+    val filterV3: ShaftSearchFilterV3? = null
 )
 
 @Serializable
@@ -209,7 +210,9 @@ data class PtiloExtensionSettings(
     val desktopProxyType: ProxyType = ProxyType.SYSTEM,
     val desktopProxyHost: String = "127.0.0.1",
     val desktopProxyPort: Int = 7890,
-    val allowInsecureNoSniImageTls: Boolean = false
+    val allowInsecureNoSniImageTls: Boolean = false,
+    val externalImageProgram: String = "",
+    val externalNovelProgram: String = ""
 )
 
 @Serializable
@@ -440,6 +443,7 @@ data class PtiloSettings(
     val dockVibrant: Boolean = true,
     val dockTabOrder: List<String> = listOf("DISCOVER", "RANKING", "FOLLOWING", "ME", "SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
     val dockHiddenTabs: List<String> = listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
+    val showR18TabInRecommend: Boolean = false,
     val sidebarExpanded: Boolean = false,
     val tabOrders: Map<String, List<String>> = emptyMap(),
 
@@ -457,6 +461,9 @@ data class PtiloSettings(
     // 作品详情页展示样式配置（Ptilo 拓展）
     val detailPresentationStyle: DetailPresentationStyle = DetailPresentationStyle.SIDE_PANEL,
     val detailSidebarSide: DetailSidebarSide = DetailSidebarSide.RIGHT,
+    val detailSidebarPinned: Boolean = true,
+    val detailSidebarWidthDp: Int = 360,
+    val detailSidebarPlaceholderEnabled: Boolean = false,
 
     // 插画卡片与画框精细自定义配置（Ptilo 拓展）
     val cardAspectMode: CardAspectMode = CardAspectMode.MASONRY,
@@ -470,6 +477,7 @@ data class PtiloSettings(
     val cardTitleMaxLines: Int = 1,
     val cardShowTitle: Boolean = true,
     val cardShowAuthor: Boolean = true,
+    val cardShowAuthorAvatar: Boolean = true,
     val cardShowBookmarks: Boolean = true,
     val cardShowBadges: Boolean = true,
     val cardShowQuickDownload: Boolean = false,
@@ -485,6 +493,7 @@ data class PtiloSettings(
     val syncGithubBranch: String = "main",
     val syncGithubFilePath: String = "ptilo-sync.json",
     val syncIncludeDownloadsInZip: Boolean = false,
+    val syncIncludeAccount: Boolean = false,
     val syncIncludeSettings: Boolean = true,
     val syncIncludeSearchPresets: Boolean = true,
     val syncIncludeHistory: Boolean = true,
@@ -519,6 +528,7 @@ data class PtiloSettings(
 
     val recommendationHistoryMaxBatches: Int = 100,
     val recommendationHistoryMaxAgeDays: Int = 30,
+    val autoLoadMoreRecommendations: Boolean = false,
 
     // Ptilo 扩展设置结构化容器（JSON 导出时统一置于 `ptiloExtensions` 命名空间，与 Shaft 根字段零重叠）
     val ptiloExtensions: PtiloExtensionSettings = PtiloExtensionSettings()
@@ -606,7 +616,8 @@ data class PixivNovel(
     val totalBookmarks: Int = 0,
     val isBookmarked: Boolean = false,
     val seriesId: Long? = null,
-    val seriesTitle: String? = null
+    val seriesTitle: String? = null,
+    val coverUrl: String = ""
 )
 
 @Serializable

@@ -13,6 +13,7 @@ import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.NovelTextParser
 import org.ptilo.core.domain.currentTimeMillis
 import org.ptilo.core.domain.defaultPlatformFileSystem
+import org.ptilo.core.domain.toWorkTagDetails
 
 /**
  * 社交（关注画师列表、公开/非公开关注）与小说书签（Markers）同步、本地 TXT 解析 Use Cases。
@@ -83,7 +84,8 @@ suspend fun PixivUseCases.getNovelMarkers(
                     isBookmarked = novel.isBookmarked,
                     seriesId = novel.seriesId,
                     seriesTitle = novel.seriesTitle,
-                    tags = novel.tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() }
+                    tags = novel.tags.map { it.translatedName ?: it.name }.filter { it.isNotBlank() },
+                    tagDetails = novel.tags.toWorkTagDetails()
                 ),
                 marker = NovelMarkerDto(
                     novelId = item.marker.novelId,

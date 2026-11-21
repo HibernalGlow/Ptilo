@@ -10,6 +10,8 @@ package org.ptilo.core.domain.download
 enum class Bucket {
     Illust,
     Ugoira,
+    UgoiraZip,
+    UgoiraGif,
     Novel,
 
     /** 小说系列「合并下载」产出的合集文件（单系列全章节 / 某作者全系列）。 */

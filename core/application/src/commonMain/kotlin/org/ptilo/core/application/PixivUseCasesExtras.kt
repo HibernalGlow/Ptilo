@@ -23,6 +23,7 @@ import org.ptilo.core.domain.AiFilterMode
 import org.ptilo.core.domain.R18FilterMode
 import org.ptilo.core.domain.SearchSizeFilter
 import org.ptilo.core.domain.currentTimeMillis
+import org.ptilo.core.domain.toWorkTagDetails
 
 // ── 社交可见性与默认值解析 ──────────────────────────────────────────
 
@@ -352,10 +353,12 @@ suspend fun PixivUseCases.getIllustrationDetailWithHistory(illustId: Long): Ptil
                     isAi = illust.isAi,
                     isR18 = illust.isR18,
                     tags = illust.tags.map { it.name },
+                    tagDetails = illust.tags.toWorkTagDetails(),
                     previewUrl = illust.previewUrl,
                     seriesId = illust.seriesId,
                     seriesTitle = illust.seriesTitle,
-                    type = illust.type
+                    type = illust.type,
+                    authorAvatarUrl = illust.user.avatarUrl
                 ),
                 caption = illust.caption,
                 pageUrls = illust.pageUrls
@@ -388,10 +391,12 @@ suspend fun PixivUseCases.getIllustrationInfoWithHistory(illustId: Long): PtiloR
                 isAi = illust.isAi,
                 isR18 = illust.isR18,
                 tags = illust.tags.map { it.name },
+                tagDetails = illust.tags.toWorkTagDetails(),
                 previewUrl = illust.previewUrl,
                 seriesId = illust.seriesId,
                 seriesTitle = illust.seriesTitle,
-                type = illust.type
+                type = illust.type,
+                authorAvatarUrl = illust.user.avatarUrl
             ),
             meta = PtiloMeta(command = "illustration.info", durationMs = currentTimeMillis() - start, activeUserId = accountRepository.getActiveAccount()?.userId)
         )

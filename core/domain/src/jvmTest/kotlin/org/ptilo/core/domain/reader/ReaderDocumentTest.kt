@@ -41,4 +41,19 @@ class ReaderDocumentTest {
         assertEquals(1, ReaderSearch.find(document, "a.a", regex = false).hits.size)
         assertEquals(2, ReaderSearch.find(document, "a.a", regex = true).hits.size)
     }
+
+    @Test
+    fun imageMarkersCaptureOffsetsAndProgressFractions() {
+        val source = "前文内容\n[pixivimage:12345]\n中段正文\n[pixivimage:12345-2]\n[uploadedimage:67890]\n结尾"
+        val document = ReaderParser.parse(source)
+        val markers = document.imageMarkers
+        assertEquals(3, markers.size)
+        assertEquals(listOf("pixivimage:12345", "pixivimage:12345-2", "uploadedimage:67890"), markers.map { it.target })
+        assertEquals(listOf(0, 1, 2), markers.map { it.index })
+        assertEquals(source.indexOf("[pixivimage:12345]"), markers[0].offset)
+        assertEquals(source.indexOf("[pixivimage:12345-2]"), markers[1].offset)
+        assertEquals(source.indexOf("[uploadedimage:67890]"), markers[2].offset)
+        assertTrue(markers[0].fraction in 0f..1f)
+        assertTrue(markers[0].fraction < markers[1].fraction && markers[1].fraction < markers[2].fraction)
+    }
 }

@@ -45,4 +45,56 @@ object DownloadNaming {
             numbering = PageNumbering(indexFrom1 = pageIndexFrom1, padded = padPageNumber),
         ).relativePath
     }
+
+    fun renderNovelPath(
+        template: String,
+        id: Long,
+        title: String,
+        authorName: String = "",
+        authorId: Long = 0L,
+        ext: String = "txt",
+    ): String {
+        val meta = ItemMeta(
+            id = id,
+            title = title,
+            author = Author(id = authorId, name = authorName),
+            totalPages = 1,
+        )
+        val rendered = SafeTemplateRender.render(
+            source = template,
+            bucket = Bucket.Novel,
+            meta = meta,
+            ext = ext,
+            numbering = PageNumbering(),
+        ).joinTo("/")
+        val hasExt = ext.isNotEmpty() && rendered.endsWith(".$ext", ignoreCase = true)
+        return if (hasExt) rendered else "$rendered.$ext"
+    }
+
+    fun renderUgoiraPath(
+        template: String,
+        id: Long,
+        title: String,
+        authorName: String = "",
+        authorId: Long = 0L,
+        ext: String = "gif",
+    ): String {
+        val bucket = if (ext.equals("zip", ignoreCase = true)) Bucket.UgoiraZip else Bucket.UgoiraGif
+        val meta = ItemMeta(
+            id = id,
+            title = title,
+            author = Author(id = authorId, name = authorName),
+            totalPages = 1,
+            flags = setOf(Flag.Animated),
+        )
+        val rendered = SafeTemplateRender.render(
+            source = template,
+            bucket = bucket,
+            meta = meta,
+            ext = ext,
+            numbering = PageNumbering(),
+        ).joinTo("/")
+        val hasExt = ext.isNotEmpty() && rendered.endsWith(".$ext", ignoreCase = true)
+        return if (hasExt) rendered else "$rendered.$ext"
+    }
 }

@@ -41,6 +41,37 @@ interface PixivGateway {
         cursor: String? = null
     ): PagedItems<PixivIllust> = searchIllusts(settings, query, sort, offset, cursor)
 
+    suspend fun searchIllustsV3(
+        settings: PtiloSettings,
+        query: String,
+        filter: ShaftSearchFilterV3,
+        todayIso: String,
+        offset: Int = 0,
+        cursor: String? = null
+    ): PagedItems<PixivIllust> {
+        val (resolvedStart, resolvedEnd) = filter.resolvedDateRange(todayIso)
+        val legacyTarget = when (filter.searchTarget) {
+            ShaftSearchTarget.ExactMatchForTags -> SearchTargetType.EXACT_MATCH_FOR_TAGS
+            ShaftSearchTarget.TitleAndCaption -> SearchTargetType.TITLE_AND_CAPTION
+            else -> SearchTargetType.PARTIAL_MATCH_FOR_TAGS
+        }
+        return searchIllustsAdvanced(
+            settings = settings,
+            query = filter.effectiveWord(query),
+            sort = ShaftSortType.toLegacy(filter.sort),
+            searchTarget = legacyTarget,
+            startDate = resolvedStart,
+            endDate = resolvedEnd,
+            offset = offset,
+            cursor = cursor
+        )
+    }
+
+    suspend fun getSearchOptions(
+        settings: PtiloSettings,
+        word: String = "pixiv"
+    ): ShaftSearchOptionsResponse? = null
+
     suspend fun searchNovels(
         settings: PtiloSettings,
         query: String,

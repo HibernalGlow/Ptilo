@@ -67,6 +67,13 @@ interface RecommendationHistoryRepository {
         nextCursor: String?,
         fetchedAt: Long
     ): RecommendationBatch?
+    suspend fun insertItemsAfter(
+        accountId: Long,
+        batchId: String,
+        anchorArtworkId: Long,
+        items: List<IllustSummaryDto>,
+        insertedAt: Long
+    ): RecommendationBatch? = getBatch(accountId, batchId)
     suspend fun getBatch(accountId: Long, batchId: String): RecommendationBatch?
     suspend fun latestBatch(accountId: Long, recommendationType: String): RecommendationBatch?
     suspend fun listBatches(accountId: Long, limit: Int = 30, offset: Int = 0): List<RecommendationBatch>

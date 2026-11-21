@@ -102,6 +102,13 @@ class AuthUseCases(
         return status()
     }
 
+    /** 供界面「复制 Refresh Token」使用；不改动账号激活状态。 */
+    fun refreshTokenFor(userId: Long): String? =
+        accountRepository.getAllAccounts()
+            .firstOrNull { it.userId == userId }
+            ?.refreshToken
+            ?.takeIf { it.isNotBlank() }
+
     fun removeAccount(userId: Long): PtiloResponse<AuthStatusDto> {
         val removed = accountRepository.removeAccount(userId)
         if (!removed) {

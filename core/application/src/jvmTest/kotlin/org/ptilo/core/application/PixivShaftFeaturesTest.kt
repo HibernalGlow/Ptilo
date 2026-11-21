@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.ptilo.core.contracts.ErrorCode
+import org.ptilo.core.contracts.WorkTagDto
 import org.ptilo.core.domain.*
 import java.io.File
 import java.io.FileOutputStream
@@ -181,6 +182,29 @@ class PixivShaftFeaturesTest {
         override fun recordVisit(entry: BrowseHistoryEntry) {}
         override fun listRecent(limit: Int): List<BrowseHistoryEntry> = emptyList()
         override fun clearAll() {}
+    }
+
+    @Test
+    fun translatedWorkTagsKeepDistinctSearchNames() {
+        val useCases = PixivUseCases(FakeGatewayWithFeatures(), FakeActiveAccountRepo(), SimpleSettingsRepo(), SimpleHistoryRepo())
+        val tags = listOf(
+            PixivTag("ねこ", "猫"),
+            PixivTag("ネコ", "猫"),
+            PixivTag("風景", " "),
+            PixivTag("背景"),
+            PixivTag("", "无原名")
+        )
+        val expected = listOf(WorkTagDto("ねこ", "猫"), WorkTagDto("ネコ", "猫"), WorkTagDto("風景", " "), WorkTagDto("背景"))
+        val illust = with(useCases) { PixivIllust(tags = tags).toSummaryDto() }
+        val novel = with(useCases) { PixivNovel(tags = tags).toSummaryDto() }
+
+        val legacyLabels = listOf("猫", "猫", "背景", "无原名")
+        assertEquals(legacyLabels, illust.tags)
+        assertEquals(legacyLabels, novel.tags)
+        assertEquals(expected, illust.tagDetails)
+        assertEquals(expected, novel.tagDetails)
+        assertEquals(listOf("猫", "猫", "風景", "背景"), novel.tagDetails.map { it.displayName })
+        assertEquals(expected, novel.toRecommendationSnapshot().toNovelSummaryFromSnapshot().tagDetails)
     }
 
     @Test
