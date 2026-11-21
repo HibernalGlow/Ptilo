@@ -44,7 +44,8 @@ internal fun DetailInspectorHost(
     onNovelBookmarkUpdated: (NovelSummaryDto) -> Unit = {},
     onMessage: (String?) -> Unit,
     onRequireAuth: () -> Unit,
-    onCollapsePlaceholder: () -> Unit
+    onCollapsePlaceholder: () -> Unit,
+    artworkTabs: (@Composable () -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
 
@@ -116,6 +117,7 @@ internal fun DetailInspectorHost(
         onChangeSidebarWidth = onChangeSidebarWidth,
         onUpdateSettings = onUpdateSettings,
         onClose = onClose,
+        artworkTabs = artworkTabs,
         onOpenArtist = { onOpenArtist(illust) },
         onOpenSeries = onOpenSeries,
         onSelectRelated = onSelectRelated,

@@ -12,8 +12,10 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
@@ -333,11 +335,10 @@ internal fun InspectorSplitDragHandle(
 }
 
 /**
- * B+C 融合零外层滚动侧栏主内容区：
- * 自动调用 `solveZeroScrollSidebarLayout` 计算无黑边最大面积拓扑，并自由拼装五大独立模块。
+ * 侧栏内部滚动容器。求解器决定首屏的媒体尺寸，内容超出时仍按自然高度完整测量。
  */
 @Composable
-internal fun SidebarZeroScrollContent(
+internal fun ScrollableSidebarInspectorContent(
     activeIllust: IllustSummaryDto,
     availableWidthDp: Float,
     availableHeightDp: Float,
@@ -398,9 +399,11 @@ internal fun SidebarZeroScrollContent(
         )
     }
 
+    val body = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(horizontal = 10.dp, vertical = 9.dp)
     when (solver.topology) {
         SidebarTopology.L_SPLIT_TOP -> {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 9.dp)) {
+            Column(modifier = body) {
                 Row(
                     modifier = Modifier.fillMaxWidth().height(solver.mediaSlotHeightDp.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -441,7 +444,7 @@ internal fun SidebarZeroScrollContent(
                     onReset = { onChangeTopHeightRatio(null) }
                 )
                 Column(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     InspectorTagsModule(
@@ -462,7 +465,7 @@ internal fun SidebarZeroScrollContent(
                         onDraftChange = onDraftChange,
                         onSendComment = onSendComment,
                         onExpandFullComments = onExpandFullComments,
-                        modifier = Modifier.weight(1f).heightIn(min = 96.dp)
+                        modifier = Modifier.height(152.dp)
                     )
                 }
             }
@@ -470,7 +473,7 @@ internal fun SidebarZeroScrollContent(
 
         SidebarTopology.MULTI_SPREAD_TOP,
         SidebarTopology.FULL_TOP_STACK -> {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 9.dp)) {
+            Column(modifier = body) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     InspectorMediaModule(
                         illust = activeIllust,
@@ -490,7 +493,7 @@ internal fun SidebarZeroScrollContent(
                     onReset = { onChangeTopHeightRatio(null) }
                 )
                 Column(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     InspectorMetaActionModule(
@@ -527,7 +530,7 @@ internal fun SidebarZeroScrollContent(
                         onDraftChange = onDraftChange,
                         onSendComment = onSendComment,
                         onExpandFullComments = onExpandFullComments,
-                        modifier = Modifier.weight(1f).heightIn(min = 96.dp)
+                        modifier = Modifier.height(152.dp)
                     )
                 }
             }
@@ -535,11 +538,11 @@ internal fun SidebarZeroScrollContent(
 
         SidebarTopology.DUAL_RAIL -> {
             Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 9.dp),
+                modifier = body,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Column(
-                    modifier = Modifier.width(solver.mediaSlotWidthDp.dp).fillMaxHeight(),
+                    modifier = Modifier.width(solver.mediaSlotWidthDp.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     InspectorMediaModule(
@@ -558,7 +561,7 @@ internal fun SidebarZeroScrollContent(
                     )
                 }
                 Column(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     InspectorMetaActionModule(
@@ -581,8 +584,7 @@ internal fun SidebarZeroScrollContent(
                     InspectorTagsModule(
                         illust = activeIllust,
                         detailTags = detailTags,
-                        onTagClick = onTagClick,
-                        inCard = true
+                        onTagClick = onTagClick
                     )
                     InspectorCommentsModule(
                         comments = comments,
@@ -592,7 +594,7 @@ internal fun SidebarZeroScrollContent(
                         onDraftChange = onDraftChange,
                         onSendComment = onSendComment,
                         onExpandFullComments = onExpandFullComments,
-                        modifier = Modifier.weight(1f).heightIn(min = 110.dp)
+                        modifier = Modifier.height(152.dp)
                     )
                 }
             }

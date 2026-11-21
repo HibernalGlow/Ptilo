@@ -1,23 +1,12 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
@@ -27,19 +16,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
-import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustSummaryDto
-import org.ptilo.core.contracts.WorkTagDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bookmark
 import tomato.shared.generated.resources.bookmark_border
-import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
@@ -574,99 +559,6 @@ internal fun InspectorMetaActionModule(
                         ExternalOpenButton()
                     }
                 }
-            }
-        }
-    }
-}
-
-/**
- * 模块 3：作品标签模块（首屏常驻不被挤掉）
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun InspectorTagsModule(
-    illust: IllustSummaryDto,
-    detailTags: List<WorkTagDto>,
-    onTagClick: (String) -> Unit,
-    inCard: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val searchableTags = remember(illust.id, detailTags, illust.tagDetails) {
-        detailTags.ifEmpty { illust.tagDetails }.distinctBy { it.name }
-    }
-    val legacyLabels = remember(illust.id, searchableTags, illust.tags) {
-        if (searchableTags.isEmpty()) illust.tags.distinct() else emptyList()
-    }
-    if (searchableTags.isEmpty() && legacyLabels.isEmpty()) return
-
-    val content: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            DetailSectionHeader(
-                title = "作品标签",
-                badgeText = "${searchableTags.size + legacyLabels.size}",
-                accentColor = colorScheme.primary
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                searchableTags.forEach { tag ->
-                    DetailExpressiveTagChip(
-                        tag = tag.displayName,
-                        onClick = { onTagClick(tag.name) }
-                    )
-                }
-                legacyLabels.forEach { label ->
-                    DetailExpressiveTagChip(
-                        tag = label,
-                        onClick = { onTagClick(label) }
-                    )
-                }
-            }
-        }
-    }
-
-    if (inCard) {
-        Surface(
-            shape = shapes.extraLarge,
-            color = colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
-            modifier = modifier.fillMaxWidth()
-        ) {
-            Box(modifier = Modifier.padding(9.dp)) { content() }
-        }
-    } else {
-        Box(modifier = modifier.fillMaxWidth()) { content() }
-    }
-}
-
-/**
- * 模块 4：相关作品推荐模块（首屏常驻不被挤掉）
- */
-@Composable
-internal fun InspectorRelatedModule(
-    relatedItems: List<IllustSummaryDto>,
-    settings: PtiloSettings,
-    onSelectRelated: (IllustSummaryDto) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (relatedItems.isEmpty()) return
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        DetailSectionHeader(
-            title = "相关作品推荐",
-            badgeText = "${relatedItems.size}",
-            accentColor = colorScheme.secondary
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            relatedItems.forEach { rel ->
-                DetailRelatedThumbCard(
-                    illust = rel,
-                    settings = settings,
-                    onClick = { onSelectRelated(rel) }
-                )
             }
         }
     }

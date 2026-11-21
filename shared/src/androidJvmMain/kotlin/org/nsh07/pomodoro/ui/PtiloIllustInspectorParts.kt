@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -14,15 +13,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
@@ -46,24 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.painterResource
-import org.ptilo.core.application.PixivUseCases
-import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustSummaryDto
-import org.ptilo.core.domain.DetailPresentationStyle
-import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.PtiloSettings
-import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.bookmark
-import tomato.shared.generated.resources.bookmark_border
-import tomato.shared.generated.resources.clear
-import tomato.shared.generated.resources.download
-import tomato.shared.generated.resources.favorite
-import tomato.shared.generated.resources.favorite_border
-import tomato.shared.generated.resources.keyboard_arrow_right
-import tomato.shared.generated.resources.pfp
-import tomato.shared.generated.resources.view_day
-import kotlin.math.roundToInt
 
 /**
  * 侧栏固定（Pin）/ 悬浮（Floating）一键切换胶囊：
@@ -288,72 +268,11 @@ internal fun DetailExpressiveTagChip(
             )
             Text(
                 text = tag,
+                modifier = Modifier.widthIn(max = 160.dp),
                 style = typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun DetailRelatedThumbCard(
-    illust: IllustSummaryDto,
-    settings: PtiloSettings,
-    onClick: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = when {
-            isPressed -> 0.95f
-            isHovered -> 1.035f
-            else -> 1f
-        },
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "detail_related_scale"
-    )
-
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        shape = shapes.largeIncreased,
-        color = colorScheme.surfaceContainer,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isHovered) colorScheme.primary.copy(alpha = 0.55f) else colorScheme.outlineVariant.copy(alpha = 0.24f)
-        ),
-        modifier = Modifier
-            .size(110.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            PtiloAsyncImage(
-                url = illust.previewUrl,
-                settings = settings,
-                contentDescription = illust.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            if (illust.pageCount > 1) {
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.surfaceContainerHighest.copy(alpha = 0.88f),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                ) {
-                    Text(
-                        text = "${illust.pageCount}P",
-                        style = typography.labelSmall,
-                        color = colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
         }
     }
 }

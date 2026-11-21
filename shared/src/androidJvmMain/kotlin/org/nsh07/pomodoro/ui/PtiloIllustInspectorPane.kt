@@ -1,23 +1,15 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -28,20 +20,10 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
-import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,13 +39,10 @@ import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bookmark
 import tomato.shared.generated.resources.bookmark_border
-import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 import tomato.shared.generated.resources.keyboard_arrow_right
-import tomato.shared.generated.resources.pfp
-import tomato.shared.generated.resources.view_day
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -91,7 +70,8 @@ internal fun IllustInspectorPane(
     onTagClick: (String) -> Unit,
     onBookmark: () -> Unit,
     onDownload: () -> Unit,
-    onMessage: (String?) -> Unit = {}
+    onMessage: (String?) -> Unit = {},
+    artworkTabs: (@Composable () -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val externalOpener = rememberPtiloExternalOpener()
@@ -172,12 +152,6 @@ internal fun IllustInspectorPane(
         DetailPresentationStyle.DOME_SHEET -> Modifier.fillMaxSize()
     }
 
-    val headerBadgeShape = rememberRoleMorphShape(
-        role = ExpressiveShapeRole.FEATURE_BADGE,
-        groupKey = "detail_header_badge",
-        index = 0
-    )
-
     Box(modifier = containerModifier) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -217,72 +191,16 @@ internal fun IllustInspectorPane(
                     }
                 }
 
-                // 顶部 Expressive 标题与形态/Pin 控制栏（紧凑高度，把最大面积留给画作）
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f, fill = false)
-                    ) {
-                        Surface(
-                            shape = headerBadgeShape,
-                            color = colorScheme.primaryContainer,
-                            contentColor = colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painterResource(Res.drawable.view_day),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = "作品详情",
-                            style = typography.titleMediumEmphasized,
-                            color = colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (!isPhone && presentationStyle == DetailPresentationStyle.SIDE_PANEL) {
-                            DetailSidebarPinButton(
-                                pinned = sidebarPinned,
-                                onToggle = { onToggleSidebarPinned(!sidebarPinned) }
-                            )
-                        }
-                        if (!isPhone) {
-                            DetailStyleSwitcher(
-                                presentationStyle = presentationStyle,
-                                sidebarSide = sidebarSide,
-                                onChangeStyle = onChangeStyle
-                            )
-                        }
-                        FilledTonalIconButton(
-                            onClick = onClose,
-                            shapes = IconButtonDefaults.shapes(),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = colorScheme.surfaceContainerHigh,
-                                contentColor = colorScheme.onSurfaceVariant
-                            ),
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
+                IllustInspectorHeader(
+                    presentationStyle = presentationStyle,
+                    sidebarSide = sidebarSide,
+                    sidebarPinned = sidebarPinned,
+                    isPhone = isPhone,
+                    onChangeStyle = onChangeStyle,
+                    onToggleSidebarPinned = onToggleSidebarPinned,
+                    onClose = onClose,
+                    artworkTabs = artworkTabs
+                )
 
                 HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
 
@@ -550,50 +468,9 @@ internal fun IllustInspectorPane(
 
                     @Composable
                     fun TagsAndRelatedSection(sectionModifier: Modifier = Modifier) {
-                        Column(modifier = sectionModifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            val searchableTags = detailTags.ifEmpty { targetIllust.tagDetails }.distinctBy { it.name }
-                            val legacyLabels = if (searchableTags.isEmpty()) targetIllust.tags.distinct() else emptyList()
-                            if (searchableTags.isNotEmpty() || legacyLabels.isNotEmpty()) {
-                                DetailSectionHeader(
-                                    title = "作品标签",
-                                    badgeText = "${searchableTags.size + legacyLabels.size}",
-                                    accentColor = colorScheme.primary
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    searchableTags.forEach { tag ->
-                                        DetailExpressiveTagChip(
-                                            tag = tag.displayName,
-                                            onClick = { onTagClick(tag.name) }
-                                        )
-                                    }
-                                    legacyLabels.forEach { label ->
-                                        Text("#$label", style = typography.labelSmall, color = colorScheme.primary)
-                                    }
-                                }
-                            }
-
-                            if (relatedItems.isNotEmpty()) {
-                                DetailSectionHeader(
-                                    title = "相关作品推荐",
-                                    badgeText = "${relatedItems.size}",
-                                    accentColor = colorScheme.secondary
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    relatedItems.forEach { rel ->
-                                        DetailRelatedThumbCard(
-                                            illust = rel,
-                                            settings = settings,
-                                            onClick = { onSelectRelated(rel) }
-                                        )
-                                    }
-                                }
-                            }
+                        Column(modifier = sectionModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            InspectorTagsModule(targetIllust, detailTags, onTagClick)
+                            InspectorRelatedModule(relatedItems, settings, onSelectRelated)
                         }
                     }
 
@@ -756,7 +633,7 @@ internal fun IllustInspectorPane(
                             0.85f
                         }
                         if (presentationStyle == DetailPresentationStyle.SIDE_PANEL && !isPhone) {
-                            SidebarZeroScrollContent(
+                            ScrollableSidebarInspectorContent(
                                 activeIllust = activeIllust,
                                 availableWidthDp = maxWidth.value,
                                 availableHeightDp = maxHeight.value,
