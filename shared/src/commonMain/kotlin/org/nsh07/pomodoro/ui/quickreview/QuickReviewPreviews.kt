@@ -1,12 +1,14 @@
 package org.nsh07.pomodoro.ui.quickreview
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
@@ -18,7 +20,19 @@ private fun QuickReviewCompactPreview() = ReviewPreview(dark = false, state = sa
 
 @Preview(name = "Quick Review — expanded dark", widthDp = 1024, heightDp = 760)
 @Composable
-private fun QuickReviewExpandedPreview() = ReviewPreview(dark = true, state = sampleReviewState)
+private fun QuickReviewExpandedPreview() = ReviewPreview(
+    dark = true, state = sampleReviewState.copy(preferences = QuickReviewPreferences(layout = QuickReviewLayout.FOCUSED))
+)
+
+@Preview(name = "Quick Review — settings", widthDp = 360, heightDp = 620)
+@Composable
+private fun QuickReviewSettingsPreview() {
+    TomatoTheme(darkTheme = false, dynamicColor = false) {
+        Surface {
+            QuickReviewSettingsContent(QuickReviewPreferences(), hasAccount = true, onChange = {}, Modifier.padding(24.dp))
+        }
+    }
+}
 
 @Preview(name = "Quick Review — new batch", widthDp = 360, heightDp = 640)
 @Composable
@@ -35,7 +49,7 @@ private fun QuickReviewRestartPreview() = ReviewPreview(
 private fun ReviewPreview(dark: Boolean, state: QuickReviewPageState) {
     TomatoTheme(darkTheme = dark, dynamicColor = false) {
         Surface {
-            QuickReviewPage(state, bottomPadding = 24.dp, onAction = {}) { _, modifier ->
+            QuickReviewPage(state, bottomPadding = 24.dp, hasAccount = true, onAction = {}) { _, _, modifier ->
                 Surface(modifier, color = colorScheme.tertiaryContainer) {
                     Box(contentAlignment = Alignment.Center) {
                         Text("作品预览", style = typography.titleMedium)
@@ -53,14 +67,15 @@ private val sampleWork = IllustSummaryDto(
     authorName = "示例画师",
     width = 900,
     height = 1200,
-    pageCount = 1,
+    pageCount = 3,
     totalBookmarks = 0,
     totalViews = 0,
     isBookmarked = false,
     isAi = false,
     isR18 = false,
     tags = emptyList(),
-    previewUrl = ""
+    previewUrl = "preview-1",
+    pageUrls = listOf("preview-1", "preview-2", "preview-3")
 )
 
 private val sampleReviewState = QuickReviewPageState(
@@ -70,9 +85,11 @@ private val sampleReviewState = QuickReviewPageState(
         createdAt = 0L,
         workIds = listOf(1L, 2L, 3L),
         works = listOf(sampleWork, sampleWork.copy(id = 2), sampleWork.copy(id = 3)),
-        currentIndex = 1
+        currentIndex = 1,
+        lastPageByWork = mapOf(2L to 1)
     ),
     status = QuickReviewReadState.VIEWED,
     reviewedCount = 1,
-    canUndo = true
+    canUndo = true,
+    statuses = mapOf(1L to QuickReviewReadState.READ, 2L to QuickReviewReadState.VIEWED)
 )
