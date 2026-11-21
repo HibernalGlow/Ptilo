@@ -39,7 +39,7 @@ object PtiloDesktopImageCache {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mapMutex = Mutex()
     private val memory = LinkedHashMap<String, ImageBitmap>(MAX_MEM, 0.75f, true)
-    private val inFlight = mutableMapOf<String, Deferred<ImageBitmap?>>()
+    private val inFlight = mutableMapOf<Pair<String, PtiloImageNetworkSettings>, Deferred<ImageBitmap?>>()
 
     private fun cacheFilePath(url: String): String {
         val fs = defaultPlatformFileSystem()
@@ -65,8 +65,9 @@ object PtiloDesktopImageCache {
         if (url.isBlank()) return null
         mapMutex.withLock { memory[url] }?.let { return it }
 
+        val requestKey = url to settings.imageNetworkSettings()
         val deferred = mapMutex.withLock {
-            inFlight.getOrPut(url) {
+            inFlight.getOrPut(requestKey) {
                 scope.async {
                     try {
                         val fs = defaultPlatformFileSystem()
@@ -82,7 +83,7 @@ object PtiloDesktopImageCache {
                         putMemory(url, bmp)
                         bmp
                     } finally {
-                        mapMutex.withLock { inFlight.remove(url) }
+                        mapMutex.withLock { inFlight.remove(requestKey) }
                     }
                 }
             }
@@ -128,8 +129,9 @@ fun PtiloAsyncImage(
     backgroundColor: Color? = null
 ) {
     var retry by remember { mutableIntStateOf(0) }
+    val networkSettings = settings.imageNetworkSettings()
     val initialCached = remember(url) { PtiloDesktopImageCache.peek(url) }
-    var state by remember(url, retry) {
+    var state by remember(url, retry, networkSettings) {
         mutableStateOf<ImgState>(
             if (initialCached != null && retry == 0) ImgState.Ready(initialCached, fromCache = true)
             else ImgState.Loading
@@ -147,7 +149,7 @@ fun PtiloAsyncImage(
         }
     }
 
-    LaunchedEffect(url, retry) {
+    LaunchedEffect(url, retry, networkSettings) {
         if (state is ImgState.Ready) return@LaunchedEffect
         if (url.isBlank()) {
             state = ImgState.Failed

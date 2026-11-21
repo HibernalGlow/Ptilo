@@ -19,25 +19,18 @@ import org.jetbrains.skia.svg.SVGLengthUnit
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.network.PixivNetworkFactory
 
-@Volatile
-private var jvmCachedSig = ""
-
-@Volatile
+private var jvmCachedSettings: PtiloImageNetworkSettings? = null
 private var jvmCachedClient: OkHttpClient? = null
 
 actual suspend fun fetchPtiloImageBytes(url: String, settings: PtiloSettings): ByteArray? = withContext(Dispatchers.IO) {
-    val sig = "${settings.directConnect}|${settings.useSecureDns}|${settings.imageHostMode}|" +
-        "${settings.customImageHost}|${settings.desktopProxyType}|${settings.desktopProxyHost}|" +
-        "${settings.desktopProxyPort}|${settings.allowInsecureNoSniImageTls}"
-    val client = if (jvmCachedClient == null || jvmCachedSig != sig) {
-        synchronized(JvmPtiloSvgRenderer) {
-            if (jvmCachedClient == null || jvmCachedSig != sig) {
-                jvmCachedClient = PixivNetworkFactory.createImageClient(settings)
-                jvmCachedSig = sig
-            }
-            jvmCachedClient!!
+    val networkSettings = settings.imageNetworkSettings()
+    val client = synchronized(JvmPtiloSvgRenderer) {
+        if (jvmCachedClient == null || jvmCachedSettings != networkSettings) {
+            jvmCachedClient = PixivNetworkFactory.createImageClient(settings)
+            jvmCachedSettings = networkSettings
         }
-    } else jvmCachedClient!!
+        jvmCachedClient!!
+    }
 
     runCatching {
         val req = Request.Builder().url(url).get().build()

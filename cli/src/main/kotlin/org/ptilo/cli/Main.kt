@@ -140,8 +140,10 @@ fun buildPtiloCli(): CliktCommand = PtiloRootCommand().subcommands(
         SettingsSetCommand(),
         SettingsExportCommand(),
         SettingsImportCommand(),
-        SettingsDiagnosticsCommand()
+        SettingsDiagnosticsCommand(),
+        SettingsDirectTestCommand()
     ),
+    SettingsDirectTestCommand(),
     TasksCommand().subcommands(TasksListCommand(), TasksStatusCommand(), TasksCancelCommand(), TasksRetryCommand()),
     UgoiraCommand().subcommands(UgoiraExportCommand()),
     MuteCommand().subcommands(MuteListCommand(), MuteAddCommand(), MuteRemoveCommand()),

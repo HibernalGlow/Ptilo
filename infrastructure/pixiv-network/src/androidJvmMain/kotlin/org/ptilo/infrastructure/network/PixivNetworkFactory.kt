@@ -1,5 +1,7 @@
 package org.ptilo.infrastructure.network
 
+import ceui.lisa.http.RubySSLSocketFactory
+import ceui.lisa.http.TrustAllCertManager
 import ceui.lisa.http.AppApiTimeouts
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
@@ -11,19 +13,9 @@ import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.PtiloSettings
 import java.io.IOException
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
-import java.net.Socket
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.HostnameVerifier
-import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLSocket
-import javax.net.ssl.SSLSocketFactory
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
 
 /**
  * 桌面与 CLI 共用的网络客户端工厂：
@@ -40,7 +32,7 @@ object PixivNetworkFactory {
             .connectTimeout(AppApiTimeouts.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(AppApiTimeouts.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(AppApiTimeouts.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect))
+            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.desktopProxyType == ProxyType.DIRECT))
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
 
         configureProxy(builder, settings)
@@ -49,7 +41,7 @@ object PixivNetworkFactory {
             val original = chain.request()
             val nonce = PixivHeaderCompat.createNonce()
             val reqBuilder = original.newBuilder()
-                .header("User-Agent", PixivHeaderCompat.USER_AGENT)
+                .header("User-Agent", original.header("User-Agent") ?: PixivHeaderCompat.USER_AGENT)
                 .header("App-OS", "android")
                 .header("App-OS-Version", PixivHeaderCompat.APP_OS_VERSION)
                 .header("App-Version", PixivHeaderCompat.APP_VERSION)
@@ -76,6 +68,7 @@ object PixivNetworkFactory {
             }
         }
 
+        installDirectTransport(builder, settings)
         return builder.build()
     }
 
@@ -84,7 +77,7 @@ object PixivNetworkFactory {
             .connectTimeout(AppApiTimeouts.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(AppApiTimeouts.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(AppApiTimeouts.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect))
+            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.desktopProxyType == ProxyType.DIRECT))
             .protocols(listOf(Protocol.HTTP_1_1))
 
         configureProxy(builder, settings)
@@ -106,6 +99,7 @@ object PixivNetworkFactory {
             chain.proceed(reqBuilder.build())
         }
 
+        installDirectTransport(builder, settings)
         return builder.build()
     }
 
@@ -123,7 +117,7 @@ object PixivNetworkFactory {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(timeout, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect))
+            .dns(DoHDnsResolver(settings.useSecureDns, settings.directConnect, bypassProxy = settings.desktopProxyType == ProxyType.DIRECT))
             .addNetworkInterceptor(BufferCorruptionGuardInterceptor())
 
         configureProxy(builder, settings)
@@ -134,18 +128,7 @@ object PixivNetworkFactory {
 
         if (isolatedNoSni) {
             builder.protocols(listOf(Protocol.HTTP_1_1))
-            val trustAll = object : X509TrustManager {
-                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-            }
-            val sslContext = SSLContext.getInstance("TLS").apply {
-                init(null, arrayOf<TrustManager>(trustAll), SecureRandom())
-            }
-            builder.sslSocketFactory(NoSniSocketFactory(sslContext.socketFactory), trustAll)
-            builder.hostnameVerifier(HostnameVerifier { hostname, _ ->
-                hostname.lowercase() in DoHDnsResolver.PIXIV_IMAGE_HOSTS
-            })
+            installNoSniTls(builder)
         } else {
             builder.protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
         }
@@ -162,6 +145,22 @@ object PixivNetworkFactory {
         }
 
         return builder.build()
+    }
+
+    internal fun installNoSniTls(builder: OkHttpClient.Builder, hostAllowList: Set<String> = DoHDnsResolver.PIXIV_IMAGE_HOSTS) {
+        builder.sslSocketFactory(RubySSLSocketFactory(), TrustAllCertManager())
+        builder.hostnameVerifier { host, _ -> host.lowercase() in hostAllowList }
+    }
+
+    internal fun applyProxy(builder: OkHttpClient.Builder, settings: PtiloSettings) = configureProxy(builder, settings)
+
+    // Keep this after headers, token refresh and PxveAPI rewriting: native transports
+    // terminate the interceptor chain for official Pixiv hosts.
+    internal fun installDirectTransport(builder: OkHttpClient.Builder, settings: PtiloSettings): Boolean {
+        if (!settings.directConnect || settings.desktopProxyType == ProxyType.HTTP ||
+            settings.desktopProxyType == ProxyType.SOCKS5
+        ) return false
+        return PlatformDirectConnectBridge.installDirectApiInterceptor(builder)
     }
 
     private fun configureProxy(builder: OkHttpClient.Builder, settings: PtiloSettings) {
@@ -198,21 +197,6 @@ object PixivNetworkFactory {
             }
             return resp
         }
-    }
-
-    private class NoSniSocketFactory(private val delegate: SSLSocketFactory) : SSLSocketFactory() {
-        override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
-        override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
-        override fun createSocket(s: Socket?, host: String?, port: Int, autoClose: Boolean): Socket {
-            val socket = s ?: throw IOException("Socket cannot be null")
-            val ssl = delegate.createSocket(socket, null, port, autoClose) as SSLSocket
-            ssl.enabledProtocols = ssl.supportedProtocols
-            return ssl
-        }
-        override fun createSocket(host: String?, port: Int): Socket = throw UnsupportedOperationException()
-        override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket = throw UnsupportedOperationException()
-        override fun createSocket(host: InetAddress?, port: Int): Socket = throw UnsupportedOperationException()
-        override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket = throw UnsupportedOperationException()
     }
 
     /**

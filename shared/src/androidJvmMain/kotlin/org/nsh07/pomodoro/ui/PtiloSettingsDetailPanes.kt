@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.ui
 
+import ceui.lisa.http.ImageReadTimeout
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -82,7 +83,23 @@ internal fun NetworkSettingsDetailPane(
     onRunDiagnostics: () -> Unit
 ) {
     val s = LocalPtiloStrings.current
+    var showDirectTest by remember { mutableStateOf(false) }
+    if (showDirectTest) {
+        PtiloDirectTestPane(settings = settings, bottomPadding = bottomPadding, onBack = { showDirectTest = false })
+        return
+    }
     DetailPaneScaffold(title = s.catNetworkTitle, subtitle = s.networkPaneSub, bottomPadding = bottomPadding, onBack = onBack) {
+        item {
+            SegmentedListItem(
+                onClick = { showDirectTest = true },
+                content = { Text("Shaft 完整直连测试") },
+                supportingContent = { Text("DNS 污染、QUIC/TLS、CDN 节点、图片下载与作品 API") },
+                leadingContent = { Icon(painterResource(Res.drawable.query_stats), null) },
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(0, 1)
+            )
+            Spacer(Modifier.height(14.dp))
+        }
         // 第 1 组：直连 / DoH / 隔离 No-SNI / 超时滑块
         item {
             ExpressiveSwitchItem(
@@ -92,7 +109,14 @@ internal fun NetworkSettingsDetailPane(
                 description = s.directConnectDesc,
                 index = 0,
                 count = 4,
-                onCheckedChange = { onUpdateSettings(settings.copy(directConnect = it)) }
+                onCheckedChange = {
+                    val defaultTimeout = ImageReadTimeout.defaultSeconds(it)
+                    onUpdateSettings(settings.copy(
+                        directConnect = it,
+                        imageReadTimeout = defaultTimeout,
+                        imageReadTimeoutSeconds = defaultTimeout
+                    ))
+                }
             )
         }
         item {
@@ -119,14 +143,27 @@ internal fun NetworkSettingsDetailPane(
         }
         item {
             SliderListItem(
-                value = settings.imageReadTimeout.toFloat(),
-                valueRange = 5f..60f,
+                value = ImageReadTimeout.clampSeconds(
+                    if (settings.imageReadTimeoutSeconds > 0) settings.imageReadTimeoutSeconds else settings.imageReadTimeout,
+                    settings.directConnect
+                ).toFloat(),
+                valueRange = ImageReadTimeout.MIN_SECONDS.toFloat()..ImageReadTimeout.maxSeconds(settings.directConnect).toFloat(),
                 enabled = true,
                 label = s.imageTimeoutLabel,
                 trailingLabel = { "${it.roundToInt()} ${s.secondsUnit}" },
-                trailingIcon = { Icon(painterResource(Res.drawable.refresh), null) },
+                trailingIcon = {
+                    IconButton(onClick = {
+                        val seconds = ImageReadTimeout.defaultSeconds(settings.directConnect)
+                        onUpdateSettings(settings.copy(imageReadTimeout = seconds, imageReadTimeoutSeconds = seconds))
+                    }) {
+                        Icon(painterResource(Res.drawable.refresh), contentDescription = "重置")
+                    }
+                },
                 shape = bottomListItemShape,
-                onValueChangeFinished = { onUpdateSettings(settings.copy(imageReadTimeout = it.roundToInt())) }
+                onValueChangeFinished = {
+                    val seconds = it.roundToInt()
+                    onUpdateSettings(settings.copy(imageReadTimeout = seconds, imageReadTimeoutSeconds = seconds))
+                }
             )
         }
 

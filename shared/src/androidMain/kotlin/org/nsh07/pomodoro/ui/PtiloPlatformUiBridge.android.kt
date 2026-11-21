@@ -15,25 +15,18 @@ import okhttp3.Request
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.network.PixivNetworkFactory
 
-@Volatile
-private var androidCachedSig = ""
-
-@Volatile
+private var androidCachedSettings: PtiloImageNetworkSettings? = null
 private var androidCachedClient: OkHttpClient? = null
 
 actual suspend fun fetchPtiloImageBytes(url: String, settings: PtiloSettings): ByteArray? = withContext(Dispatchers.IO) {
-    val sig = "${settings.directConnect}|${settings.useSecureDns}|${settings.imageHostMode}|" +
-        "${settings.customImageHost}|${settings.desktopProxyType}|${settings.desktopProxyHost}|" +
-        "${settings.desktopProxyPort}|${settings.allowInsecureNoSniImageTls}"
-    val client = if (androidCachedClient == null || androidCachedSig != sig) {
-        synchronized(PtiloOAuthCallbackBus) {
-            if (androidCachedClient == null || androidCachedSig != sig) {
-                androidCachedClient = PixivNetworkFactory.createImageClient(settings)
-                androidCachedSig = sig
-            }
-            androidCachedClient!!
+    val networkSettings = settings.imageNetworkSettings()
+    val client = synchronized(PtiloOAuthCallbackBus) {
+        if (androidCachedClient == null || androidCachedSettings != networkSettings) {
+            androidCachedClient = PixivNetworkFactory.createImageClient(settings)
+            androidCachedSettings = networkSettings
         }
-    } else androidCachedClient!!
+        androidCachedClient!!
+    }
 
     runCatching {
         val req = Request.Builder().url(url).get().build()

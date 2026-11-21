@@ -9,6 +9,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.Proxy
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -35,7 +36,8 @@ class DoHDnsResolver(
         "https://1.0.0.1/dns-query",
         "https://185.222.222.222/dns-query",
         "https://223.5.5.5/dns-query"
-    )
+    ),
+    private val bypassProxy: Boolean = false
 ) : Dns {
 
     private data class CacheEntry(val addresses: List<InetAddress>, val expiresAtMs: Long)
@@ -44,6 +46,7 @@ class DoHDnsResolver(
     private val json = Json { ignoreUnknownKeys = true }
     private val dohClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .apply { if (bypassProxy) proxy(Proxy.NO_PROXY) }
             .protocols(listOf(Protocol.HTTP_1_1))
             .connectTimeout(3, TimeUnit.SECONDS)
             .readTimeout(3, TimeUnit.SECONDS)

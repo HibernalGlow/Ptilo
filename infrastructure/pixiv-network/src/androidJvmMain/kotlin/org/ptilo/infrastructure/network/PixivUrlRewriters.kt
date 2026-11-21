@@ -27,11 +27,14 @@ object AppApiProxyRewriter {
     const val APP_API_PREFIX = "pixiv-app-api"
     const val OAUTH_PREFIX = "pixiv-oauth"
 
-    fun rewrite(url: HttpUrl, proxyRoot: String): HttpUrl {
+    internal fun parseProxyRoot(proxyRoot: String): HttpUrl? {
         val clean = proxyRoot.trim().trimEnd('/')
-        if (clean.isEmpty()) return url
-        val normalized = if (clean.contains("://")) clean else "https://$clean"
-        val proxyUrl = normalized.toHttpUrlOrNull() ?: return url
+        if (clean.isEmpty()) return null
+        return (if (clean.contains("://")) clean else "https://$clean").toHttpUrlOrNull()
+    }
+
+    fun rewrite(url: HttpUrl, proxyRoot: String): HttpUrl {
+        val proxyUrl = parseProxyRoot(proxyRoot) ?: return url
 
         val targetPrefix = when (url.host.lowercase()) {
             APP_API_HOST -> APP_API_PREFIX

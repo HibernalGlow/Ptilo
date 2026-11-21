@@ -43,6 +43,8 @@ class TomatoApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        org.ptilo.infrastructure.network.PlatformDirectConnectBridge.init(this)
+
         initializePurchases(this)
 
         val notificationChannel = NotificationChannel(

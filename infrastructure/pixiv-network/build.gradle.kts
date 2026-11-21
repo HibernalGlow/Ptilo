@@ -64,8 +64,46 @@ val syncUpstreamShaftNetworkSources = tasks.register<Sync>("syncUpstreamShaftNet
     into(layout.buildDirectory.dir("generated/upstream-shaft/kotlin"))
 }
 
+// Compile Shaft's original Java/native Cronet adapter, without a second Kotlin copy.
+val syncUpstreamShaftAndroidNetworkSources = tasks.register<Sync>("syncUpstreamShaftAndroidNetworkSources") {
+    from(rootProject.file("upstream/pixiv-shaft/app/src/main/java")) {
+        include(
+            "ceui/lisa/http/CronetInterceptor.java",
+            "ceui/lisa/http/RubySSLSocketFactory.java",
+            "ceui/lisa/http/TrustAllCertManager.java"
+        )
+    }
+    includeEmptyDirs = false
+    into(layout.buildDirectory.dir("generated/upstream-shaft-android/java"))
+}
+
+// Reuse the same TLS implementation on JVM, removing Android-only logging and lint annotations.
+val syncUpstreamShaftJvmTlsSources = tasks.register<Sync>("syncUpstreamShaftJvmTlsSources") {
+    from(rootProject.file("upstream/pixiv-shaft/app/src/main/java")) {
+        include("ceui/lisa/http/RubySSLSocketFactory.java", "ceui/lisa/http/TrustAllCertManager.java")
+        filter { line: String ->
+            if (line.startsWith("import android.") || line.startsWith("@SuppressLint(") ||
+                line.trimStart().startsWith("Log.d(")) "" else line
+        }
+    }
+    includeEmptyDirs = false
+    into(layout.buildDirectory.dir("generated/upstream-shaft-jvm/java"))
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    if (name.contains("Android", ignoreCase = true)) source(syncUpstreamShaftAndroidNetworkSources)
+    if (name == "compileJvmMainJava") {
+        sourceCompatibility = "17"
+        targetCompatibility = "17"
+    }
+}
+tasks.matching { it.name == "extractAndroidMainAnnotations" }.configureEach {
+    dependsOn(syncUpstreamShaftAndroidNetworkSources)
+}
+
 kotlin {
     android {
+        withJava()
         namespace = "org.ptilo.infrastructure.network"
         compileSdk {
             version = release(libs.versions.app.targetSdk.get().toInt()) {
@@ -104,10 +142,15 @@ kotlin {
 
         val androidMain by getting {
             dependsOn(androidJvmMain)
+            kotlin.srcDir(syncUpstreamShaftAndroidNetworkSources)
+            dependencies {
+                implementation(libs.cronet)
+            }
         }
 
         val jvmMain by getting {
             dependsOn(androidJvmMain)
+            kotlin.srcDir(syncUpstreamShaftJvmTlsSources)
         }
 
         val commonTest by getting {
@@ -121,6 +164,12 @@ kotlin {
                 implementation(libs.junit4)
             }
         }
+    }
+}
+
+extensions.configure<JavaPluginExtension> {
+    sourceSets.named("jvmMain") {
+        java.srcDir(syncUpstreamShaftJvmTlsSources)
     }
 }
 
