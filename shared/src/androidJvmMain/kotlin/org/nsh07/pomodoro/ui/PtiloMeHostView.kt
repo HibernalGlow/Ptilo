@@ -111,6 +111,14 @@ fun PtiloMeHostView(
                     onSelectIllust = onSelectIllust,
                     onQuickDownload = onQuickDownload
                 )
+                MeSubDestination.QUICK_REVIEW -> PtiloQuickReviewRoute(
+                    accountId = authStatus?.activeAccount?.userId,
+                    settings = settings,
+                    bottomPadding = bottomPadding,
+                    pixiv = pixivUseCases,
+                    onOpenWork = onSelectIllust,
+                    onShowMessage = onShowMessage
+                )
                 MeSubDestination.DOWNLOADS -> DownloadsPage(
                     tasks = tasks,
                     settings = settings,
