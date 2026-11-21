@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ptilo 侧栏作品详情 · 零滚动响应式布局方案对比 Demo</title>
+<link rel="stylesheet" href="detail-sidebar-zero-scroll-demo.css" />
+<link rel="stylesheet" href="detail-sidebar-zero-scroll-demo-schemes.css" />
+</head>
+<body>
+
+  <!-- TOP CONTROL DECK -->
+  <header class="control-deck">
+    <div class="brand-block">
+      <div class="brand-badge">Pt</div>
+      <div>
+        <div class="brand-title">Ptilo 侧栏作品详情 · 零滚动响应式方案对比</div>
+        <div class="brand-sub">可自由切换方案、测试竖/方/横图比例、拖拽侧栏边缘调节宽度</div>
+      </div>
+    </div>
+
+    <!-- Scheme Switcher -->
+    <div class="segmented-group" id="schemeSwitcher">
+      <button class="seg-btn active" data-scheme="A">方案 A · 高度预算锁定</button>
+      <button class="seg-btn" data-scheme="B">方案 B · 上区 L 型分栏</button>
+      <button class="seg-btn" data-scheme="C">方案 C · 拖拽黄金分割</button>
+      <button class="seg-btn" data-scheme="D">方案 D · 宽侧栏双轨</button>
+      <button class="seg-btn legacy" data-scheme="LEGACY">对比：当前旧版</button>
+    </div>
+
+    <!-- Ratio & Viewport Controls -->
+    <div class="sliders-bar">
+      <div class="segmented-group" id="ratioSwitcher">
+        <button class="seg-btn active" data-ratio="portrait">竖图 1800×2546</button>
+        <button class="seg-btn" data-ratio="square">方图 2000×2000</button>
+        <button class="seg-btn" data-ratio="landscape">横图 2560×1440</button>
+      </div>
+
+      <label class="slider-chip">
+        侧栏宽
+        <input type="range" id="widthSlider" min="360" max="680" value="430" />
+        <strong id="widthVal">430px</strong>
+      </label>
+
+      <label class="slider-chip">
+        视口高
+        <input type="range" id="heightSlider" min="680" max="980" value="840" />
+        <strong id="heightVal">840px</strong>
+      </label>
+    </div>
+  </header>
+
+  <!-- MAIN STAGE -->
+  <main class="stage-wrapper">
+    <section class="scheme-banner" id="schemeBanner"></section>
+
+    <section class="desktop-frame" id="desktopFrame" style="height: 840px;">
+      <!-- Left Simulated Pixiv Feed -->
+      <div class="mock-feed">
+        <div class="mock-feed-header">
+          <div class="mock-dock-pills">
+            <span class="mock-pill active">推荐</span>
+            <span class="mock-pill">排行榜</span>
+            <span class="mock-pill">热门标签</span>
+            <span class="mock-pill">发现</span>
+          </div>
+          <span style="font-size:11.5px; color: var(--md-on-surface-variant);">Ptilo 桌面主画布（点击右侧体验零滚动）</span>
+        </div>
+        <div class="mock-masonry" id="mockMasonry"></div>
+      </div>
+
+      <!-- Draggable Sidebar Edge Handle -->
+      <div class="sidebar-resize-handle" id="resizeHandle" title="左右拖拽调节侧栏宽度">
+        <div class="sidebar-resize-pill"></div>
+      </div>
+
+      <!-- Right Docked Inspector Sidebar -->
+      <aside class="inspector-pane" id="inspectorPane" style="width: 430px;">
+        <div class="inspector-surface">
+          <div class="inspector-header">
+            <div class="inspector-title-wrap">
+              <div class="inspector-badge">☰</div>
+              <span class="inspector-title">作品详情</span>
+            </div>
+            <div class="header-actions">
+              <span class="pin-chip">📌 已固定</span>
+              <button class="icon-btn" title="切换展示形态" onclick="showToast('形态切换：侧栏停靠 / 悬浮居中 / 圆顶展开')">◫</button>
+              <button class="icon-btn" title="关闭侧栏" onclick="showToast('已模拟关闭侧栏')">✕</button>
+            </div>
+          </div>
+
+          <div class="inspector-body" id="inspectorBody"></div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+<script src="detail-sidebar-zero-scroll-demo.js"></script>
+</body>
+</html>
