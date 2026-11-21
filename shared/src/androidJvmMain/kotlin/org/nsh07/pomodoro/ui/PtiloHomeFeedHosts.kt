@@ -1,8 +1,16 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,14 +39,40 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.domain.PtiloSettings
 
-/**
- * 「发现」频道页宿主：把开关频道、切换排行周期、刷新与加载更多直接转给现有发现流。
- * 抽成独立文件只为让主面板保持在行数上限内，行为与内联调用完全一致。
- */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PtiloHomeTabContent(
+    activeTab: PtiloTab,
+    modifier: Modifier,
+    content: @Composable (PtiloTab) -> Unit
+) {
+    val tabStateHolder = rememberSaveableStateHolder()
+    val motion = motionScheme
+    Box(modifier) {
+        AnimatedContent(
+            targetState = activeTab,
+            transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec()) }
+        ) { tab ->
+            tabStateHolder.SaveableStateProvider(key = tab.name) { content(tab) }
+        }
+    }
+}
+
+/** Keep the shelves and their requests above the tab transition, scoped to the active account. */
+@Composable
+internal fun rememberDiscoverShelfState(pixivUseCases: PixivUseCases, accountId: Long?): PtiloDiscoverShelfState {
+    val scope = rememberCoroutineScope()
+    val shelfScope = remember(scope, pixivUseCases, accountId) {
+        CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
+    }
+    DisposableEffect(shelfScope) { onDispose { shelfScope.cancel() } }
+    return remember(pixivUseCases, shelfScope) { PtiloDiscoverShelfState(shelfScope, pixivUseCases) }
+}
+
 @Composable
 internal fun DiscoverTabHost(
     tab: PtiloTab,
-    pixivUseCases: PixivUseCases,
+    shelfState: PtiloDiscoverShelfState,
     restrict: String,
     onSelectRestrict: (String) -> Unit,
     channel: DiscoverChannel,
@@ -63,14 +97,6 @@ internal fun DiscoverTabHost(
     onQuickDownload: (IllustSummaryDto) -> Unit
 ) {
     val navigation = LocalNovelNavigation.current
-    val scope = rememberCoroutineScope()
-    val shelfScope = remember(scope, pixivUseCases, navigation?.accountId) {
-        CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
-    }
-    DisposableEffect(shelfScope) { onDispose { shelfScope.cancel() } }
-    val shelfState = remember(pixivUseCases, shelfScope) {
-        PtiloDiscoverShelfState(shelfScope, pixivUseCases)
-    }
     val uriHandler = LocalUriHandler.current
     var showNovels by rememberSaveable { mutableStateOf(false) }
     PtiloPlatformBackHandler(tab == PtiloTab.DISCOVER && showNovels, settings.predictiveBackEnabled) { showNovels = false }
