@@ -1,18 +1,15 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -98,6 +95,7 @@ fun PtiloMainScreen(
 
     // 收藏结论按账号持久化；账号切换后重新载入，避免推荐历史显示上一个账号的收藏态。
     val activeAccountId = authStatus?.activeAccount?.userId
+    val shelfState = rememberDiscoverShelfState(pixivUseCases, activeAccountId)
     LaunchedEffect(activeAccountId) { PtiloBookmarkStore.refresh(activeAccountId) }
     LaunchedEffect(statisticsUseCases) { org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.bind(statisticsUseCases) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000L); org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordHeartbeat(60_000L) } }
@@ -584,15 +582,7 @@ fun PtiloMainScreen(
                             renderInspector(DetailPresentationStyle.SIDE_PANEL, isWideOverlay = false, inspectorPadding = contentPadding.calculateBottomPadding() + 16.dp)
                         }
 
-                        val tabStateHolder = rememberSaveableStateHolder()
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            AnimatedContent(
-                                targetState = activeTab,
-                                transitionSpec = {
-                                    fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec())
-                                }
-                            ) { tab ->
-                                tabStateHolder.SaveableStateProvider(key = tab.name) {
+                        PtiloHomeTabContent(activeTab, Modifier.weight(1f).fillMaxHeight()) { tab ->
                                 val renderSettingsPage: @Composable () -> Unit = {
                                     val settingsBack: (() -> Unit)? = when {
                                         activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS -> ({ meSubDest = MeSubDestination.ROOT })
@@ -682,7 +672,7 @@ fun PtiloMainScreen(
                                     )
 
                                     PtiloTab.DISCOVER, PtiloTab.RANKING, PtiloTab.FOLLOWING -> DiscoverTabHost(
-                                        tab = tab, pixivUseCases = pixivUseCases, restrict = discoverState.restrict.value,
+                                        tab = tab, shelfState = shelfState, restrict = discoverState.restrict.value,
                                         onSelectRestrict = { discoverState.load(DiscoverChannel.FOLLOWING, rankingPeriod, restrict = it) },
                                         channel = discoverChannel,
                                         period = rankingPeriod,
@@ -916,8 +906,6 @@ fun PtiloMainScreen(
 
                                     PtiloTab.SETTINGS -> renderSettingsPage()
                                 }
-                                }
-                            }
                         }
 
                         AnimatedVisibility(
