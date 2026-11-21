@@ -4,35 +4,53 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import tomato.shared.generated.resources.Res
@@ -50,12 +68,14 @@ enum class PtiloMediaLens(val label: String, val compactLabel: String) {
     NOVELS("小说", "小说")
 }
 
-/**
- * MD3 Expressive 三态胶囊媒介透镜组：
- * - 选中态具备弹簧圆角形变（Capsule → Rounded 12.dp）与语义色平滑过渡；
- * - 小说态采用 tertiary 色阶，插画/全部态采用 primary 色阶，一眼区分媒介语境。
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val LensTargetSize = 48.dp
+private val LensGroupPadding = 3.dp
+private val LensGroupGap = 2.dp
+private val LensIconSize = 16.dp
+private val LensLabelGap = 5.dp
+private val LensLabelPadding = 10.dp
+
+/** [compact] omits optional counts; actual constraints decide whether labels fit. */
 @Composable
 fun PtiloMediaLensSelector(
     selected: PtiloMediaLens,
@@ -65,97 +85,142 @@ fun PtiloMediaLensSelector(
     options: List<PtiloMediaLens> = PtiloMediaLens.entries,
     counts: Map<PtiloMediaLens, Int> = emptyMap()
 ) {
-    val motion = motionScheme
-    Surface(
-        shape = CircleShape,
-        color = colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier.padding(3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            options.forEach { lens ->
-                val isSelected = lens == selected
-                val interactionSource = remember(lens) { MutableInteractionSource() }
-                val pressed by interactionSource.collectIsPressedAsState()
-
-                val cornerDp by animateDpAsState(
-                    targetValue = when {
-                        pressed -> 9.dp
-                        isSelected -> 13.dp
-                        else -> 18.dp
-                    },
-                    animationSpec = motion.fastSpatialSpec(),
-                    label = "lens_corner_${lens.name}"
-                )
-                val scale by animateFloatAsState(
-                    targetValue = if (pressed) 0.94f else 1f,
-                    animationSpec = motion.fastSpatialSpec(),
-                    label = "lens_scale_${lens.name}"
-                )
-                val containerColor by animateColorAsState(
-                    targetValue = when {
-                        !isSelected -> Color.Transparent
-                        lens == PtiloMediaLens.NOVELS -> colorScheme.tertiaryContainer
-                        else -> colorScheme.primaryContainer
-                    },
-                    animationSpec = motion.fastEffectsSpec(),
-                    label = "lens_bg_${lens.name}"
-                )
-                val contentColor by animateColorAsState(
-                    targetValue = when {
-                        !isSelected -> colorScheme.onSurfaceVariant
-                        lens == PtiloMediaLens.NOVELS -> colorScheme.onTertiaryContainer
-                        else -> colorScheme.onPrimaryContainer
-                    },
-                    animationSpec = motion.fastEffectsSpec(),
-                    label = "lens_fg_${lens.name}"
-                )
-
-                val iconRes = when (lens) {
-                    PtiloMediaLens.ALL -> Res.drawable.grid_view
-                    PtiloMediaLens.PICTURES -> Res.drawable.palette
-                    PtiloMediaLens.NOVELS -> Res.drawable.mobile_text
-                }
-                val text = if (compact) lens.compactLabel else lens.label
-                val count = counts[lens]
-
-                Surface(
-                    shape = RoundedCornerShape(cornerDp),
-                    color = containerColor,
-                    contentColor = contentColor,
-                    modifier = Modifier
-                        .height(32.dp)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
+    if (options.isEmpty()) return
+    val measureText = rememberTextMeasurer(cacheSize = 24)
+    val labelStyle = typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier) {
+        val presentations = remember(options, counts, compact, measureText, labelStyle, density) {
+            with(density) {
+                val groupChrome = LensGroupPadding.roundToPx() * 2 + LensGroupGap.roundToPx() * (options.size - 1)
+                val itemChrome = LensIconSize.roundToPx() + LensLabelGap.roundToPx() + LensLabelPadding.roundToPx() * 2
+                val minimum = LensTargetSize.roundToPx()
+                mediaLensLabelVariants(options, counts, includeCounts = !compact).map { labels ->
+                    val widths = labels.map { label ->
+                        if (label == null) minimum else {
+                            maxOf(minimum, measureText.measure(label, labelStyle, softWrap = false, maxLines = 1).size.width + itemChrome)
                         }
-                        .clip(RoundedCornerShape(cornerDp))
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
+                    }
+                    MediaLensPresentation(labels, widths, widths.sum() + groupChrome)
+                }
+            }
+        }
+        val presentation = selectMediaLensPresentation(presentations, constraints.maxWidth)
+        val scrollState = rememberScrollState()
+        val scrolling = if (presentation.width > constraints.maxWidth) Modifier.horizontalScroll(scrollState) else Modifier
+        Surface(
+            shape = CircleShape,
+            color = colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f))
+        ) {
+            Row(
+                modifier = scrolling.padding(horizontal = LensGroupPadding).selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LensGroupGap)
+            ) {
+                options.forEachIndexed { index, lens ->
+                    key(lens) {
+                        MediaLensOption(
+                            lens = lens,
+                            label = presentation.labels[index],
+                            width = with(density) { presentation.itemWidths[index].toDp() },
+                            count = counts[lens],
+                            selected = lens == selected,
                             onClick = { onSelect(lens) }
                         )
-                        .semantics { contentDescription = "媒介透镜：$text" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MediaLensOption(
+    lens: PtiloMediaLens,
+    label: String?,
+    width: Dp,
+    count: Int?,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val motion = motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val corner by animateDpAsState(
+        targetValue = if (pressed) 9.dp else if (selected) 13.dp else 18.dp,
+        animationSpec = motion.fastSpatialSpec(),
+        label = "lens corner"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = motion.fastSpatialSpec(),
+        label = "lens scale"
+    )
+    val container by animateColorAsState(
+        targetValue = when {
+            !selected -> Color.Transparent
+            lens == PtiloMediaLens.NOVELS -> colorScheme.tertiaryContainer
+            else -> colorScheme.primaryContainer
+        },
+        animationSpec = motion.fastEffectsSpec(),
+        label = "lens container"
+    )
+    val content by animateColorAsState(
+        targetValue = when {
+            !selected -> colorScheme.onSurfaceVariant
+            lens == PtiloMediaLens.NOVELS -> colorScheme.onTertiaryContainer
+            else -> colorScheme.onPrimaryContainer
+        },
+        animationSpec = motion.fastEffectsSpec(),
+        label = "lens content"
+    )
+    val icon = when (lens) {
+        PtiloMediaLens.ALL -> Res.drawable.grid_view
+        PtiloMediaLens.PICTURES -> Res.drawable.palette
+        PtiloMediaLens.NOVELS -> Res.drawable.mobile_text
+    }
+    val description = if (count != null && count > 0) "${lens.label}，$count 项" else lens.label
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+        tooltip = { PlainTooltip { Text(lens.label) } },
+        state = rememberTooltipState(),
+        enableUserInput = label != lens.label
+    ) {
+        Box(
+            modifier = Modifier.width(width).heightIn(min = LensTargetSize)
+                .clip(CircleShape)
+                .selectable(
+                    selected = selected,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Tab,
+                    onClick = onClick
+                )
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(corner),
+                color = container,
+                contentColor = content,
+                modifier = Modifier.clearAndSetSemantics {}.graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+            ) {
+                Row(
+                    modifier = Modifier.width(width).heightIn(min = 36.dp)
+                        .padding(horizontal = if (label != null) LensLabelPadding else 0.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LensLabelGap, Alignment.CenterHorizontally)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = if (compact) 10.dp else 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(iconRes),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
+                    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(LensIconSize))
+                    if (label != null) {
                         Text(
-                            text = if (count != null && count > 0 && !compact) "$text $count" else text,
-                            style = typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            ),
+                            text = label,
+                            style = typography.labelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
                             maxLines = 1,
                             softWrap = false
                         )

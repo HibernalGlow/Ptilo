@@ -176,6 +176,7 @@ fun PtiloLibraryPage(
                     PtiloMediaLensSelector(
                         selected = lens,
                         onSelect = { lens = it },
+                        modifier = Modifier.weight(1f, fill = false),
                         compact = isPhone
                     )
                 }
