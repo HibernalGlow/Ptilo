@@ -113,6 +113,7 @@ internal fun CompactIllustInspector(
     spotlightState: DetailMediaSpotlightState? = null,
     hoverToRestore: Boolean = false,
     hoverRestoreDelayMs: Int = 450,
+    hoverZoneRatio: Float = 0.56f,
     isPhone: Boolean = false,
     media: @Composable (MediaLetterboxOverlay) -> Unit,
     information: @Composable (MediaLetterboxOverlay) -> Unit
@@ -174,6 +175,7 @@ internal fun CompactIllustInspector(
                                     onCollapse = { spotlightState.collapseFromEdge() },
                                     hoverToRestore = hoverToRestore,
                                     hoverRestoreDelayMs = hoverRestoreDelayMs,
+                                    hoverZoneRatio = hoverZoneRatio,
                                     isPhone = isPhone,
                                     suppressHover = spotlightState.toolbarHovered
                                 )
@@ -242,6 +244,7 @@ internal fun CompactIllustInspector(
                                 onCollapse = { spotlightState.collapseFromEdge() },
                                 hoverToRestore = hoverToRestore,
                                 hoverRestoreDelayMs = hoverRestoreDelayMs,
+                                hoverZoneRatio = hoverZoneRatio,
                                 isPhone = isPhone,
                                 suppressHover = spotlightState.toolbarHovered
                             )
