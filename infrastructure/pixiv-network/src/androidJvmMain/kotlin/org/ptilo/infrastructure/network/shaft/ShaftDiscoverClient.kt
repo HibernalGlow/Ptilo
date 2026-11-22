@@ -154,7 +154,7 @@ object ShaftDiscoverClient {
                     totalBookmarks = bookmarkCount,
                     totalViews = views,
                     isBookmarked = isBookmarked,
-                    isAi = aiType > 0,
+                    isAi = aiType == 2,
                     isR18 = xRestrict > 0,
                     tags = tags.map { it.name },
                     tagDetails = tags,
