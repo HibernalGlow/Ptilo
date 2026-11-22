@@ -148,18 +148,27 @@ internal fun FloatingCenterIllustInspector(
                         color = if (authorHovered) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainer,
                         modifier = Modifier.weight(1f)
                     ) {
+                        val isArtistWorkspace = spotlightContext == DetailSpotlightContext.ARTIST_WORKSPACE
+                        val showAuthorAvatar = !isArtistWorkspace && settings.cardShowAuthorAvatar
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(start = 5.dp, end = 10.dp, top = 5.dp, bottom = 5.dp)
-                        ) {
-                            PtiloAuthorAvatar(
-                                avatarUrl = illust.authorAvatarUrl,
-                                authorName = illust.authorName,
-                                settings = settings,
-                                size = 30.dp,
-                                shape = authorAvatarShape
+                            modifier = Modifier.padding(
+                                start = if (showAuthorAvatar) 5.dp else 12.dp,
+                                end = 10.dp,
+                                top = if (showAuthorAvatar) 5.dp else 4.dp,
+                                bottom = if (showAuthorAvatar) 5.dp else 4.dp
                             )
+                        ) {
+                            if (showAuthorAvatar) {
+                                PtiloAuthorAvatar(
+                                    avatarUrl = illust.authorAvatarUrl,
+                                    authorName = illust.authorName,
+                                    settings = settings,
+                                    size = 30.dp,
+                                    shape = authorAvatarShape
+                                )
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
@@ -169,7 +178,7 @@ internal fun FloatingCenterIllustInspector(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "作者主页",
+                                    text = if (isArtistWorkspace) "当前画师全部作品" else "作者主页",
                                     style = typography.labelSmall,
                                     color = colorScheme.onSurfaceVariant,
                                     maxLines = 1
