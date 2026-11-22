@@ -39,7 +39,8 @@ object ReadingSyncKey {
 internal class ReadingSyncCodec(recoveryKey: String) {
     private val key = ReadingSyncKey.decode(recoveryKey)
     private val random = SecureRandom()
-    private val json = Json
+    // Tolerate fields added by newer clients. FORMAT/namespace stay unchanged so existing cloud files remain readable.
+    private val json = Json { ignoreUnknownKeys = true }
 
     private fun cipher(mode: Int, nonce: ByteArray, account: Long, resource: String) = Cipher.getInstance("AES/GCM/NoPadding").apply {
         init(mode, key, GCMParameterSpec(TAG_BYTES * 8, nonce))
