@@ -7,6 +7,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.DetailSpotlightToolbarDock
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bolt
@@ -77,6 +79,8 @@ internal fun DetailSpotlightQuickToolbar(
     isWatchLater: Boolean,
     settings: PtiloSettings,
     spotlightState: DetailMediaSpotlightState,
+    dock: DetailSpotlightToolbarDock = DetailSpotlightToolbarDock.ABOVE_RESTORE,
+    onChangeDock: (DetailSpotlightToolbarDock) -> Unit = {},
     onSelectPage: (Int) -> Unit,
     onBookmark: () -> Unit,
     onDownload: () -> Unit,
@@ -93,6 +97,136 @@ internal fun DetailSpotlightQuickToolbar(
     var showReverseSearchDialog by remember(illust.id) { mutableStateOf(false) }
     var showMuteDialog by remember(illust.id) { mutableStateOf(false) }
 
+    val isVertical = dock != DetailSpotlightToolbarDock.ABOVE_RESTORE
+    val tooltipPosition = when (dock) {
+        DetailSpotlightToolbarDock.ABOVE_RESTORE -> TooltipAnchorPosition.Above
+        DetailSpotlightToolbarDock.LEFT -> TooltipAnchorPosition.Right
+        DetailSpotlightToolbarDock.RIGHT -> TooltipAnchorPosition.Left
+    }
+    val nextDock = when (dock) {
+        DetailSpotlightToolbarDock.ABOVE_RESTORE -> DetailSpotlightToolbarDock.LEFT
+        DetailSpotlightToolbarDock.LEFT -> DetailSpotlightToolbarDock.RIGHT
+        DetailSpotlightToolbarDock.RIGHT -> DetailSpotlightToolbarDock.ABOVE_RESTORE
+    }
+    val itemsContent: @Composable () -> Unit = {
+        if (urls.size > 1) {
+            FilledTonalButton(
+                onClick = { showThumbsDialog = true },
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = if (isVertical) 6.dp else 9.dp, vertical = 0.dp),
+                modifier = Modifier.height(30.dp)
+            ) {
+                if (!isVertical) {
+                    Icon(painterResource(Res.drawable.grid_view), contentDescription = "全部页面", modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text("${activePageIndex + 1}/${urls.size}", style = typography.labelSmall)
+            }
+        }
+
+        PtiloBookmarkArtistAnchor(
+            illust = illust,
+            settings = settings,
+            bookmarked = bookmarked,
+            sourceKey = "spotlight_bar:${illust.id}",
+            onOpenArtist = onOpenArtist,
+            placement = BookmarkArtistCuePlacement.ABOVE_CENTER,
+            overlayStyle = true,
+            compact = true
+        ) { notifyBookmarkTap, heartModifier ->
+            SpotlightToolbarIconButton(
+                label = if (bookmarked) "取消收藏" else "收藏作品",
+                active = bookmarked,
+                useTertiaryActive = true,
+                tooltipPosition = tooltipPosition,
+                onClick = {
+                    notifyBookmarkTap()
+                    onBookmark()
+                }
+            ) {
+                Icon(
+                    painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                    contentDescription = if (bookmarked) "取消收藏" else "收藏作品",
+                    modifier = heartModifier.size(17.dp)
+                )
+            }
+        }
+
+        SpotlightToolbarIconButton(
+            label = "下载原图",
+            icon = Res.drawable.download,
+            tooltipPosition = tooltipPosition,
+            onClick = onDownload
+        )
+
+        SpotlightToolbarIconButton(
+            label = if (isWatchLater) "移出稍后再看" else "加入稍后再看",
+            icon = if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border,
+            active = isWatchLater,
+            tooltipPosition = tooltipPosition,
+            onClick = {
+                PtiloWatchLaterStore.toggle(illust)
+                onMessage(if (isWatchLater) "已移出稍后再看" else "已加入稍后再看")
+            }
+        )
+
+        SpotlightToolbarIconButton(
+            label = "AI 画质增强 / 抠图 / 漫画翻译",
+            icon = Res.drawable.bolt,
+            tooltipPosition = tooltipPosition,
+            onClick = { showAiEnhanceDialog = true }
+        )
+
+        Box {
+            SpotlightToolbarIconButton(
+                label = "更多功能",
+                icon = Res.drawable.menu,
+                tooltipPosition = tooltipPosition,
+                onClick = { showMoreMenu = true }
+            )
+            DropdownMenu(
+                expanded = showMoreMenu,
+                onDismissRequest = { showMoreMenu = false },
+                shape = shapes.largeIncreased
+            ) {
+                DropdownMenuItem(
+                    text = { Text("停靠位置：${dock.displayName} → ${nextDock.displayName}") },
+                    leadingIcon = { Icon(painterResource(Res.drawable.grid_view), null, modifier = Modifier.size(18.dp)) },
+                    onClick = { showMoreMenu = false; onChangeDock(nextDock) }
+                )
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("进入全屏查看器") },
+                    leadingIcon = { Icon(painterResource(Res.drawable.grid_view), null, modifier = Modifier.size(18.dp)) },
+                    onClick = { showMoreMenu = false; onOpenViewer() }
+                )
+                if (illust.authorId > 0L) {
+                    DropdownMenuItem(
+                        text = { Text("进入画师主页") },
+                        leadingIcon = { Icon(painterResource(Res.drawable.pfp), null, modifier = Modifier.size(18.dp)) },
+                        onClick = { showMoreMenu = false; onOpenArtist() }
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("以图搜图 (SauceNAO / Ascii2D)") },
+                    leadingIcon = { Icon(painterResource(Res.drawable.globe), null, modifier = Modifier.size(18.dp)) },
+                    onClick = { showMoreMenu = false; showReverseSearchDialog = true }
+                )
+                DropdownMenuItem(
+                    text = { Text("作品信息 · 复制链接与 PID") },
+                    leadingIcon = { Icon(painterResource(Res.drawable.info), null, modifier = Modifier.size(18.dp)) },
+                    onClick = { showMoreMenu = false; showInfoDialog = true }
+                )
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("屏蔽作品 / 标签 / 画师", color = colorScheme.error) },
+                    leadingIcon = { Icon(painterResource(Res.drawable.gavel), null, tint = colorScheme.error, modifier = Modifier.size(18.dp)) },
+                    onClick = { showMoreMenu = false; showMuteDialog = true }
+                )
+            }
+        }
+    }
+
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(motionScheme.fastEffectsSpec()) + slideInVertically(motionScheme.fastSpatialSpec()) { it / 2 },
@@ -107,114 +241,18 @@ internal fun DetailSpotlightQuickToolbar(
             shadowElevation = 8.dp,
             modifier = Modifier.detailSpotlightToolbarHoverKeeper(spotlightState)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (urls.size > 1) {
-                    FilledTonalButton(
-                        onClick = { showThumbsDialog = true },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.grid_view), contentDescription = "全部页面", modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("${activePageIndex + 1}/${urls.size}", style = typography.labelSmall)
-                    }
-                }
-
-                PtiloBookmarkArtistAnchor(
-                    illust = illust,
-                    settings = settings,
-                    bookmarked = bookmarked,
-                    sourceKey = "spotlight_bar:${illust.id}",
-                    onOpenArtist = onOpenArtist,
-                    placement = BookmarkArtistCuePlacement.ABOVE_CENTER,
-                    overlayStyle = true,
-                    compact = true
-                ) { notifyBookmarkTap, heartModifier ->
-                    SpotlightToolbarIconButton(
-                        label = if (bookmarked) "取消收藏" else "收藏作品",
-                        active = bookmarked,
-                        useTertiaryActive = true,
-                        onClick = {
-                            notifyBookmarkTap()
-                            onBookmark()
-                        }
-                    ) {
-                        Icon(
-                            painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                            contentDescription = if (bookmarked) "取消收藏" else "收藏作品",
-                            modifier = heartModifier.size(17.dp)
-                        )
-                    }
-                }
-
-                SpotlightToolbarIconButton(
-                    label = "下载原图",
-                    icon = Res.drawable.download,
-                    onClick = onDownload
-                )
-
-                SpotlightToolbarIconButton(
-                    label = if (isWatchLater) "移出稍后再看" else "加入稍后再看",
-                    icon = if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border,
-                    active = isWatchLater,
-                    onClick = {
-                        PtiloWatchLaterStore.toggle(illust)
-                        onMessage(if (isWatchLater) "已移出稍后再看" else "已加入稍后再看")
-                    }
-                )
-
-                SpotlightToolbarIconButton(
-                    label = "AI 画质增强 / 抠图 / 漫画翻译",
-                    icon = Res.drawable.bolt,
-                    onClick = { showAiEnhanceDialog = true }
-                )
-
-                Box {
-                    SpotlightToolbarIconButton(
-                        label = "更多功能",
-                        icon = Res.drawable.menu,
-                        onClick = { showMoreMenu = true }
-                    )
-                    DropdownMenu(
-                        expanded = showMoreMenu,
-                        onDismissRequest = { showMoreMenu = false },
-                        shape = shapes.largeIncreased
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("进入全屏查看器") },
-                            leadingIcon = { Icon(painterResource(Res.drawable.grid_view), null, modifier = Modifier.size(18.dp)) },
-                            onClick = { showMoreMenu = false; onOpenViewer() }
-                        )
-                        if (illust.authorId > 0L) {
-                            DropdownMenuItem(
-                                text = { Text("进入画师主页") },
-                                leadingIcon = { Icon(painterResource(Res.drawable.pfp), null, modifier = Modifier.size(18.dp)) },
-                                onClick = { showMoreMenu = false; onOpenArtist() }
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text("以图搜图 (SauceNAO / Ascii2D)") },
-                            leadingIcon = { Icon(painterResource(Res.drawable.globe), null, modifier = Modifier.size(18.dp)) },
-                            onClick = { showMoreMenu = false; showReverseSearchDialog = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("作品信息 · 复制链接与 PID") },
-                            leadingIcon = { Icon(painterResource(Res.drawable.info), null, modifier = Modifier.size(18.dp)) },
-                            onClick = { showMoreMenu = false; showInfoDialog = true }
-                        )
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text("屏蔽作品 / 标签 / 画师", color = colorScheme.error) },
-                            leadingIcon = { Icon(painterResource(Res.drawable.gavel), null, tint = colorScheme.error, modifier = Modifier.size(18.dp)) },
-                            onClick = { showMoreMenu = false; showMuteDialog = true }
-                        )
-                    }
-                }
+            if (isVertical) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) { itemsContent() }
+            } else {
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) { itemsContent() }
             }
         }
     }
@@ -262,11 +300,12 @@ private fun SpotlightToolbarIconButton(
     icon: DrawableResource? = null,
     active: Boolean = false,
     useTertiaryActive: Boolean = false,
+    tooltipPosition: TooltipAnchorPosition = TooltipAnchorPosition.Above,
     onClick: () -> Unit,
     content: (@Composable () -> Unit)? = null
 ) {
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(tooltipPosition),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState()
     ) {

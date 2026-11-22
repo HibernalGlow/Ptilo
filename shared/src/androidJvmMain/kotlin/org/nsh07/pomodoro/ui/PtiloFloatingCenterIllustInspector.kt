@@ -543,6 +543,7 @@ internal fun FloatingCenterIllustInspector(
                         onCollapse = { spotlightState.collapseFromEdge() },
                         hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                         hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                         isPhone = isPhone,
                         suppressHover = spotlightState.toolbarHovered
                     )
@@ -674,6 +675,7 @@ internal fun FloatingCenterIllustInspector(
                                 onCollapse = { spotlightState.collapseFromEdge() },
                                 hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                                 hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                                 isPhone = isPhone,
                                 suppressHover = spotlightState.toolbarHovered
                             )
