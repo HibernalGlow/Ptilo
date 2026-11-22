@@ -15,6 +15,7 @@ import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DetailSpotlightToolbarDock
 import org.ptilo.core.domain.PtiloSettings
 import kotlin.math.roundToInt
 import tomato.shared.generated.resources.Res
