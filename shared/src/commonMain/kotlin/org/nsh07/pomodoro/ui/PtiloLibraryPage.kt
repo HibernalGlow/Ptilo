@@ -30,7 +30,12 @@ import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensMenuButton
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
+import org.nsh07.pomodoro.ui.pages.BookmarkTagItem
+import org.nsh07.pomodoro.ui.pages.PtiloBookmarkTagManagerSheet
 import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.application.getAllIllustBookmarkTags
+import org.ptilo.core.application.getAllNovelBookmarkTags
+import org.ptilo.core.application.migrateBookmarkTag
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.FeedMediaSurface
 import org.ptilo.core.domain.PtiloSettings
@@ -100,6 +105,7 @@ fun PtiloLibraryPage(
     val novelNavigation = LocalNovelNavigation.current
     val (lens, selectLens) = ptiloMediaLensPreference(FeedMediaSurface.LIBRARY)
     var novelMarkersOnly by rememberSaveable { mutableStateOf(false) }
+    var showBookmarkTagManager by rememberSaveable { mutableStateOf(false) }
 
     val novelSource: NovelFeedSource? = when (subTab) {
         LibrarySubTab.BOOKMARKS -> if (novelMarkersOnly) NovelFeedSource.Markers else NovelFeedSource.Bookmarks
@@ -221,6 +227,13 @@ fun PtiloLibraryPage(
                         if (lens != PtiloMediaLens.PICTURES) novelFeedState?.refresh()
                     }
                 )
+            }
+            if (isLoggedIn && subTab == LibrarySubTab.BOOKMARKS) {
+                FilledTonalButton(
+                    onClick = { showBookmarkTagManager = true },
+                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) { Text(if (isPhone) "标签" else "管理标签") }
             }
             if (isLoggedIn && !isPhone) {
                 FilledTonalButton(onClick = onOpenFollowingUsers, shape = shapes.medium) {
@@ -399,6 +412,34 @@ fun PtiloLibraryPage(
         }
         } // end content slot
     ) // end PtiloScrollAwayHeader
+
+    val tagManagerUseCases = pixivUseCases
+    if (showBookmarkTagManager && tagManagerUseCases != null && isLoggedIn) {
+        PtiloBookmarkTagManagerSheet(
+            isPhone = isPhone,
+            loadTags = { type, privacy ->
+                val useCases = tagManagerUseCases
+                val response = if (type == "novel") {
+                    useCases.getAllNovelBookmarkTags(privacy)
+                } else {
+                    useCases.getAllIllustBookmarkTags(privacy)
+                }
+                response.data?.items?.map { BookmarkTagItem(it.name, it.count) }.orEmpty()
+            },
+            migrate = { tag, newTag, type, privacy, onProgress ->
+                val response = tagManagerUseCases.migrateBookmarkTag(
+                    tag = tag,
+                    newTag = newTag,
+                    restrict = privacy.takeIf { it != "all" },
+                    workType = type,
+                    requestDelayMs = 200L,
+                    onProgress = onProgress
+                )
+                response.data ?: throw IllegalStateException(response.error?.message ?: "标签迁移失败")
+            },
+            onDismiss = { showBookmarkTagManager = false }
+        )
+    }
 }
 
 @Composable
