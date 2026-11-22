@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
@@ -37,6 +38,7 @@ import tomato.shared.generated.resources.add
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.edit
 import tomato.shared.generated.resources.restore_default
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private sealed interface GridInteraction {
@@ -224,13 +226,46 @@ fun PtiloWidgetGrid(
             val topBarPx = with(density) { WIDGET_EDIT_TOP_BAR_HEIGHT.toPx() }
             val resizeHitPx = with(density) { WIDGET_RESIZE_HANDLE_HIT_SIZE.toPx() }
 
+            val measuredHeights = remember { mutableStateMapOf<String, Float>() }
             val totalRows = packResult.totalRows.coerceAtLeast(1)
-            val canvasHeightDp = cellHeight * totalRows + spacing * (totalRows - 1).coerceAtLeast(0)
+            val rowHeightsPx = FloatArray(totalRows) { cellHeightPx }
+            packResult.rects.forEach { rect ->
+                val desc = descriptors[rect.id] ?: return@forEach
+                if (desc.flexibleHeight && rect.rowSpan >= 2) {
+                    val mKey = "${rect.id}_${rect.colSpan}x${rect.rowSpan}_${safeCols}_${isEditing}"
+                    val measured = measuredHeights[mKey]
+                    if (measured != null) {
+                        var currentSpanH = (rect.rowSpan - 1) * spacingPx
+                        val endRow = (rect.row + rect.rowSpan).coerceAtMost(totalRows)
+                        for (r in rect.row until endRow) {
+                            currentSpanH += rowHeightsPx[r]
+                        }
+                        if (measured > currentSpanH && endRow > rect.row) {
+                            rowHeightsPx[endRow - 1] += (measured - currentSpanH)
+                        }
+                    }
+                }
+            }
+            val rowTopsPx = FloatArray(totalRows)
+            for (r in 1 until totalRows) {
+                rowTopsPx[r] = rowTopsPx[r - 1] + rowHeightsPx[r - 1] + spacingPx
+            }
+            val totalCanvasPx = rowTopsPx[totalRows - 1] + rowHeightsPx[totalRows - 1]
+            val canvasHeightDp = with(density) { totalCanvasPx.toDp() }
             val animatedCanvasHeight by animateDpAsState(
                 targetValue = canvasHeightDp,
                 animationSpec = motionScheme.defaultSpatialSpec(),
                 label = "widget_grid_canvas_height"
             )
+
+            fun rectHeightPx(rect: WidgetSlotRect, heights: FloatArray, gapPx: Float): Float {
+                var sum = (rect.rowSpan - 1) * gapPx
+                val endRow = (rect.row + rect.rowSpan).coerceAtMost(heights.size)
+                for (r in rect.row until endRow) {
+                    sum += heights[r]
+                }
+                return sum
+            }
 
             val latestRects by rememberUpdatedState(packResult.rects)
             val latestPlacements by rememberUpdatedState(placements)
@@ -240,12 +275,14 @@ fun PtiloWidgetGrid(
             val latestSpacing by rememberUpdatedState(spacingPx)
             val latestCols by rememberUpdatedState(safeCols)
             val latestCellWidthDp by rememberUpdatedState(cellWidthDp)
+            val latestRowTops by rememberUpdatedState(rowTopsPx)
+            val latestRowHeights by rememberUpdatedState(rowHeightsPx)
 
             fun slotBoundsPx(rect: WidgetSlotRect): FloatArray {
                 val left = rect.col * (latestCellW + latestSpacing)
-                val top = rect.row * (latestCellH + latestSpacing)
+                val top = latestRowTops.getOrElse(rect.row) { rect.row * (latestCellH + latestSpacing) }
                 val w = rect.colSpan * latestCellW + (rect.colSpan - 1) * latestSpacing
-                val h = rect.rowSpan * latestCellH + (rect.rowSpan - 1) * latestSpacing
+                val h = rectHeightPx(rect, latestRowHeights, latestSpacing)
                 return floatArrayOf(left, top, left + w, top + h, w, h)
             }
 
@@ -288,7 +325,7 @@ fun PtiloWidgetGrid(
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         } else {
                                             val cardW = latestCellWidthDp * hit.colSpan + spacing * (hit.colSpan - 1)
-                                            val cardH = cellHeight * hit.rowSpan + spacing * (hit.rowSpan - 1)
+                                            val cardH = with(density) { b[5].toDp() }
                                             interaction = GridInteraction.Dragging(
                                                 id = hit.id,
                                                 grabOffsetX = px - b[0],
@@ -340,7 +377,9 @@ fun PtiloWidgetGrid(
                                                 cellWidthPx = latestCellW,
                                                 cellHeightPx = latestCellH,
                                                 spacingPx = latestSpacing,
-                                                currentIndex = curRect.index
+                                                currentIndex = curRect.index,
+                                                rowTopsPx = latestRowTops,
+                                                rowHeightsPx = latestRowHeights
                                             )
                                             if (targetIdx != curRect.index) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -392,8 +431,10 @@ fun PtiloWidgetGrid(
                             animationSpec = motionScheme.defaultSpatialSpec(),
                             label = "ghost_x"
                         )
+                        val ghostTargetY = rowTopsPx.getOrElse(ghostRect.row) { ghostRect.row * (cellHeightPx + spacingPx) }
+                        val ghostTargetH = with(density) { rectHeightPx(ghostRect, rowHeightsPx, spacingPx).toDp() }
                         val ghostY by animateFloatAsState(
-                            targetValue = ghostRect.row * (cellHeightPx + spacingPx),
+                            targetValue = ghostTargetY,
                             animationSpec = motionScheme.defaultSpatialSpec(),
                             label = "ghost_y"
                         )
@@ -403,7 +444,7 @@ fun PtiloWidgetGrid(
                             label = "ghost_w"
                         )
                         val ghostH by animateDpAsState(
-                            targetValue = cellHeight * ghostRect.rowSpan + spacing * (ghostRect.rowSpan - 1),
+                            targetValue = ghostTargetH,
                             animationSpec = motionScheme.defaultSpatialSpec(),
                             label = "ghost_h"
                         )
@@ -427,10 +468,21 @@ fun PtiloWidgetGrid(
                     val isDraggingThis = dragState != null
                     val isResizingThis = resizeState != null
 
+                    val isFlexible = descriptor.flexibleHeight && rect.rowSpan >= 2
+                    val measureKey = "${rect.id}_${rect.colSpan}x${rect.rowSpan}_${safeCols}_${isEditing}"
                     val targetX = rect.col * (cellWidthPx + spacingPx)
-                    val targetY = rect.row * (cellHeightPx + spacingPx)
+                    val targetY = rowTopsPx.getOrElse(rect.row) { rect.row * (cellHeightPx + spacingPx) }
                     val targetW = cellWidthDp * rect.colSpan + spacing * (rect.colSpan - 1)
-                    val targetH = cellHeight * rect.rowSpan + spacing * (rect.rowSpan - 1)
+                    val minSpanH = cellHeight * rect.rowSpan + spacing * (rect.rowSpan - 1)
+                    // 只有 flexible 组件才吃自适应行高；普通组件保持标称格高。
+                    // 否则当某个 flexible 组件（如 Bento 图片墙）把所在行撑高时，
+                    // 与该行重叠的普通组件（如 2×1 标签胶囊）会被一起拉成同样的高度，
+                    // 出现「内容在底部、上方一大片空白」的拉伸。
+                    val targetH = if (isFlexible) {
+                        with(density) { rectHeightPx(rect, rowHeightsPx, spacingPx).toDp() }
+                    } else {
+                        minSpanH
+                    }
 
                     val animatedX by animateFloatAsState(
                         targetValue = targetX,
@@ -477,7 +529,8 @@ fun PtiloWidgetGrid(
                         placement.span,
                         targetW,
                         targetH,
-                        isEditing
+                        isEditing,
+                        isFlexible
                     ) {
                         PtiloWidgetScope(
                             id = rect.id,
@@ -486,15 +539,31 @@ fun PtiloWidgetGrid(
                             sizeClass = resolveWidgetSizeClass(effectiveSpan),
                             widthDp = targetW,
                             heightDp = targetH,
-                            isEditing = isEditing
+                            isEditing = isEditing,
+                            flexibleHeight = isFlexible
                         )
+                    }
+
+                    val boxSizeModifier = if (isFlexible && !isDraggingThis) {
+                        Modifier
+                            .width(drawW)
+                            .heightIn(min = minSpanH)
+                            .onSizeChanged { sz ->
+                                val hPx = sz.height.toFloat()
+                                val prev = measuredHeights[measureKey]
+                                if (prev == null || abs(prev - hPx) > 1.5f) {
+                                    measuredHeights[measureKey] = hPx
+                                }
+                            }
+                    } else {
+                        Modifier.size(width = drawW, height = drawH)
                     }
 
                     key(rect.id) {
                         Box(
                             modifier = Modifier
                                 .offset { IntOffset(drawX.roundToInt(), drawY.roundToInt()) }
-                                .size(width = drawW, height = drawH)
+                                .then(boxSizeModifier)
                                 .zIndex(if (isDraggingThis) 20f else if (isResizingThis) 10f else 2f)
                                 .graphicsLayer {
                                     scaleX = liftScale
