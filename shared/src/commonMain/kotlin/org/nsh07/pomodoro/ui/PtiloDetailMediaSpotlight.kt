@@ -22,11 +22,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,10 +56,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -283,6 +289,7 @@ internal fun DetailSpotlightEdgeOverlay(
     onCollapse: () -> Unit,
     hoverToRestore: Boolean = false,
     hoverRestoreDelayMs: Int = 450,
+    hoverZoneRatio: Float = 0.56f,
     isPhone: Boolean = false,
     suppressHover: Boolean = false,
     modifier: Modifier = Modifier
@@ -294,6 +301,7 @@ internal fun DetailSpotlightEdgeOverlay(
     val pillHovered by pillInteraction.collectIsHoveredAsState()
     val effectiveHoverRestore = hoverToRestore && !isPhone && !suppressHover
     val safeDelayMs = hoverRestoreDelayMs.coerceIn(200, 1200)
+    val safeZoneRatio = hoverZoneRatio.coerceIn(0.25f, 1.0f)
     val hoverFill = remember { Animatable(0f) }
     var swipeProgress by remember { mutableFloatStateOf(0f) }
     val swipeThresholdPx = with(LocalDensity.current) { 32.dp.toPx() }
@@ -325,6 +333,12 @@ internal fun DetailSpotlightEdgeOverlay(
         label = "spotlight_edge_pill_fg"
     )
     val fillColor = colorScheme.primaryContainer
+    val dashBorderColor by animateColorAsState(
+        targetValue = if (pillHovered) colorScheme.primary.copy(alpha = 0.90f * overlayAlpha)
+        else colorScheme.primary.copy(alpha = 0.44f * overlayAlpha),
+        animationSpec = motion.fastEffectsSpec(),
+        label = "spotlight_edge_dash_border"
+    )
     val scrimBrush = when (edge) {
         DetailSpotlightEdge.END -> Brush.horizontalGradient(
             listOf(
@@ -395,74 +409,108 @@ internal fun DetailSpotlightEdgeOverlay(
             .semantics {
                 contentDescription = when {
                     isPhone -> if (edge == DetailSpotlightEdge.END) "左滑或点击边缘区域恢复标准详情布局" else "上滑或点击边缘区域恢复标准详情布局"
-                    effectiveHoverRestore -> "悬停恢复标签或点击边缘区域恢复标准详情布局"
+                    effectiveHoverRestore -> "悬停虚线热区或点击边缘区域恢复标准详情布局"
                     else -> "点击边缘区域恢复标准详情布局"
                 }
             },
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = CircleShape,
-            color = pillColor,
-            contentColor = pillContent,
-            tonalElevation = 4.dp,
-            modifier = Modifier
-                .alpha(overlayAlpha)
-                .padding(6.dp)
-                .hoverable(pillInteraction)
+        val hoverZoneModifier = if (hoverToRestore && !isPhone) {
+            val sized = if (edge == DetailSpotlightEdge.BOTTOM) {
+                Modifier.fillMaxWidth(safeZoneRatio).widthIn(min = 128.dp).fillMaxHeight().padding(vertical = 4.dp, horizontal = 6.dp)
+            } else {
+                Modifier.fillMaxHeight(safeZoneRatio).heightIn(min = 96.dp).fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)
+            }
+            sized.hoverable(pillInteraction)
+        } else {
+            Modifier
+        }
+
+        Box(
+            modifier = hoverZoneModifier,
+            contentAlignment = Alignment.Center
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                if ((effectiveHoverRestore || isPhone) && visualFill > 0.01f) {
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        val frac = visualFill.coerceIn(0f, 1f)
-                        if (edge == DetailSpotlightEdge.END) {
-                            val fillH = size.height * frac
-                            drawRect(
-                                color = fillColor,
-                                topLeft = Offset(0f, size.height - fillH),
-                                size = androidx.compose.ui.geometry.Size(size.width, fillH)
-                            )
-                        } else {
-                            drawRect(
-                                color = fillColor,
-                                topLeft = Offset.Zero,
-                                size = androidx.compose.ui.geometry.Size(size.width * frac, size.height)
-                            )
+            if (hoverToRestore && !isPhone) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val radiusPx = 14.dp.toPx()
+                    if (visualFill > 0.01f && effectiveHoverRestore) {
+                        drawRoundRect(
+                            color = fillColor.copy(alpha = 0.18f * overlayAlpha),
+                            cornerRadius = CornerRadius(radiusPx, radiusPx)
+                        )
+                    }
+                    drawRoundRect(
+                        color = dashBorderColor,
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                        style = Stroke(
+                            width = if (pillHovered) 1.8.dp.toPx() else 1.2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                        )
+                    )
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = pillColor,
+                contentColor = pillContent,
+                tonalElevation = 4.dp,
+                modifier = Modifier
+                    .alpha(overlayAlpha)
+                    .padding(6.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if ((effectiveHoverRestore || isPhone) && visualFill > 0.01f) {
+                        Canvas(modifier = Modifier.matchParentSize()) {
+                            val frac = visualFill.coerceIn(0f, 1f)
+                            if (edge == DetailSpotlightEdge.END) {
+                                val fillH = size.height * frac
+                                drawRect(
+                                    color = fillColor,
+                                    topLeft = Offset(0f, size.height - fillH),
+                                    size = androidx.compose.ui.geometry.Size(size.width, fillH)
+                                )
+                            } else {
+                                drawRect(
+                                    color = fillColor,
+                                    topLeft = Offset.Zero,
+                                    size = androidx.compose.ui.geometry.Size(size.width * frac, size.height)
+                                )
+                            }
                         }
                     }
-                }
-                if (edge == DetailSpotlightEdge.END) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = pillContent.copy(alpha = 0.42f),
-                            modifier = Modifier.width(3.dp).height(18.dp)
-                        ) {}
-                        Text(if (isPhone) "左滑" else "详情", style = typography.labelSmall)
-                    }
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = pillContent.copy(alpha = 0.42f),
-                            modifier = Modifier.width(18.dp).height(3.dp)
-                        ) {}
-                        Text(
-                            text = when {
-                                isPhone -> "上滑或点击恢复详情"
-                                effectiveHoverRestore -> "悬停恢复详情"
-                                else -> "点击恢复详情"
-                            },
-                            style = typography.labelSmall
-                        )
+                    if (edge == DetailSpotlightEdge.END) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = pillContent.copy(alpha = 0.42f),
+                                modifier = Modifier.width(3.dp).height(18.dp)
+                            ) {}
+                            Text(if (isPhone) "左滑" else "详情", style = typography.labelSmall)
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = pillContent.copy(alpha = 0.42f),
+                                modifier = Modifier.width(18.dp).height(3.dp)
+                            ) {}
+                            Text(
+                                text = when {
+                                    isPhone -> "上滑或点击恢复详情"
+                                    effectiveHoverRestore -> "悬停恢复详情"
+                                    else -> "点击恢复详情"
+                                },
+                                style = typography.labelSmall
+                            )
+                        }
                     }
                 }
             }

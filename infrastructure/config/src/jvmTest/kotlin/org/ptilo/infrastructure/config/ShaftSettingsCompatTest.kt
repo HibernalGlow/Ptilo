@@ -115,8 +115,32 @@ class ShaftSettingsCompatTest {
         val clamped = ShaftSettingsCompat.importFromJson(
             """{"ptiloExtensions":{"detailSidebarWidthDp":9999}}"""
         ).settings
-        assertEquals(640, clamped.detailSidebarWidthDp)
+        assertEquals(820, clamped.detailSidebarWidthDp) // matches UI slider max (DETAIL_SIDEBAR_MAX_WIDTH_DP)
         assertFalse(clamped.detailSidebarPlaceholderEnabled)
+    }
+
+    @Test
+    fun testBusinessTogglesAndExternalProgramsSurviveRoundTrip() {
+        val custom = PtiloSettings(
+            browsing = BrowsingSettings(filterMutedInFeeds = true),
+            navigation = NavigationSettings(showR18TabInRecommend = true),
+        ).let { settings ->
+            settings.copy(
+                ptiloExtensions = settings.ptiloExtensions.copy(
+                    externalImageProgram = "/usr/bin/eog",
+                    externalNovelProgram = "/usr/bin/okular",
+                )
+            )
+        }
+        val imported = ShaftSettingsCompat.importFromJson(ShaftSettingsCompat.exportToJson(custom)).settings
+        assertTrue("filterMutedInFeeds must persist", imported.filterMutedInFeeds)
+        assertTrue("showR18TabInRecommend must persist", imported.showR18TabInRecommend)
+        assertEquals("/usr/bin/eog", imported.ptiloExtensions.externalImageProgram)
+        assertEquals("/usr/bin/okular", imported.ptiloExtensions.externalNovelProgram)
+        // defaultNovelExportFormat is consumed from novelReader; export now writes that copy.
+        val withNovel = custom.copy(novelReader = custom.novelReader.copy(defaultNovelExportFormat = "md"))
+        val importedNovel = ShaftSettingsCompat.importFromJson(ShaftSettingsCompat.exportToJson(withNovel)).settings
+        assertEquals("md", importedNovel.defaultNovelExportFormat)
     }
 
     @Test

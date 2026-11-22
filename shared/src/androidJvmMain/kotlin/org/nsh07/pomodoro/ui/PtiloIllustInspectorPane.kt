@@ -769,6 +769,9 @@ internal fun IllustInspectorPane(
                                                 onOpenViewer = onOpenViewer,
                                                 overlay = overlay,
                                                 spotlightExpanded = spotlightProgress > 0.25f,
+                                                imageReaderMode = settings.ptiloExtensions.imageReaderMode,
+                                                bindingPreset = settings.ptiloExtensions.readerBindingPreset,
+                                                readingDirection = settings.ptiloExtensions.readerReadingDirection,
                                                 floatingTitle = {
                                                     CompactFloatingTitle(
                                                         illust = displayIllust,
