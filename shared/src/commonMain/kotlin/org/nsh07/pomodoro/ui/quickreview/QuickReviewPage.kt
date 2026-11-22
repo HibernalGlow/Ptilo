@@ -124,6 +124,7 @@ internal fun QuickReviewPage(
     onUpdateSettings: (PtiloSettings) -> Unit = {}
 ) {
     var showOptions by rememberSaveable { mutableStateOf(false) }
+    var showBindingEditor by rememberSaveable { mutableStateOf(false) }
     if (showOptions) {
         val updateFeedLayout = LocalPtiloUpdateFeedLayout.current
         QuickReviewOptionsPanel(
@@ -133,12 +134,32 @@ internal fun QuickReviewPage(
             onReset = { showOptions = false; onAction(QuickReviewCommand.ResetRead(it)) },
             feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
             onFeedLayoutChange = { mode -> updateFeedLayout?.invoke(FeedLayoutDestination.QUICK_REVIEW, mode) },
+            imageReaderMode = settings.ptiloExtensions.imageReaderMode,
+            onImageReaderModeChange = { mode ->
+                onUpdateSettings(settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(imageReaderMode = mode)))
+            },
+            bindingPreset = settings.ptiloExtensions.readerBindingPreset,
+            onBindingPresetChange = { preset ->
+                onUpdateSettings(settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(readerBindingPreset = preset)))
+            },
+            readingDirection = settings.ptiloExtensions.readerReadingDirection,
+            onReadingDirectionChange = { mode ->
+                onUpdateSettings(settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(readerReadingDirection = mode)))
+            },
+            onOpenBindingEditor = { showOptions = false; showBindingEditor = true },
             autoAdvance = settings.ptiloExtensions.completeBatchAdvances,
             onAutoAdvanceChange = { enabled ->
                 onUpdateSettings(
                     settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(completeBatchAdvances = enabled))
                 )
             }
+        )
+    }
+    if (showBindingEditor) {
+        org.nsh07.pomodoro.ui.settingsScreen.readerBindings.ReaderBindingsEditorHost(
+            settings = settings,
+            onUpdateSettings = onUpdateSettings,
+            onDismiss = { showBindingEditor = false },
         )
     }
     val batch = state.batch
