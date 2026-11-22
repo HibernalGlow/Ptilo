@@ -215,6 +215,18 @@ class BookmarkTagMigrationTest {
     }
 
     @Test
+    fun workBookmarkTagsAreExposedThroughApplicationLayer() = runBlocking {
+        val gateway = MigrationFakeGateway()
+        gateway.detailTags[701L] = listOf(BookmarkTagDto("a"), BookmarkTagDto("b", isRegistered = true))
+
+        val response = useCases(gateway).getWorkBookmarkTags(701L)
+
+        assertTrue(response.ok)
+        assertEquals(listOf("a", "b"), response.data!!.map { it.name })
+        assertTrue(response.data!!.any { it.isRegistered })
+    }
+
+    @Test
     fun invalidArgumentsAreRejected() = runBlocking {
         val useCases = useCases(MigrationFakeGateway())
         assertEquals(ErrorCode.INVALID_ARGUMENT, useCases.migrateBookmarkTag(" ").error?.code)
