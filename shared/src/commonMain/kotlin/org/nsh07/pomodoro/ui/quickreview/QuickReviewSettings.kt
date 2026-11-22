@@ -35,7 +35,8 @@ internal fun QuickReviewSettingsItem(
         var retry by remember { mutableIntStateOf(0) }
         var showBindingEditor by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
-        LaunchedEffect(retry) {
+        val imported = importedReviewRevision.collectAsState().value
+        LaunchedEffect(retry, imported) {
             try {
                 val loaded = quickReviewTransaction { it.preferences(accountId) to (it.currentBatch(accountId) != null) }
                 saved = loaded.first; hasBatch = loaded.second; error = null
