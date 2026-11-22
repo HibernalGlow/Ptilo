@@ -155,6 +155,22 @@ internal fun AppearanceSettingsDetailPane(
                                     }
                                 )
                             }
+                            if (settings.artworkDetail.detailMediaSpotlightShowToolbar) {
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                    DetailSpotlightToolbarDock.entries.forEachIndexed { idx, dock ->
+                                        SegmentedButton(
+                                            selected = settings.artworkDetail.detailMediaSpotlightToolbarDock == dock,
+                                            onClick = {
+                                                onUpdateSettings(settings.copy(
+                                                    artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightToolbarDock = dock)
+                                                ))
+                                            },
+                                            shape = SegmentedButtonDefaults.itemShape(idx, DetailSpotlightToolbarDock.entries.size),
+                                            label = { Text(dock.displayName, style = typography.labelMedium) }
+                                        )
+                                    }
+                                }
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("侧栏弹开时允许超出侧栏宽度", style = typography.bodyMedium)
@@ -217,6 +233,31 @@ internal fun AppearanceSettingsDetailPane(
                                     )
                                     val sec = ((hoverDelayDraft / 50f).roundToInt() * 50) / 1000f
                                     Text("${"%.2f".format(sec)} 秒", style = typography.labelMedium)
+                                }
+                                var hoverZoneDraft by remember(settings.artworkDetail.detailMediaSpotlightHoverZoneRatio) {
+                                    mutableFloatStateOf(
+                                        settings.artworkDetail.detailMediaSpotlightHoverZoneRatio.coerceIn(0.25f, 1.0f)
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("悬停热区大小", style = typography.bodyMedium)
+                                    Slider(
+                                        value = hoverZoneDraft,
+                                        onValueChange = { hoverZoneDraft = it },
+                                        valueRange = 0.25f..1.0f,
+                                        steps = 14,
+                                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                        onValueChangeFinished = {
+                                            val snapped = ((hoverZoneDraft * 20f).roundToInt() / 20f).coerceIn(0.25f, 1.0f)
+                                            onUpdateSettings(settings.copy(
+                                                artworkDetail = settings.artworkDetail.copy(
+                                                    detailMediaSpotlightHoverZoneRatio = snapped
+                                                )
+                                            ))
+                                        }
+                                    )
+                                    val pct = (((hoverZoneDraft * 20f).roundToInt() / 20f) * 100f).roundToInt()
+                                    Text("$pct%", style = typography.labelMedium)
                                 }
                             }
                         }
