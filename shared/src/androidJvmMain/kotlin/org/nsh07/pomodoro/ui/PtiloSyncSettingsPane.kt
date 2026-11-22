@@ -20,6 +20,8 @@ import org.nsh07.pomodoro.ui.settingsScreen.components.SliderListItem
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.bottomListItemShape
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.HistoryRepository
 import org.ptilo.core.domain.PtiloSettings
@@ -239,29 +241,33 @@ internal fun PtiloSyncSettingsPane(
                         )
                     },
                     confirmButton = {
-                        Button(
-                            onClick = {
-                                showZipPathDialog = false
-                                busy = true
-                                scope.launch {
-                                    val res = coordinator.importZip(File(zipPath.trim()), settings)
-                                    res.onSuccess { restored ->
-                                        onUpdateSettings(restored)
-                                        onAccountRestored()
-                                        statusMessage = "已成功从 ZIP 恢复设置与元数据"
-                                        statusIsError = false
-                                    }.onFailure { err ->
-                                        statusMessage = "ZIP 恢复失败：${err.message}"
-                                        statusIsError = true
+                        PtiloDisableSelection {
+                            Button(
+                                onClick = {
+                                    showZipPathDialog = false
+                                    busy = true
+                                    scope.launch {
+                                        val res = coordinator.importZip(File(zipPath.trim()), settings)
+                                        res.onSuccess { restored ->
+                                            onUpdateSettings(restored)
+                                            onAccountRestored()
+                                            statusMessage = "已成功从 ZIP 恢复设置与元数据"
+                                            statusIsError = false
+                                        }.onFailure { err ->
+                                            statusMessage = "ZIP 恢复失败：${err.message}"
+                                            statusIsError = true
+                                        }
+                                        busy = false
                                     }
-                                    busy = false
-                                }
-                            },
-                            shape = CircleShape
-                        ) { Text("开始恢复") }
+                                },
+                                shape = CircleShape
+                            ) { Text("开始恢复") }
+                        }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showZipPathDialog = false }) { Text("取消") }
+                        PtiloDisableSelection {
+                            TextButton(onClick = { showZipPathDialog = false }) { Text("取消") }
+                        }
                     }
                 )
             }
@@ -291,27 +297,29 @@ internal fun PtiloSyncSettingsPane(
                 content = { Text("同步服务") },
                 supportingContent = { Text("选择 WebDAV 或自有 GitHub 仓库，数据不经过第三方中转") },
                 trailingContent = {
-                    Box {
-                        FilledTonalButton(
-                            onClick = { providerMenuExpanded = true },
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                            modifier = Modifier.height(34.dp)
-                        ) {
-                            Text("${settings.syncProvider.displayName} ▾", style = typography.labelMedium)
-                        }
-                        DropdownMenu(
-                            expanded = providerMenuExpanded,
-                            onDismissRequest = { providerMenuExpanded = false }
-                        ) {
-                            SyncProviderType.entries.forEach { provider ->
-                                DropdownMenuItem(
-                                    text = { Text(provider.displayName) },
-                                    onClick = {
-                                        providerMenuExpanded = false
-                                        onUpdateSettings(settings.copy(sync = settings.sync.copy(syncProvider = provider)))
-                                    }
-                                )
+                    PtiloDisableSelection {
+                        Box {
+                            FilledTonalButton(
+                                onClick = { providerMenuExpanded = true },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Text("${settings.syncProvider.displayName} ▾", style = typography.labelMedium)
+                            }
+                            DropdownMenu(
+                                expanded = providerMenuExpanded,
+                                onDismissRequest = { providerMenuExpanded = false }
+                            ) {
+                                SyncProviderType.entries.forEach { provider ->
+                                    DropdownMenuItem(
+                                        text = { Text(provider.displayName) },
+                                        onClick = {
+                                            providerMenuExpanded = false
+                                            onUpdateSettings(settings.copy(sync = settings.sync.copy(syncProvider = provider)))
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -418,92 +426,98 @@ internal fun PtiloSyncSettingsPane(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilledTonalButton(
-                                        onClick = {
-                                            if (busy) return@FilledTonalButton
-                                            val saved = persistSyncConfigAndCreds()
-                                            busy = true
-                                            statusMessage = "正在创建默认私有仓库..."
-                                            scope.launch {
-                                                val res = coordinator.createPrivateGithubRepo(
-                                                    saved.syncGithubRepo.ifBlank { "ptilo-sync-backup" }
-                                                )
-                                                res.onSuccess { fullName ->
-                                                    githubRepo = fullName
-                                                    onUpdateSettings(saved.copy(sync = saved.sync.copy(syncGithubRepo = fullName)))
-                                                    statusMessage = "已创建私有仓库：$fullName"
-                                                    statusIsError = false
-                                                }.onFailure { err ->
-                                                    statusMessage = "创建失败：${err.message}"
-                                                    statusIsError = true
+                                    PtiloDisableSelection {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                if (busy) return@FilledTonalButton
+                                                val saved = persistSyncConfigAndCreds()
+                                                busy = true
+                                                statusMessage = "正在创建默认私有仓库..."
+                                                scope.launch {
+                                                    val res = coordinator.createPrivateGithubRepo(
+                                                        saved.syncGithubRepo.ifBlank { "ptilo-sync-backup" }
+                                                    )
+                                                    res.onSuccess { fullName ->
+                                                        githubRepo = fullName
+                                                        onUpdateSettings(saved.copy(sync = saved.sync.copy(syncGithubRepo = fullName)))
+                                                        statusMessage = "已创建私有仓库：$fullName"
+                                                        statusIsError = false
+                                                    }.onFailure { err ->
+                                                        statusMessage = "创建失败：${err.message}"
+                                                        statusIsError = true
+                                                    }
+                                                    busy = false
                                                 }
-                                                busy = false
-                                            }
-                                        },
-                                        enabled = !busy && githubToken.isNotBlank(),
-                                        shape = CircleShape
-                                    ) { Text("新建默认私有仓库") }
+                                            },
+                                            enabled = !busy && githubToken.isNotBlank(),
+                                            shape = CircleShape
+                                        ) { Text("新建默认私有仓库") }
+                                    }
                                 }
                             }
                         }
 
                         if (settings.syncProvider != SyncProviderType.NONE) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        val saved = persistSyncConfigAndCreds()
-                                        busy = true
-                                        statusMessage = "正在测试连接..."
-                                        statusIsError = false
-                                        scope.launch {
-                                            val res = coordinator.testConnection(saved)
-                                            res.onSuccess { msg ->
-                                                statusMessage = msg
-                                                statusIsError = false
-                                            }.onFailure { err ->
-                                                statusMessage = err.message ?: "连接失败"
-                                                statusIsError = true
-                                            }
-                                            busy = false
-                                        }
-                                    },
-                                    enabled = !busy,
-                                    shape = CircleShape
-                                ) { Text("保存并测试") }
-
-                                Button(
-                                    onClick = {
-                                        val saved = persistSyncConfigAndCreds()
-                                        busy = true
-                                        statusMessage = "正在执行双向同步..."
-                                        statusIsError = false
-                                        scope.launch {
-                                            val (res, updated) = coordinator.syncNow(saved)
-                                            onUpdateSettings(updated)
-                                            statusMessage = res.message
-                                            statusIsError = !res.ok
-                                            busy = false
-                                        }
-                                    },
-                                    enabled = !busy,
-                                    shape = CircleShape
+                            PtiloDisableSelection {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(painterResource(Res.drawable.refresh), contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(if (busy) "同步中..." else "立即同步")
+                                    OutlinedButton(
+                                        onClick = {
+                                            val saved = persistSyncConfigAndCreds()
+                                            busy = true
+                                            statusMessage = "正在测试连接..."
+                                            statusIsError = false
+                                            scope.launch {
+                                                val res = coordinator.testConnection(saved)
+                                                res.onSuccess { msg ->
+                                                    statusMessage = msg
+                                                    statusIsError = false
+                                                }.onFailure { err ->
+                                                    statusMessage = err.message ?: "连接失败"
+                                                    statusIsError = true
+                                                }
+                                                busy = false
+                                             }
+                                        },
+                                        enabled = !busy,
+                                        shape = CircleShape
+                                    ) { Text("保存并测试") }
+
+                                    Button(
+                                        onClick = {
+                                            val saved = persistSyncConfigAndCreds()
+                                            busy = true
+                                            statusMessage = "正在执行双向同步..."
+                                            statusIsError = false
+                                            scope.launch {
+                                                val (res, updated) = coordinator.syncNow(saved)
+                                                onUpdateSettings(updated)
+                                                statusMessage = res.message
+                                                statusIsError = !res.ok
+                                                busy = false
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        shape = CircleShape
+                                    ) {
+                                        Icon(painterResource(Res.drawable.refresh), contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(if (busy) "同步中..." else "立即同步")
+                                    }
                                 }
                             }
                         }
 
                         statusMessage?.let { msg ->
-                            Text(
-                                text = msg,
-                                style = typography.bodySmall,
-                                color = if (statusIsError) colorScheme.error else colorScheme.primary
-                            )
+                            PtiloSelectionContainer {
+                                Text(
+                                    text = msg,
+                                    style = typography.bodySmall,
+                                    color = if (statusIsError) colorScheme.error else colorScheme.primary
+                                )
+                            }
                         }
 
                         if (settings.syncLastTimestamp > 0L) {
@@ -512,11 +526,13 @@ internal fun PtiloSyncSettingsPane(
                                     .atZone(ZoneId.systemDefault())
                                     .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
                             }
-                            Text(
-                                text = "上次同步：$timeStr · ${settings.syncLastSummary}",
-                                style = typography.labelSmall,
-                                color = colorScheme.onSurfaceVariant
-                            )
+                            PtiloSelectionContainer {
+                                Text(
+                                    text = "上次同步：$timeStr · ${settings.syncLastSummary}",
+                                    style = typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -545,14 +561,16 @@ internal fun PtiloSyncSettingsPane(
                 leadingContent = { Icon(painterResource(Res.drawable.bolt), contentDescription = null) },
                 content = { Text("冲突合并策略") },
                 supportingContent = {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                        SyncConflictPolicy.entries.forEachIndexed { idx, policy ->
-                            SegmentedButton(
-                                selected = settings.syncConflictPolicy == policy,
-                                onClick = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncConflictPolicy = policy))) },
-                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = SyncConflictPolicy.entries.size),
-                                label = { Text(policy.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            )
+                    PtiloDisableSelection {
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                            SyncConflictPolicy.entries.forEachIndexed { idx, policy ->
+                                SegmentedButton(
+                                    selected = settings.syncConflictPolicy == policy,
+                                    onClick = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncConflictPolicy = policy))) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = SyncConflictPolicy.entries.size),
+                                    label = { Text(policy.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                )
+                            }
                         }
                     }
                 },
@@ -575,16 +593,18 @@ internal fun PtiloSyncSettingsPane(
         }
 
         item {
-            SliderListItem(
-                value = settings.syncIntervalMinutes.toFloat(),
-                valueRange = 15f..360f,
-                enabled = settings.syncAutoEnabled,
-                label = "周期同步间隔",
-                trailingLabel = { "${it.roundToInt()} 分钟" },
-                trailingIcon = { Icon(painterResource(Res.drawable.refresh), null) },
-                shape = bottomListItemShape,
-                onValueChangeFinished = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncIntervalMinutes = it.roundToInt()))) }
-            )
+            PtiloDisableSelection {
+                SliderListItem(
+                    value = settings.syncIntervalMinutes.toFloat(),
+                    valueRange = 15f..360f,
+                    enabled = settings.syncAutoEnabled,
+                    label = "周期同步间隔",
+                    trailingLabel = { "${it.roundToInt()} 分钟" },
+                    trailingIcon = { Icon(painterResource(Res.drawable.refresh), null) },
+                    shape = bottomListItemShape,
+                    onValueChangeFinished = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncIntervalMinutes = it.roundToInt()))) }
+                )
+            }
         }
 
         item { Spacer(Modifier.height(14.dp)) }
@@ -616,20 +636,22 @@ internal fun PtiloSyncSettingsPane(
                             maxLines = 6,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = {
-                                    val ok = onImportJson(jsonText)
-                                    statusMessage = if (ok) s.restoreFileSuccess else "${s.restoreFailed}JSON 格式无效"
-                                    statusIsError = !ok
-                                },
-                                enabled = jsonText.isNotBlank(),
-                                shape = CircleShape
-                            ) { Text(s.importJsonBtn) }
-                            FilledTonalButton(
-                                onClick = { jsonText = onExportJson() },
-                                shape = CircleShape
-                            ) { Text(s.exportJsonBtn) }
+                        PtiloDisableSelection {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        val ok = onImportJson(jsonText)
+                                        statusMessage = if (ok) s.restoreFileSuccess else "${s.restoreFailed}JSON 格式无效"
+                                        statusIsError = !ok
+                                    },
+                                    enabled = jsonText.isNotBlank(),
+                                    shape = CircleShape
+                                ) { Text(s.importJsonBtn) }
+                                FilledTonalButton(
+                                    onClick = { jsonText = onExportJson() },
+                                    shape = CircleShape
+                                ) { Text(s.exportJsonBtn) }
+                            }
                         }
                     }
                 }

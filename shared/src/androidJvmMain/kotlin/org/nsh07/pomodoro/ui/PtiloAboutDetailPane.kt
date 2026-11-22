@@ -20,6 +20,8 @@ import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.gavel
 import tomato.shared.generated.resources.github
 import tomato.shared.generated.resources.info
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 
 /**
  * 独立关于界面（仿 Tomato `AboutScreen.kt` Expressive 风格 + i18n）：
@@ -49,27 +51,31 @@ internal fun AboutPtiloDetailPane(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    PtiloExpressiveLogo(size = 76.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Ptilo",
-                            style = typography.headlineMediumEmphasized,
-                            color = colorScheme.primary
-                        )
-                        Surface(shape = CircleShape, color = colorScheme.primaryContainer) {
+                    PtiloDisableSelection {
+                        PtiloExpressiveLogo(size = 76.dp)
+                    }
+                    PtiloSelectionContainer(modifier = Modifier.weight(1f)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = s.versionLabel,
-                                style = typography.labelMedium,
-                                color = colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                text = "Ptilo",
+                                style = typography.headlineMediumEmphasized,
+                                color = colorScheme.primary
+                            )
+                            Surface(shape = CircleShape, color = colorScheme.primaryContainer) {
+                                Text(
+                                    text = s.versionLabel,
+                                    style = typography.labelMedium,
+                                    color = colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = s.aboutTagline,
+                                style = typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant
                             )
                         }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = s.aboutTagline,
-                            style = typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -78,10 +84,18 @@ internal fun AboutPtiloDetailPane(
         item {
             SegmentedListItem(
                 onClick = { uriHandler.openUri("https://github.com/nsh07/Tomato") },
-                leadingContent = { Icon(painterResource(Res.drawable.github), contentDescription = null) },
+                leadingContent = {
+                    PtiloDisableSelection {
+                        Icon(painterResource(Res.drawable.github), contentDescription = null)
+                    }
+                },
                 content = { Text(s.upstreamTomatoTitle) },
                 supportingContent = { Text(s.upstreamTomatoDesc) },
-                trailingContent = { Text(s.openRepoBtn, style = typography.labelMedium, color = colorScheme.primary) },
+                trailingContent = {
+                    PtiloDisableSelection {
+                        Text(s.openRepoBtn, style = typography.labelMedium, color = colorScheme.primary)
+                    }
+                },
                 colors = listItemColors,
                 shapes = segmentedListItemShapes(0, 4)
             )
@@ -89,10 +103,18 @@ internal fun AboutPtiloDetailPane(
         item {
             SegmentedListItem(
                 onClick = { uriHandler.openUri("https://github.com/CeuiLiSA/Pixiv-Shaft") },
-                leadingContent = { Icon(painterResource(Res.drawable.github), contentDescription = null) },
+                leadingContent = {
+                    PtiloDisableSelection {
+                        Icon(painterResource(Res.drawable.github), contentDescription = null)
+                    }
+                },
                 content = { Text(s.upstreamShaftTitle) },
                 supportingContent = { Text(s.upstreamShaftDesc) },
-                trailingContent = { Text(s.openRepoBtn, style = typography.labelMedium, color = colorScheme.primary) },
+                trailingContent = {
+                    PtiloDisableSelection {
+                        Text(s.openRepoBtn, style = typography.labelMedium, color = colorScheme.primary)
+                    }
+                },
                 colors = listItemColors,
                 shapes = segmentedListItemShapes(1, 4)
             )
@@ -100,9 +122,17 @@ internal fun AboutPtiloDetailPane(
         item {
             SegmentedListItem(
                 onClick = {},
-                leadingContent = { Icon(painterResource(Res.drawable.info), contentDescription = null) },
+                leadingContent = {
+                    PtiloDisableSelection {
+                        Icon(painterResource(Res.drawable.info), contentDescription = null)
+                    }
+                },
                 content = { Text(s.cliIntegrationTitle) },
-                supportingContent = { Text(s.cliIntegrationDesc) },
+                supportingContent = {
+                    PtiloSelectionContainer {
+                        Text(s.cliIntegrationDesc)
+                    }
+                },
                 colors = listItemColors,
                 shapes = segmentedListItemShapes(2, 4)
             )
@@ -110,10 +140,18 @@ internal fun AboutPtiloDetailPane(
         item {
             SegmentedListItem(
                 onClick = { showLicense = true },
-                leadingContent = { Icon(painterResource(Res.drawable.gavel), contentDescription = null) },
+                leadingContent = {
+                    PtiloDisableSelection {
+                        Icon(painterResource(Res.drawable.gavel), contentDescription = null)
+                    }
+                },
                 content = { Text(s.licenseTitle) },
                 supportingContent = { Text(s.licenseDesc) },
-                trailingContent = { Text(s.viewLicenseBtn, style = typography.labelMedium, color = colorScheme.primary) },
+                trailingContent = {
+                    PtiloDisableSelection {
+                        Text(s.viewLicenseBtn, style = typography.labelMedium, color = colorScheme.primary)
+                    }
+                },
                 colors = listItemColors,
                 shapes = segmentedListItemShapes(3, 4)
             )
