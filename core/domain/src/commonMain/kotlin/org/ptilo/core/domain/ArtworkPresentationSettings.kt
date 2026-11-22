@@ -29,6 +29,8 @@ data class ArtworkCardSettings(
     val cardShowBookmarks: Boolean = true,
     val cardShowBadges: Boolean = true,
     val cardShowQuickDownload: Boolean = false,
+    val cardShowTags: Boolean = false,
+    val socialCardInformation: CardInformationPreferences = CardInformationPreferences(),
 )
 
 data class FeedPresentationSettings(

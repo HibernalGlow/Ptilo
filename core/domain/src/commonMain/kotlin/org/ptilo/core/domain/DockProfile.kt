@@ -2,7 +2,7 @@ package org.ptilo.core.domain
 
 import kotlinx.serialization.Serializable
 
-private val defaultHiddenDockTabs = listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS")
+private val defaultHiddenDockTabs = listOf("SEARCH", "LIBRARY", "QUICK_REVIEW", "NOVELS", "DOWNLOADS", "SETTINGS")
 
 /** The device platform, independent of the current window size. */
 enum class DockPlatform {
