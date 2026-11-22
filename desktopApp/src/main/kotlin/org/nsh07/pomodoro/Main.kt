@@ -8,6 +8,7 @@ package org.nsh07.pomodoro
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,8 @@ fun main() = application {
             modules(ptiloCoreModule)
         }
     }
+
+    LaunchedEffect(Unit) { hostDesktopPresetCollection(GlobalContext.get().get()) }
 
     val settingsRepository = GlobalContext.get().get<SettingsRepository>()
     val initialSettings = remember { settingsRepository.load() }

@@ -23,16 +23,12 @@ import org.ptilo.infrastructure.network.OkHttpPixivAuthGateway
 import org.ptilo.infrastructure.network.PixivAppApiClient
 import org.ptilo.infrastructure.network.PixivDiagnosticsClient
 import org.ptilo.infrastructure.network.PixivDownloadClient
-import org.ptilo.infrastructure.storage.SqliteAccountRepository
-import org.ptilo.infrastructure.storage.SqliteHistoryRepository
-import org.ptilo.infrastructure.storage.SqliteMuteRepository
-import org.ptilo.infrastructure.storage.SqliteSettingsRepository
-import org.ptilo.infrastructure.storage.SqliteTaskRepository
-import org.ptilo.infrastructure.storage.SqliteWatchLaterRepository
+import org.ptilo.infrastructure.storage.JvmPtiloStorageProvider
+import org.ptilo.infrastructure.storage.PtiloStorageProvider
 import org.ptilo.mcp.PtiloMcpToolRegistry
 import org.ptilo.plugins.host.PtiloPluginHost
 
-class PtiloRootCommand : CliktCommand(name = "ptilo") {
+class PtiloRootCommand(private val storage: () -> PtiloStorageProvider) : CliktCommand(name = "ptilo") {
     override fun help(context: Context) = "Ptilo — Agent-First Pixiv CLI & Desktop Client (Tomato + Shaft Core)"
 
     private val json by option("--json", help = "以结构化 JSON Envelope 输出结果").flag(default = false)
@@ -42,7 +38,9 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
     private val accountUid by option("--account", "-u", help = "指定本次命令使用的已保存 Pixiv 账号 UID（多账号隔离）").long()
 
     override fun run() {
-        val baseAccountRepo = SqliteAccountRepository()
+        val provider = storage()
+        if (provider is AutoCloseable) currentContext.callOnClose(provider::close)
+        val baseAccountRepo = provider.accountRepository
         val accountRepo: AccountRepository = accountUid?.let { uid ->
             if (baseAccountRepo.getAllAccounts().none { it.userId == uid }) {
                 val errResp = PtiloResponse.failure<Map<String, String>>(ErrorCode.NOT_FOUND, "未找到指定账号 UID=$uid，请先运行 ptilo auth list 查看")
@@ -55,11 +53,11 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
             }
             ScopedAccountRepository(baseAccountRepo, uid)
         } ?: baseAccountRepo
-        val taskRepo = SqliteTaskRepository()
-        val settingsRepo = SqliteSettingsRepository()
-        val historyRepo = SqliteHistoryRepository()
-        val muteRepo = SqliteMuteRepository()
-        val watchLaterRepo = SqliteWatchLaterRepository()
+        val taskRepo = provider.taskRepository
+        val settingsRepo = provider.settingsRepository
+        val historyRepo = provider.historyRepository
+        val muteRepo = provider.muteRepository
+        val watchLaterRepo = provider.watchLaterRepository
 
         val authGateway = OkHttpPixivAuthGateway()
         val apiGateway = PixivAppApiClient(accountRepo, authGateway)
@@ -76,10 +74,12 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
             watchLaterRepository = watchLaterRepo,
             downloadGateway = downloadGateway,
             recommendationHistory = org.ptilo.core.application.RecommendationHistoryUseCase(
-                org.ptilo.infrastructure.storage.SqlRecommendationHistoryRepository(org.ptilo.infrastructure.storage.JdbcRecommendationHistoryStore()),
+                provider.recommendationHistoryRepository,
                 accountRepo, settingsRepo
             )
         )
+        val collector = org.ptilo.core.application.PresetCollectorUseCases(provider.presetCollectionRepository, apiGateway, accountRepo, settingsRepo, mute = muteRepo)
+        val scheduler = org.ptilo.core.application.PresetCollectionScheduler(collector, settingsRepo, accountRepo)
         val downloadUseCases = DownloadAndTaskUseCases(apiGateway, downloadGateway, taskRepo, settingsRepo)
         val settingsUseCases = SettingsUseCases(settingsRepo, diagnosticsGateway, accountRepo)
         val pluginHostLazy = lazy {
@@ -101,6 +101,7 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
                 download = downloadUseCases,
                 settings = settingsUseCases,
                 mcp = mcpRegistry,
+                presetCollection = CliPresetCollection(collector, scheduler, accountRepo, settingsRepo),
                 pluginHostProvider = { pluginHostLazy.value },
                 echo = { message, isError -> echo(message, err = isError) }
             )
@@ -108,7 +109,8 @@ class PtiloRootCommand : CliktCommand(name = "ptilo") {
     }
 }
 
-fun buildPtiloCli(): CliktCommand = PtiloRootCommand().subcommands(
+fun buildPtiloCli(storage: () -> PtiloStorageProvider = { JvmPtiloStorageProvider() }): CliktCommand = PtiloRootCommand(storage).subcommands(
+    PresetCommand().subcommands(PresetCollectCommand()),
     AuthCommand().subcommands(AuthStatusCommand(), AuthLoginCommand(), AuthListCommand(), AuthSwitchCommand(), AuthRemoveCommand(), AuthCopyTokenCommand()),
     FeedCommand().subcommands(
         FeedHomeCommand(),
