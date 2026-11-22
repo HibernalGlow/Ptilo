@@ -27,6 +27,9 @@ import org.ptilo.core.domain.PixivNovel
 import org.ptilo.core.domain.PixivTag
 import org.ptilo.core.domain.PixivUser
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.PresetCollectionGateway
+import org.ptilo.core.domain.PresetCollectionPage
+import org.ptilo.core.domain.ShaftSearchFilterV3
 import org.ptilo.core.domain.SearchSortType
 import org.ptilo.core.domain.SearchTargetType
 import org.ptilo.core.domain.toWorkTagDetails
@@ -35,7 +38,7 @@ import java.io.IOException
 class PixivAppApiClient(
     private val accountRepository: AccountRepository,
     private val authGateway: AuthGateway
-) : PixivGateway {
+) : PixivGateway, PresetCollectionGateway {
 
     private val apiHost = "https://app-api.pixiv.net"
     private val json = Json { ignoreUnknownKeys = true }
@@ -191,26 +194,57 @@ class PixivAppApiClient(
     override suspend fun searchIllustsV3(
         settings: PtiloSettings,
         query: String,
-        filter: org.ptilo.core.domain.ShaftSearchFilterV3,
+        filter: ShaftSearchFilterV3,
         todayIso: String,
         offset: Int,
         cursor: String?
-    ): PagedItems<PixivIllust> {
-        val account = accountRepository.getActiveAccount()
-        return withContext(Dispatchers.IO) {
-            if (cursor != null) return@withContext parseIllustList(getJson(settings, cursor, account))
-            val client = createClient(settings, account).newBuilder().apply {
-                if (offset > 0) addInterceptor { chain ->
-                    val request = chain.request()
-                    val url = if (request.url.encodedPath == "/v1/search/illust") {
-                        request.url.newBuilder().addQueryParameter("offset", offset.toString()).build()
-                    } else request.url
-                    chain.proceed(request.newBuilder().url(url).build())
-                }
-            }.build()
-            shaftIllustSearchApi(apiHost, client).search(query, filter, todayIso, account?.isPremium == true).use { body ->
-                parseIllustList(json.parseToJsonElement(body.string()).jsonObject)
+    ): PagedItems<PixivIllust> = withContext(Dispatchers.IO) {
+        parseIllustList(searchV3Json(settings, query, filter, todayIso, offset, cursor, accountRepository.getActiveAccount()))
+    }
+
+    private suspend fun searchV3Json(settings: PtiloSettings, query: String, filter: ShaftSearchFilterV3,
+        today: String, offset: Int, cursor: String?, account: org.ptilo.core.domain.AccountSession?, collect: Boolean = false): JsonObject {
+        if (cursor != null) return if (collect) collectionJson(settings, cursor, checkNotNull(account)) else getJson(settings, cursor, account)
+        val client = createClient(settings, account).newBuilder().apply {
+            if (offset > 0) addInterceptor { chain ->
+                val request = chain.request()
+                val url = if (request.url.encodedPath == "/v1/search/illust") {
+                    request.url.newBuilder().addQueryParameter("offset", offset.toString()).build()
+                } else request.url
+                chain.proceed(request.newBuilder().url(url).build())
             }
+        }.build()
+        return shaftIllustSearchApi(apiHost, client).search(query, filter, today, account?.isPremium == true).use { body ->
+            json.parseToJsonElement(body.string()).jsonObject
+        }
+    }
+
+    override suspend fun searchCollectionPage(accountId: Long, settings: PtiloSettings, query: String, filter: ShaftSearchFilterV3,
+        today: String, cursor: String?): PresetCollectionPage = withContext(Dispatchers.IO) {
+        val obj = collectionRequest { searchV3Json(settings, query.trim(), filter, today, 0, cursor, collectionAccount(accountId), true) }
+        val works = obj["illusts"]?.jsonArray.orEmpty().mapNotNull { element ->
+            val raw = element.jsonObject
+            val work = parseIllust(raw)
+            work.toCollectedWork(raw).takeIf { collectionMatches(work, it.bookmarks, filter, settings) }
+        }
+        PresetCollectionPage(works, obj["next_url"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank))
+    }
+
+    override suspend fun collectionWork(accountId: Long, settings: PtiloSettings, id: Long) = withContext(Dispatchers.IO) {
+        val obj = collectionRequest { collectionJson(settings, "$apiHost/v1/illust/detail?illust_id=$id", collectionAccount(accountId)) }
+        val raw = obj["illust"]?.jsonObject ?: throw org.ptilo.core.domain.PresetCollectionNetworkException(404)
+        parseIllust(raw).toCollectedWork(raw)
+    }
+
+    private fun collectionAccount(id: Long) = accountRepository.getActiveAccount()?.takeIf { it.userId == id }
+        ?: throw org.ptilo.core.domain.PresetCollectionNetworkException(401)
+
+    private fun collectionJson(settings: PtiloSettings, url: String, account: org.ptilo.core.domain.AccountSession): JsonObject {
+        val target = url.toHttpUrlOrNull()?.takeIf { it.isHttps && it.host == "app-api.pixiv.net" && it.port == 443 }
+            ?: throw org.ptilo.core.domain.PresetCollectionNetworkException(400)
+        createClient(settings, account).newCall(Request.Builder().url(target).build()).execute().use { response ->
+            if (!response.isSuccessful) throw collectionHttpError(response.code, response.header("Retry-After"))
+            return json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject
         }
     }
 
@@ -857,56 +891,7 @@ class PixivAppApiClient(
         return PagedItems(arr.map { parseIllust(it.jsonObject) }, next)
     }
 
-    private fun parseIllust(obj: JsonObject): PixivIllust {
-        val imgs = obj["image_urls"]?.jsonObject
-        val preview = imgs?.get("medium")?.jsonPrimitive?.content ?: imgs?.get("square_medium")?.jsonPrimitive?.content ?: ""
-        val large = imgs?.get("large")?.jsonPrimitive?.content ?: preview
-        val metaPages = obj["meta_pages"]?.jsonArray
-        val pages = if (metaPages != null && metaPages.isNotEmpty()) {
-            metaPages.mapNotNull { page ->
-                val pImgs = page.jsonObject["image_urls"]?.jsonObject
-                pImgs?.get("original")?.jsonPrimitive?.content ?: pImgs?.get("large")?.jsonPrimitive?.content
-            }
-        } else {
-            val single = obj["meta_single_page"]?.jsonObject?.get("original_image_url")?.jsonPrimitive?.content
-            listOfNotNull(single ?: large.takeIf { it.isNotBlank() })
-        }
-        val pagePreviews = metaPages.orEmpty().mapNotNull { page ->
-            val images = page.jsonObject["image_urls"]?.jsonObject ?: return@mapNotNull null
-            sequenceOf("medium", "large", "original").firstNotNullOfOrNull { key ->
-                images[key]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
-            }
-        }
-        val tags = obj["tags"]?.jsonArray?.map {
-            val t = it.jsonObject
-            PixivTag(t["name"]?.jsonPrimitive?.content.orEmpty(), t["translated_name"]?.jsonPrimitive?.content?.takeIf { s -> s != "null" })
-        } ?: emptyList()
-        val series = obj["series"]?.let { el -> runCatching { el.jsonObject }.getOrNull() }
-
-        return PixivIllust(
-            id = obj["id"]?.jsonPrimitive?.longOrNull ?: 0L,
-            title = obj["title"]?.jsonPrimitive?.content.orEmpty(),
-            type = obj["type"]?.jsonPrimitive?.content ?: "illust",
-            caption = obj["caption"]?.jsonPrimitive?.content.orEmpty(),
-            user = obj["user"]?.jsonObject?.let(::parseUser) ?: PixivUser(),
-            tags = tags,
-            previewUrl = preview,
-            largeUrl = large,
-            pageUrls = pages,
-            pagePreviewUrls = pagePreviews,
-            width = obj["width"]?.jsonPrimitive?.intOrNull ?: 0,
-            height = obj["height"]?.jsonPrimitive?.intOrNull ?: 0,
-            pageCount = obj["page_count"]?.jsonPrimitive?.intOrNull ?: 1,
-            totalBookmarks = obj["total_bookmarks"]?.jsonPrimitive?.intOrNull ?: 0,
-            totalViews = obj["total_view"]?.jsonPrimitive?.intOrNull ?: 0,
-            isBookmarked = obj["is_bookmarked"]?.jsonPrimitive?.booleanOrNull ?: false,
-            xRestrict = obj["x_restrict"]?.jsonPrimitive?.intOrNull ?: 0,
-            illustAiType = obj["illust_ai_type"]?.jsonPrimitive?.intOrNull ?: 0,
-            seriesId = series?.get("id")?.jsonPrimitive?.longOrNull,
-            seriesTitle = series?.get("title")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" },
-            createDate = obj["create_date"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        )
-    }
+    private fun parseIllust(obj: JsonObject) = parseIllust(obj, ::parseUser)
 
     private fun parseNovelList(obj: JsonObject): PagedItems<PixivNovel> {
         val arr = obj["novels"]?.jsonArray ?: JsonArray(emptyList())

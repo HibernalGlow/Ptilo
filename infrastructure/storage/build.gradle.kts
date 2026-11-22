@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.ksp)
     alias(libs.plugins.android.kotlin.multiplatform.library)
 }
 
@@ -30,9 +31,8 @@ kotlin {
         commonMain.dependencies {
             api(project(":core:domain"))
             api(project(":infrastructure:config"))
-        }
-        jvmMain.dependencies {
-            implementation(libs.sqlite.jdbc)
+            api(libs.androidx.room.runtime)
+            implementation(libs.androidx.sqlite.bundled)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -40,6 +40,12 @@ kotlin {
         jvmTest.dependencies {
             implementation(project(":core:application"))
             implementation(libs.junit4)
+            implementation(libs.sqlite.jdbc)
         }
     }
+}
+
+dependencies {
+    add("kspAndroid", libs.androidx.room.compiler)
+    add("kspJvm", libs.androidx.room.compiler)
 }

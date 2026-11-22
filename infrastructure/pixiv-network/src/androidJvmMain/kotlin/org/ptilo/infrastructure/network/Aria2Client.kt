@@ -96,17 +96,17 @@ class Aria2Client(
         outFilename: String = "",
         headers: List<String> = listOf("Referer: https://app-api.pixiv.net/")
     ): Result<String> {
-        val rpcUrl = settings.aria2RpcUrl.trim()
+        val rpcUrl = settings.shaftNative.aria2RpcUrl.trim()
         if (rpcUrl.isBlank()) {
             return Result.failure(IllegalStateException("Aria2 RPC 端点未配置"))
         }
         return runCatching {
             addUri(
                 rpcUrl = rpcUrl,
-                secret = settings.aria2RpcSecret.trim(),
+                secret = settings.shaftNative.aria2RpcSecret.trim(),
                 fileUrl = fileUrl,
                 out = outFilename,
-                dir = settings.aria2RemoteDir.trim(),
+                dir = settings.shaftNative.aria2RemoteDir.trim(),
                 headers = headers
             )
         }

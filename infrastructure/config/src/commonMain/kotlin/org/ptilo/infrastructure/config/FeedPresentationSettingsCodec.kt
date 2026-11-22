@@ -1,16 +1,21 @@
 package org.ptilo.infrastructure.config
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import org.ptilo.core.domain.CardInformationPreferences
+import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.MultiImageLayoutMode
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
+import org.ptilo.core.domain.cardInformation
 
 internal fun PtiloSettings.withFeedPresentationSettings(
     extensions: JsonObject,
@@ -20,6 +25,10 @@ internal fun PtiloSettings.withFeedPresentationSettings(
         FeedLayoutMode.SOCIAL
     } else FeedLayoutMode.MASONRY
     return copy(
+        cards = cards.copy(
+            cardShowTags = (extensions["cardShowTags"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            socialCardInformation = readSocialCardInformation(extensions),
+        ),
         feedPresentation = feedPresentation.copy(
             discoverFeedLayout = extensions.enumSetting("discoverFeedLayout", FeedLayoutMode.MASONRY),
             followingFeedLayout = extensions.enumSetting("followingFeedLayout", shaftFollowingDefault),
@@ -35,10 +44,21 @@ internal fun PtiloSettings.withFeedPresentationSettings(
             socialPostColumnMode = extensions.enumSetting("socialPostColumnMode", SocialPostColumnMode.SINGLE),
             mergeSingleImagePosts = (extensions["mergeSingleImagePosts"] as? JsonPrimitive)?.booleanOrNull ?: false,
         ),
+        ptiloExtensions = ptiloExtensions.copy(
+            recommendedArtistsFeedLayout = extensions.enumSetting("recommendedArtistsFeedLayout", FeedLayoutMode.MASONRY),
+            recommendedArtistPreviewCount = (extensions["recommendedArtistPreviewCount"] as? JsonPrimitive)?.intOrNull
+                ?.coerceIn(RECOMMENDED_ARTIST_PREVIEW_MIN, RECOMMENDED_ARTIST_PREVIEW_MAX)
+                ?: DEFAULT_RECOMMENDED_ARTIST_PREVIEW_COUNT,
+            refreshRecommendedArtistsOnFollowingEnter =
+                (extensions["refreshRecommendedArtistsOnFollowingEnter"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            quickReviewFeedLayout = extensions.enumSetting("quickReviewFeedLayout", FeedLayoutMode.MASONRY)
+        ),
     )
 }
 
 internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettings) {
+    put("cardShowTags", settings.cardShowTags)
+    put("socialCardInformation", cardInformationJson.encodeToJsonElement(CardInformationPreferences.serializer(), settings.socialCardInformation))
     put("discoverFeedLayout", settings.discoverFeedLayout.name)
     put("followingFeedLayout", settings.followingFeedLayout.name)
     put("searchFeedLayout", settings.searchFeedLayout.name)
@@ -52,9 +72,31 @@ internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettin
     put("multiImageLayoutMode", settings.multiImageLayoutMode.name)
     put("socialPostColumnMode", settings.socialPostColumnMode.name)
     put("mergeSingleImagePosts", settings.mergeSingleImagePosts)
+    put("recommendedArtistsFeedLayout", settings.ptiloExtensions.recommendedArtistsFeedLayout.name)
+    put("recommendedArtistPreviewCount", settings.ptiloExtensions.recommendedArtistPreviewCount)
+    put("refreshRecommendedArtistsOnFollowingEnter", settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter)
+    put("quickReviewFeedLayout", settings.ptiloExtensions.quickReviewFeedLayout.name)
 }
+
+internal const val RECOMMENDED_ARTIST_PREVIEW_MIN = 2
+internal const val RECOMMENDED_ARTIST_PREVIEW_MAX = 12
+internal const val DEFAULT_RECOMMENDED_ARTIST_PREVIEW_COUNT = 6
 
 private inline fun <reified E : Enum<E>> JsonObject.enumSetting(key: String, default: E): E {
     val name = (get(key) as? JsonPrimitive)?.contentOrNull
     return enumValues<E>().firstOrNull { it.name == name } ?: default
+}
+
+private val cardInformationJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+private fun PtiloSettings.readSocialCardInformation(extensions: JsonObject): CardInformationPreferences {
+    val profile = extensions["socialCardInformation"]?.let {
+        runCatching { cardInformationJson.decodeFromJsonElement(CardInformationPreferences.serializer(), it) }.getOrNull()
+    }
+    // Before social profiles existed, the social cards reused the old visibility toggles only.
+    if (profile == null) return cardInformation(FeedLayoutMode.MASONRY).copy(style = CardInfoStyle.BELOW)
+    return profile.copy(
+        overlayOpacity = profile.overlayOpacity.takeIf { it.isFinite() }?.coerceIn(0.2f, 0.95f) ?: 0.62f,
+        titleMaxLines = profile.titleMaxLines.coerceIn(1, 3)
+    )
 }

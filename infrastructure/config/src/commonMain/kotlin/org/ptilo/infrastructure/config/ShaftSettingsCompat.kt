@@ -326,9 +326,6 @@ object ShaftSettingsCompat {
                 autoExportCaptionMinLength = sanitized["autoExportCaptionMinLength"]?.jsonPrimitive?.intOrNull ?: 1,
                 downloadLimitType = sanitized["downloadLimitType"]?.jsonPrimitive?.intOrNull ?: 0,
                 maxConcurrentDownloads = maxConcurrent,
-                aria2Enabled = sanitized["aria2Enabled"]?.jsonPrimitive?.booleanOrNull ?: false,
-                aria2RpcUrl = sanitized["aria2RpcUrl"]?.jsonPrimitive?.content.orEmpty(),
-                aria2RemoteDir = sanitized["aria2RemoteDir"]?.jsonPrimitive?.content.orEmpty(),
                 downloadConcurrentTasks = maxConcurrent,
                 fileNameTemplate = extObj["fileNameTemplate"]?.jsonPrimitive?.content
                     ?: sanitized["fileNameTemplate"]?.jsonPrimitive?.content ?: "{id}_{title}_p{page}",
@@ -384,15 +381,16 @@ object ShaftSettingsCompat {
                     ?.let { name -> DockLabelMode.entries.find { it.name == name } } ?: DockLabelMode.SELECTED_ONLY,
                 dockVibrant = extObj["dockVibrant"]?.jsonPrimitive?.booleanOrNull ?: true,
                 dockTabOrder = extObj["dockTabOrder"].stringList()
-                    .ifEmpty { listOf("DISCOVER", "RANKING", "FOLLOWING", "ME", "SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS") },
+                    .ifEmpty { listOf("DISCOVER", "RANKING", "FOLLOWING", "ME", "SEARCH", "LIBRARY", "QUICK_REVIEW", "NOVELS", "DOWNLOADS", "SETTINGS") },
                 dockHiddenTabs = if ("dockHiddenTabs" in extObj) extObj["dockHiddenTabs"].stringList()
-                    else listOf("SEARCH", "LIBRARY", "NOVELS", "DOWNLOADS", "SETTINGS"),
+                    else listOf("SEARCH", "LIBRARY", "QUICK_REVIEW", "NOVELS", "DOWNLOADS", "SETTINGS"),
                 sidebarExpanded = extObj["sidebarExpanded"]?.jsonPrimitive?.booleanOrNull ?: false,
                 searchAsTab = extObj["searchAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
                 downloadsAsTab = extObj["downloadsAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
                 settingsAsTab = extObj["settingsAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
                 topBarShowLogo = extObj["topBarShowLogo"]?.jsonPrimitive?.booleanOrNull ?: true,
                 topBarShowSearch = extObj["topBarShowSearch"]?.jsonPrimitive?.booleanOrNull ?: true,
+                topBarShowQuickReview = extObj["topBarShowQuickReview"]?.jsonPrimitive?.booleanOrNull ?: false,
                 topBarShowDownloads = extObj["topBarShowDownloads"]?.jsonPrimitive?.booleanOrNull ?: false,
                 topBarShowSettings = extObj["topBarShowSettings"]?.jsonPrimitive?.booleanOrNull ?: false,
                 topBarShowAccount = extObj["topBarShowAccount"]?.jsonPrimitive?.booleanOrNull ?: false,
@@ -403,6 +401,10 @@ object ShaftSettingsCompat {
                 }?.toMap() ?: emptyMap(),
                 predictiveBackEnabled = extObj["predictiveBackEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
                 confirmExitEnabled = extObj["confirmExitEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+                specialPanelBubblesEnabled = extObj["specialPanelBubblesEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+                recommendedArtistsInBubble = extObj["recommendedArtistsInBubble"]?.jsonPrimitive?.booleanOrNull ?: true,
+                quickReviewInBubble = extObj["quickReviewInBubble"]?.jsonPrimitive?.booleanOrNull ?: true,
+                specialBubbleSingleInstance = extObj["specialBubbleSingleInstance"]?.jsonPrimitive?.booleanOrNull ?: true,
             ),
             appearance = AppearanceSettings(
                 legacyShaftAppLanguage = sanitized["appLanguage"]?.jsonPrimitive?.content.orEmpty(),
@@ -429,6 +431,9 @@ object ShaftSettingsCompat {
                 } ?: emptyList(),
             ),
             search = SearchSettings(
+                collectionConditions = extObj["presetCollectionConditions"]?.let {
+                    runCatching { json.decodeFromJsonElement(org.ptilo.core.domain.PresetCollectionConditions.serializer(), it) }.getOrNull()
+                } ?: org.ptilo.core.domain.PresetCollectionConditions(),
                 searchDefaultSortType = sanitized["searchDefaultSortType"]?.jsonPrimitive?.content.orEmpty(),
                 searchExitConfirm = sanitized["searchExitConfirm"]?.jsonPrimitive?.booleanOrNull ?: false,
                 searchRememberedAiMode = sanitized["searchRememberedAiMode"]?.jsonPrimitive?.content,
@@ -503,6 +508,10 @@ object ShaftSettingsCompat {
                 moonAppliedVersions = (sanitized["moonAppliedVersions"] as? JsonObject)?.let {
                     runCatching { json.decodeFromJsonElement(MapSerializer(String.serializer(), Int.serializer()), it) }.getOrNull()
                 } ?: emptyMap(),
+                aria2Enabled = sanitized["aria2Enabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+                aria2RpcUrl = sanitized["aria2RpcUrl"]?.jsonPrimitive?.content.orEmpty(),
+                aria2RpcSecret = sanitized["aria2RpcSecret"]?.jsonPrimitive?.content.orEmpty(),
+                aria2RemoteDir = sanitized["aria2RemoteDir"]?.jsonPrimitive?.content.orEmpty(),
             ),
             cards = ArtworkCardSettings(
                 cardAspectMode = extObj["cardAspectMode"]?.jsonPrimitive?.content
@@ -520,8 +529,9 @@ object ShaftSettingsCompat {
                 cardGridSpacingDp = (extObj["cardGridSpacingDp"]?.jsonPrimitive?.intOrNull ?: 12).coerceIn(4, 24),
                 cardBorderWidthDp = (extObj["cardBorderWidthDp"]?.jsonPrimitive?.intOrNull ?: 0).coerceIn(0, 4),
                 cardElevationDp = (extObj["cardElevationDp"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(0, 8),
-                cardOverlayOpacity = (extObj["cardOverlayOpacity"]?.jsonPrimitive?.floatOrNull ?: 0.62f).coerceIn(0.2f, 0.95f),
-                cardTitleMaxLines = (extObj["cardTitleMaxLines"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 2),
+                cardOverlayOpacity = ((extObj["cardOverlayOpacity"] as? JsonPrimitive)?.floatOrNull
+                    ?.takeIf { it.isFinite() } ?: 0.62f).coerceIn(0.2f, 0.95f),
+                cardTitleMaxLines = ((extObj["cardTitleMaxLines"] as? JsonPrimitive)?.intOrNull ?: 1).coerceIn(1, 3),
             ),
             sync = CloudSyncSettings(
                 syncProvider = extObj["syncProvider"]?.jsonPrimitive?.content
@@ -677,9 +687,9 @@ object ShaftSettingsCompat {
             put("widgetHideBookmarkButton", settings.widgetHideBookmarkButton)
             put("widgetHideRefreshButton", settings.widgetHideRefreshButton)
 
-            put("aria2Enabled", settings.aria2Enabled)
-            put("aria2RpcUrl", settings.aria2RpcUrl)
-            put("aria2RemoteDir", settings.aria2RemoteDir)
+            put("aria2Enabled", settings.shaftNative.aria2Enabled)
+            put("aria2RpcUrl", settings.shaftNative.aria2RpcUrl)
+            put("aria2RemoteDir", settings.shaftNative.aria2RemoteDir)
 
             put("aiTranslateEnabled", settings.aiTranslateEnabled)
             put("aiTranslateBaseUrl", settings.aiTranslateBaseUrl)
@@ -780,6 +790,7 @@ object ShaftSettingsCompat {
                     put("settingsAsTab", settings.settingsAsTab)
                     put("topBarShowLogo", settings.topBarShowLogo)
                     put("topBarShowSearch", settings.topBarShowSearch)
+                    put("topBarShowQuickReview", settings.navigation.topBarShowQuickReview)
                     put("topBarShowDownloads", settings.topBarShowDownloads)
                     put("topBarShowSettings", settings.topBarShowSettings)
                     put("topBarShowAccount", settings.topBarShowAccount)
@@ -836,6 +847,7 @@ object ShaftSettingsCompat {
                     put("syncLastSummary", settings.syncLastSummary)
                     put("aiTagAssistEnabled", settings.aiTagAssistEnabled)
                     put("hideBookmarkedInFeeds", settings.hideBookmarkedInFeeds)
+                    put("presetCollectionConditions", json.encodeToJsonElement(org.ptilo.core.domain.PresetCollectionConditions.serializer(), settings.search.collectionConditions))
                     put("hideSearchObstruction", settings.hideSearchObstruction)
                     put("translateEngine", settings.translateEngine.name)
                     put("translateTargetLang", settings.translateTargetLang)
@@ -845,6 +857,10 @@ object ShaftSettingsCompat {
                     put("searchPresets", json.encodeToJsonElement(ListSerializer(SearchPreset.serializer()), settings.searchPresets.take(30)))
                     put("predictiveBackEnabled", settings.predictiveBackEnabled)
                     put("confirmExitEnabled", settings.confirmExitEnabled)
+                    put("specialPanelBubblesEnabled", settings.navigation.specialPanelBubblesEnabled)
+                    put("recommendedArtistsInBubble", settings.navigation.recommendedArtistsInBubble)
+                    put("quickReviewInBubble", settings.navigation.quickReviewInBubble)
+                    put("specialBubbleSingleInstance", settings.navigation.specialBubbleSingleInstance)
                 })
             }
 
