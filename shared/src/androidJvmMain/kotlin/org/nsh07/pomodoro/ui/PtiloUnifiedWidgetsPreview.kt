@@ -68,14 +68,14 @@ private fun UnifiedWidgetsPreviewHost(dark: Boolean, tier: PtiloWindowTier) {
         )
     }
     val artistsState = remember {
-        RecommendedArtistsState().apply {
+        RecommendedArtistsState(
             users = listOf(
                 UserSummaryDto(11L, "海风与纸", "paperwind", ""),
                 UserSummaryDto(12L, "夜行猫", "nightcat", ""),
                 UserSummaryDto(13L, "冬木", "fuyuki", "")
-            )
+            ),
             works = mapOf(11L to listOf(sampleIllust))
-        }
+        )
     }
     val cols = if (tier == PtiloWindowTier.PHONE) 2 else 4
     var artistPlacements by remember { mutableStateOf(DEFAULT_FOLLOWING_ARTISTS_WIDGET_PLACEMENTS) }
