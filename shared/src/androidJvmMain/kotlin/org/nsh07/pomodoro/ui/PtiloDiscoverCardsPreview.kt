@@ -29,6 +29,67 @@ private fun DiscoverCardsLightPreview() = DiscoverCardsPreviewHost(dark = false)
 @Composable
 private fun DiscoverCardsDarkPreview() = DiscoverCardsPreviewHost(dark = true)
 
+@Preview(name = "Discover bento · phone light", widthDp = 412, heightDp = 700)
+@Composable
+private fun DiscoverBentoPhoneLightPreview() = DiscoverBentoPreviewHost(dark = false, tier = PtiloWindowTier.PHONE)
+
+@Preview(name = "Discover bento · desktop dark", widthDp = 1120, heightDp = 600)
+@Composable
+private fun DiscoverBentoDesktopDarkPreview() = DiscoverBentoPreviewHost(dark = true, tier = PtiloWindowTier.DESKTOP)
+
+@Composable
+private fun DiscoverBentoPreviewHost(dark: Boolean, tier: PtiloWindowTier) {
+    val settings = remember { PtiloSettings() }
+    // 混合横/方/竖比例，用于直观检查 justified 排布是否真的消除了行内空白。
+    val illusts = remember {
+        listOf(
+            bentoSample(1L, 1200, 1600, "星河夜曲 · 晨光"),
+            bentoSample(2L, 1600, 900, "雨后电车站"),
+            bentoSample(3L, 1000, 1000, "图书馆午后"),
+            bentoSample(4L, 900, 1500, "夜航星图"),
+            bentoSample(5L, 1800, 1000, "白昼梦境"),
+            bentoSample(6L, 1100, 1500, "冬日温室"),
+            bentoSample(7L, 1500, 1100, "海上列车")
+        )
+    }
+    TomatoTheme(darkTheme = dark, dynamicColor = false) {
+        CompositionLocalProvider(LocalPtiloOpenArtist provides { _, _ -> }) {
+            Surface {
+                Column(
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ShelfSectionHeader(title = "Bento 自适应排布", accentIndex = 0)
+                    PtiloDiscoverBentoGrid(
+                        illusts = illusts,
+                        settings = settings,
+                        windowTier = tier,
+                        onSelectIllust = {},
+                        onQuickDownload = {}
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun bentoSample(id: Long, width: Int, height: Int, title: String) = IllustSummaryDto(
+    id = id,
+    title = title,
+    authorId = id * 10,
+    authorName = "Artist $id",
+    width = width,
+    height = height,
+    pageCount = 1,
+    totalBookmarks = (id * 137).toInt(),
+    totalViews = (id * 411).toInt(),
+    isBookmarked = false,
+    isAi = false,
+    isR18 = false,
+    tags = listOf("オリジナル"),
+    previewUrl = ""
+)
+
 @Composable
 private fun DiscoverCardsPreviewHost(dark: Boolean) {
     val settings = remember { PtiloSettings() }

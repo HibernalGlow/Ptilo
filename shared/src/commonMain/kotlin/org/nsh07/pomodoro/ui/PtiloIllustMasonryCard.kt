@@ -41,6 +41,16 @@ import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 
+/** 卡片图片宽高比：bento 排布按同一比例分配格子宽度，保证行内图片等高。 */
+internal fun ptiloIllustAspectRatio(illust: IllustSummaryDto, aspectMode: CardAspectMode): Float = when (aspectMode) {
+    CardAspectMode.SQUARE -> 1f
+    CardAspectMode.PORTRAIT -> 0.75f
+    CardAspectMode.LANDSCAPE -> 1.33f
+    CardAspectMode.MASONRY -> if (illust.width > 0 && illust.height > 0) {
+        (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.6f, 1.75f)
+    } else 0.85f
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PtiloIllustMasonryCard(
@@ -58,14 +68,7 @@ internal fun PtiloIllustMasonryCard(
         { openArtistFromLocal(illust.authorId, illust.authorName) }
     } else null
     val ratio = remember(illust.id, illust.width, illust.height, settings.cardAspectMode) {
-        when (settings.cardAspectMode) {
-            CardAspectMode.SQUARE -> 1f
-            CardAspectMode.PORTRAIT -> 0.75f
-            CardAspectMode.LANDSCAPE -> 1.33f
-            CardAspectMode.MASONRY -> if (illust.width > 0 && illust.height > 0) {
-                (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.6f, 1.75f)
-            } else 0.85f
-        }
+        ptiloIllustAspectRatio(illust, settings.cardAspectMode)
     }
     val baseCorner = settings.cardCornerRadiusDp.coerceIn(8, 28)
     val cornerRadius by animateDpAsState(
