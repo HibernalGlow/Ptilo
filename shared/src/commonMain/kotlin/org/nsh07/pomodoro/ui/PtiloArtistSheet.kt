@@ -260,9 +260,14 @@ fun PtiloArtistDialog(
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 items(currentItems, key = { "${currentTab}_${it.id}" }) { illust ->
+                                    val effectiveCardSettings = if (currentTab == 0) {
+                                        settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = false))
+                                    } else {
+                                        settings
+                                    }
                                     PtiloIllustMasonryCard(
                                         illust = illust,
-                                        settings = settings,
+                                        settings = effectiveCardSettings,
                                         selected = false,
                                         onClick = {
                                             onSelectIllust(illust)

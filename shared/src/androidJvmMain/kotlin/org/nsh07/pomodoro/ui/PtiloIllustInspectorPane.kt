@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -294,7 +295,7 @@ internal fun IllustInspectorPane(
                 if (showFullComments) {
                     // Register only when opened, after the enclosing detail's back handler.
                     PtiloPlatformBackHandler(
-                        enabled = true,
+                        enabled = LocalWorkspaceActive.current,
                         predictiveEnabled = settings.predictiveBackEnabled,
                         onBack = closeComments
                     )
@@ -364,18 +365,25 @@ internal fun IllustInspectorPane(
                                     color = if (authorHovered) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainerHigh,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
+                                    val isArtistWorkspace = spotlightContext == DetailSpotlightContext.ARTIST_WORKSPACE
+                                    val showAuthorAvatar = !isArtistWorkspace && settings.cardShowAuthorAvatar
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)
-                                    ) {
-                                        PtiloAuthorAvatar(
-                                            avatarUrl = targetIllust.authorAvatarUrl,
-                                            authorName = targetIllust.authorName,
-                                            settings = settings,
-                                            size = 32.dp,
-                                            shape = authorAvatarShape
+                                        horizontalArrangement = Arrangement.spacedBy(if (showAuthorAvatar) 10.dp else 6.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(
+                                            horizontal = 10.dp,
+                                            vertical = if (showAuthorAvatar) 7.dp else 5.dp
                                         )
+                                    ) {
+                                        if (showAuthorAvatar) {
+                                            PtiloAuthorAvatar(
+                                                avatarUrl = targetIllust.authorAvatarUrl,
+                                                authorName = targetIllust.authorName,
+                                                settings = settings,
+                                                size = 32.dp,
+                                                shape = authorAvatarShape
+                                            )
+                                        }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = targetIllust.authorName.ifBlank { "画师 #${targetIllust.authorId}" },
@@ -385,7 +393,7 @@ internal fun IllustInspectorPane(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "查看画师全部作品与简介",
+                                                text = if (isArtistWorkspace) "当前画师全部作品" else "查看画师全部作品与简介",
                                                 style = typography.labelSmall,
                                                 color = colorScheme.onSurfaceVariant,
                                                 maxLines = 1

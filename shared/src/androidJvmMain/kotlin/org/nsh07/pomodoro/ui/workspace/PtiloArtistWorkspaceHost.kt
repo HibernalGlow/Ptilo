@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -129,6 +130,8 @@ internal fun PtiloArtistWorkspaceHost(
     var showRangeSelectPanel by remember(workspace.workspaceId) { mutableStateOf(false) }
     var selectedWorkIds by remember(workspace.workspaceId) { mutableStateOf<Set<Long>>(emptySet()) }
     var batchConfirmState by remember(workspace.workspaceId) { mutableStateOf<BatchDownloadConfirmState?>(null) }
+    val worksGridState = rememberLazyStaggeredGridState()
+    val bookmarksGridState = rememberLazyStaggeredGridState()
 
     val orderedArtistTabs = remember(workspace.workspaceId, settings.tabOrders, novelNavigation != null) {
         resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB).map { key ->
@@ -162,6 +165,19 @@ internal fun PtiloArtistWorkspaceHost(
             PtiloDesktopImageCache.prefetch(loadedBookmarks.map { it.previewUrl }, settings, maxCount = 16)
             loading = false
         }
+    }
+
+    LaunchedEffect(workspace.workspaceId, works.size, bookmarks.size, workspace.artworkTabs.size, loading) {
+        manager.reportWorkspaceUsage(
+            workspaceId = workspace.workspaceId,
+            estimatedBytes = estimateArtistWorkspaceBytes(
+                worksCount = works.size,
+                bookmarksCount = bookmarks.size,
+                artworkTabsCount = workspace.artworkTabs.size
+            ),
+            itemCount = works.size + bookmarks.size + workspace.artworkTabs.size,
+            isLoading = loading
+        )
     }
 
     val effectiveStyle = if (isPhone && workspace.activeWork != null) {
@@ -203,6 +219,7 @@ internal fun PtiloArtistWorkspaceHost(
                 } else null,
                 novel = null,
                 settings = settings.copy(
+                    cards = settings.cards.copy(cardShowAuthorAvatar = false),
                     artworkDetail = settings.artworkDetail.copy(
                         detailPresentationStyle = workspace.presentationState.style,
                         detailSidebarSide = workspace.presentationState.sidebarSide,
@@ -394,6 +411,7 @@ internal fun PtiloArtistWorkspaceHost(
                                     }
                                     else -> {
                                         LazyVerticalStaggeredGrid(
+                                            state = if (tabIndex == 0) worksGridState else bookmarksGridState,
                                             columns = StaggeredGridCells.Adaptive(minSize = 175.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalItemSpacing = 12.dp,
@@ -402,9 +420,14 @@ internal fun PtiloArtistWorkspaceHost(
                                         ) {
                                             items(currentItems, key = { "${workspace.workspaceId}_${tabIndex}_${it.id}" }) { illust ->
                                                 val isChecked = if (multiSelectMode) illust.id in selectedWorkIds else workspace.activeWorkId == illust.id
+                                                val effectiveCardSettings = if (tabIndex == 0) {
+                                                    settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = false))
+                                                } else {
+                                                    settings
+                                                }
                                                 PtiloIllustMasonryCard(
                                                     illust = illust,
-                                                    settings = settings,
+                                                    settings = effectiveCardSettings,
                                                     selected = isChecked,
                                                     multiSelectMode = multiSelectMode,
                                                     onClick = {

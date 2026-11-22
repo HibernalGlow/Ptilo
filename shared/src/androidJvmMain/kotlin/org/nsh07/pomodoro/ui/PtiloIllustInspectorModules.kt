@@ -188,15 +188,20 @@ internal fun InspectorMetaActionModule(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                        ) {
-                            PtiloAuthorAvatar(
-                                avatarUrl = illust.authorAvatarUrl,
-                                authorName = illust.authorName,
-                                settings = settings,
-                                size = 24.dp,
-                                shape = authorAvatarShape
+                            modifier = Modifier.padding(
+                                horizontal = if (settings.cardShowAuthorAvatar) 7.dp else 9.dp,
+                                vertical = 4.dp
                             )
+                        ) {
+                            if (settings.cardShowAuthorAvatar) {
+                                PtiloAuthorAvatar(
+                                    avatarUrl = illust.authorAvatarUrl,
+                                    authorName = illust.authorName,
+                                    settings = settings,
+                                    size = 24.dp,
+                                    shape = authorAvatarShape
+                                )
+                            }
                             Text(
                                 text = illust.authorName.ifBlank { "#${illust.authorId}" },
                                 style = typography.labelMedium,
@@ -330,15 +335,20 @@ internal fun InspectorMetaActionModule(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp)
-                        ) {
-                            PtiloAuthorAvatar(
-                                avatarUrl = illust.authorAvatarUrl,
-                                authorName = illust.authorName,
-                                settings = settings,
-                                size = 26.dp,
-                                shape = authorAvatarShape
+                            modifier = Modifier.fillMaxWidth().padding(
+                                horizontal = 8.dp,
+                                vertical = if (settings.cardShowAuthorAvatar) 5.dp else 4.dp
                             )
+                        ) {
+                            if (settings.cardShowAuthorAvatar) {
+                                PtiloAuthorAvatar(
+                                    avatarUrl = illust.authorAvatarUrl,
+                                    authorName = illust.authorName,
+                                    settings = settings,
+                                    size = 26.dp,
+                                    shape = authorAvatarShape
+                                )
+                            }
                             Text(
                                 text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
                                 style = typography.labelLarge,
