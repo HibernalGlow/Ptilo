@@ -6,6 +6,7 @@ import org.ptilo.core.domain.FeedLayoutMode.MASONRY
 import org.ptilo.core.domain.FeedLayoutMode.SOCIAL
 import org.ptilo.core.domain.MultiImageLayoutMode.GRID
 import org.ptilo.core.domain.MultiImageLayoutMode.TILED
+import org.ptilo.core.domain.PtiloExtensionSettings
 import org.ptilo.core.domain.FeedPresentationSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode.DOUBLE
@@ -30,6 +31,11 @@ class FeedPresentationSettingsCompatTest {
                 socialPostColumnMode = DOUBLE,
                 mergeSingleImagePosts = true,
             ),
+            ptiloExtensions = PtiloExtensionSettings(
+                recommendedArtistsFeedLayout = SOCIAL,
+                recommendedArtistPreviewCount = 9,
+                refreshRecommendedArtistsOnFollowingEnter = true
+            ),
         )
         val mixed = allSocial.copy(
             feedPresentation = allSocial.feedPresentation.copy(
@@ -39,6 +45,11 @@ class FeedPresentationSettingsCompatTest {
                 historyFeedLayout = MASONRY,
                 r18FeedLayout = MASONRY,
                 mergeSingleImagePosts = false,
+            ),
+            ptiloExtensions = allSocial.ptiloExtensions.copy(
+                recommendedArtistsFeedLayout = MASONRY,
+                recommendedArtistPreviewCount = 3,
+                refreshRecommendedArtistsOnFollowingEnter = false
             ),
         )
         for (settings in listOf(allSocial, mixed)) {
@@ -56,19 +67,28 @@ class FeedPresentationSettingsCompatTest {
             assertEquals(settings.multiImageLayoutMode, restored.multiImageLayoutMode)
             assertEquals(settings.socialPostColumnMode, restored.socialPostColumnMode)
             assertEquals(settings.mergeSingleImagePosts, restored.mergeSingleImagePosts)
+            assertEquals(settings.ptiloExtensions.recommendedArtistsFeedLayout, restored.ptiloExtensions.recommendedArtistsFeedLayout)
+            assertEquals(settings.ptiloExtensions.recommendedArtistPreviewCount, restored.ptiloExtensions.recommendedArtistPreviewCount)
+            assertEquals(
+                settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter,
+                restored.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter
+            )
         }
     }
 
     @Test
     fun olderAndUnknownSettingsUseDefaults() {
         val restored = ShaftSettingsCompat.importFromJson(
-            """{"ptiloDesktop":{"discoverFeedLayout":"future","followingFeedLayout":{},"multiImageLayoutMode":null,"mergeSingleImagePosts":{}}}"""
+            """{"ptiloDesktop":{"discoverFeedLayout":"future","followingFeedLayout":{},"multiImageLayoutMode":null,"mergeSingleImagePosts":{},"recommendedArtistsFeedLayout":"future","recommendedArtistPreviewCount":99}}"""
         ).settings
         assertEquals(MASONRY, restored.discoverFeedLayout)
         assertEquals(MASONRY, restored.followingFeedLayout)
         assertEquals(GRID, restored.multiImageLayoutMode)
         assertEquals(SINGLE, restored.socialPostColumnMode)
         assertEquals(false, restored.mergeSingleImagePosts)
+        assertEquals(MASONRY, restored.ptiloExtensions.recommendedArtistsFeedLayout)
+        assertEquals(12, restored.ptiloExtensions.recommendedArtistPreviewCount)
+        assertEquals(false, restored.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter)
     }
 
     @Test

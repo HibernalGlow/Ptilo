@@ -1,33 +1,41 @@
 package org.ptilo.infrastructure.storage
 
-import org.ptilo.core.domain.AccountRepository
-import org.ptilo.core.domain.BookmarkStateRepository
-import org.ptilo.core.domain.HistoryRepository
-import org.ptilo.core.domain.MuteRepository
-import org.ptilo.core.domain.SettingsRepository
-import org.ptilo.core.domain.TaskRepository
-import org.ptilo.core.domain.WatchLaterRepository
-import org.ptilo.core.domain.statistics.StatisticsRepository
+import androidx.room3.Room
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.nsh07.pomodoro.data.ptilo.PtiloRoomDatabase
+import org.nsh07.pomodoro.data.ptilo.RoomPtiloStorageProvider
+import org.nsh07.pomodoro.data.ptilo.buildPtiloRoomDatabase
 import java.io.File
+import java.io.RandomAccessFile
 
-class JvmPtiloStorageProvider(
-    directory: File? = null
-) : PtiloStorageProvider {
+class JvmPtiloStorageProvider private constructor(
+    private val database: PtiloRoomDatabase
+) : PtiloStorageProvider by RoomPtiloStorageProvider(database), AutoCloseable {
+    constructor(directory: File? = null) : this(openDatabase(directory ?: File(System.getProperty("user.home"), ".ptilo")))
 
-    init {
-        if (directory != null) {
-            PtiloDatabase.initialize(directory)
+    override fun close() = database.close()
+
+    companion object {
+        private val migrationLock = Any()
+
+        private fun openDatabase(directory: File): PtiloRoomDatabase {
+            check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) { "Cannot create Ptilo data directory" }
+            val database = buildPtiloRoomDatabase(Room.databaseBuilder<PtiloRoomDatabase>(directory.resolve("ptilo_room.db").absolutePath))
+            val legacy = directory.resolve("ptilo.db")
+            try {
+                synchronized(migrationLock) {
+                    RandomAccessFile(directory.resolve("ptilo-storage.lock"), "rw").use { lockFile ->
+                        lockFile.channel.lock().use {
+                            runBlocking(Dispatchers.IO) { importLegacyPtiloDatabase(database, legacy) }
+                        }
+                    }
+                }
+                return database
+            } catch (error: Throwable) {
+                database.close()
+                throw error
+            }
         }
     }
-
-    override val recommendationHistoryRepository = SqlRecommendationHistoryRepository(JdbcRecommendationHistoryStore())
-    override val accountRepository: AccountRepository = SqliteAccountRepository()
-    override val taskRepository: TaskRepository = SqliteTaskRepository()
-    override val settingsRepository: SettingsRepository = SqliteSettingsRepository()
-    override val feedMediaFilterRepository = StoredFeedMediaFilters(SqlitePreferences::read, SqlitePreferences::write)
-    override val historyRepository: HistoryRepository = SqliteHistoryRepository()
-    override val muteRepository: MuteRepository = SqliteMuteRepository()
-    override val watchLaterRepository: WatchLaterRepository = SqliteWatchLaterRepository()
-    override val bookmarkStateRepository: BookmarkStateRepository = SqliteBookmarkStateRepository()
-    override val statisticsRepository: StatisticsRepository = SqliteStatisticsRepository()
 }

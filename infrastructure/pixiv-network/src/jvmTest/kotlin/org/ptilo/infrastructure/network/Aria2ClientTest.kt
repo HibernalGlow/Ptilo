@@ -7,8 +7,8 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
-import org.ptilo.core.domain.DownloadSettings
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.ShaftNativeSettings
 import java.io.IOException
 
 class Aria2ClientTest {
@@ -84,12 +84,12 @@ class Aria2ClientTest {
 
         val client = Aria2Client(fakeOkHttp)
         val settings = PtiloSettings(
-            download = DownloadSettings(
+            shaftNative = ShaftNativeSettings(
                 aria2Enabled = true,
                 aria2RpcUrl = "http://nas.local:6800/jsonrpc",
                 aria2RpcSecret = "secret123",
-                aria2RemoteDir = "/share/Pixiv",
-            ),
+                aria2RemoteDir = "/share/Pixiv"
+            )
         )
 
         val res = client.dispatch(settings, "https://i.pximg.net/sample.jpg", "sample.jpg")

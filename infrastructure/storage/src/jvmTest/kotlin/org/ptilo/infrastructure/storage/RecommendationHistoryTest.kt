@@ -11,7 +11,10 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.*
 import java.lang.reflect.Proxy
 import java.nio.file.Files
-import java.sql.DriverManager
+import androidx.room3.Room
+import org.nsh07.pomodoro.data.ptilo.PtiloRoomDatabase
+import org.nsh07.pomodoro.data.ptilo.RoomRecommendationHistoryStore
+import org.nsh07.pomodoro.data.ptilo.buildPtiloRoomDatabase
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.*
@@ -89,7 +92,6 @@ class RecommendationHistoryTest {
     @Test fun `restart restores cards without using network or a valid cursor`() = runBlocking {
         val id = refresh()
         repository.appendPage(1, id, "page-2", listOf(card(3)), "expired", 300)
-        PtiloDatabase.initialize(directory)
         val restarted = JvmPtiloStorageProvider(directory).recommendationHistoryRepository
         assertEquals(listOf(1L, 2L, 3L), restarted.listItems(1, id).map { it.artworkId })
         assertEquals("expired", restarted.getBatch(1, id)?.nextCursor)
@@ -139,7 +141,9 @@ class RecommendationHistoryTest {
         val id = refresh()
         coroutineScope {
             List(8) { async(Dispatchers.Default) {
-                SqlRecommendationHistoryRepository(JdbcRecommendationHistoryStore()).appendPage(1, id, "page-2", listOf(card(3), card(4)), null, 500)
+                JvmPtiloStorageProvider(directory).use { other ->
+                    other.recommendationHistoryRepository.appendPage(1, id, "page-2", listOf(card(3), card(4)), null, 500)
+                }
             } }.awaitAll()
         }
         assertEquals(listOf(1L, 2L, 3L, 4L), ids(id))
@@ -148,8 +152,9 @@ class RecommendationHistoryTest {
 
     @Test fun `failed transaction rolls back every item and the batch cursor`() = runBlocking {
         val id = refresh()
+        val db = buildPtiloRoomDatabase(Room.databaseBuilder<PtiloRoomDatabase>(directory.resolve("ptilo_room.db").absolutePath))
         val failingStore = object : RecommendationHistoryStore {
-            private val real = JdbcRecommendationHistoryStore()
+            private val real = RoomRecommendationHistoryStore(db)
             override suspend fun <T> read(block: suspend RecommendationHistoryConnection.() -> T) = real.read(block)
             override suspend fun <T> write(block: suspend RecommendationHistoryConnection.() -> T) = real.write {
                 val original = this
@@ -166,6 +171,7 @@ class RecommendationHistoryTest {
             }
         }
         assertFails { SqlRecommendationHistoryRepository(failingStore).appendPage(1, id, "page-2", listOf(card(3), card(4)), null, 500) }
+        db.close()
         assertEquals(listOf(1L, 2L), ids(id))
         assertEquals("page-2", repository.getBatch(1, id)?.nextCursor)
         assertEquals(1, repository.getBatch(1, id)?.pageCount)
@@ -207,25 +213,6 @@ class RecommendationHistoryTest {
         assertEquals(1, repository.listBatches(2).size)
         val id = refresh()
         assertEquals(listOf(2L), repository.listItems(1, id, 1, 1).map { it.artworkId })
-    }
-
-    @Test fun `desktop additive migration preserves all pre-existing rows and snapshots with unknown fields`() = runBlocking {
-        val id = refresh()
-        PtiloDatabase.getConnection().use { conn ->
-            conn.createStatement().use { it.executeUpdate("UPDATE recommendation_items SET snapshot=json_set(snapshot, '$.futureField', 'kept')") }
-        }
-        PtiloDatabase.initialize(directory)
-        assertEquals(listOf(1L, 2L), ids(id))
-        assertEquals(1, provider.accountRepository.getAllAccounts().size)
-        // Emulate the pre-history desktop schema without disturbing the other application tables.
-        PtiloDatabase.getConnection().use { conn -> conn.createStatement().use { stmt ->
-            listOf("recommendation_items", "recommendation_pages", "recommendation_batches", "recommendation_imports").forEach { stmt.execute("DROP TABLE $it") }
-        } }
-        PtiloDatabase.initialize(directory)
-        assertEquals(1, provider.accountRepository.getAllAccounts().size)
-        assertEquals(PtiloSettings(), provider.settingsRepository.load())
-        refresh()
-        assertEquals(1, repository.listBatches(1).size)
     }
 
     @Test fun `successful empty first page is a batch but a failed first request is not`() = runBlocking {

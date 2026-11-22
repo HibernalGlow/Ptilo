@@ -11,7 +11,7 @@ import org.ptilo.core.domain.WatchLaterRepository
 import org.ptilo.core.domain.statistics.StatisticsRepository
 
 /**
- * 统一的跨平台存储工厂契约（Android 使用原生 SQLiteOpenHelper WAL，JVM 使用 sqlite-jdbc WAL）。
+ * 统一的跨平台存储工厂契约（Android 与 JVM 都使用 Room + BundledSQLiteDriver + WAL）。
  */
 interface PtiloStorageProvider {
     val accountRepository: AccountRepository
@@ -23,5 +23,6 @@ interface PtiloStorageProvider {
     val watchLaterRepository: WatchLaterRepository
     val bookmarkStateRepository: BookmarkStateRepository
     val recommendationHistoryRepository: org.ptilo.core.domain.RecommendationHistoryRepository
+    val presetCollectionRepository: org.ptilo.core.domain.PresetCollectionRepository
     val statisticsRepository: StatisticsRepository
 }
