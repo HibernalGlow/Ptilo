@@ -1,22 +1,22 @@
 package org.ptilo.cli
 
+import org.ptilo.infrastructure.storage.JvmPtiloStorageProvider
 import com.github.ajalt.clikt.testing.test
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.ptilo.infrastructure.storage.PtiloDatabase
 import java.io.File
 
 class PtiloCliTest {
+    private val provider get() = JvmPtiloStorageProvider(tempDir)
 
     private lateinit var tempDir: File
 
     @Before
     fun setUp() {
         tempDir = File(System.getProperty("java.io.tmpdir"), "ptilo_cli_test_${System.currentTimeMillis()}").also { it.mkdirs() }
-        PtiloDatabase.initialize(tempDir)
     }
 
     @After
@@ -26,7 +26,7 @@ class PtiloCliTest {
 
     @Test
     fun testAuthStatusJsonOutput() {
-        val result = buildPtiloCli().test("--json --no-input auth status")
+        val result = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json --no-input auth status")
         assertEquals(0, result.statusCode)
         assertTrue(result.stdout.contains("\"ok\": true"))
         assertTrue(result.stdout.contains("\"authenticated\": false"))
@@ -34,32 +34,32 @@ class PtiloCliTest {
 
     @Test
     fun testSettingsGetSetAndExportJson() {
-        val setRes = buildPtiloCli().test("--json settings set network.imageHostMode PIXIV_RE")
+        val setRes = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json settings set network.imageHostMode PIXIV_RE")
         assertEquals(0, setRes.statusCode)
 
-        val getRes = buildPtiloCli().test("--json settings get network.imageHostMode")
+        val getRes = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json settings get network.imageHostMode")
         assertEquals(0, getRes.statusCode)
         assertTrue(getRes.stdout.contains("PIXIV_RE"))
 
-        val exportRes = buildPtiloCli().test("--json settings export")
+        val exportRes = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json settings export")
         assertEquals(0, exportRes.statusCode)
         assertTrue(exportRes.stdout.contains("imageHostMode"))
     }
 
     @Test
     fun testTasksListAndMcpToolsJson() {
-        val tasksRes = buildPtiloCli().test("--json tasks list")
+        val tasksRes = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json tasks list")
         assertEquals(0, tasksRes.statusCode)
         assertTrue(tasksRes.stdout.contains("\"items\": []"))
 
-        val mcpRes = buildPtiloCli().test("--json mcp tools")
+        val mcpRes = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json mcp tools")
         assertEquals(0, mcpRes.statusCode)
         assertTrue(mcpRes.stdout.contains("search_illustrations"))
     }
 
     @Test
     fun downloadCaptionHelpExposesWorkIdAndOutput() {
-        val result = buildPtiloCli().test("download caption --help")
+        val result = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("download caption --help")
         assertEquals(0, result.statusCode)
         assertTrue(result.stdout.contains("作品 ID"))
         assertTrue(result.stdout.contains("--output"))
@@ -67,7 +67,7 @@ class PtiloCliTest {
 
     @Test
     fun testAuthLoginNoInputReturnsPkceUrlAndVerifier() {
-        val res = buildPtiloCli().test("--json --no-input auth login")
+        val res = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json --no-input auth login")
         assertEquals(0, res.statusCode)
         assertTrue(res.stdout.contains("\"ok\": true"))
         assertTrue(res.stdout.contains("loginUrl"))
@@ -76,22 +76,22 @@ class PtiloCliTest {
 
     @Test
     fun testUiSettingsDotPathRoundTrip() {
-        val setSidebar = buildPtiloCli().test("--json settings set ui.sidebar true")
+        val setSidebar = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json settings set ui.sidebar true")
         assertEquals(0, setSidebar.statusCode)
-        val getSidebar = buildPtiloCli().test("--json settings get ui.sidebar")
+        val getSidebar = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json settings get ui.sidebar")
         assertEquals(0, getSidebar.statusCode)
         assertTrue(getSidebar.stdout.contains("\"value\": \"true\""))
 
-        val setLang = buildPtiloCli().test("--json settings set ui.language ja")
+        val setLang = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json settings set ui.language ja")
         assertEquals(0, setLang.statusCode)
-        val getLang = buildPtiloCli().test("--json settings get ui.language")
+        val getLang = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json settings get ui.language")
         assertEquals(0, getLang.statusCode)
         assertTrue(getLang.stdout.contains("\"value\": \"ja\""))
     }
 
     @Test
     fun testMultiAccountSwitchScopeAndRemove() {
-        val repo = org.ptilo.infrastructure.storage.SqliteAccountRepository()
+        val repo = provider.accountRepository
         repo.saveAndActivate(
             org.ptilo.core.domain.AccountSession(
                 userId = 1001L,
@@ -117,25 +117,25 @@ class PtiloCliTest {
             )
         )
 
-        val listRes = buildPtiloCli().test("--json auth list")
+        val listRes = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json auth list")
         assertEquals(0, listRes.statusCode)
         assertTrue(listRes.stdout.contains("Alice"))
         assertTrue(listRes.stdout.contains("Bob"))
 
         // 单次命令使用 --account 1001 不改变默认活跃账号 (2002)
-        val scopedRes = buildPtiloCli().test("--json --account 1001 auth status")
+        val scopedRes = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json --account 1001 auth status")
         assertEquals(0, scopedRes.statusCode)
         assertTrue(scopedRes.stdout.contains("\"userId\": 1001"))
 
-        val defaultRes = buildPtiloCli().test("--json auth status")
+        val defaultRes = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json auth status")
         assertEquals(0, defaultRes.statusCode)
         assertTrue(defaultRes.stdout.contains("\"userId\": 2002"))
 
-        val switchRes = buildPtiloCli().test("--json auth switch 1001")
+        val switchRes = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json auth switch 1001")
         assertEquals(0, switchRes.statusCode)
         assertTrue(switchRes.stdout.contains("\"userId\": 1001"))
 
-        val historyRes = buildPtiloCli().test("--json feed history")
+        val historyRes = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json feed history")
         assertEquals(0, historyRes.statusCode)
         assertTrue(historyRes.stdout.contains("\"ok\": true"))
     }

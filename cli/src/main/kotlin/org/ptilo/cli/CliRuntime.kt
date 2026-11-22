@@ -26,6 +26,7 @@ data class CliRuntime(
     val settings: SettingsUseCases,
     val mcp: PtiloMcpToolRegistry,
     val pluginHostProvider: () -> PtiloPluginHost = { error("PluginHost 未配置") },
+    val presetCollection: CliPresetCollection? = null,
     val startedAtNanos: Long = System.nanoTime(),
     /** Output sink provided by Clikt so tests can capture stdout/stderr via `command.test(...)`. */
     val echo: (String, Boolean) -> Unit
@@ -42,8 +43,11 @@ data class CliRuntime(
         if (jsonOutput) {
             val encoded = PtiloJson.instance.encodeToString(PtiloResponse.serializer(dataSerializer), effectiveResponse)
             echo(encoded, false)
-        } else if (effectiveResponse.ok && effectiveResponse.data != null) {
-            if (!quiet) echo(humanSummary(effectiveResponse.data!!), false)
+        } else if (effectiveResponse.data != null) {
+            if (!quiet) echo(humanSummary(effectiveResponse.data!!), effectiveResponse.error != null)
+            effectiveResponse.error?.let { err ->
+                echo("[${err.code}] ${err.message}", true)
+            }
         } else {
             val err = effectiveResponse.error
             echo("[${err?.code ?: ErrorCode.INTERNAL_ERROR}] ${err?.message ?: "未知错误"}", true)
