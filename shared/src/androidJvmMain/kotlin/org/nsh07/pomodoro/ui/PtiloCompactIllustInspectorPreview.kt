@@ -10,11 +10,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -56,8 +56,20 @@ private fun PreviewCompactDetailPortraitDark() {
 
 @Preview
 @Composable
+private fun PreviewCompactDetailMultiPageDark() {
+    CompactInspectorPreview(360.dp, 610.dp, true, CompactInspectorPlacement.Stacked, multiPage = true)
+}
+
+@Preview
+@Composable
 private fun PreviewCompactDetailLandscapeLight() {
     CompactInspectorPreview(660.dp, 256.dp, false, CompactInspectorPlacement.Beside)
+}
+
+@Preview
+@Composable
+private fun PreviewCompactDetailUltraWideDark() {
+    CompactInspectorPreview(660.dp, 256.dp, true, CompactInspectorPlacement.Beside, ultraWide = true)
 }
 
 @Preview
@@ -85,25 +97,70 @@ private fun PreviewCompactDetailComments() {
 
 @Composable
 private fun CompactInspectorPreview(
-    width: Dp, height: Dp, dark: Boolean, placement: CompactInspectorPlacement, shortArtwork: Boolean = false
+    width: Dp,
+    height: Dp,
+    dark: Boolean,
+    placement: CompactInspectorPlacement,
+    shortArtwork: Boolean = false,
+    ultraWide: Boolean = false,
+    multiPage: Boolean = false
 ) {
     val showTitle = height >= 290.dp
     TomatoTheme(darkTheme = dark, dynamicColor = false) {
         Surface(modifier = Modifier.size(width, height), color = colorScheme.surfaceContainerLow) {
             val settings = remember { PtiloSettings() }
-            val work = if (placement == CompactInspectorPlacement.Beside) {
-                compactPreviewWork.copy(width = 1600, height = 900, type = "ugoira")
-            } else if (shortArtwork) compactPreviewWork.copy(width = 1000, height = 680) else compactPreviewWork
+            val work = when {
+                ultraWide -> compactPreviewWork.copy(width = 2560, height = 860)
+                placement == CompactInspectorPlacement.Beside -> compactPreviewWork.copy(width = 1600, height = 900, type = "ugoira")
+                shortArtwork -> compactPreviewWork.copy(width = 1000, height = 680)
+                multiPage -> compactPreviewWork.copy(pageCount = 3)
+                else -> compactPreviewWork
+            }
+            val pageUrls = if (multiPage) List(work.pageCount) { "" } else listOf("")
+            val ratio = work.width.toFloat() / work.height.toFloat()
             CompactIllustInspector(
                 placement = placement,
-                naturalMediaHeight = (width - 20.dp) / (work.width.toFloat() / work.height),
-                media = {
-                    CompactInspectorMedia(work, listOf(""), 0, {}, { _, _ -> }) { _, modifier ->
+                naturalMediaHeight = (width - 20.dp) / ratio,
+                imageAspectRatio = ratio,
+                media = { overlay ->
+                    CompactInspectorMedia(
+                        illust = work,
+                        pageUrls = pageUrls,
+                        activePageIndex = 0,
+                        onSelectPage = {},
+                        onOpenViewer = { _, _ -> },
+                        overlay = overlay,
+                        floatingTitle = {
+                            CompactFloatingTitle(
+                                illust = work,
+                                singleLineRow = overlay == MediaLetterboxOverlay.TopBottomTitleAndActions,
+                                onOpenArtist = {}
+                            )
+                        },
+                        floatingActions = { vertical ->
+                            CompactFloatingActions(
+                                illust = work,
+                                bookmarked = false,
+                                vertical = vertical,
+                                onDownload = {},
+                                onBookmark = {}
+                            )
+                        }
+                    ) { _, modifier, _ ->
                         SyntheticArtwork(work, modifier)
                     }
                 },
-                information = {
-                    CompactInspectorHeading(work, false, {}, {}, {})
+                information = { overlay ->
+                    if (overlay == MediaLetterboxOverlay.None || overlay == MediaLetterboxOverlay.SideActionsOnly) {
+                        CompactInspectorHeading(
+                            illust = work,
+                            bookmarked = false,
+                            onOpenArtist = {},
+                            onDownload = {},
+                            onBookmark = {},
+                            showActions = overlay == MediaLetterboxOverlay.None
+                        )
+                    }
                     InspectorTagsModule(work, work.tagDetails, {}, showTitle = showTitle)
                     InspectorRelatedPreviewContent(
                         items = List(12) { index ->

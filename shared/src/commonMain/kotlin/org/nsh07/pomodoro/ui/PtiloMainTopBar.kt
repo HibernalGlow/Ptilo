@@ -11,36 +11,41 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.ptilo.core.contracts.AuthStatusDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
-import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.pfp
+import tomato.shared.generated.resources.play
 import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.settings_filled
 
 /**
- * 极简且可自定义的 Material 3 Expressive 跨平台顶部标题栏：
- * - 自动适配 Android `statusBarsPadding()`（不再延伸到系统状态栏下方）；
- * - 仅在 macOS 桌面端透明标题栏下预留左上角红绿灯边距；
- * - 默认只保留「应用图标」与「搜索胶囊」，点击搜索胶囊直接跳转搜索界面（不再在顶栏强行弹输入法）；
- * - 支持按需将「下载」「设置」「账号」「图床徽章」作为 Expressive Tonal 小图标添加到顶栏右侧。
+ * Tomato + Material 3 Expressive 跨平台顶部标题栏：
+ * - 品牌标题使用 Tomato `LocalAppFonts.current.topBarTitle` + `PtiloExpressiveLogo`（接入 `HERO_DECOR`）；
+ * - 搜索入口采用 Tomato 柔和圆角层级容器与 `MEDIA_ACCENT` 图标微底；
+ * - 右侧快捷动作收拢进 `PtiloExpressiveActionGroup`，告别普通并排圆形按钮，激活或存在下载任务时形变为 `FEATURE_BADGE`。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -55,15 +60,19 @@ fun PtiloMainTopBar(
     activeDownloadCount: Int = 0,
     showBackButton: Boolean = false,
     subPageTitle: String? = null,
+    applyStatusBarsPadding: Boolean = true,
     onBack: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit,
     onSubmitSearch: (String) -> Unit,
     onOpenSearchPage: () -> Unit,
+    onOpenQuickReview: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onAccountClick: () -> Unit
 ) {
     val strings = LocalPtiloStrings.current
+    val appFonts = LocalAppFonts.current
+    val provider = LocalExpressiveShapeProvider.current
     val isPhone = windowTier == PtiloWindowTier.PHONE
     val isDesktop = windowTier == PtiloWindowTier.DESKTOP
     val startPadding = when {
@@ -73,13 +82,12 @@ fun PtiloMainTopBar(
         else -> 20.dp
     }
     val endPadding = if (isPhone) 12.dp else 20.dp
-    // 已处于搜索页时隐藏顶栏重复搜索胶囊，避免与搜索页内部搜索框重叠
     val showTopSearch = settings.topBarShowSearch && !settings.activeDockProfile.showsTab(PtiloTab.SEARCH) && activeTab != PtiloTab.SEARCH
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
             .padding(start = startPadding, end = endPadding, top = 8.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -94,17 +102,16 @@ fun PtiloMainTopBar(
                 fadeOut(motion.fastEffectsSpec()) +
                 scaleOut(motion.fastSpatialSpec(), targetScale = 0.82f)
         ) {
-            FilledTonalIconButton(
+            PtiloExpressiveIconAction(
+                icon = Res.drawable.arrow_back,
+                contentDescription = "返回",
+                tooltipText = "返回",
                 onClick = onBack,
-                shapes = IconButtonDefaults.shapes(),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = colorScheme.surfaceContainerHigh,
-                    contentColor = colorScheme.onSurface
-                ),
-                modifier = Modifier.size(40.dp)
-            ) {
-                Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回", modifier = Modifier.size(20.dp))
-            }
+                size = 40.dp,
+                containerColor = colorScheme.surfaceContainerHigh,
+                contentColor = colorScheme.onSurface,
+                morphGroupKey = "topbar_back"
+            )
         }
 
         if (settings.topBarShowLogo) {
@@ -117,7 +124,7 @@ fun PtiloMainTopBar(
                     enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
                     exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
                 ) {
-                    PtiloExpressiveLogo(size = if (isPhone) 28.dp else 30.dp)
+                    PtiloExpressiveLogo(size = if (isPhone) 30.dp else 32.dp)
                 }
                 AnimatedContent(
                     targetState = subPageTitle ?: "Ptilo",
@@ -131,7 +138,8 @@ fun PtiloMainTopBar(
                 ) { titleText ->
                     Text(
                         text = titleText,
-                        style = if (isPhone) typography.titleLargeEmphasized else typography.headlineSmallEmphasized,
+                        style = (if (isPhone) typography.titleLargeEmphasized else typography.headlineSmallEmphasized)
+                            .copy(fontFamily = appFonts.topBarTitle),
                         color = colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -146,7 +154,7 @@ fun PtiloMainTopBar(
             ) {
                 Text(
                     text = subPageTitle.orEmpty(),
-                    style = typography.titleLargeEmphasized,
+                    style = typography.titleLargeEmphasized.copy(fontFamily = appFonts.topBarTitle),
                     color = colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -155,7 +163,11 @@ fun PtiloMainTopBar(
         }
 
         if (settings.topBarShowHostBadge && !isPhone) {
-            Surface(shape = CircleShape, color = colorScheme.surfaceContainerHigh) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f))
+            ) {
                 Text(
                     text = "${windowTier.label} · ${settings.imageHostMode.displayName}",
                     style = typography.labelSmall,
@@ -166,25 +178,39 @@ fun PtiloMainTopBar(
         }
 
         if (showTopSearch) {
+            val searchIconShape = rememberRoleMorphShape(
+                role = ExpressiveShapeRole.MEDIA_ACCENT,
+                groupKey = "topbar_search_icon",
+                index = 0
+            )
             Surface(
                 onClick = onOpenSearchPage,
-                shape = CircleShape,
+                shape = shapes.large,
                 color = colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.32f)),
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(42.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                    modifier = Modifier.fillMaxSize().padding(start = 8.dp, end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.query_stats),
-                        contentDescription = "搜索",
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(if (provider.settings.shapeApplyMediaAccents) searchIconShape else RoundedCornerShape(10.dp))
+                            .background(colorScheme.primaryContainer.copy(alpha = 0.62f))
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.query_stats),
+                            contentDescription = "搜索",
+                            tint = colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                     Text(
                         text = searchQuery.ifBlank { "搜索插画 / 画师 / 标签..." },
                         style = typography.bodyMedium,
@@ -212,7 +238,7 @@ fun PtiloMainTopBar(
         }
 
         if (isDesktop && snackbarMessage != null) {
-            Surface(shape = CircleShape, color = colorScheme.secondaryContainer) {
+            Surface(shape = shapes.medium, color = colorScheme.secondaryContainer) {
                 Text(
                     text = snackbarMessage,
                     style = typography.labelSmall,
@@ -224,36 +250,54 @@ fun PtiloMainTopBar(
             }
         }
 
-        if (settings.topBarShowDownloads) {
-            TopBarExpressiveIconAction(
-                icon = Res.drawable.download,
-                label = strings.tabDownloads,
-                selected = activeTab == PtiloTab.DOWNLOADS,
-                badgeCount = activeDownloadCount,
-                onClick = onOpenDownloads
-            )
-        }
+        val hasGroupedActions = settings.navigation.topBarShowQuickReview || settings.topBarShowDownloads || settings.topBarShowSettings
+        if (hasGroupedActions) {
+            PtiloExpressiveActionGroup {
+                if (settings.navigation.topBarShowQuickReview) {
+                    TopBarExpressiveIconAction(
+                        icon = Res.drawable.play,
+                        label = strings.tabQuickReview,
+                        selected = activeTab == PtiloTab.QUICK_REVIEW,
+                        badgeCount = 0,
+                        morphIndex = 0,
+                        onClick = onOpenQuickReview
+                    )
+                }
 
-        if (settings.topBarShowSettings) {
-            TopBarExpressiveIconAction(
-                icon = if (activeTab == PtiloTab.SETTINGS) Res.drawable.settings_filled else Res.drawable.settings,
-                label = strings.tabSettings,
-                selected = activeTab == PtiloTab.SETTINGS,
-                badgeCount = 0,
-                onClick = onOpenSettings
-            )
+                if (settings.topBarShowDownloads) {
+                    TopBarExpressiveIconAction(
+                        icon = Res.drawable.download,
+                        label = strings.tabDownloads,
+                        selected = activeTab == PtiloTab.DOWNLOADS || activeDownloadCount > 0,
+                        badgeCount = activeDownloadCount,
+                        morphIndex = 1,
+                        onClick = onOpenDownloads
+                    )
+                }
+
+                if (settings.topBarShowSettings) {
+                    TopBarExpressiveIconAction(
+                        icon = if (activeTab == PtiloTab.SETTINGS) Res.drawable.settings_filled else Res.drawable.settings,
+                        label = strings.tabSettings,
+                        selected = activeTab == PtiloTab.SETTINGS,
+                        badgeCount = 0,
+                        morphIndex = 2,
+                        onClick = onOpenSettings
+                    )
+                }
+            }
         }
 
         if (settings.topBarShowAccount) {
             FilledTonalButton(
                 onClick = onAccountClick,
-                shape = CircleShape,
+                shape = shapes.large,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = colorScheme.surfaceContainerHigh,
                     contentColor = colorScheme.onSurface
                 ),
-                contentPadding = PaddingValues(horizontal = if (isPhone) 10.dp else 14.dp, vertical = 8.dp),
-                modifier = Modifier.height(40.dp)
+                contentPadding = PaddingValues(horizontal = if (isPhone) 8.dp else 12.dp, vertical = 6.dp),
+                modifier = Modifier.height(42.dp)
             ) {
                 val activeAcc = authStatus?.activeAccount
                 if (activeAcc != null) {
@@ -261,7 +305,9 @@ fun PtiloMainTopBar(
                         avatarUrl = activeAcc.avatarUrl,
                         authorName = activeAcc.userName,
                         settings = settings,
-                        size = 22.dp
+                        size = 24.dp,
+                        groupKey = "topbar_account_avatar",
+                        shapeIndex = 0
                     )
                 } else {
                     Icon(painterResource(Res.drawable.pfp), contentDescription = null, modifier = Modifier.size(18.dp))
@@ -282,43 +328,35 @@ private fun TopBarExpressiveIconAction(
     label: String,
     selected: Boolean,
     badgeCount: Int,
+    morphIndex: Int,
     onClick: () -> Unit
 ) {
-    val containerColor = if (selected) colorScheme.secondaryContainer else colorScheme.surfaceContainerHigh
-    val contentColor = if (selected) colorScheme.onSecondaryContainer else colorScheme.onSurfaceVariant
-
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-        tooltip = { PlainTooltip { Text(label) } },
-        state = rememberTooltipState()
-    ) {
-        BadgedBox(
-            badge = {
-                if (badgeCount > 0) {
-                    Badge(
-                        containerColor = colorScheme.primary,
-                        contentColor = colorScheme.onPrimary
-                    ) {
-                        Text(if (badgeCount > 99) "99+" else badgeCount.toString())
-                    }
+    BadgedBox(
+        badge = {
+            if (badgeCount > 0) {
+                Badge(
+                    containerColor = colorScheme.primary,
+                    contentColor = colorScheme.onPrimary
+                ) {
+                    Text(if (badgeCount > 99) "99+" else badgeCount.toString())
                 }
             }
-        ) {
-            FilledTonalIconButton(
-                onClick = onClick,
-                shapes = IconButtonDefaults.shapes(),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = containerColor,
-                    contentColor = contentColor
-                ),
-                modifier = Modifier.size(40.dp)
-            ) {
-                Icon(
-                    painter = painterResource(icon),
-                    contentDescription = label,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
+    ) {
+        PtiloExpressiveIconAction(
+            icon = icon,
+            contentDescription = label,
+            tooltipText = label,
+            onClick = onClick,
+            selected = selected,
+            size = 36.dp,
+            iconSize = 18.dp,
+            containerColor = colorScheme.surfaceContainerHighest.copy(alpha = 0.8f),
+            contentColor = colorScheme.onSurfaceVariant,
+            selectedContainerColor = colorScheme.primaryContainer,
+            selectedContentColor = colorScheme.onPrimaryContainer,
+            morphGroupKey = "topbar_actions",
+            morphIndex = morphIndex
+        )
     }
 }

@@ -34,6 +34,7 @@ import org.nsh07.pomodoro.data.SeedDefaultTopicCallback
 import org.nsh07.pomodoro.data.TopicRepository
 import org.nsh07.pomodoro.data.ptilo.PtiloRoomDatabase
 import org.nsh07.pomodoro.data.ptilo.RoomPtiloStorageProvider
+import org.nsh07.pomodoro.data.ptilo.buildPtiloRoomDatabase
 import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.viewModel.BackupRestoreViewModel
 import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsViewModel
 import org.nsh07.pomodoro.ui.statsScreen.viewModel.StatsViewModel
@@ -85,19 +86,9 @@ val androidModule = module {
 
 private fun createPtiloDatabase(context: Context): PtiloRoomDatabase {
     AndroidPlatformPaths.appFilesDir = context.applicationContext.filesDir.absolutePath
-    return Room
-        .databaseBuilder(
-            context.applicationContext,
-            PtiloRoomDatabase::class.java,
-            "ptilo_room.db"
-        )
-        .addMigrations(
-            org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_1_2,
-            org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_2_3,
-            org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_3_4,
-            org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_4_5
-        )
-        .build()
+    return buildPtiloRoomDatabase(
+        Room.databaseBuilder(context.applicationContext, PtiloRoomDatabase::class.java, "ptilo_room.db")
+    )
 }
 
 private fun createDatabase(context: Context): AppDatabase {

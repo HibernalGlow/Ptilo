@@ -9,6 +9,7 @@ import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_1_2
 import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_2_3
 import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_3_4
 import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_4_5
+import org.nsh07.pomodoro.data.ptilo.PTILO_MIGRATION_5_6
 import org.nsh07.pomodoro.data.ptilo.PtiloRoomDatabase
 import org.nsh07.pomodoro.data.ptilo.RoomPtiloStorageProvider
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -26,7 +27,7 @@ class RecommendationRoomTest {
     private fun open(): RoomPtiloStorageProvider {
         database = Room.databaseBuilder<PtiloRoomDatabase>(name = path)
             .setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO)
-            .addMigrations(PTILO_MIGRATION_1_2, PTILO_MIGRATION_2_3, PTILO_MIGRATION_3_4, PTILO_MIGRATION_4_5).build()
+            .addMigrations(PTILO_MIGRATION_1_2, PTILO_MIGRATION_2_3, PTILO_MIGRATION_3_4, PTILO_MIGRATION_4_5, PTILO_MIGRATION_5_6).build()
         return RoomPtiloStorageProvider(database!!)
     }
 

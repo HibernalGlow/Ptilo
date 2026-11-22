@@ -36,6 +36,8 @@ plugins {
 
 tasks.withType(Test::class) {
     systemProperty("room.schemaDir", "$projectDir/schemas")
+    // Compose desktop UI tests run headless in CI (Skiko software surface).
+    systemProperty("java.awt.headless", "true")
     testLogging {
         exceptionFormat = TestExceptionFormat.FULL
         events = setOf(TestLogEvent.PASSED, TestLogEvent.SKIPPED, TestLogEvent.FAILED)
@@ -153,6 +155,7 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.androidx.room.testing)
             implementation(libs.androidx.sqlite.bundled)
+            implementation(libs.compose.ui.test)
         }
     }
 }

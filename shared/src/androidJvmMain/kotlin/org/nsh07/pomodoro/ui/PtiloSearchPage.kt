@@ -56,6 +56,9 @@ import org.ptilo.core.domain.ShaftSortType
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.menu
+import tomato.shared.generated.resources.mobile_text
+import tomato.shared.generated.resources.palette
+import tomato.shared.generated.resources.pfp
 import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
 
@@ -113,7 +116,8 @@ internal fun SearchPage(
     filterV3: ShaftSearchFilterV3? = null,
     searchOptions: ShaftSearchOptionsResponse? = null,
     isPremium: Boolean = false,
-    onFilterV3Change: ((ShaftSearchFilterV3) -> Unit)? = null
+    onFilterV3Change: ((ShaftSearchFilterV3) -> Unit)? = null,
+    presetCollection: PresetSearchBinding? = null
 ) {
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
@@ -146,8 +150,11 @@ internal fun SearchPage(
         startDate = startDate,
         endDate = endDate
     )
-    val presetsWithUpdates = remember(settings.searchPresets) {
-        settings.searchPresets.count { it.unreadNewCount > 0 }
+    val activeCollection = presetCollection?.active?.takeIf { mode == 0 }
+    var localRanking by remember(activeCollection?.id) { mutableStateOf(false) }
+    val presetsWithUpdates = settings.searchPresets.count { preset ->
+        presetCollection?.summaries?.get(preset.id)?.let { it.unread > 0 }
+            ?: (preset.unreadNewCount > 0)
     }
     val activeFilterCount = FilterDimension.entries.count { filterDimensionActive(effectiveFilter, it) }
     val applyFilterChange: (ShaftSearchFilterV3) -> Unit = { next ->
@@ -165,10 +172,25 @@ internal fun SearchPage(
         }
     }
 
-    Column(
+    val showRanking = activeCollection != null && localRanking
+    PtiloScrollAwayHeader(
+        enabled = windowTier != PtiloWindowTier.DESKTOP,
+        resetKey = Triple(mode, query, localRanking),
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
-        verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
-    ) {
+        header = {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(bottom = if (isCompact) 8.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
+        ) {
+            if (activeCollection != null) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("在线搜索", "本地热度榜").forEachIndexed { i, label ->
+                        SegmentedButton(selected = localRanking == (i == 1), onClick = { localRanking = i == 1 },
+                            shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
+                    }
+                }
+            }
+            if (!showRanking) {
         // 紧凑型 Expressive 胶囊搜索框（BasicTextField，单行不撑高，移动端高度锁定 44dp）
         val searchBarContent: @Composable (Modifier) -> Unit = { barModifier ->
             Surface(
@@ -259,22 +281,31 @@ internal fun SearchPage(
         }
 
         if (isCompact) {
-            searchBarContent(Modifier.fillMaxWidth())
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                searchBarContent(Modifier.weight(1f))
+                if (mode == 0) PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings)
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-                    orderedSearchModes.forEachIndexed { idx, (targetMode, label) ->
-                        SegmentedButton(
+                PtiloAdaptiveSegmentedTabs(
+                    tabs = orderedSearchModes.map { (targetMode, label) ->
+                        PtiloSegmentedTab(
+                            label = label,
+                            icon = searchModeIcon(label),
                             selected = mode == targetMode,
-                            onClick = { onModeChange(targetMode) },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = orderedSearchModes.size),
-                            label = { Text(label, maxLines = 1) }
+                            onClick = { onModeChange(targetMode) }
                         )
-                    }
-                }
+                    },
+                    modifier = Modifier.weight(1f),
+                    fillWidth = true
+                )
                 if (mode == 0) {
                     FilledTonalButton(
                         onClick = { selectedFilterDimension = FilterDimension.SORT },
@@ -312,18 +343,19 @@ internal fun SearchPage(
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                SingleChoiceSegmentedButtonRow {
-                    orderedSearchModes.forEachIndexed { idx, (targetMode, label) ->
-                        SegmentedButton(
+                PtiloAdaptiveSegmentedTabs(
+                    tabs = orderedSearchModes.map { (targetMode, label) ->
+                        PtiloSegmentedTab(
+                            label = label,
+                            icon = searchModeIcon(label),
                             selected = mode == targetMode,
-                            onClick = { onModeChange(targetMode) },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = orderedSearchModes.size),
-                            label = { Text(label) }
+                            onClick = { onModeChange(targetMode) }
                         )
                     }
-                }
+                )
                 searchBarContent(Modifier.weight(1f))
                 if (mode == 0) {
+                    PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings)
                     FilledTonalButton(
                         onClick = { selectedFilterDimension = FilterDimension.SORT },
                         shape = CircleShape,
@@ -401,9 +433,11 @@ internal fun SearchPage(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             settings.searchPresets.forEach { preset ->
-                                val hasUpdate = preset.unreadNewCount > 0
+                                val collection = presetCollection?.summaries?.get(preset.id)
+                                val unread = collection?.unread ?: preset.unreadNewCount.toLong()
                                 val sort = preset.filterV3?.sort ?: ShaftSortType.fromLegacy(preset.sort)
                                 val isPopularPreview = ShaftSortType.usesPopularPreview(sort, isPremium)
+                                val hasUpdate = unread > 0
                                 Surface(
                                     shape = shapes.medium,
                                     color = if (hasUpdate) colorScheme.tertiaryContainer.copy(alpha = 0.55f) else colorScheme.surfaceContainerHigh,
@@ -428,10 +462,10 @@ internal fun SearchPage(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
-                                                if (preset.unreadNewCount > 0) {
+                                                if (unread > 0) {
                                                     Surface(shape = CircleShape, color = colorScheme.primary) {
                                                         Text(
-                                                            text = "+${preset.unreadNewCount} ${if (isPopularPreview) "新入榜" else "新作品"}",
+                                                            text = if (collection == null && isPopularPreview) "+$unread 新入榜" else "+$unread 新作品",
                                                             style = typography.labelSmall,
                                                             color = colorScheme.onPrimary,
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
@@ -440,8 +474,12 @@ internal fun SearchPage(
                                                 }
                                             }
                                             val subtitle = buildList {
-                                                if (isPopularPreview) add("热度预览")
-                                                else add("上次 ${preset.lastKnownCount} 项")
+                                                if (collection == null) {
+                                                    if (isPopularPreview) add("热度预览")
+                                                    else add("上次 ${preset.lastKnownCount} 项")
+                                                } else {
+                                                    add("已采集 ${collection.count} 篇 · ${rankDate(collection.lastObservedAt)} 更新")
+                                                }
                                                 if (preset.minBookmarks > 0) add("≥${preset.minBookmarks}收藏")
                                                 if (!preset.startDate.isNullOrBlank()) add("${preset.startDate}~${preset.endDate ?: "今"}")
                                                 add(if (preset.autoCheckEnabled) "自动监测" else "已暂停")
@@ -527,7 +565,25 @@ internal fun SearchPage(
                 }
             }
         }
-
+            } // end if (!showRanking)
+        } // end header Column
+        }, // end header slot
+        content = {
+            Box(Modifier.fillMaxSize()) {
+                if (showRanking && activeCollection != null) {
+                    PresetRankingHost(
+                        preset = activeCollection,
+                        accountId = presetCollection?.accountId,
+                        settings = settings,
+                        windowTier = windowTier,
+                        selectedId = selectedId,
+                        bottomPadding = bottomPadding,
+                        conditions = settings.search.collectionConditions,
+                        onSelectIllust = onSelectIllust,
+                        onQuickDownload = onQuickDownload,
+                        onConfigure = { config, conditions -> presetCollection?.configure?.invoke(config, conditions) }
+                    )
+                } else {
         when {
             mode == NOVEL_SEARCH_MODE -> PeerNovelSearch(novelSearch, sort, bottomPadding, onSortChange, onSearch)
             isLoading && (if (mode == 0) items.isEmpty() else userItems.isEmpty()) ->
@@ -558,15 +614,14 @@ internal fun SearchPage(
                             SegmentedListItem(
                                 onClick = { onOpenArtist(user) },
                                 leadingContent = {
-                                    Box(modifier = Modifier.size(44.dp).clip(CircleShape)) {
-                                        PtiloAsyncImage(
-                                            url = user.avatarUrl,
-                                            settings = settings,
-                                            contentDescription = user.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
+                                    PtiloAuthorAvatar(
+                                        avatarUrl = user.avatarUrl,
+                                        authorName = user.name,
+                                        settings = settings,
+                                        size = 46.dp,
+                                        groupKey = "search_user_results",
+                                        shapeIndex = index
+                                    )
                                 },
                                 content = { Text(user.name) },
                                 supportingContent = { Text("@${user.account} • UID ${user.id}") },
@@ -661,7 +716,10 @@ internal fun SearchPage(
                 loadMoreLabel = "加载更多搜索结果",
             )
         }
-    }
+                } // end else
+            } // end content Box
+        } // end content slot
+    ) // end PtiloScrollAwayHeader
 
     // 完整 Expressive 搜索筛选面板（手机端底部抽屉 ModalBottomSheet / 桌面平板端圆角 Dialog）
     selectedFilterDimension?.takeIf { mode == 0 }?.let { dimension ->
@@ -736,3 +794,9 @@ internal fun SearchPage(
     }
 }
 
+
+private fun searchModeIcon(label: String) = when (label) {
+    "小说" -> Res.drawable.mobile_text
+    "画师" -> Res.drawable.pfp
+    else -> Res.drawable.palette
+}

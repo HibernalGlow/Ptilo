@@ -1,5 +1,80 @@
 package org.nsh07.pomodoro.ui
 
+import org.ptilo.core.domain.PtiloSettings
+
+enum class DiscoverShelfModule(
+    val title: String,
+    val subtitle: String
+) {
+    HERO_ENTRY("漫画与小说", "漫画推荐与精选小说直达入口"),
+    PIXIVISION("特辑 pixivision", "官方精选专题企划与画师画集"),
+    PRIME_TAGS("热度标签", "精选热门主题与策展标签"),
+    LATEST("最新作品", "全站最新投稿插画作品"),
+    RECENT_HOT("当前最热", "正在被实时收藏的人气作品"),
+    SITE_RECOMMEND("本月收藏", "站长推荐 · 月度高质量精选"),
+    CATEGORIES("更多分类", "漫步、算法发现与专题频道"),
+    SHAFT_RANKS("Shaft 榜单", "画师、收藏、壁纸等 12 个维度"),
+    PLAZA("动态广场", "同好交流与漫步探索入口");
+
+    companion object {
+        val defaultOrder: List<DiscoverShelfModule> = entries.toList()
+        val defaultOrderKeys: List<String> = entries.map { it.name }
+
+        fun fromKey(key: String): DiscoverShelfModule? = entries.firstOrNull { it.name == key }
+    }
+}
+
+fun resolveDiscoverModuleOrder(settings: PtiloSettings): List<DiscoverShelfModule> =
+    resolveTabOrder(settings, PtiloTabGroups.DISCOVER_SHELF_MODULE)
+        .mapNotNull(DiscoverShelfModule::fromKey)
+        .ifEmpty { DiscoverShelfModule.defaultOrder }
+
+fun moveDiscoverModule(
+    order: List<DiscoverShelfModule>,
+    fromIndex: Int,
+    toIndex: Int
+): List<DiscoverShelfModule> {
+    if (fromIndex !in order.indices || toIndex !in order.indices || fromIndex == toIndex) return order
+    return order.toMutableList().apply {
+        add(toIndex, removeAt(fromIndex))
+    }
+}
+
+fun pinDiscoverModuleToTop(
+    order: List<DiscoverShelfModule>,
+    index: Int
+): List<DiscoverShelfModule> = moveDiscoverModule(order, fromIndex = index, toIndex = 0)
+
+internal val discoverCategoryEntries: List<Pair<ShaftDiscoverSubChannel, String>> = listOf(
+    ShaftDiscoverSubChannel.WALKTHROUGH to "漫步",
+    ShaftDiscoverSubChannel.ARTLISTS to "连载/画单",
+    ShaftDiscoverSubChannel.FOLLOWING_NOVELS to "关注小说",
+    ShaftDiscoverSubChannel.DISCOVERY_FEED to "算法发现",
+    ShaftDiscoverSubChannel.WEB_DISCOVERY to "网页发现",
+    ShaftDiscoverSubChannel.NICE_FRIENDS to "好P友作品",
+    ShaftDiscoverSubChannel.CORPUS_LIBRARY to "热门搜索",
+    ShaftDiscoverSubChannel.NOVEL_LENGTH_RANK to "长篇小说榜",
+    ShaftDiscoverSubChannel.TRENDING_ARTISTS to "人气画师",
+    ShaftDiscoverSubChannel.DAILY_RECOMMENDATIONS to "每日推荐",
+    ShaftDiscoverSubChannel.WEB_HOME to "Web 首页",
+    ShaftDiscoverSubChannel.FANBOX to "Pixiv FANBOX"
+)
+
+internal val discoverRankEntries: List<Pair<ShaftDiscoverSubChannel, String>> = listOf(
+    ShaftDiscoverSubChannel.ARTIST_RANK to "画师榜",
+    ShaftDiscoverSubChannel.ARTIST_AVG_RANK to "均赞榜",
+    ShaftDiscoverSubChannel.VIEW_RANK to "浏览榜",
+    ShaftDiscoverSubChannel.BOOKMARK_RANK to "收藏榜",
+    ShaftDiscoverSubChannel.AI_RANK to "AI 榜",
+    ShaftDiscoverSubChannel.YEAR_RANK to "年代榜",
+    ShaftDiscoverSubChannel.TAG_RANK to "标签榜",
+    ShaftDiscoverSubChannel.WALLPAPER_RANK to "壁纸榜",
+    ShaftDiscoverSubChannel.SERIES_RANK to "系列榜",
+    ShaftDiscoverSubChannel.MONTH_RANK to "新作榜",
+    ShaftDiscoverSubChannel.SFW_RANK to "全年龄榜",
+    ShaftDiscoverSubChannel.UGOIRA_RANK to "动图榜"
+)
+
 enum class ShaftDiscoverSubChannel(
     val title: String,
     val subtitle: String = "",

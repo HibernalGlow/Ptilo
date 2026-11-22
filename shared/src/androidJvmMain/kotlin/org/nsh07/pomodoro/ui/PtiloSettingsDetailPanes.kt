@@ -31,7 +31,6 @@ import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.topListItemShape
 import org.ptilo.core.domain.withDockProfile
 import org.ptilo.core.domain.CardAspectMode
-import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.PtiloSettings
@@ -272,8 +271,19 @@ internal fun AppearanceSettingsDetailPane(
                 title = "将「搜索」作为独立 Dock 入口",
                 description = "关闭时默认在顶部标题栏常驻搜索框；开启后在 Dock 中显示搜索标签",
                 index = 0,
-                count = 3,
+                count = 4,
                 onCheckedChange = { updateDockVisibility(PtiloTab.SEARCH, it) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = dockProfile.showsTab(PtiloTab.QUICK_REVIEW),
+                icon = Res.drawable.refresh,
+                title = "将「快速回顾」作为独立 Dock 入口",
+                description = "开启后在 Dock 或侧栏直接显示快速回顾标签，与全站详情页并排联动",
+                index = 1,
+                count = 4,
+                onCheckedChange = { updateDockVisibility(PtiloTab.QUICK_REVIEW, it) }
             )
         }
         item {
@@ -282,8 +292,8 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.download,
                 title = "将「下载」作为独立 Dock 入口",
                 description = "默认收起在「我的」页面中，开启后可从 Dock 或侧栏访问",
-                index = 1,
-                count = 3,
+                index = 2,
+                count = 4,
                 onCheckedChange = { updateDockVisibility(PtiloTab.DOWNLOADS, it) }
             )
         }
@@ -293,8 +303,8 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.settings,
                 title = "将「设置」作为独立 Dock 入口",
                 description = "默认收起在「我的」页面中，开启后可从 Dock 或侧栏访问",
-                index = 2,
-                count = 3,
+                index = 3,
+                count = 4,
                 onCheckedChange = { updateDockVisibility(PtiloTab.SETTINGS, it) }
             )
         }
@@ -310,12 +320,23 @@ internal fun AppearanceSettingsDetailPane(
         }
         item {
             ExpressiveSwitchItem(
+                checked = settings.topBarHideOnScroll,
+                icon = Res.drawable.view_day,
+                title = "允许标题栏跟随上滑",
+                description = "手机端上滑浏览时自动收起顶部标题栏，并将已开启的工具收进底栏右上角（存在工作区气泡时自动融合）",
+                index = 0,
+                count = 8,
+                onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarHideOnScroll = it))) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
                 checked = settings.topBarShowLogo,
                 icon = Res.drawable.palette,
                 title = "顶栏显示应用图标与名称",
                 description = "在顶部标题栏左侧展示 Ptilo Expressive 徽标",
-                index = 0,
-                count = 6,
+                index = 1,
+                count = 8,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowLogo = it))) }
             )
         }
@@ -325,9 +346,20 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.info,
                 title = "顶栏显示搜索框",
                 description = "搜索未作为独立 Tab 时，直接在顶部标题栏提供搜索输入",
-                index = 1,
-                count = 6,
+                index = 2,
+                count = 8,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowSearch = it))) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.navigation.topBarShowQuickReview,
+                icon = Res.drawable.refresh,
+                title = "顶栏显示「快速回顾」小图标",
+                description = "在顶栏右侧展示快速回顾快捷按钮（按特殊气泡设置自动以气泡或独立页打开）",
+                index = 3,
+                count = 8,
+                onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowQuickReview = it))) }
             )
         }
         item {
@@ -336,8 +368,8 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.download,
                 title = "顶栏显示「下载」小图标",
                 description = "在顶栏右侧展示 Expressive 风格下载快捷图标与任务角标",
-                index = 2,
-                count = 6,
+                index = 4,
+                count = 8,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowDownloads = it))) }
             )
         }
@@ -347,8 +379,8 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.settings,
                 title = "顶栏显示「设置」小图标",
                 description = "在顶栏右侧展示 Expressive 风格设置快捷图标",
-                index = 3,
-                count = 6,
+                index = 5,
+                count = 8,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowSettings = it))) }
             )
         }
@@ -358,8 +390,8 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.bolt,
                 title = "顶栏显示账号入口",
                 description = "默认收起在「我的」页面中，开启后在顶栏右侧展示快捷账号按钮",
-                index = 4,
-                count = 6,
+                index = 6,
+                count = 8,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowAccount = it))) }
             )
         }
@@ -369,10 +401,75 @@ internal fun AppearanceSettingsDetailPane(
                 icon = Res.drawable.globe,
                 title = "顶栏显示图床状态徽章",
                 description = "在平板/桌面端顶栏展示当前窗口档位与图床镜像状态",
-                index = 5,
-                count = 6,
+                index = 7,
+                count = 8,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowHostBadge = it))) }
             )
+        }
+
+        item { Spacer(Modifier.height(16.dp)) }
+        item {
+            Text(
+                "第三种气泡（特殊界面）",
+                style = typography.titleMediumEmphasized,
+                color = colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+        item {
+            val masterOn = settings.navigation.specialPanelBubblesEnabled
+            ExpressiveSwitchItem(
+                checked = masterOn,
+                icon = Res.drawable.view_day,
+                title = "启用特殊界面气泡",
+                description = "将复杂或跨上下文页面作为第三种气泡打开，支持挂起保留进度，随时切回主信息流",
+                index = 0,
+                count = if (masterOn) 4 else 1,
+                onCheckedChange = {
+                    onUpdateSettings(settings.copy(navigation = settings.navigation.copy(specialPanelBubblesEnabled = it)))
+                }
+            )
+        }
+        if (settings.navigation.specialPanelBubblesEnabled) {
+            item {
+                ExpressiveSwitchItem(
+                    checked = settings.navigation.recommendedArtistsInBubble,
+                    icon = Res.drawable.palette,
+                    title = "推荐画师以特殊气泡打开",
+                    description = "在关注页推荐画师栏点击「更多」时，以可挂起的特殊界面气泡展开",
+                    index = 1,
+                    count = 4,
+                    onCheckedChange = {
+                        onUpdateSettings(settings.copy(navigation = settings.navigation.copy(recommendedArtistsInBubble = it)))
+                    }
+                )
+            }
+            item {
+                ExpressiveSwitchItem(
+                    checked = settings.navigation.quickReviewInBubble,
+                    icon = Res.drawable.refresh,
+                    title = "快速回顾以特殊气泡打开",
+                    description = "从「我的」进入快速回顾时以气泡承载，可随时切回主界面刷图并保留回顾批次",
+                    index = 2,
+                    count = 4,
+                    onCheckedChange = {
+                        onUpdateSettings(settings.copy(navigation = settings.navigation.copy(quickReviewInBubble = it)))
+                    }
+                )
+            }
+            item {
+                ExpressiveSwitchItem(
+                    checked = settings.navigation.specialBubbleSingleInstance,
+                    icon = Res.drawable.check,
+                    title = "同类型特殊界面单实例复用",
+                    description = "重复打开同一特殊界面时直接唤起并聚焦已有气泡，避免气泡栈重复堆叠",
+                    index = 3,
+                    count = 4,
+                    onCheckedChange = {
+                        onUpdateSettings(settings.copy(navigation = settings.navigation.copy(specialBubbleSingleInstance = it)))
+                    }
+                )
+            }
         }
 
         item { Spacer(Modifier.height(16.dp)) }
@@ -425,12 +522,12 @@ internal fun AppearanceSettingsDetailPane(
             }
         }
 
-        // 卡片比例模式 + 信息栏样式
+        // 卡片比例
         item {
             SegmentedListItem(
                 onClick = {},
                 leadingContent = { Icon(painterResource(Res.drawable.grid_view), contentDescription = null) },
-                content = { Text("图片裁剪比例与信息样式") },
+                content = { Text("图片裁剪比例") },
                 supportingContent = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -440,16 +537,6 @@ internal fun AppearanceSettingsDetailPane(
                                     onClick = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardAspectMode = mode))) },
                                     shape = SegmentedButtonDefaults.itemShape(index = idx, count = CardAspectMode.entries.size),
                                     label = { Text(mode.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                )
-                            }
-                        }
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            CardInfoStyle.entries.forEachIndexed { idx, style ->
-                                SegmentedButton(
-                                    selected = settings.cardInfoStyle == style,
-                                    onClick = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardInfoStyle = style))) },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = CardInfoStyle.entries.size),
-                                    label = { Text(style.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 )
                             }
                         }
@@ -472,7 +559,44 @@ internal fun AppearanceSettingsDetailPane(
             )
         }
         item {
-            CardFrameLivePreview(settings = settings)
+            PtiloCardInformationEditor(settings, onUpdateSettings)
+        }
+        item {
+            SliderListItem(
+                value = settings.ptiloExtensions.recommendedArtistPreviewCount.toFloat(),
+                valueRange = 2f..12f,
+                enabled = true,
+                label = "推荐画师每组作品数",
+                trailingLabel = { "${it.roundToInt()} 张" },
+                trailingIcon = { Icon(painterResource(Res.drawable.grid_view), null) },
+                shape = topListItemShape.copy(topStart = shapes.extraSmall.topStart, topEnd = shapes.extraSmall.topEnd),
+                onValueChangeFinished = {
+                    onUpdateSettings(
+                        settings.copy(
+                            ptiloExtensions = settings.ptiloExtensions.copy(recommendedArtistPreviewCount = it.roundToInt())
+                        )
+                    )
+                }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter,
+                icon = Res.drawable.refresh,
+                title = "切到动态时刷新推荐画师",
+                description = "默认关闭：沿用上次缓存的推荐画师；开启后每次进入关注动态都会重新推荐一批",
+                index = 0,
+                count = 1,
+                onCheckedChange = {
+                    onUpdateSettings(
+                        settings.copy(
+                            ptiloExtensions = settings.ptiloExtensions.copy(
+                                refreshRecommendedArtistsOnFollowingEnter = it
+                            )
+                        )
+                    )
+                }
+            )
         }
         item {
             SliderListItem(
@@ -522,72 +646,7 @@ internal fun AppearanceSettingsDetailPane(
                 onValueChangeFinished = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardElevationDp = it.roundToInt()))) }
             )
         }
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.cardShowTitle,
-                icon = Res.drawable.info,
-                title = "显示作品标题",
-                description = "在卡片下方栏或底部叠层展示插画标题",
-                index = 3,
-                count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowTitle = it))) }
-            )
-        }
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.cardShowAuthor,
-                icon = Res.drawable.menu,
-                title = "显示画师名称",
-                description = "在卡片副标题展示作者昵称",
-                index = 4,
-                count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowAuthor = it))) }
-            )
-        }
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.cardShowAuthorAvatar,
-                icon = Res.drawable.palette,
-                title = "显示画师头像",
-                description = "在瀑布流图片卡片下方展示作者圆形头像",
-                index = 5,
-                count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = it))) }
-            )
-        }
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.cardShowBookmarks,
-                icon = Res.drawable.bolt,
-                title = "显示收藏数量",
-                description = "展示作品热度与收藏数",
-                index = 6,
-                count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowBookmarks = it))) }
-            )
-        }
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.cardShowBadges,
-                icon = Res.drawable.contrast,
-                title = "显示左上角角标",
-                description = "显示多页 (2P+)、AI、R-18 与系列角标",
-                index = 7,
-                count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowBadges = it))) }
-            )
-        }
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.cardShowQuickDownload,
-                icon = Res.drawable.folder,
-                title = "显示快捷下载按钮（可选）",
-                description = "在卡片收藏按钮旁额外提供一键下载原图按钮；默认关闭",
-                index = 8,
-                count = 9,
-                onCheckedChange = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardShowQuickDownload = it))) }
-            )
-        }
+
     }
 }
 
@@ -597,15 +656,19 @@ internal fun BrowseSettingsDetailPane(
     settings: PtiloSettings,
     bottomPadding: Dp,
     onBack: (() -> Unit)? = null,
+    initialJumpItemIndex: Int? = null,
     onUpdateSettings: (PtiloSettings) -> Unit
 ) {
     DetailPaneScaffold(
         title = "浏览与过滤",
-        subtitle = "快速回顾、足迹历史、收藏与内容过滤",
+        subtitle = "快速回顾、足迹历史、私密收藏与关注、已收藏过滤、小说字数与评论过滤",
         bottomPadding = bottomPadding,
+        initialJumpItemIndex = initialJumpItemIndex,
         onBack = onBack
     ) {
-        item(key = "quick-review") { org.nsh07.pomodoro.ui.quickreview.QuickReviewSettingsItem() }
+        item(key = "quick-review") {
+            org.nsh07.pomodoro.ui.quickreview.QuickReviewSettingsItem(settings, onUpdateSettings)
+        }
         // 第 1 组：浏览足迹、收藏与关注偏好
         item {
             Text(

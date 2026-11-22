@@ -101,15 +101,31 @@ fun DiscoverPage(
         PtiloWindowTier.DESKTOP -> 12.dp
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val orderedChannels = remember(settings.tabOrders) {
-            resolveTabOrder(settings, PtiloTabGroups.DISCOVER_CHANNEL)
-                .mapNotNull { key -> DiscoverChannel.entries.find { it.name == key } }
-        }
-        val orderedPeriods = remember(settings.tabOrders) {
-            resolveTabOrder(settings, PtiloTabGroups.RANKING_PERIOD)
-                .mapNotNull { key -> RankingPeriod.entries.find { it.name == key } }
-        }
+    val orderedChannels = remember(settings.tabOrders) {
+        resolveTabOrder(settings, PtiloTabGroups.DISCOVER_CHANNEL)
+            .mapNotNull { key -> DiscoverChannel.entries.find { it.name == key } }
+    }
+    val orderedPeriods = remember(settings.tabOrders) {
+        resolveTabOrder(settings, PtiloTabGroups.RANKING_PERIOD)
+            .mapNotNull { key -> RankingPeriod.entries.find { it.name == key } }
+    }
+
+    val layoutDestination = when (channel) {
+        DiscoverChannel.RANKING -> FeedLayoutDestination.RANKING
+        DiscoverChannel.RECOMMENDED -> FeedLayoutDestination.RECOMMENDATIONS
+        DiscoverChannel.FOLLOWING, DiscoverChannel.MYPIXIV -> FeedLayoutDestination.FOLLOWING
+        DiscoverChannel.NEW_ILLUSTS -> FeedLayoutDestination.DISCOVER
+    }
+
+    PtiloScrollAwayHeader(
+        enabled = windowTier != PtiloWindowTier.DESKTOP,
+        resetKey = Triple(channel, period, isLoading),
+        modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
+        header = {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
 
         // 一级 Expressive 分段导航（支持自定义顺序；手机档改为可横向滚动的胶囊标签，避免文字被裁切）
         Row(
@@ -147,6 +163,7 @@ fun DiscoverPage(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 headerTrailing?.invoke(this)
+                PtiloFeedLayoutSwitch(layoutDestination, settings)
                 if (!isLoggedIn && !isCompact) {
                     FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) { Text("登录解锁完整排行") }
                 }
@@ -205,7 +222,10 @@ fun DiscoverPage(
         if (error != null && items.isNotEmpty()) {
             Text(error, color = colorScheme.error, style = typography.bodyMedium)
         }
-
+        } // end header Column
+        }, // end header slot
+        content = {
+            Box(Modifier.fillMaxSize()) {
         when {
             isLoading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载发现内容" })
@@ -219,12 +239,7 @@ fun DiscoverPage(
             else -> PtiloIllustFeedLayout(
                 items = items,
                 settings = settings,
-                layoutMode = when (channel) {
-                    DiscoverChannel.RANKING -> settings.rankingFeedLayout
-                    DiscoverChannel.RECOMMENDED -> settings.recommendationsFeedLayout
-                    DiscoverChannel.FOLLOWING, DiscoverChannel.MYPIXIV -> settings.followingFeedLayout
-                    DiscoverChannel.NEW_ILLUSTS -> settings.discoverFeedLayout
-                },
+                layoutMode = layoutDestination.mode(settings),
                 selectedId = selectedId,
                 bottomPadding = bottomPadding,
                 hasMore = hasMore,
@@ -237,5 +252,7 @@ fun DiscoverPage(
                 onQuickDownload = onQuickDownload
             )
         }
-    }
+            }
+        }
+    ) // end PtiloScrollAwayHeader
 }

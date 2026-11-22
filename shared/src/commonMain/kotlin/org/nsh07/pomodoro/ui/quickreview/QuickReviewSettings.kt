@@ -8,40 +8,74 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.ui.FeedLayoutDestination
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.ptilo.core.domain.FeedLayoutMode
+import org.ptilo.core.domain.PtiloSettings
 
 @Composable
-internal fun QuickReviewSettingsItem() {
+internal fun QuickReviewSettingsItem(
+    settings: PtiloSettings = PtiloSettings(),
+    onUpdateSettings: (PtiloSettings) -> Unit = {}
+) {
     val accountId = LocalNovelNavigation.current?.accountId
     key(accountId) {
         var saved by remember { mutableStateOf<QuickReviewPreferences?>(null) }
         var error by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
+        var hasBatch by remember { mutableStateOf(false) }
         var retry by remember { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
         LaunchedEffect(retry) {
-            try { saved = quickReviewTransaction { it.preferences(accountId) }; error = null }
+            try {
+                val loaded = quickReviewTransaction { it.preferences(accountId) to (it.currentBatch(accountId) != null) }
+                saved = loaded.first; hasBatch = loaded.second; error = null
+            }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "回顾设置读取失败" }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             saved?.let { preferences ->
-                QuickReviewSettingsContent(preferences, accountId != null, onSave = { next ->
+                QuickReviewSettingsContent(
+                    preferences, accountId != null,
+                    feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
+                    onFeedLayoutChange = { mode -> onUpdateSettings(FeedLayoutDestination.QUICK_REVIEW.update(settings, mode)) },
+                    onSave = { next ->
                     if (!busy) {
                         busy = true
                         scope.launch {
-                            try { quickReviewTransaction { it.savePreferences(accountId, next) }; saved = next; error = null }
+                            try {
+                                hasBatch = quickReviewTransaction {
+                                    it.savePreferences(accountId, next)
+                                    it.currentBatch(accountId) != null
+                                }
+                                invalidateReviewMarks(); saved = next; error = null
+                            }
                             catch (e: CancellationException) { throw e }
                             catch (_: Exception) { error = "回顾设置未保存，请重试" }
                             finally { busy = false }
                         }
                     }
                 }, busy = busy)
+                QuickReviewResetSection(hasBatch, accountId != null, busy) { resetScope ->
+                    if (!busy) {
+                        busy = true
+                        scope.launch {
+                            try {
+                                quickReviewTransaction { it.resetReadState(accountId, resetScope) }
+                                invalidateReviewMarks(); hasBatch = false; error = null
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { error = "已读记录未重置，请重试" }
+                            finally { busy = false }
+                        }
+                    }
+                }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (saved == null && error != null) TextButton(onClick = { retry++ }) { Text("重试") }
@@ -58,19 +92,45 @@ internal fun QuickReviewSettingsContent(
     hasAccount: Boolean,
     onSave: (QuickReviewPreferences) -> Unit,
     modifier: Modifier = Modifier,
-    busy: Boolean = false
+    busy: Boolean = false,
+    saveLabel: String = "保存回顾偏好",
+    feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    onFeedLayoutChange: (FeedLayoutMode) -> Unit = {}
 ) {
-    var layout by rememberSaveable(saved.layout) { mutableStateOf(saved.layout) }
-    var source by rememberSaveable(saved.source) { mutableStateOf(saved.source) }
-    var size by rememberSaveable(saved.batchSize) { mutableStateOf(saved.batchSize.takeIf { it > 0 }?.toString().orEmpty()) }
-    var filterRead by rememberSaveable(saved.filterRead) { mutableStateOf(saved.filterRead) }
-    var includePartial by rememberSaveable(saved.includePartialImages) { mutableStateOf(saved.includePartialImages) }
-    var media by rememberSaveable(saved.media) { mutableStateOf(saved.media) }
+    var layout by rememberSaveable(saved) { mutableStateOf(saved.layout) }
+    var source by rememberSaveable(saved) { mutableStateOf(saved.source) }
+    var size by rememberSaveable(saved) { mutableStateOf(saved.batchSize.takeIf { it > 0 }?.toString().orEmpty()) }
+    var filterRead by rememberSaveable(saved) { mutableStateOf(saved.filterRead) }
+    var includePartial by rememberSaveable(saved) { mutableStateOf(saved.includePartialImages) }
+    var media by rememberSaveable(saved) { mutableStateOf(saved.media) }
+    var openDetailOnTap by rememberSaveable(saved) { mutableStateOf(saved.openDetailOnImageTap) }
     val parsed = parseReviewSize(size)
-    val next = parsed?.let { QuickReviewPreferences(layout, source, it, filterRead, includePartial, media) }
+    val next = parsed?.let {
+        QuickReviewPreferences(layout, source, it, filterRead, includePartial, media, openDetailOnTap)
+    }
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("快速回顾", style = MaterialTheme.typography.titleLarge)
+            Text("浏览布局", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(FeedLayoutMode.MASONRY, FeedLayoutMode.SOCIAL).forEach { option ->
+                    FilterChip(
+                        selected = feedLayout == option,
+                        onClick = { onFeedLayoutChange(option) },
+                        label = { Text(if (option == FeedLayoutMode.MASONRY) "瀑布流" else "信息流") },
+                        enabled = !busy,
+                        modifier = Modifier.testTag(
+                            if (option == FeedLayoutMode.MASONRY) "quick_review_layout_masonry" else "quick_review_layout_social"
+                        )
+                    )
+                }
+            }
+            ReviewFilterSwitch(
+                "点击图片进入详情页", openDetailOnTap, !busy,
+                modifier = Modifier.testTag("quick_review_open_detail_tap"),
+                description = "关闭后点击图片只标记为已看，留在当前回顾批次。",
+                onChange = { openDetailOnTap = it }
+            )
             Text("作品类型", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickReviewMedia.entries.forEach { option ->
@@ -87,9 +147,9 @@ internal fun QuickReviewSettingsContent(
             } else Text("未登录时使用本机浏览历史；登录后可选关注动态与收藏。")
             ReviewFilterSwitch("过滤已读内容", filterRead, !busy, onChange = { filterRead = it })
             if (hasAccount && source == QuickReviewSource.BOOKMARKS && filterRead && (media == QuickReviewMedia.NOVELS || !includePartial)) {
-                Text("收藏计为已读；关闭过滤可回顾收藏。", style = MaterialTheme.typography.bodySmall)
+                Text("收藏默认计为已读；已重置的作品可重新回顾。", style = MaterialTheme.typography.bodySmall)
             }
-            if (media == QuickReviewMedia.ILLUSTRATIONS) {
+            if (media != QuickReviewMedia.NOVELS) {
                 ReviewFilterSwitch(
                     "保留首张已读、尚未看完的图组", includePartial, filterRead && !busy,
                     modifier = Modifier.padding(start = 16.dp),
@@ -97,17 +157,23 @@ internal fun QuickReviewSettingsContent(
                     onChange = { includePartial = it }
                 )
             }
-            Text("浏览布局", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickReviewLayout.entries.forEach { option ->
-                    FilterChip(layout == option, { layout = option }, { Text(option.label) }, enabled = !busy)
+            Text("每批作品数", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(20, 40, 80, 120, 0).forEach { preset ->
+                    val selected = parsed == preset
+                    FilterChip(
+                        selected = selected,
+                        onClick = { size = if (preset == 0) "" else preset.toString() },
+                        label = { Text(if (preset == 0) "不限" else "$preset 件") },
+                        enabled = !busy
+                    )
                 }
             }
             OutlinedTextField(size, { size = it }, singleLine = true, enabled = !busy,
-                label = { Text("每批作品数") }, placeholder = { Text("不限") }, isError = parsed == null,
-                supportingText = { Text(if (parsed == null) "请输入正整数，或留空表示不限。" else "留空表示不限；来源和过滤设置在新批次生效。") },
+                label = { Text("自定义每批作品数") }, placeholder = { Text("不限") }, isError = parsed == null,
+                supportingText = { Text(if (parsed == null) "请输入正整数，或留空表示不限。" else "按作品计数，图组算 1 件；留空不限。保存后立即按新批次数生成。") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            Button(onClick = { next?.let(onSave) }, enabled = !busy && next != null && next != saved) { Text("保存回顾偏好") }
+            Button(onClick = { next?.let(onSave) }, enabled = !busy && next != null && next != saved) { Text(saveLabel) }
         }
     }
 }
@@ -120,7 +186,12 @@ internal val QuickReviewSource.label get() = when (this) {
     QuickReviewSource.BOTH -> "收藏与历史"
 }
 
-internal val QuickReviewMedia.label get() = if (this == QuickReviewMedia.ILLUSTRATIONS) "图片" else "小说"
+internal val QuickReviewMedia.label
+    get() = when (this) {
+        QuickReviewMedia.ILLUSTRATIONS -> "仅图片"
+        QuickReviewMedia.NOVELS -> "仅小说"
+        QuickReviewMedia.BOTH -> "图片与小说"
+    }
 
 @Composable
 private fun ReviewFilterSwitch(

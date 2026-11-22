@@ -23,7 +23,7 @@ import org.ptilo.plugins.host.PtiloPluginHost
 
 /**
  * 跨平台共享 Koin 业务模块（并入 Tomato 现有 Android / Desktop Koin 装配链）：
- * - 存储通过 `PtiloStorageProvider` 解耦（Android 走 Tomato Room 3 KMP 独立库，Desktop 走 `~/.ptilo/ptilo.db` 与 CLI/MCP 互通）
+ * - 存储通过 `PtiloStorageProvider` 解耦（Android/Desktop 共用 Room 仓储，Desktop 与 CLI/MCP 共用 `~/.ptilo/ptilo_room.db`）
  * - 网络严格保留双通道（API + 图片 CDN），直接复用 Shaft 上游源码
  * - 插件宿主按需加载 `.ptplugin`，不替代核心网络/存储/下载
  */
@@ -41,6 +41,12 @@ fun ptiloSharedCoreModule(platformName: String) = module {
     single<org.ptilo.core.domain.statistics.StatisticsRepository> { get<PtiloStorageProvider>().statisticsRepository }
     single { org.ptilo.core.application.RecommendationHistoryUseCase(get(), get(), get()) }
     single { org.ptilo.core.application.statistics.StatisticsUseCases(get(), get(), get()) }
+
+    single<org.ptilo.core.domain.PresetCollectionRepository> { get<PtiloStorageProvider>().presetCollectionRepository }
+    single {
+        org.ptilo.core.application.PresetCollectorUseCases(get(), get<PixivGateway>() as org.ptilo.core.domain.PresetCollectionGateway, get(), get(), mute = get())
+    }
+    single { org.ptilo.core.application.PresetCollectionScheduler(get(), get(), get()) }
 
     single { AuthUseCases(get<AuthGateway>(), get(), get()) }
     single {

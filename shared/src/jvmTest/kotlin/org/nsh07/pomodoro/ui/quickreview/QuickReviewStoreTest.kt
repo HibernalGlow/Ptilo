@@ -108,7 +108,7 @@ class QuickReviewStoreTest {
     }
 
     @Test
-    fun `preferences survive restart and affect only new batches`() = withDisk { fs ->
+    fun `preferences survive restart and invalidate incompatible saved batches`() = withDisk { fs ->
         val store = QuickReviewStore(fs)
         val saved = store.startBatch(1L, listOf(work(1), work(3), work(2)))
         val choices = QuickReviewPreferences(QuickReviewLayout.FOCUSED, QuickReviewSource.HISTORY, batchSize = 12)
@@ -118,9 +118,19 @@ class QuickReviewStoreTest {
         assertEquals(choices, reopened.preferences(1L))
         assertEquals(QuickReviewPreferences(), reopened.preferences(null))
         assertEquals(QuickReviewPreferences(), reopened.preferences(2L))
-        assertEquals(saved, reopened.resumeOrStartBatch(1L, listOf(work(4))))
+        assertNull(reopened.currentBatch(1L))
+        assertTrue(saved.id != reopened.resumeOrStartBatch(1L, listOf(work(4)))?.id)
         reopened.clearBatch(1L)
         assertEquals(choices, reopened.preferences(1L))
+    }
+
+    @Test
+    fun `detail tap preference defaults on and survives restart`() = withDisk { fs ->
+        val store = QuickReviewStore(fs)
+        assertTrue(store.preferences(null).openDetailOnImageTap)
+        val updated = store.preferences(null).copy(openDetailOnImageTap = false)
+        store.savePreferences(null, updated)
+        assertEquals(updated, QuickReviewStore(fs).preferences(null))
     }
 
     @Test

@@ -29,6 +29,7 @@ import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
 import org.nsh07.pomodoro.ui.quickreview.rememberReviewMarks
 import org.ptilo.core.contracts.UserDetailDto
 import org.ptilo.core.domain.FeedMediaFilterRepository
+import org.ptilo.core.domain.FeedLayoutMode
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -41,6 +42,8 @@ internal fun ProvidePtiloFeedLocals(
     navigation: NovelNavigation,
     openArtist: (Long, String) -> Unit,
     feedMediaFilters: FeedMediaFilterRepository,
+    updateFeedLayout: (FeedLayoutDestination, FeedLayoutMode) -> Unit,
+    updateTabOrder: (String, List<String>) -> Unit = { _, _ -> },
     content: @Composable () -> Unit
 ) {
     val useCases = navigation.pixiv
@@ -54,6 +57,8 @@ internal fun ProvidePtiloFeedLocals(
         LocalNovelReadMarks provides rememberReviewMarks(accountId, QuickReviewMedia.NOVELS),
         LocalPtiloOpenArtist provides openArtist,
         LocalFeedMediaFilters provides feedMediaFilters,
+        LocalPtiloUpdateFeedLayout provides updateFeedLayout,
+        LocalPtiloUpdateTabOrder provides updateTabOrder,
         LocalSocialArtistProfiles provides profiles,
         content = content
     )

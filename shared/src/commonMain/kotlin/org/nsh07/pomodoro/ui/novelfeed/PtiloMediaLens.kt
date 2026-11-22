@@ -21,9 +21,13 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.typography
@@ -37,7 +41,9 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.mobile_text
 import tomato.shared.generated.resources.palette
@@ -109,9 +116,9 @@ fun PtiloMediaLensSelector(
         val scrollState = rememberScrollState()
         val scrolling = if (presentation.width > constraints.maxWidth) Modifier.horizontalScroll(scrollState) else Modifier
         Surface(
-            shape = CircleShape,
+            shape = RoundedCornerShape(18.dp),
             color = colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f))
+            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.42f))
         ) {
             Row(
                 modifier = scrolling.padding(horizontal = LensGroupPadding).selectableGroup(),
@@ -176,11 +183,7 @@ private fun MediaLensOption(
         animationSpec = motion.fastEffectsSpec(),
         label = "lens content"
     )
-    val icon = when (lens) {
-        PtiloMediaLens.ALL -> Res.drawable.grid_view
-        PtiloMediaLens.PICTURES -> Res.drawable.palette
-        PtiloMediaLens.NOVELS -> Res.drawable.mobile_text
-    }
+    val icon = mediaLensIcon(lens)
     val description = if (count != null && count > 0) "${lens.label}，$count 项" else lens.label
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
@@ -226,6 +229,88 @@ private fun MediaLensOption(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+private fun mediaLensIcon(lens: PtiloMediaLens) = when (lens) {
+    PtiloMediaLens.ALL -> Res.drawable.grid_view
+    PtiloMediaLens.PICTURES -> Res.drawable.palette
+    PtiloMediaLens.NOVELS -> Res.drawable.mobile_text
+}
+
+/** 收起态媒介透镜按钮：48dp 图标按钮 + 下拉菜单，适用于顶栏空间紧凑的页面（如推荐页）。 */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PtiloMediaLensMenuButton(
+    selected: PtiloMediaLens,
+    onSelect: (PtiloMediaLens) -> Unit,
+    modifier: Modifier = Modifier,
+    options: List<PtiloMediaLens> = PtiloMediaLens.entries,
+    counts: Map<PtiloMediaLens, Int> = emptyMap()
+) {
+    if (options.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+    val selectedContainer = when (selected) {
+        PtiloMediaLens.ALL -> colorScheme.surfaceContainerHighest
+        PtiloMediaLens.PICTURES -> colorScheme.primaryContainer
+        PtiloMediaLens.NOVELS -> colorScheme.tertiaryContainer
+    }
+    val selectedContent = when (selected) {
+        PtiloMediaLens.ALL -> colorScheme.onSurfaceVariant
+        PtiloMediaLens.PICTURES -> colorScheme.onPrimaryContainer
+        PtiloMediaLens.NOVELS -> colorScheme.onTertiaryContainer
+    }
+    Box(modifier = modifier) {
+        org.nsh07.pomodoro.ui.PtiloExpressiveIconAction(
+            icon = mediaLensIcon(selected),
+            contentDescription = "媒介筛选：${selected.label}",
+            tooltipText = "媒介筛选：${selected.label}",
+            onClick = { expanded = true },
+            selected = selected != PtiloMediaLens.ALL,
+            size = 44.dp,
+            selectedContainerColor = selectedContainer,
+            selectedContentColor = selectedContent,
+            morphGroupKey = "media_lens_menu",
+            morphIndex = selected.ordinal
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                val count = counts[option]
+                val labelText = if (count != null && count > 0) "${option.label} ($count)" else option.label
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = labelText,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(mediaLensIcon(option)),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                painter = painterResource(Res.drawable.check),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else null,
+                    onClick = {
+                        onSelect(option)
+                        expanded = false
+                    }
+                )
             }
         }
     }

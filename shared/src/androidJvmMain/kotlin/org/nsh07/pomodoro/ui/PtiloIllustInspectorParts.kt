@@ -11,7 +11,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -24,8 +23,6 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
-import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +38,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 
@@ -194,7 +190,8 @@ internal fun DetailMetricPill(
 internal fun DetailSectionHeader(
     title: String,
     badgeText: String,
-    accentColor: Color
+    accentColor: Color,
+    trailingAction: (@Composable () -> Unit)? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -216,16 +213,22 @@ internal fun DetailSectionHeader(
                 color = colorScheme.onSurface
             )
         }
-        Surface(
-            shape = CircleShape,
-            color = colorScheme.surfaceContainerHigh
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = badgeText,
-                style = typography.labelSmall,
-                color = colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-            )
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.surfaceContainerHigh
+            ) {
+                Text(
+                    text = badgeText,
+                    style = typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+            trailingAction?.invoke()
         }
     }
 }
@@ -281,7 +284,7 @@ internal fun DetailExpressiveTagChip(
  * 作品媒体展示区（Material 3 Expressive）：
  * - 单图：使用 `ContentScale.Fit` + 自适应比例容器，确保画作 100% 完整显示不被裁切。
  * - 多图：使用 Material 3 Expressive `HorizontalMultiBrowseCarousel`，相邻图片自然露出边缘，
- *   且内部图片保持 `ContentScale.Fit` 完整呈现，点击任意一页直接跳到大图查看器对应页码。
+ *   且内部图片保持 `ContentScale.Fit` 完整呈现；点露边相邻页先聚焦，再点聚焦页才进入大图查看器。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -328,215 +331,40 @@ internal fun IllustMediaShowcase(
                 .clip(shapes.extraLarge)
                 .clickable { onOpenViewer(urls, 0) }
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                PtiloAsyncImage(
-                    url = urls.first(),
-                    settings = settings,
-                    contentDescription = illust.title,
-                    contentScale = ContentScale.Fit,
-                    placeholderUrl = illust.previewUrl,
-                    backgroundColor = Color.Transparent,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-                    shape = CircleShape,
-                    color = colorScheme.surfaceContainerHighest.copy(alpha = 0.88f)
-                ) {
-                    Text(
-                        text = "查看大图",
-                        style = typography.labelSmall,
-                        color = colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
-                    )
-                }
-            }
+            PtiloAsyncImage(
+                url = urls.first(),
+                settings = settings,
+                contentDescription = illust.title,
+                contentScale = ContentScale.Fit,
+                placeholderUrl = illust.previewUrl,
+                backgroundColor = Color.Transparent,
+                modifier = Modifier.fillMaxSize()
+            )
         }
-    } else if (isPhone) {
-        LaunchedEffect(illust.id) { onCurrentPageChange(0) }
-        // 手机档多图改用 2×2 四宫格缩略图，贴合移动端浏览习惯。
-        PageThumbnailGrid(
-            illust = illust,
-            urls = urls,
-            settings = settings,
-            onOpenViewer = onOpenViewer
-        )
     } else {
-        val scope = rememberCoroutineScope()
-        val motion = MaterialTheme.motionScheme
-        val carouselState = rememberCarouselState(initialItem = 0) { urls.size }
-        LaunchedEffect(carouselState.currentItem) {
-            onCurrentPageChange(carouselState.currentItem)
-        }
         BoxWithConstraints(
             modifier = if (fillAvailableHeight) modifier.fillMaxSize() else modifier.fillMaxWidth()
         ) {
             val carouselHeight = if (fillAvailableHeight) maxHeight else carouselHeightDp
-            // 留出约 16% 宽度给相邻图片露边预览，最大化当前聚焦页的画面面积
-            val preferredItemWidth = (maxWidth * 0.84f).coerceAtLeast(200.dp)
-
             Box(modifier = Modifier.fillMaxWidth().height(carouselHeight)) {
-                HorizontalMultiBrowseCarousel(
-                    state = carouselState,
-                    preferredItemWidth = preferredItemWidth,
-                    itemSpacing = 8.dp,
-                    contentPadding = PaddingValues(horizontal = 2.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) { index ->
-                    val pageUrl = urls[index]
-                    val isFocused = index == carouselState.currentItem
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .maskClip(shapes.extraLarge)
-                            .background(colorScheme.surfaceContainerLowest.copy(alpha = 0.65f))
-                            .clickable {
-                                if (isFocused) {
-                                    onOpenViewer(urls, index)
-                                } else {
-                                    scope.launch {
-                                        carouselState.animateScrollToItem(
-                                            item = index,
-                                            animationSpec = motion.defaultSpatialSpec()
-                                        )
-                                    }
-                                }
-                            }
-                    ) {
-                        PtiloAsyncImage(
-                            url = pageUrl,
-                            settings = settings,
-                            contentDescription = "${illust.title} (${index + 1}/${urls.size})",
-                            contentScale = ContentScale.Fit,
-                            placeholderUrl = if (index == 0) illust.previewUrl else null,
-                            backgroundColor = Color.Transparent,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isFocused) {
-                                colorScheme.primaryContainer.copy(alpha = 0.90f)
-                            } else {
-                                colorScheme.surfaceContainerHighest.copy(alpha = 0.82f)
-                            },
-                            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
-                        ) {
-                            Text(
-                                text = "${index + 1} / ${urls.size}",
-                                style = typography.labelSmall,
-                                color = if (isFocused) colorScheme.onPrimaryContainer else colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(10.dp)
-                        .clip(CircleShape)
-                        .clickable { onOpenViewer(urls, carouselState.currentItem) },
-                    shape = CircleShape,
-                    color = colorScheme.surfaceContainerHighest.copy(alpha = 0.88f)
-                ) {
-                    Text(
-                        text = "查看大图 (${carouselState.currentItem + 1}/${urls.size})",
-                        style = typography.labelSmall,
-                        color = colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                ExpressiveMediaCarousel(
+                    urls = urls,
+                    onOpen = { index -> onOpenViewer(urls, index) },
+                    onCurrentPageChange = onCurrentPageChange,
+                    modifier = Modifier.fillMaxSize(),
+                    itemBackground = colorScheme.surfaceContainerLowest.copy(alpha = 0.65f)
+                ) { index, imageModifier ->
+                    PtiloAsyncImage(
+                        url = urls[index],
+                        settings = settings,
+                        contentDescription = "${illust.title} (${index + 1}/${urls.size})",
+                        contentScale = ContentScale.Fit,
+                        placeholderUrl = if (index == 0) illust.previewUrl else null,
+                        backgroundColor = Color.Transparent,
+                        modifier = imageModifier
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * 移动端多图缩略格：2 列 × 2 行最多展示 4 张，超出部分在最后一格以 +N 遮罩提示。
- * 点击任意缩略图直接进入对应页码的全屏查看器。
- */
-@Composable
-internal fun PageThumbnailGrid(
-    illust: IllustSummaryDto,
-    urls: List<String>,
-    settings: PtiloSettings,
-    onOpenViewer: (List<String>, Int) -> Unit
-) {
-    val shown = urls.take(4)
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        shown.chunked(2).forEachIndexed { rowIndex, row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                row.forEachIndexed { columnIndex, url ->
-                    val index = rowIndex * 2 + columnIndex
-                    val showOverflow = index == shown.lastIndex && urls.size > shown.size
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1f)
-                            .clip(shapes.largeIncreased)
-                            .background(colorScheme.surfaceContainer)
-                            .clickable { onOpenViewer(urls, index) }
-                    ) {
-                        PtiloAsyncImage(
-                            url = url,
-                            settings = settings,
-                            contentDescription = "${illust.title} (${index + 1}/${urls.size})",
-                            contentScale = ContentScale.Crop,
-                            placeholderUrl = if (index == 0) illust.previewUrl else null,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        if (showOverflow) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.55f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "+${urls.size - shown.size}",
-                                    style = typography.titleLarge,
-                                    color = Color.White
-                                )
-                            }
-                        } else {
-                            Surface(
-                                shape = CircleShape,
-                                color = colorScheme.surfaceContainerHighest.copy(alpha = 0.88f),
-                                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                            ) {
-                                Text(
-                                    text = "${index + 1}",
-                                    style = typography.labelSmall,
-                                    color = colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-                if (row.size == 1) {
-                    Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-        Surface(
-            shape = CircleShape,
-            color = colorScheme.surfaceContainerHigh
-        ) {
-            Text(
-                text = "共 ${urls.size} 页 · 点击缩略图查看大图",
-                style = typography.labelSmall,
-                color = colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-            )
         }
     }
 }

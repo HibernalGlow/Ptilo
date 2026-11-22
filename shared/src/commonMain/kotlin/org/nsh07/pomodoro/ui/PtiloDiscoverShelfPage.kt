@@ -1,49 +1,41 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.ShaftDiscoverShelvesDto
 import org.ptilo.core.contracts.SpotlightArticleDto
-import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.PtiloSettings
-import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_back
-import tomato.shared.generated.resources.clear
-import tomato.shared.generated.resources.favorite
-import tomato.shared.generated.resources.globe
-import tomato.shared.generated.resources.mobile_text
-import tomato.shared.generated.resources.palette
-import tomato.shared.generated.resources.query_stats
-import tomato.shared.generated.resources.refresh
-import tomato.shared.generated.resources.style
+import tomato.shared.generated.resources.*
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PtiloDiscoverShelfPage(
     shelfState: PtiloDiscoverShelfState,
@@ -61,7 +53,6 @@ fun PtiloDiscoverShelfPage(
     onOpenNovels: () -> Unit = {},
     onArticleClick: (SpotlightArticleDto) -> Unit = {}
 ) {
-    val isCompact = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
         PtiloWindowTier.TABLET -> 18.dp
@@ -75,11 +66,15 @@ fun PtiloDiscoverShelfPage(
 
     var showPrimeTagsDialog by remember { mutableStateOf(false) }
     var showChannels by rememberSaveable(settings.discoverFeedLayout) { mutableStateOf(false) }
+    var isReordering by rememberSaveable { mutableStateOf(false) }
+
+    val updateTabOrder = LocalPtiloUpdateTabOrder.current
+    val orderedModules = remember(settings.tabOrders) { resolveDiscoverModuleOrder(settings) }
 
     PtiloPlatformBackHandler(
-        enabled = shelfState.activeSubChannel.value != null,
+        enabled = shelfState.activeSubChannel.value == null && isReordering,
         predictiveEnabled = settings.predictiveBackEnabled,
-        onBack = { shelfState.closeSubChannel() }
+        onBack = { isReordering = false }
     )
 
     LaunchedEffect(shelfState) {
@@ -99,476 +94,527 @@ fun PtiloDiscoverShelfPage(
     }
 
     val activeSubChannel = shelfState.activeSubChannel.value
-
-    if (activeSubChannel != null) {
-        // ── Sub-channel view (when viewing all of a shelf or category) ──
-        DiscoverSubChannelView(
-            channel = activeSubChannel,
-            shelfState = shelfState,
+    PtiloPredictiveNavDisplay(
+        backStack = listOfNotNull("SHELF_ROOT", activeSubChannel?.name),
+        predictiveEnabled = settings.predictiveBackEnabled,
+        onBack = { shelfState.closeSubChannel() },
+        modifier = Modifier.fillMaxSize()
+    ) { destKey ->
+        val subChannel = ShaftDiscoverSubChannel.entries.find { it.name == destKey }
+        if (subChannel != null) {
+            DiscoverSubChannelView(
+                channel = subChannel,
+                shelfState = shelfState,
+                settings = settings,
+                gridMinDp = gridMinDp,
+                bottomPadding = bottomPadding,
+                horizontalPad = horizontalPad,
+                selectedId = selectedId,
+                onBack = { shelfState.closeSubChannel() },
+                onSelectIllust = onSelectIllust,
+                onQuickDownload = onQuickDownload,
+                onArticleClick = onArticleClick
+            )
+        } else {
+            PtiloDiscoverShelfContent(
+            shelves = shelfState.shelves.value,
+            isLoading = shelfState.isLoading.value,
+            error = shelfState.error.value,
+            moduleOrder = orderedModules,
+            isReordering = isReordering,
+            showChannels = showChannels,
             settings = settings,
-            gridMinDp = gridMinDp,
-            bottomPadding = bottomPadding,
-            horizontalPad = horizontalPad,
+            windowTier = windowTier,
             selectedId = selectedId,
-            onBack = { shelfState.closeSubChannel() },
+            isLoggedIn = isLoggedIn,
+            bottomPadding = bottomPadding,
+            canCustomizeOrder = updateTabOrder != null,
+            onToggleReordering = { isReordering = !isReordering },
+            onUpdateModuleOrder = { nextOrder ->
+                updateTabOrder?.invoke(
+                    PtiloTabGroups.DISCOVER_SHELF_MODULE,
+                    nextOrder.map { it.name }
+                )
+            },
+            onResetModuleOrder = {
+                updateTabOrder?.invoke(PtiloTabGroups.DISCOVER_SHELF_MODULE, emptyList())
+            },
+            onToggleShowChannels = { showChannels = it },
+            onRefresh = { shelfState.loadShelves(forceRefresh = true) },
+            onOpenSearch = onOpenSearch,
+            onOpenLogin = onOpenLogin,
+            onOpenSubChannel = { shelfState.openSubChannel(it) },
+            onOpenPrimeTagsDialog = { showPrimeTagsDialog = true },
+            onSelectTagSearch = onSelectTagSearch,
             onSelectIllust = onSelectIllust,
             onQuickDownload = onQuickDownload,
+            onOpenManga = {
+                onOpenManga()
+                shelfState.openSubChannel(ShaftDiscoverSubChannel.RECOMMENDED_MANGA)
+            },
+            onOpenNovels = onOpenNovels,
             onArticleClick = onArticleClick
-        )
-    } else {
-        // ── Main V3 Discovery Shelves Screen ──
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad)
-        ) {
-            // Header Row: Title "发现" + Search Button + Refresh
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PtiloDiscoverShelfContent(
+    shelves: ShaftDiscoverShelvesDto,
+    isLoading: Boolean,
+    error: String?,
+    moduleOrder: List<DiscoverShelfModule>,
+    isReordering: Boolean,
+    showChannels: Boolean,
+    settings: PtiloSettings,
+    windowTier: PtiloWindowTier,
+    selectedId: Long?,
+    isLoggedIn: Boolean,
+    bottomPadding: Dp,
+    canCustomizeOrder: Boolean = true,
+    onToggleReordering: () -> Unit = {},
+    onUpdateModuleOrder: (List<DiscoverShelfModule>) -> Unit = {},
+    onResetModuleOrder: () -> Unit = {},
+    onToggleShowChannels: (Boolean) -> Unit = {},
+    onRefresh: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onOpenLogin: () -> Unit = {},
+    onOpenSubChannel: (ShaftDiscoverSubChannel) -> Unit = {},
+    onOpenPrimeTagsDialog: () -> Unit = {},
+    onSelectTagSearch: (String) -> Unit = {},
+    onSelectIllust: (IllustSummaryDto) -> Unit = {},
+    onQuickDownload: (IllustSummaryDto) -> Unit = {},
+    onOpenManga: () -> Unit = {},
+    onOpenNovels: () -> Unit = {},
+    onArticleClick: (SpotlightArticleDto) -> Unit = {}
+) {
+    val motion = motionScheme
+    val isCompact = windowTier == PtiloWindowTier.PHONE
+    val horizontalPad = when (windowTier) {
+        PtiloWindowTier.PHONE -> 12.dp
+        PtiloWindowTier.TABLET -> 18.dp
+        PtiloWindowTier.DESKTOP -> 24.dp
+    }
+    val gridMinDp = when (windowTier) {
+        PtiloWindowTier.PHONE -> settings.cardMinWidthDp.coerceIn(135, 165).dp
+        PtiloWindowTier.TABLET -> settings.cardMinWidthDp.coerceIn(150, 200).dp
+        PtiloWindowTier.DESKTOP -> settings.cardMinWidthDp.coerceIn(140, 320).dp
+    }
+    val hasAnyShelfData = shelves.latest.isNotEmpty() ||
+        shelves.recentHot.isNotEmpty() ||
+        shelves.siteRecommend.isNotEmpty() ||
+        shelves.spotlightArticles.isNotEmpty() ||
+        shelves.primeTags.isNotEmpty()
+    val isOrderModified = moduleOrder != DiscoverShelfModule.defaultOrder
+
+    val showSocialToggle = settings.discoverFeedLayout == FeedLayoutMode.SOCIAL && !isReordering
+    val showLatestFeed = showSocialToggle && !showChannels && shelves.latest.isNotEmpty()
+
+    PtiloScrollAwayHeader(
+        enabled = windowTier != PtiloWindowTier.DESKTOP,
+        resetKey = Triple(isReordering, showChannels, isLoading),
+        modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
+        header = {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "发现",
-                    style = typography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-                    color = colorScheme.onSurface
+                DiscoverHeaderBar(
+                    isCompact = isCompact,
+                    isLoggedIn = isLoggedIn,
+                    isLoading = isLoading,
+                    isReordering = isReordering,
+                    canCustomizeOrder = canCustomizeOrder,
+                    settings = settings,
+                    onOpenLogin = onOpenLogin,
+                    onToggleReordering = onToggleReordering,
+                    onOpenSearch = onOpenSearch,
+                    onRefresh = onRefresh
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!isLoggedIn && !isCompact) {
-                        FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) {
-                            Text("登录解锁更多内容", style = typography.labelMedium)
-                        }
-                    }
-                    FilledTonalIconButton(
-                        onClick = onOpenSearch,
-                        shapes = IconButtonDefaults.shapes()
-                    ) {
-                        Icon(painterResource(Res.drawable.query_stats), contentDescription = "搜索")
-                    }
-                    FilledTonalIconButton(
-                        onClick = { shelfState.loadShelves(forceRefresh = true) },
-                        enabled = !shelfState.isLoading.value,
-                        shapes = IconButtonDefaults.shapes()
-                    ) {
-                        Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
-                    }
-                }
-            }
-
-            if (shelfState.isLoading.value && shelfState.shelves.value.latest.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ContainedLoadingIndicator()
-                }
-            } else {
-                val shelves = shelfState.shelves.value
-
-                if (settings.discoverFeedLayout == FeedLayoutMode.SOCIAL) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = !showChannels,
-                            onClick = { showChannels = false },
-                            label = { Text("最新作品") }
-                        )
-                        FilterChip(
-                            selected = showChannels,
-                            onClick = { showChannels = true },
-                            label = { Text("发现频道") }
-                        )
-                    }
-                    if (!showChannels && shelves.latest.isNotEmpty()) {
-                        PtiloIllustFeedLayout(
-                            items = shelves.latest,
-                            settings = settings,
-                            layoutMode = settings.discoverFeedLayout,
-                            selectedId = selectedId,
-                            bottomPadding = bottomPadding,
-                            minCardWidth = gridMinDp,
-                            spacing = 8.dp,
-                            hasMore = true,
-                            loadMoreLabel = "查看更多最新作品",
-                            onLoadMore = { shelfState.openSubChannel(ShaftDiscoverSubChannel.LATEST) },
-                            onSelectIllust = onSelectIllust,
-                            onQuickDownload = onQuickDownload
-                        )
-                        return@Column
-                    }
+                if (showSocialToggle) {
+                    PtiloAdaptiveSegmentedTabs(
+                        tabs = listOf(
+                            PtiloSegmentedTab(
+                                label = "最新作品",
+                                icon = Res.drawable.new_label,
+                                selected = !showChannels,
+                                onClick = { onToggleShowChannels(false) }
+                            ),
+                            PtiloSegmentedTab(
+                                label = "发现频道",
+                                icon = Res.drawable.monitoring,
+                                selected = showChannels,
+                                onClick = { onToggleShowChannels(true) }
+                            )
+                        ),
+                        modifier = Modifier.widthIn(max = 320.dp)
+                    )
                 }
 
-                Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                AnimatedVisibility(
+                    visible = isReordering,
+                    enter = fadeIn(motion.fastEffectsSpec()) + expandVertically(motion.defaultSpatialSpec()),
+                    exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())
                 ) {
-                    // 1. 重点模块: 漫画 / 小说 置顶双大卡
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        DiscoverHeroModuleCard(
-                            title = "漫画",
-                            subtitle = "推荐漫画 · 官方连载",
-                            icon = Res.drawable.palette,
-                            containerColor = colorScheme.primaryContainer.copy(alpha = 0.5f),
-                            iconBgColor = colorScheme.primary,
-                            iconTint = colorScheme.onPrimary,
-                            onClick = { shelfState.openSubChannel(ShaftDiscoverSubChannel.RECOMMENDED_MANGA) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        DiscoverHeroModuleCard(
-                            title = "小说",
-                            subtitle = "推荐小说 · 精选阅读",
-                            icon = Res.drawable.mobile_text,
-                            containerColor = colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                            iconBgColor = colorScheme.secondary,
-                            iconTint = colorScheme.onSecondary,
-                            onClick = { onOpenNovels() },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    DiscoverModuleReorderBar(
+                        isModified = isOrderModified,
+                        onResetDefault = onResetModuleOrder,
+                        onDone = onToggleReordering
+                    )
+                }
 
-                    // 2. 特辑 pixivision 货架
-                    if (shelves.spotlightArticles.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ShelfSectionHeader(
-                                title = "特辑 pixivision",
-                                onActionClick = { shelfState.openSubChannel(ShaftDiscoverSubChannel.PIVISION) }
-                            )
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(horizontal = 2.dp)
-                            ) {
-                                items(shelves.spotlightArticles, key = { it.id }) { article ->
-                                    PixivisionCard(
-                                        article = article,
-                                        settings = settings,
-                                        onClick = { onArticleClick(article) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 3. 热度标签 (Prime Tags) 货架
-                    if (shelves.primeTags.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ShelfSectionHeader(
-                                title = "热度标签",
-                                onActionClick = { showPrimeTagsDialog = true }
-                            )
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(horizontal = 2.dp)
-                            ) {
-                                items(shelves.primeTags, key = { it.tag.name }) { item ->
-                                    PrimeTagCard(
-                                        item = item,
-                                        settings = settings,
-                                        onClick = { onSelectTagSearch(item.tag.name) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 4. 最新作品 货架
-                    if (shelves.latest.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ShelfSectionHeader(
-                                title = "最新作品",
-                                onActionClick = { shelfState.openSubChannel(ShaftDiscoverSubChannel.LATEST) }
-                            )
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(horizontal = 2.dp)
-                            ) {
-                                items(shelves.latest, key = { it.id }) { illust ->
-                                    DiscoverIllustHorizontalCard(
-                                        illust = illust,
-                                        settings = settings,
-                                        onClick = { onSelectIllust(illust) },
-                                        onQuickDownload = { onQuickDownload(illust) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 5. 当前最热 (Current Hot) 货架
-                    if (shelves.recentHot.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ShelfSectionHeader(
-                                title = "当前最热",
-                                onActionClick = { shelfState.openSubChannel(ShaftDiscoverSubChannel.RECENT_HOT) }
-                            )
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(horizontal = 2.dp)
-                            ) {
-                                items(shelves.recentHot, key = { it.id }) { illust ->
-                                    DiscoverIllustHorizontalCard(
-                                        illust = illust,
-                                        settings = settings,
-                                        badgeText = if (illust.totalBookmarks > 0) "🔥 ${illust.totalBookmarks}" else null,
-                                        onClick = { onSelectIllust(illust) },
-                                        onQuickDownload = { onQuickDownload(illust) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 6. 本月收藏 (Site Recommend) 货架
-                    if (shelves.siteRecommend.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ShelfSectionHeader(
-                                title = "本月收藏 (站长推荐)",
-                                onActionClick = { shelfState.openSubChannel(ShaftDiscoverSubChannel.SITE_RECOMMEND) }
-                            )
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(horizontal = 2.dp)
-                            ) {
-                                items(shelves.siteRecommend, key = { it.id }) { illust ->
-                                    DiscoverIllustHorizontalCard(
-                                        illust = illust,
-                                        settings = settings,
-                                        badgeText = "★ 精选",
-                                        onClick = { onSelectIllust(illust) },
-                                        onQuickDownload = { onQuickDownload(illust) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 7. 更多分类
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "更多分类",
-                            style = typography.titleSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
-                            color = colorScheme.onSurfaceVariant
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            val categories = listOf(
-                                ShaftDiscoverSubChannel.WALKTHROUGH to "漫步",
-                                ShaftDiscoverSubChannel.ARTLISTS to "连载/画单",
-                                ShaftDiscoverSubChannel.FOLLOWING_NOVELS to "关注小说",
-                                ShaftDiscoverSubChannel.DISCOVERY_FEED to "算法发现",
-                                ShaftDiscoverSubChannel.WEB_DISCOVERY to "网页发现",
-                                ShaftDiscoverSubChannel.NICE_FRIENDS to "好P友作品",
-                                ShaftDiscoverSubChannel.CORPUS_LIBRARY to "热门搜索",
-                                ShaftDiscoverSubChannel.NOVEL_LENGTH_RANK to "长篇小说榜",
-                                ShaftDiscoverSubChannel.TRENDING_ARTISTS to "人气画师",
-                                ShaftDiscoverSubChannel.DAILY_RECOMMENDATIONS to "每日推荐",
-                                ShaftDiscoverSubChannel.WEB_HOME to "Web 首页",
-                                ShaftDiscoverSubChannel.FANBOX to "Pixiv FANBOX"
-                            )
-                            categories.forEach { (channel, label) ->
-                                AssistChip(
-                                    onClick = { shelfState.openSubChannel(channel) },
-                                    label = { Text(label, style = typography.labelMedium) },
-                                    shape = CircleShape,
-                                    colors = AssistChipDefaults.assistChipColors(
-                                        containerColor = colorScheme.surfaceContainerHigh,
-                                        labelColor = colorScheme.onSurface
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                    // 8. Shaft 榜单
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "SHAFT 榜单",
-                            style = typography.titleSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
-                            color = colorScheme.onSurfaceVariant
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            val ranks = listOf(
-                                ShaftDiscoverSubChannel.ARTIST_RANK to "画师榜",
-                                ShaftDiscoverSubChannel.ARTIST_AVG_RANK to "均赞榜",
-                                ShaftDiscoverSubChannel.VIEW_RANK to "浏览榜",
-                                ShaftDiscoverSubChannel.BOOKMARK_RANK to "收藏榜",
-                                ShaftDiscoverSubChannel.AI_RANK to "AI 榜",
-                                ShaftDiscoverSubChannel.YEAR_RANK to "年代榜",
-                                ShaftDiscoverSubChannel.TAG_RANK to "标签榜",
-                                ShaftDiscoverSubChannel.WALLPAPER_RANK to "壁纸榜",
-                                ShaftDiscoverSubChannel.SERIES_RANK to "系列榜",
-                                ShaftDiscoverSubChannel.MONTH_RANK to "新作榜",
-                                ShaftDiscoverSubChannel.SFW_RANK to "全年龄榜",
-                                ShaftDiscoverSubChannel.UGOIRA_RANK to "动图榜"
-                            )
-                            ranks.forEach { (channel, label) ->
-                                SuggestionChip(
-                                    onClick = { shelfState.openSubChannel(channel) },
-                                    label = { Text(label, style = typography.labelMedium, fontWeight = FontWeight.SemiBold) },
-                                    shape = CircleShape,
-                                    colors = SuggestionChipDefaults.suggestionChipColors(
-                                        containerColor = colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                                        labelColor = colorScheme.onSecondaryContainer
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                    // 9. 动态广场 / 社交入口
+                if (!error.isNullOrBlank() && hasAnyShelfData) {
                     Surface(
-                        shape = shapes.large,
-                        color = colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = bottomPadding + 20.dp)
+                        shape = shapes.largeIncreased,
+                        color = colorScheme.errorContainer,
+                        contentColor = colorScheme.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column {
-                                Text("动态广场与交流", style = typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                                Text("探索同好交流与即时讨论", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
-                            }
-                            FilledTonalButton(
-                                onClick = { shelfState.openSubChannel(ShaftDiscoverSubChannel.WALKTHROUGH) },
-                                shape = CircleShape
-                            ) {
-                                Text("进入广场")
-                            }
+                            Text(
+                                text = error,
+                                style = typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            TextButton(onClick = onRefresh, shape = CircleShape) { Text("重试") }
                         }
                     }
                 }
+            }
+        },
+        content = {
+            Box(Modifier.fillMaxSize()) {
+                when {
+                    isLoading && !hasAnyShelfData -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载发现内容" })
+                    }
+                    error != null && !hasAnyShelfData -> ExpressiveEmptyCard(
+                        title = "发现内容加载失败",
+                        subtitle = error,
+                        actionLabel = if (!isLoggedIn) "登录账号" else "重试",
+                        onAction = if (!isLoggedIn) onOpenLogin else onRefresh
+                    )
+                    showLatestFeed -> PtiloIllustFeedLayout(
+                        items = shelves.latest,
+                        settings = settings,
+                        layoutMode = settings.discoverFeedLayout,
+                        selectedId = selectedId,
+                        bottomPadding = bottomPadding,
+                        minCardWidth = gridMinDp,
+                        spacing = 8.dp,
+                        hasMore = true,
+                        loadMoreLabel = "查看更多最新作品",
+                        onLoadMore = { onOpenSubChannel(ShaftDiscoverSubChannel.LATEST) },
+                        onSelectIllust = onSelectIllust,
+                        onQuickDownload = onQuickDownload
+                    )
+                    isReordering -> DiscoverReorderList(
+                        moduleOrder = moduleOrder,
+                        bottomPadding = bottomPadding,
+                        onUpdateModuleOrder = onUpdateModuleOrder,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 2.dp, bottom = bottomPadding + 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        items(moduleOrder, key = { it.name }) { module ->
+                            DiscoverShelfModuleItem(
+                                module = module,
+                                shelves = shelves,
+                                settings = settings,
+                                onOpenManga = onOpenManga,
+                                onOpenNovels = onOpenNovels,
+                                onOpenSubChannel = onOpenSubChannel,
+                                onOpenPrimeTagsDialog = onOpenPrimeTagsDialog,
+                                onSelectTagSearch = onSelectTagSearch,
+                                onSelectIllust = onSelectIllust,
+                                onQuickDownload = onQuickDownload,
+                                onArticleClick = onArticleClick,
+                                modifier = Modifier.animateItem(placementSpec = motion.defaultSpatialSpec())
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DiscoverHeaderBar(
+    isCompact: Boolean,
+    isLoggedIn: Boolean,
+    isLoading: Boolean,
+    isReordering: Boolean,
+    canCustomizeOrder: Boolean,
+    settings: PtiloSettings,
+    onOpenLogin: () -> Unit,
+    onToggleReordering: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        PtiloTomatoSectionTitle(
+            title = "发现",
+            style = typography.headlineMediumEmphasized,
+            accentRole = ExpressiveShapeRole.HERO_DECOR,
+            accentGroupKey = "discover_page_title",
+            accentIndex = 0
+        )
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!isLoggedIn && !isCompact) {
+                FilledTonalButton(
+                    onClick = onOpenLogin,
+                    shape = shapes.large,
+                    modifier = Modifier.heightIn(min = 44.dp).semantics { role = Role.Button }
+                ) {
+                    Text("登录解锁更多", style = typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                }
+            }
+            PtiloExpressiveActionGroup {
+                if (!isReordering) {
+                    PtiloFeedLayoutSwitch(FeedLayoutDestination.DISCOVER, settings, showLabel = !isCompact)
+                }
+                if (canCustomizeOrder) {
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.edit,
+                        contentDescription = if (isReordering) "完成模块排序" else "自定义模块顺序",
+                        tooltipText = if (isReordering) "退出模块排序" else "自定义模块顺序",
+                        onClick = onToggleReordering,
+                        selected = isReordering,
+                        size = 44.dp,
+                        selectedContainerColor = colorScheme.primary,
+                        selectedContentColor = colorScheme.onPrimary,
+                        morphGroupKey = "discover_header_actions",
+                        morphIndex = 0
+                    )
+                }
+                PtiloExpressiveIconAction(
+                    icon = Res.drawable.search,
+                    contentDescription = "搜索",
+                    tooltipText = "搜索作品或标签",
+                    onClick = onOpenSearch,
+                    size = 44.dp,
+                    morphGroupKey = "discover_header_actions",
+                    morphIndex = 1
+                )
+                PtiloExpressiveIconAction(
+                    icon = Res.drawable.refresh,
+                    contentDescription = "刷新",
+                    tooltipText = "刷新发现内容",
+                    onClick = onRefresh,
+                    enabled = !isLoading,
+                    size = 44.dp,
+                    morphGroupKey = "discover_header_actions",
+                    morphIndex = 2
+                )
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DiscoverSubChannelView(
-    channel: ShaftDiscoverSubChannel,
-    shelfState: PtiloDiscoverShelfState,
+private fun DiscoverShelfModuleItem(
+    module: DiscoverShelfModule,
+    shelves: ShaftDiscoverShelvesDto,
     settings: PtiloSettings,
-    gridMinDp: Dp,
-    bottomPadding: Dp,
-    horizontalPad: Dp,
-    selectedId: Long?,
-    onBack: () -> Unit,
+    onOpenManga: () -> Unit,
+    onOpenNovels: () -> Unit,
+    onOpenSubChannel: (ShaftDiscoverSubChannel) -> Unit,
+    onOpenPrimeTagsDialog: () -> Unit,
+    onSelectTagSearch: (String) -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
-    onArticleClick: (SpotlightArticleDto) -> Unit
+    onArticleClick: (SpotlightArticleDto) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val openArtistFromLocal = LocalPtiloOpenArtist.current
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Top Back Row
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    when (module) {
+        DiscoverShelfModule.HERO_ENTRY -> Row(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            FilledTonalIconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
-                Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = channel.title,
-                    style = typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = colorScheme.onSurface
+            DiscoverHeroModuleCard(
+                title = "漫画",
+                subtitle = "推荐漫画 · 官方连载",
+                icon = Res.drawable.palette,
+                containerColor = colorScheme.primaryContainer.copy(alpha = 0.72f),
+                contentColor = colorScheme.onPrimaryContainer,
+                iconBgColor = colorScheme.primary,
+                iconTint = colorScheme.onPrimary,
+                onClick = onOpenManga,
+                heroIndex = 0,
+                modifier = Modifier.weight(1f)
+            )
+            DiscoverHeroModuleCard(
+                title = "小说",
+                subtitle = "推荐小说 · 精选阅读",
+                icon = Res.drawable.mobile_text,
+                containerColor = colorScheme.secondaryContainer.copy(alpha = 0.78f),
+                contentColor = colorScheme.onSecondaryContainer,
+                iconBgColor = colorScheme.secondary,
+                iconTint = colorScheme.onSecondary,
+                onClick = onOpenNovels,
+                heroIndex = 1,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        DiscoverShelfModule.PIXIVISION -> if (shelves.spotlightArticles.isNotEmpty()) {
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShelfSectionHeader(
+                    title = "特辑 pixivision",
+                    accentIndex = 0,
+                    onActionClick = { onOpenSubChannel(ShaftDiscoverSubChannel.PIVISION) }
                 )
-                if (channel.subtitle.isNotBlank()) {
-                    Text(
-                        text = channel.subtitle,
-                        style = typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant
-                    )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp)
+                ) {
+                    items(shelves.spotlightArticles, key = { it.id }) { article ->
+                        PixivisionCard(
+                            article = article,
+                            settings = settings,
+                            onClick = { onArticleClick(article) }
+                        )
+                    }
                 }
             }
         }
 
-        if (shelfState.subChannelLoading.value && shelfState.subChannelItems.value.isEmpty() && shelfState.subChannelArticles.value.isEmpty() && shelfState.subChannelUsers.value.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                ContainedLoadingIndicator()
-            }
-        } else if (channel.isArticle) {
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Adaptive(minSize = 220.dp),
-                contentPadding = PaddingValues(bottom = bottomPadding + 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalItemSpacing = 10.dp,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(shelfState.subChannelArticles.value, key = { it.id }) { article ->
-                    PixivisionCard(
-                        article = article,
-                        settings = settings,
-                        onClick = { onArticleClick(article) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        } else if (channel.isUser) {
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Adaptive(minSize = 160.dp),
-                contentPadding = PaddingValues(bottom = bottomPadding + 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalItemSpacing = 10.dp,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(shelfState.subChannelUsers.value, key = { it.id }) { user ->
-                    Surface(
-                        onClick = { openArtistFromLocal?.invoke(user.id, user.name) },
-                        shape = shapes.large,
-                        color = colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth().padding(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            PtiloAuthorAvatar(
-                                avatarUrl = user.avatarUrl,
-                                authorName = user.name,
-                                settings = settings,
-                                size = 44.dp
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(user.name, style = typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
-                                Text("@${user.account}", style = typography.bodySmall, color = colorScheme.onSurfaceVariant, maxLines = 1)
-                            }
-                        }
+        DiscoverShelfModule.PRIME_TAGS -> if (shelves.primeTags.isNotEmpty()) {
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShelfSectionHeader(
+                    title = "热度标签",
+                    accentIndex = 1,
+                    onActionClick = onOpenPrimeTagsDialog
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp)
+                ) {
+                    items(shelves.primeTags.size, key = { shelves.primeTags[it].tag.name }) { idx ->
+                        val item = shelves.primeTags[idx]
+                        PrimeTagCard(
+                            item = item,
+                            settings = settings,
+                            cardIndex = idx,
+                            onClick = { onSelectTagSearch(item.tag.name) }
+                        )
                     }
                 }
             }
-        } else {
-            key(channel) {
-                PtiloIllustFeedLayout(
-                    items = shelfState.subChannelItems.value,
-                    settings = settings,
-                    layoutMode = settings.discoverFeedLayout,
-                    selectedId = selectedId,
-                    bottomPadding = bottomPadding + 20.dp,
-                    minCardWidth = gridMinDp,
-                    spacing = 8.dp,
-                    hasMore = shelfState.subChannelNextCursor.value != null,
-                    isLoading = shelfState.subChannelLoading.value,
-                    autoLoadMore = settings.autoLoadMoreRecommendations && shelfState.subChannelError.value == null,
-                    onLoadMore = { shelfState.loadMoreSubChannel() },
-                    onSelectIllust = onSelectIllust,
-                    onQuickDownload = onQuickDownload
+        }
+
+        DiscoverShelfModule.LATEST -> if (shelves.latest.isNotEmpty()) {
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShelfSectionHeader(
+                    title = "最新作品",
+                    onActionClick = { onOpenSubChannel(ShaftDiscoverSubChannel.LATEST) }
                 )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp)
+                ) {
+                    items(shelves.latest, key = { it.id }) { illust ->
+                        DiscoverIllustHorizontalCard(
+                            illust = illust,
+                            settings = settings,
+                            onClick = { onSelectIllust(illust) },
+                            onQuickDownload = { onQuickDownload(illust) }
+                        )
+                    }
+                }
             }
         }
+
+        DiscoverShelfModule.RECENT_HOT -> if (shelves.recentHot.isNotEmpty()) {
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShelfSectionHeader(
+                    title = "当前最热",
+                    onActionClick = { onOpenSubChannel(ShaftDiscoverSubChannel.RECENT_HOT) }
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp)
+                ) {
+                    items(shelves.recentHot, key = { it.id }) { illust ->
+                        DiscoverIllustHorizontalCard(
+                            illust = illust,
+                            settings = settings,
+                            onClick = { onSelectIllust(illust) },
+                            onQuickDownload = { onQuickDownload(illust) }
+                        )
+                    }
+                }
+            }
+        }
+
+        DiscoverShelfModule.SITE_RECOMMEND -> if (shelves.siteRecommend.isNotEmpty()) {
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShelfSectionHeader(
+                    title = "本月收藏",
+                    subtitle = "站长推荐 · 月度高质量精选",
+                    onActionClick = { onOpenSubChannel(ShaftDiscoverSubChannel.SITE_RECOMMEND) }
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp)
+                ) {
+                    items(shelves.siteRecommend, key = { it.id }) { illust ->
+                        DiscoverIllustHorizontalCard(
+                            illust = illust,
+                            settings = settings,
+                            onClick = { onSelectIllust(illust) },
+                            onQuickDownload = { onQuickDownload(illust) }
+                        )
+                    }
+                }
+            }
+        }
+
+        DiscoverShelfModule.CATEGORIES -> DiscoverChipGroupCard(
+            title = "更多分类",
+            subtitle = "直达漫步、连载画单、算法发现与专题频道",
+            entries = discoverCategoryEntries,
+            chipContainerColor = colorScheme.surfaceContainerHigh,
+            chipContentColor = colorScheme.onSurface,
+            onSelectChannel = onOpenSubChannel,
+            modifier = modifier
+        )
+
+        DiscoverShelfModule.SHAFT_RANKS -> DiscoverChipGroupCard(
+            title = "Shaft 榜单",
+            subtitle = "多维度热门作品与画师排行",
+            entries = discoverRankEntries,
+            chipContainerColor = colorScheme.secondaryContainer.copy(alpha = 0.78f),
+            chipContentColor = colorScheme.onSecondaryContainer,
+            onSelectChannel = onOpenSubChannel,
+            modifier = modifier
+        )
+
+        DiscoverShelfModule.PLAZA -> DiscoverPlazaBannerCard(
+            onOpenPlaza = { onOpenSubChannel(ShaftDiscoverSubChannel.WALKTHROUGH) },
+            modifier = modifier
+        )
     }
 }

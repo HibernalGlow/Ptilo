@@ -10,7 +10,7 @@ enum class QuickReviewLayout { GRID, FOCUSED }
 enum class QuickReviewSource { FOLLOWING, BOOKMARKS, HISTORY, BOTH }
 
 @Serializable
-enum class QuickReviewMedia { ILLUSTRATIONS, NOVELS }
+enum class QuickReviewMedia { ILLUSTRATIONS, NOVELS, BOTH }
 
 @Serializable
 data class QuickReviewPreferences(
@@ -19,7 +19,9 @@ data class QuickReviewPreferences(
     val batchSize: Int = 100,
     val filterRead: Boolean = true,
     val includePartialImages: Boolean = true,
-    val media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
+    val media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS,
+    /** When false, tapping a work records a view but stays in the review batch. */
+    val openDetailOnImageTap: Boolean = true
 ) {
     internal val limit: Int get() = if (batchSize == 0) Int.MAX_VALUE else batchSize.coerceAtLeast(1)
     internal fun normalized() = copy(batchSize = batchSize.coerceAtLeast(0))

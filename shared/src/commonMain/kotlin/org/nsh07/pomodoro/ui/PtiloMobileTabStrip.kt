@@ -1,12 +1,19 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.shapes
+import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -15,11 +22,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * 窄屏安全的分段 / 页签导航条。
- *
- * `SingleChoiceSegmentedButtonRow` 在手机上会把按钮压窄，`maxLines = 1` 的文字被直接裁切
- * （例如「为你推荐」只剩「为你」、「浏览历史」只剩「浏览历」）。手机端统一改用可横向滚动的
- * 胶囊标签：每个标签按内容宽度完整显示，超出屏幕时横向滚动，选中项自动滚入可视区域。
+ * 窄屏安全的 Tomato Expressive 分段 / 页签导航条：
+ * - 手机端可横向滚动并自动滚动至选中项，避免文字裁切；
+ * - 每个页签采用 M3E `ToggleButton` 状态形变（未选中方圆 `shapes.medium` → 按压 `shapes.small` → 选中胶囊 `CircleShape`）。
  */
 @Composable
 fun PtiloMobileTabStrip(
@@ -45,6 +50,7 @@ fun PtiloMobileTabStrip(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PtiloMobileTabChip(
     label: String,
@@ -52,18 +58,29 @@ fun PtiloMobileTabChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
-            Text(
-                text = label,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        shape = CircleShape,
+    ToggleButton(
+        checked = selected,
+        onCheckedChange = { onClick() },
+        colors = ToggleButtonDefaults.colors(
+            containerColor = colorScheme.surfaceContainerHigh,
+            contentColor = colorScheme.onSurfaceVariant,
+            checkedContainerColor = colorScheme.primaryContainer,
+            checkedContentColor = colorScheme.onPrimaryContainer
+        ),
+        shapes = ToggleButtonShapes(
+            shape = shapes.medium,
+            pressedShape = shapes.small,
+            checkedShape = CircleShape
+        ),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
         modifier = modifier
-    )
+    ) {
+        Text(
+            text = label,
+            style = typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }

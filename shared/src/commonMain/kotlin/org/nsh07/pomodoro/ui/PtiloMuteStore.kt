@@ -90,6 +90,7 @@ object PtiloMuteStore {
 
     fun checkMuteReason(illust: IllustSummaryDto): MuteReason? {
         if (isWorkMuted(illust.id)) {
+            PtiloArtistStatusStore.recordMutedWorkAuthor(illust.authorId)
             val title = _mutedWorks.value.find { it.workId == illust.id }?.title ?: illust.title
             return MuteReason.WorkMuted(illust.id, title)
         }
@@ -98,7 +99,10 @@ object PtiloMuteStore {
             return MuteReason.UserMuted(illust.authorId, name)
         }
         for (tag in illust.tags) {
-            if (isTagMuted(tag)) return MuteReason.TagMuted(tag)
+            if (isTagMuted(tag)) {
+                PtiloArtistStatusStore.recordMutedWorkAuthor(illust.authorId)
+                return MuteReason.TagMuted(tag)
+            }
         }
         return null
     }

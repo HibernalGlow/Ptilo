@@ -45,11 +45,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
+import org.nsh07.pomodoro.ui.PtiloAdaptiveSegmentedTabs
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
 import org.nsh07.pomodoro.ui.PtiloPlatformBackHandler
+import org.nsh07.pomodoro.ui.PtiloSegmentedTab
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.label
 import tomato.shared.generated.resources.mobile_text
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,15 +114,17 @@ internal fun PtiloNovelRecommendationPage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SingleChoiceSegmentedButtonRow(Modifier.weight(1f, fill = false)) {
-                        order.forEachIndexed { index, tags ->
-                            SegmentedButton(
+                    PtiloAdaptiveSegmentedTabs(
+                        tabs = order.map { tags ->
+                            PtiloSegmentedTab(
+                                label = if (tags) "热门标签" else "推荐小说",
+                                icon = if (tags) Res.drawable.label else Res.drawable.mobile_text,
                                 selected = showTags == tags,
-                                onClick = { showTags = tags },
-                                shape = SegmentedButtonDefaults.itemShape(index, order.size)
-                            ) { Text(if (tags) "热门标签" else "推荐小说", maxLines = 1) }
-                        }
-                    }
+                                onClick = { showTags = tags }
+                            )
+                        },
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
                     Spacer(Modifier.weight(1f))
                     contentSwitch?.invoke()
                 }

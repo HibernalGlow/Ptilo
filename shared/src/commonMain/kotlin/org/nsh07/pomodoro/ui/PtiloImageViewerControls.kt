@@ -17,8 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,9 +41,70 @@ import tomato.shared.generated.resources.gavel
 import tomato.shared.generated.resources.globe
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.info
+import tomato.shared.generated.resources.keyboard_arrow_right
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.pfp
 import tomato.shared.generated.resources.refresh
+
+/**
+ * 多页翻页控件：与底部工具栏同材质的一枚圆角胶囊，放在画布之外、底栏上方。
+ * 两侧共用同一枚箭头图标（左侧旋转 180°），避免上一页/下一页视觉风格不一致。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ViewerPageNavigation(
+    pageIndex: Int,
+    pageCount: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = CircleShape,
+            color = colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            contentColor = colorScheme.onSurface,
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FilledTonalIconButton(
+                    onClick = onPrevious,
+                    enabled = pageIndex > 0,
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(40.dp).testTag("viewer_prev_page")
+                ) {
+                    Icon(
+                        painterResource(Res.drawable.keyboard_arrow_right),
+                        contentDescription = "上一页",
+                        modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = 180f }
+                    )
+                }
+                Text(
+                    text = "${pageIndex + 1} / $pageCount",
+                    style = typography.labelLargeEmphasized,
+                    modifier = Modifier.padding(horizontal = 6.dp).testTag("viewer_page_label")
+                )
+                FilledTonalIconButton(
+                    onClick = onNext,
+                    enabled = pageIndex < pageCount - 1,
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(40.dp).testTag("viewer_next_page")
+                ) {
+                    Icon(
+                        painterResource(Res.drawable.keyboard_arrow_right),
+                        contentDescription = "下一页",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * 大图查看器底部单行 Material 3 Expressive 悬浮胶囊工具栏（独立于画布区域，零遮挡画面）：
@@ -52,6 +115,7 @@ import tomato.shared.generated.resources.refresh
 @Composable
 internal fun ViewerExpressiveBottomBar(
     illust: IllustSummaryDto,
+    settings: PtiloSettings,
     pageIndex: Int,
     pageCount: Int,
     scale: Float,
@@ -66,6 +130,7 @@ internal fun ViewerExpressiveBottomBar(
     onRotate90: () -> Unit,
     onToggleMirror: () -> Unit,
     onToggleBookmark: () -> Unit,
+    onOpenArtist: (() -> Unit)? = null,
     onDownload: () -> Unit,
     onToggleWatchLater: () -> Unit,
     onOpenThumbsSheet: () -> Unit,
@@ -165,15 +230,33 @@ internal fun ViewerExpressiveBottomBar(
                     }
                 }
 
-                // 收藏
-                ViewerCompactActionIcon(
-                    icon = Res.drawable.favorite,
-                    label = if (isBookmarked) "取消收藏" else "收藏作品",
-                    active = isBookmarked,
-                    activeContainerColor = colorScheme.tertiaryContainer,
-                    activeContentColor = colorScheme.onTertiaryContainer,
-                    onClick = onToggleBookmark
-                )
+                // 收藏（点击收藏后在底栏正上方弹出画师快跳胶囊，不撑乱单行工具栏）
+                PtiloBookmarkArtistAnchor(
+                    illust = illust,
+                    settings = settings,
+                    bookmarked = isBookmarked,
+                    sourceKey = "viewer:${illust.id}",
+                    onOpenArtist = onOpenArtist,
+                    placement = BookmarkArtistCuePlacement.ABOVE_CENTER,
+                    overlayStyle = true
+                ) { notifyBookmarkTap, heartModifier ->
+                    ViewerCompactActionIcon(
+                        label = if (isBookmarked) "取消收藏" else "收藏作品",
+                        active = isBookmarked,
+                        activeContainerColor = colorScheme.tertiaryContainer,
+                        activeContentColor = colorScheme.onTertiaryContainer,
+                        onClick = {
+                            notifyBookmarkTap()
+                            onToggleBookmark()
+                        }
+                    ) {
+                        Icon(
+                            painterResource(Res.drawable.favorite),
+                            contentDescription = if (isBookmarked) "取消收藏" else "收藏作品",
+                            modifier = heartModifier.size(18.dp)
+                        )
+                    }
+                }
 
                 // 下载原图
                 ViewerCompactActionIcon(

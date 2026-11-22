@@ -125,10 +125,15 @@ fun DownloadsPage(
         PtiloDesktopImageCache.prefetch(thumbnailMap.values.filter { it.isNotBlank() }, settings, maxCount = 24)
     }
 
-    Column(
+    PtiloScrollAwayHeader(
+        enabled = windowTier != PtiloWindowTier.DESKTOP,
+        resetKey = Triple(filterIndex, typeFilter, viewMode),
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+        header = {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         // 顶部标题与操作栏
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -139,8 +144,14 @@ fun DownloadsPage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("下载中心", style = typography.headlineSmallEmphasized, color = colorScheme.onSurface)
-                Surface(shape = CircleShape, color = colorScheme.secondaryContainer) {
+                PtiloTomatoSectionTitle(
+                    title = "下载中心",
+                    style = typography.headlineSmallEmphasized,
+                    accentRole = ExpressiveShapeRole.HERO_DECOR,
+                    accentGroupKey = "downloads_page_title",
+                    accentIndex = 3
+                )
+                Surface(shape = RoundedCornerShape(10.dp), color = colorScheme.secondaryContainer) {
                     Text(
                         text = "${filteredTasks.size}/${tasks.size}",
                         style = typography.labelMedium,
@@ -162,58 +173,72 @@ fun DownloadsPage(
                             )
                         }
                     }
-                } else if (tasks.isNotEmpty()) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            viewMode = if (viewMode == DownloadViewMode.CARDS) DownloadViewMode.GALLERY else DownloadViewMode.CARDS
-                        },
-                        shapes = IconButtonDefaults.shapes()
-                    ) {
-                        Icon(
-                            painterResource(if (viewMode == DownloadViewMode.CARDS) Res.drawable.palette else Res.drawable.download),
-                            contentDescription = if (viewMode == DownloadViewMode.CARDS) "切换作品画廊" else "切换任务卡片"
+                }
+                PtiloExpressiveActionGroup {
+                    if (isPhone && tasks.isNotEmpty()) {
+                        PtiloExpressiveIconAction(
+                            icon = if (viewMode == DownloadViewMode.CARDS) Res.drawable.palette else Res.drawable.download,
+                            contentDescription = if (viewMode == DownloadViewMode.CARDS) "切换作品画廊" else "切换任务卡片",
+                            tooltipText = if (viewMode == DownloadViewMode.CARDS) "切换作品画廊" else "切换任务卡片",
+                            selected = viewMode == DownloadViewMode.GALLERY,
+                            size = 42.dp,
+                            morphGroupKey = "downloads_actions",
+                            morphIndex = 0,
+                            onClick = {
+                                viewMode = if (viewMode == DownloadViewMode.CARDS) DownloadViewMode.GALLERY else DownloadViewMode.CARDS
+                            }
+                        )
+                    }
+                    if (failedCount > 0 && isPhone) {
+                        PtiloExpressiveIconAction(
+                            icon = Res.drawable.restart,
+                            contentDescription = "全部重试",
+                            tooltipText = "全部重试",
+                            size = 42.dp,
+                            containerColor = colorScheme.errorContainer,
+                            contentColor = colorScheme.onErrorContainer,
+                            morphGroupKey = "downloads_actions",
+                            morphIndex = 1,
+                            onClick = { onRetry(null) }
+                        )
+                    }
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.refresh,
+                        contentDescription = "刷新",
+                        tooltipText = "刷新下载列表",
+                        size = 42.dp,
+                        morphGroupKey = "downloads_actions",
+                        morphIndex = 2,
+                        onClick = onRefresh
+                    )
+                    if (isPhone) {
+                        PtiloExpressiveIconAction(
+                            icon = Res.drawable.folder,
+                            contentDescription = "打开下载目录",
+                            tooltipText = "打开下载目录",
+                            size = 42.dp,
+                            morphGroupKey = "downloads_actions",
+                            morphIndex = 3,
+                            onClick = onOpenFolder
                         )
                     }
                 }
-
-                if (failedCount > 0) {
-                    if (isPhone) {
-                        FilledTonalIconButton(
-                            onClick = { onRetry(null) },
-                            shapes = IconButtonDefaults.shapes(),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = colorScheme.errorContainer,
-                                contentColor = colorScheme.onErrorContainer
-                            )
-                        ) {
-                            Icon(painterResource(Res.drawable.restart), contentDescription = "全部重试")
-                        }
-                    } else {
-                        FilledTonalButton(
-                            onClick = { onRetry(null) },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colorScheme.errorContainer,
-                                contentColor = colorScheme.onErrorContainer
-                            )
-                        ) {
-                            Icon(painterResource(Res.drawable.restart), contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("全部重试")
-                        }
+                if (failedCount > 0 && !isPhone) {
+                    FilledTonalButton(
+                        onClick = { onRetry(null) },
+                        shape = shapes.medium,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colorScheme.errorContainer,
+                            contentColor = colorScheme.onErrorContainer
+                        )
+                    ) {
+                        Icon(painterResource(Res.drawable.restart), contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("全部重试")
                     }
                 }
-
-                FilledTonalIconButton(onClick = onRefresh, shapes = IconButtonDefaults.shapes()) {
-                    Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
-                }
-
-                if (isPhone) {
-                    FilledTonalIconButton(onClick = onOpenFolder, shapes = IconButtonDefaults.shapes()) {
-                        Icon(painterResource(Res.drawable.folder), contentDescription = "打开下载目录")
-                    }
-                } else {
-                    FilledTonalButton(onClick = onOpenFolder, shape = CircleShape) {
+                if (!isPhone) {
+                    FilledTonalButton(onClick = onOpenFolder, shape = shapes.medium) {
                         Icon(painterResource(Res.drawable.folder), contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("打开下载目录")
@@ -284,6 +309,10 @@ fun DownloadsPage(
             }
         }
 
+        } // end header Column
+        }, // end header slot
+        content = {
+            Box(Modifier.fillMaxSize()) {
         if (filteredTasks.isEmpty()) {
             ExpressiveEmptyCard(
                 title = if (tasks.isEmpty()) "暂无下载任务" else "当前筛选下无任务",
@@ -306,7 +335,7 @@ fun DownloadsPage(
                     fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
                 },
                 label = "downloads_view_mode",
-                modifier = Modifier.weight(1f).fillMaxWidth()
+                modifier = Modifier.fillMaxSize()
             ) { currentMode ->
                 when (currentMode) {
                     DownloadViewMode.CARDS -> {
@@ -398,7 +427,9 @@ fun DownloadsPage(
                 }
             }
         }
-    }
+            } // end content Box
+        } // end content slot
+    ) // end PtiloScrollAwayHeader
 }
 
 @Composable

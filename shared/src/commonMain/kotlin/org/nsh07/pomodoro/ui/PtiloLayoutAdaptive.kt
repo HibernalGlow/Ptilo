@@ -25,6 +25,7 @@ enum class PtiloWindowTier(val label: String) {
 }
 
 object PtiloTabGroups {
+    const val DISCOVER_SHELF_MODULE = "discover_shelf_modules"
     const val DISCOVER_CHANNEL = "discover_channels"
     const val RANKING_PERIOD = "ranking_periods"
     const val SEARCH_MODE = "search_modes"
@@ -35,6 +36,7 @@ object PtiloTabGroups {
     const val ARTIST_TAB = "artist_tabs"
 
     val defaultOrders: Map<String, List<String>> = mapOf(
+        DISCOVER_SHELF_MODULE to DiscoverShelfModule.defaultOrderKeys,
         DISCOVER_CHANNEL to listOf("RANKING", "RECOMMENDED", "FOLLOWING", "NEW_ILLUSTS", "MYPIXIV"),
         RANKING_PERIOD to listOf("DAY", "WEEK", "MONTH", "ORIGINAL", "ROOKIE"),
         SEARCH_MODE to listOf("ILLUST", "NOVEL", "USER"),
@@ -46,6 +48,7 @@ object PtiloTabGroups {
     )
 
     val allGroupTitles: List<Pair<String, String>> = listOf(
+        DISCOVER_SHELF_MODULE to "发现页模块顺序",
         DISCOVER_CHANNEL to "发现页一级频道",
         RANKING_PERIOD to "发现页排行榜周期",
         SEARCH_MODE to "搜索页模式切换",
@@ -65,10 +68,14 @@ fun resolveTabOrder(settings: PtiloSettings, groupKey: String): List<String> {
 }
 
 internal fun updateTabOrder(settings: PtiloSettings, groupKey: String, newOrder: List<String>): PtiloSettings {
-    return settings.copy(navigation = settings.navigation.copy(tabOrders = settings.tabOrders + (groupKey to newOrder)))
+    val nextOrders = if (newOrder.isEmpty()) settings.tabOrders - groupKey else settings.tabOrders + (groupKey to newOrder)
+    return settings.copy(navigation = settings.navigation.copy(tabOrders = nextOrders))
 }
 
+internal val LocalPtiloUpdateTabOrder = androidx.compose.runtime.staticCompositionLocalOf<((String, List<String>) -> Unit)?> { null }
+
 internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrings): String = when (groupKey) {
+    PtiloTabGroups.DISCOVER_SHELF_MODULE -> DiscoverShelfModule.fromKey(itemKey)?.title ?: itemKey
     PtiloTabGroups.DISCOVER_CHANNEL -> when (itemKey) {
         "RANKING" -> "排行榜"
         "RECOMMENDED" -> "为你推荐"

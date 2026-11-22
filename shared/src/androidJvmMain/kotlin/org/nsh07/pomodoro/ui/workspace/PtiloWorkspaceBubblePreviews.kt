@@ -2,20 +2,27 @@ package org.nsh07.pomodoro.ui.workspace
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.PtiloBottomDockBar
+import org.nsh07.pomodoro.ui.PtiloTab
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DockProfile
+import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.PtiloSettings
 
 private fun sampleWorkspaces(): List<ArtistWorkspace> {
@@ -83,6 +90,50 @@ private fun BubbleBarPhoneCollapsedDarkPreview() {
                 PtiloWorkspaceBubbleBarOverlay(
                     manager = manager,
                     settings = PtiloSettings(),
+                    windowTier = PtiloWindowTier.PHONE,
+                    onSelectWorkspace = {},
+                    onDismissWorkspace = {},
+                    onOpenDiscoverFeed = {}
+                )
+            }
+        }
+    }
+}
+
+/** 手机端气泡应浮在底栏右上方，而不是占用底栏槽位。 */
+@Preview(widthDp = 390, heightDp = 300, showBackground = true)
+@Composable
+private fun PhoneDockWithFloatingBubblePreview() {
+    TomatoTheme(darkTheme = false) {
+        val manager = remember { WorkspaceManager(sampleWorkspaces(), initialSelectedId = "ws-1") }
+        val settings = remember {
+            PtiloSettings(
+                navigation = NavigationSettings(
+                    mobileDockProfile = DockProfile(style = DockStyle.DOCKED_BOTTOM),
+                    desktopDockProfile = DockProfile(style = DockStyle.DOCKED_BOTTOM)
+                )
+            )
+        }
+        Surface(color = colorScheme.surface, modifier = Modifier.width(390.dp).height(300.dp)) {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    PtiloBottomDockBar(
+                        visibleTabs = listOf(
+                            PtiloTab.RECOMMEND,
+                            PtiloTab.DISCOVER,
+                            PtiloTab.RANKING,
+                            PtiloTab.FOLLOWING,
+                            PtiloTab.ME
+                        ),
+                        activeTab = PtiloTab.RECOMMEND,
+                        settings = settings,
+                        windowTier = PtiloWindowTier.PHONE,
+                        onTabSelect = {}
+                    )
+                }
+                PtiloWorkspaceBubbleBarOverlay(
+                    manager = manager,
+                    settings = settings,
                     windowTier = PtiloWindowTier.PHONE,
                     onSelectWorkspace = {},
                     onDismissWorkspace = {},

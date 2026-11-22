@@ -317,7 +317,7 @@ fun PtiloNovelCard(
 ) {
     val novel = entry.novel
     val readMark = LocalNovelReadMarks.current[novel.id]
-    val read = novel.isBookmarked || readMark?.let { it.status == QuickReviewReadState.READ || 0 in it.seenPages } == true
+    val read = (novel.isBookmarked && readMark?.ignoreBookmarkRead != true) || readMark?.let { it.status == QuickReviewReadState.READ || 0 in it.seenPages } == true
     Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),

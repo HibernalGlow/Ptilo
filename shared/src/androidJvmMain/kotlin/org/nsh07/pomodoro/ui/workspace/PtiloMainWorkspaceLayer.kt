@@ -19,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import org.nsh07.pomodoro.ui.PtiloCollapsedTopBarActions
+import org.nsh07.pomodoro.ui.PtiloMobileTopBarScrollState
+import org.nsh07.pomodoro.ui.PtiloPredictiveBackContainer
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.nsh07.pomodoro.ui.reader.PtiloNovelReader
 import org.ptilo.core.application.DownloadAndTaskUseCases
@@ -29,6 +32,8 @@ import org.ptilo.core.domain.PtiloSettings
 @Composable
 internal fun PtiloMainWorkspaceLayer(
     manager: WorkspaceManager,
+    accountId: Long?,
+    selectedIllustId: Long?,
     settings: PtiloSettings,
     pixivUseCases: PixivUseCases,
     downloadUseCases: DownloadAndTaskUseCases,
@@ -36,7 +41,14 @@ internal fun PtiloMainWorkspaceLayer(
     windowTier: PtiloWindowTier,
     hasSideRail: Boolean,
     hideBubbleBar: Boolean,
+    collapsedTopBarActions: PtiloCollapsedTopBarActions? = null,
+    mobileTopBarScrollState: PtiloMobileTopBarScrollState? = null,
+    topBarToolsExpanded: Boolean = false,
+    onTopBarToolsExpandedChange: (Boolean) -> Unit = {},
+    backHandlerEnabled: Boolean = true,
     onUpdateSettings: (PtiloSettings) -> Unit,
+    onSelectIllust: (IllustSummaryDto) -> Unit,
+    onQuickDownload: (IllustSummaryDto) -> Unit,
     onOpenSeries: (Long, String) -> Unit,
     onOpenViewer: (IllustSummaryDto, List<String>, Int) -> Unit,
     onSearchTag: (String) -> Unit,
@@ -52,7 +64,29 @@ internal fun PtiloMainWorkspaceLayer(
 
     val activeWs = manager.activeWorkspace
     if (manager.isWorkspaceFocused && activeWs != null) {
-        if (activeWs.kind == WorkspaceKind.NOVEL) {
+        PtiloPredictiveBackContainer(
+            enabled = backHandlerEnabled,
+            predictiveEnabled = settings.predictiveBackEnabled,
+            onBack = { manager.collapseToFeed() },
+            showDestinationScrim = activeWs.kind != WorkspaceKind.NOVEL || isPhone,
+            modifier = Modifier.fillMaxSize().zIndex(18f)
+        ) {
+        if (activeWs.kind == WorkspaceKind.SPECIAL_PANEL) {
+            PtiloSpecialPanelHost(
+                workspace = activeWs,
+                manager = manager,
+                accountId = accountId,
+                settings = settings,
+                pixivUseCases = pixivUseCases,
+                isPhone = isPhone,
+                windowTier = windowTier,
+                selectedIllustId = selectedIllustId,
+                bottomPadding = 16.dp,
+                onSelectIllust = onSelectIllust,
+                onQuickDownload = onQuickDownload,
+                onShowMessage = onShowMessage
+            )
+        } else if (activeWs.kind == WorkspaceKind.NOVEL) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -115,14 +149,28 @@ internal fun PtiloMainWorkspaceLayer(
                 onRequireAuth = onRequireAuth
             )
         }
+        }
     }
 
-    if (!hideBubbleBar && manager.workspaces.isNotEmpty()) {
+    val quickReviewHostsBubble = manager.isWorkspaceFocused &&
+        activeWs?.kind == WorkspaceKind.SPECIAL_PANEL &&
+        activeWs.specialPanelKind == SpecialPanelKind.QUICK_REVIEW
+    val topBarCollapsed = mobileTopBarScrollState?.isCollapsed ?: (collapsedTopBarActions != null)
+    LaunchedEffect(topBarCollapsed) {
+        if (!topBarCollapsed && topBarToolsExpanded) onTopBarToolsExpandedChange(false)
+    }
+    val hasCollapsedTools = isPhone && topBarCollapsed && collapsedTopBarActions != null && collapsedTopBarActions.hasAnyTool
+    if (!hideBubbleBar && (manager.workspaces.isNotEmpty() || hasCollapsedTools)) {
         PtiloWorkspaceBubbleBarOverlay(
             manager = manager,
             settings = settings,
             windowTier = windowTier,
             hasSideRail = hasSideRail,
+            hideCollapsedPhoneBubble = quickReviewHostsBubble,
+            collapsedTopBarActions = collapsedTopBarActions,
+            topBarCollapsed = topBarCollapsed,
+            topBarToolsExpanded = topBarToolsExpanded,
+            onTopBarToolsExpandedChange = onTopBarToolsExpandedChange,
             onSelectWorkspace = { wsId ->
                 manager.selectWorkspace(wsId, collapseBar = isPhone || hasSideRail)
             },

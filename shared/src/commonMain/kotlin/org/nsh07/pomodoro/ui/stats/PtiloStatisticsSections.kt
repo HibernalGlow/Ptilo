@@ -12,7 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.domain.statistics.ActivityMetricType
 import org.ptilo.core.domain.statistics.StatisticsSnapshot
 import org.ptilo.core.domain.statistics.TagPreferenceStat
@@ -26,7 +28,7 @@ internal fun StatsSectionCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = shapes.large,
+        shape = shapes.largeIncreased,
         color = colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
@@ -412,4 +414,32 @@ internal fun formatBytes(bytes: Long): String = when {
     bytes >= 1_048_576L -> "${"%.1f".format(bytes / 1_048_576.0)} MB"
     bytes >= 1024L -> "${"%.0f".format(bytes / 1024.0)} KB"
     else -> "$bytes B"
+}
+
+// Deterministic preview for the expressive stats card shell. The full statistics page depends on
+// Koin injection and Vico's chart host, so it needs runtime verification rather than IDE Preview.
+@Preview(name = "Stats section card")
+@Composable
+private fun StatsSectionCardPreview() {
+    TomatoTheme {
+        Surface {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                StatsSectionCard(
+                    title = "本地图库与下载概况",
+                    subtitle = "已完成 12 次下载 · 总容量 128.4 MB · 取消收藏 1 次"
+                ) {
+                    PtiloLabeledRatioBar(
+                        segments = listOf(
+                            "单图下载" to 8L,
+                            "多图下载" to 3L,
+                            "漫画下载" to 1L
+                        )
+                    )
+                }
+            }
+        }
+    }
 }

@@ -35,10 +35,11 @@ internal fun SocialPostAuthor(
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    if (!settings.cardShowAuthor && !settings.cardShowAuthorAvatar) return
+    val information = settings.socialCardInformation
+    if (!information.showAuthor && !information.showAuthorAvatar) return
     val profile = socialArtistProfile(
         illust.authorId,
-        enabled = compact && (settings.cardShowAuthor || illust.authorAvatarUrl.isBlank())
+        enabled = compact && (information.showAuthor || illust.authorAvatarUrl.isBlank())
     )
     val name = illust.authorName.ifBlank { profile?.name.orEmpty().ifBlank { "未知画师" } }
     val biography = remember(profile?.comment) { compactArtistBio(profile?.comment.orEmpty()) }
@@ -60,22 +61,33 @@ internal fun SocialPostAuthor(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (settings.cardShowAuthorAvatar) {
-                PtiloAuthorAvatar(
+            val artistStatus = rememberArtistStatus(illust.authorId)
+            if (information.showAuthorAvatar) {
+                PtiloArtistStateAvatar(
                     avatarUrl = if (LocalInspectionMode.current) "" else illust.authorAvatarUrl.ifBlank { profile?.avatarUrl.orEmpty() },
                     authorName = name,
                     settings = settings,
+                    status = artistStatus,
                     size = if (compact) 36.dp else 44.dp
                 )
             }
-            if (settings.cardShowAuthor) {
+            if (information.showAuthor) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(name, style = typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    PtiloArtistIdentityRow(
+                        authorId = illust.authorId,
+                        authorName = name,
+                        authorAvatarUrl = "",
+                        settings = settings,
+                        showAvatar = false,
+                        displayText = name,
+                        textStyle = typography.titleSmall,
+                        statusOverride = artistStatus
+                    )
                     if (!compact) SocialAuthorSubtitle(subtitle)
                 }
             }
         }
-        if (compact && settings.cardShowAuthor) {
+        if (compact && information.showAuthor) {
             // Give the bio the full tile width and keep paired artwork aligned as profiles load.
             SocialAuthorSubtitle(subtitle, lines = 2)
         }

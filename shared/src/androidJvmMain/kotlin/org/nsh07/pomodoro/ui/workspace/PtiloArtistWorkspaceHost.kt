@@ -164,7 +164,7 @@ internal fun PtiloArtistWorkspaceHost(
     }
 
     val effectiveStyle = if (isPhone && workspace.activeWork != null) {
-        DetailPresentationStyle.DOME_SHEET
+        DetailPresentationStyle.FLOATING_CENTER
     } else {
         workspace.presentationState.style
     }
@@ -595,8 +595,9 @@ internal fun PtiloArtistWorkspaceHost(
                             }
                         }
 
+                        // 手机端由底栏右上方的独立气泡承担入口，底部操作胶囊不再容纳气泡。
                         val mergeBubblesInBottomBar = settings.activeDockProfile.workspaceBubblesInBottomDock
-                        if (mergeBubblesInBottomBar && manager.workspaces.isNotEmpty()) {
+                        if (!isPhone && mergeBubblesInBottomBar && manager.workspaces.isNotEmpty()) {
                             PtiloBottomBarWorkspaceChip(manager = manager, settings = settings)
                         }
                     }

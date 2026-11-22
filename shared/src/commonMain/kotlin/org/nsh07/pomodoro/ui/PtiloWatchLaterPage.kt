@@ -198,28 +198,10 @@ fun PtiloWatchLaterPage(
                     modifier = Modifier.weight(1f)
                 )
 
-                // 排序选择
-                SingleChoiceSegmentedButtonRow {
-                    SegmentedButton(
-                        selected = sortBy == WatchLaterSort.RECENT,
-                        onClick = { sortBy = WatchLaterSort.RECENT },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                        label = { Text("最新") }
-                    )
-                    SegmentedButton(
-                        selected = sortBy == WatchLaterSort.BOOKMARKS,
-                        onClick = { sortBy = WatchLaterSort.BOOKMARKS },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                        label = { Text("收藏") }
-                    )
-                    SegmentedButton(
-                        selected = sortBy == WatchLaterSort.TITLE,
-                        onClick = { sortBy = WatchLaterSort.TITLE },
-                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                        label = { Text("名称") }
-                    )
-                }
+                if (windowTier != PtiloWindowTier.PHONE) PtiloWatchLaterSortButtons(sortBy) { sortBy = it }
+                PtiloFeedLayoutSwitch(FeedLayoutDestination.WATCH_LATER, settings)
             }
+            if (windowTier == PtiloWindowTier.PHONE) PtiloWatchLaterSortButtons(sortBy) { sortBy = it }
         }
 
         // 标签筛选横向流
@@ -318,5 +300,20 @@ fun PtiloWatchLaterPage(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun PtiloWatchLaterSortButtons(selected: WatchLaterSort, onSelect: (WatchLaterSort) -> Unit) {
+    val choices = listOf(WatchLaterSort.RECENT to "最新", WatchLaterSort.BOOKMARKS to "收藏", WatchLaterSort.TITLE to "名称")
+    SingleChoiceSegmentedButtonRow {
+        choices.forEachIndexed { index, (sort, label) ->
+            SegmentedButton(
+                selected = selected == sort,
+                onClick = { onSelect(sort) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = choices.size),
+                label = { Text(label) }
+            )
+        }
     }
 }

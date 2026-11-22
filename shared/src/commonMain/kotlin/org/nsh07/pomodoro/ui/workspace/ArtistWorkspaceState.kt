@@ -2,12 +2,12 @@ package org.nsh07.pomodoro.ui.workspace
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 
@@ -23,14 +23,15 @@ enum class BubbleBarVisualState {
     EXPANDED
 }
 
-enum class BubbleEdgeSide {
-    LEFT,
-    RIGHT
-}
-
 enum class WorkspaceKind {
     ARTIST,
-    NOVEL
+    NOVEL,
+    SPECIAL_PANEL
+}
+
+enum class SpecialPanelKind(val title: String, val subtitle: String) {
+    RECOMMENDED_ARTISTS("推荐画师", "按创作者分组预览作品"),
+    QUICK_REVIEW("快速回顾", "补看关注更新与收藏历史")
 }
 
 data class WorkspacePresentationState(
@@ -56,16 +57,19 @@ data class ArtistWorkspace(
     val novelCoverUrl: String = "",
     val novelAccountId: Long? = null,
     val novelProgress: Float = 0f,
-    val novelMarkerPage: Int? = null
+    val novelMarkerPage: Int? = null,
+    val specialPanelKind: SpecialPanelKind? = null,
+    val recommendedSeedUsers: List<UserSummaryDto> = emptyList(),
+    val recommendedSeedCursor: String? = null
 ) {
     val activeWork: IllustSummaryDto?
         get() = artworkTabs.firstOrNull { it.id == activeWorkId } ?: artworkTabs.firstOrNull()
 
     val displayTitle: String
-        get() = if (kind == WorkspaceKind.NOVEL) {
-            novelTitle.ifBlank { if (novelId != null) "小说 #$novelId" else "本地小说" }
-        } else {
-            artistName.ifBlank { "画师 #$artistId" }
+        get() = when (kind) {
+            WorkspaceKind.NOVEL -> novelTitle.ifBlank { if (novelId != null) "小说 #$novelId" else "本地小说" }
+            WorkspaceKind.SPECIAL_PANEL -> specialPanelKind?.title ?: "特殊界面"
+            WorkspaceKind.ARTIST -> artistName.ifBlank { "画师 #$artistId" }
         }
 }
 
@@ -95,6 +99,9 @@ class WorkspaceManager(
     private var seq = 1L
     private var tick = 1L
 
+    // 只记录本次前台导航路径；后台保留的气泡不等于返回目标。
+    private val workspaceBackStack = mutableListOf<String>()
+
     val workspaces = mutableStateListOf<ArtistWorkspace>().apply {
         addAll(initialWorkspaces)
         seq = (size + 1).toLong()
@@ -111,12 +118,6 @@ class WorkspaceManager(
         private set
 
     var overflowOpen by mutableStateOf(false)
-        private set
-
-    var phoneEdgeSide by mutableStateOf(BubbleEdgeSide.RIGHT)
-        private set
-
-    var phoneVerticalFraction by mutableFloatStateOf(0.72f)
         private set
 
     var lastWakeupMessage by mutableStateOf<String?>(null)
@@ -165,6 +166,7 @@ class WorkspaceManager(
             kind = WorkspaceKind.ARTIST
         )
         workspaces.add(0, created)
+        recordWorkspaceSelection(id)
         selectedWorkspaceId = id
         isWorkspaceFocused = true
         barState = BubbleBarVisualState.COLLAPSED
@@ -210,6 +212,53 @@ class WorkspaceManager(
             novelMarkerPage = markerPage
         )
         workspaces.add(0, created)
+        recordWorkspaceSelection(id)
+        selectedWorkspaceId = id
+        isWorkspaceFocused = true
+        barState = BubbleBarVisualState.COLLAPSED
+        overflowOpen = false
+        recomputeLruDormancy()
+        return workspaces.first { it.workspaceId == id }
+    }
+
+    fun openSpecialPanel(
+        panelKind: SpecialPanelKind,
+        singleInstance: Boolean = true,
+        seedUsers: List<UserSummaryDto> = emptyList(),
+        seedCursor: String? = null
+    ): ArtistWorkspace {
+        if (singleInstance) {
+            val existingIdx = workspaces.indexOfFirst {
+                it.kind == WorkspaceKind.SPECIAL_PANEL && it.specialPanelKind == panelKind
+            }
+            if (existingIdx >= 0) {
+                val existing = workspaces[existingIdx]
+                if (seedUsers.isNotEmpty() && existing.recommendedSeedUsers.isEmpty()) {
+                    workspaces[existingIdx] = existing.copy(
+                        recommendedSeedUsers = seedUsers,
+                        recommendedSeedCursor = seedCursor
+                    )
+                }
+                selectWorkspace(existing.workspaceId, collapseBar = true)
+                return activeWorkspace ?: workspaces[existingIdx]
+            }
+        }
+        val id = "ws-${seq++}"
+        val now = ++tick
+        lastTick = now
+        val created = ArtistWorkspace(
+            workspaceId = id,
+            artistId = 0L,
+            artistName = "",
+            lastUsedAt = now,
+            dormant = false,
+            kind = WorkspaceKind.SPECIAL_PANEL,
+            specialPanelKind = panelKind,
+            recommendedSeedUsers = seedUsers,
+            recommendedSeedCursor = seedCursor
+        )
+        workspaces.add(0, created)
+        recordWorkspaceSelection(id)
         selectedWorkspaceId = id
         isWorkspaceFocused = true
         barState = BubbleBarVisualState.COLLAPSED
@@ -251,6 +300,7 @@ class WorkspaceManager(
         val now = ++tick
         lastTick = now
         workspaces[index] = current.copy(lastUsedAt = now, dormant = false)
+        recordWorkspaceSelection(workspaceId)
         selectedWorkspaceId = workspaceId
         isWorkspaceFocused = true
         overflowOpen = false
@@ -258,10 +308,11 @@ class WorkspaceManager(
             barState = BubbleBarVisualState.COLLAPSED
         }
         recomputeLruDormancy()
-        lastWakeupMessage = if (wasDormant) "已从后台休眠恢复 ${current.artistName}" else null
+        lastWakeupMessage = if (wasDormant) "已从后台休眠恢复 ${current.displayTitle}" else null
     }
 
     fun collapseToFeed() {
+        workspaceBackStack.clear()
         isWorkspaceFocused = false
         overflowOpen = false
         if (barState == BubbleBarVisualState.EXPANDED) {
@@ -273,11 +324,15 @@ class WorkspaceManager(
         val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
         if (index < 0) return
         workspaces.removeAt(index)
+        workspaceBackStack.removeAll { id -> workspaces.none { it.workspaceId == id } }
         if (selectedWorkspaceId == workspaceId) {
-            val next = workspaces.firstOrNull()
-            selectedWorkspaceId = next?.workspaceId
-            if (next == null) {
-                isWorkspaceFocused = false
+            val returnId = workspaceBackStack.lastOrNull().takeIf { isWorkspaceFocused }
+            if (returnId != null) {
+                selectWorkspace(returnId)
+            } else {
+                selectedWorkspaceId = null
+                lastWakeupMessage = null
+                collapseToFeed()
                 barState = BubbleBarVisualState.COLLAPSED
             }
         }
@@ -366,13 +421,22 @@ class WorkspaceManager(
         workspaces[index] = workspaces[index].copy(activeArtistTab = tab)
     }
 
-    fun updatePhonePosition(side: BubbleEdgeSide, verticalFraction: Float) {
-        phoneEdgeSide = side
-        phoneVerticalFraction = verticalFraction.coerceIn(0.12f, 0.84f)
-    }
-
     fun consumeWakeupMessage() {
         lastWakeupMessage = null
+    }
+
+    private fun recordWorkspaceSelection(workspaceId: String) {
+        if (!isWorkspaceFocused) {
+            workspaceBackStack.clear()
+        } else {
+            activeWorkspace?.workspaceId?.let { currentId ->
+                workspaceBackStack.remove(currentId)
+                workspaceBackStack.add(currentId)
+            }
+        }
+        // 重选或复用工作区时移动到栈顶，避免 A → B → A 产生循环。
+        workspaceBackStack.remove(workspaceId)
+        workspaceBackStack.add(workspaceId)
     }
 
     private fun recomputeLruDormancy() {

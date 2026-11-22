@@ -55,4 +55,15 @@ class PtiloDockNavigationTest {
         assertEquals(DockStyle.SIDE_RAIL, desktop.styleAt(PtiloWindowTier.DESKTOP))
         assertEquals(PtiloTab.ME, desktop.initialTab())
     }
+
+    @Test
+    fun floatingIslandsSplitPrimaryNavigationFromActions() {
+        val visible = DockPlatform.DESKTOP.defaultProfile().visibleTabs() + PtiloTab.QUICK_REVIEW + PtiloTab.SETTINGS
+        val (top, bottom) = visible.distinct().partitionForFloatingIslands()
+
+        listOf(PtiloTab.RECOMMEND, PtiloTab.DISCOVER, PtiloTab.ME).forEach { assertTrue(top.contains(it)) }
+        assertEquals(setOf(PtiloTab.QUICK_REVIEW, PtiloTab.SETTINGS), bottom.toSet())
+        assertTrue(top.none { it in bottom })
+        assertEquals(visible.distinct().toSet(), (top + bottom).toSet())
+    }
 }

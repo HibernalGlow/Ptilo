@@ -27,7 +27,7 @@ import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
-import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensSelector
+import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensMenuButton
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
 import org.ptilo.core.application.PixivUseCases
@@ -36,6 +36,7 @@ import org.ptilo.core.domain.FeedMediaSurface
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.delete
 import tomato.shared.generated.resources.refresh
 
@@ -116,22 +117,28 @@ fun PtiloLibraryPage(
         }
     }
     val novelSnapshot = novelFeedState?.snapshot ?: FeedSnapshot<NovelFeedEntry>()
-    Column(
+    val orderedLibraryTabs = remember(settings.tabOrders) {
+        resolveTabOrder(settings, PtiloTabGroups.LIBRARY_SUB)
+            .mapNotNull { key -> LibrarySubTab.entries.find { it.name == key } }
+    }
+    val countOf: (LibrarySubTab) -> Int = { tab ->
+        when (tab) {
+            LibrarySubTab.BOOKMARKS -> bookmarkItems.size
+            LibrarySubTab.WATCH_LATER -> watchLaterItems.size
+            LibrarySubTab.HISTORY -> historyItems.size
+            LibrarySubTab.RECOMMENDATION_HISTORY -> 0
+        }
+    }
+
+    PtiloScrollAwayHeader(
+        enabled = windowTier != PtiloWindowTier.DESKTOP,
+        resetKey = Triple(subTab, lens, isLoading),
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        val orderedLibraryTabs = remember(settings.tabOrders) {
-            resolveTabOrder(settings, PtiloTabGroups.LIBRARY_SUB)
-                .mapNotNull { key -> LibrarySubTab.entries.find { it.name == key } }
-        }
-        val countOf: (LibrarySubTab) -> Int = { tab ->
-            when (tab) {
-                LibrarySubTab.BOOKMARKS -> bookmarkItems.size
-                LibrarySubTab.WATCH_LATER -> watchLaterItems.size
-                LibrarySubTab.HISTORY -> historyItems.size
-                LibrarySubTab.RECOMMENDATION_HISTORY -> 0
-            }
-        }
+        header = {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
 
         // Expressive 分段顶栏：SegmentedButton + 计数徽章 + 刷新/清空操作（支持自定义顺序）
         // 手机档改为可横向滚动的胶囊标签，避免「浏览历史」等长标签被裁切。
@@ -173,65 +180,68 @@ fun PtiloLibraryPage(
                 Spacer(Modifier.weight(1f))
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            PtiloExpressiveActionGroup {
+                val layoutDestination = when (subTab) {
+                    LibrarySubTab.BOOKMARKS -> FeedLayoutDestination.BOOKMARKS
+                    LibrarySubTab.HISTORY -> FeedLayoutDestination.HISTORY
+                    else -> null
+                }
+                if (layoutDestination != null && lens != PtiloMediaLens.NOVELS) {
+                    PtiloFeedLayoutSwitch(layoutDestination, settings)
+                }
                 if (novelNavigation != null && subTab != LibrarySubTab.WATCH_LATER) {
-                    PtiloMediaLensSelector(
+                    PtiloMediaLensMenuButton(
                         selected = lens,
-                        onSelect = selectLens,
-                        modifier = Modifier.weight(1f, fill = false),
-                        compact = isPhone
+                        onSelect = selectLens
                     )
                 }
-                if (isLoggedIn && !isPhone) {
-                    FilledTonalButton(
-                        onClick = onOpenFollowingUsers,
-                        shape = CircleShape
-                    ) {
-                        Text("关注画师")
-                    }
-                    FilledTonalButton(
-                        onClick = onOpenPersonalProfile,
-                        shape = CircleShape
-                    ) {
-                        Text("个人主页")
-                    }
+                if (subTab == LibrarySubTab.HISTORY && (historyItems.isNotEmpty() || novelSnapshot.items.isNotEmpty()) && isPhone) {
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.delete,
+                        contentDescription = "清空历史",
+                        tooltipText = "清空历史",
+                        size = 44.dp,
+                        containerColor = colorScheme.errorContainer,
+                        contentColor = colorScheme.onErrorContainer,
+                        morphGroupKey = "library_actions",
+                        morphIndex = 0,
+                        onClick = onClearHistory
+                    )
                 }
-                if (subTab == LibrarySubTab.HISTORY && (historyItems.isNotEmpty() || novelSnapshot.items.isNotEmpty())) {
-                    if (isPhone) {
-                        FilledTonalIconButton(
-                            onClick = onClearHistory,
-                            shapes = IconButtonDefaults.shapes(),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = colorScheme.errorContainer,
-                                contentColor = colorScheme.onErrorContainer
-                            )
-                        ) {
-                            Icon(painterResource(Res.drawable.delete), contentDescription = "清空历史")
-                        }
-                    } else {
-                        FilledTonalButton(
-                            onClick = onClearHistory,
-                            shape = CircleShape,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colorScheme.errorContainer,
-                                contentColor = colorScheme.onErrorContainer
-                            )
-                        ) {
-                            Icon(painterResource(Res.drawable.delete), contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("清空历史")
-                        }
-                    }
-                }
-                FilledTonalIconButton(
+                PtiloExpressiveIconAction(
+                    icon = Res.drawable.refresh,
+                    contentDescription = "刷新",
+                    tooltipText = "刷新收藏库",
+                    enabled = !(isLoading || novelSnapshot.loading),
+                    size = 44.dp,
+                    morphGroupKey = "library_actions",
+                    morphIndex = 1,
                     onClick = {
                         if (lens != PtiloMediaLens.NOVELS) onRefresh()
                         if (lens != PtiloMediaLens.PICTURES) novelFeedState?.refresh()
-                    },
-                    enabled = !(isLoading || novelSnapshot.loading),
-                    shapes = IconButtonDefaults.shapes()
+                    }
+                )
+            }
+            if (isLoggedIn && !isPhone) {
+                FilledTonalButton(onClick = onOpenFollowingUsers, shape = shapes.medium) {
+                    Text("关注画师")
+                }
+                FilledTonalButton(onClick = onOpenPersonalProfile, shape = shapes.medium) {
+                    Text("个人主页")
+                }
+            }
+            if (subTab == LibrarySubTab.HISTORY && (historyItems.isNotEmpty() || novelSnapshot.items.isNotEmpty()) && !isPhone) {
+                FilledTonalButton(
+                    onClick = onClearHistory,
+                    shape = shapes.medium,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = colorScheme.errorContainer,
+                        contentColor = colorScheme.onErrorContainer
+                    )
                 ) {
-                    Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
+                    Icon(painterResource(Res.drawable.delete), contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("清空历史")
                 }
             }
         }
@@ -243,15 +253,18 @@ fun PtiloLibraryPage(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterChip(
-                    selected = !novelMarkersOnly,
-                    onClick = { novelMarkersOnly = false },
-                    label = { Text("小说收藏") },
-                    shape = CircleShape
-                )
-                FilterChip(
                     selected = novelMarkersOnly,
-                    onClick = { novelMarkersOnly = true },
+                    onClick = { novelMarkersOnly = !novelMarkersOnly },
                     label = { Text("云端书签") },
+                    leadingIcon = if (novelMarkersOnly) {
+                        {
+                            Icon(
+                                painter = painterResource(Res.drawable.check),
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize)
+                            )
+                        }
+                    } else null,
                     shape = CircleShape
                 )
                 Spacer(Modifier.weight(1f))
@@ -265,6 +278,9 @@ fun PtiloLibraryPage(
             }
         }
 
+        } // end header Column
+        }, // end header slot
+        content = {
         AnimatedContent(
             targetState = subTab,
             transitionSpec = {
@@ -272,7 +288,7 @@ fun PtiloLibraryPage(
                 (fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { it / 10 * direction })
                     .togetherWith(fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { -it / 10 * direction })
             },
-            modifier = Modifier.weight(1f).fillMaxWidth()
+            modifier = Modifier.fillMaxSize()
         ) { currentTab ->
             val currentItems = if (currentTab == LibrarySubTab.BOOKMARKS) bookmarkItems else historyItems
             when {
@@ -287,10 +303,10 @@ fun PtiloLibraryPage(
                     )
                 }
                 currentTab == LibrarySubTab.RECOMMENDATION_HISTORY -> {
-                    val recType = if (lens == PtiloMediaLens.NOVELS) {
-                        org.ptilo.core.application.RecommendationHistoryUseCase.NOVEL
-                    } else {
-                        org.ptilo.core.application.RecommendationHistoryUseCase.ILLUST
+                    val recType = when (lens) {
+                        PtiloMediaLens.NOVELS -> org.ptilo.core.application.RecommendationHistoryUseCase.NOVEL
+                        PtiloMediaLens.PICTURES -> org.ptilo.core.application.RecommendationHistoryUseCase.ILLUST
+                        PtiloMediaLens.ALL -> null
                     }
                     if (pixivUseCases != null && shaftSource != null) {
                         key(accountId, recType) {
@@ -308,7 +324,8 @@ fun PtiloLibraryPage(
                                 onSelectIllust = onSelectIllust,
                                 onQuickDownload = onQuickDownload,
                                 onUpdateSettings = onUpdateSettings,
-                                recommendationType = recType
+                                recommendationType = recType,
+                                includeArtistHistory = lens != PtiloMediaLens.NOVELS
                             )
                         }
                     } else {
@@ -380,7 +397,8 @@ fun PtiloLibraryPage(
                 )
             }
         }
-    }
+        } // end content slot
+    ) // end PtiloScrollAwayHeader
 }
 
 @Composable

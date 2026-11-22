@@ -1,8 +1,6 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -78,38 +76,38 @@ fun PtiloRankingPage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
-                Text(
-                    text = "排行榜",
-                    style = typography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-                    color = colorScheme.onSurface
-                )
-                if (!selectedDate.isNullOrBlank()) {
-                    Text(
-                        text = "回溯日期：$selectedDate",
-                        style = typography.labelSmall,
-                        color = colorScheme.primary
-                    )
-                }
-            }
+            PtiloTomatoSectionTitle(
+                title = "排行榜",
+                subtitle = selectedDate?.takeIf { it.isNotBlank() }?.let { "回溯日期：$it" },
+                style = typography.headlineMediumEmphasized,
+                accentRole = ExpressiveShapeRole.HERO_DECOR,
+                accentGroupKey = "ranking_page_title",
+                accentIndex = 2
+            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!selectedDate.isNullOrBlank()) {
-                    FilledTonalButton(onClick = onClearDate, shape = CircleShape) {
+                    FilledTonalButton(onClick = onClearDate, shape = shapes.medium) {
                         Text("重置为今日", style = typography.labelSmall)
                     }
                 }
-                FilledTonalButton(onClick = onOpenDatePicker, shape = CircleShape) {
+                FilledTonalButton(onClick = onOpenDatePicker, shape = shapes.medium) {
                     Text(if (selectedDate.isNullOrBlank()) "时间旅行 📅" else selectedDate, style = typography.labelMedium)
                 }
                 if (!isLoggedIn && !isCompact) {
-                    FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) {
+                    FilledTonalButton(onClick = onOpenLogin, shape = shapes.medium) {
                         Text("登录解锁完整排行", style = typography.labelMedium)
                     }
                 }
-                FilledTonalIconButton(onClick = onRefresh, enabled = !isLoading, shapes = IconButtonDefaults.shapes()) {
-                    Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
-                }
+                PtiloExpressiveIconAction(
+                    icon = Res.drawable.refresh,
+                    contentDescription = "刷新",
+                    tooltipText = "刷新排行榜",
+                    enabled = !isLoading,
+                    size = 44.dp,
+                    morphGroupKey = "ranking_refresh",
+                    onClick = onRefresh
+                )
             }
         }
 
@@ -135,21 +133,8 @@ fun PtiloRankingPage(
             }
         }
 
-        if (isCompact) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                orderedPeriods.forEach { periodChip(it) }
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                orderedPeriods.forEach { periodChip(it) }
-            }
+        PtiloFeedLayoutFilterBar(FeedLayoutDestination.RANKING, settings) {
+            orderedPeriods.forEach { periodChip(it) }
         }
 
         if (error != null && items.isNotEmpty()) {

@@ -25,6 +25,46 @@ class PtiloCompactIllustInspectorTest {
     }
 
     @Test
+    fun `ultra tall artwork reclaims left and right letterbox bands for title and actions`() {
+        val overlay = computeMediaLetterboxOverlay(
+            slotWidthDp = 340f,
+            slotHeightDp = 360f,
+            imageAspectRatio = 1000f / 2200f
+        )
+        assertEquals(MediaLetterboxOverlay.SideTitleAndActions, overlay)
+    }
+
+    @Test
+    fun `moderately tall artwork floats actions in right letterbox band`() {
+        val overlay = computeMediaLetterboxOverlay(
+            slotWidthDp = 340f,
+            slotHeightDp = 300f,
+            imageAspectRatio = 0.78f
+        )
+        assertEquals(MediaLetterboxOverlay.SideActionsOnly, overlay)
+    }
+
+    @Test
+    fun `wide artwork in beside slot reclaims top and bottom letterbox bands`() {
+        val overlay = computeMediaLetterboxOverlay(
+            slotWidthDp = 315f,
+            slotHeightDp = 244f,
+            imageAspectRatio = 1600f / 900f
+        )
+        assertEquals(MediaLetterboxOverlay.TopBottomTitleAndActions, overlay)
+    }
+
+    @Test
+    fun `tightly fitted artwork keeps standard non-floating layout`() {
+        val overlay = computeMediaLetterboxOverlay(
+            slotWidthDp = 340f,
+            slotHeightDp = 240f,
+            imageAspectRatio = 340f / 240f
+        )
+        assertEquals(MediaLetterboxOverlay.None, overlay)
+    }
+
+    @Test
     fun `short views show multiple real thumbnails in one row`() {
         val plan = inspectorRelatedTiles(300f, 48f, 12)
         assertEquals(1, plan.rows)
@@ -34,7 +74,7 @@ class PtiloCompactIllustInspectorTest {
 
     @Test
     fun `extra height shows more thumbnails within the available viewport`() {
-        val plan = inspectorRelatedTiles(404f, 176f, 12)
+        val plan = inspectorRelatedTiles(404f, 176f, 12, expanded = true)
         assertEquals(2, plan.rows)
         assertEquals(5, plan.columns)
         assertTrue(plan.rows * plan.sizeDp + (plan.rows - 1) * 6f <= 176f)

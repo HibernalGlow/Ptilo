@@ -17,12 +17,28 @@ import org.ptilo.core.contracts.NovelSummaryDto
 
 @Preview(name = "Quick Review — compact light", widthDp = 360, heightDp = 720)
 @Composable
-private fun QuickReviewCompactPreview() = ReviewPreview(dark = false, state = sampleReviewState)
+private fun QuickReviewCompactPreview() = ReviewPreview(
+    dark = false,
+    state = sampleReviewState,
+    windowTier = org.nsh07.pomodoro.ui.PtiloWindowTier.PHONE,
+    asSpecialPanel = true
+)
+
+@Preview(name = "Quick Review — compact dark", widthDp = 360, heightDp = 720)
+@Composable
+private fun QuickReviewCompactDarkPreview() = ReviewPreview(
+    dark = true,
+    state = sampleReviewState,
+    windowTier = org.nsh07.pomodoro.ui.PtiloWindowTier.PHONE,
+    asSpecialPanel = true
+)
 
 @Preview(name = "Quick Review — expanded dark", widthDp = 1024, heightDp = 760)
 @Composable
 private fun QuickReviewExpandedPreview() = ReviewPreview(
-    dark = true, state = sampleReviewState.copy(preferences = QuickReviewPreferences(layout = QuickReviewLayout.FOCUSED))
+    dark = true,
+    state = sampleReviewState.copy(preferences = QuickReviewPreferences(layout = QuickReviewLayout.FOCUSED)),
+    asSpecialPanel = true
 )
 
 @Preview(name = "Following image — partially viewed", widthDp = 200, heightDp = 140)
@@ -30,7 +46,7 @@ private fun QuickReviewExpandedPreview() = ReviewPreview(
 private fun FollowingImageBadgePreview() {
     TomatoTheme(darkTheme = false, dynamicColor = false) {
         Surface(color = colorScheme.tertiaryContainer) {
-            Box(contentAlignment = Alignment.CenterEnd) { ReviewImageBadge("这张已看") }
+            Box(contentAlignment = Alignment.TopEnd) { ReviewImageBadge("这张已看") }
         }
     }
 }
@@ -47,7 +63,12 @@ private fun QuickReviewSettingsPreview() {
 
 @Preview(name = "Quick Review — new batch", widthDp = 360, heightDp = 640)
 @Composable
-private fun QuickReviewStartPreview() = ReviewPreview(dark = false, state = QuickReviewPageState())
+private fun QuickReviewStartPreview() = ReviewPreview(
+    dark = false,
+    state = QuickReviewPageState(),
+    windowTier = org.nsh07.pomodoro.ui.PtiloWindowTier.PHONE,
+    asSpecialPanel = true
+)
 
 @Preview(name = "Quick Review — restart required", widthDp = 360, heightDp = 640)
 @Composable
@@ -57,16 +78,29 @@ private fun QuickReviewRestartPreview() = ReviewPreview(
 )
 
 @Composable
-private fun ReviewPreview(dark: Boolean, state: QuickReviewPageState) {
+private fun ReviewPreview(
+    dark: Boolean,
+    state: QuickReviewPageState,
+    windowTier: org.nsh07.pomodoro.ui.PtiloWindowTier = org.nsh07.pomodoro.ui.PtiloWindowTier.DESKTOP,
+    asSpecialPanel: Boolean = false
+) {
     TomatoTheme(darkTheme = dark, dynamicColor = false) {
         Surface {
-            QuickReviewPage(state, bottomPadding = 24.dp, hasAccount = true, onAction = {}) { _, _, modifier, _ ->
-                Surface(modifier, color = colorScheme.tertiaryContainer) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("作品预览", style = typography.titleMedium)
-                    }
-                }
-            }
+            QuickReviewPage(
+                state = state,
+                settings = org.ptilo.core.domain.PtiloSettings(),
+                windowTier = windowTier,
+                selectedIllustId = null,
+                bottomPadding = if (asSpecialPanel) 0.dp else 24.dp,
+                hasAccount = true,
+                accountId = null,
+                onAction = {},
+                onSelectIllust = {},
+                onQuickDownload = {},
+                onOpenNovel = {},
+                onMinimize = if (asSpecialPanel) ({}) else null,
+                onClose = if (asSpecialPanel) ({}) else null
+            )
         }
     }
 }

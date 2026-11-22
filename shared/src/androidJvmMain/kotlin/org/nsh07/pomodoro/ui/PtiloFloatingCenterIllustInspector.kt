@@ -1,0 +1,701 @@
+package org.nsh07.pomodoro.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.shapes
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
+import org.ptilo.core.contracts.IllustCommentDto
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.WorkTagDto
+import org.ptilo.core.domain.DetailPresentationStyle
+import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.PtiloSettings
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_back
+import tomato.shared.generated.resources.bookmark
+import tomato.shared.generated.resources.bookmark_border
+import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.download
+import tomato.shared.generated.resources.favorite
+import tomato.shared.generated.resources.favorite_border
+import tomato.shared.generated.resources.keyboard_arrow_right
+
+/**
+ * 悬浮居中沉浸式作品详情页（Material 3 Expressive 信息密度分层 + 响应式双形态）：
+ * - 手机竖屏：极简浮动顶栏覆于画作之上并随滚动收缩为吸顶标题栏；画作按比例自适应限高，
+ *   下方自然纵向流依次呈现高优先级（标题/作者/整合操作）、中优先级（完整标签/横滑推荐）、
+ *   低优先级（评论入口/统计元数据）。
+ * - 平板/横屏：左侧独立大画布，右侧独立纵向滚动信息流，图片与元信息并重。
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun FloatingCenterIllustInspector(
+    illust: IllustSummaryDto,
+    detailTags: List<WorkTagDto>,
+    detailCaption: String,
+    pageUrls: List<String>,
+    activePageIndex: Int,
+    resolvedSeries: Pair<Long, String>?,
+    relatedItems: List<IllustSummaryDto>,
+    relatedStatus: InspectorLoadStatus,
+    comments: List<IllustCommentDto>,
+    commentsStatus: InspectorLoadStatus,
+    bookmarked: Boolean,
+    isWatchLater: Boolean,
+    settings: PtiloSettings,
+    isPhone: Boolean,
+    presentationStyle: DetailPresentationStyle,
+    sidebarSide: DetailSidebarSide,
+    artworkTabs: (@Composable () -> Unit)?,
+    onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
+    onSelectPage: (Int) -> Unit,
+    onOpenViewer: (List<String>, Int) -> Unit,
+    onOpenArtist: () -> Unit,
+    onOpenSeries: (Long, String) -> Unit,
+    onSelectRelated: (IllustSummaryDto) -> Unit,
+    onRetryRelated: () -> Unit,
+    onTagClick: (String) -> Unit,
+    onBookmark: () -> Unit,
+    onDownload: () -> Unit,
+    onOpenComments: (Long?) -> Unit,
+    onUpdateSettings: (PtiloSettings) -> Unit,
+    onOpenFileWithProgram: suspend (String?) -> Result<Unit>,
+    onMessage: (String?) -> Unit,
+    onClose: () -> Unit
+) {
+    val urls = remember(illust.id, pageUrls) { pageUrls.ifEmpty { listOf(illust.previewUrl) } }
+    val imageRatio = remember(illust.id, illust.width, illust.height) {
+        if (illust.width > 0 && illust.height > 0) {
+            (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.32f, 2.4f)
+        } else 0.85f
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useSplitLayout = (!isPhone && maxWidth >= 640.dp) ||
+            (maxWidth >= 520.dp && maxWidth > maxHeight * 1.1f)
+
+        @Composable
+        fun Tier1HeroAndActions() {
+            val authorInteraction = remember { MutableInteractionSource() }
+            val authorHovered by authorInteraction.collectIsHoveredAsState()
+            val authorAvatarShape = rememberInteractiveRoleMorphShape(
+                role = ExpressiveShapeRole.AVATAR,
+                interactionSource = authorInteraction,
+                groupKey = "floating_author_avatar",
+                index = 0
+            )
+            val authorArrowShift by animateDpAsState(
+                targetValue = if (authorHovered) 3.dp else 0.dp,
+                animationSpec = motionScheme.fastSpatialSpec(),
+                label = "floating_author_arrow"
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = illust.title.ifBlank { "无题" },
+                    style = typography.titleLargeEmphasized,
+                    color = colorScheme.onSurface,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = onOpenArtist,
+                        interactionSource = authorInteraction,
+                        shape = CircleShape,
+                        color = if (authorHovered) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainer,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(start = 5.dp, end = 10.dp, top = 5.dp, bottom = 5.dp)
+                        ) {
+                            PtiloAuthorAvatar(
+                                avatarUrl = illust.authorAvatarUrl,
+                                authorName = illust.authorName,
+                                settings = settings,
+                                size = 30.dp,
+                                shape = authorAvatarShape
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
+                                    style = typography.titleSmallEmphasized,
+                                    color = colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "作者主页",
+                                    style = typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                            Icon(
+                                painterResource(Res.drawable.keyboard_arrow_right),
+                                contentDescription = null,
+                                tint = if (authorHovered) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp).offset(x = authorArrowShift)
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledTonalIconButton(
+                            onClick = onDownload,
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = colorScheme.primaryContainer,
+                                contentColor = colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                painterResource(Res.drawable.download),
+                                contentDescription = if (illust.isUgoira) "下载动图" else "下载原图",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        PtiloBookmarkArtistAnchor(
+                            illust = illust,
+                            settings = settings,
+                            bookmarked = bookmarked,
+                            sourceKey = "floating_detail:${illust.id}",
+                            onOpenArtist = onOpenArtist,
+                            placement = BookmarkArtistCuePlacement.ABOVE_CENTER,
+                            compact = true
+                        ) { notifyBookmarkTap, heartModifier ->
+                            FilledTonalIconToggleButton(
+                                checked = bookmarked,
+                                onCheckedChange = {
+                                    notifyBookmarkTap()
+                                    onBookmark()
+                                },
+                                shapes = IconButtonDefaults.toggleableShapes(),
+                                colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                                    containerColor = colorScheme.secondaryContainer,
+                                    contentColor = colorScheme.onSecondaryContainer,
+                                    checkedContainerColor = colorScheme.tertiaryContainer,
+                                    checkedContentColor = colorScheme.onTertiaryContainer
+                                ),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                                    contentDescription = if (bookmarked) "取消收藏" else "收藏",
+                                    modifier = heartModifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        FilledTonalIconToggleButton(
+                            checked = isWatchLater,
+                            onCheckedChange = { PtiloWatchLaterStore.toggle(illust) },
+                            shapes = IconButtonDefaults.toggleableShapes(),
+                            colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                                containerColor = colorScheme.surfaceContainerHigh,
+                                contentColor = colorScheme.onSurfaceVariant,
+                                checkedContainerColor = colorScheme.primaryContainer,
+                                checkedContentColor = colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border),
+                                contentDescription = "稍后再看",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        DetailExternalOpenMenuButton(
+                            contentLabel = "图片",
+                            pixivUrl = "https://www.pixiv.net/artworks/${illust.id}",
+                            savedProgramPath = settings.ptiloExtensions.externalImageProgram,
+                            onSaveProgramPath = { nextPath ->
+                                onUpdateSettings(
+                                    settings.copy(
+                                        ptiloExtensions = settings.ptiloExtensions.copy(
+                                            externalImageProgram = nextPath
+                                        )
+                                    )
+                                )
+                            },
+                            onOpenFileWithProgram = onOpenFileWithProgram,
+                            onMessage = onMessage
+                        )
+                    }
+                }
+
+                resolvedSeries?.let { (sid, stitle) ->
+                    Surface(
+                        onClick = { onOpenSeries(sid, stitle) },
+                        shape = CircleShape,
+                        color = colorScheme.tertiaryContainer,
+                        contentColor = colorScheme.onTertiaryContainer
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "系列 · 《$stitle》",
+                                style = typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                painterResource(Res.drawable.keyboard_arrow_right),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        @Composable
+        fun Tier2TagsAndRelated() {
+            val tags = remember(detailTags, illust.tagDetails, illust.tags) {
+                detailTags.ifEmpty { illust.tagDetails }.ifEmpty { illust.tags.map { WorkTagDto(it) } }.distinctBy { it.name }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (tags.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        DetailSectionHeader(
+                            title = "作品标签",
+                            badgeText = "${tags.size}",
+                            accentColor = colorScheme.primary
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            tags.forEach { tag ->
+                                key(tag.name) {
+                                    DetailExpressiveTagChip(
+                                        tag = tag.displayName,
+                                        onClick = { onTagClick(tag.name) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                InspectorRelatedPreview(
+                    items = relatedItems,
+                    status = relatedStatus,
+                    settings = settings,
+                    availableHeight = 116.dp,
+                    onSelect = onSelectRelated,
+                    onRetry = onRetryRelated,
+                    showTitle = true
+                )
+            }
+        }
+
+        @Composable
+        fun Tier3CommentsAndMetadata() {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
+
+                Surface(
+                    shape = shapes.large,
+                    color = colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.20f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            DetailMetricPill(
+                                text = "收藏 ${illust.totalBookmarks}",
+                                containerColor = colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                contentColor = colorScheme.onPrimaryContainer
+                            )
+                            DetailMetricPill(
+                                text = "浏览 ${illust.totalViews}",
+                                containerColor = colorScheme.surfaceContainerHigh,
+                                contentColor = colorScheme.onSurfaceVariant
+                            )
+                            DetailMetricPill(
+                                text = "${illust.pageCount}P",
+                                containerColor = colorScheme.secondaryContainer,
+                                contentColor = colorScheme.onSecondaryContainer
+                            )
+                            if (illust.width > 0 && illust.height > 0) {
+                                DetailMetricPill(
+                                    text = "${illust.width}×${illust.height}",
+                                    containerColor = colorScheme.surfaceContainerHigh,
+                                    contentColor = colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (illust.createDate.isNotBlank()) {
+                                DetailMetricPill(
+                                    text = illust.createDate.take(10),
+                                    containerColor = colorScheme.surfaceContainerHigh,
+                                    contentColor = colorScheme.onSurfaceVariant
+                                )
+                            }
+                            DetailMetricPill(
+                                text = "#${illust.id}",
+                                containerColor = colorScheme.surfaceContainerHigh,
+                                contentColor = colorScheme.onSurfaceVariant
+                            )
+                            if (illust.isAi) {
+                                DetailMetricPill(
+                                    text = "AI",
+                                    containerColor = colorScheme.tertiaryContainer,
+                                    contentColor = colorScheme.onTertiaryContainer
+                                )
+                            }
+                            if (illust.isR18) {
+                                DetailMetricPill(
+                                    text = "R-18",
+                                    containerColor = colorScheme.errorContainer,
+                                    contentColor = colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+
+                        if (detailCaption.isNotBlank()) {
+                            Text(
+                                text = detailCaption,
+                                style = typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 5,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (useSplitLayout) {
+            val sideWidth = (maxWidth * 0.42f).coerceIn(320.dp, 440.dp)
+            val showcaseHeightDp = (maxHeight - 28.dp).coerceAtLeast(240.dp)
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(colorScheme.surfaceContainerLowest)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+                        IllustMediaShowcase(
+                            illust = illust,
+                            pageUrls = urls,
+                            settings = settings,
+                            fillAvailableHeight = true,
+                            isPhone = false,
+                            carouselHeightDp = showcaseHeightDp,
+                            onOpenViewer = onOpenViewer,
+                            onCurrentPageChange = onSelectPage,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    FloatingOverlayIconButton(
+                        onClick = onClose,
+                        contentDescription = "关闭",
+                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                    ) {
+                        Icon(painterResource(Res.drawable.arrow_back), contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .width(sideWidth)
+                        .fillMaxHeight()
+                        .background(colorScheme.surfaceContainerLow)
+                ) {
+                    if (artworkTabs != null) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            artworkTabs()
+                        }
+                    } else if (!isPhone) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DetailStyleSwitcher(
+                                presentationStyle = presentationStyle,
+                                sidebarSide = sidebarSide,
+                                onChangeStyle = onChangeStyle
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            FilledTonalIconButton(
+                                onClick = onClose,
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Tier1HeroAndActions()
+                        Tier2TagsAndRelated()
+                        Tier3CommentsAndMetadata()
+                    }
+                }
+            }
+        } else {
+            val scrollState = rememberScrollState()
+            val isScrolled by remember { derivedStateOf { scrollState.value > 110 } }
+            val isUltraTallComic = urls.size == 1 && imageRatio < 0.56f
+            val mediaMaxHeight: Dp = when {
+                isUltraTallComic -> (maxHeight * 0.50f).coerceIn(240.dp, 410.dp)
+                imageRatio >= 1.15f -> (maxHeight * 0.45f).coerceIn(190.dp, 340.dp)
+                else -> (maxHeight * 0.54f).coerceIn(250.dp, 450.dp)
+            }
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (artworkTabs != null) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        artworkTabs()
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(colorScheme.surfaceContainerLowest),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isUltraTallComic) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(mediaMaxHeight)
+                                        .clickable { onOpenViewer(urls, 0) }
+                                ) {
+                                    PtiloAsyncImage(
+                                        url = urls.first(),
+                                        settings = settings,
+                                        contentDescription = illust.title,
+                                        contentScale = ContentScale.FillWidth,
+                                        placeholderUrl = illust.previewUrl,
+                                        backgroundColor = Color.Transparent,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .height(84.dp)
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        Color.Transparent,
+                                                        colorScheme.surfaceContainerLow
+                                                    )
+                                                )
+                                            ),
+                                        contentAlignment = Alignment.BottomCenter
+                                    ) {
+                                        FilledTonalButton(
+                                            onClick = { onOpenViewer(urls, 0) },
+                                            shape = CircleShape,
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = colorScheme.primary,
+                                                contentColor = colorScheme.onPrimary
+                                            ),
+                                            modifier = Modifier.padding(bottom = 10.dp)
+                                        ) {
+                                            Text("进入完整阅读模式", style = typography.labelLarge)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Box(modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
+                                    IllustMediaShowcase(
+                                        illust = illust,
+                                        pageUrls = urls,
+                                        settings = settings,
+                                        fillAvailableHeight = false,
+                                        isPhone = isPhone,
+                                        maxHeightDp = mediaMaxHeight,
+                                        carouselHeightDp = mediaMaxHeight,
+                                        onOpenViewer = onOpenViewer,
+                                        onCurrentPageChange = onSelectPage,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Tier1HeroAndActions()
+                            Tier2TagsAndRelated()
+                            Tier3CommentsAndMetadata()
+                        }
+                    }
+
+                    val barBg by animateColorAsState(
+                        targetValue = if (isScrolled) colorScheme.surfaceContainerLow.copy(alpha = 0.94f) else Color.Transparent,
+                        animationSpec = motionScheme.fastEffectsSpec(),
+                        label = "floating_topbar_bg"
+                    )
+                    val titleAlpha by animateFloatAsState(
+                        targetValue = if (isScrolled) 1f else 0f,
+                        animationSpec = motionScheme.fastEffectsSpec(),
+                        label = "floating_topbar_title"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .background(barBg)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FloatingOverlayIconButton(
+                            onClick = onClose,
+                            contentDescription = "关闭",
+                            elevated = isScrolled
+                        ) {
+                            Icon(painterResource(Res.drawable.arrow_back), contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f).alpha(titleAlpha)
+                        ) {
+                            Text(
+                                text = illust.title.ifBlank { "无题" },
+                                style = typography.titleSmallEmphasized,
+                                color = colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
+                                style = typography.labelSmall,
+                                color = colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (!isPhone) {
+                            DetailStyleSwitcher(
+                                presentationStyle = presentationStyle,
+                                sidebarSide = sidebarSide,
+                                onChangeStyle = onChangeStyle
+                            )
+                        }
+
+                        FloatingOverlayIconButton(
+                            onClick = onBookmark,
+                            contentDescription = if (bookmarked) "取消收藏" else "收藏",
+                            elevated = isScrolled
+                        ) {
+                            Icon(
+                                painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                                contentDescription = null,
+                                tint = if (bookmarked) colorScheme.primary else Color.Unspecified,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FloatingOverlayIconButton(
+    onClick: () -> Unit,
+    contentDescription: String,
+    elevated: Boolean = false,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        shapes = IconButtonDefaults.shapes(),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = if (elevated) {
+                colorScheme.surfaceContainerHigh
+            } else {
+                Color.Black.copy(alpha = 0.44f)
+            },
+            contentColor = if (elevated) {
+                colorScheme.onSurface
+            } else {
+                Color.White
+            }
+        ),
+        modifier = modifier.size(36.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
+}

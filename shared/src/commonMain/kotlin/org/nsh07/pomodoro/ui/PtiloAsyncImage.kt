@@ -74,6 +74,19 @@ object PtiloDesktopImageCache {
     /** 同步读取内存缓存，命中时 Composable 首帧直接渲染，不经过 Loading 状态。 */
     fun peek(url: String): ImageBitmap? = if (url.isBlank()) null else memory[url]
 
+    /** This path never falls through to the CDN. */
+    suspend fun loadCached(url: String): ImageBitmap? {
+        if (url.isBlank()) return null
+        mapMutex.withLock { memory[url] }?.let { return it }
+        val path = cacheFilePath(url)
+        val fs = defaultPlatformFileSystem()
+        val cached = if (fs.exists(path) && fs.fileSize(path) > 0L) {
+            runCatching { decodePtiloImageBitmap(fs.readBytes(path)) }.getOrNull()
+        } else null
+        if (cached != null) putMemory(url, cached)
+        return cached
+    }
+
     /** 后台并行预加载首屏缩略图，加快榜单与分页首屏呈现。 */
     fun prefetch(urls: List<String>, settings: PtiloSettings, maxCount: Int = 16) {
         urls.asSequence()
@@ -270,7 +283,7 @@ fun PtiloAsyncImage(
                 }
             }
         }
-        org.nsh07.pomodoro.ui.quickreview.FollowingImageBadge(url, Modifier.align(Alignment.CenterEnd))
+        org.nsh07.pomodoro.ui.quickreview.FollowingImageBadge(url, Modifier.align(Alignment.TopEnd).padding(4.dp))
     }
 }
 
@@ -325,8 +338,10 @@ val LocalPtiloOpenArtist = staticCompositionLocalOf<((Long, String) -> Unit)?> {
 
 /**
  * 精致的画师/用户头像组件（支持详情页与瀑布流卡片小头像）：
- * - 命中 `PtiloDesktopImageCache` 时首帧直接展示，无闪烁
- * - 无头像 URL 或加载失败时优雅回退为首字母圆形徽标或默认头像图标，不渲染"重试"按钮
+ * - 默认自动接入 `ExpressiveShapeProvider` 的 `AVATAR` 有机轮廓角色（花朵/四叶草/八叶草/九瓣曲奇/柔星爆），
+ *   关闭 `shapeApplyAvatars` 时自动回退为 `CircleShape`；
+ * - 命中 `PtiloDesktopImageCache` 时首帧直接展示，无闪烁；
+ * - 无头像 URL 或加载失败时优雅回退为首字母徽标或默认头像图标，不渲染"重试"按钮。
  */
 @Composable
 fun PtiloAuthorAvatar(
@@ -334,10 +349,24 @@ fun PtiloAuthorAvatar(
     authorName: String,
     settings: PtiloSettings = PtiloSettings(),
     size: Dp = 22.dp,
-    shape: Shape = CircleShape,
+    shape: Shape? = null,
     borderColor: Color? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    groupKey: String = "author_avatar",
+    shapeIndex: Int? = null
 ) {
+    val provider = LocalExpressiveShapeProvider.current
+    val resolvedIndex = shapeIndex ?: ((authorName.hashCode() and 0x7FFFFFFF) % 32)
+    val effectiveShape = shape ?: if (provider.settings.shapeApplyAvatars) {
+        rememberRoleMorphShape(
+            role = ExpressiveShapeRole.AVATAR,
+            groupKey = groupKey,
+            index = resolvedIndex
+        )
+    } else {
+        CircleShape
+    }
+
     val networkSettings = settings.imageNetworkSettings()
     val initialCached = remember(avatarUrl) { PtiloDesktopImageCache.peek(avatarUrl) }
     var bitmap by remember(avatarUrl, networkSettings) { mutableStateOf(initialCached) }
@@ -350,10 +379,10 @@ fun PtiloAuthorAvatar(
 
     val effectiveBorderColor = borderColor ?: colorScheme.outlineVariant.copy(alpha = 0.45f)
     Surface(
-        shape = shape,
+        shape = effectiveShape,
         color = colorScheme.primaryContainer,
         border = BorderStroke(0.75.dp, effectiveBorderColor),
-        modifier = modifier.size(size).clip(shape)
+        modifier = modifier.size(size).clip(effectiveShape)
     ) {
         val loaded = bitmap
         if (loaded != null) {
