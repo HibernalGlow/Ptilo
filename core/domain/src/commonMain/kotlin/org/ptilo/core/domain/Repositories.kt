@@ -101,6 +101,26 @@ interface PixivGateway {
     suspend fun addNovelBookmark(settings: PtiloSettings, novelId: Long, restrict: String = "public") = Unit
     suspend fun deleteNovelBookmark(settings: PtiloSettings, novelId: Long) = Unit
     suspend fun getUserBookmarkNovels(settings: PtiloSettings, userId: Long, cursor: String? = null): PagedItems<PixivNovel> = PagedItems(emptyList())
+
+    /**
+     * 按收藏标签分页枚举收藏作品，`cursor` 为服务端返回的 next_url（已含 restrict/tag）。
+     * 默认实现退化为不带标签的基础分页，保持既有 Mock/测试零破坏；真实网关必须覆写。
+     */
+    suspend fun getUserBookmarkIllustsByTag(
+        settings: PtiloSettings,
+        userId: Long,
+        restrict: String = "public",
+        tag: String,
+        cursor: String? = null
+    ): PagedItems<PixivIllust> = getUserBookmarkIllusts(settings, userId)
+
+    suspend fun getUserBookmarkNovelsByTag(
+        settings: PtiloSettings,
+        userId: Long,
+        restrict: String = "public",
+        tag: String,
+        cursor: String? = null
+    ): PagedItems<PixivNovel> = getUserBookmarkNovels(settings, userId, cursor)
     suspend fun getIllustSeries(settings: PtiloSettings, seriesId: Long, cursor: String? = null): org.ptilo.core.contracts.IllustSeriesDetailDto =
         org.ptilo.core.contracts.IllustSeriesDetailDto(id = seriesId, title = "")
     suspend fun getNovelSeries(settings: PtiloSettings, seriesId: Long, cursor: String? = null): org.ptilo.core.contracts.NovelSeriesDetailDto =

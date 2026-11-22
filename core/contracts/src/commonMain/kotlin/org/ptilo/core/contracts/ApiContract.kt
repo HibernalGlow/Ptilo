@@ -386,6 +386,21 @@ data class BookmarkTagDto(
     val isRegistered: Boolean = false
 )
 
+/** 覆盖式迁移（重命名/删除收藏标签）的结果汇总。 */
+@Serializable
+data class BookmarkTagMigrationResultDto(
+    val tag: String,
+    val operation: String,
+    val newTag: String? = null,
+    val restrict: String = "all",
+    val workType: String = "all",
+    val scanned: Int = 0,
+    val updated: Int = 0,
+    val failed: Int = 0,
+    val failures: List<String> = emptyList(),
+    val cancelled: Boolean = false
+)
+
 @Serializable
 data class WatchlistSeriesDto(
     val id: Long,
