@@ -19,7 +19,10 @@ data class DockProfile(
     val tabOrder: List<String> = emptyList(),
     val hiddenTabs: List<String> = defaultHiddenDockTabs,
     val sidebarExpanded: Boolean = false,
+    val sidebarStyle: SidebarStyle = SidebarStyle.FLOATING_ISLANDS,
     val workspaceBubblesInBottomDock: Boolean = false,
+    /** Phone-only: where the workspace bubble entry is placed. */
+    val mobileBubblePlacement: MobileBubblePlacement = MobileBubblePlacement.FLOATING_ABOVE_DOCK,
     /** Null starts on the first visible Dock tab. */
     val startupTab: String? = null
 )
