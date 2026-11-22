@@ -41,6 +41,7 @@ internal fun PtiloMainWorkspaceLayer(
     windowTier: PtiloWindowTier,
     hasSideRail: Boolean,
     hideBubbleBar: Boolean,
+    suppressPhoneFloatingBubble: Boolean = false,
     collapsedTopBarActions: PtiloCollapsedTopBarActions? = null,
     mobileTopBarScrollState: PtiloMobileTopBarScrollState? = null,
     topBarToolsExpanded: Boolean = false,
@@ -84,7 +85,12 @@ internal fun PtiloMainWorkspaceLayer(
                 bottomPadding = 16.dp,
                 onSelectIllust = onSelectIllust,
                 onQuickDownload = onQuickDownload,
-                onShowMessage = onShowMessage
+                onShowMessage = onShowMessage,
+                onUpdateSettings = onUpdateSettings,
+                onOpenSeries = onOpenSeries,
+                onOpenViewer = onOpenViewer,
+                onSearchTag = onSearchTag,
+                onRequireAuth = onRequireAuth
             )
         } else if (activeWs.kind == WorkspaceKind.NOVEL) {
             Box(
@@ -166,7 +172,7 @@ internal fun PtiloMainWorkspaceLayer(
             settings = settings,
             windowTier = windowTier,
             hasSideRail = hasSideRail,
-            hideCollapsedPhoneBubble = quickReviewHostsBubble,
+            hideCollapsedPhoneBubble = quickReviewHostsBubble || suppressPhoneFloatingBubble,
             collapsedTopBarActions = collapsedTopBarActions,
             topBarCollapsed = topBarCollapsed,
             topBarToolsExpanded = topBarToolsExpanded,

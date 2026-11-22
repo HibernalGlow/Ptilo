@@ -62,10 +62,14 @@ internal fun PtiloIllustFeedLayout(
         itemContent(illust) {
             val selected = illust.id == selectedId
             val open = { onSelectIllust(illust) }
+            val openPage = { index: Int ->
+                settings.rememberSocialImagePage(illust.id, index)
+                open()
+            }
             val download = { onQuickDownload(illust) }
             when (layoutMode) {
                 FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(illust, settings, selected, open, download)
-                FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(illust, settings, selected, open, download)
+                FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(illust, settings, selected, open, download, onSelectPage = openPage)
             }
         }
     }

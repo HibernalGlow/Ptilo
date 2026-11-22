@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.PtiloAdaptiveSocialFeed
 import org.nsh07.pomodoro.ui.PtiloIllustFeedLayout
+import org.nsh07.pomodoro.ui.rememberSocialImagePage
 import org.nsh07.pomodoro.ui.PtiloIllustMasonryCard
 import org.nsh07.pomodoro.ui.PtiloSocialIllustPost
 import org.nsh07.pomodoro.ui.socialPostSpan
@@ -173,10 +174,14 @@ fun PtiloUnifiedFeedLayout(
             val renderIllustCard: @Composable (IllustSummaryDto) -> Unit = { illust ->
                 val selected = illust.id == selectedIllustId
                 val open = { onSelectIllust(illust) }
+                val openPage = { index: Int ->
+                    settings.rememberSocialImagePage(illust.id, index)
+                    open()
+                }
                 val download = { onQuickDownload(illust) }
                 when (layoutMode) {
                     FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(illust, settings, selected, open, download)
-                    FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(illust, settings, selected, open, download)
+                    FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(illust, settings, selected, open, download, onSelectPage = openPage)
                 }
             }
             val renderNovelCard: @Composable (NovelFeedEntry) -> Unit = { entry ->

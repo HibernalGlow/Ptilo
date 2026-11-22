@@ -7,7 +7,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -361,6 +363,10 @@ internal fun WidgetEditTopOverlay(
                 }
             } else {
                 Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(end = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -455,6 +461,87 @@ internal fun WidgetResizeCornerVisual(
                 strokeWidth = 2.0.dp.toPx(),
                 cap = StrokeCap.Round
             )
+        }
+    }
+}
+
+@Composable
+fun WidgetSelectablePill(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh,
+        contentColor = if (selected) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+        border = if (selected) BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.55f)) else null,
+        modifier = modifier.height(30.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+            Text(text, style = typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun WidgetTinyBadge(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(shape = CircleShape, color = containerColor, contentColor = contentColor, modifier = modifier) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) {
+            Text(text, style = typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun WidgetTonalToggleCard(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = { onCheckedChange(!checked) },
+        shape = RoundedCornerShape(16.dp),
+        color = if (checked) colorScheme.primaryContainer.copy(alpha = 0.55f) else colorScheme.surfaceContainerHigh,
+        border = if (checked) BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.5f)) else null,
+        modifier = modifier
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = typography.labelMedium, color = colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(subtitle, style = typography.labelSmall, color = colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = if (checked) colorScheme.primary else colorScheme.outlineVariant,
+                modifier = Modifier.size(width = 30.dp, height = 18.dp)
+            ) {
+                Box(
+                    contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+                    modifier = Modifier.fillMaxSize().padding(2.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (checked) colorScheme.onPrimary else colorScheme.surface,
+                        modifier = Modifier.size(14.dp)
+                    ) {}
+                }
+            }
         }
     }
 }

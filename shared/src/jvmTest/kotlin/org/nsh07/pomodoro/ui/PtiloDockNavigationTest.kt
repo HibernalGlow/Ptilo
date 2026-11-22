@@ -3,6 +3,7 @@ package org.nsh07.pomodoro.ui
 import org.ptilo.core.domain.DockPlatform
 import org.ptilo.core.domain.DockStyle
 import org.ptilo.core.domain.NavigationSettings
+import org.ptilo.core.domain.SidebarStyle
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.dockProfile
 import kotlin.test.Test
@@ -65,5 +66,12 @@ class PtiloDockNavigationTest {
         assertEquals(setOf(PtiloTab.QUICK_REVIEW, PtiloTab.SETTINGS), bottom.toSet())
         assertTrue(top.none { it in bottom })
         assertEquals(visible.distinct().toSet(), (top + bottom).toSet())
+    }
+
+    @Test
+    fun sideRailDefaultsToFloatingIslandsAndCanSwitchToClassic() {
+        val profile = DockPlatform.DESKTOP.defaultProfile()
+        assertEquals(SidebarStyle.FLOATING_ISLANDS, profile.sidebarStyle)
+        assertEquals(SidebarStyle.CLASSIC_RAIL, profile.copy(sidebarStyle = SidebarStyle.CLASSIC_RAIL).sidebarStyle)
     }
 }

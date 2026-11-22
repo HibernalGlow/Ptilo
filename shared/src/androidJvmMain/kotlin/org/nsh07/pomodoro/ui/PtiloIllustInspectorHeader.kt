@@ -26,7 +26,10 @@ internal fun IllustInspectorHeader(
     onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
     onToggleSidebarPinned: (Boolean) -> Unit,
     onClose: () -> Unit,
-    artworkTabs: (@Composable () -> Unit)? = null
+    artworkTabs: (@Composable () -> Unit)? = null,
+    defaultSpotlightExpanded: Boolean = false,
+    spotlightContextLabel: String? = null,
+    onToggleDefaultSpotlight: ((Boolean) -> Unit)? = null
 ) {
     val headerBadgeShape = rememberRoleMorphShape(
         role = ExpressiveShapeRole.FEATURE_BADGE,
@@ -79,6 +82,14 @@ internal fun IllustInspectorHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (onToggleDefaultSpotlight != null) {
+                DetailSpotlightDefaultToggleButton(
+                    defaultExpanded = defaultSpotlightExpanded,
+                    onToggleDefault = onToggleDefaultSpotlight,
+                    contextLabel = spotlightContextLabel,
+                    compactIconOnly = true
+                )
+            }
             if (!isPhone && presentationStyle == DetailPresentationStyle.SIDE_PANEL) {
                 DetailSidebarPinButton(
                     pinned = sidebarPinned,

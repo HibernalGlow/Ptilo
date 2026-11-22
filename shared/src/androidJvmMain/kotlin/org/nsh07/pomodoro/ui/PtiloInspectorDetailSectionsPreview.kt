@@ -54,6 +54,41 @@ private fun PreviewWideInspectorSingleTabHidden() {
 
 @Preview
 @Composable
+private fun PreviewTagsExpandedDark() {
+    PreviewTagsState(width = 320.dp, dark = true, expanded = true, showTitle = true)
+}
+
+@Preview
+@Composable
+private fun PreviewTagsExpandedLight() {
+    PreviewTagsState(width = 560.dp, dark = false, expanded = true, showTitle = true)
+}
+
+@Preview
+@Composable
+private fun PreviewTagsNoTitleCollapsed() {
+    PreviewTagsState(width = 320.dp, dark = true, expanded = false, showTitle = false)
+}
+
+@Composable
+private fun PreviewTagsState(width: Dp, dark: Boolean, expanded: Boolean, showTitle: Boolean) {
+    TomatoTheme(darkTheme = dark, dynamicColor = false) {
+        Surface(Modifier.width(width), color = colorScheme.surfaceContainerLow) {
+            Column(Modifier.padding(10.dp)) {
+                InspectorTagsModule(
+                    illust = previewWorks.first(),
+                    detailTags = emptyList(),
+                    onTagClick = {},
+                    showTitle = showTitle,
+                    initialExpanded = expanded
+                )
+            }
+        }
+    }
+}
+
+@Preview
+@Composable
 private fun PreviewHideSingleArtworkTabSetting() {
     TomatoTheme(darkTheme = false, dynamicColor = false) {
         Surface(Modifier.width(320.dp)) {

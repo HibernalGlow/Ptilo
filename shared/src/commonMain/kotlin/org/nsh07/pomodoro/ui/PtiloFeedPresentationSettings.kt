@@ -73,6 +73,9 @@ internal fun PtiloFeedPresentationSettings(
         MergeSingleImagePostsSetting(settings.mergeSingleImagePosts) {
             onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(mergeSingleImagePosts = it)))
         }
+        OpenSocialImageAtPageSetting(settings.ptiloExtensions.openSocialImageAtPage) {
+            onUpdateSettings(settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(openSocialImageAtPage = it)))
+        }
         if (!settings.mergeSingleImagePosts) {
             EnumChoiceRow(
                 label = "单图帖子列数",
@@ -97,6 +100,26 @@ internal fun MergeSingleImagePostsSetting(checked: Boolean, onCheckedChange: (Bo
             Text("单图帖自适应合并", style = MaterialTheme.typography.bodyMedium)
             Text(
                 "向后寻找单图帖并排显示，可跳过多图帖；每张图仍对应原作品。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+internal fun OpenSocialImageAtPageSetting(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("多图帖按点击图片定位", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "关闭后仍从第一张进入详情；开启时点击第几张就跳到第几张，返回详情仍保持该页。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

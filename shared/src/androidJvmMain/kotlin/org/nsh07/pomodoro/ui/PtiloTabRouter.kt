@@ -277,7 +277,8 @@ fun PtiloTabRouter(
                 pixiv = pixivUseCases,
                 onOpenWork = onSelectIllust,
                 onQuickDownload = onQuickDownload,
-                onShowMessage = onShowMessage
+                onShowMessage = onShowMessage,
+                onUpdateSettings = onUpdateSettings
             )
 
             PtiloTab.DOWNLOADS -> DownloadsPage(

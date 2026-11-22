@@ -36,6 +36,7 @@ import kotlin.time.TimeSource
 
 internal val LocalSocialArtistProfiles = staticCompositionLocalOf<SocialArtistProfiles?> { null }
 internal val LocalSocialArtistPreviewProfiles = staticCompositionLocalOf<Map<Long, UserDetailDto>> { emptyMap() }
+internal val LocalPtiloUpdateSettings = staticCompositionLocalOf<((org.ptilo.core.domain.PtiloSettings) -> Unit)?> { null }
 
 @Composable
 internal fun ProvidePtiloFeedLocals(
@@ -44,6 +45,7 @@ internal fun ProvidePtiloFeedLocals(
     feedMediaFilters: FeedMediaFilterRepository,
     updateFeedLayout: (FeedLayoutDestination, FeedLayoutMode) -> Unit,
     updateTabOrder: (String, List<String>) -> Unit = { _, _ -> },
+    updateSettings: ((org.ptilo.core.domain.PtiloSettings) -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val useCases = navigation.pixiv
@@ -59,6 +61,7 @@ internal fun ProvidePtiloFeedLocals(
         LocalFeedMediaFilters provides feedMediaFilters,
         LocalPtiloUpdateFeedLayout provides updateFeedLayout,
         LocalPtiloUpdateTabOrder provides updateTabOrder,
+        LocalPtiloUpdateSettings provides updateSettings,
         LocalSocialArtistProfiles provides profiles,
         content = content
     )

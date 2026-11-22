@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.ptilo.core.domain.reader.ReaderPreferences
@@ -122,8 +123,16 @@ private fun ReaderAppearanceSection(
     ReaderPillOptions(
         label = "翻页方式",
         selected = settings.mode,
-        options = listOf("scroll" to "上下滚动", "paged" to "左右分页")
-    ) { update(settings.copy(mode = it)) }
+        options = listOf("scroll" to "上下滚动", "paged" to "左右分页"),
+        update = { update(settings.copy(mode = it)) }
+    )
+
+    ReaderPillOptions(
+        label = "排版引擎",
+        selected = if (settings.engineLayout) "engine" else "classic",
+        options = listOf("classic" to "经典布局", "engine" to "引擎布局"),
+        tagPrefix = "novel_reader_engine",
+    ) { value -> update(settings.copy(engineLayout = value == "engine")) }
 
     if (settings.mode == "paged") {
         ReaderSwitchRow("从右向左翻页（日式排版）", settings.rightToLeft) {
@@ -134,8 +143,9 @@ private fun ReaderAppearanceSection(
     ReaderPillOptions(
         label = "正文字体",
         selected = settings.font,
-        options = listOf("serif" to "衬线", "sans" to "无衬线", "mono" to "等宽", "system" to "系统")
-    ) { update(settings.copy(font = it)) }
+        options = listOf("serif" to "衬线", "sans" to "无衬线", "mono" to "等宽", "system" to "系统"),
+        update = { update(settings.copy(font = it)) }
+    )
 
     if (platform.supportsBrightness) {
         ReaderSwitchRow("跟随系统亮度", settings.brightness < 0f) {
@@ -242,8 +252,9 @@ private fun ReaderAssistSection(
         ReaderPillOptions(
             label = "朗读语言",
             selected = settings.speechLocale,
-            options = listOf("" to "自动/系统", "zh" to "中文", "ja" to "日语", "en" to "英语")
-        ) { update(settings.copy(speechLocale = it)) }
+            options = listOf("" to "自动/系统", "zh" to "中文", "ja" to "日语", "en" to "英语"),
+            update = { update(settings.copy(speechLocale = it)) }
+        )
     }
     ReaderSliderCard("自动滚动速度", "${settings.autoScrollSpeed.roundToInt()} dp/s", settings.autoScrollSpeed, 4f..150f) {
         update(settings.copy(autoScrollSpeed = it))
@@ -268,7 +279,8 @@ private fun ReaderPillOptions(
     label: String,
     selected: String,
     options: List<Pair<String, String>>,
-    update: (String) -> Unit
+    tagPrefix: String? = null,
+    update: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = typography.labelLarge, color = colorScheme.onSurface)
@@ -281,7 +293,8 @@ private fun ReaderPillOptions(
                     selected = selected == value,
                     onClick = { update(value) },
                     label = { Text(name, maxLines = 1) },
-                    shape = CircleShape
+                    shape = CircleShape,
+                    modifier = if (tagPrefix != null) Modifier.testTag("${tagPrefix}_$value") else Modifier,
                 )
             }
         }

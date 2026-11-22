@@ -48,7 +48,8 @@ internal fun PtiloSocialIllustPost(
     selected: Boolean,
     onClick: () -> Unit,
     onDownload: () -> Unit,
-    onOpenArtist: (() -> Unit)? = null
+    onOpenArtist: (() -> Unit)? = null,
+    onSelectPage: (Int) -> Unit = {}
 ) {
     val baseCorner = settings.cardCornerRadiusDp.coerceIn(14, 28)
     val cornerRadius by animateDpAsState(
@@ -75,7 +76,7 @@ internal fun PtiloSocialIllustPost(
         ) {
             val information = settings.socialCardInformation
             if (information.style != CardInfoStyle.MINIMAL) SocialPostAuthor(illust, settings, onOpenArtist)
-            SocialPostMedia(illust, settings, onDownload, onOpenArtist)
+            SocialPostMedia(illust, settings, onDownload, onOpenArtist, onSelectPage)
             SocialPostCaptionBelow(illust, information)
             SocialPostFooter(illust, information, compact = false, onDownload = onDownload, settings = settings, onOpenArtist = onOpenArtist)
         }

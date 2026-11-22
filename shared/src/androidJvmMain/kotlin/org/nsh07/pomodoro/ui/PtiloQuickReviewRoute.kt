@@ -46,7 +46,8 @@ internal fun PtiloQuickReviewRoute(
     onMinimize: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     bottomBarTrailingSlot: (@Composable () -> Unit)? = null,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    onUpdateSettings: (PtiloSettings) -> Unit = {}
 ) = key(accountId) {
     var state by remember { mutableStateOf(QuickReviewPageState(busy = true)) }
     var undoToken by remember { mutableStateOf<QuickReviewUndoToken?>(null) }
@@ -121,6 +122,7 @@ internal fun PtiloQuickReviewRoute(
                                 QuickReviewAction.Start -> "无法创建回顾批次，请重试。"
                                 QuickReviewAction.NextBatch -> "无法加载下一批次，请重试。"
                                 QuickReviewAction.PreviousBatch -> "无法返回上一批次，请重试。"
+                                QuickReviewAction.CompleteBatch -> "无法标记当前批次，请重试。"
                                 else -> "无法保存回顾进度，请重试。"
                             },
                             onFailure = {
@@ -136,6 +138,19 @@ internal fun PtiloQuickReviewRoute(
                                 QuickReviewAction.PreviousBatch -> quickReviewTransaction { store ->
                                     store.previousBatch(accountId)
                                     ReviewResult(store.pageState(accountId))
+                                }
+                                QuickReviewAction.CompleteBatch -> {
+                                    val count = quickReviewTransaction { it.markBatchRead(accountId) }
+                                    invalidateReviewMarks()
+                                    if (settings.ptiloExtensions.completeBatchAdvances) {
+                                        val next = advanceToNextReviewBatch(pixiv, statistics, accountId)
+                                        ReviewResult(next, notice = "已完成本批 $count 件，进入下一批")
+                                    } else {
+                                        ReviewResult(
+                                            quickReviewTransaction { it.pageState(accountId) },
+                                            notice = "已将本批 $count 件标为已读"
+                                        )
+                                    }
                                 }
                                 else -> quickReviewTransaction { it.applyAction(accountId, previous, action, token) }
                             }
@@ -175,7 +190,8 @@ internal fun PtiloQuickReviewRoute(
         onSearchTag = searchTag,
         onMinimize = onMinimize,
         onClose = onClose,
-        bottomBarTrailingSlot = bottomBarTrailingSlot
+        bottomBarTrailingSlot = bottomBarTrailingSlot,
+        onUpdateSettings = onUpdateSettings
     )
 }
 
@@ -226,8 +242,8 @@ private fun QuickReviewStore.applyAction(
             nextToken = null
         }
         is QuickReviewCommand.SavePreferences, is QuickReviewCommand.ResetRead,
-        QuickReviewAction.Start, QuickReviewAction.LoadImages, QuickReviewAction.PreviousBatch, QuickReviewAction.NextBatch ->
-            error("This command is handled before updating the active work.")
+        QuickReviewAction.Start, QuickReviewAction.LoadImages, QuickReviewAction.PreviousBatch, QuickReviewAction.NextBatch,
+        QuickReviewAction.CompleteBatch -> error("This command is handled before updating the active work.")
     }
     if (action in listOf(QuickReviewAction.Read, QuickReviewAction.Skip, QuickReviewAction.Undo)) invalidateReviewMarks()
     return ReviewResult(pageState(accountId, nextToken != null), nextToken, openWork, notice, openNovel)

@@ -32,6 +32,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.domain.FeedLayoutMode
+import org.ptilo.core.domain.ImageReaderMode
+import org.ptilo.core.domain.ReaderBindingPreset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,7 +46,16 @@ internal fun QuickReviewOptionsPanel(
     onSave: (QuickReviewPreferences) -> Unit,
     onReset: (QuickReviewResetScope) -> Unit,
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
-    onFeedLayoutChange: (FeedLayoutMode) -> Unit = {}
+    onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
+    imageReaderMode: ImageReaderMode = ImageReaderMode.PAGED,
+    onImageReaderModeChange: (ImageReaderMode) -> Unit = {},
+    bindingPreset: ReaderBindingPreset = ReaderBindingPreset.DEFAULT,
+    onBindingPresetChange: (ReaderBindingPreset) -> Unit = {},
+    readingDirection: Int = 1,
+    onReadingDirectionChange: (Int) -> Unit = {},
+    onOpenBindingEditor: () -> Unit = {},
+    autoAdvance: Boolean = false,
+    onAutoAdvanceChange: (Boolean) -> Unit = {}
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -54,7 +65,9 @@ internal fun QuickReviewOptionsPanel(
     ) {
         QuickReviewOptionsContent(
             preferences, hasAccount, hasBatch, busy, onDismiss, onSave, onReset,
-            feedLayout, onFeedLayoutChange
+            feedLayout, onFeedLayoutChange, imageReaderMode, onImageReaderModeChange,
+            bindingPreset, onBindingPresetChange, readingDirection, onReadingDirectionChange,
+            onOpenBindingEditor, autoAdvance, onAutoAdvanceChange
         )
     }
 }
@@ -69,7 +82,16 @@ private fun QuickReviewOptionsContent(
     onSave: (QuickReviewPreferences) -> Unit,
     onReset: (QuickReviewResetScope) -> Unit,
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
-    onFeedLayoutChange: (FeedLayoutMode) -> Unit = {}
+    onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
+    imageReaderMode: ImageReaderMode = ImageReaderMode.PAGED,
+    onImageReaderModeChange: (ImageReaderMode) -> Unit = {},
+    bindingPreset: ReaderBindingPreset = ReaderBindingPreset.DEFAULT,
+    onBindingPresetChange: (ReaderBindingPreset) -> Unit = {},
+    readingDirection: Int = 1,
+    onReadingDirectionChange: (Int) -> Unit = {},
+    onOpenBindingEditor: () -> Unit = {},
+    autoAdvance: Boolean = false,
+    onAutoAdvanceChange: (Boolean) -> Unit = {}
 ) {
     Column(
         Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -81,7 +103,12 @@ private fun QuickReviewOptionsContent(
         }
         QuickReviewSettingsContent(
             preferences, hasAccount, onSave, busy = busy, saveLabel = "保存并应用",
-            feedLayout = feedLayout, onFeedLayoutChange = onFeedLayoutChange
+            feedLayout = feedLayout, onFeedLayoutChange = onFeedLayoutChange,
+            imageReaderMode = imageReaderMode, onImageReaderModeChange = onImageReaderModeChange,
+            bindingPreset = bindingPreset, onBindingPresetChange = onBindingPresetChange,
+            readingDirection = readingDirection, onReadingDirectionChange = onReadingDirectionChange,
+            onOpenBindingEditor = onOpenBindingEditor,
+            autoAdvance = autoAdvance, onAutoAdvanceChange = onAutoAdvanceChange
         )
         QuickReviewResetSection(hasBatch, hasAccount, busy, onReset)
     }

@@ -1,6 +1,7 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -56,7 +57,8 @@ internal fun SocialPostMedia(
     illust: IllustSummaryDto,
     settings: PtiloSettings,
     onDownload: () -> Unit = {},
-    onOpenArtist: (() -> Unit)? = null
+    onOpenArtist: (() -> Unit)? = null,
+    onSelectPage: (Int) -> Unit = {}
 ) {
     val urls = remember(illust.pageUrls, illust.previewUrl, illust.pageCount) { resolveIllustMediaUrls(illust) }
     val shape = RoundedCornerShape(settings.cardCornerRadiusDp.coerceIn(8, 18).dp)
@@ -84,7 +86,7 @@ internal fun SocialPostMedia(
             )
         }
         settings.multiImageLayoutMode == MultiImageLayoutMode.GRID ->
-            SocialGridMedia(illust, urls, shape, settings, ratio.coerceIn(0.75f, 1.55f), onDownload, onOpenArtist)
+            SocialGridMedia(illust, urls, shape, settings, ratio.coerceIn(0.75f, 1.55f), onDownload, onOpenArtist, onSelectPage)
         else -> LazyRow(
             contentPadding = PaddingValues(horizontal = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -95,7 +97,8 @@ internal fun SocialPostMedia(
                     url = url,
                     settings = settings,
                     contentDescription = "第 ${index + 1} 张图片，共 ${urls.size} 张",
-                    modifier = Modifier.height(200.dp).width((200.dp * ratio).coerceIn(132.dp, 264.dp)),
+                    modifier = Modifier.height(200.dp).width((200.dp * ratio).coerceIn(132.dp, 264.dp))
+                        .clickable { onSelectPage(index) },
                     shape = shape,
                     overlayIllust = illust.takeIf { index == 0 },
                     onDownload = onDownload,
@@ -114,7 +117,8 @@ private fun SocialGridMedia(
     settings: PtiloSettings,
     ratio: Float,
     onDownload: () -> Unit,
-    onOpenArtist: (() -> Unit)?
+    onOpenArtist: (() -> Unit)?,
+    onSelectPage: (Int) -> Unit = {}
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val visible = if (expanded) urls else urls.take(INITIAL_SOCIAL_GRID_IMAGES)
@@ -130,7 +134,8 @@ private fun SocialGridMedia(
                         url = url,
                         settings = settings,
                         contentDescription = "第 $imageIndex 张图片，共 ${urls.size} 张",
-                        modifier = Modifier.weight(1f).aspectRatio(ratio),
+                        modifier = Modifier.weight(1f).aspectRatio(ratio)
+                            .clickable { onSelectPage(imageIndex - 1) },
                         shape = shape,
                         overlayIllust = illust.takeIf { imageIndex == 1 },
                         onDownload = onDownload,

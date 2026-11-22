@@ -24,6 +24,7 @@ import kotlin.math.roundToInt
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.globe
+import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
 
@@ -44,11 +45,20 @@ internal fun NetworkSettingsDetailPane(
         PtiloDirectTestPane(settings = settings, bottomPadding = bottomPadding, onBack = { showDirectTest = false })
         return
     }
+    val jumpSections = remember {
+        listOf(
+            SettingJumpSection("连接方式与直连", 0, Res.drawable.bolt),
+            SettingJumpSection("直连、DoH 与超时", 3, Res.drawable.globe),
+            SettingJumpSection("图床镜像", 7, Res.drawable.grid_view),
+            SettingJumpSection("代理与网络诊断", 13, Res.drawable.query_stats)
+        )
+    }
     DetailPaneScaffold(
         title = s.catNetworkTitle,
         subtitle = s.networkPaneSub,
         bottomPadding = bottomPadding,
         onBack = onBack,
+        sections = jumpSections,
         initialJumpItemIndex = initialJumpItemIndex
     ) {
         item(key = "pixiv-transports") { PtiloNetworkModeSettings(settings, onUpdateSettings) }

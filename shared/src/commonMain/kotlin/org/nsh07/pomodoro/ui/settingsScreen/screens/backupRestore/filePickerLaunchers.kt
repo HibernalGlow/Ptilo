@@ -31,3 +31,11 @@ expect fun rememberFilePickerLauncher(
     fileExtension: String? = null,
     onResult: (PlatformFile) -> Unit
 ): suspend () -> Unit
+
+/** Launch a "save as" dialog and write [content] to the chosen file. */
+@Composable
+expect fun rememberFileSaverLauncher(
+    suggestedName: String,
+    extension: String,
+    content: () -> String,
+): () -> Unit

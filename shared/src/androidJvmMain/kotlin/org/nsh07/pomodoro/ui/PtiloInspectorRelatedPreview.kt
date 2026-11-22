@@ -1,7 +1,6 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,9 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
@@ -35,17 +31,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
-import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_down
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -116,7 +108,6 @@ internal fun InspectorRelatedPreview(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun InspectorRelatedPreviewContent(
     items: List<IllustSummaryDto>,
@@ -152,9 +143,10 @@ internal fun InspectorRelatedPreviewContent(
                     accentColor = colorScheme.secondary,
                     trailingAction = if (canExpand) {
                         {
-                            RelatedExpandToggleChip(
+                            DetailExpandToggleChip(
                                 expanded = expanded,
-                                onToggle = { expanded = !expanded }
+                                onToggle = { expanded = !expanded },
+                                contentLabel = "相关作品推荐"
                             )
                         }
                     } else null
@@ -165,9 +157,10 @@ internal fun InspectorRelatedPreviewContent(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RelatedExpandToggleChip(
+                    DetailExpandToggleChip(
                         expanded = true,
-                        onToggle = { expanded = false }
+                        onToggle = { expanded = false },
+                        contentLabel = "相关作品推荐"
                     )
                 }
             }
@@ -189,9 +182,10 @@ internal fun InspectorRelatedPreviewContent(
                         }
                     }
                     if (!showTitle && canExpand) {
-                        RelatedExpandToggleChip(
+                        DetailExpandToggleChip(
                             expanded = false,
-                            onToggle = { expanded = true }
+                            onToggle = { expanded = true },
+                            contentLabel = "相关作品推荐"
                         )
                     }
                 }
@@ -219,46 +213,6 @@ internal fun InspectorRelatedPreviewContent(
                     }
                 }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun RelatedExpandToggleChip(
-    expanded: Boolean,
-    onToggle: () -> Unit
-) {
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "related_expand_arrow"
-    )
-    Surface(
-        onClick = onToggle,
-        shape = CircleShape,
-        color = if (expanded) colorScheme.secondaryContainer else colorScheme.surfaceContainerHigh,
-        contentColor = if (expanded) colorScheme.onSecondaryContainer else colorScheme.onSurfaceVariant,
-        modifier = Modifier.heightIn(min = 24.dp).semantics {
-            contentDescription = if (expanded) "收起相关作品推荐" else "展开全部相关作品推荐"
-        }
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
-        ) {
-            Text(
-                text = if (expanded) "收起" else "展开",
-                style = typography.labelSmall
-            )
-            Icon(
-                painter = painterResource(Res.drawable.arrow_down),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(13.dp)
-                    .graphicsLayer { rotationZ = arrowRotation }
-            )
         }
     }
 }

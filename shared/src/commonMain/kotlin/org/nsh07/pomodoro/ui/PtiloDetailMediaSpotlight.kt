@@ -2,14 +2,19 @@ package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -40,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +59,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -144,6 +152,14 @@ internal class DetailMediaSpotlightState(
         private set
     var mediaHovered by mutableStateOf(false)
         internal set
+    var toolbarHovered by mutableStateOf(false)
+        internal set
+    val anyHovered: Boolean get() = mediaHovered || toolbarHovered
+
+    fun expandFromGesture() {
+        expanded = true
+        pinnedOpen = true
+    }
 
     fun collapseFromEdge() {
         expanded = false
@@ -168,16 +184,16 @@ internal fun rememberDetailMediaSpotlightState(
 ): DetailMediaSpotlightState {
     val state = remember(artworkKey) { DetailMediaSpotlightState(initialExpanded = defaultExpanded) }
 
-    LaunchedEffect(state.mediaHovered, state.pinnedOpen) {
-        if (state.mediaHovered) {
-            if (!state.expanded) {
+    LaunchedEffect(state.mediaHovered, state.toolbarHovered, state.pinnedOpen) {
+        if (state.anyHovered) {
+            if (!state.expanded && state.mediaHovered) {
                 delay(85L)
                 if (state.mediaHovered) state.setExpandedFromHover(true)
             }
         } else {
             if (state.expanded && !state.pinnedOpen) {
                 delay(140L)
-                if (!state.mediaHovered && !state.pinnedOpen) {
+                if (!state.anyHovered && !state.pinnedOpen) {
                     state.setExpandedFromHover(false)
                 }
             }
@@ -204,7 +220,8 @@ internal fun animateSpotlightProgress(state: DetailMediaSpotlightState): Float {
 @Composable
 internal fun Modifier.detailSpotlightHoverTarget(
     state: DetailMediaSpotlightState,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    enableSwipeToExpand: Boolean = false
 ): Modifier {
     if (!enabled) return this
     val interactionSource = remember(state) { MutableInteractionSource() }
@@ -212,13 +229,51 @@ internal fun Modifier.detailSpotlightHoverTarget(
     LaunchedEffect(hovered) {
         state.mediaHovered = hovered
     }
+    val swipeThresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
+    val swipeModifier = if (enableSwipeToExpand && !state.expanded) {
+        Modifier.pointerInput(state, swipeThresholdPx) {
+            var draggedDown = 0f
+            detectVerticalDragGestures(
+                onDragStart = { draggedDown = 0f },
+                onDragEnd = { draggedDown = 0f },
+                onDragCancel = { draggedDown = 0f }
+            ) { _, dragAmount ->
+                if (dragAmount > 0f) {
+                    draggedDown += dragAmount
+                    if (!state.expanded && draggedDown >= swipeThresholdPx) {
+                        draggedDown = 0f
+                        state.expandFromGesture()
+                    }
+                } else {
+                    draggedDown = 0f
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+    return this
+        .hoverable(interactionSource = interactionSource)
+        .then(swipeModifier)
+}
+
+@Composable
+internal fun Modifier.detailSpotlightToolbarHoverKeeper(
+    state: DetailMediaSpotlightState
+): Modifier {
+    val interactionSource = remember(state) { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    LaunchedEffect(hovered) {
+        state.toolbarHovered = hovered
+    }
     return this.hoverable(interactionSource = interactionSource)
 }
 
 /**
  * 覆盖在被推到边缘的组件区域上的回弹交互层：
  * - 底层真实组件仍保持柔和可见（不消失），确保视觉连续性；
- * - 点击边缘任意位置立即恢复标准详情布局。
+ * - 桌面端「悬停恢复」热区严格收敛在恢复胶囊本身，且在工具条悬停时自动抑制，避免经过路径误触；
+ * - 移动端改为滑动恢复（底边上滑 / 右边左滑）并伴随实时进度填充，点击仍可立即恢复。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -226,22 +281,50 @@ internal fun DetailSpotlightEdgeOverlay(
     progress: Float,
     edge: DetailSpotlightEdge,
     onCollapse: () -> Unit,
+    hoverToRestore: Boolean = false,
+    hoverRestoreDelayMs: Int = 450,
+    isPhone: Boolean = false,
+    suppressHover: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (progress <= 0.08f) return
-    val interactionSource = remember { MutableInteractionSource() }
-    val hovered by interactionSource.collectIsHoveredAsState()
+    val motion = motionScheme
+    val clickInteraction = remember { MutableInteractionSource() }
+    val pillInteraction = remember { MutableInteractionSource() }
+    val pillHovered by pillInteraction.collectIsHoveredAsState()
+    val effectiveHoverRestore = hoverToRestore && !isPhone && !suppressHover
+    val safeDelayMs = hoverRestoreDelayMs.coerceIn(200, 1200)
+    val hoverFill = remember { Animatable(0f) }
+    var swipeProgress by remember { mutableFloatStateOf(0f) }
+    val swipeThresholdPx = with(LocalDensity.current) { 32.dp.toPx() }
+    LaunchedEffect(pillHovered, effectiveHoverRestore, safeDelayMs) {
+        if (effectiveHoverRestore && pillHovered) {
+            hoverFill.snapTo(0f)
+            hoverFill.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = safeDelayMs, easing = LinearEasing)
+            )
+            if (hoverFill.value >= 0.99f) {
+                onCollapse()
+            }
+        } else {
+            hoverFill.animateTo(0f, animationSpec = motion.fastEffectsSpec())
+        }
+    }
+
+    val visualFill = max(hoverFill.value, swipeProgress).coerceIn(0f, 1f)
     val overlayAlpha = ((progress - 0.08f) / 0.92f).coerceIn(0f, 1f)
     val pillColor by animateColorAsState(
-        targetValue = if (hovered) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
-        animationSpec = motionScheme.fastEffectsSpec(),
+        targetValue = if (pillHovered && !effectiveHoverRestore) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
+        animationSpec = motion.fastEffectsSpec(),
         label = "spotlight_edge_pill_bg"
     )
     val pillContent by animateColorAsState(
-        targetValue = if (hovered) colorScheme.onPrimaryContainer else colorScheme.onSurface,
-        animationSpec = motionScheme.fastEffectsSpec(),
+        targetValue = if (pillHovered || visualFill > 0.35f) colorScheme.onPrimaryContainer else colorScheme.onSurface,
+        animationSpec = motion.fastEffectsSpec(),
         label = "spotlight_edge_pill_fg"
     )
+    val fillColor = colorScheme.primaryContainer
     val scrimBrush = when (edge) {
         DetailSpotlightEdge.END -> Brush.horizontalGradient(
             listOf(
@@ -256,19 +339,66 @@ internal fun DetailSpotlightEdgeOverlay(
             )
         )
     }
+    val swipeModifier = if (isPhone) {
+        Modifier.pointerInput(edge, swipeThresholdPx) {
+            var dragged = 0f
+            var triggered = false
+            if (edge == DetailSpotlightEdge.BOTTOM) {
+                detectVerticalDragGestures(
+                    onDragStart = { dragged = 0f; triggered = false; swipeProgress = 0f },
+                    onDragEnd = { dragged = 0f; swipeProgress = 0f },
+                    onDragCancel = { dragged = 0f; swipeProgress = 0f }
+                ) { _, dragAmount ->
+                    if (!triggered) {
+                        dragged = (dragged - dragAmount).coerceAtLeast(0f)
+                        swipeProgress = (dragged / swipeThresholdPx).coerceIn(0f, 1f)
+                        if (dragged >= swipeThresholdPx) {
+                            triggered = true
+                            swipeProgress = 0f
+                            onCollapse()
+                        }
+                    }
+                }
+            } else {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragged = 0f; triggered = false; swipeProgress = 0f },
+                    onDragEnd = { dragged = 0f; swipeProgress = 0f },
+                    onDragCancel = { dragged = 0f; swipeProgress = 0f }
+                ) { _, dragAmount ->
+                    if (!triggered) {
+                        dragged = (dragged - dragAmount).coerceAtLeast(0f)
+                        swipeProgress = (dragged / swipeThresholdPx).coerceIn(0f, 1f)
+                        if (dragged >= swipeThresholdPx) {
+                            triggered = true
+                            swipeProgress = 0f
+                            onCollapse()
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(scrimBrush)
-            .hoverable(interactionSource)
+            .then(swipeModifier)
             .clickable(
-                interactionSource = interactionSource,
+                interactionSource = clickInteraction,
                 indication = null,
                 role = Role.Button,
                 onClickLabel = "恢复详情面板"
             ) { onCollapse() }
-            .semantics { contentDescription = "点击边缘区域恢复标准详情布局" },
+            .semantics {
+                contentDescription = when {
+                    isPhone -> if (edge == DetailSpotlightEdge.END) "左滑或点击边缘区域恢复标准详情布局" else "上滑或点击边缘区域恢复标准详情布局"
+                    effectiveHoverRestore -> "悬停恢复标签或点击边缘区域恢复标准详情布局"
+                    else -> "点击边缘区域恢复标准详情布局"
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -276,33 +406,64 @@ internal fun DetailSpotlightEdgeOverlay(
             color = pillColor,
             contentColor = pillContent,
             tonalElevation = 4.dp,
-            modifier = Modifier.alpha(overlayAlpha).padding(6.dp)
+            modifier = Modifier
+                .alpha(overlayAlpha)
+                .padding(6.dp)
+                .hoverable(pillInteraction)
         ) {
-            if (edge == DetailSpotlightEdge.END) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = pillContent.copy(alpha = 0.42f),
-                        modifier = Modifier.width(3.dp).height(18.dp)
-                    ) {}
-                    Text("详情", style = typography.labelSmall)
+            Box(contentAlignment = Alignment.Center) {
+                if ((effectiveHoverRestore || isPhone) && visualFill > 0.01f) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val frac = visualFill.coerceIn(0f, 1f)
+                        if (edge == DetailSpotlightEdge.END) {
+                            val fillH = size.height * frac
+                            drawRect(
+                                color = fillColor,
+                                topLeft = Offset(0f, size.height - fillH),
+                                size = androidx.compose.ui.geometry.Size(size.width, fillH)
+                            )
+                        } else {
+                            drawRect(
+                                color = fillColor,
+                                topLeft = Offset.Zero,
+                                size = androidx.compose.ui.geometry.Size(size.width * frac, size.height)
+                            )
+                        }
+                    }
                 }
-            } else {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = pillContent.copy(alpha = 0.42f),
-                        modifier = Modifier.width(18.dp).height(3.dp)
-                    ) {}
-                    Text("点击恢复详情", style = typography.labelSmall)
+                if (edge == DetailSpotlightEdge.END) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = pillContent.copy(alpha = 0.42f),
+                            modifier = Modifier.width(3.dp).height(18.dp)
+                        ) {}
+                        Text(if (isPhone) "左滑" else "详情", style = typography.labelSmall)
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = pillContent.copy(alpha = 0.42f),
+                            modifier = Modifier.width(18.dp).height(3.dp)
+                        ) {}
+                        Text(
+                            text = when {
+                                isPhone -> "上滑或点击恢复详情"
+                                effectiveHoverRestore -> "悬停恢复详情"
+                                else -> "点击恢复详情"
+                            },
+                            style = typography.labelSmall
+                        )
+                    }
                 }
             }
         }
