@@ -333,6 +333,7 @@ internal fun PtiloDiscoverShelfContent(
                                 module = module,
                                 shelves = shelves,
                                 settings = settings,
+                                windowTier = windowTier,
                                 onOpenManga = onOpenManga,
                                 onOpenNovels = onOpenNovels,
                                 onOpenSubChannel = onOpenSubChannel,
@@ -438,6 +439,7 @@ private fun DiscoverShelfModuleItem(
     module: DiscoverShelfModule,
     shelves: ShaftDiscoverShelvesDto,
     settings: PtiloSettings,
+    windowTier: PtiloWindowTier,
     onOpenManga: () -> Unit,
     onOpenNovels: () -> Unit,
     onOpenSubChannel: (ShaftDiscoverSubChannel) -> Unit,
@@ -531,19 +533,13 @@ private fun DiscoverShelfModuleItem(
                     title = "最新作品",
                     onActionClick = { onOpenSubChannel(ShaftDiscoverSubChannel.LATEST) }
                 )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(horizontal = 2.dp)
-                ) {
-                    items(shelves.latest, key = { it.id }) { illust ->
-                        DiscoverIllustHorizontalCard(
-                            illust = illust,
-                            settings = settings,
-                            onClick = { onSelectIllust(illust) },
-                            onQuickDownload = { onQuickDownload(illust) }
-                        )
-                    }
-                }
+                PtiloDiscoverBentoGrid(
+                    illusts = shelves.latest,
+                    settings = settings,
+                    windowTier = windowTier,
+                    onSelectIllust = onSelectIllust,
+                    onQuickDownload = onQuickDownload
+                )
             }
         }
 
@@ -553,19 +549,13 @@ private fun DiscoverShelfModuleItem(
                     title = "当前最热",
                     onActionClick = { onOpenSubChannel(ShaftDiscoverSubChannel.RECENT_HOT) }
                 )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(horizontal = 2.dp)
-                ) {
-                    items(shelves.recentHot, key = { it.id }) { illust ->
-                        DiscoverIllustHorizontalCard(
-                            illust = illust,
-                            settings = settings,
-                            onClick = { onSelectIllust(illust) },
-                            onQuickDownload = { onQuickDownload(illust) }
-                        )
-                    }
-                }
+                PtiloDiscoverBentoGrid(
+                    illusts = shelves.recentHot,
+                    settings = settings,
+                    windowTier = windowTier,
+                    onSelectIllust = onSelectIllust,
+                    onQuickDownload = onQuickDownload
+                )
             }
         }
 
@@ -576,19 +566,13 @@ private fun DiscoverShelfModuleItem(
                     subtitle = "站长推荐 · 月度高质量精选",
                     onActionClick = { onOpenSubChannel(ShaftDiscoverSubChannel.SITE_RECOMMEND) }
                 )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(horizontal = 2.dp)
-                ) {
-                    items(shelves.siteRecommend, key = { it.id }) { illust ->
-                        DiscoverIllustHorizontalCard(
-                            illust = illust,
-                            settings = settings,
-                            onClick = { onSelectIllust(illust) },
-                            onQuickDownload = { onQuickDownload(illust) }
-                        )
-                    }
-                }
+                PtiloDiscoverBentoGrid(
+                    illusts = shelves.siteRecommend,
+                    settings = settings,
+                    windowTier = windowTier,
+                    onSelectIllust = onSelectIllust,
+                    onQuickDownload = onQuickDownload
+                )
             }
         }
 
