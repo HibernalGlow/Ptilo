@@ -49,10 +49,14 @@ include(":androidApp")
 include(":desktopApp")
 include(":shared")
 
+// Reusable Reader component (framework-agnostic image browsing / adaptive grid)
+include(":reader")
+
 // Ptilo Core & Clean-room Infrastructure
 include(":core:contracts")
 include(":core:domain")
 include(":core:application")
+include(":core:input-bindings")
 include(":infrastructure:config")
 include(":infrastructure:pixiv-network")
 include(":infrastructure:pipixiv-transport")
