@@ -193,7 +193,9 @@ fun PrimeTagCard(
     )
     Surface(
         onClick = onClick,
-        modifier = modifier.width(160.dp).heightIn(min = 148.dp).semantics {
+        // 固定高度而非 heightIn(min) + fillMaxSize：内容的图片行与标题行高度固定，
+        // 用固定高度可避免在无界/反馈式父布局（如可自适应高度的小组件网格）中被无限拉高。
+        modifier = modifier.width(160.dp).height(148.dp).semantics {
             role = Role.Button
             contentDescription = "搜索标签 ${item.displayName}"
         },

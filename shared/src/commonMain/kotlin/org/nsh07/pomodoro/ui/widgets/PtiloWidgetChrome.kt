@@ -146,13 +146,21 @@ fun PtiloWidgetCardShell(
     )
 
     val cardShape = RoundedCornerShape(cornerRadius)
+    // flexibleHeight 小组件的内容必须按「无界高度」测量：网格的画布高度本身由内容高度反馈而来，
+    // 若这里沿用默认 unbounded=false，内容会被画布高度约束，内部 fillMaxSize 的卡片又会撑满该高度，
+    // 形成「内容变高 → 行变高 → 画布变高 → 内容再变高」的正反馈，导致小组件无限拉长。
+    val sizeModifier = if (scope.flexibleHeight) {
+        Modifier.fillMaxWidth().wrapContentHeight(unbounded = true)
+    } else {
+        Modifier.fillMaxSize()
+    }
     Surface(
         shape = cardShape,
         color = containerColor,
         tonalElevation = if (scope.isEditing) 2.dp else 1.dp,
         border = BorderStroke(if (scope.isEditing) 1.25.dp else 1.dp, borderColor),
         modifier = modifier
-            .fillMaxSize()
+            .then(sizeModifier)
             .clip(cardShape)
             .then(
                 if (!scope.isEditing && onCardClick != null) {
@@ -166,7 +174,7 @@ fun PtiloWidgetCardShell(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .then(sizeModifier)
                 .padding(
                     start = if (scope.isCompact) 12.dp else 14.dp,
                     end = if (scope.isCompact) 12.dp else 14.dp,
