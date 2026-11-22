@@ -91,7 +91,10 @@ internal fun FloatingCenterIllustInspector(
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
     spotlightState: DetailMediaSpotlightState = rememberDetailMediaSpotlightState(
         illust.id to spotlightContext,
-        settings.artworkDetail.isMediaSpotlightDefault(spotlightContext)
+        settings.artworkDetail.isMediaSpotlightDefault(spotlightContext),
+        hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
+        hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+        isPhone = isPhone
     ),
     onToggleDefaultSpotlight: (Boolean) -> Unit = {}
 ) {
@@ -439,44 +442,52 @@ internal fun FloatingCenterIllustInspector(
             val mediaPad = lerpFloat(14f, 4f, spotlightProgress).dp
             val showcaseHeightDp = (maxHeight - mediaPad * 2).coerceAtLeast(240.dp)
             Row(modifier = Modifier.fillMaxSize()) {
-                Box(
+                Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .background(colorScheme.surfaceContainerLowest)
-                        .detailSpotlightHoverTarget(spotlightState)
                 ) {
-                    Box(modifier = Modifier.fillMaxSize().padding(mediaPad)) {
-                        IllustMediaShowcase(
-                            illust = illust,
-                            pageUrls = urls,
-                            settings = settings,
-                            fillAvailableHeight = true,
-                            isPhone = false,
-                            carouselHeightDp = showcaseHeightDp,
-                            onOpenViewer = onOpenViewer,
-                            onCurrentPageChange = onSelectPage,
-                            modifier = Modifier.fillMaxSize(),
-                            activePageIndex = activePageIndex,
-                            spotlightExpanded = spotlightProgress > 0.25f
-                        )
-                    }
-                    FloatingOverlayIconButton(
-                        onClick = onClose,
-                        contentDescription = "关闭",
-                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .detailSpotlightHoverTarget(spotlightState)
                     ) {
-                        Icon(painterResource(Res.drawable.arrow_back), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Box(modifier = Modifier.fillMaxSize().padding(mediaPad)) {
+                            IllustMediaShowcase(
+                                illust = illust,
+                                pageUrls = urls,
+                                settings = settings,
+                                fillAvailableHeight = true,
+                                isPhone = false,
+                                carouselHeightDp = showcaseHeightDp,
+                                onOpenViewer = onOpenViewer,
+                                onCurrentPageChange = onSelectPage,
+                                modifier = Modifier.fillMaxSize(),
+                                activePageIndex = activePageIndex,
+                                spotlightExpanded = spotlightProgress > 0.25f
+                            )
+                        }
+                        FloatingOverlayIconButton(
+                            onClick = onClose,
+                            contentDescription = "关闭",
+                            modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.arrow_back), contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                        if (spotlightProgress > 0.25f) {
+                            DetailSpotlightDefaultToggleButton(
+                                defaultExpanded = defaultSpotlightForContext,
+                                onToggleDefault = onToggleDefaultSpotlight,
+                                contextLabel = spotlightContext.displayName,
+                                onDarkOverlay = true,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                            )
+                        }
+                        LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
                     }
-                    if (spotlightProgress > 0.25f) {
-                        DetailSpotlightDefaultToggleButton(
-                            defaultExpanded = defaultSpotlightForContext,
-                            onToggleDefault = onToggleDefaultSpotlight,
-                            contextLabel = spotlightContext.displayName,
-                            onDarkOverlay = true,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
-                        )
-                    }
+                    LocalDetailSpotlightToolbarBar.current?.invoke()
                 }
 
                 Box(
@@ -543,9 +554,8 @@ internal fun FloatingCenterIllustInspector(
                         onCollapse = { spotlightState.collapseFromEdge() },
                         hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                         hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                         isPhone = isPhone,
-                        suppressHover = spotlightState.toolbarHovered
+                        suppressHover = spotlightState.anyHovered
                     )
                 }
             }
@@ -651,7 +661,9 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                                     )
                                 }
                             }
+                            LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
                         }
+                        LocalDetailSpotlightToolbarBar.current?.invoke()
 
                         Box(
                             modifier = Modifier
@@ -675,9 +687,8 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                                 onCollapse = { spotlightState.collapseFromEdge() },
                                 hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                                 hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                                 isPhone = isPhone,
-                                suppressHover = spotlightState.toolbarHovered
+                                suppressHover = spotlightState.anyHovered
                             )
                         }
                     }

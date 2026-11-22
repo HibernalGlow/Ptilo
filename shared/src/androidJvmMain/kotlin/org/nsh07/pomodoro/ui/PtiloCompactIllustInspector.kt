@@ -113,7 +113,6 @@ internal fun CompactIllustInspector(
     spotlightState: DetailMediaSpotlightState? = null,
     hoverToRestore: Boolean = false,
     hoverRestoreDelayMs: Int = 450,
-    hoverZoneRatio: Float = 0.56f,
     isPhone: Boolean = false,
     media: @Composable (MediaLetterboxOverlay) -> Unit,
     information: @Composable (MediaLetterboxOverlay) -> Unit
@@ -160,7 +159,13 @@ internal fun CompactIllustInspector(
                 Layout(
                     modifier = Modifier.fillMaxSize(),
                     content = {
-                        Box(Modifier.fillMaxSize().then(viewport).then(mediaHoverModifier)) { media(effectiveOverlay) }
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f).fillMaxWidth().then(viewport).then(mediaHoverModifier)) {
+                                media(effectiveOverlay)
+                                LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
+                            }
+                            LocalDetailSpotlightToolbarBar.current?.invoke()
+                        }
                         Box(Modifier.fillMaxWidth().clipToBounds()) {
                             Column(
                                 Modifier.fillMaxWidth().verticalScroll(informationScroll),
@@ -175,9 +180,8 @@ internal fun CompactIllustInspector(
                                     onCollapse = { spotlightState.collapseFromEdge() },
                                     hoverToRestore = hoverToRestore,
                                     hoverRestoreDelayMs = hoverRestoreDelayMs,
-                                    hoverZoneRatio = hoverZoneRatio,
                                     isPhone = isPhone,
-                                    suppressHover = spotlightState.toolbarHovered
+                                    suppressHover = spotlightState.anyHovered
                                 )
                             }
                         }
@@ -229,8 +233,12 @@ internal fun CompactIllustInspector(
                     Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(Modifier.weight(1f).fillMaxHeight().then(viewport).then(mediaHoverModifier)) {
-                        media(effectiveOverlay)
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Box(Modifier.weight(1f).fillMaxWidth().then(viewport).then(mediaHoverModifier)) {
+                            media(effectiveOverlay)
+                            LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
+                        }
+                        LocalDetailSpotlightToolbarBar.current?.invoke()
                     }
                     Box(Modifier.width(infoWidthDp).fillMaxHeight().clipToBounds()) {
                         Column(
@@ -244,9 +252,8 @@ internal fun CompactIllustInspector(
                                 onCollapse = { spotlightState.collapseFromEdge() },
                                 hoverToRestore = hoverToRestore,
                                 hoverRestoreDelayMs = hoverRestoreDelayMs,
-                                hoverZoneRatio = hoverZoneRatio,
                                 isPhone = isPhone,
-                                suppressHover = spotlightState.toolbarHovered
+                                suppressHover = spotlightState.anyHovered
                             )
                         }
                     }

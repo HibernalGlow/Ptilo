@@ -278,7 +278,9 @@ internal fun ScrollableSidebarInspectorContent(
             val animMediaH = lerpFloat(solver.mediaSlotHeightDp, bottomMetrics.expandedMediaSizeDp, spotlightProgress).dp
             val sideGap = lerpFloat(8f, 0f, spotlightProgress).dp
             val sideMetaW = (activeInnerW - animMediaW.value - sideGap.value).coerceAtLeast(0f).dp
-            val lowerPeekH = (activeInnerH - animMediaH.value - 6f).coerceAtLeast(bottomMetrics.edgePeekDp).dp
+            val belowToolbar = LocalDetailSpotlightToolbarBar.current
+            val barReserveDp = if (belowToolbar != null) 46f else 6f
+            val lowerPeekH = (activeInnerH - animMediaH.value - barReserveDp).coerceAtLeast(bottomMetrics.edgePeekDp).dp
 
             Column(modifier = body) {
                 Row(
@@ -325,8 +327,7 @@ internal fun ScrollableSidebarInspectorContent(
                                     onCollapse = { spotlightState.collapseFromEdge() },
                                     hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                                     hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
-                                    suppressHover = spotlightState.toolbarHovered
+                                    suppressHover = spotlightState.anyHovered
                                 )
                             }
                         }
@@ -340,6 +341,8 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                         },
                         onReset = { onChangeTopHeightRatio(null) }
                     )
+                } else if (belowToolbar != null) {
+                    belowToolbar()
                 } else {
                     Spacer(Modifier.height(6.dp))
                 }
@@ -374,8 +377,7 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                             onCollapse = { spotlightState.collapseFromEdge() },
                             hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                             hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
-                            suppressHover = spotlightState.toolbarHovered
+                            suppressHover = spotlightState.anyHovered
                         )
                     }
                 }
@@ -393,7 +395,9 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                 gapDp = 6f
             )
             val animMediaH = lerpFloat(solver.mediaSlotHeightDp, bottomMetrics.expandedMediaSizeDp, spotlightProgress).dp
-            val lowerPeekH = (activeInnerH - animMediaH.value - 6f).coerceAtLeast(bottomMetrics.edgePeekDp).dp
+            val belowToolbar = LocalDetailSpotlightToolbarBar.current
+            val barReserveDp = if (belowToolbar != null) 46f else 6f
+            val lowerPeekH = (activeInnerH - animMediaH.value - barReserveDp).coerceAtLeast(bottomMetrics.edgePeekDp).dp
 
             Column(modifier = body) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -419,6 +423,8 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                         },
                         onReset = { onChangeTopHeightRatio(null) }
                     )
+                } else if (belowToolbar != null) {
+                    belowToolbar()
                 } else {
                     Spacer(Modifier.height(6.dp))
                 }
@@ -469,8 +475,7 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                             onCollapse = { spotlightState.collapseFromEdge() },
                             hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                             hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
-                            suppressHover = spotlightState.toolbarHovered
+                            suppressHover = spotlightState.anyHovered
                         )
                     }
                 }
@@ -521,6 +526,7 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                         slotHeightDpOverride = animMediaH,
                         spotlightExpanded = isSpotlightExpanded
                     )
+                    LocalDetailSpotlightToolbarBar.current?.invoke()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -541,8 +547,7 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                                 onCollapse = { spotlightState.collapseFromEdge() },
                                 hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                                 hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
-                                suppressHover = spotlightState.toolbarHovered
+                                suppressHover = spotlightState.anyHovered
                             )
                         }
                     }
@@ -588,8 +593,7 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                             onCollapse = { spotlightState.collapseFromEdge() },
                             hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                             hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
-                            suppressHover = spotlightState.toolbarHovered
+                            suppressHover = spotlightState.anyHovered
                         )
                     }
                 }
@@ -654,25 +658,29 @@ internal fun DomeSheetResponsiveInspectorBody(
             modifier = Modifier.fillMaxSize().padding(padDp.dp),
             horizontalArrangement = Arrangement.spacedBy(lerpFloat(12f, 6f, spotlightProgress).dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .detailSpotlightHoverTarget(spotlightState)
-            ) {
-                IllustMediaShowcase(
-                    illust = displayIllust,
-                    pageUrls = pageUrls,
-                    settings = settings,
-                    fillAvailableHeight = true,
-                    isPhone = isPhone,
-                    carouselHeightDp = plan.carouselHeightDp.dp,
-                    onOpenViewer = onOpenViewer,
-                    onCurrentPageChange = onSelectPage,
-                    modifier = Modifier.fillMaxSize(),
-                    activePageIndex = activePageIndex,
-                    spotlightExpanded = isSpotlightExpanded
-                )
+            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .detailSpotlightHoverTarget(spotlightState)
+                ) {
+                    IllustMediaShowcase(
+                        illust = displayIllust,
+                        pageUrls = pageUrls,
+                        settings = settings,
+                        fillAvailableHeight = true,
+                        isPhone = isPhone,
+                        carouselHeightDp = plan.carouselHeightDp.dp,
+                        onOpenViewer = onOpenViewer,
+                        onCurrentPageChange = onSelectPage,
+                        modifier = Modifier.fillMaxSize(),
+                        activePageIndex = activePageIndex,
+                        spotlightExpanded = isSpotlightExpanded
+                    )
+                    LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
+                }
+                LocalDetailSpotlightToolbarBar.current?.invoke()
             }
             Box(Modifier.width(animSideW).fillMaxHeight().clip(shapes.extraLarge)) {
                 metadataContent(
@@ -687,9 +695,8 @@ internal fun DomeSheetResponsiveInspectorBody(
                     onCollapse = { spotlightState.collapseFromEdge() },
                     hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                     hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                     isPhone = isPhone,
-                    suppressHover = spotlightState.toolbarHovered
+                    suppressHover = spotlightState.anyHovered
                 )
             }
         }
@@ -727,7 +734,9 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                     activePageIndex = activePageIndex,
                     spotlightExpanded = isSpotlightExpanded
                 )
+                LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
             }
+            LocalDetailSpotlightToolbarBar.current?.invoke()
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -740,9 +749,8 @@ hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                     onCollapse = { spotlightState.collapseFromEdge() },
                     hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                     hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                     isPhone = isPhone,
-                    suppressHover = spotlightState.toolbarHovered
+                    suppressHover = spotlightState.anyHovered
                 )
             }
         }
