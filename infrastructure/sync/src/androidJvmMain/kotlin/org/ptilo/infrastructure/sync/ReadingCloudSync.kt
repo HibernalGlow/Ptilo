@@ -11,6 +11,7 @@ interface ReadingSyncLocal {
     suspend fun mergeMarks(accountId: Long, remote: ReadingMarks): ReadingMarks
     suspend fun mergeReview(accountId: Long, remote: ReadingReviewState): ReadingReviewState
     suspend fun mergeRecommendations(accountId: Long, remote: RecommendationSyncArchive): RecommendationSyncArchive
+    suspend fun mergeReader(accountId: Long, remote: ReaderSyncArchive): ReaderSyncArchive
 }
 
 /** Three independently merged resources keep recommendation traffic separate from page turns. */
@@ -49,6 +50,7 @@ class ReadingCloudSync internal constructor(
         }
         syncResource("marks", ReadingMarks.serializer(), ReadingMarks(), local::mergeMarks)
         syncResource("review", ReadingReviewState.serializer(), ReadingReviewState(), local::mergeReview)
+        syncResource("reader", ReaderSyncArchive.serializer(), ReaderSyncArchive(), local::mergeReader)
         if (recommendations) syncResource("recommendations", RecommendationSyncArchive.serializer(), RecommendationSyncArchive(), local::mergeRecommendations)
     }
 }

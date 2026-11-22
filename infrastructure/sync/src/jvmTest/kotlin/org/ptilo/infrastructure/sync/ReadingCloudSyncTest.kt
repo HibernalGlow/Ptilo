@@ -65,6 +65,7 @@ class ReadingCloudSyncTest {
         override suspend fun mergeMarks(accountId: Long, remote: ReadingMarks) = marks.merge(remote).also { marks = it }
         override suspend fun mergeReview(accountId: Long, remote: ReadingReviewState) = remote
         override suspend fun mergeRecommendations(accountId: Long, remote: RecommendationSyncArchive) = remote
+        override suspend fun mergeReader(accountId: Long, remote: ReaderSyncArchive) = remote
     }
 
     private class FakeDav(private val ignoreCondition: Boolean = false) : Interceptor {
