@@ -39,6 +39,8 @@ import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.network.PixivNetworkMode
 import org.ptilo.core.domain.network.PixivNetworkTarget
 import org.ptilo.infrastructure.network.PixivNetworkFactory
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.globe
@@ -78,10 +80,18 @@ internal fun PtiloNetworkModeSettings(settings: PtiloSettings, onUpdate: (PtiloS
                 SegmentedListItem(
                     onClick = { editingTarget = target },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                    leadingContent = { Icon(painterResource(target.icon), contentDescription = null) },
+                    leadingContent = {
+                        PtiloDisableSelection {
+                            Icon(painterResource(target.icon), contentDescription = null)
+                        }
+                    },
                     content = { Text(target.displayName) },
                     supportingContent = { Text(mode.displayName, color = colorScheme.primary) },
-                    trailingContent = { Icon(painterResource(Res.drawable.keyboard_arrow_right), contentDescription = null) },
+                    trailingContent = {
+                        PtiloDisableSelection {
+                            Icon(painterResource(Res.drawable.keyboard_arrow_right), contentDescription = null)
+                        }
+                    },
                     colors = listItemColors,
                     shapes = segmentedListItemShapes(index, PixivNetworkTarget.entries.size)
                 )
@@ -140,9 +150,11 @@ internal fun PixivTransportPickerContent(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${target.displayName} · 连接方式", style = typography.titleLargeEmphasized, modifier = Modifier.semantics { heading() })
-            Text(target.purpose, style = typography.bodyMedium, color = colorScheme.onSurfaceVariant)
+        PtiloSelectionContainer {
+            Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("${target.displayName} · 连接方式", style = typography.titleLargeEmphasized, modifier = Modifier.semantics { heading() })
+                Text(target.purpose, style = typography.bodyMedium, color = colorScheme.onSurfaceVariant)
+            }
         }
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             PixivNetworkMode.entries.forEachIndexed { index, mode ->
@@ -159,7 +171,11 @@ internal fun PixivTransportPickerContent(
                             color = if (unavailable == null) colorScheme.onSurfaceVariant else colorScheme.onSurface
                         )
                     },
-                    trailingContent = { RadioButton(selected = selected == mode, enabled = unavailable == null, onClick = null) },
+                    trailingContent = {
+                        PtiloDisableSelection {
+                            RadioButton(selected = selected == mode, enabled = unavailable == null, onClick = null)
+                        }
+                    },
                     colors = listItemColors,
                     shapes = segmentedListItemShapes(index, PixivNetworkMode.entries.size)
                 )

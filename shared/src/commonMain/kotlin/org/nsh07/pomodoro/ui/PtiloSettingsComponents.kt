@@ -36,6 +36,10 @@ import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.clear
+import androidx.compose.ui.tooling.preview.Preview
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
 
 /**
  * 设置页内部快速跳转分区锚点（参考图 `1/3 · 导出 ⌄` 下拉胶囊）。
@@ -88,12 +92,14 @@ fun DetailPaneScaffold(
                     subtitle = { Text(subtitle) },
                     navigationIcon = {
                         if (onBack != null) {
-                            FilledTonalIconButton(
-                                onClick = onBack,
-                                shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.padding(start = 8.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
+                            PtiloDisableSelection {
+                                FilledTonalIconButton(
+                                    onClick = onBack,
+                                    shapes = IconButtonDefaults.shapes(),
+                                    modifier = Modifier.padding(start = 8.dp)
+                                ) {
+                                    Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
+                                }
                             }
                         }
                     },
@@ -157,7 +163,8 @@ fun SettingSectionJumpPill(
     var expanded by remember { mutableStateOf(false) }
     val current = sections.getOrNull(activeIndex) ?: sections.first()
 
-    Box(modifier = modifier) {
+    PtiloDisableSelection {
+        Box(modifier = modifier) {
         Surface(
             shape = CircleShape,
             color = colorScheme.surfaceContainerHigh,
@@ -279,6 +286,7 @@ fun SettingSectionJumpPill(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -301,28 +309,65 @@ fun ExpressiveSwitchItem(
         },
         enabled = enabled,
         modifier = modifier,
-        leadingContent = { Icon(painterResource(icon), contentDescription = null) },
+        leadingContent = {
+            PtiloDisableSelection {
+                Icon(painterResource(icon), contentDescription = null)
+            }
+        },
         content = { Text(title) },
         supportingContent = { Text(description) },
         trailingContent = {
-            Switch(
-                checked = checked,
-                enabled = enabled,
-                onCheckedChange = {
-                    haptic.performToggle(it)
-                    onCheckedChange(it)
-                },
-                thumbContent = {
-                    Icon(
-                        painter = painterResource(if (checked) Res.drawable.check else Res.drawable.clear),
-                        contentDescription = null,
-                        modifier = Modifier.size(SwitchDefaults.IconSize)
-                    )
-                },
-                colors = switchColors
-            )
+            PtiloDisableSelection {
+                Switch(
+                    checked = checked,
+                    enabled = enabled,
+                    onCheckedChange = {
+                        haptic.performToggle(it)
+                        onCheckedChange(it)
+                    },
+                    thumbContent = {
+                        Icon(
+                            painter = painterResource(if (checked) Res.drawable.check else Res.drawable.clear),
+                            contentDescription = null,
+                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                        )
+                    },
+                    colors = switchColors
+                )
+            }
         },
         colors = listItemColors,
         shapes = segmentedListItemShapes(index, count)
     )
+}
+
+@Preview
+@Composable
+private fun PtiloSettingsComponentsPreview() {
+    TomatoTheme(darkTheme = false, dynamicColor = false) {
+        Surface {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SettingSectionJumpPill(
+                    sections = listOf(
+                        SettingJumpSection("连接方式", 0, Res.drawable.check),
+                        SettingJumpSection("安全 DNS", 1, Res.drawable.clear)
+                    ),
+                    activeIndex = 0,
+                    onSelectSection = {}
+                )
+                ExpressiveSwitchItem(
+                    checked = true,
+                    icon = Res.drawable.check,
+                    title = "启用功能",
+                    description = "测试开关组件及其手势安全性",
+                    index = 0,
+                    count = 1,
+                    onCheckedChange = {}
+                )
+            }
+        }
+    }
 }

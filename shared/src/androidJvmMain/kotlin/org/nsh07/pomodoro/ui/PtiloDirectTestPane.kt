@@ -6,7 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -145,13 +146,17 @@ internal fun PtiloDirectTestPane(settings: PtiloSettings, bottomPadding: Dp, onB
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (running) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                Text(
-                                    if (running) "测试中…" else snapshot?.overall?.label() ?: failureMessage.orEmpty(),
-                                    style = MaterialTheme.typography.titleLarge
-                                )
-                                snapshot?.overallSub?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                                if (failureMessage != null && snapshot?.overallSub != failureMessage && snapshot != null) {
-                                    Text(failureMessage.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                                PtiloSelectionContainer {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            if (running) "测试中…" else snapshot?.overall?.label() ?: failureMessage.orEmpty(),
+                                            style = MaterialTheme.typography.titleLarge
+                                        )
+                                        snapshot?.overallSub?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                                        if (failureMessage != null && snapshot?.overallSub != failureMessage && snapshot != null) {
+                                            Text(failureMessage.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -204,10 +209,12 @@ internal fun PtiloDirectTestPane(settings: PtiloSettings, bottomPadding: Dp, onB
                 illustReport?.let { report -> item { DirectTargetCard(report) } }
                 if (reportLog.isNotBlank()) {
                     item {
-                        TextButton(onClick = { showLog = !showLog }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(if (showLog) "收起原始日志" else "展开原始日志")
+                        PtiloDisableSelection {
+                            TextButton(onClick = { showLog = !showLog }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(if (showLog) "收起原始日志" else "展开原始日志")
+                            }
                         }
-                        if (showLog) SelectionContainer {
+                        if (showLog) PtiloSelectionContainer {
                             Text(reportLog, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth())
                         }
                     }
@@ -216,28 +223,30 @@ internal fun PtiloDirectTestPane(settings: PtiloSettings, bottomPadding: Dp, onB
         }
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                FlowRow(
-                    modifier = Modifier.widthIn(max = PANE_MAX_WIDTH).fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding + 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        enabled = !running && !invalidId,
-                        onClick = { startTest() },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text(if (lastTestSettings == null) "开始测试" else "重新测试") }
-                    if (running) {
-                        OutlinedButton(onClick = { cancel() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("取消") }
+                PtiloDisableSelection {
+                    FlowRow(
+                        modifier = Modifier.widthIn(max = PANE_MAX_WIDTH).fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding + 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            enabled = !running && !invalidId,
+                            onClick = { startTest() },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text(if (lastTestSettings == null) "开始测试" else "重新测试") }
+                        if (running) {
+                            OutlinedButton(onClick = { cancel() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("取消") }
+                        }
+                        OutlinedButton(
+                            enabled = reportLog.isNotBlank(),
+                            onClick = {
+                                clipboard.setText(AnnotatedString(reportLog))
+                                logCopied = true
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text(if (logCopied) "日志已复制" else "复制日志") }
                     }
-                    OutlinedButton(
-                        enabled = reportLog.isNotBlank(),
-                        onClick = {
-                            clipboard.setText(AnnotatedString(reportLog))
-                            logCopied = true
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text(if (logCopied) "日志已复制" else "复制日志") }
                 }
             }
         }
@@ -258,7 +267,9 @@ private fun DirectTestToggle(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        PtiloDisableSelection {
+            Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

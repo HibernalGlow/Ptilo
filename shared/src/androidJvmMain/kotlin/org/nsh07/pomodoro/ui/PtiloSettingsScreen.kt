@@ -32,6 +32,8 @@ import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.domain.PtiloSettings
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.backup
@@ -204,12 +206,14 @@ fun PtiloSettingsScreen(
                 TopAppBar(
                     navigationIcon = {
                         if (onBack != null) {
-                            FilledTonalIconButton(
-                                onClick = onBack,
-                                shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.padding(start = 8.dp, end = 4.dp).size(38.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
+                            PtiloDisableSelection {
+                                FilledTonalIconButton(
+                                    onClick = onBack,
+                                    shapes = IconButtonDefaults.shapes(),
+                                    modifier = Modifier.padding(start = 8.dp, end = 4.dp).size(38.dp)
+                                ) {
+                                    Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
+                                }
                             }
                         }
                     },
@@ -274,8 +278,10 @@ fun PtiloSettingsScreen(
                             )
                         }
                         if (settingSearchQuery.isNotEmpty()) {
-                            IconButton(onClick = { settingSearchQuery = "" }, modifier = Modifier.size(26.dp)) {
-                                Icon(painterResource(Res.drawable.clear), contentDescription = "清除搜索", modifier = Modifier.size(14.dp))
+                            PtiloDisableSelection {
+                                IconButton(onClick = { settingSearchQuery = "" }, modifier = Modifier.size(26.dp)) {
+                                    Icon(painterResource(Res.drawable.clear), contentDescription = "清除搜索", modifier = Modifier.size(14.dp))
+                                }
                             }
                         }
                     }
@@ -294,20 +300,32 @@ fun PtiloSettingsScreen(
                     if (settingSearchQuery.isNotBlank()) {
                         if (searchMatches.isEmpty()) {
                             item {
-                                Text(
-                                    text = "未找到包含「$settingSearchQuery」的设置项",
-                                    style = typography.bodyMedium,
-                                    color = colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(vertical = 20.dp, horizontal = 8.dp)
-                                )
+                                PtiloSelectionContainer {
+                                    Text(
+                                        text = "未找到包含「$settingSearchQuery」的设置项",
+                                        style = typography.bodyMedium,
+                                        color = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 20.dp, horizontal = 8.dp)
+                                    )
+                                }
                             }
                         } else {
                             itemsIndexed(searchMatches) { index, match ->
                                 SegmentedListItem(
-                                    leadingContent = { Icon(painterResource(match.section.icon), contentDescription = null) },
-                                    supportingContent = { Text(match.description, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    leadingContent = {
+                                        PtiloDisableSelection {
+                                            Icon(painterResource(match.section.icon), contentDescription = null)
+                                        }
+                                    },
+                                    supportingContent = {
+                                        PtiloSelectionContainer {
+                                            Text(match.description, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    },
                                     trailingContent = {
-                                        Text(match.section.title(strings), style = typography.labelSmall, color = colorScheme.primary)
+                                        PtiloDisableSelection {
+                                            Text(match.section.title(strings), style = typography.labelSmall, color = colorScheme.primary)
+                                        }
                                     },
                                     shapes = segmentedListItemShapes(index, searchMatches.size),
                                     colors = listItemColors,
@@ -317,14 +335,20 @@ fun PtiloSettingsScreen(
                                         if (isCompact) showDetailOnCompact = true
                                     }
                                 ) {
-                                    Text(match.title)
+                                    PtiloSelectionContainer {
+                                        Text(match.title)
+                                    }
                                 }
                             }
                         }
                     } else {
                         itemsIndexed(orderedSections) { index, section ->
                             SegmentedListItem(
-                                leadingContent = { Icon(painterResource(section.icon), contentDescription = null) },
+                                leadingContent = {
+                                    PtiloDisableSelection {
+                                        Icon(painterResource(section.icon), contentDescription = null)
+                                    }
+                                },
                                 supportingContent = {
                                     Text(section.subtitle(strings), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 },

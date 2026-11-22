@@ -19,6 +19,8 @@ import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.topListItemShape
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.download.DownloadNaming
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import kotlin.math.roundToInt
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bolt
@@ -76,18 +78,20 @@ internal fun DownloadSettingsDetailPane(
             )
         }
         item {
-            SliderListItem(
-                value = settings.downloadConcurrentTasks.toFloat(),
-                valueRange = 1f..8f,
-                enabled = true,
-                label = s.concurrentTasksLabel,
-                trailingLabel = { "${it.roundToInt()} ${s.threadsUnit}" },
-                trailingIcon = { Icon(painterResource(Res.drawable.bolt), null) },
-                shape = topListItemShape,
-                onValueChangeFinished = { onUpdateSettings(settings.copy(
-                    download = settings.download.copy(downloadConcurrentTasks = it.roundToInt()),
-                )) }
-            )
+            PtiloDisableSelection {
+                SliderListItem(
+                    value = settings.downloadConcurrentTasks.toFloat(),
+                    valueRange = 1f..8f,
+                    enabled = true,
+                    label = s.concurrentTasksLabel,
+                    trailingLabel = { "${it.roundToInt()} ${s.threadsUnit}" },
+                    trailingIcon = { Icon(painterResource(Res.drawable.bolt), null) },
+                    shape = topListItemShape,
+                    onValueChangeFinished = { onUpdateSettings(settings.copy(
+                        download = settings.download.copy(downloadConcurrentTasks = it.roundToInt()),
+                    )) }
+                )
+            }
         }
         item {
             SegmentedListItem(
@@ -127,16 +131,20 @@ internal fun DownloadSettingsDetailPane(
                                 padPageNumber = settings.downloadPadPageNumber,
                             )
                         }
-                        Text(
-                            text = "预览：$previewName",
-                            style = typography.bodySmall,
-                            color = colorScheme.primary
-                        )
-                        Text(
-                            text = "变量：{id} {title} {page} {author} {ext} · 条件块 [?p>1:_p{page}] · 补零 {page:000}",
-                            style = typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant
-                        )
+                        PtiloSelectionContainer {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "预览：$previewName",
+                                    style = typography.bodySmall,
+                                    color = colorScheme.primary
+                                )
+                                Text(
+                                    text = "变量：{id} {title} {page} {author} {ext} · 条件块 [?p>1:_p{page}] · 补零 {page:000}",
+                                    style = typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             )
@@ -164,22 +172,24 @@ internal fun DownloadSettingsDetailPane(
                 content = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                         Text("动图默认打包/转码格式", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            val formats = listOf("ZIP 原始帧" to 0, "GIF 动图" to 1, "WebP 动图" to 2)
-                            formats.forEachIndexed { idx, (label, value) ->
-                                SegmentedButton(
-                                    selected = settings.ugoiraSaveFormat == value,
-                                    onClick = {
-                                        onUpdateSettings(
-                                            settings.copy(
-                                                download = settings.download.copy(ugoiraSaveFormat = value),
-                                                shaftNative = settings.shaftNative.copy(ugoiraSaveFormat = value),
+                        PtiloDisableSelection {
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                val formats = listOf("ZIP 原始帧" to 0, "GIF 动图" to 1, "WebP 动图" to 2)
+                                formats.forEachIndexed { idx, (label, value) ->
+                                    SegmentedButton(
+                                        selected = settings.ugoiraSaveFormat == value,
+                                        onClick = {
+                                            onUpdateSettings(
+                                                settings.copy(
+                                                    download = settings.download.copy(ugoiraSaveFormat = value),
+                                                    shaftNative = settings.shaftNative.copy(ugoiraSaveFormat = value),
+                                                )
                                             )
-                                        )
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = formats.size),
-                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                )
+                                        },
+                                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = formats.size),
+                                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    )
+                                }
                             }
                         }
                     }

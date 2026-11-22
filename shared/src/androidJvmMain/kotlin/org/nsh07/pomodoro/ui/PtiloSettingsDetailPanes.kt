@@ -17,6 +17,8 @@ import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightToolbarDock
 import org.ptilo.core.domain.PtiloSettings
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import kotlin.math.roundToInt
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.check
@@ -62,14 +64,16 @@ internal fun AppearanceSettingsDetailPane(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                         Text(s.languageDesc)
                         val langs = listOf("zh" to "简体中文", "en" to "English", "ja" to "日本語")
-                        SingleChoiceSegmentedButtonRow {
-                            langs.forEachIndexed { idx, (code, label) ->
-                                SegmentedButton(
-                                    selected = appLanguage.equals(code, ignoreCase = true),
-                                    onClick = { onLanguageChange(code) },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = langs.size),
-                                    label = { Text(label) }
-                                )
+                        PtiloDisableSelection {
+                            SingleChoiceSegmentedButtonRow {
+                                langs.forEachIndexed { idx, (code, label) ->
+                                    SegmentedButton(
+                                        selected = appLanguage.equals(code, ignoreCase = true),
+                                        onClick = { onLanguageChange(code) },
+                                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = langs.size),
+                                        label = { Text(label) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -87,24 +91,28 @@ internal fun AppearanceSettingsDetailPane(
                 supportingContent = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         Text("支持左右侧栏停靠、悬浮居中弹窗与底部圆顶展开，也可在详情页顶栏随时切换")
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            DetailPresentationStyle.entries.forEachIndexed { idx, style ->
-                                SegmentedButton(
-                                    selected = settings.detailPresentationStyle == style,
-                                    onClick = { onUpdateSettings(settings.copy(
-                                        artworkDetail = settings.artworkDetail.copy(detailPresentationStyle = style),
-                                    )) },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = DetailPresentationStyle.entries.size),
-                                    label = { Text(style.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                )
+                        PtiloDisableSelection {
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                DetailPresentationStyle.entries.forEachIndexed { idx, style ->
+                                    SegmentedButton(
+                                        selected = settings.detailPresentationStyle == style,
+                                        onClick = { onUpdateSettings(settings.copy(
+                                            artworkDetail = settings.artworkDetail.copy(detailPresentationStyle = style),
+                                        )) },
+                                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = DetailPresentationStyle.entries.size),
+                                        label = { Text(style.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    )
+                                }
                             }
                         }
-                        HideSingleArtworkTabSetting(
-                            checked = settings.hideSingleArtworkTab,
-                            onCheckedChange = { onUpdateSettings(settings.copy(
-                                artworkDetail = settings.artworkDetail.copy(hideSingleArtworkTab = it),
-                            )) }
-                        )
+                        PtiloDisableSelection {
+                            HideSingleArtworkTabSetting(
+                                checked = settings.hideSingleArtworkTab,
+                                onCheckedChange = { onUpdateSettings(settings.copy(
+                                    artworkDetail = settings.artworkDetail.copy(hideSingleArtworkTab = it),
+                                )) }
+                            )
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("按浏览场景设置默认弹开大图", style = typography.bodyMedium)
                             Text(
@@ -112,30 +120,32 @@ internal fun AppearanceSettingsDetailPane(
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant
                             )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                org.ptilo.core.domain.DetailSpotlightContext.entries.forEach { ctx ->
-                                    val enabled = settings.artworkDetail.isMediaSpotlightDefault(ctx)
-                                    FilterChip(
-                                        selected = enabled,
-                                        onClick = {
-                                            onUpdateSettings(settings.copy(
-                                                artworkDetail = settings.artworkDetail.withMediaSpotlightForContext(ctx, !enabled)
-                                            ))
-                                        },
-                                        label = { Text(ctx.displayName, style = typography.labelMedium) },
-                                        leadingIcon = if (enabled) {
-                                            {
-                                                Icon(
-                                                    painterResource(Res.drawable.check),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            }
-                                        } else null
-                                    )
+                            PtiloDisableSelection {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    org.ptilo.core.domain.DetailSpotlightContext.entries.forEach { ctx ->
+                                        val enabled = settings.artworkDetail.isMediaSpotlightDefault(ctx)
+                                        FilterChip(
+                                            selected = enabled,
+                                            onClick = {
+                                                onUpdateSettings(settings.copy(
+                                                    artworkDetail = settings.artworkDetail.withMediaSpotlightForContext(ctx, !enabled)
+                                                ))
+                                            },
+                                            label = { Text(ctx.displayName, style = typography.labelMedium) },
+                                            leadingIcon = if (enabled) {
+                                                {
+                                                    Icon(
+                                                        painterResource(Res.drawable.check),
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                }
+                                            } else null
+                                        )
+                                    }
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -147,28 +157,32 @@ internal fun AppearanceSettingsDetailPane(
                                         color = colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Switch(
-                                    checked = settings.artworkDetail.detailMediaSpotlightShowToolbar,
-                                    onCheckedChange = {
-                                        onUpdateSettings(settings.copy(
-                                            artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightShowToolbar = it)
-                                        ))
-                                    }
-                                )
+                                PtiloDisableSelection {
+                                    Switch(
+                                        checked = settings.artworkDetail.detailMediaSpotlightShowToolbar,
+                                        onCheckedChange = {
+                                            onUpdateSettings(settings.copy(
+                                                artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightShowToolbar = it)
+                                            ))
+                                        }
+                                    )
+                                }
                             }
                             if (settings.artworkDetail.detailMediaSpotlightShowToolbar) {
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    DetailSpotlightToolbarDock.entries.forEachIndexed { idx, dock ->
-                                        SegmentedButton(
-                                            selected = settings.artworkDetail.detailMediaSpotlightToolbarDock == dock,
-                                            onClick = {
-                                                onUpdateSettings(settings.copy(
-                                                    artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightToolbarDock = dock)
-                                                ))
-                                            },
-                                            shape = SegmentedButtonDefaults.itemShape(idx, DetailSpotlightToolbarDock.entries.size),
-                                            label = { Text(dock.displayName, style = typography.labelMedium) }
-                                        )
+                                PtiloDisableSelection {
+                                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                        DetailSpotlightToolbarDock.entries.forEachIndexed { idx, dock ->
+                                            SegmentedButton(
+                                                selected = settings.artworkDetail.detailMediaSpotlightToolbarDock == dock,
+                                                onClick = {
+                                                    onUpdateSettings(settings.copy(
+                                                        artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightToolbarDock = dock)
+                                                    ))
+                                                },
+                                                shape = SegmentedButtonDefaults.itemShape(idx, DetailSpotlightToolbarDock.entries.size),
+                                                label = { Text(dock.displayName, style = typography.labelMedium) }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -181,14 +195,16 @@ internal fun AppearanceSettingsDetailPane(
                                         color = colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Switch(
-                                    checked = settings.artworkDetail.detailMediaSpotlightOverflowSidebar,
-                                    onCheckedChange = {
-                                        onUpdateSettings(settings.copy(
-                                            artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightOverflowSidebar = it)
-                                        ))
-                                    }
-                                )
+                                PtiloDisableSelection {
+                                    Switch(
+                                        checked = settings.artworkDetail.detailMediaSpotlightOverflowSidebar,
+                                        onCheckedChange = {
+                                            onUpdateSettings(settings.copy(
+                                                artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightOverflowSidebar = it)
+                                            ))
+                                        }
+                                    )
+                                }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
@@ -199,14 +215,16 @@ internal fun AppearanceSettingsDetailPane(
                                         color = colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Switch(
-                                    checked = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                                    onCheckedChange = {
-                                        onUpdateSettings(settings.copy(
-                                            artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightHoverToRestore = it)
-                                        ))
-                                    }
-                                )
+                                PtiloDisableSelection {
+                                    Switch(
+                                        checked = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
+                                        onCheckedChange = {
+                                            onUpdateSettings(settings.copy(
+                                                artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightHoverToRestore = it)
+                                            ))
+                                        }
+                                    )
+                                }
                             }
                             if (settings.artworkDetail.detailMediaSpotlightHoverToRestore) {
                                 var hoverDelayDraft by remember(settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs) {
@@ -217,37 +235,43 @@ internal fun AppearanceSettingsDetailPane(
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("移出延迟时间", style = typography.bodyMedium)
-                                    Slider(
-                                        value = hoverDelayDraft,
-                                        onValueChange = { hoverDelayDraft = it },
-                                        valueRange = 200f..1000f,
-                                        steps = 15,
-                                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                                        onValueChangeFinished = {
-                                            val snapped = ((hoverDelayDraft / 50f).roundToInt() * 50).coerceIn(200, 1200)
-                                            onUpdateSettings(settings.copy(
-                                                artworkDetail = settings.artworkDetail.copy(
-                                                    detailMediaSpotlightHoverRestoreDelayMs = snapped
-                                                )
-                                            ))
-                                        }
-                                    )
+                                    PtiloDisableSelection {
+                                        Slider(
+                                            value = hoverDelayDraft,
+                                            onValueChange = { hoverDelayDraft = it },
+                                            valueRange = 200f..1000f,
+                                            steps = 15,
+                                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                            onValueChangeFinished = {
+                                                val snapped = ((hoverDelayDraft / 50f).roundToInt() * 50).coerceIn(200, 1200)
+                                                onUpdateSettings(settings.copy(
+                                                    artworkDetail = settings.artworkDetail.copy(
+                                                        detailMediaSpotlightHoverRestoreDelayMs = snapped
+                                                    )
+                                                ))
+                                            }
+                                        )
+                                    }
                                     val sec = ((hoverDelayDraft / 50f).roundToInt() * 50) / 1000f
-                                    Text("${"%.2f".format(sec)} 秒", style = typography.labelMedium)
+                                    PtiloSelectionContainer {
+                                        Text("${"%.2f".format(sec)} 秒", style = typography.labelMedium)
+                                    }
                                 }
                             }
                         }
                         if (settings.detailPresentationStyle == DetailPresentationStyle.SIDE_PANEL) {
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                DetailSidebarSide.entries.forEachIndexed { idx, side ->
-                                    SegmentedButton(
-                                        selected = settings.detailSidebarSide == side,
-                                        onClick = { onUpdateSettings(settings.copy(
-                                            artworkDetail = settings.artworkDetail.copy(detailSidebarSide = side),
-                                        )) },
-                                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = DetailSidebarSide.entries.size),
-                                        label = { Text(side.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                    )
+                            PtiloDisableSelection {
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                    DetailSidebarSide.entries.forEachIndexed { idx, side ->
+                                        SegmentedButton(
+                                            selected = settings.detailSidebarSide == side,
+                                            onClick = { onUpdateSettings(settings.copy(
+                                                artworkDetail = settings.artworkDetail.copy(detailSidebarSide = side),
+                                            )) },
+                                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = DetailSidebarSide.entries.size),
+                                            label = { Text(side.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                        )
+                                    }
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -263,12 +287,14 @@ internal fun AppearanceSettingsDetailPane(
                                         color = colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Switch(
-                                    checked = settings.detailSidebarPinned,
-                                    onCheckedChange = {
-                                        onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarPinned = it)))
-                                    }
-                                )
+                                PtiloDisableSelection {
+                                    Switch(
+                                        checked = settings.detailSidebarPinned,
+                                        onCheckedChange = {
+                                            onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarPinned = it)))
+                                        }
+                                    )
+                                }
                             }
                             var sidebarWidthDraft by remember(settings.detailSidebarWidthDp) {
                                 mutableFloatStateOf(
@@ -280,20 +306,24 @@ internal fun AppearanceSettingsDetailPane(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("侧栏宽度", style = typography.bodyMedium)
-                                Slider(
-                                    value = sidebarWidthDraft,
-                                    onValueChange = { sidebarWidthDraft = it },
-                                    valueRange = DETAIL_SIDEBAR_MIN_WIDTH_DP.toFloat()..DETAIL_SIDEBAR_MAX_WIDTH_DP.toFloat(),
-                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                                    onValueChangeFinished = {
-                                        onUpdateSettings(settings.copy(
-                                            artworkDetail = settings.artworkDetail.copy(
-                                                detailSidebarWidthDp = sidebarWidthDraft.roundToInt(),
-                                            ),
-                                        ))
-                                    }
-                                )
-                                Text("${sidebarWidthDraft.roundToInt()}dp", style = typography.labelMedium)
+                                PtiloDisableSelection {
+                                    Slider(
+                                        value = sidebarWidthDraft,
+                                        onValueChange = { sidebarWidthDraft = it },
+                                        valueRange = DETAIL_SIDEBAR_MIN_WIDTH_DP.toFloat()..DETAIL_SIDEBAR_MAX_WIDTH_DP.toFloat(),
+                                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                        onValueChangeFinished = {
+                                            onUpdateSettings(settings.copy(
+                                                artworkDetail = settings.artworkDetail.copy(
+                                                    detailSidebarWidthDp = sidebarWidthDraft.roundToInt(),
+                                                ),
+                                            ))
+                                        }
+                                    )
+                                }
+                                PtiloSelectionContainer {
+                                    Text("${sidebarWidthDraft.roundToInt()}dp", style = typography.labelMedium)
+                                }
                             }
                             if (settings.detailSidebarPinned) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -305,16 +335,18 @@ internal fun AppearanceSettingsDetailPane(
                                             color = colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    Switch(
-                                        checked = settings.detailSidebarPlaceholderEnabled,
-                                        onCheckedChange = {
-                                            onUpdateSettings(settings.copy(
-                                                artworkDetail = settings.artworkDetail.copy(
-                                                    detailSidebarPlaceholderEnabled = it,
-                                                ),
-                                            ))
-                                        }
-                                    )
+                                    PtiloDisableSelection {
+                                        Switch(
+                                            checked = settings.detailSidebarPlaceholderEnabled,
+                                            onCheckedChange = {
+                                                onUpdateSettings(settings.copy(
+                                                    artworkDetail = settings.artworkDetail.copy(
+                                                        detailSidebarPlaceholderEnabled = it,
+                                                    ),
+                                                ))
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }

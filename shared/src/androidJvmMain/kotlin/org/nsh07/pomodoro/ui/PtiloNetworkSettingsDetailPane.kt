@@ -20,6 +20,8 @@ import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.ProxyType
 import org.ptilo.core.domain.PtiloSettings
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import kotlin.math.roundToInt
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bolt
@@ -107,39 +109,41 @@ internal fun NetworkSettingsDetailPane(
             )
         }
         item {
-            SliderListItem(
-                value = ImageReadTimeout.clampSeconds(
-                    if (settings.imageReadTimeoutSeconds > 0) settings.imageReadTimeoutSeconds else settings.imageReadTimeout,
-                    settings.directConnect
-                ).toFloat(),
-                valueRange = ImageReadTimeout.MIN_SECONDS.toFloat()..ImageReadTimeout.maxSeconds(settings.directConnect).toFloat(),
-                enabled = true,
-                label = s.imageTimeoutLabel,
-                trailingLabel = { "${it.roundToInt()} ${s.secondsUnit}" },
-                trailingIcon = {
-                    IconButton(onClick = {
-                        val seconds = ImageReadTimeout.defaultSeconds(settings.directConnect)
+            PtiloDisableSelection {
+                SliderListItem(
+                    value = ImageReadTimeout.clampSeconds(
+                        if (settings.imageReadTimeoutSeconds > 0) settings.imageReadTimeoutSeconds else settings.imageReadTimeout,
+                        settings.directConnect
+                    ).toFloat(),
+                    valueRange = ImageReadTimeout.MIN_SECONDS.toFloat()..ImageReadTimeout.maxSeconds(settings.directConnect).toFloat(),
+                    enabled = true,
+                    label = s.imageTimeoutLabel,
+                    trailingLabel = { "${it.roundToInt()} ${s.secondsUnit}" },
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            val seconds = ImageReadTimeout.defaultSeconds(settings.directConnect)
+                            onUpdateSettings(settings.copy(
+                                network = settings.network.copy(
+                                    imageReadTimeout = seconds,
+                                    imageReadTimeoutSeconds = seconds,
+                                ),
+                            ))
+                        }) {
+                            Icon(painterResource(Res.drawable.refresh), contentDescription = "重置")
+                        }
+                    },
+                    shape = bottomListItemShape,
+                    onValueChangeFinished = {
+                        val seconds = it.roundToInt()
                         onUpdateSettings(settings.copy(
                             network = settings.network.copy(
                                 imageReadTimeout = seconds,
                                 imageReadTimeoutSeconds = seconds,
                             ),
                         ))
-                    }) {
-                        Icon(painterResource(Res.drawable.refresh), contentDescription = "重置")
                     }
-                },
-                shape = bottomListItemShape,
-                onValueChangeFinished = {
-                    val seconds = it.roundToInt()
-                    onUpdateSettings(settings.copy(
-                        network = settings.network.copy(
-                            imageReadTimeout = seconds,
-                            imageReadTimeoutSeconds = seconds,
-                        ),
-                    ))
-                }
-            )
+                )
+            }
         }
 
         item { Spacer(Modifier.height(14.dp)) }
@@ -149,7 +153,9 @@ internal fun NetworkSettingsDetailPane(
             SegmentedListItem(
                 onClick = { onUpdateSettings(settings.copy(network = settings.network.copy(imageHostMode = mode))) },
                 leadingContent = {
-                    RadioButton(selected = settings.imageHostMode == mode, onClick = null)
+                    PtiloDisableSelection {
+                        RadioButton(selected = settings.imageHostMode == mode, onClick = null)
+                    }
                 },
                 content = { Text(mode.displayName) },
                 supportingContent = {
@@ -197,14 +203,16 @@ internal fun NetworkSettingsDetailPane(
                             shape = shapes.large,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ProxyType.entries.forEach { p ->
-                                FilterChip(
-                                    selected = settings.desktopProxyType == p,
-                                    onClick = { onUpdateSettings(settings.copy(network = settings.network.copy(desktopProxyType = p))) },
-                                    label = { Text(p.displayName) },
-                                    shape = CircleShape
-                                )
+                        PtiloDisableSelection {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ProxyType.entries.forEach { p ->
+                                    FilterChip(
+                                        selected = settings.desktopProxyType == p,
+                                        onClick = { onUpdateSettings(settings.copy(network = settings.network.copy(desktopProxyType = p))) },
+                                        label = { Text(p.displayName) },
+                                        shape = CircleShape
+                                    )
+                                }
                             }
                         }
                         if (settings.desktopProxyType == ProxyType.HTTP || settings.desktopProxyType == ProxyType.SOCKS5) {
@@ -243,18 +251,24 @@ internal fun NetworkSettingsDetailPane(
             SegmentedListItem(
                 onClick = onRunDiagnostics,
                 enabled = !diagLoading,
-                leadingContent = { Icon(painterResource(Res.drawable.refresh), null) },
+                leadingContent = {
+                    PtiloDisableSelection {
+                        Icon(painterResource(Res.drawable.refresh), null)
+                    }
+                },
                 content = { Text(if (diagLoading) s.diagnosticsRunning else s.diagnosticsRun) },
                 supportingContent = {
                     if (diagnostics == null) {
                         Text(s.diagnosticsDesc)
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            diagnostics.items.forEach { item ->
-                                Text(
-                                    "${if (item.success) "✓" else "✗"} ${item.name}: ${item.message}",
-                                    color = if (item.success) colorScheme.primary else colorScheme.error
-                                )
+                        PtiloSelectionContainer {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                diagnostics.items.forEach { item ->
+                                    Text(
+                                        "${if (item.success) "✓" else "✗"} ${item.name}: ${item.message}",
+                                        color = if (item.success) colorScheme.primary else colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }
