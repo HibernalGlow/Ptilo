@@ -143,6 +143,21 @@ enum class DockStyle(val displayName: String) {
     SIDE_RAIL("左侧边栏")
 }
 
+/** How the SIDE_RAIL dock is rendered on tablet/desktop. */
+@Serializable
+enum class SidebarStyle(val displayName: String) {
+    FLOATING_ISLANDS("悬浮导航岛"),
+    CLASSIC_RAIL("经典侧栏")
+}
+
+/** Where the workspace/artist bubbles appear on phones. */
+@Serializable
+enum class MobileBubblePlacement(val displayName: String) {
+    FLOATING_ABOVE_DOCK("底栏右上方悬浮"),
+    IN_BOTTOM_DOCK("嵌入底栏"),
+    IN_TOP_BAR("显示在标题栏")
+}
+
 @Serializable
 enum class DockLabelMode(val displayName: String) {
     SELECTED_ONLY("仅选中展开"),
@@ -241,8 +256,30 @@ data class PtiloExtensionSettings(
     // 进入关注动态时是否重新请求推荐画师；默认关闭，沿用上次缓存
     val refreshRecommendedArtistsOnFollowingEnter: Boolean = false,
     // 快速回顾视图：复用全站瀑布流 / 社交信息流布局
-    val quickReviewFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY
+    val quickReviewFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    // 信息流多图帖：点击具体图片时直接进入详情页对应页码
+    val openSocialImageAtPage: Boolean = true,
+    // 图片查看器：分页浏览（聚焦 + 露边）或自适应多图网格
+    val imageReaderMode: ImageReaderMode = ImageReaderMode.ENGINE,
+    // 操作绑定预设：默认 / 右手 / 左手（点击网格左右翻页键位互换）
+    val readerBindingPreset: ReaderBindingPreset = ReaderBindingPreset.DEFAULT,
+    // 阅读方向：条漫/右开按 LTR 处理，左开(2)为 RTL
+    val readerReadingDirection: Int = 1,
+    // 自定义操作绑定 v2 JSON（空 = 用预设）；随 settingsJson 跨设备同步
+    val readerBindingsJson: String = "",
+    // 自定义轮盘配置 JSON（空 = 用出厂轮盘）
+    val readerRadialConfigJson: String = "",
+    // 快速回顾：点「完成」把整批标为已读后自动进入下一批
+    val completeBatchAdvances: Boolean = false,
+    // 统一小组件面板布局（按 boardId 隔离，如 me / discover / stats / following_recommended_artists）
+    val widgetBoards: Map<String, WidgetBoardLayout> = emptyMap()
 )
+
+@Serializable
+enum class ImageReaderMode { PAGED, ADAPTIVE, ENGINE }
+
+@Serializable
+enum class ReaderBindingPreset { DEFAULT, RIGHT_HANDED, LEFT_HANDED }
 
 @Serializable
 data class ShaftNativeSettings(

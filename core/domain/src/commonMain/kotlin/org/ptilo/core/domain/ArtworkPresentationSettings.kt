@@ -1,5 +1,18 @@
 package org.ptilo.core.domain
 
+enum class DetailSpotlightContext(
+    val displayName: String,
+    val defaultSpotlight: Boolean
+) {
+    DISCOVER("发现与排行", defaultSpotlight = false),
+    FOLLOWING("关注动态", defaultSpotlight = true),
+    RECOMMENDED_ARTISTS("推荐画师", defaultSpotlight = true),
+    QUICK_REVIEW("快速回顾", defaultSpotlight = true),
+    ARTIST_WORKSPACE("画师主页", defaultSpotlight = true),
+    SEARCH("搜索", defaultSpotlight = false),
+    LIBRARY("收藏与历史", defaultSpotlight = false),
+}
+
 data class ArtworkDetailSettings(
     val hasP0: Boolean = false,
     val useArtworkV3: Boolean = false,
@@ -11,7 +24,20 @@ data class ArtworkDetailSettings(
     val detailSidebarWidthDp: Int = 360,
     val detailSidebarPlaceholderEnabled: Boolean = false,
     val hideSingleArtworkTab: Boolean = true,
-)
+    val detailMediaSpotlightDefault: Boolean = false,
+    val detailMediaSpotlightByContext: Map<String, Boolean> = emptyMap(),
+) {
+    fun isMediaSpotlightDefault(context: DetailSpotlightContext): Boolean =
+        detailMediaSpotlightByContext[context.name]
+            ?: (detailMediaSpotlightDefault || context.defaultSpotlight)
+
+    fun withMediaSpotlightForContext(
+        context: DetailSpotlightContext,
+        enabled: Boolean
+    ): ArtworkDetailSettings = copy(
+        detailMediaSpotlightByContext = detailMediaSpotlightByContext + (context.name to enabled)
+    )
+}
 
 data class ArtworkCardSettings(
     val cardAspectMode: CardAspectMode = CardAspectMode.MASONRY,

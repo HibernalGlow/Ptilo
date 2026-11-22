@@ -356,6 +356,10 @@ object ShaftSettingsCompat {
                 detailSidebarWidthDp = (extObj["detailSidebarWidthDp"]?.jsonPrimitive?.intOrNull ?: 360).coerceIn(280, 640),
                 detailSidebarPlaceholderEnabled = extObj["detailSidebarPlaceholderEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
                 hideSingleArtworkTab = extObj["hideSingleArtworkTab"]?.jsonPrimitive?.booleanOrNull ?: true,
+                detailMediaSpotlightDefault = extObj["detailMediaSpotlightDefault"]?.jsonPrimitive?.booleanOrNull ?: false,
+                detailMediaSpotlightByContext = (extObj["detailMediaSpotlightByContext"] as? JsonObject)?.mapNotNull { (k, v) ->
+                    v.jsonPrimitive.booleanOrNull?.let { k to it }
+                }?.toMap() ?: emptyMap(),
             ),
             navigation = NavigationSettings(
                 bottomBarOrder = sanitized["bottomBarOrder"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -806,6 +810,10 @@ object ShaftSettingsCompat {
                     put("detailSidebarWidthDp", settings.detailSidebarWidthDp)
                     put("detailSidebarPlaceholderEnabled", settings.detailSidebarPlaceholderEnabled)
                     put("hideSingleArtworkTab", settings.hideSingleArtworkTab)
+                    put("detailMediaSpotlightDefault", settings.artworkDetail.detailMediaSpotlightDefault)
+                    put("detailMediaSpotlightByContext", buildJsonObject {
+                        settings.artworkDetail.detailMediaSpotlightByContext.forEach { (k, v) -> put(k, v) }
+                    })
                     putFeedPresentationSettings(settings)
                     put("cardAspectMode", settings.cardAspectMode.name)
                     put("cardInfoStyle", settings.cardInfoStyle.name)

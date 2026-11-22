@@ -11,6 +11,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
 
 /**
@@ -47,7 +48,8 @@ internal fun DetailInspectorHost(
     onMessage: (String?) -> Unit,
     onRequireAuth: () -> Unit,
     onCollapsePlaceholder: () -> Unit,
-    artworkTabs: (@Composable () -> Unit)? = null
+    artworkTabs: (@Composable () -> Unit)? = null,
+    spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER
 ) {
     val scope = rememberCoroutineScope()
 
@@ -121,6 +123,7 @@ internal fun DetailInspectorHost(
         onUpdateSettings = onUpdateSettings,
         onClose = onClose,
         artworkTabs = artworkTabs,
+        spotlightContext = spotlightContext,
         onOpenArtist = { onOpenArtist(illust) },
         onOpenSeries = onOpenSeries,
         onSelectRelated = onSelectRelated,

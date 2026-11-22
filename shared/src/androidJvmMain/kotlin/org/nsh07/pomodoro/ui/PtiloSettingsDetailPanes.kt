@@ -137,6 +137,40 @@ internal fun AppearanceSettingsDetailPane(
                                 artworkDetail = settings.artworkDetail.copy(hideSingleArtworkTab = it),
                             )) }
                         )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("按浏览场景设置默认弹开大图", style = typography.bodyMedium)
+                            Text(
+                                "鼠标悬停图片时会按比例放大并将信息栏推至边缘；可按场景控制打开详情时是否默认弹开（在详情页顶栏切换也会按当前场景记住）",
+                                style = typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                org.ptilo.core.domain.DetailSpotlightContext.entries.forEach { ctx ->
+                                    val enabled = settings.artworkDetail.isMediaSpotlightDefault(ctx)
+                                    FilterChip(
+                                        selected = enabled,
+                                        onClick = {
+                                            onUpdateSettings(settings.copy(
+                                                artworkDetail = settings.artworkDetail.withMediaSpotlightForContext(ctx, !enabled)
+                                            ))
+                                        },
+                                        label = { Text(ctx.displayName, style = typography.labelMedium) },
+                                        leadingIcon = if (enabled) {
+                                            {
+                                                Icon(
+                                                    painterResource(Res.drawable.check),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        } else null
+                                    )
+                                }
+                            }
+                        }
                         if (settings.detailPresentationStyle == DetailPresentationStyle.SIDE_PANEL) {
                             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                                 DetailSidebarSide.entries.forEachIndexed { idx, side ->

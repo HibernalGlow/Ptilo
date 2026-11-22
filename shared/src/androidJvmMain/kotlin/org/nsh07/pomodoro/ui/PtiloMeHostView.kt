@@ -65,9 +65,9 @@ fun PtiloMeHostView(
                     authStatus = authStatus,
                     settings = settings,
                     windowTier = windowTier,
-                    bookmarkCount = bookmarkItems.size,
-                    historyCount = historyItems.size,
-                    taskCount = tasks.size,
+                    bookmarkItems = bookmarkItems,
+                    historyItems = historyItems,
+                    tasks = tasks,
                     bottomPadding = bottomPadding,
                     onOpenAuth = onOpenAuth,
                     onOpenPersonalProfile = onOpenPersonalProfile,
@@ -77,6 +77,11 @@ fun PtiloMeHostView(
                         onSelectLibrarySubTab(tab)
                         onNavigateSub(MeSubDestination.LIBRARY)
                     },
+                    onSelectIllust = onSelectIllust,
+                    onUpdateSettings = onUpdateSettings,
+                    onRefreshTasks = onRefreshTasks,
+                    onRetryFailedTasks = { onRetryTask(null) },
+                    onOpenDownloadFolder = onOpenDownloadFolder,
                     onOpenCardCustomize = onOpenCardCustomize,
                     onOpenDockCustomize = onOpenDockCustomize
                 )
@@ -113,7 +118,8 @@ fun PtiloMeHostView(
                     pixiv = pixivUseCases,
                     onOpenWork = onSelectIllust,
                     onQuickDownload = onQuickDownload,
-                    onShowMessage = onShowMessage
+                    onShowMessage = onShowMessage,
+                    onUpdateSettings = onUpdateSettings
                 )
                 MeSubDestination.DOWNLOADS -> DownloadsPage(
                     tasks = tasks,
