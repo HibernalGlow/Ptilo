@@ -289,7 +289,9 @@ fun ExpressiveSwitchItem(
     description: String,
     index: Int,
     count: Int,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val haptic = LocalHapticFeedback.current
     SegmentedListItem(
@@ -297,12 +299,15 @@ fun ExpressiveSwitchItem(
             haptic.performToggle(!checked)
             onCheckedChange(!checked)
         },
+        enabled = enabled,
+        modifier = modifier,
         leadingContent = { Icon(painterResource(icon), contentDescription = null) },
         content = { Text(title) },
         supportingContent = { Text(description) },
         trailingContent = {
             Switch(
                 checked = checked,
+                enabled = enabled,
                 onCheckedChange = {
                     haptic.performToggle(it)
                     onCheckedChange(it)

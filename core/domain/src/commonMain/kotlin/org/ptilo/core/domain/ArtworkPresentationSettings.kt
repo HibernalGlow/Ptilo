@@ -31,7 +31,6 @@ data class ArtworkDetailSettings(
     val detailMediaSpotlightToolbarDock: DetailSpotlightToolbarDock = DetailSpotlightToolbarDock.ABOVE_RESTORE,
     val detailMediaSpotlightHoverToRestore: Boolean = false,
     val detailMediaSpotlightHoverRestoreDelayMs: Int = 450,
-    val detailMediaSpotlightHoverZoneRatio: Float = 0.56f,
 ) {
     fun isMediaSpotlightDefault(context: DetailSpotlightContext): Boolean =
         detailMediaSpotlightByContext[context.name]
