@@ -2,6 +2,7 @@ package org.ptilo.core.application
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import org.ptilo.core.contracts.BookmarkTagDto
 import org.ptilo.core.contracts.BookmarkTagMigrationResultDto
 import org.ptilo.core.contracts.ErrorCode
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -13,6 +14,19 @@ import kotlin.coroutines.coroutineContext
 
 // 单个 (restrict, workType) 组合最多扫描的页数，防止 next_url 异常导致死循环。
 private const val MIGRATION_MAX_PAGES = 500
+
+/** 读取某作品当前已勾选的收藏标签（网络层已实现，此处补上 Application 调用链）。 */
+suspend fun PixivUseCases.getWorkBookmarkTags(illustId: Long): PtiloResponse<List<BookmarkTagDto>> {
+    val settings = settingsRepository.load()
+    return runCatching {
+        PtiloResponse.success(
+            pixivGateway.getIllustBookmarkDetailTags(settings, illustId),
+            meta = PtiloMeta(command = "bookmarks.tags.work", activeUserId = accountRepository.getActiveAccount()?.userId)
+        )
+    }.getOrElse { err ->
+        PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取作品收藏标签失败", retryable = true)
+    }
+}
 
 /** 按收藏标签分页浏览插画收藏。 */
 suspend fun PixivUseCases.listBookmarksByTag(
