@@ -122,10 +122,6 @@ data class PtiloSettings(
     val downloadPadPageNumber get() = download.downloadPadPageNumber
     val ugoiraSaveFormat get() = download.ugoiraSaveFormat
     val desktopDownloadDir get() = download.desktopDownloadDir
-    val aria2Enabled get() = download.aria2Enabled
-    val aria2RpcUrl get() = download.aria2RpcUrl
-    val aria2RpcSecret get() = download.aria2RpcSecret
-    val aria2RemoteDir get() = download.aria2RemoteDir
 
     val searchDefaultSortType get() = search.searchDefaultSortType
     val searchExitConfirm get() = search.searchExitConfirm
@@ -245,6 +241,8 @@ data class PtiloSettings(
     val cardShowBookmarks get() = cards.cardShowBookmarks
     val cardShowBadges get() = cards.cardShowBadges
     val cardShowQuickDownload get() = cards.cardShowQuickDownload
+    val cardShowTags get() = cards.cardShowTags
+    val socialCardInformation get() = cards.socialCardInformation
 
     val discoverFeedLayout get() = feedPresentation.discoverFeedLayout
     val followingFeedLayout get() = feedPresentation.followingFeedLayout

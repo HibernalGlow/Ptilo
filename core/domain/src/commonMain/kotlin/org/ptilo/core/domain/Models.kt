@@ -63,7 +63,8 @@ data class SearchPreset(
     val autoCheckEnabled: Boolean = true,
     val filterV3: ShaftSearchFilterV3? = null,
     // null = no comparable first page yet; an empty list is a successful empty result.
-    val lastWorkIds: List<Long>? = null
+    val lastWorkIds: List<Long>? = null,
+    val collectionConfig: PresetCollectionConfig = PresetCollectionConfig()
 )
 
 @Serializable
@@ -233,7 +234,14 @@ data class PtiloExtensionSettings(
     val desktopProxyPort: Int = 7890,
     val allowInsecureNoSniImageTls: Boolean = false,
     val externalImageProgram: String = "",
-    val externalNovelProgram: String = ""
+    val externalNovelProgram: String = "",
+    // 推荐画师「更多」视图：瀑布流 / 信息流布局与每位画师展示的作品数量
+    val recommendedArtistsFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val recommendedArtistPreviewCount: Int = 6,
+    // 进入关注动态时是否重新请求推荐画师；默认关闭，沿用上次缓存
+    val refreshRecommendedArtistsOnFollowingEnter: Boolean = false,
+    // 快速回顾视图：复用全站瀑布流 / 社交信息流布局
+    val quickReviewFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY
 )
 
 @Serializable
@@ -288,6 +296,11 @@ data class ShaftNativeSettings(
     val viewHistoryAnimate: Boolean = true,
     val settingsAnimate: Boolean = true,
     val moonAppliedVersions: Map<String, Int> = emptyMap(),
+    // Aria2 远程下载设置 (NAS)（Shaft 根 JSON 字段，随本容器拍平导出）
+    val aria2Enabled: Boolean = false,
+    val aria2RpcUrl: String = "",
+    val aria2RpcSecret: String = "",
+    val aria2RemoteDir: String = "",
 )
 
 @Serializable

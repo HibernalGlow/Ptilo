@@ -41,8 +41,4 @@ data class DownloadSettings(
     val downloadPadPageNumber: Boolean = false,
     val ugoiraSaveFormat: Int = 1,
     val desktopDownloadDir: String = "",
-    val aria2Enabled: Boolean = false,
-    val aria2RpcUrl: String = "",
-    val aria2RpcSecret: String = "",
-    val aria2RemoteDir: String = "",
 )
