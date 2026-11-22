@@ -55,6 +55,8 @@ internal fun PtiloSettings.withFeedPresentationSettings(
                 (extensions["refreshRecommendedArtistsOnFollowingEnter"] as? JsonPrimitive)?.booleanOrNull ?: false,
             quickReviewFeedLayout = extensions.enumSetting("quickReviewFeedLayout", FeedLayoutMode.MASONRY),
             openSocialImageAtPage = (extensions["openSocialImageAtPage"] as? JsonPrimitive)?.booleanOrNull ?: true,
+            externalImageProgram = (extensions["externalImageProgram"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            externalNovelProgram = (extensions["externalNovelProgram"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             imageReaderMode = extensions.enumSetting("imageReaderMode", ImageReaderMode.ENGINE),
             readerBindingPreset = extensions.enumSetting("readerBindingPreset", ReaderBindingPreset.DEFAULT),
             readerReadingDirection = (extensions["readerReadingDirection"] as? JsonPrimitive)?.intOrNull ?: 1,
@@ -87,6 +89,8 @@ internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettin
     put("refreshRecommendedArtistsOnFollowingEnter", settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter)
     put("quickReviewFeedLayout", settings.ptiloExtensions.quickReviewFeedLayout.name)
     put("openSocialImageAtPage", settings.ptiloExtensions.openSocialImageAtPage)
+    put("externalImageProgram", settings.ptiloExtensions.externalImageProgram)
+    put("externalNovelProgram", settings.ptiloExtensions.externalNovelProgram)
     put("imageReaderMode", settings.ptiloExtensions.imageReaderMode.name)
     put("readerBindingPreset", settings.ptiloExtensions.readerBindingPreset.name)
     put("readerReadingDirection", settings.ptiloExtensions.readerReadingDirection)

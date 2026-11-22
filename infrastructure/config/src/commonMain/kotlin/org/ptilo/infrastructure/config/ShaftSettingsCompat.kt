@@ -259,6 +259,7 @@ object ShaftSettingsCompat {
                 aiTagAssistEnabled = extObj["aiTagAssistEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
                 aiTagCustomTags = aiTags,
                 hideBookmarkedInFeeds = extObj["hideBookmarkedInFeeds"]?.jsonPrimitive?.booleanOrNull ?: false,
+                filterMutedInFeeds = extObj["filterMutedInFeeds"]?.jsonPrimitive?.booleanOrNull ?: false,
             ),
             bookmarks = BookmarkSettings(
                 privateStar = sanitized["privateStar"]?.jsonPrimitive?.booleanOrNull ?: false,
@@ -292,6 +293,9 @@ object ShaftSettingsCompat {
                     ?: sanitized["novelFontSize"]?.jsonPrimitive?.intOrNull ?: 18,
                 novelLineSpacing = extObj["novelLineSpacing"]?.jsonPrimitive?.floatOrNull
                     ?: sanitized["novelLineSpacing"]?.jsonPrimitive?.floatOrNull ?: 1.6f,
+                // PtiloSettings.defaultNovelExportFormat reads this field — without importing it
+                // here the export default was permanently empty even though shaftNative held it.
+                defaultNovelExportFormat = sanitized["defaultNovelExportFormat"]?.jsonPrimitive?.content.orEmpty(),
             ),
             download = DownloadSettings(
                 directDownloadAllImage = sanitized["directDownloadAllImage"]?.jsonPrimitive?.booleanOrNull ?: true,
@@ -353,13 +357,19 @@ object ShaftSettingsCompat {
                 detailSidebarSide = extObj["detailSidebarSide"]?.jsonPrimitive?.content
                     ?.let { name -> DetailSidebarSide.entries.find { it.name == name } } ?: DetailSidebarSide.RIGHT,
                 detailSidebarPinned = extObj["detailSidebarPinned"]?.jsonPrimitive?.booleanOrNull ?: true,
-                detailSidebarWidthDp = (extObj["detailSidebarWidthDp"]?.jsonPrimitive?.intOrNull ?: 360).coerceIn(280, 640),
+                // Keep in sync with shared's DETAIL_SIDEBAR_MIN/MAX_WIDTH_DP (280..820); a
+                // narrower clamp here silently shrank user-chosen widths on reload/sync.
+                detailSidebarWidthDp = (extObj["detailSidebarWidthDp"]?.jsonPrimitive?.intOrNull ?: 360).coerceIn(280, 820),
                 detailSidebarPlaceholderEnabled = extObj["detailSidebarPlaceholderEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
                 hideSingleArtworkTab = extObj["hideSingleArtworkTab"]?.jsonPrimitive?.booleanOrNull ?: true,
                 detailMediaSpotlightDefault = extObj["detailMediaSpotlightDefault"]?.jsonPrimitive?.booleanOrNull ?: false,
                 detailMediaSpotlightByContext = (extObj["detailMediaSpotlightByContext"] as? JsonObject)?.mapNotNull { (k, v) ->
                     v.jsonPrimitive.booleanOrNull?.let { k to it }
                 }?.toMap() ?: emptyMap(),
+                detailMediaSpotlightOverflowSidebar = extObj["detailMediaSpotlightOverflowSidebar"]?.jsonPrimitive?.booleanOrNull ?: false,
+                detailMediaSpotlightShowToolbar = extObj["detailMediaSpotlightShowToolbar"]?.jsonPrimitive?.booleanOrNull ?: true,
+                detailMediaSpotlightHoverToRestore = extObj["detailMediaSpotlightHoverToRestore"]?.jsonPrimitive?.booleanOrNull ?: false,
+                detailMediaSpotlightHoverRestoreDelayMs = (extObj["detailMediaSpotlightHoverRestoreDelayMs"]?.jsonPrimitive?.intOrNull ?: 450).coerceIn(200, 1200),
             ),
             navigation = NavigationSettings(
                 bottomBarOrder = sanitized["bottomBarOrder"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -373,6 +383,7 @@ object ShaftSettingsCompat {
                 useAccountAvatarAsDrawerIcon = sanitized["useAccountAvatarAsDrawerIcon"]?.jsonPrimitive?.booleanOrNull ?: false,
                 widgetHideBookmarkButton = sanitized["widgetHideBookmarkButton"]?.jsonPrimitive?.booleanOrNull ?: false,
                 widgetHideRefreshButton = sanitized["widgetHideRefreshButton"]?.jsonPrimitive?.booleanOrNull ?: false,
+                showR18TabInRecommend = extObj["showR18TabInRecommend"]?.jsonPrimitive?.booleanOrNull ?: false,
                 useSidebarNavigation = extObj["useSidebarNavigation"]?.jsonPrimitive?.booleanOrNull ?: false,
                 mobileDockProfile = extObj["mobileDockProfile"].dockProfileOrNull(),
                 desktopDockProfile = extObj["desktopDockProfile"].dockProfileOrNull(),
@@ -731,7 +742,8 @@ object ShaftSettingsCompat {
             put("artworkV3FabPosition", settings.shaftNative.artworkV3FabPosition)
             put("defaultUpscaleModel", settings.shaftNative.defaultUpscaleModel)
             put("defaultRembgModel", settings.shaftNative.defaultRembgModel)
-            put("defaultNovelExportFormat", settings.shaftNative.defaultNovelExportFormat)
+            // Single source of truth: PtiloSettings exposes novelReader's copy to export logic.
+            put("defaultNovelExportFormat", settings.novelReader.defaultNovelExportFormat)
             put("defaultNovelExportEpubOnImages", settings.shaftNative.defaultNovelExportEpubOnImages)
             put("defaultImageResolution", settings.shaftNative.defaultImageResolution)
             put("showChatRoomPushBanner", settings.shaftNative.showChatRoomPushBanner)
@@ -814,6 +826,10 @@ object ShaftSettingsCompat {
                     put("detailMediaSpotlightByContext", buildJsonObject {
                         settings.artworkDetail.detailMediaSpotlightByContext.forEach { (k, v) -> put(k, v) }
                     })
+                    put("detailMediaSpotlightOverflowSidebar", settings.artworkDetail.detailMediaSpotlightOverflowSidebar)
+                    put("detailMediaSpotlightShowToolbar", settings.artworkDetail.detailMediaSpotlightShowToolbar)
+                    put("detailMediaSpotlightHoverToRestore", settings.artworkDetail.detailMediaSpotlightHoverToRestore)
+                    put("detailMediaSpotlightHoverRestoreDelayMs", settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs)
                     putFeedPresentationSettings(settings)
                     put("cardAspectMode", settings.cardAspectMode.name)
                     put("cardInfoStyle", settings.cardInfoStyle.name)
@@ -855,6 +871,8 @@ object ShaftSettingsCompat {
                     put("syncLastSummary", settings.syncLastSummary)
                     put("aiTagAssistEnabled", settings.aiTagAssistEnabled)
                     put("hideBookmarkedInFeeds", settings.hideBookmarkedInFeeds)
+                    put("filterMutedInFeeds", settings.filterMutedInFeeds)
+                    put("showR18TabInRecommend", settings.showR18TabInRecommend)
                     put("presetCollectionConditions", json.encodeToJsonElement(org.ptilo.core.domain.PresetCollectionConditions.serializer(), settings.search.collectionConditions))
                     put("hideSearchObstruction", settings.hideSearchObstruction)
                     put("translateEngine", settings.translateEngine.name)
