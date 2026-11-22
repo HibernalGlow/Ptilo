@@ -25,24 +25,59 @@ data class ReadingDecisionVersion(
     @SerialName("v") val version: ReadingStamp
 )
 
+/** A per-work reset marker. Rows older than [cleared] are discarded during merge. */
+@Serializable
+data class ReadingTombstone(
+    @SerialName("w") val work: ReadingWorkRef,
+    @SerialName("v") val cleared: ReadingStamp
+)
+
 @Serializable
 data class SeenWork(
     @SerialName("w") val work: ReadingWorkRef,
     @SerialName("p") val pages: Set<Int> = emptySet(),
-    @SerialName("d") val decision: ReadingDecisionVersion? = null
+    @SerialName("d") val decision: ReadingDecisionVersion? = null,
+    /** Logical last-change generation for this row; zero means "legacy / undated". */
+    @SerialName("v") val version: ReadingStamp = ReadingStamp()
 ) {
     init { require(pages.all { it >= 0 }) }
 }
 
 @Serializable
-data class ReadingMarks(val works: List<SeenWork> = emptyList()) {
-    fun merge(other: ReadingMarks): ReadingMarks = ReadingMarks(
-        (works + other.works).groupBy { it.work }.map { (work, rows) ->
-            SeenWork(work, rows.flatMap { it.pages }.distinct().sorted().toSet(), rows.mapNotNull { it.decision }
-                .maxWithOrNull(compareBy({ it.version }, { it.decision.ordinal })))
+data class ReadingMarks(
+    val works: List<SeenWork> = emptyList(),
+    @SerialName("cleared") val cleared: List<ReadingTombstone> = emptyList(),
+    /** Account-wide reset generation; supersedes every per-work tombstone. */
+    @SerialName("clearedThrough") val clearedThrough: ReadingStamp = ReadingStamp()
+) {
+    fun merge(other: ReadingMarks): ReadingMarks {
+        val watermark = maxOf(clearedThrough, other.clearedThrough)
+        val tombstones = (cleared + other.cleared)
+            .groupBy { it.work }
+            .mapValues { (_, rows) -> rows.maxOf { it.cleared } }
+            .filterValues { it > watermark }
+            .map { (work, stamp) -> ReadingTombstone(work, stamp) }
+            .sortedWith(compareBy({ it.work.kind }, { it.work.id }))
+            .take(MAX_TOMBSTONES)
+        val byWork = tombstones.associate { it.work to it.cleared }
+        val mergedWorks = (works + other.works).mapNotNull { row ->
+            val clear = maxOf(watermark, byWork[row.work] ?: ReadingStamp())
+            // A zero clear is "no reset"; never drop undated legacy rows because of it.
+            if (clear > ReadingStamp() && row.version <= clear) null else row
+        }.groupBy { it.work }.map { (work, rows) ->
+            SeenWork(
+                work = work,
+                pages = rows.flatMap { it.pages }.distinct().sorted().toSet(),
+                decision = rows.mapNotNull { it.decision }
+                    .maxWithOrNull(compareBy({ it.version }, { it.decision.ordinal })),
+                version = rows.maxOf { it.version }
+            )
         }.sortedWith(compareBy({ it.work.kind }, { it.work.id }))
-    )
+        return ReadingMarks(mergedWorks, tombstones, watermark)
+    }
 }
+
+private const val MAX_TOMBSTONES = 2000
 
 @Serializable
 data class ReadingReviewPreferences(
