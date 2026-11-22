@@ -12,7 +12,9 @@ import kotlinx.serialization.json.put
 import org.ptilo.core.domain.CardInformationPreferences
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.FeedLayoutMode
+import org.ptilo.core.domain.ImageReaderMode
 import org.ptilo.core.domain.MultiImageLayoutMode
+import org.ptilo.core.domain.ReaderBindingPreset
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
 import org.ptilo.core.domain.cardInformation
@@ -51,7 +53,15 @@ internal fun PtiloSettings.withFeedPresentationSettings(
                 ?: DEFAULT_RECOMMENDED_ARTIST_PREVIEW_COUNT,
             refreshRecommendedArtistsOnFollowingEnter =
                 (extensions["refreshRecommendedArtistsOnFollowingEnter"] as? JsonPrimitive)?.booleanOrNull ?: false,
-            quickReviewFeedLayout = extensions.enumSetting("quickReviewFeedLayout", FeedLayoutMode.MASONRY)
+            quickReviewFeedLayout = extensions.enumSetting("quickReviewFeedLayout", FeedLayoutMode.MASONRY),
+            openSocialImageAtPage = (extensions["openSocialImageAtPage"] as? JsonPrimitive)?.booleanOrNull ?: true,
+            imageReaderMode = extensions.enumSetting("imageReaderMode", ImageReaderMode.ENGINE),
+            readerBindingPreset = extensions.enumSetting("readerBindingPreset", ReaderBindingPreset.DEFAULT),
+            readerReadingDirection = (extensions["readerReadingDirection"] as? JsonPrimitive)?.intOrNull ?: 1,
+            readerBindingsJson = (extensions["readerBindingsJson"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            readerRadialConfigJson = (extensions["readerRadialConfigJson"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            completeBatchAdvances = (extensions["completeBatchAdvances"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            widgetBoards = readWidgetBoards(extensions)
         ),
     )
 }
@@ -76,6 +86,14 @@ internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettin
     put("recommendedArtistPreviewCount", settings.ptiloExtensions.recommendedArtistPreviewCount)
     put("refreshRecommendedArtistsOnFollowingEnter", settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter)
     put("quickReviewFeedLayout", settings.ptiloExtensions.quickReviewFeedLayout.name)
+    put("openSocialImageAtPage", settings.ptiloExtensions.openSocialImageAtPage)
+    put("imageReaderMode", settings.ptiloExtensions.imageReaderMode.name)
+    put("readerBindingPreset", settings.ptiloExtensions.readerBindingPreset.name)
+    put("readerReadingDirection", settings.ptiloExtensions.readerReadingDirection)
+    put("readerBindingsJson", settings.ptiloExtensions.readerBindingsJson)
+    put("readerRadialConfigJson", settings.ptiloExtensions.readerRadialConfigJson)
+    put("completeBatchAdvances", settings.ptiloExtensions.completeBatchAdvances)
+    putWidgetBoards(settings.ptiloExtensions.widgetBoards)
 }
 
 internal const val RECOMMENDED_ARTIST_PREVIEW_MIN = 2

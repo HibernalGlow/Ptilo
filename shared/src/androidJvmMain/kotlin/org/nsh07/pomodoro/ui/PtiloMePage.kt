@@ -1,8 +1,5 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -12,44 +9,40 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
-import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
-import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
+import org.nsh07.pomodoro.ui.widgets.DEFAULT_ME_WIDGET_PLACEMENTS
+import org.nsh07.pomodoro.ui.widgets.ME_COMPACT_TO_SQUARE_SPANS
+import org.nsh07.pomodoro.ui.widgets.ME_STANDARD_SPANS
+import org.nsh07.pomodoro.ui.widgets.MeWidgetIds
+import org.nsh07.pomodoro.ui.widgets.PtiloWidgetAccentRole
+import org.nsh07.pomodoro.ui.widgets.PtiloWidgetDescriptor
+import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
+import org.nsh07.pomodoro.ui.widgets.defaultWidgetColumnsForTier
+import org.nsh07.pomodoro.ui.widgets.resolveWidgetBoard
+import org.ptilo.core.contracts.AccountSummaryDto
 import org.ptilo.core.contracts.AuthStatusDto
+import org.ptilo.core.contracts.DownloadTaskDto
+import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.PtiloWidgetBoardIds
+import org.ptilo.core.domain.WidgetBoardLayout
+import org.ptilo.core.domain.WidgetPlacement
+import org.ptilo.core.domain.WidgetSpan
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.bookmark
-import tomato.shared.generated.resources.clocks
-import tomato.shared.generated.resources.download
-import tomato.shared.generated.resources.favorite
-import tomato.shared.generated.resources.grid_view
-import tomato.shared.generated.resources.keyboard_arrow_right
-import tomato.shared.generated.resources.menu
-import tomato.shared.generated.resources.palette
 import tomato.shared.generated.resources.pfp
-import tomato.shared.generated.resources.play
-import tomato.shared.generated.resources.settings
-import tomato.shared.generated.resources.view_day
 
 enum class MeSubDestination(val title: String) {
     ROOT("我的"),
@@ -60,21 +53,11 @@ enum class MeSubDestination(val title: String) {
     SETTINGS("设置与定制")
 }
 
-private data class MeEntrySpec(
-    val icon: DrawableResource,
-    val title: String,
-    val subtitle: String,
-    val badgeText: String? = null,
-    val containerColor: Color,
-    val contentColor: Color,
-    val onClick: () -> Unit
-)
-
 /**
- * Material 3 Expressive「我的 (Me)」中心页：
- * - 桌面/平板端采用居中限宽（1040dp）+ 非对称 Bento 布局：顶部有机形变 Hero 账号卡片 + 4 项语义配色快捷统计磁贴，下方双列并排分组卡片；
- * - 手机端自动折叠为紧凑单列 + 2x2 统计网格；
- * - 每个入口配备独立色调的交互形变图标容器、状态徽章与悬停弹性反馈。
+ * Material 3 Expressive「我的 (Me)」小组件控制台：
+ * - 顶部精简为轻量化 Expressive 账号条（彻底消除与下方收藏/下载入口的重复）；
+ * - 主体由通用 `PtiloWidgetGrid` 驱动，支持长按拖拽排序、快捷尺寸胶囊与右下角拖拽缩放；
+ * - 每个小组件在 1×1 / 2×1 / 2×2 / 4×2 下自适应展示，并支持就地调节功能而无需跳转二级界面。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -82,20 +65,24 @@ fun PtiloMePage(
     authStatus: AuthStatusDto?,
     settings: PtiloSettings,
     windowTier: PtiloWindowTier,
-    bookmarkCount: Int,
-    historyCount: Int,
-    taskCount: Int,
+    bookmarkItems: List<IllustSummaryDto>,
+    historyItems: List<IllustSummaryDto>,
+    tasks: List<DownloadTaskDto>,
     bottomPadding: Dp,
     onOpenAuth: () -> Unit,
     onOpenPersonalProfile: () -> Unit,
     onOpenFollowingUsers: () -> Unit,
     onNavigateSub: (MeSubDestination) -> Unit,
     onOpenLibraryTab: (LibrarySubTab) -> Unit = { onNavigateSub(MeSubDestination.LIBRARY) },
+    onSelectIllust: (IllustSummaryDto) -> Unit = {},
+    onUpdateSettings: (PtiloSettings) -> Unit = {},
+    onRefreshTasks: () -> Unit = {},
+    onRetryFailedTasks: () -> Unit = {},
+    onOpenDownloadFolder: () -> Unit = {},
     onOpenCardCustomize: () -> Unit,
     onOpenDockCustomize: () -> Unit
 ) {
     val isPhone = windowTier == PtiloWindowTier.PHONE
-    val isDesktop = windowTier == PtiloWindowTier.DESKTOP
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 14.dp
         PtiloWindowTier.TABLET -> 20.dp
@@ -103,89 +90,175 @@ fun PtiloMePage(
     }
     val activeAccount = authStatus?.activeAccount
     val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
-    val watchLaterCount = watchLaterItems.size
 
-    val contentEntries = listOf(
-        MeEntrySpec(
-            icon = Res.drawable.view_day,
-            title = "收藏 · 稍后再看 · 历史",
-            subtitle = "已收藏 $bookmarkCount · 稍后再看 $watchLaterCount · 历史 $historyCount",
-            badgeText = if (bookmarkCount + watchLaterCount > 0) "${bookmarkCount + watchLaterCount}" else null,
-            containerColor = colorScheme.primaryContainer,
-            contentColor = colorScheme.onPrimaryContainer,
-            onClick = { onOpenLibraryTab(LibrarySubTab.BOOKMARKS) }
-        ),
-        MeEntrySpec(
-            icon = Res.drawable.play,
-            title = MeSubDestination.QUICK_REVIEW.title,
-            subtitle = "补看关注画师的更新，也可回顾收藏和浏览历史",
-            containerColor = colorScheme.secondaryContainer,
-            contentColor = colorScheme.onSecondaryContainer,
-            onClick = { onNavigateSub(MeSubDestination.QUICK_REVIEW) }
-        ),
-        MeEntrySpec(
-            icon = Res.drawable.download,
-            title = "下载管理",
-            subtitle = "任务队列、进度监控与断点续传",
-            badgeText = if (taskCount > 0) "$taskCount 任务" else null,
-            containerColor = colorScheme.tertiaryContainer,
-            contentColor = colorScheme.onTertiaryContainer,
-            onClick = { onNavigateSub(MeSubDestination.DOWNLOADS) }
-        ),
-        MeEntrySpec(
-            icon = Res.drawable.pfp,
-            title = "关注画师列表",
-            subtitle = "管理公开关注与私密关注创作者",
-            containerColor = colorScheme.primaryContainer.copy(alpha = 0.78f),
-            contentColor = colorScheme.onPrimaryContainer,
-            onClick = onOpenFollowingUsers
-        ),
-        MeEntrySpec(
-            icon = Res.drawable.view_day,
-            title = "数据中心 · Statistics",
-            subtitle = "浏览行为、标签偏好、来源转化与图库增长",
-            containerColor = colorScheme.secondaryContainer,
-            contentColor = colorScheme.onSecondaryContainer,
-            onClick = { onNavigateSub(MeSubDestination.STATS) }
-        )
-    )
+    val savedBoard = settings.ptiloExtensions.widgetBoards[PtiloWidgetBoardIds.ME]
+    var placements by remember(savedBoard) {
+        mutableStateOf(resolveWidgetBoard(savedBoard, DEFAULT_ME_WIDGET_PLACEMENTS))
+    }
+    var isEditing by remember { mutableStateOf(false) }
 
-    val settingEntries = listOf(
-        MeEntrySpec(
-            icon = Res.drawable.grid_view,
-            title = "插画卡片自定义",
-            subtitle = "${settings.cardAspectMode.displayName} · ${settings.cardInfoStyle.displayName}",
-            badgeText = settings.cardAspectMode.displayName,
-            containerColor = colorScheme.secondaryContainer,
-            contentColor = colorScheme.onSecondaryContainer,
-            onClick = onOpenCardCustomize
-        ),
-        MeEntrySpec(
-            icon = Res.drawable.menu,
-            title = "Dock 与 Tab 顺序",
-            subtitle = "${ptiloDockPlatform.label} · 独立入口、顺序与启动页",
-            badgeText = settings.activeDockProfile.styleAt(windowTier).displayName,
-            containerColor = colorScheme.tertiaryContainer,
-            contentColor = colorScheme.onTertiaryContainer,
-            onClick = onOpenDockCustomize
-        ),
-        MeEntrySpec(
-            icon = Res.drawable.palette,
-            title = "外观、主题、形状与顶栏",
-            subtitle = "Tomato 动态主题 · M3E 随机形状 · 标题栏定制",
-            containerColor = colorScheme.primaryContainer,
-            contentColor = colorScheme.onPrimaryContainer,
-            onClick = { onNavigateSub(MeSubDestination.SETTINGS) }
-        ),
-        MeEntrySpec(
-            icon = Res.drawable.settings,
-            title = "全部系统设置",
-            subtitle = "网络直连/图床 · 屏蔽管理 · 同步备份与下载路径",
-            containerColor = colorScheme.surfaceContainerHighest,
-            contentColor = colorScheme.onSurfaceVariant,
-            onClick = { onNavigateSub(MeSubDestination.SETTINGS) }
+    fun persistBoard(nextItems: List<WidgetPlacement>) {
+        val nextBoards = settings.ptiloExtensions.widgetBoards + (PtiloWidgetBoardIds.ME to WidgetBoardLayout(nextItems))
+        onUpdateSettings(
+            settings.copy(
+                ptiloExtensions = settings.ptiloExtensions.copy(widgetBoards = nextBoards)
+            )
         )
-    )
+    }
+
+    val descriptors = remember(
+        settings,
+        windowTier,
+        bookmarkItems,
+        watchLaterItems,
+        historyItems,
+        tasks
+    ) {
+        mapOf(
+            MeWidgetIds.LIBRARY to PtiloWidgetDescriptor(
+                id = MeWidgetIds.LIBRARY,
+                title = "收藏与足迹",
+                subtitle = "收藏 · 稍后再看 · 浏览历史",
+                defaultSpan = WidgetSpan.SQUARE_2X2,
+                supportedSpans = ME_STANDARD_SPANS,
+                accentRole = PtiloWidgetAccentRole.PRIMARY
+            ) {
+                MeLibraryWidget(
+                    scope = this,
+                    settings = settings,
+                    bookmarkItems = bookmarkItems,
+                    watchLaterItems = watchLaterItems,
+                    historyItems = historyItems,
+                    onOpenLibraryTab = onOpenLibraryTab,
+                    onSelectIllust = onSelectIllust
+                )
+            },
+            MeWidgetIds.DOWNLOADS to PtiloWidgetDescriptor(
+                id = MeWidgetIds.DOWNLOADS,
+                title = "下载队列",
+                subtitle = "任务进度、重试与目录直达",
+                defaultSpan = WidgetSpan.WIDE_2X1,
+                supportedSpans = ME_STANDARD_SPANS,
+                accentRole = PtiloWidgetAccentRole.TERTIARY
+            ) {
+                MeDownloadsWidget(
+                    scope = this,
+                    tasks = tasks,
+                    onOpenDownloads = { onNavigateSub(MeSubDestination.DOWNLOADS) },
+                    onRefreshTasks = onRefreshTasks,
+                    onRetryFailed = onRetryFailedTasks,
+                    onOpenDownloadFolder = onOpenDownloadFolder
+                )
+            },
+            MeWidgetIds.CARD_STYLE to PtiloWidgetDescriptor(
+                id = MeWidgetIds.CARD_STYLE,
+                title = "插画卡片",
+                subtitle = "比例与信息叠层就地调节",
+                defaultSpan = WidgetSpan.WIDE_2X1,
+                supportedSpans = ME_STANDARD_SPANS,
+                accentRole = PtiloWidgetAccentRole.SECONDARY
+            ) {
+                MeCardStyleWidget(
+                    scope = this,
+                    settings = settings,
+                    onUpdateSettings = onUpdateSettings,
+                    onOpenCardCustomize = onOpenCardCustomize
+                )
+            },
+            MeWidgetIds.APPEARANCE to PtiloWidgetDescriptor(
+                id = MeWidgetIds.APPEARANCE,
+                title = "外观与主题",
+                subtitle = "明暗模式、色板与 M3E 形变",
+                defaultSpan = WidgetSpan.SQUARE_2X2,
+                supportedSpans = ME_STANDARD_SPANS,
+                accentRole = PtiloWidgetAccentRole.PRIMARY
+            ) {
+                MeAppearanceWidget(
+                    scope = this,
+                    settings = settings,
+                    onUpdateSettings = onUpdateSettings,
+                    onOpenSettings = { onNavigateSub(MeSubDestination.SETTINGS) }
+                )
+            },
+            MeWidgetIds.DOCK_NAV to PtiloWidgetDescriptor(
+                id = MeWidgetIds.DOCK_NAV,
+                title = "Dock 与导航",
+                subtitle = "底栏 / 侧边栏样式就地切换",
+                defaultSpan = WidgetSpan.WIDE_2X1,
+                supportedSpans = ME_COMPACT_TO_SQUARE_SPANS,
+                accentRole = PtiloWidgetAccentRole.TERTIARY
+            ) {
+                MeDockNavWidget(
+                    scope = this,
+                    settings = settings,
+                    windowTier = windowTier,
+                    onUpdateSettings = onUpdateSettings,
+                    onOpenDockCustomize = onOpenDockCustomize
+                )
+            },
+            MeWidgetIds.SYSTEM_QUICK to PtiloWidgetDescriptor(
+                id = MeWidgetIds.SYSTEM_QUICK,
+                title = "图床与系统",
+                subtitle = "图片镜像与直连快捷切换",
+                defaultSpan = WidgetSpan.WIDE_2X1,
+                supportedSpans = ME_COMPACT_TO_SQUARE_SPANS,
+                accentRole = PtiloWidgetAccentRole.NEUTRAL
+            ) {
+                MeSystemQuickWidget(
+                    scope = this,
+                    settings = settings,
+                    onUpdateSettings = onUpdateSettings,
+                    onOpenSettings = { onNavigateSub(MeSubDestination.SETTINGS) }
+                )
+            },
+            MeWidgetIds.QUICK_REVIEW to PtiloWidgetDescriptor(
+                id = MeWidgetIds.QUICK_REVIEW,
+                title = "快速回顾",
+                subtitle = "补看关注更新与历史收藏",
+                defaultSpan = WidgetSpan.WIDE_2X1,
+                supportedSpans = ME_STANDARD_SPANS,
+                accentRole = PtiloWidgetAccentRole.SECONDARY
+            ) {
+                MeQuickReviewWidget(
+                    scope = this,
+                    settings = settings,
+                    onUpdateSettings = onUpdateSettings,
+                    onOpenQuickReview = { onNavigateSub(MeSubDestination.QUICK_REVIEW) }
+                )
+            },
+            MeWidgetIds.STATISTICS to PtiloWidgetDescriptor(
+                id = MeWidgetIds.STATISTICS,
+                title = "数据中心",
+                subtitle = "浏览行为、标签偏好与统计",
+                defaultSpan = WidgetSpan.COMPACT_1X1,
+                supportedSpans = ME_STANDARD_SPANS,
+                accentRole = PtiloWidgetAccentRole.PRIMARY
+            ) {
+                MeStatisticsWidget(
+                    scope = this,
+                    bookmarkCount = bookmarkItems.size,
+                    watchLaterCount = watchLaterItems.size,
+                    historyCount = historyItems.size,
+                    taskCount = tasks.size,
+                    onOpenStats = { onNavigateSub(MeSubDestination.STATS) }
+                )
+            },
+            MeWidgetIds.FOLLOWING_ARTISTS to PtiloWidgetDescriptor(
+                id = MeWidgetIds.FOLLOWING_ARTISTS,
+                title = "关注画师",
+                subtitle = "管理公开与私密关注创作者",
+                defaultSpan = WidgetSpan.COMPACT_1X1,
+                supportedSpans = ME_COMPACT_TO_SQUARE_SPANS,
+                accentRole = PtiloWidgetAccentRole.SECONDARY
+            ) {
+                MeFollowingArtistsWidget(
+                    scope = this,
+                    settings = settings,
+                    onOpenFollowingUsers = onOpenFollowingUsers
+                )
+            }
+        )
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -196,104 +269,59 @@ fun PtiloMePage(
                 start = horizontalPad,
                 end = horizontalPad,
                 top = 10.dp,
-                bottom = bottomPadding + 8.dp
+                bottom = bottomPadding + 12.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(if (isPhone) 16.dp else 20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isPhone) 14.dp else 18.dp),
             modifier = Modifier
                 .fillMaxHeight()
                 .widthIn(max = 1040.dp)
                 .fillMaxWidth()
         ) {
-            // 1. Expressive Hero 账号卡片 + 4 项语义配色 Bento 快捷统计磁贴
-            item(key = "me_hero") {
-                MeHeroProfileCard(
+            item(key = "me_compact_account_header") {
+                MeCompactAccountHeader(
                     activeAccount = activeAccount,
                     settings = settings,
                     isPhone = isPhone,
-                    isDesktop = isDesktop,
-                    bookmarkCount = bookmarkCount,
-                    watchLaterCount = watchLaterCount,
-                    historyCount = historyCount,
-                    taskCount = taskCount,
                     onOpenAuth = onOpenAuth,
                     onOpenPersonalProfile = onOpenPersonalProfile,
-                    onOpenLibraryTab = onOpenLibraryTab,
-                    onOpenDownloads = { onNavigateSub(MeSubDestination.DOWNLOADS) },
                     modifier = Modifier.expressiveStaggeredEntrance(index = 0)
                 )
             }
 
-            // 2. 分组功能入口（桌面/平板双列并排，手机单列堆叠）
-            if (!isPhone) {
-                item(key = "me_bento_columns") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        MeSectionColumn(
-                            title = "个人内容与工具",
-                            countLabel = "${contentEntries.size} 项",
-                            groupKey = "me_content",
-                            entries = contentEntries,
-                            modifier = Modifier
-                                .weight(1f)
-                                .expressiveStaggeredEntrance(index = 1)
-                        )
-                        MeSectionColumn(
-                            title = "个性化与系统设置",
-                            countLabel = "${settingEntries.size} 项",
-                            groupKey = "me_settings",
-                            entries = settingEntries,
-                            modifier = Modifier
-                                .weight(1f)
-                                .expressiveStaggeredEntrance(index = 2)
-                        )
-                    }
-                }
-            } else {
-                item(key = "me_content_section") {
-                    MeSectionColumn(
-                        title = "个人内容与工具",
-                        countLabel = "${contentEntries.size} 项",
-                        groupKey = "me_content",
-                        entries = contentEntries,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .expressiveStaggeredEntrance(index = 1)
-                    )
-                }
-                item(key = "me_settings_section") {
-                    MeSectionColumn(
-                        title = "个性化与系统设置",
-                        countLabel = "${settingEntries.size} 项",
-                        groupKey = "me_settings",
-                        entries = settingEntries,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .expressiveStaggeredEntrance(index = 2)
-                    )
-                }
+            item(key = "me_widget_board") {
+                PtiloWidgetGrid(
+                    placements = placements,
+                    descriptors = descriptors,
+                    columns = defaultWidgetColumnsForTier(windowTier),
+                    isEditing = isEditing,
+                    onEditingChange = { isEditing = it },
+                    onPlacementsChange = { next, persist ->
+                        placements = next
+                        if (persist) persistBoard(next)
+                    },
+                    onResetDefault = {
+                        placements = DEFAULT_ME_WIDGET_PLACEMENTS
+                        persistBoard(DEFAULT_ME_WIDGET_PLACEMENTS)
+                    },
+                    cellHeight = if (isPhone) 132.dp else 144.dp,
+                    spacing = if (isPhone) 10.dp else 12.dp
+                )
             }
         }
     }
 }
 
+/**
+ * 精简版 Expressive 账号头部条：只承担身份展示与主页/切换账号入口，不再与下方小组件重复统计磁贴。
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MeHeroProfileCard(
-    activeAccount: org.ptilo.core.contracts.AccountSummaryDto?,
+private fun MeCompactAccountHeader(
+    activeAccount: AccountSummaryDto?,
     settings: PtiloSettings,
     isPhone: Boolean,
-    isDesktop: Boolean,
-    bookmarkCount: Int,
-    watchLaterCount: Int,
-    historyCount: Int,
-    taskCount: Int,
     onOpenAuth: () -> Unit,
     onOpenPersonalProfile: () -> Unit,
-    onOpenLibraryTab: (LibrarySubTab) -> Unit,
-    onOpenDownloads: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val avatarInteraction = remember { MutableInteractionSource() }
@@ -319,11 +347,6 @@ private fun MeHeroProfileCard(
         groupKey = "me_hero_decor",
         index = 0
     )
-    val accentDecorShape = rememberRoleMorphShape(
-        role = ExpressiveShapeRole.MEDIA_ACCENT,
-        groupKey = "me_hero_decor",
-        index = 1
-    )
 
     Surface(
         shape = shapes.extraLargeIncreased,
@@ -333,619 +356,132 @@ private fun MeHeroProfileCard(
         modifier = modifier.fillMaxWidth()
     ) {
         Box(modifier = Modifier.fillMaxWidth().clip(shapes.extraLargeIncreased)) {
-            // 有机 M3E 低饱和几何装饰层（纯视觉氛围，不干扰信息阅读）
             Surface(
                 shape = heroDecorShape,
-                color = colorScheme.primaryContainer.copy(alpha = 0.22f),
+                color = colorScheme.primaryContainer.copy(alpha = 0.2f),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 34.dp, y = (-38).dp)
-                    .size(if (isPhone) 120.dp else 168.dp)
-            ) {}
-            Surface(
-                shape = accentDecorShape,
-                color = colorScheme.tertiaryContainer.copy(alpha = 0.16f),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .offset(x = (-28).dp, y = 42.dp)
-                    .size(if (isPhone) 96.dp else 128.dp)
+                    .offset(x = 30.dp, y = (-34).dp)
+                    .size(if (isPhone) 104.dp else 136.dp)
             ) {}
 
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(if (isPhone) 16.dp else 22.dp),
-                verticalArrangement = Arrangement.spacedBy(if (isPhone) 16.dp else 18.dp)
-            ) {
-                // 账号信息与操作行
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (isPhone) 12.dp else 16.dp)
-                ) {
-                    if (activeAccount != null) {
-                        PtiloAuthorAvatar(
-                            avatarUrl = activeAccount.avatarUrl,
-                            authorName = activeAccount.userName,
-                            settings = settings,
-                            size = if (isPhone) 56.dp else 64.dp,
-                            shape = avatarShape,
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    scaleX = avatarScale
-                                    scaleY = avatarScale
-                                }
-                                .clickable(
-                                    interactionSource = avatarInteraction,
-                                    indication = null,
-                                    onClick = onOpenPersonalProfile
-                                )
-                        )
-                    } else {
-                        Surface(
-                            onClick = onOpenAuth,
-                            interactionSource = avatarInteraction,
-                            shape = avatarShape,
-                            color = colorScheme.primaryContainer,
-                            contentColor = colorScheme.onPrimaryContainer,
-                            modifier = Modifier
-                                .size(if (isPhone) 56.dp else 64.dp)
-                                .graphicsLayer {
-                                    scaleX = avatarScale
-                                    scaleY = avatarScale
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painterResource(Res.drawable.pfp),
-                                    contentDescription = "个人账号",
-                                    modifier = Modifier.size(if (isPhone) 26.dp else 30.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = activeAccount?.userName ?: "未登录 Pixiv 账号",
-                                style = if (isPhone) typography.titleLargeEmphasized else typography.headlineSmallEmphasized,
-                                color = colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Surface(
-                                shape = CircleShape,
-                                color = if (activeAccount != null) {
-                                    colorScheme.primaryContainer
-                                } else {
-                                    colorScheme.surfaceContainerHighest
-                                }
-                            ) {
-                                Text(
-                                    text = if (activeAccount != null) "已登录" else "未登录",
-                                    style = typography.labelSmall,
-                                    color = if (activeAccount != null) {
-                                        colorScheme.onPrimaryContainer
-                                    } else {
-                                        colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = if (activeAccount != null) {
-                                "@${activeAccount.userAccount} · UID ${activeAccount.userId}"
-                            } else {
-                                "与桌面端 / CLI 共用多账号登录态"
-                            },
-                            style = typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        if (isDesktop && activeAccount != null) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(top = 2.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colorScheme.surfaceContainerHigh
-                                ) {
-                                    Text(
-                                        text = "图床 · ${settings.imageHostMode.displayName}",
-                                        style = typography.labelSmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                    )
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colorScheme.surfaceContainerHigh
-                                ) {
-                                    Text(
-                                        text = "卡片 · ${settings.cardAspectMode.displayName}",
-                                        style = typography.labelSmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (activeAccount != null) {
-                            FilledTonalButton(
-                                onClick = onOpenPersonalProfile,
-                                shape = CircleShape,
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = colorScheme.secondaryContainer,
-                                    contentColor = colorScheme.onSecondaryContainer
-                                ),
-                                contentPadding = PaddingValues(
-                                    horizontal = if (isPhone) 12.dp else 16.dp,
-                                    vertical = 10.dp
-                                )
-                            ) {
-                                Icon(
-                                    painterResource(Res.drawable.pfp),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text("主页", style = typography.labelLarge)
-                            }
-                        }
-                        Button(
-                            onClick = onOpenAuth,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(
-                                horizontal = if (isPhone) 14.dp else 18.dp,
-                                vertical = 10.dp
-                            )
-                        ) {
-                            Text(
-                                if (activeAccount != null) "切换账号" else "立即登录",
-                                style = typography.labelLarge
-                            )
-                        }
-                    }
-                }
-
-                // 4 项 Expressive Bento 统计磁贴
-                if (isPhone) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            MeQuickStatTile(
-                                index = 0,
-                                icon = Res.drawable.favorite,
-                                label = "收藏作品",
-                                value = bookmarkCount.toString(),
-                                accentContainer = colorScheme.primaryContainer,
-                                accentContent = colorScheme.onPrimaryContainer,
-                                valueColor = colorScheme.primary,
-                                modifier = Modifier.weight(1f),
-                                onClick = { onOpenLibraryTab(LibrarySubTab.BOOKMARKS) }
-                            )
-                            MeQuickStatTile(
-                                index = 1,
-                                icon = Res.drawable.bookmark,
-                                label = "稍后再看",
-                                value = watchLaterCount.toString(),
-                                accentContainer = colorScheme.secondaryContainer,
-                                accentContent = colorScheme.onSecondaryContainer,
-                                valueColor = colorScheme.secondary,
-                                modifier = Modifier.weight(1f),
-                                onClick = { onOpenLibraryTab(LibrarySubTab.WATCH_LATER) }
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            MeQuickStatTile(
-                                index = 2,
-                                icon = Res.drawable.clocks,
-                                label = "浏览历史",
-                                value = historyCount.toString(),
-                                accentContainer = colorScheme.tertiaryContainer,
-                                accentContent = colorScheme.onTertiaryContainer,
-                                valueColor = colorScheme.tertiary,
-                                modifier = Modifier.weight(1f),
-                                onClick = { onOpenLibraryTab(LibrarySubTab.HISTORY) }
-                            )
-                            MeQuickStatTile(
-                                index = 3,
-                                icon = Res.drawable.download,
-                                label = "下载任务",
-                                value = taskCount.toString(),
-                                accentContainer = colorScheme.primaryContainer,
-                                accentContent = colorScheme.onPrimaryContainer,
-                                valueColor = colorScheme.primary,
-                                modifier = Modifier.weight(1f),
-                                onClick = onOpenDownloads
-                            )
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MeQuickStatTile(
-                            index = 0,
-                            icon = Res.drawable.favorite,
-                            label = "收藏作品",
-                            value = bookmarkCount.toString(),
-                            accentContainer = colorScheme.primaryContainer,
-                            accentContent = colorScheme.onPrimaryContainer,
-                            valueColor = colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onOpenLibraryTab(LibrarySubTab.BOOKMARKS) }
-                        )
-                        MeQuickStatTile(
-                            index = 1,
-                            icon = Res.drawable.bookmark,
-                            label = "稍后再看",
-                            value = watchLaterCount.toString(),
-                            accentContainer = colorScheme.secondaryContainer,
-                            accentContent = colorScheme.onSecondaryContainer,
-                            valueColor = colorScheme.secondary,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onOpenLibraryTab(LibrarySubTab.WATCH_LATER) }
-                        )
-                        MeQuickStatTile(
-                            index = 2,
-                            icon = Res.drawable.clocks,
-                            label = "浏览历史",
-                            value = historyCount.toString(),
-                            accentContainer = colorScheme.tertiaryContainer,
-                            accentContent = colorScheme.onTertiaryContainer,
-                            valueColor = colorScheme.tertiary,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onOpenLibraryTab(LibrarySubTab.HISTORY) }
-                        )
-                        MeQuickStatTile(
-                            index = 3,
-                            icon = Res.drawable.download,
-                            label = "下载任务",
-                            value = taskCount.toString(),
-                            accentContainer = colorScheme.primaryContainer,
-                            accentContent = colorScheme.onPrimaryContainer,
-                            valueColor = colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                            onClick = onOpenDownloads
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun MeQuickStatTile(
-    index: Int,
-    icon: DrawableResource,
-    label: String,
-    value: String,
-    accentContainer: Color,
-    accentContent: Color,
-    valueColor: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = when {
-            isPressed -> 0.965f
-            isHovered -> 1.018f
-            else -> 1f
-        },
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "stat_tile_scale"
-    )
-    val cornerRadius by animateDpAsState(
-        targetValue = when {
-            isPressed -> 14.dp
-            isHovered -> 26.dp
-            else -> 20.dp
-        },
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "stat_tile_corner"
-    )
-    val arrowShift by animateDpAsState(
-        targetValue = if (isHovered) 3.dp else 0.dp,
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "stat_tile_arrow"
-    )
-    val containerColor by animateColorAsState(
-        targetValue = if (isHovered) {
-            colorScheme.surfaceContainerHighest
-        } else {
-            colorScheme.surfaceContainerHigh
-        },
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "stat_tile_bg"
-    )
-    val badgeShape = rememberInteractiveRoleMorphShape(
-        role = ExpressiveShapeRole.FEATURE_BADGE,
-        interactionSource = interactionSource,
-        groupKey = "me_stat_badge",
-        index = index
-    )
-
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(cornerRadius),
-        color = containerColor,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isHovered) accentContainer.copy(alpha = 0.7f) else colorScheme.outlineVariant.copy(alpha = 0.22f)
-        ),
-        modifier = modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = badgeShape,
-                    color = accentContainer,
-                    contentColor = accentContent,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painterResource(icon),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-                Icon(
-                    painterResource(Res.drawable.keyboard_arrow_right),
-                    contentDescription = null,
-                    tint = if (isHovered) valueColor else colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .size(18.dp)
-                        .offset(x = arrowShift)
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(
-                    text = value,
-                    style = typography.headlineSmallEmphasized,
-                    color = valueColor,
-                    maxLines = 1
-                )
-                Text(
-                    text = label,
-                    style = typography.labelMedium,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun MeSectionColumn(
-    title: String,
-    countLabel: String,
-    groupKey: String,
-    entries: List<MeEntrySpec>,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
+                    .padding(horizontal = if (isPhone) 14.dp else 20.dp, vertical = if (isPhone) 12.dp else 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isPhone) 12.dp else 16.dp)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.primary,
-                    modifier = Modifier.size(width = 6.dp, height = 16.dp)
-                ) {}
-                Text(
-                    text = title,
-                    style = typography.titleMediumEmphasized,
-                    color = colorScheme.onSurface
-                )
-            }
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.surfaceContainerHigh
-            ) {
-                Text(
-                    text = countLabel,
-                    style = typography.labelSmall,
-                    color = colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                )
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            entries.forEachIndexed { idx, entry ->
-                MeExpressiveEntryRow(
-                    entry = entry,
-                    index = idx,
-                    totalCount = entries.size,
-                    groupKey = groupKey
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun MeExpressiveEntryRow(
-    entry: MeEntrySpec,
-    index: Int,
-    totalCount: Int,
-    groupKey: String
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val iconShape = rememberInteractiveRoleMorphShape(
-        role = ExpressiveShapeRole.FEATURE_BADGE,
-        interactionSource = interactionSource,
-        groupKey = groupKey,
-        index = index
-    )
-    val arrowShift by animateDpAsState(
-        targetValue = if (isHovered) 3.dp else 0.dp,
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "me_row_arrow_shift"
-    )
-    val iconScale by animateFloatAsState(
-        targetValue = when {
-            isPressed -> 0.92f
-            isHovered -> 1.07f
-            else -> 1f
-        },
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "me_row_icon_scale"
-    )
-    val trailingContainerColor by animateColorAsState(
-        targetValue = if (isHovered) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh,
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "me_row_trailing_bg"
-    )
-    val trailingContentColor by animateColorAsState(
-        targetValue = if (isHovered) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "me_row_trailing_fg"
-    )
-
-    SegmentedListItem(
-        onClick = entry.onClick,
-        interactionSource = interactionSource,
-        leadingContent = {
-            Surface(
-                shape = iconShape,
-                color = entry.containerColor,
-                contentColor = entry.contentColor,
-                modifier = Modifier
-                    .size(42.dp)
-                    .graphicsLayer {
-                        scaleX = iconScale
-                        scaleY = iconScale
+                if (activeAccount != null) {
+                    PtiloAuthorAvatar(
+                        avatarUrl = activeAccount.avatarUrl,
+                        authorName = activeAccount.userName,
+                        settings = settings,
+                        size = if (isPhone) 50.dp else 58.dp,
+                        shape = avatarShape,
+                        modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = avatarScale
+                                scaleY = avatarScale
+                            }
+                            .clickable(
+                                interactionSource = avatarInteraction,
+                                indication = null,
+                                onClick = onOpenPersonalProfile
+                            )
+                    )
+                } else {
+                    Surface(
+                        onClick = onOpenAuth,
+                        interactionSource = avatarInteraction,
+                        shape = avatarShape,
+                        color = colorScheme.primaryContainer,
+                        contentColor = colorScheme.onPrimaryContainer,
+                        modifier = Modifier
+                            .size(if (isPhone) 50.dp else 58.dp)
+                            .graphicsLayer {
+                                scaleX = avatarScale
+                                scaleY = avatarScale
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painterResource(Res.drawable.pfp),
+                                contentDescription = "个人账号",
+                                modifier = Modifier.size(if (isPhone) 24.dp else 28.dp)
+                            )
+                        }
                     }
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painterResource(entry.icon),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                }
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = activeAccount?.userName ?: "未登录 Pixiv 账号",
+                            style = if (isPhone) typography.titleMediumEmphasized else typography.titleLargeEmphasized,
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = if (activeAccount != null) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest
+                        ) {
+                            Text(
+                                text = if (activeAccount != null) "已登录" else "未登录",
+                                style = typography.labelSmall,
+                                color = if (activeAccount != null) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (activeAccount != null) {
+                            "@${activeAccount.userAccount} · UID ${activeAccount.userId}"
+                        } else {
+                            "与桌面端 / CLI 共用多账号登录态"
+                        },
+                        style = typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-        },
-        content = {
-            Text(
-                text = entry.title,
-                style = typography.titleSmallEmphasized,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        supportingContent = {
-            Text(
-                text = entry.subtitle,
-                style = typography.bodySmall,
-                color = colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        trailingContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                entry.badgeText?.let { badge ->
-                    Surface(
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (activeAccount != null) {
+                        FilledTonalButton(
+                            onClick = onOpenPersonalProfile,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colorScheme.secondaryContainer,
+                                contentColor = colorScheme.onSecondaryContainer
+                            ),
+                            contentPadding = PaddingValues(horizontal = if (isPhone) 10.dp else 14.dp, vertical = 8.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.pfp), contentDescription = null, modifier = Modifier.size(15.dp))
+                            if (!isPhone) {
+                                Spacer(Modifier.width(5.dp))
+                                Text("主页", style = typography.labelMedium)
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = onOpenAuth,
                         shape = CircleShape,
-                        color = colorScheme.surfaceContainerHighest
+                        contentPadding = PaddingValues(horizontal = if (isPhone) 12.dp else 16.dp, vertical = 8.dp)
                     ) {
-                        Text(
-                            text = badge,
-                            style = typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = trailingContainerColor,
-                    contentColor = trailingContentColor,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .offset(x = arrowShift)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painterResource(Res.drawable.keyboard_arrow_right),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Text(if (activeAccount != null) "切换账号" else "立即登录", style = typography.labelMedium)
                     }
                 }
             }
-        },
-        colors = listItemColors,
-        shapes = segmentedListItemShapes(index, totalCount)
-    )
+        }
+    }
 }
-
-
