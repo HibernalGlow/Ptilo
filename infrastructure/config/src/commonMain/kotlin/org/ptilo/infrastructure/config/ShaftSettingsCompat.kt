@@ -374,7 +374,6 @@ object ShaftSettingsCompat {
                     ?: DetailSpotlightToolbarDock.ABOVE_RESTORE,
                 detailMediaSpotlightHoverToRestore = extObj["detailMediaSpotlightHoverToRestore"]?.jsonPrimitive?.booleanOrNull ?: false,
                 detailMediaSpotlightHoverRestoreDelayMs = (extObj["detailMediaSpotlightHoverRestoreDelayMs"]?.jsonPrimitive?.intOrNull ?: 450).coerceIn(200, 1200),
-                detailMediaSpotlightHoverZoneRatio = (extObj["detailMediaSpotlightHoverZoneRatio"]?.jsonPrimitive?.floatOrNull ?: 0.56f).coerceIn(0.25f, 1.0f),
             ),
             navigation = NavigationSettings(
                 bottomBarOrder = sanitized["bottomBarOrder"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -836,7 +835,6 @@ object ShaftSettingsCompat {
                     put("detailMediaSpotlightToolbarDock", settings.artworkDetail.detailMediaSpotlightToolbarDock.name)
                     put("detailMediaSpotlightHoverToRestore", settings.artworkDetail.detailMediaSpotlightHoverToRestore)
                     put("detailMediaSpotlightHoverRestoreDelayMs", settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs)
-                    put("detailMediaSpotlightHoverZoneRatio", settings.artworkDetail.detailMediaSpotlightHoverZoneRatio)
                     putFeedPresentationSettings(settings)
                     put("cardAspectMode", settings.cardAspectMode.name)
                     put("cardInfoStyle", settings.cardInfoStyle.name)

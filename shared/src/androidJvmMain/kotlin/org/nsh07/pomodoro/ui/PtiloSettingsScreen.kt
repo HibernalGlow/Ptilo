@@ -57,6 +57,7 @@ private enum class PtiloSettingSection(
     APPEARANCE(Res.drawable.view_day),
     NAVIGATION(Res.drawable.menu),
     CARDS(Res.drawable.grid_view),
+    READER(Res.drawable.bolt),
     BROWSE(Res.drawable.bookmark),
     QUICK_REVIEW(Res.drawable.refresh),
     AI_TRANSLATE(Res.drawable.bolt),
@@ -71,6 +72,7 @@ private enum class PtiloSettingSection(
         APPEARANCE -> "外观与详情"
         NAVIGATION -> "导航与气泡"
         CARDS -> "画框与卡片"
+        READER -> "阅读器与操作"
         BROWSE -> "浏览与过滤"
         QUICK_REVIEW -> "快速回顾"
         AI_TRANSLATE -> "翻译与 AI"
@@ -86,8 +88,9 @@ private enum class PtiloSettingSection(
         APPEARANCE -> "界面语言、作品详情展开方式与 Expressive 形状动效"
         NAVIGATION -> "Dock 布局、Tab 排序、顶部标题栏、第三种气泡与手势"
         CARDS -> "画框尺寸、信息元素、裁剪比例与推荐画师配置"
+        READER -> "多图查看引擎、阅读方向、九宫格/轮盘操作绑定与小说阅读器"
         BROWSE -> "足迹历史、私密收藏与关注、已收藏过滤、小说字数与评论过滤"
-        QUICK_REVIEW -> "浏览布局、多图查看、操作绑定、作品来源与未读过滤"
+        QUICK_REVIEW -> "浏览布局、作品来源、已读过滤、批次数量与已读记录重置"
         AI_TRANSLATE -> "漫画/小说云端翻译、AI 标签识别规则与就地过滤"
         MUTE -> s.catMuteSub
         BACKUP -> "WebDAV / GitHub 仓库云同步、ZIP 打包导出与恢复"
@@ -128,7 +131,10 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("屏蔽管理", "标签、画师与作品黑名单", "mute block blacklist 屏蔽 黑名单", PtiloSettingSection.MUTE, 0),
     SettingSearchEntry("下载目录与并发线程", "下载路径、命名模板与动图格式", "download dir template aria2 下载 目录 并发", PtiloSettingSection.DOWNLOAD, 0),
     SettingSearchEntry("动图保存格式与分类分流", "GIF/WebP/ZIP 格式、R-18 与 AI 分目录保存", "ugoira gif webp r18 ai exif 动图 分流", PtiloSettingSection.DOWNLOAD, 8),
-    SettingSearchEntry("快速回顾", "关注动态未看图片、收藏、历史与每批数量", "quick review following unread 动态 积压 未读 来源 回顾 数量", PtiloSettingSection.QUICK_REVIEW, 0),
+    SettingSearchEntry("多图查看方式与阅读方向", "分页浏览、自适应多图、引擎布局以及左开/右开阅读方向", "reader mode paged adaptive engine ltr rtl 多图 阅读器 翻页 方向", PtiloSettingSection.READER, 0),
+    SettingSearchEntry("操作绑定与九宫格轮盘", "默认/右手/左手预设、键盘鼠标触摸热区与快捷轮盘编辑", "binding keymap radial wheel 操作绑定 快捷键 九宫格 轮盘 预设", PtiloSettingSection.READER, 4),
+    SettingSearchEntry("小说阅读器字号、行距与导出", "正文字号、行距倍数、默认导出格式与直达阅读器", "novel reader font line spacing export epub txt md 小说 阅读器 字号 行距 导出", PtiloSettingSection.READER, 8),
+    SettingSearchEntry("快速回顾", "关注动态未看图片、收藏、历史、每批数量与已读记录重置", "quick review following unread 动态 积压 未读 来源 回顾 数量", PtiloSettingSection.QUICK_REVIEW, 0),
     SettingSearchEntry("足迹记录与私密收藏", "记录足迹历史、默认私密收藏/关注与取消收藏", "history bookmark star private 足迹 历史 收藏 私密 关注 取消", PtiloSettingSection.BROWSE, 0),
     SettingSearchEntry("收藏后自动插入相关推荐", "在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方并同步推荐历史", "showRelatedWhenStar related star bookmark 相关推荐 关联推荐 收藏 插入", PtiloSettingSection.BROWSE, 2),
     SettingSearchEntry("已收藏作品过滤与自动加载", "榜单、推荐流与搜索结果中过滤已收藏作品，及推荐页自动向下加载", "filter bookmark star auto load 过滤 收藏 榜单 推荐 搜索 自动加载", PtiloSettingSection.BROWSE, 8),
@@ -405,6 +411,14 @@ fun PtiloSettingsScreen(
                         initialJumpItemIndex = pendingJumpIndex,
                         onUpdateSettings = onUpdateSettings,
                         onOpenCardCustomize = onOpenCardCustomize
+                    )
+
+                    PtiloSettingSection.READER -> ReaderSettingsDetailPane(
+                        settings = settings,
+                        bottomPadding = bottomPadding,
+                        onBack = compactBack,
+                        initialJumpItemIndex = pendingJumpIndex,
+                        onUpdateSettings = onUpdateSettings
                     )
 
                     PtiloSettingSection.BROWSE -> BrowseSettingsDetailPane(

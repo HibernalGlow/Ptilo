@@ -192,9 +192,9 @@ internal fun AppearanceSettingsDetailPane(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("悬停边缘自动恢复详情", style = typography.bodyMedium)
+                                    Text("移出图片安全区自动恢复详情", style = typography.bodyMedium)
                                     Text(
-                                        "开启后鼠标悬停在被推至边缘的区域一段时间即可自动恢复标准布局（仍可直接点击恢复）",
+                                        "开启后鼠标移出「图片 + 快捷工具条」安全区域一段时间即可自动恢复标准布局（停留在工具条上不会触发）",
                                         style = typography.bodySmall,
                                         color = colorScheme.onSurfaceVariant
                                     )
@@ -216,7 +216,7 @@ internal fun AppearanceSettingsDetailPane(
                                     )
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("悬停触发时间", style = typography.bodyMedium)
+                                    Text("移出延迟时间", style = typography.bodyMedium)
                                     Slider(
                                         value = hoverDelayDraft,
                                         onValueChange = { hoverDelayDraft = it },
@@ -234,31 +234,6 @@ internal fun AppearanceSettingsDetailPane(
                                     )
                                     val sec = ((hoverDelayDraft / 50f).roundToInt() * 50) / 1000f
                                     Text("${"%.2f".format(sec)} 秒", style = typography.labelMedium)
-                                }
-                                var hoverZoneDraft by remember(settings.artworkDetail.detailMediaSpotlightHoverZoneRatio) {
-                                    mutableFloatStateOf(
-                                        settings.artworkDetail.detailMediaSpotlightHoverZoneRatio.coerceIn(0.25f, 1.0f)
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("悬停热区大小", style = typography.bodyMedium)
-                                    Slider(
-                                        value = hoverZoneDraft,
-                                        onValueChange = { hoverZoneDraft = it },
-                                        valueRange = 0.25f..1.0f,
-                                        steps = 14,
-                                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                                        onValueChangeFinished = {
-                                            val snapped = ((hoverZoneDraft * 20f).roundToInt() / 20f).coerceIn(0.25f, 1.0f)
-                                            onUpdateSettings(settings.copy(
-                                                artworkDetail = settings.artworkDetail.copy(
-                                                    detailMediaSpotlightHoverZoneRatio = snapped
-                                                )
-                                            ))
-                                        }
-                                    )
-                                    val pct = (((hoverZoneDraft * 20f).roundToInt() / 20f) * 100f).roundToInt()
-                                    Text("$pct%", style = typography.labelMedium)
                                 }
                             }
                         }

@@ -13,7 +13,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -40,15 +42,124 @@ internal fun QuickReviewSettingsDetailPane(
     initialJumpItemIndex: Int? = null,
     onUpdateSettings: (PtiloSettings) -> Unit
 ) {
+    val controller = org.nsh07.pomodoro.ui.quickreview.rememberQuickReviewSettingsController()
+    val saved = controller.saved
+    val jumpSections = remember {
+        listOf(
+            SettingJumpSection("浏览与交互", 0, Res.drawable.grid_view),
+            SettingJumpSection("作品来源与已读过滤", 2, Res.drawable.bolt),
+            SettingJumpSection("批次数量", 4, Res.drawable.refresh),
+            SettingJumpSection("修复已读记录", 6, Res.drawable.restore)
+        )
+    }
+
+    var layout by androidx.compose.runtime.saveable.rememberSaveable(saved) {
+        androidx.compose.runtime.mutableStateOf(saved?.layout ?: org.nsh07.pomodoro.ui.quickreview.QuickReviewLayout.GRID)
+    }
+    var source by androidx.compose.runtime.saveable.rememberSaveable(saved) {
+        androidx.compose.runtime.mutableStateOf(saved?.source ?: org.nsh07.pomodoro.ui.quickreview.QuickReviewSource.FOLLOWING)
+    }
+    var size by androidx.compose.runtime.saveable.rememberSaveable(saved) {
+        androidx.compose.runtime.mutableStateOf(saved?.batchSize?.takeIf { it > 0 }?.toString().orEmpty())
+    }
+    var filterRead by androidx.compose.runtime.saveable.rememberSaveable(saved) {
+        androidx.compose.runtime.mutableStateOf(saved?.filterRead ?: true)
+    }
+    var includePartial by androidx.compose.runtime.saveable.rememberSaveable(saved) {
+        androidx.compose.runtime.mutableStateOf(saved?.includePartialImages ?: true)
+    }
+    var media by androidx.compose.runtime.saveable.rememberSaveable(saved) {
+        androidx.compose.runtime.mutableStateOf(saved?.media ?: org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia.ILLUSTRATIONS)
+    }
+    var openDetailOnTap by androidx.compose.runtime.saveable.rememberSaveable(saved) {
+        androidx.compose.runtime.mutableStateOf(saved?.openDetailOnImageTap ?: true)
+    }
+    val parsed = org.nsh07.pomodoro.ui.quickreview.parseReviewSize(size)
+    val next = parsed?.let {
+        org.nsh07.pomodoro.ui.quickreview.QuickReviewPreferences(
+            layout, source, it, filterRead, includePartial, media, openDetailOnTap
+        )
+    }
+
     DetailPaneScaffold(
         title = "快速回顾",
-        subtitle = "浏览布局、多图查看、操作绑定、作品来源与未读过滤",
+        subtitle = "浏览布局、作品来源、已读过滤、批次数量与已读记录重置",
         bottomPadding = bottomPadding,
+        sections = jumpSections,
         initialJumpItemIndex = initialJumpItemIndex,
         onBack = onBack
     ) {
-        item(key = "quick-review") {
-            org.nsh07.pomodoro.ui.quickreview.QuickReviewSettingsItem(settings, onUpdateSettings)
+        if (saved != null) {
+            // 0
+            item(key = "qr-layout-behavior") {
+                org.nsh07.pomodoro.ui.quickreview.QuickReviewLayoutAndBehaviorSection(
+                    feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
+                    onFeedLayoutChange = { mode -> onUpdateSettings(FeedLayoutDestination.QUICK_REVIEW.update(settings, mode)) },
+                    openDetailOnTap = openDetailOnTap,
+                    onOpenDetailOnTapChange = { openDetailOnTap = it },
+                    autoAdvance = settings.ptiloExtensions.completeBatchAdvances,
+                    onAutoAdvanceChange = { enabled ->
+                        onUpdateSettings(
+                            settings.copy(
+                                ptiloExtensions = settings.ptiloExtensions.copy(completeBatchAdvances = enabled)
+                            )
+                        )
+                    },
+                    busy = controller.busy
+                )
+            }
+            // 1
+            item(key = "qr-spacer-1") { Spacer(Modifier.height(12.dp)) }
+            // 2
+            item(key = "qr-source-filter") {
+                org.nsh07.pomodoro.ui.quickreview.QuickReviewSourceAndFilterSection(
+                    hasAccount = controller.hasAccount,
+                    media = media,
+                    onMediaChange = { media = it },
+                    source = source,
+                    onSourceChange = { source = it },
+                    filterRead = filterRead,
+                    onFilterReadChange = { filterRead = it },
+                    includePartial = includePartial,
+                    onIncludePartialChange = { includePartial = it },
+                    busy = controller.busy
+                )
+            }
+            // 3
+            item(key = "qr-spacer-2") { Spacer(Modifier.height(12.dp)) }
+            // 4
+            item(key = "qr-batch-size") {
+                org.nsh07.pomodoro.ui.quickreview.QuickReviewBatchSizeSection(
+                    size = size,
+                    parsed = parsed,
+                    onSizeChange = { size = it },
+                    canSave = !controller.busy && next != null && next != saved,
+                    saveLabel = "保存回顾偏好",
+                    onSave = { next?.let(controller.save) },
+                    busy = controller.busy
+                )
+            }
+            // 5
+            item(key = "qr-spacer-3") { Spacer(Modifier.height(12.dp)) }
+            // 6
+            item(key = "qr-reset") {
+                org.nsh07.pomodoro.ui.quickreview.QuickReviewResetSection(
+                    hasBatch = controller.hasBatch,
+                    hasAccount = controller.hasAccount,
+                    busy = controller.busy,
+                    onReset = controller.reset
+                )
+            }
+        }
+        if (controller.error != null) {
+            item(key = "qr-error") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                    Text(controller.error, color = colorScheme.error, style = typography.bodyMedium)
+                    if (saved == null) {
+                        androidx.compose.material3.TextButton(onClick = controller.retry) { Text("重试") }
+                    }
+                }
+            }
         }
     }
 }
