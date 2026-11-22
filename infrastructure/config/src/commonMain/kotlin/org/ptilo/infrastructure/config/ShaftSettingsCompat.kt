@@ -30,6 +30,7 @@ import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.CloudSyncSettings
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DetailSpotlightToolbarDock
 import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockProfile
 import org.ptilo.core.domain.DockStyle
@@ -368,8 +369,12 @@ object ShaftSettingsCompat {
                 }?.toMap() ?: emptyMap(),
                 detailMediaSpotlightOverflowSidebar = extObj["detailMediaSpotlightOverflowSidebar"]?.jsonPrimitive?.booleanOrNull ?: false,
                 detailMediaSpotlightShowToolbar = extObj["detailMediaSpotlightShowToolbar"]?.jsonPrimitive?.booleanOrNull ?: true,
+                detailMediaSpotlightToolbarDock = extObj["detailMediaSpotlightToolbarDock"]?.jsonPrimitive?.content
+                    ?.let { name -> DetailSpotlightToolbarDock.entries.find { it.name == name } }
+                    ?: DetailSpotlightToolbarDock.ABOVE_RESTORE,
                 detailMediaSpotlightHoverToRestore = extObj["detailMediaSpotlightHoverToRestore"]?.jsonPrimitive?.booleanOrNull ?: false,
                 detailMediaSpotlightHoverRestoreDelayMs = (extObj["detailMediaSpotlightHoverRestoreDelayMs"]?.jsonPrimitive?.intOrNull ?: 450).coerceIn(200, 1200),
+                detailMediaSpotlightHoverZoneRatio = (extObj["detailMediaSpotlightHoverZoneRatio"]?.jsonPrimitive?.floatOrNull ?: 0.56f).coerceIn(0.25f, 1.0f),
             ),
             navigation = NavigationSettings(
                 bottomBarOrder = sanitized["bottomBarOrder"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -828,8 +833,10 @@ object ShaftSettingsCompat {
                     })
                     put("detailMediaSpotlightOverflowSidebar", settings.artworkDetail.detailMediaSpotlightOverflowSidebar)
                     put("detailMediaSpotlightShowToolbar", settings.artworkDetail.detailMediaSpotlightShowToolbar)
+                    put("detailMediaSpotlightToolbarDock", settings.artworkDetail.detailMediaSpotlightToolbarDock.name)
                     put("detailMediaSpotlightHoverToRestore", settings.artworkDetail.detailMediaSpotlightHoverToRestore)
                     put("detailMediaSpotlightHoverRestoreDelayMs", settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs)
+                    put("detailMediaSpotlightHoverZoneRatio", settings.artworkDetail.detailMediaSpotlightHoverZoneRatio)
                     putFeedPresentationSettings(settings)
                     put("cardAspectMode", settings.cardAspectMode.name)
                     put("cardInfoStyle", settings.cardInfoStyle.name)

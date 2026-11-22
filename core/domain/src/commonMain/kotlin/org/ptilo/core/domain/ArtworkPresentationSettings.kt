@@ -28,8 +28,10 @@ data class ArtworkDetailSettings(
     val detailMediaSpotlightByContext: Map<String, Boolean> = emptyMap(),
     val detailMediaSpotlightOverflowSidebar: Boolean = false,
     val detailMediaSpotlightShowToolbar: Boolean = true,
+    val detailMediaSpotlightToolbarDock: DetailSpotlightToolbarDock = DetailSpotlightToolbarDock.ABOVE_RESTORE,
     val detailMediaSpotlightHoverToRestore: Boolean = false,
     val detailMediaSpotlightHoverRestoreDelayMs: Int = 450,
+    val detailMediaSpotlightHoverZoneRatio: Float = 0.56f,
 ) {
     fun isMediaSpotlightDefault(context: DetailSpotlightContext): Boolean =
         detailMediaSpotlightByContext[context.name]
@@ -41,6 +43,12 @@ data class ArtworkDetailSettings(
     ): ArtworkDetailSettings = copy(
         detailMediaSpotlightByContext = detailMediaSpotlightByContext + (context.name to enabled)
     )
+}
+
+enum class DetailSpotlightToolbarDock(val displayName: String) {
+    ABOVE_RESTORE("恢复按钮上方"),
+    LEFT("左侧边"),
+    RIGHT("右侧边"),
 }
 
 data class ArtworkCardSettings(

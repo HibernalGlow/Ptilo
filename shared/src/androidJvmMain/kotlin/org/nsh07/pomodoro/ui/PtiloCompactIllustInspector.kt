@@ -262,6 +262,9 @@ internal fun CompactInspectorMedia(
     onOpenViewer: (List<String>, Int) -> Unit,
     overlay: MediaLetterboxOverlay = MediaLetterboxOverlay.None,
     spotlightExpanded: Boolean = false,
+    imageReaderMode: org.ptilo.core.domain.ImageReaderMode = org.ptilo.core.domain.ImageReaderMode.PAGED,
+    bindingPreset: org.ptilo.core.domain.ReaderBindingPreset = org.ptilo.core.domain.ReaderBindingPreset.DEFAULT,
+    readingDirection: Int = 1,
     floatingTitle: @Composable () -> Unit = {},
     floatingActions: @Composable (vertical: Boolean) -> Unit = {},
     image: @Composable (url: String, modifier: Modifier, pageIndex: Int) -> Unit
@@ -321,7 +324,10 @@ internal fun CompactInspectorMedia(
                     initialPage = activePageIndex,
                     modifier = Modifier.fillMaxSize(),
                     itemShape = shapes.large,
-                    itemSpacing = 8.dp
+                    itemSpacing = 8.dp,
+                    mode = imageReaderMode.toReaderMode(),
+                    bindingPreset = bindingPreset,
+                    readingDirection = readingDirection,
                 ) { index, imageModifier ->
                     image(urls[index], imageModifier, index)
                 }
