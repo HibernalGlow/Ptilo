@@ -409,6 +409,34 @@ class PixivAppApiClient(
         parseNovelList(getJson(settings, url))
     }
 
+    override suspend fun getUserBookmarkIllustsByTag(
+        settings: PtiloSettings,
+        userId: Long,
+        restrict: String,
+        tag: String,
+        cursor: String?
+    ) = withContext(Dispatchers.IO) {
+        val url = cursor ?: buildString {
+            append("$apiHost/v1/user/bookmarks/illust?user_id=$userId&restrict=$restrict")
+            append("&tag=${java.net.URLEncoder.encode(tag, "UTF-8")}")
+        }
+        parseIllustList(getJson(settings, url))
+    }
+
+    override suspend fun getUserBookmarkNovelsByTag(
+        settings: PtiloSettings,
+        userId: Long,
+        restrict: String,
+        tag: String,
+        cursor: String?
+    ) = withContext(Dispatchers.IO) {
+        val url = cursor ?: buildString {
+            append("$apiHost/v1/user/bookmarks/novel?user_id=$userId&restrict=$restrict")
+            append("&tag=${java.net.URLEncoder.encode(tag, "UTF-8")}")
+        }
+        parseNovelList(getJson(settings, url))
+    }
+
     override suspend fun getNovelMarkers(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
         val url = cursor ?: "$apiHost/v2/novel/markers"
         val obj = getJson(settings, url)

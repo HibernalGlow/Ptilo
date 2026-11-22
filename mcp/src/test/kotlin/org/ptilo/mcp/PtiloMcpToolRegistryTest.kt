@@ -90,5 +90,9 @@ class PtiloMcpToolRegistryTest {
         assertTrue("list_watch_later" in names)
         assertTrue("add_watch_later" in names)
         assertTrue("remove_watch_later" in names)
+        assertTrue("list_bookmark_tags" in names)
+        assertTrue("list_bookmarks_by_tag" in names)
+        assertTrue("rename_bookmark_tag" in names)
+        assertTrue("delete_bookmark_tag" in names)
     }
 }

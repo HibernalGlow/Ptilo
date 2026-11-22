@@ -125,7 +125,13 @@ fun buildPtiloCli(storage: () -> PtiloStorageProvider = { JvmPtiloStorageProvide
     SearchCommand().subcommands(SearchIllustrationsCommand(), SearchNovelsCommand(), SearchUsersCommand(), SearchTrendingCommand()),
     UserCommand().subcommands(UserInfoCommand(), UserWorksCommand(), UserBookmarksCommand(), UserFollowCommand(), UserUnfollowCommand()),
     IllustrationCommand().subcommands(IllustrationInfoCommand(), IllustrationRelatedCommand(), IllustrationCommentsCommand(), IllustrationCommentAddCommand()),
-    BookmarksCommand().subcommands(BookmarksListCommand(), BookmarksAddCommand(), BookmarksRemoveCommand()),
+    BookmarksCommand().subcommands(
+        BookmarksListCommand(),
+        BookmarksTagsCommand(),
+        BookmarksTagCommand().subcommands(BookmarksTagRenameCommand(), BookmarksTagDeleteCommand()),
+        BookmarksAddCommand(),
+        BookmarksRemoveCommand()
+    ),
     DownloadCommand().subcommands(
         DownloadIllustrationCommand(), DownloadUserCommand(), DownloadNovelCommand(), DownloadCaptionCommand()
     ),
