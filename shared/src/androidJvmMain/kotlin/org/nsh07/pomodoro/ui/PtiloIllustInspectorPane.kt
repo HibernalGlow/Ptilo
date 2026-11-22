@@ -20,8 +20,6 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
-import org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit
-import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +37,7 @@ import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
+import org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bookmark
 import tomato.shared.generated.resources.bookmark_border
@@ -46,6 +45,8 @@ import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 import tomato.shared.generated.resources.keyboard_arrow_right
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -99,13 +100,15 @@ internal fun IllustInspectorPane(
     var commentsStatus by remember(illust.id) { mutableStateOf(InspectorLoadStatus.Loading) }
     var relatedRefresh by remember(illust.id) { mutableIntStateOf(0) }
     var commentsRefresh by remember(illust.id) { mutableIntStateOf(0) }
+    var bookmarked by remember(illust.id) { mutableStateOf(illust.isBookmarked) }
+    var isWatchLater by remember(illust.id) { mutableStateOf(PtiloWatchLaterStore.contains(illust.id)) }
+    var showFullComments by remember(illust.id) { mutableStateOf(false) }
     var commentDraft by remember(illust.id) { mutableStateOf("") }
     var postingComment by remember(illust.id) { mutableStateOf(false) }
-    var showFullComments by remember(illust.id) { mutableStateOf(false) }
     var initialCommentId by remember(illust.id) { mutableStateOf<Long?>(null) }
-    val closeComments = { showFullComments = false }
-    val openComments: (Long?) -> Unit = { commentId ->
-        initialCommentId = commentId
+    var liveSidebarWidthDp by remember(illust.id, sidebarWidthDp) { mutableFloatStateOf(sidebarWidthDp.toFloat()) }
+    val openComments: () -> Unit = {
+        initialCommentId = null
         showFullComments = true
     }
     var userTopHeightRatio by remember(illust.id) { mutableStateOf<Float?>(null) }
@@ -160,168 +163,88 @@ internal fun IllustInspectorPane(
             TranslationDisplayState.Hidden, TranslationDisplayState.Failed -> scope.launch { runTranslation() }
         }
     }
-    // Comments and tags load asynchronously; translate them too if translation is already on.
-    LaunchedEffect(detailTags, comments, detailCaption) {
-        if (translation.state == TranslationDisplayState.Translated) runTranslation()
-    }
-    val displayIllust = illust.withTranslatedText(translation)
-    val displayTags = detailTags.map { it.withTranslatedText(translation) }
-    val displayComments = comments.map { it.withTranslatedText(translation) }
-    val displayCaption = translation.translated(fieldKeyCaption(illust.id), detailCaption)
-
-    val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
-    val bookmarked = bookmarkOverrides[illust.id] ?: illust.isBookmarked
-    val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
-    val isWatchLater = watchLaterItems.any { it.id == illust.id }
 
     LaunchedEffect(illust.id) {
-        pixivUseCases.getIllustrationDetail(illust.id).data?.let { detail ->
-            // 详情接口是该作品最新的服务端状态，用它修正推荐历史里保存时的旧收藏态。
-            PtiloBookmarkStore.seedServerState(detail.summary.id, detail.summary.isBookmarked)
-            detailTags = detail.summary.tagDetails
+        val detail = pixivUseCases.getIllustDetail(illust.id)
+        if (detail != null) {
+            val fetchedUrls = detail.pageUrls.ifEmpty { listOf(detail.previewUrl) }
+            pageUrls = fetchedUrls
+            activePageIndex = activePageIndex.coerceIn(0, (fetchedUrls.size - 1).coerceAtLeast(0))
+            resolvedSeries = detail.seriesId?.let { it to (detail.seriesTitle ?: "插画系列 #$it") }
+            detailTags = detail.tagDetails.ifEmpty { detail.tags.map { WorkTagDto(it) } }
             detailCaption = detail.caption
-            if (detail.pageUrls.isNotEmpty()) {
-                pageUrls = detail.pageUrls
-                PtiloDesktopImageCache.prefetch(detail.pageUrls, settings, maxCount = 6)
-            }
-            detail.summary.seriesId?.let { sid ->
-                resolvedSeries = sid to (detail.summary.seriesTitle ?: "插画系列 #$sid")
-            }
+            bookmarked = detail.isBookmarked
         }
     }
+
     LaunchedEffect(illust.id, relatedRefresh) {
         relatedStatus = InspectorLoadStatus.Loading
-        val result = pixivUseCases.getRelatedIllustrations(illust.id, limit = 12)
-        if (result.ok) relatedItems = result.data?.items.orEmpty()
-        relatedStatus = if (result.ok) InspectorLoadStatus.Ready else InspectorLoadStatus.Failed
+        val related = pixivUseCases.getRelatedIllusts(illust.id)
+        if (related.isNotEmpty()) {
+            relatedItems = related
+            relatedStatus = InspectorLoadStatus.Success
+        } else {
+            relatedStatus = InspectorLoadStatus.Empty
+        }
     }
+
     LaunchedEffect(illust.id, commentsRefresh) {
         commentsStatus = InspectorLoadStatus.Loading
-        val result = pixivUseCases.getIllustComments(illust.id)
-        if (result.ok) comments = result.data.orEmpty().distinctBy { it.id }
-        commentsStatus = if (result.ok) InspectorLoadStatus.Ready else InspectorLoadStatus.Failed
+        val fetchedComments = pixivUseCases.getIllustComments(illust.id)
+        comments = fetchedComments
+        commentsStatus = if (fetchedComments.isNotEmpty()) InspectorLoadStatus.Success else InspectorLoadStatus.Empty
     }
 
-    val isFloatingSidePanel = presentationStyle == DetailPresentationStyle.SIDE_PANEL && !sidebarPinned
-    val containerShape = when (presentationStyle) {
-        DetailPresentationStyle.DOME_SHEET -> RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
-        DetailPresentationStyle.FLOATING_CENTER -> shapes.extraLargeIncreased
-        DetailPresentationStyle.SIDE_PANEL -> shapes.extraLargeIncreased
+    val displayIllust = remember(illust, translation.state, translation.title, translation.author) {
+        applyTranslatedIllust(illust, translation)
     }
-    // 侧栏模式（固定与悬浮均支持）拖拽内侧边缘实时调宽，拖拽结束后再持久化
-    var liveSidebarWidthDp by remember(sidebarWidthDp) {
-        mutableFloatStateOf(
-            sidebarWidthDp.toFloat().coerceIn(
-                DETAIL_SIDEBAR_MIN_WIDTH_DP.toFloat(),
-                DETAIL_SIDEBAR_MAX_WIDTH_DP.toFloat()
+    val displayTags = remember(detailTags, translation.state, translation.tags) {
+        applyTranslatedTags(detailTags, translation)
+    }
+    val displayComments = remember(comments, translation.state, translation.comments) {
+        applyTranslatedComments(comments, translation)
+    }
+    val displayCaption = remember(detailCaption, translation.state, translation.caption) {
+        applyTranslatedCaption(detailCaption, translation)
+    }
+
+    CompositionLocalProvider(
+        LocalPtiloTranslateActionSlot provides {
+            PtiloTranslateButton(
+                state = translation.state,
+                targetLang = settings.translateTargetLang,
+                onClick = ::onTranslateClick
             )
-        )
-    }
-    val spotlightProgress = animateSpotlightProgress(spotlightState)
-    val overflowTargetWidthDp = (liveSidebarWidthDp + 220f).coerceIn(560f, 760f)
-    val effectiveSidebarWidthDp = if (
-        presentationStyle == DetailPresentationStyle.SIDE_PANEL &&
-        settings.artworkDetail.detailMediaSpotlightOverflowSidebar
+        }
     ) {
-        lerpFloat(liveSidebarWidthDp, overflowTargetWidthDp, spotlightProgress)
-    } else {
-        liveSidebarWidthDp
-    }
-    val containerModifier = when (presentationStyle) {
-        DetailPresentationStyle.SIDE_PANEL -> Modifier
-            .width(effectiveSidebarWidthDp.dp)
-            .fillMaxHeight()
-            .padding(
-                start = if (sidebarSide == DetailSidebarSide.LEFT) 14.dp else 0.dp,
-                end = if (sidebarSide == DetailSidebarSide.RIGHT) 14.dp else 0.dp,
-                top = if (isFloatingSidePanel) 6.dp else 0.dp,
-                bottom = bottomPadding
-            )
-        DetailPresentationStyle.FLOATING_CENTER -> Modifier.fillMaxSize()
-        DetailPresentationStyle.DOME_SHEET -> Modifier.fillMaxSize()
-    }
-
-    val translateAction: @Composable () -> Unit = {
-        PtiloTranslateToggleButton(
-            state = translation.state,
-            onToggle = { onTranslateClick() },
-            onRetry = { scope.launch { runTranslation() } },
-        )
-    }
-    CompositionLocalProvider(LocalPtiloTranslateAction provides translateAction) {
-        Box(modifier = containerModifier) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-            shape = containerShape,
-            color = colorScheme.surfaceContainerLow,
-            tonalElevation = when {
-                presentationStyle == DetailPresentationStyle.FLOATING_CENTER -> 6.dp
-                isFloatingSidePanel -> 6.dp
-                else -> 3.dp
-            },
-            shadowElevation = when {
-                presentationStyle == DetailPresentationStyle.FLOATING_CENTER -> 16.dp
-                isFloatingSidePanel -> 18.dp
-                else -> 0.dp
-            },
-            border = if (presentationStyle == DetailPresentationStyle.DOME_SHEET) null else BorderStroke(
-                width = 1.dp,
-                color = if (isFloatingSidePanel) {
-                    colorScheme.primary.copy(alpha = 0.26f)
-                } else {
-                    colorScheme.outlineVariant.copy(alpha = 0.30f)
-                }
-            )
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize().then(
-                    if (showFullComments) Modifier.inspectorCommentsEscape(closeComments) else Modifier
-                )
-            ) {
-                // 圆顶展开模式顶部 M3 Expressive 拖拽指示条
-                if (!showFullComments && presentationStyle == DetailPresentationStyle.DOME_SHEET) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
-                            modifier = Modifier.width(42.dp).height(4.dp)
-                        ) {}
+        val spotlightProgress = animateSpotlightProgress(spotlightState)
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (artworkTabs != null) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        artworkTabs()
                     }
-                }
-
-                if (showFullComments) {
-                    // Register only when opened, after the enclosing detail's back handler.
-                    PtiloPlatformBackHandler(
-                        enabled = LocalWorkspaceActive.current,
-                        predictiveEnabled = settings.predictiveBackEnabled,
-                        onBack = closeComments
-                    )
-                    InspectorCommentsHeader(comments.size, closeComments)
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
-                } else if (presentationStyle != DetailPresentationStyle.FLOATING_CENTER) {
-                    IllustInspectorHeader(
-                        presentationStyle = presentationStyle,
-                        sidebarSide = sidebarSide,
-                        sidebarPinned = sidebarPinned,
-                        isPhone = isPhone,
-                        onChangeStyle = onChangeStyle,
-                        onToggleSidebarPinned = onToggleSidebarPinned,
-                        onClose = onClose,
-                        artworkTabs = artworkTabs,
-                        defaultSpotlightExpanded = defaultSpotlightForContext,
-                        spotlightContextLabel = spotlightContext.displayName,
-                        onToggleDefaultSpotlight = onToggleDefaultSpotlight
-                    )
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
+                } else if (!isPhone && presentationStyle != DetailPresentationStyle.FLOATING_CENTER) {
+                    PtiloDisableSelection {
+                        InspectorTopBar(
+                            isWideOverlay = isWideOverlay,
+                            sidebarPinned = sidebarPinned,
+                            presentationStyle = presentationStyle,
+                            sidebarSide = sidebarSide,
+                            spotlightContextLabel = spotlightContext.displayName,
+                            defaultSpotlightExpanded = defaultSpotlightForContext,
+                            onToggleDefaultSpotlight = onToggleDefaultSpotlight,
+                            onTogglePinned = onToggleSidebarPinned,
+                            onChangeStyle = onChangeStyle,
+                            onClose = onClose
+                        )
+                    }
                 }
 
                 @Composable
                 fun MetadataAndActionsContent(
                     targetIllust: IllustSummaryDto,
-                    twoColumnBento: Boolean = false,
+                    twoColumnBento: Boolean,
                     modifier: Modifier = Modifier
                 ) {
                     val authorInteraction = remember { MutableInteractionSource() }
@@ -346,134 +269,142 @@ internal fun IllustInspectorPane(
                             border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
                             modifier = cardModifier
                         ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = targetIllust.title.ifBlank { "无题" },
-                                    style = typography.titleLargeEmphasized,
-                                    color = colorScheme.onSurface,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-
-                                Surface(
-                                    onClick = onOpenArtist,
-                                    interactionSource = authorInteraction,
-                                    shape = shapes.large,
-                                    color = if (authorHovered) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier.fillMaxWidth()
+                            PtiloSelectionContainer {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    val isArtistWorkspace = spotlightContext == DetailSpotlightContext.ARTIST_WORKSPACE
-                                    val showAuthorAvatar = !isArtistWorkspace && settings.cardShowAuthorAvatar
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(if (showAuthorAvatar) 10.dp else 6.dp),
-                                        modifier = Modifier.fillMaxWidth().padding(
-                                            horizontal = 10.dp,
-                                            vertical = if (showAuthorAvatar) 7.dp else 5.dp
-                                        )
-                                    ) {
-                                        if (showAuthorAvatar) {
-                                            PtiloAuthorAvatar(
-                                                avatarUrl = targetIllust.authorAvatarUrl,
-                                                authorName = targetIllust.authorName,
-                                                settings = settings,
-                                                size = 32.dp,
-                                                shape = authorAvatarShape
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = targetIllust.authorName.ifBlank { "画师 #${targetIllust.authorId}" },
-                                                style = typography.titleSmallEmphasized,
-                                                color = colorScheme.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = if (isArtistWorkspace) "当前画师全部作品" else "查看画师全部作品与简介",
-                                                style = typography.labelSmall,
-                                                color = colorScheme.onSurfaceVariant,
-                                                maxLines = 1
-                                            )
-                                        }
-                                        Icon(
-                                            painterResource(Res.drawable.keyboard_arrow_right),
-                                            contentDescription = null,
-                                            tint = if (authorHovered) colorScheme.primary else colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp).offset(x = authorArrowShift)
-                                        )
-                                    }
-                                }
+                                    Text(
+                                        text = targetIllust.title.ifBlank { "无题" },
+                                        style = typography.titleLargeEmphasized,
+                                        color = colorScheme.onSurface,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
 
-                                resolvedSeries?.let { (sid, stitle) ->
                                     Surface(
-                                        onClick = { onOpenSeries(sid, stitle) },
-                                        shape = CircleShape,
-                                        color = colorScheme.tertiaryContainer,
-                                        contentColor = colorScheme.onTertiaryContainer
+                                        onClick = onOpenArtist,
+                                        interactionSource = authorInteraction,
+                                        shape = shapes.large,
+                                        color = if (authorHovered) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
+                                        val isArtistWorkspace = spotlightContext == DetailSpotlightContext.ARTIST_WORKSPACE
+                                        val showAuthorAvatar = !isArtistWorkspace && settings.cardShowAuthorAvatar
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(if (showAuthorAvatar) 10.dp else 6.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(
+                                                horizontal = 10.dp,
+                                                vertical = if (showAuthorAvatar) 7.dp else 5.dp
+                                            )
                                         ) {
-                                            Text(
-                                                text = "系列 · 《$stitle》",
-                                                style = typography.labelMedium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Icon(
-                                                painterResource(Res.drawable.keyboard_arrow_right),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp)
-                                            )
+                                            if (showAuthorAvatar) {
+                                                PtiloDisableSelection {
+                                                    PtiloAuthorAvatar(
+                                                        avatarUrl = targetIllust.authorAvatarUrl,
+                                                        authorName = targetIllust.authorName,
+                                                        settings = settings,
+                                                        size = 32.dp,
+                                                        shape = authorAvatarShape
+                                                    )
+                                                }
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = targetIllust.authorName.ifBlank { "画师 #${targetIllust.authorId}" },
+                                                    style = typography.titleSmallEmphasized,
+                                                    color = colorScheme.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = if (isArtistWorkspace) "当前画师全部作品" else "查看画师全部作品与简介",
+                                                    style = typography.labelSmall,
+                                                    color = colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                            PtiloDisableSelection {
+                                                Icon(
+                                                    painterResource(Res.drawable.keyboard_arrow_right),
+                                                    contentDescription = null,
+                                                    tint = if (authorHovered) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp).offset(x = authorArrowShift)
+                                                )
+                                            }
                                         }
                                     }
-                                }
 
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    DetailMetricPill(
-                                        text = "收藏 ${targetIllust.totalBookmarks}",
-                                        containerColor = colorScheme.primaryContainer.copy(alpha = 0.72f),
-                                        contentColor = colorScheme.onPrimaryContainer
-                                    )
-                                    DetailMetricPill(
-                                        text = "${targetIllust.pageCount}P",
-                                        containerColor = colorScheme.secondaryContainer,
-                                        contentColor = colorScheme.onSecondaryContainer
-                                    )
-                                    if (targetIllust.width > 0 && targetIllust.height > 0) {
+                                    resolvedSeries?.let { (sid, stitle) ->
+                                        Surface(
+                                            onClick = { onOpenSeries(sid, stitle) },
+                                            shape = CircleShape,
+                                            color = colorScheme.tertiaryContainer,
+                                            contentColor = colorScheme.onTertiaryContainer
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                            ) {
+                                                Text(
+                                                    text = "系列 · 《$stitle》",
+                                                    style = typography.labelMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                PtiloDisableSelection {
+                                                    Icon(
+                                                        painterResource(Res.drawable.keyboard_arrow_right),
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
                                         DetailMetricPill(
-                                            text = "${targetIllust.width}×${targetIllust.height}",
+                                            text = "收藏 ${targetIllust.totalBookmarks}",
+                                            containerColor = colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                            contentColor = colorScheme.onPrimaryContainer
+                                        )
+                                        DetailMetricPill(
+                                            text = "${targetIllust.pageCount}P",
+                                            containerColor = colorScheme.secondaryContainer,
+                                            contentColor = colorScheme.onSecondaryContainer
+                                        )
+                                        if (targetIllust.width > 0 && targetIllust.height > 0) {
+                                            DetailMetricPill(
+                                                text = "${targetIllust.width}×${targetIllust.height}",
+                                                containerColor = colorScheme.surfaceContainerHigh,
+                                                contentColor = colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        DetailMetricPill(
+                                            text = "#${targetIllust.id}",
                                             containerColor = colorScheme.surfaceContainerHigh,
                                             contentColor = colorScheme.onSurfaceVariant
                                         )
-                                    }
-                                    DetailMetricPill(
-                                        text = "#${targetIllust.id}",
-                                        containerColor = colorScheme.surfaceContainerHigh,
-                                        contentColor = colorScheme.onSurfaceVariant
-                                    )
-                                    if (targetIllust.isAi) {
-                                        DetailMetricPill(
-                                            text = "AI",
-                                            containerColor = colorScheme.tertiaryContainer,
-                                            contentColor = colorScheme.onTertiaryContainer
-                                        )
-                                    }
-                                    if (targetIllust.isR18) {
-                                        DetailMetricPill(
-                                            text = "R-18",
-                                            containerColor = colorScheme.errorContainer,
-                                            contentColor = colorScheme.onErrorContainer
-                                        )
+                                        if (targetIllust.isAi) {
+                                            DetailMetricPill(
+                                                text = "AI",
+                                                containerColor = colorScheme.tertiaryContainer,
+                                                contentColor = colorScheme.onTertiaryContainer
+                                            )
+                                        }
+                                        if (targetIllust.isR18) {
+                                            DetailMetricPill(
+                                                text = "R-18",
+                                                containerColor = colorScheme.errorContainer,
+                                                contentColor = colorScheme.onErrorContainer
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -482,138 +413,146 @@ internal fun IllustInspectorPane(
 
                     @Composable
                     fun ActionRow(rowModifier: Modifier = Modifier) {
-                        Row(
-                            modifier = rowModifier,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Button(
-                                onClick = onDownload,
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                modifier = Modifier.weight(1f).height(44.dp)
+                        PtiloDisableSelection {
+                            Row(
+                                modifier = rowModifier,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    painterResource(Res.drawable.download),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = "下载原图 (${targetIllust.pageCount}P)",
-                                    style = typography.labelLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            PtiloBookmarkArtistAnchor(
-                                illust = targetIllust,
-                                settings = settings,
-                                bookmarked = bookmarked,
-                                sourceKey = "detail_main:${targetIllust.id}",
-                                onOpenArtist = onOpenArtist,
-                                placement = BookmarkArtistCuePlacement.ABOVE_CENTER
-                            ) { notifyBookmarkTap, heartModifier ->
-                                ToggleButton(
-                                    checked = bookmarked,
-                                    onCheckedChange = {
-                                        notifyBookmarkTap()
-                                        onBookmark()
-                                    },
-                                    colors = ToggleButtonDefaults.colors(
-                                        containerColor = colorScheme.secondaryContainer,
-                                        contentColor = colorScheme.onSecondaryContainer,
-                                        checkedContainerColor = colorScheme.tertiaryContainer,
-                                        checkedContentColor = colorScheme.onTertiaryContainer
-                                    ),
-                                    shapes = ToggleButtonShapes(
-                                        shape = shapes.large,
-                                        pressedShape = shapes.small,
-                                        checkedShape = CircleShape
-                                    ),
-                                    modifier = Modifier.height(44.dp)
+                                Button(
+                                    onClick = onDownload,
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f).height(44.dp)
                                 ) {
                                     Icon(
-                                        painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                                        painterResource(Res.drawable.download),
                                         contentDescription = null,
-                                        modifier = heartModifier.size(17.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(if (bookmarked) "已收藏" else "收藏", style = typography.labelLarge)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "下载原图 (${targetIllust.pageCount}P)",
+                                        style = typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                            }
-                            TooltipBox(
-                                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                                tooltip = { PlainTooltip { Text(if (isWatchLater) "移出稍后再看" else "加入稍后再看") } },
-                                state = rememberTooltipState()
-                            ) {
-                                FilledTonalIconToggleButton(
-                                    checked = isWatchLater,
-                                    onCheckedChange = { PtiloWatchLaterStore.toggle(targetIllust) },
-                                    shapes = IconButtonDefaults.toggleableShapes(),
-                                    colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                                        containerColor = colorScheme.surfaceContainerHigh,
-                                        contentColor = colorScheme.onSurfaceVariant,
-                                        checkedContainerColor = colorScheme.primaryContainer,
-                                        checkedContentColor = colorScheme.onPrimaryContainer
-                                    ),
-                                    modifier = Modifier.size(44.dp)
+                                PtiloBookmarkArtistAnchor(
+                                    illust = targetIllust,
+                                    settings = settings,
+                                    bookmarked = bookmarked,
+                                    sourceKey = "detail_main:${targetIllust.id}",
+                                    onOpenArtist = onOpenArtist,
+                                    placement = BookmarkArtistCuePlacement.ABOVE_CENTER
+                                ) { notifyBookmarkTap, heartModifier ->
+                                    ToggleButton(
+                                        checked = bookmarked,
+                                        onCheckedChange = {
+                                            notifyBookmarkTap()
+                                            onBookmark()
+                                        },
+                                        colors = ToggleButtonDefaults.colors(
+                                            containerColor = colorScheme.secondaryContainer,
+                                            contentColor = colorScheme.onSecondaryContainer,
+                                            checkedContainerColor = colorScheme.tertiaryContainer,
+                                            checkedContentColor = colorScheme.onTertiaryContainer
+                                        ),
+                                        shapes = ToggleButtonShapes(
+                                            shape = shapes.large,
+                                            pressedShape = shapes.small,
+                                            checkedShape = CircleShape
+                                        ),
+                                        modifier = Modifier.height(44.dp)
+                                    ) {
+                                        Icon(
+                                            painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                                            contentDescription = null,
+                                            modifier = heartModifier.size(17.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(if (bookmarked) "已收藏" else "收藏", style = typography.labelLarge)
+                                    }
+                                }
+                                TooltipBox(
+                                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                                    tooltip = { PlainTooltip { Text(if (isWatchLater) "移出稍后再看" else "加入稍后再看") } },
+                                    state = rememberTooltipState()
                                 ) {
-                                    Icon(
-                                        painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border),
-                                        contentDescription = "稍后再看",
-                                        modifier = Modifier.size(19.dp)
-                                    )
+                                    FilledTonalIconToggleButton(
+                                        checked = isWatchLater,
+                                        onCheckedChange = { PtiloWatchLaterStore.toggle(targetIllust) },
+                                        shapes = IconButtonDefaults.toggleableShapes(),
+                                        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                                            containerColor = colorScheme.surfaceContainerHigh,
+                                            contentColor = colorScheme.onSurfaceVariant,
+                                            checkedContainerColor = colorScheme.primaryContainer,
+                                            checkedContentColor = colorScheme.onPrimaryContainer
+                                        ),
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Icon(
+                                            painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border),
+                                            contentDescription = "稍后再看",
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
                                 }
-                            }
-                            PtiloTranslateActionSlot()
-                            DetailExternalOpenMenuButton(
-                                contentLabel = "图片",
-                                pixivUrl = "https://www.pixiv.net/artworks/${targetIllust.id}",
-                                savedProgramPath = settings.ptiloExtensions.externalImageProgram,
-                                onSaveProgramPath = { nextPath ->
-                                    onUpdateSettings(
-                                        settings.copy(
-                                            ptiloExtensions = settings.ptiloExtensions.copy(
-                                                externalImageProgram = nextPath
+                                PtiloTranslateActionSlot()
+                                DetailExternalOpenMenuButton(
+                                    contentLabel = "图片",
+                                    pixivUrl = "https://www.pixiv.net/artworks/${targetIllust.id}",
+                                    savedProgramPath = settings.ptiloExtensions.externalImageProgram,
+                                    onSaveProgramPath = { nextPath ->
+                                        onUpdateSettings(
+                                            settings.copy(
+                                                ptiloExtensions = settings.ptiloExtensions.copy(
+                                                    externalImageProgram = nextPath
+                                                )
                                             )
                                         )
-                                    )
-                                },
-                                onOpenFileWithProgram = { programPath ->
-                                    val url = pageUrls.getOrElse(activePageIndex) { targetIllust.previewUrl }
-                                        .ifBlank { targetIllust.previewUrl }
-                                    val bytes = fetchPtiloImageBytes(url, settings)
-                                        ?: return@DetailExternalOpenMenuButton Result.failure(
-                                            IllegalStateException("未能获取图片数据")
+                                    },
+                                    onOpenFileWithProgram = { programPath ->
+                                        val url = pageUrls.getOrElse(activePageIndex) { targetIllust.previewUrl }
+                                            .ifBlank { targetIllust.previewUrl }
+                                        val bytes = fetchPtiloImageBytes(url, settings)
+                                            ?: return@DetailExternalOpenMenuButton Result.failure(
+                                                IllegalStateException("未能获取图片数据")
+                                            )
+                                        val (ext, mime) = detectImageExtensionAndMime(bytes, url)
+                                        val pageSuffix = if (pageUrls.size > 1) "_p${activePageIndex + 1}" else ""
+                                        val safeTitle = sanitizeExternalFileName(
+                                            "${illust.id}_${illust.title}$pageSuffix",
+                                            "illust_${targetIllust.id}"
                                         )
-                                    val (ext, mime) = detectImageExtensionAndMime(bytes, url)
-                                    val pageSuffix = if (pageUrls.size > 1) "_p${activePageIndex + 1}" else ""
-                                    val safeTitle = sanitizeExternalFileName(
-                                        "${illust.id}_${illust.title}$pageSuffix",
-                                        "illust_${targetIllust.id}"
-                                    )
-                                    externalOpener.openFile("$safeTitle.$ext", bytes, mime, programPath)
-                                },
-                                onMessage = onMessage
-                            )
+                                        externalOpener.openFile("$safeTitle.$ext", bytes, mime, programPath)
+                                    },
+                                    onMessage = onMessage
+                                )
+                            }
                         }
                     }
 
                     @Composable
                     fun TagsAndRelatedSection(sectionModifier: Modifier = Modifier) {
                         Column(modifier = sectionModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            InspectorTagsModule(displayIllust, displayTags, onTagClick)
-                            InspectorRelatedPreview(
-                                relatedItems, relatedStatus, settings, 112.dp, onSelectRelated, { relatedRefresh++ }
-                            )
+                            PtiloSelectionContainer {
+                                InspectorTagsModule(displayIllust, displayTags, onTagClick)
+                            }
+                            PtiloDisableSelection {
+                                InspectorRelatedPreview(
+                                    relatedItems, relatedStatus, settings, 112.dp, onSelectRelated, { relatedRefresh++ }
+                                )
+                            }
                         }
                     }
 
                     @Composable
                     fun CommentsSection(sectionModifier: Modifier = Modifier) {
                         Box(sectionModifier) {
-                            InspectorCommentStrip(displayComments, commentsStatus, settings, openComments)
+                            PtiloSelectionContainer {
+                                InspectorCommentStrip(displayComments, commentsStatus, settings, openComments)
+                            }
                         }
                     }
 
@@ -671,17 +610,19 @@ internal fun IllustInspectorPane(
                     InspectorDetailBody(
                         showComments = showFullComments,
                         comments = {
-                            InspectorFullComments(
-                                comments = displayComments,
-                                status = commentsStatus,
-                                initialCommentId = initialCommentId,
-                                onRetry = { commentsRefresh++ },
-                                commentDraft = commentDraft,
-                                postingComment = postingComment,
-                                settings = settings,
-                                onDraftChange = { commentDraft = it },
-                                onSendComment = { sendComment(illust.id) }
-                            )
+                            PtiloSelectionContainer {
+                                InspectorFullComments(
+                                    comments = displayComments,
+                                    status = commentsStatus,
+                                    initialCommentId = initialCommentId,
+                                    onRetry = { commentsRefresh++ },
+                                    commentDraft = commentDraft,
+                                    postingComment = postingComment,
+                                    settings = settings,
+                                    onDraftChange = { commentDraft = it },
+                                    onSendComment = { sendComment(illust.id) }
+                                )
+                            }
                         }
                     ) {
                         ProvideDetailSpotlightToolbar(
@@ -872,14 +813,20 @@ internal fun IllustInspectorPane(
                                                     )
                                                 }
                                             }
-                                            InspectorTagsModule(
-                                                displayIllust, displayTags, onTagClick, showTitle = showSectionTitles
-                                            )
-                                            InspectorRelatedPreview(
-                                                relatedItems, relatedStatus, settings, relatedPreviewHeight,
-                                                onSelectRelated, { relatedRefresh++ }, showTitle = showSectionTitles
-                                            )
-                                            InspectorCommentStrip(displayComments, commentsStatus, settings, openComments)
+                                            PtiloSelectionContainer {
+                                                InspectorTagsModule(
+                                                    displayIllust, displayTags, onTagClick, showTitle = showSectionTitles
+                                                )
+                                            }
+                                            PtiloDisableSelection {
+                                                InspectorRelatedPreview(
+                                                    relatedItems, relatedStatus, settings, relatedPreviewHeight,
+                                                    onSelectRelated, { relatedRefresh++ }, showTitle = showSectionTitles
+                                                )
+                                            }
+                                            PtiloSelectionContainer {
+                                                InspectorCommentStrip(displayComments, commentsStatus, settings, openComments)
+                                            }
                                         }
                                     )
                                 } else if (presentationStyle == DetailPresentationStyle.SIDE_PANEL) {

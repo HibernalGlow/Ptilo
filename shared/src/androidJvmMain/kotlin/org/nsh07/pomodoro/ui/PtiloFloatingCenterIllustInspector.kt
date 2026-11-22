@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -8,16 +9,45 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.runtime.*
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -36,6 +66,8 @@ import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.bookmark
@@ -47,11 +79,11 @@ import tomato.shared.generated.resources.favorite_border
 import tomato.shared.generated.resources.keyboard_arrow_right
 
 /**
- * 悬浮居中沉浸式作品详情页（Material 3 Expressive 信息密度分层 + 响应式双形态）：
- * - 手机竖屏：极简浮动顶栏覆于画作之上并随滚动收缩为吸顶标题栏；画作按比例自适应限高，
- *   下方自然纵向流依次呈现高优先级（标题/作者/整合操作）、中优先级（完整标签/横滑推荐）、
- *   低优先级（评论入口/统计元数据）。
- * - 平板/横屏：左侧独立大画布，右侧独立纵向滚动信息流，图片与元信息并重。
+ * 悬浮居中弹窗形态下的作品详情审查器。
+ *
+ * 在宽屏（maxWidth >= 640dp 且非手机，或横屏宽屏）下采用左右分栏：
+ * 左侧媒体展示（支持大图悬停弹开及平滑压缩右侧栏），右侧垂直堆叠三层卡片（Hero、标签/相关、评论/元数据）。
+ * 在窄屏 / 手机下采用单列垂直流动布局，顶部图片支持下推大图弹开。
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -72,7 +104,7 @@ internal fun FloatingCenterIllustInspector(
     isPhone: Boolean,
     presentationStyle: DetailPresentationStyle,
     sidebarSide: DetailSidebarSide,
-    artworkTabs: (@Composable () -> Unit)?,
+    artworkTabs: (@Composable () -> Unit)? = null,
     onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
     onSelectPage: (Int) -> Unit,
     onOpenViewer: (List<String>, Int) -> Unit,
@@ -83,9 +115,9 @@ internal fun FloatingCenterIllustInspector(
     onTagClick: (String) -> Unit,
     onBookmark: () -> Unit,
     onDownload: () -> Unit,
-    onOpenComments: (Long?) -> Unit,
+    onOpenComments: () -> Unit,
     onUpdateSettings: (PtiloSettings) -> Unit,
-    onOpenFileWithProgram: suspend (String?) -> Result<Unit>,
+    onOpenFileWithProgram: (String?) -> Result<Unit>,
     onMessage: (String?) -> Unit,
     onClose: () -> Unit,
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
@@ -127,186 +159,196 @@ internal fun FloatingCenterIllustInspector(
                 label = "floating_author_arrow"
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = illust.title.ifBlank { "无题" },
-                    style = typography.titleLargeEmphasized,
-                    color = colorScheme.onSurface,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
+            PtiloSelectionContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = illust.title.ifBlank { "无题" },
+                        style = typography.titleLargeEmphasized,
+                        color = colorScheme.onSurface,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        onClick = onOpenArtist,
-                        interactionSource = authorInteraction,
-                        shape = CircleShape,
-                        color = if (authorHovered) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainer,
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val isArtistWorkspace = spotlightContext == DetailSpotlightContext.ARTIST_WORKSPACE
-                        val showAuthorAvatar = !isArtistWorkspace && settings.cardShowAuthorAvatar
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(
-                                start = if (showAuthorAvatar) 5.dp else 12.dp,
-                                end = 10.dp,
-                                top = if (showAuthorAvatar) 5.dp else 4.dp,
-                                bottom = if (showAuthorAvatar) 5.dp else 4.dp
-                            )
+                        Surface(
+                            onClick = onOpenArtist,
+                            interactionSource = authorInteraction,
+                            shape = CircleShape,
+                            color = if (authorHovered) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainer,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            if (showAuthorAvatar) {
-                                PtiloAuthorAvatar(
-                                    avatarUrl = illust.authorAvatarUrl,
-                                    authorName = illust.authorName,
+                            val isArtistWorkspace = spotlightContext == DetailSpotlightContext.ARTIST_WORKSPACE
+                            val showAuthorAvatar = !isArtistWorkspace && settings.cardShowAuthorAvatar
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(
+                                    start = if (showAuthorAvatar) 5.dp else 12.dp,
+                                    end = 10.dp,
+                                    top = if (showAuthorAvatar) 5.dp else 4.dp,
+                                    bottom = if (showAuthorAvatar) 5.dp else 4.dp
+                                )
+                            ) {
+                                if (showAuthorAvatar) {
+                                    PtiloDisableSelection {
+                                        PtiloAuthorAvatar(
+                                            avatarUrl = illust.authorAvatarUrl,
+                                            authorName = illust.authorName,
+                                            settings = settings,
+                                            size = 30.dp,
+                                            shape = authorAvatarShape
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
+                                        style = typography.titleSmallEmphasized,
+                                        color = colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isArtistWorkspace) "当前画师全部作品" else "作者主页",
+                                        style = typography.labelSmall,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                                PtiloDisableSelection {
+                                    Icon(
+                                        painterResource(Res.drawable.keyboard_arrow_right),
+                                        contentDescription = null,
+                                        tint = if (authorHovered) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp).offset(x = authorArrowShift)
+                                    )
+                                }
+                            }
+                        }
+
+                        PtiloDisableSelection {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilledTonalIconButton(
+                                    onClick = onDownload,
+                                    shapes = IconButtonDefaults.shapes(),
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = colorScheme.primaryContainer,
+                                        contentColor = colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        painterResource(Res.drawable.download),
+                                        contentDescription = if (illust.isUgoira) "下载动图" else "下载原图",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                PtiloBookmarkArtistAnchor(
+                                    illust = illust,
                                     settings = settings,
-                                    size = 30.dp,
-                                    shape = authorAvatarShape
+                                    bookmarked = bookmarked,
+                                    sourceKey = "floating_detail:${illust.id}",
+                                    onOpenArtist = onOpenArtist,
+                                    placement = BookmarkArtistCuePlacement.ABOVE_CENTER,
+                                    compact = true
+                                ) { notifyBookmarkTap, heartModifier ->
+                                    FilledTonalIconToggleButton(
+                                        checked = bookmarked,
+                                        onCheckedChange = {
+                                            notifyBookmarkTap()
+                                            onBookmark()
+                                        },
+                                        shapes = IconButtonDefaults.toggleableShapes(),
+                                        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                                            containerColor = colorScheme.secondaryContainer,
+                                            contentColor = colorScheme.onSecondaryContainer,
+                                            checkedContainerColor = colorScheme.tertiaryContainer,
+                                            checkedContentColor = colorScheme.onTertiaryContainer
+                                        ),
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Icon(
+                                            painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                                            contentDescription = if (bookmarked) "取消收藏" else "收藏",
+                                            modifier = heartModifier.size(18.dp)
+                                        )
+                                    }
+                                }
+
+                                FilledTonalIconToggleButton(
+                                    checked = isWatchLater,
+                                    onCheckedChange = { PtiloWatchLaterStore.toggle(illust) },
+                                    shapes = IconButtonDefaults.toggleableShapes(),
+                                    colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                                        containerColor = colorScheme.surfaceContainerHigh,
+                                        contentColor = colorScheme.onSurfaceVariant,
+                                        checkedContainerColor = colorScheme.primaryContainer,
+                                        checkedContentColor = colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border),
+                                        contentDescription = "稍后再看",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                PtiloTranslateActionSlot()
+                                DetailExternalOpenMenuButton(
+                                    contentLabel = "图片",
+                                    pixivUrl = "https://www.pixiv.net/artworks/${illust.id}",
+                                    savedProgramPath = settings.ptiloExtensions.externalImageProgram,
+                                    onSaveProgramPath = { nextPath ->
+                                        onUpdateSettings(
+                                            settings.copy(
+                                                ptiloExtensions = settings.ptiloExtensions.copy(
+                                                    externalImageProgram = nextPath
+                                                )
+                                            )
+                                        )
+                                    },
+                                    onOpenFileWithProgram = onOpenFileWithProgram,
+                                    onMessage = onMessage
                                 )
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                        }
+                    }
+
+                    resolvedSeries?.let { (sid, stitle) ->
+                        Surface(
+                            onClick = { onOpenSeries(sid, stitle) },
+                            shape = CircleShape,
+                            color = colorScheme.tertiaryContainer,
+                            contentColor = colorScheme.onTertiaryContainer
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
                                 Text(
-                                    text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
-                                    style = typography.titleSmallEmphasized,
-                                    color = colorScheme.primary,
+                                    text = "系列 · 《$stitle》",
+                                    style = typography.labelMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = if (isArtistWorkspace) "当前画师全部作品" else "作者主页",
-                                    style = typography.labelSmall,
-                                    color = colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                            }
-                            Icon(
-                                painterResource(Res.drawable.keyboard_arrow_right),
-                                contentDescription = null,
-                                tint = if (authorHovered) colorScheme.primary else colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp).offset(x = authorArrowShift)
-                            )
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilledTonalIconButton(
-                            onClick = onDownload,
-                            shapes = IconButtonDefaults.shapes(),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = colorScheme.primaryContainer,
-                                contentColor = colorScheme.onPrimaryContainer
-                            ),
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                painterResource(Res.drawable.download),
-                                contentDescription = if (illust.isUgoira) "下载动图" else "下载原图",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        PtiloBookmarkArtistAnchor(
-                            illust = illust,
-                            settings = settings,
-                            bookmarked = bookmarked,
-                            sourceKey = "floating_detail:${illust.id}",
-                            onOpenArtist = onOpenArtist,
-                            placement = BookmarkArtistCuePlacement.ABOVE_CENTER,
-                            compact = true
-                        ) { notifyBookmarkTap, heartModifier ->
-                            FilledTonalIconToggleButton(
-                                checked = bookmarked,
-                                onCheckedChange = {
-                                    notifyBookmarkTap()
-                                    onBookmark()
-                                },
-                                shapes = IconButtonDefaults.toggleableShapes(),
-                                colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                                    containerColor = colorScheme.secondaryContainer,
-                                    contentColor = colorScheme.onSecondaryContainer,
-                                    checkedContainerColor = colorScheme.tertiaryContainer,
-                                    checkedContentColor = colorScheme.onTertiaryContainer
-                                ),
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                                    contentDescription = if (bookmarked) "取消收藏" else "收藏",
-                                    modifier = heartModifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        FilledTonalIconToggleButton(
-                            checked = isWatchLater,
-                            onCheckedChange = { PtiloWatchLaterStore.toggle(illust) },
-                            shapes = IconButtonDefaults.toggleableShapes(),
-                            colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                                containerColor = colorScheme.surfaceContainerHigh,
-                                contentColor = colorScheme.onSurfaceVariant,
-                                checkedContainerColor = colorScheme.primaryContainer,
-                                checkedContentColor = colorScheme.onPrimaryContainer
-                            ),
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border),
-                                contentDescription = "稍后再看",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        PtiloTranslateActionSlot()
-                        DetailExternalOpenMenuButton(
-                            contentLabel = "图片",
-                            pixivUrl = "https://www.pixiv.net/artworks/${illust.id}",
-                            savedProgramPath = settings.ptiloExtensions.externalImageProgram,
-                            onSaveProgramPath = { nextPath ->
-                                onUpdateSettings(
-                                    settings.copy(
-                                        ptiloExtensions = settings.ptiloExtensions.copy(
-                                            externalImageProgram = nextPath
-                                        )
+                                PtiloDisableSelection {
+                                    Icon(
+                                        painterResource(Res.drawable.keyboard_arrow_right),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
                                     )
-                                )
-                            },
-                            onOpenFileWithProgram = onOpenFileWithProgram,
-                            onMessage = onMessage
-                        )
-                    }
-                }
-
-                resolvedSeries?.let { (sid, stitle) ->
-                    Surface(
-                        onClick = { onOpenSeries(sid, stitle) },
-                        shape = CircleShape,
-                        color = colorScheme.tertiaryContainer,
-                        contentColor = colorScheme.onTertiaryContainer
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = "系列 · 《$stitle》",
-                                style = typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Icon(
-                                painterResource(Res.drawable.keyboard_arrow_right),
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp)
-                            )
+                                }
+                            }
                         }
                     }
                 }
@@ -320,44 +362,50 @@ internal fun FloatingCenterIllustInspector(
             }
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (tags.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        DetailSectionHeader(
-                            title = "作品标签",
-                            badgeText = "${tags.size}",
-                            accentColor = colorScheme.primary
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            tags.forEach { tag ->
-                                key(tag.name) {
-                                    DetailExpressiveTagChip(
-                                        tag = tag.displayName,
-                                        onClick = { onTagClick(tag.name) }
-                                    )
+                    PtiloSelectionContainer {
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            DetailSectionHeader(
+                                title = "作品标签",
+                                badgeText = "${tags.size}",
+                                accentColor = colorScheme.primary
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                tags.forEach { tag ->
+                                    key(tag.name) {
+                                        DetailExpressiveTagChip(
+                                            tag = tag.displayName,
+                                            onClick = { onTagClick(tag.name) }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                InspectorRelatedPreview(
-                    items = relatedItems,
-                    status = relatedStatus,
-                    settings = settings,
-                    availableHeight = 116.dp,
-                    onSelect = onSelectRelated,
-                    onRetry = onRetryRelated,
-                    showTitle = true
-                )
+                PtiloDisableSelection {
+                    InspectorRelatedPreview(
+                        items = relatedItems,
+                        status = relatedStatus,
+                        settings = settings,
+                        availableHeight = 116.dp,
+                        onSelect = onSelectRelated,
+                        onRetry = onRetryRelated,
+                        showTitle = true
+                    )
+                }
             }
         }
 
         @Composable
         fun Tier3CommentsAndMetadata() {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
+                PtiloSelectionContainer {
+                    InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
+                }
 
                 Surface(
                     shape = shapes.large,
@@ -365,72 +413,74 @@ internal fun FloatingCenterIllustInspector(
                     border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.20f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                    PtiloSelectionContainer {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            DetailMetricPill(
-                                text = "收藏 ${illust.totalBookmarks}",
-                                containerColor = colorScheme.primaryContainer.copy(alpha = 0.72f),
-                                contentColor = colorScheme.onPrimaryContainer
-                            )
-                            DetailMetricPill(
-                                text = "浏览 ${illust.totalViews}",
-                                containerColor = colorScheme.surfaceContainerHigh,
-                                contentColor = colorScheme.onSurfaceVariant
-                            )
-                            DetailMetricPill(
-                                text = "${illust.pageCount}P",
-                                containerColor = colorScheme.secondaryContainer,
-                                contentColor = colorScheme.onSecondaryContainer
-                            )
-                            if (illust.width > 0 && illust.height > 0) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 DetailMetricPill(
-                                    text = "${illust.width}×${illust.height}",
+                                    text = "收藏 ${illust.totalBookmarks}",
+                                    containerColor = colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                    contentColor = colorScheme.onPrimaryContainer
+                                )
+                                DetailMetricPill(
+                                    text = "浏览 ${illust.totalViews}",
                                     containerColor = colorScheme.surfaceContainerHigh,
                                     contentColor = colorScheme.onSurfaceVariant
                                 )
-                            }
-                            if (illust.createDate.isNotBlank()) {
                                 DetailMetricPill(
-                                    text = illust.createDate.take(10),
+                                    text = "${illust.pageCount}P",
+                                    containerColor = colorScheme.secondaryContainer,
+                                    contentColor = colorScheme.onSecondaryContainer
+                                )
+                                if (illust.width > 0 && illust.height > 0) {
+                                    DetailMetricPill(
+                                        text = "${illust.width}×${illust.height}",
+                                        containerColor = colorScheme.surfaceContainerHigh,
+                                        contentColor = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (illust.createDate.isNotBlank()) {
+                                    DetailMetricPill(
+                                        text = illust.createDate.take(10),
+                                        containerColor = colorScheme.surfaceContainerHigh,
+                                        contentColor = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                DetailMetricPill(
+                                    text = "#${illust.id}",
                                     containerColor = colorScheme.surfaceContainerHigh,
                                     contentColor = colorScheme.onSurfaceVariant
                                 )
+                                if (illust.isAi) {
+                                    DetailMetricPill(
+                                        text = "AI",
+                                        containerColor = colorScheme.tertiaryContainer,
+                                        contentColor = colorScheme.onTertiaryContainer
+                                    )
+                                }
+                                if (illust.isR18) {
+                                    DetailMetricPill(
+                                        text = "R-18",
+                                        containerColor = colorScheme.errorContainer,
+                                        contentColor = colorScheme.onErrorContainer
+                                    )
+                                }
                             }
-                            DetailMetricPill(
-                                text = "#${illust.id}",
-                                containerColor = colorScheme.surfaceContainerHigh,
-                                contentColor = colorScheme.onSurfaceVariant
-                            )
-                            if (illust.isAi) {
-                                DetailMetricPill(
-                                    text = "AI",
-                                    containerColor = colorScheme.tertiaryContainer,
-                                    contentColor = colorScheme.onTertiaryContainer
-                                )
-                            }
-                            if (illust.isR18) {
-                                DetailMetricPill(
-                                    text = "R-18",
-                                    containerColor = colorScheme.errorContainer,
-                                    contentColor = colorScheme.onErrorContainer
-                                )
-                            }
-                        }
 
-                        if (detailCaption.isNotBlank()) {
-                            Text(
-                                text = detailCaption,
-                                style = typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant,
-                                maxLines = 5,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (detailCaption.isNotBlank()) {
+                                Text(
+                                    text = detailCaption,
+                                    style = typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                    maxLines = 5,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -516,30 +566,32 @@ internal fun FloatingCenterIllustInspector(
                                 artworkTabs()
                             }
                         } else if (!isPhone) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                DetailSpotlightDefaultToggleButton(
-                                    defaultExpanded = defaultSpotlightForContext,
-                                    onToggleDefault = onToggleDefaultSpotlight,
-                                    contextLabel = spotlightContext.displayName,
-                                    compactIconOnly = true
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                DetailStyleSwitcher(
-                                    presentationStyle = presentationStyle,
-                                    sidebarSide = sidebarSide,
-                                    onChangeStyle = onChangeStyle
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                FilledTonalIconButton(
-                                    onClick = onClose,
-                                    shapes = IconButtonDefaults.shapes(),
-                                    modifier = Modifier.size(34.dp)
+                            PtiloDisableSelection {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(16.dp))
+                                    DetailSpotlightDefaultToggleButton(
+                                        defaultExpanded = defaultSpotlightForContext,
+                                        onToggleDefault = onToggleDefaultSpotlight,
+                                        contextLabel = spotlightContext.displayName,
+                                        compactIconOnly = true
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    DetailStyleSwitcher(
+                                        presentationStyle = presentationStyle,
+                                        sidebarSide = sidebarSide,
+                                        onChangeStyle = onChangeStyle
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    FilledTonalIconButton(
+                                        onClick = onClose,
+                                        shapes = IconButtonDefaults.shapes(),
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(16.dp))
+                                    }
                                 }
                             }
                         }
@@ -721,60 +773,71 @@ internal fun FloatingCenterIllustInspector(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FloatingOverlayIconButton(
-                            onClick = onClose,
-                            contentDescription = "关闭",
-                            elevated = isScrolled
-                        ) {
-                            Icon(painterResource(Res.drawable.arrow_back), contentDescription = null, modifier = Modifier.size(18.dp))
+                        PtiloDisableSelection {
+                            FloatingOverlayIconButton(
+                                onClick = onClose,
+                                contentDescription = "关闭",
+                                elevated = isScrolled
+                            ) {
+                                Icon(painterResource(Res.drawable.arrow_back), contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
                         }
 
-                        Column(
+                        PtiloSelectionContainer(
                             modifier = Modifier.weight(1f).alpha(titleAlpha)
                         ) {
-                            Text(
-                                text = illust.title.ifBlank { "无题" },
-                                style = typography.titleSmallEmphasized,
-                                color = colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
-                                style = typography.labelSmall,
-                                color = colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column {
+                                Text(
+                                    text = illust.title.ifBlank { "无题" },
+                                    style = typography.titleSmallEmphasized,
+                                    color = colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
+                                    style = typography.labelSmall,
+                                    color = colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
-                        DetailSpotlightDefaultToggleButton(
-                            defaultExpanded = defaultSpotlightForContext,
-                            onToggleDefault = onToggleDefaultSpotlight,
-                            contextLabel = spotlightContext.displayName,
-                            onDarkOverlay = !isScrolled,
-                            compactIconOnly = true
-                        )
+                        PtiloDisableSelection {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                DetailSpotlightDefaultToggleButton(
+                                    defaultExpanded = defaultSpotlightForContext,
+                                    onToggleDefault = onToggleDefaultSpotlight,
+                                    contextLabel = spotlightContext.displayName,
+                                    onDarkOverlay = !isScrolled,
+                                    compactIconOnly = true
+                                )
 
-                        if (!isPhone) {
-                            DetailStyleSwitcher(
-                                presentationStyle = presentationStyle,
-                                sidebarSide = sidebarSide,
-                                onChangeStyle = onChangeStyle
-                            )
-                        }
+                                if (!isPhone) {
+                                    DetailStyleSwitcher(
+                                        presentationStyle = presentationStyle,
+                                        sidebarSide = sidebarSide,
+                                        onChangeStyle = onChangeStyle
+                                    )
+                                }
 
-                        FloatingOverlayIconButton(
-                            onClick = onBookmark,
-                            contentDescription = if (bookmarked) "取消收藏" else "收藏",
-                            elevated = isScrolled
-                        ) {
-                            Icon(
-                                painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                                contentDescription = null,
-                                tint = if (bookmarked) colorScheme.primary else Color.Unspecified,
-                                modifier = Modifier.size(18.dp)
-                            )
+                                FloatingOverlayIconButton(
+                                    onClick = onBookmark,
+                                    contentDescription = if (bookmarked) "取消收藏" else "收藏",
+                                    elevated = isScrolled
+                                ) {
+                                    Icon(
+                                        painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                                        contentDescription = null,
+                                        tint = if (bookmarked) colorScheme.primary else Color.Unspecified,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

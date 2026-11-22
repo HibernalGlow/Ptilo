@@ -48,6 +48,8 @@ import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 
 internal enum class CompactInspectorPlacement { Stacked, Beside }
 
@@ -437,47 +439,49 @@ internal fun CompactFloatingTitle(
         border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.24f)),
         modifier = modifier
     ) {
-        if (singleLineRow) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = illust.title.ifBlank { "无题" },
-                    style = typography.labelLarge,
-                    color = colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Text(
-                    text = "· ${illust.authorName.ifBlank { "画师 #${illust.authorId}" }}",
-                    style = typography.labelSmall,
-                    color = colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = illust.title.ifBlank { "无题" },
-                    style = typography.labelLarge,
-                    color = colorScheme.onSurface,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
-                    style = typography.labelSmall,
-                    color = colorScheme.primary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+        PtiloSelectionContainer {
+            if (singleLineRow) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = illust.title.ifBlank { "无题" },
+                        style = typography.labelLarge,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text(
+                        text = "· ${illust.authorName.ifBlank { "画师 #${illust.authorId}" }}",
+                        style = typography.labelSmall,
+                        color = colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = illust.title.ifBlank { "无题" },
+                        style = typography.labelLarge,
+                        color = colorScheme.onSurface,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
+                        style = typography.labelSmall,
+                        color = colorScheme.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -500,38 +504,40 @@ internal fun CompactFloatingActions(
     val buttonSize = if (vertical) 42.dp else 32.dp
     val iconSize = if (vertical) 19.dp else 16.dp
     val buttons: @Composable () -> Unit = {
-        FilledTonalIconButton(onClick = onDownload, modifier = Modifier.size(buttonSize)) {
-            Icon(
-                painterResource(Res.drawable.download),
-                contentDescription = if (illust.isUgoira) "下载动图" else "下载原图",
-                modifier = Modifier.size(iconSize)
-            )
-        }
-        PtiloBookmarkArtistAnchor(
-            illust = illust,
-            settings = settings,
-            bookmarked = bookmarked,
-            sourceKey = "detail_float:${illust.id}",
-            onOpenArtist = onOpenArtist,
-            placement = if (vertical) BookmarkArtistCuePlacement.START_ATTACHED else BookmarkArtistCuePlacement.ABOVE_CENTER,
-            compact = true
-        ) { notifyBookmarkTap, heartModifier ->
-            FilledTonalIconToggleButton(
-                checked = bookmarked,
-                onCheckedChange = {
-                    notifyBookmarkTap()
-                    onBookmark()
-                },
-                modifier = Modifier.size(buttonSize)
-            ) {
+        PtiloDisableSelection {
+            FilledTonalIconButton(onClick = onDownload, modifier = Modifier.size(buttonSize)) {
                 Icon(
-                    painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                    contentDescription = "收藏",
-                    modifier = heartModifier.size(iconSize)
+                    painterResource(Res.drawable.download),
+                    contentDescription = if (illust.isUgoira) "下载动图" else "下载原图",
+                    modifier = Modifier.size(iconSize)
                 )
             }
+            PtiloBookmarkArtistAnchor(
+                illust = illust,
+                settings = settings,
+                bookmarked = bookmarked,
+                sourceKey = "detail_float:${illust.id}",
+                onOpenArtist = onOpenArtist,
+                placement = if (vertical) BookmarkArtistCuePlacement.START_ATTACHED else BookmarkArtistCuePlacement.ABOVE_CENTER,
+                compact = true
+            ) { notifyBookmarkTap, heartModifier ->
+                FilledTonalIconToggleButton(
+                    checked = bookmarked,
+                    onCheckedChange = {
+                        notifyBookmarkTap()
+                        onBookmark()
+                    },
+                    modifier = Modifier.size(buttonSize)
+                ) {
+                    Icon(
+                        painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                        contentDescription = "收藏",
+                        modifier = heartModifier.size(iconSize)
+                    )
+                }
+            }
+            extraActions()
         }
-        extraActions()
     }
 
     if (vertical) {
@@ -588,48 +594,56 @@ internal fun CompactInspectorHeading(
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
-                illust.title.ifBlank { "无题" },
-                style = typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                illust.authorName.ifBlank { "画师 #${illust.authorId}" },
-                style = typography.labelMedium,
-                color = colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (showActions) {
-            FilledTonalIconButton(onClick = onDownload, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(Res.drawable.download), contentDescription = if (illust.isUgoira) "下载动图" else "下载原图")
-            }
-            PtiloBookmarkArtistAnchor(
-                illust = illust,
-                settings = settings,
-                bookmarked = bookmarked,
-                sourceKey = "detail_compact:${illust.id}",
-                onOpenArtist = onOpenArtist,
-                placement = BookmarkArtistCuePlacement.START_ATTACHED
-            ) { notifyBookmarkTap, heartModifier ->
-                FilledTonalIconToggleButton(
-                    checked = bookmarked,
-                    onCheckedChange = {
-                        notifyBookmarkTap()
-                        onBookmark()
-                    },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                        contentDescription = "收藏",
-                        modifier = heartModifier
+            PtiloSelectionContainer {
+                Column {
+                    Text(
+                        illust.title.ifBlank { "无题" },
+                        style = typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        illust.authorName.ifBlank { "画师 #${illust.authorId}" },
+                        style = typography.labelMedium,
+                        color = colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            extraActions()
+        }
+        if (showActions) {
+            PtiloDisableSelection {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalIconButton(onClick = onDownload, modifier = Modifier.size(48.dp)) {
+                        Icon(painterResource(Res.drawable.download), contentDescription = if (illust.isUgoira) "下载动图" else "下载原图")
+                    }
+                    PtiloBookmarkArtistAnchor(
+                        illust = illust,
+                        settings = settings,
+                        bookmarked = bookmarked,
+                        sourceKey = "detail_compact:${illust.id}",
+                        onOpenArtist = onOpenArtist,
+                        placement = BookmarkArtistCuePlacement.START_ATTACHED
+                    ) { notifyBookmarkTap, heartModifier ->
+                        FilledTonalIconToggleButton(
+                            checked = bookmarked,
+                            onCheckedChange = {
+                                notifyBookmarkTap()
+                                onBookmark()
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                                contentDescription = "收藏",
+                                modifier = heartModifier
+                            )
+                        }
+                    }
+                    extraActions()
+                }
+            }
         }
     }
 }
@@ -646,16 +660,18 @@ internal fun InspectorCompactExtraActions(
     onUpdateSettings: (PtiloSettings) -> Unit,
     onMessage: (String?) -> Unit
 ) {
-    InspectorExternalOpenButton(illust, pageUrls, activePageIndex, settings, onUpdateSettings, onMessage) { dismiss ->
-        DropdownMenuItem(
-            text = { Text(if (isWatchLater) "移出稍后再看" else "加入稍后再看") },
-            onClick = { dismiss(); PtiloWatchLaterStore.toggle(illust) }
-        )
-        resolvedSeries?.let { (id, title) ->
+    PtiloDisableSelection {
+        InspectorExternalOpenButton(illust, pageUrls, activePageIndex, settings, onUpdateSettings, onMessage) { dismiss ->
             DropdownMenuItem(
-                text = { Text("系列 · $title", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                onClick = { dismiss(); onOpenSeries(id, title) }
+                text = { Text(if (isWatchLater) "移出稍后再看" else "加入稍后再看") },
+                onClick = { dismiss(); PtiloWatchLaterStore.toggle(illust) }
             )
+            resolvedSeries?.let { (id, title) ->
+                DropdownMenuItem(
+                    text = { Text("系列 · $title", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    onClick = { dismiss(); onOpenSeries(id, title) }
+                )
+            }
         }
     }
 }
