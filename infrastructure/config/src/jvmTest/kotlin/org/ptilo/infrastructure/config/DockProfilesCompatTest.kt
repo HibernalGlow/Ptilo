@@ -3,6 +3,8 @@ package org.ptilo.infrastructure.config
 import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockPlatform
 import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.MobileBubblePlacement
+import org.ptilo.core.domain.SidebarStyle
 import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.dockProfile
@@ -44,11 +46,13 @@ class DockProfilesCompatTest {
     @Test
     fun backupRoundTripsBothProfilesAndResetIsScoped() {
         val mobile = DockPlatform.MOBILE.defaultProfile().copy(
-            style = DockStyle.DOCKED_BOTTOM, tabOrder = listOf("ME", "DISCOVER"), hiddenTabs = emptyList(), startupTab = "ME"
+            style = DockStyle.DOCKED_BOTTOM, tabOrder = listOf("ME", "DISCOVER"), hiddenTabs = emptyList(), startupTab = "ME",
+            mobileBubblePlacement = MobileBubblePlacement.IN_TOP_BAR
         )
         val desktop = DockPlatform.DESKTOP.defaultProfile().copy(
             style = DockStyle.SIDE_RAIL, labelMode = DockLabelMode.ALWAYS, vibrant = false,
-            sidebarExpanded = true, workspaceBubblesInBottomDock = true, startupTab = "DISCOVER"
+            sidebarExpanded = true, sidebarStyle = SidebarStyle.CLASSIC_RAIL,
+            workspaceBubblesInBottomDock = true, startupTab = "DISCOVER"
         )
         val settings = PtiloSettings(navigation = NavigationSettings(tabOrders = mapOf("search_modes" to listOf("USER", "ILLUST"))))
             .withDockProfile(DockPlatform.MOBILE, mobile).withDockProfile(DockPlatform.DESKTOP, desktop)

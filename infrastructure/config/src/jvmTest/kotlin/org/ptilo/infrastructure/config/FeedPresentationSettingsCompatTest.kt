@@ -34,7 +34,9 @@ class FeedPresentationSettingsCompatTest {
             ptiloExtensions = PtiloExtensionSettings(
                 recommendedArtistsFeedLayout = SOCIAL,
                 recommendedArtistPreviewCount = 9,
-                refreshRecommendedArtistsOnFollowingEnter = true
+                refreshRecommendedArtistsOnFollowingEnter = true,
+                openSocialImageAtPage = false,
+                completeBatchAdvances = false
             ),
         )
         val mixed = allSocial.copy(
@@ -49,7 +51,9 @@ class FeedPresentationSettingsCompatTest {
             ptiloExtensions = allSocial.ptiloExtensions.copy(
                 recommendedArtistsFeedLayout = MASONRY,
                 recommendedArtistPreviewCount = 3,
-                refreshRecommendedArtistsOnFollowingEnter = false
+                refreshRecommendedArtistsOnFollowingEnter = false,
+                openSocialImageAtPage = true,
+                completeBatchAdvances = true
             ),
         )
         for (settings in listOf(allSocial, mixed)) {
@@ -73,6 +77,8 @@ class FeedPresentationSettingsCompatTest {
                 settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter,
                 restored.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter
             )
+            assertEquals(settings.ptiloExtensions.openSocialImageAtPage, restored.ptiloExtensions.openSocialImageAtPage)
+            assertEquals(settings.ptiloExtensions.completeBatchAdvances, restored.ptiloExtensions.completeBatchAdvances)
         }
     }
 
@@ -89,6 +95,8 @@ class FeedPresentationSettingsCompatTest {
         assertEquals(MASONRY, restored.ptiloExtensions.recommendedArtistsFeedLayout)
         assertEquals(12, restored.ptiloExtensions.recommendedArtistPreviewCount)
         assertEquals(false, restored.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter)
+        assertEquals(true, restored.ptiloExtensions.openSocialImageAtPage)
+        assertEquals(false, restored.ptiloExtensions.completeBatchAdvances)
     }
 
     @Test
