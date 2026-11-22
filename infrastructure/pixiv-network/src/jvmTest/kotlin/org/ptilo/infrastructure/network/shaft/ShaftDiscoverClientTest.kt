@@ -25,6 +25,22 @@ class ShaftDiscoverClientTest {
     }
 
     @Test
+    fun discoverMapsAiTypeOnlyWhenValueIsTwo() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""
+                {"site":{"items":[
+                    {"bean":{"id":1,"illust_ai_type":1}},
+                    {"bean":{"id":2,"illust_ai_type":2}},
+                    {"bean":{"id":3,"illust_ai_type":0}},
+                    {"bean":{"id":4}}
+                ]}}
+            """.trimIndent()))
+            val (site, _) = ShaftDiscoverClient.fetchDiscover(server.url("/").toString())
+            assertEquals(listOf(false, true, false, false), site.map { it.isAi })
+        }
+    }
+
+    @Test
     fun discoverPreservesDistinctOriginalNamesForIdenticalTranslations() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""
