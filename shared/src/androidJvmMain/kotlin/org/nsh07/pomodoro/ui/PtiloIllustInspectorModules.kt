@@ -51,76 +51,77 @@ internal fun InspectorMediaModule(
     val slotW = slotWidthDpOverride ?: solver.mediaSlotWidthDp.dp
     val slotH = slotHeightDpOverride ?: solver.mediaSlotHeightDp.dp
 
-    if (urls.size <= 1) {
-        val safeIdx = activePageIndex.coerceIn(0, urls.lastIndex)
-        Surface(
-            shape = if (spotlightExpanded) shapes.large else shapes.extraLarge,
-            color = if (spotlightExpanded) androidx.compose.ui.graphics.Color.Transparent else colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
-            border = if (spotlightExpanded) null else BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
-            modifier = modifier
-                .width(slotW)
-                .height(slotH)
-                .clip(if (spotlightExpanded) shapes.large else shapes.extraLarge)
-                .clickable { onOpenViewer(urls, safeIdx) }
-        ) {
-            PtiloAsyncImage(
-                url = urls[safeIdx],
-                settings = settings,
-                contentDescription = illust.title,
-                contentScale = ContentScale.Fit,
-                placeholderUrl = if (safeIdx == 0) illust.previewUrl else null,
-                backgroundColor = if (spotlightExpanded) androidx.compose.ui.graphics.Color.Transparent else colorScheme.surfaceContainerLowest.copy(alpha = 0.20f),
-                modifier = Modifier.fillMaxSize()
-            )
+    Box(modifier = modifier.width(slotW).height(slotH)) {
+        if (urls.size <= 1) {
+            val safeIdx = activePageIndex.coerceIn(0, urls.lastIndex)
+            Surface(
+                shape = if (spotlightExpanded) shapes.large else shapes.extraLarge,
+                color = if (spotlightExpanded) androidx.compose.ui.graphics.Color.Transparent else colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
+                border = if (spotlightExpanded) null else BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(if (spotlightExpanded) shapes.large else shapes.extraLarge)
+                    .clickable { onOpenViewer(urls, safeIdx) }
+            ) {
+                PtiloAsyncImage(
+                    url = urls[safeIdx],
+                    settings = settings,
+                    contentDescription = illust.title,
+                    contentScale = ContentScale.Fit,
+                    placeholderUrl = if (safeIdx == 0) illust.previewUrl else null,
+                    backgroundColor = if (spotlightExpanded) androidx.compose.ui.graphics.Color.Transparent else colorScheme.surfaceContainerLowest.copy(alpha = 0.20f),
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        } else if (spotlightExpanded) {
+            DetailSpotlightFullWidthPager(
+                pageCount = urls.size,
+                activePageIndex = activePageIndex,
+                onSelectPage = onSelectPage,
+                onOpenViewer = { index -> onOpenViewer(urls, index) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(shapes.large)
+            ) { index, imageModifier ->
+                PtiloAsyncImage(
+                    url = urls[index],
+                    settings = settings,
+                    contentDescription = "${illust.title} (${index + 1}/${urls.size})",
+                    contentScale = ContentScale.Fit,
+                    placeholderUrl = if (index == 0) illust.previewUrl else null,
+                    backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
+                    modifier = imageModifier
+                )
+            }
+        } else {
+            // 多图恢复 Material 3 Expressive 浏览条：聚焦页占 84%，相邻图片露出边缘，
+            // 左下角圆点保留页码提示；点露边相邻页先聚焦，再点已聚焦页才查看大图。
+            ExpressiveMediaCarousel(
+                urls = urls,
+                onOpen = { index -> onOpenViewer(urls, index) },
+                onCurrentPageChange = onSelectPage,
+                initialPage = activePageIndex,
+                mode = settings.ptiloExtensions.imageReaderMode.toReaderMode(),
+                bindingPreset = settings.ptiloExtensions.readerBindingPreset,
+                readingDirection = settings.ptiloExtensions.readerReadingDirection,
+                bindingsJson = settings.ptiloExtensions.readerBindingsJson,
+                radialJson = settings.ptiloExtensions.readerRadialConfigJson,
+                modifier = Modifier.fillMaxSize(),
+                itemShape = shapes.largeIncreased,
+                itemBackground = colorScheme.surfaceContainerLowest.copy(alpha = 0.55f)
+            ) { index, imageModifier ->
+                PtiloAsyncImage(
+                    url = urls[index],
+                    settings = settings,
+                    contentDescription = "${illust.title} (${index + 1}/${urls.size})",
+                    contentScale = ContentScale.Fit,
+                    placeholderUrl = if (index == 0) illust.previewUrl else null,
+                    backgroundColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.20f),
+                    modifier = imageModifier
+                )
+            }
         }
-    } else if (spotlightExpanded) {
-        DetailSpotlightFullWidthPager(
-            pageCount = urls.size,
-            activePageIndex = activePageIndex,
-            onSelectPage = onSelectPage,
-            onOpenViewer = { index -> onOpenViewer(urls, index) },
-            modifier = modifier
-                .width(slotW)
-                .height(slotH)
-                .clip(shapes.large)
-        ) { index, imageModifier ->
-            PtiloAsyncImage(
-                url = urls[index],
-                settings = settings,
-                contentDescription = "${illust.title} (${index + 1}/${urls.size})",
-                contentScale = ContentScale.Fit,
-                placeholderUrl = if (index == 0) illust.previewUrl else null,
-                backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
-                modifier = imageModifier
-            )
-        }
-    } else {
-        // 多图恢复 Material 3 Expressive 浏览条：聚焦页占 84%，相邻图片露出边缘，
-        // 左下角圆点保留页码提示；点露边相邻页先聚焦，再点已聚焦页才查看大图。
-        ExpressiveMediaCarousel(
-            urls = urls,
-            onOpen = { index -> onOpenViewer(urls, index) },
-            onCurrentPageChange = onSelectPage,
-            initialPage = activePageIndex,
-            mode = settings.ptiloExtensions.imageReaderMode.toReaderMode(),
-            bindingPreset = settings.ptiloExtensions.readerBindingPreset,
-            readingDirection = settings.ptiloExtensions.readerReadingDirection,
-            bindingsJson = settings.ptiloExtensions.readerBindingsJson,
-            radialJson = settings.ptiloExtensions.readerRadialConfigJson,
-            modifier = modifier.width(slotW).height(slotH),
-            itemShape = shapes.largeIncreased,
-            itemBackground = colorScheme.surfaceContainerLowest.copy(alpha = 0.55f)
-        ) { index, imageModifier ->
-            PtiloAsyncImage(
-                url = urls[index],
-                settings = settings,
-                contentDescription = "${illust.title} (${index + 1}/${urls.size})",
-                contentScale = ContentScale.Fit,
-                placeholderUrl = if (index == 0) illust.previewUrl else null,
-                backgroundColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.20f),
-                modifier = imageModifier
-            )
-        }
+        LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
     }
 }
 

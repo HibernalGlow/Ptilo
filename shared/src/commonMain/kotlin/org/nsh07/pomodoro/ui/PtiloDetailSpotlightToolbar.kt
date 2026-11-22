@@ -7,9 +7,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,6 +39,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +65,105 @@ import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.info
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.pfp
+
+/**
+ * 将快捷小工具条直接挂载到图片容器（安全区）内部的 CompositionLocal，
+ * 确保工具条与图片紧密相连且位于恢复详情区域之前，避免鼠标经过恢复区。
+ */
+internal val LocalDetailSpotlightToolbarOverlay =
+    compositionLocalOf<(@Composable BoxScope.() -> Unit)?> { null }
+
+internal val LocalDetailSpotlightToolbarBar =
+    compositionLocalOf<(@Composable () -> Unit)?> { null }
+
+internal val LocalDetailSpotlightToolbarAtBottom =
+    compositionLocalOf { false }
+
+@Composable
+internal fun ProvideDetailSpotlightToolbar(
+    visible: Boolean,
+    illust: IllustSummaryDto,
+    pageUrls: List<String>,
+    activePageIndex: Int,
+    bookmarked: Boolean,
+    isWatchLater: Boolean,
+    settings: PtiloSettings,
+    spotlightState: DetailMediaSpotlightState,
+    onChangeDock: (DetailSpotlightToolbarDock) -> Unit,
+    onSelectPage: (Int) -> Unit,
+    onBookmark: () -> Unit,
+    onDownload: () -> Unit,
+    onOpenArtist: () -> Unit,
+    onOpenViewer: () -> Unit,
+    onMessage: (String?) -> Unit,
+    content: @Composable () -> Unit
+) {
+    val toolbarDock = settings.artworkDetail.detailMediaSpotlightToolbarDock
+    val isSideDock = toolbarDock != DetailSpotlightToolbarDock.ABOVE_RESTORE
+    val attachedToolbarOverlay: (@Composable BoxScope.() -> Unit)? = if (isSideDock) {
+        {
+            val toolbarModifier = when (toolbarDock) {
+                DetailSpotlightToolbarDock.LEFT -> Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
+                DetailSpotlightToolbarDock.RIGHT -> Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
+                DetailSpotlightToolbarDock.ABOVE_RESTORE -> Modifier
+            }
+            DetailSpotlightQuickToolbar(
+                visible = visible,
+                illust = illust,
+                pageUrls = pageUrls,
+                activePageIndex = activePageIndex,
+                bookmarked = bookmarked,
+                isWatchLater = isWatchLater,
+                settings = settings,
+                spotlightState = spotlightState,
+                dock = toolbarDock,
+                onChangeDock = onChangeDock,
+                onSelectPage = onSelectPage,
+                onBookmark = onBookmark,
+                onDownload = onDownload,
+                onOpenArtist = onOpenArtist,
+                onOpenViewer = onOpenViewer,
+                onMessage = onMessage,
+                modifier = toolbarModifier
+            )
+        }
+    } else null
+
+    val belowMediaToolbarBar: (@Composable () -> Unit)? = if (!isSideDock && visible) {
+        {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                DetailSpotlightQuickToolbar(
+                    visible = true,
+                    illust = illust,
+                    pageUrls = pageUrls,
+                    activePageIndex = activePageIndex,
+                    bookmarked = bookmarked,
+                    isWatchLater = isWatchLater,
+                    settings = settings,
+                    spotlightState = spotlightState,
+                    dock = toolbarDock,
+                    onChangeDock = onChangeDock,
+                    onSelectPage = onSelectPage,
+                    onBookmark = onBookmark,
+                    onDownload = onDownload,
+                    onOpenArtist = onOpenArtist,
+                    onOpenViewer = onOpenViewer,
+                    onMessage = onMessage
+                )
+            }
+        }
+    } else null
+
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalDetailSpotlightToolbarOverlay provides attachedToolbarOverlay,
+        LocalDetailSpotlightToolbarBar provides belowMediaToolbarBar,
+        LocalDetailSpotlightToolbarAtBottom provides false,
+        content = content
+    )
+}
 
 /**
  * 详情页大图弹开态悬浮快捷小工具条：

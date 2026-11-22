@@ -111,7 +111,10 @@ internal fun IllustInspectorPane(
     val defaultSpotlightForContext = settings.artworkDetail.isMediaSpotlightDefault(spotlightContext)
     val spotlightState = rememberDetailMediaSpotlightState(
         artworkKey = illust.id to spotlightContext,
-        defaultExpanded = defaultSpotlightForContext
+        defaultExpanded = defaultSpotlightForContext,
+        hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
+        hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+        isPhone = isPhone
     )
     val onToggleDefaultSpotlight: (Boolean) -> Unit = { enabled ->
         spotlightState.syncDefaultExpanded(enabled)
@@ -673,6 +676,29 @@ internal fun IllustInspectorPane(
                             )
                         }
                     ) {
+                        ProvideDetailSpotlightToolbar(
+                            visible = !showFullComments &&
+                                settings.artworkDetail.detailMediaSpotlightShowToolbar &&
+                                spotlightProgress > 0.35f,
+                            illust = displayIllust,
+                            pageUrls = pageUrls,
+                            activePageIndex = activePageIndex,
+                            bookmarked = bookmarked,
+                            isWatchLater = isWatchLater,
+                            settings = settings,
+                            spotlightState = spotlightState,
+                            onChangeDock = { nextDock ->
+                                onUpdateSettings(settings.copy(
+                                    artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightToolbarDock = nextDock)
+                                ))
+                            },
+                            onSelectPage = { activePageIndex = it },
+                            onBookmark = onBookmark,
+                            onDownload = onDownload,
+                            onOpenArtist = onOpenArtist,
+                            onOpenViewer = { onOpenViewer(pageUrls, activePageIndex) },
+                            onMessage = onMessage
+                        ) {
                         AnimatedContent(
                             targetState = illust,
                             contentKey = { it.id },
@@ -760,7 +786,6 @@ internal fun IllustInspectorPane(
                                         isPhone = isPhone,
                                         hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                                         hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-                                        hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                                         media = { overlay ->
                                             CompactInspectorMedia(
                                                 illust = displayIllust,
@@ -906,44 +931,8 @@ internal fun IllustInspectorPane(
                                 }
                             }
                         }
+                        }
                     }
-                    val toolbarDock = settings.artworkDetail.detailMediaSpotlightToolbarDock
-                    val toolbarModifier = when (toolbarDock) {
-                        org.ptilo.core.domain.DetailSpotlightToolbarDock.ABOVE_RESTORE -> Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = if (presentationStyle == DetailPresentationStyle.SIDE_PANEL || isPhone) 74.dp else 18.dp)
-                        org.ptilo.core.domain.DetailSpotlightToolbarDock.LEFT -> Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(start = 10.dp)
-                        org.ptilo.core.domain.DetailSpotlightToolbarDock.RIGHT -> Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = if (presentationStyle != DetailPresentationStyle.SIDE_PANEL && !isPhone) 82.dp else 10.dp)
-                    }
-                    DetailSpotlightQuickToolbar(
-                        visible = !showFullComments &&
-                            settings.artworkDetail.detailMediaSpotlightShowToolbar &&
-                            spotlightProgress > 0.35f,
-                        illust = displayIllust,
-                        pageUrls = pageUrls,
-                        activePageIndex = activePageIndex,
-                        bookmarked = bookmarked,
-                        isWatchLater = isWatchLater,
-                        settings = settings,
-                        spotlightState = spotlightState,
-                        dock = toolbarDock,
-                        onChangeDock = { nextDock ->
-                            onUpdateSettings(settings.copy(
-                                artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightToolbarDock = nextDock)
-                            ))
-                        },
-                        onSelectPage = { activePageIndex = it },
-                        onBookmark = onBookmark,
-                        onDownload = onDownload,
-                        onOpenArtist = onOpenArtist,
-                        onOpenViewer = { onOpenViewer(pageUrls, activePageIndex) },
-                        onMessage = onMessage,
-                        modifier = toolbarModifier
-                    )
                 }
             }
         }

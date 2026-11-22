@@ -195,6 +195,7 @@ internal fun PtiloArtistWorkspaceHost(
                         ArtworkTabPicker(
                             tabs = workspace.artworkTabs,
                             activeId = activeIllust.id,
+                            settings = settings,
                             onSelect = { manager.openArtworkInWorkspace(workspace.workspaceId, it) },
                             onClose = { manager.closeArtworkTab(workspace.workspaceId, it) }
                         )
