@@ -1,95 +1,122 @@
 <svg xmlns="http://www.w3.org/2000/svg"
-     width="1200" height="490" viewBox="0 0 1200 490"
+     width="1200" height="480" viewBox="0 0 1200 480"
      role="img" aria-labelledby="title desc">
-  <title id="title">Ptilo Shared Architecture — Desktop GUI, CLI, and MCP over One Core</title>
-  <desc id="desc">Architecture diagram showing Desktop GUI (Compose Multiplatform + Tomato M3E), Agent-First CLI (ptilo), and MCP Tool Registry sharing Core Use Cases, Shaft Network Engine, and ~/.ptilo/ptilo.db SQLite WAL storage.</desc>
+  <title id="title">Ptilo Clean Architecture — Desktop, Android, CLI &amp; MCP Shared Core</title>
+  <desc id="desc">Ptilo 清洁架构图：Desktop GUI、Android App、CLI 与 MCP 四端共用核心用例、Zipline 插件宿主、PiPixiv/Shaft 双上游网络栈与 Room 3 SQLite WAL 存储。</desc>
 
   <defs>
+    <linearGradient id="archBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F5F6FA"/>
+      <stop offset="100%" stop-color="#ECEFF8"/>
+    </linearGradient>
+    <linearGradient id="coreBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#171E2C"/>
+      <stop offset="100%" stop-color="#243049"/>
+    </linearGradient>
+    <marker id="arrowIris" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#6D77B0"/>
+    </marker>
     <clipPath id="archClip">
-      <rect width="1200" height="490" rx="22"/>
+      <rect width="1200" height="480" rx="22"/>
     </clipPath>
   </defs>
 
   <g clip-path="url(#archClip)">
-    <!-- Cloud Xuan light background so it stays crisp on both GitHub light & dark themes -->
-    <rect width="1200" height="490" fill="#F5F6FA"/>
-
-    <!-- Subtle cloud arc accent in background -->
-    <path d="M0 430 Q320 385 620 420 T1200 398 L1200 490 L0 490 Z" fill="#E8EBF5" fill-opacity="0.75"/>
+    <rect width="1200" height="480" fill="url(#archBg)"/>
+    <rect width="1200" height="480" rx="22" fill="none" stroke="#D7DDF0" stroke-width="1.5"/>
 
     <!-- Header -->
-    <g transform="translate(52 38)">
-      <text x="0" y="26" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="28" font-weight="700">Unified Architecture · 三端共享核心架构</text>
-      <text x="0" y="54" fill="#5B6580" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18">Desktop GUI, CLI, and MCP invoke the exact same application use cases and SQLite WAL database.</text>
-      <!-- Guqin divider -->
-      <line x1="0" y1="70" x2="1096" y2="70" stroke="#D7DCEB" stroke-width="1.5"/>
-      <circle cx="1096" cy="70" r="3.5" fill="#DEC27A"/>
-    </g>
+    <text x="44" y="46" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="20" font-weight="800">Ptilo Shared Clean Architecture</text>
+    <text x="1156" y="46" text-anchor="end" fill="#6D77B0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="600">ONE CORE · FOUR SURFACES · ZERO DUPLICATION</text>
+    <line x1="44" y1="62" x2="1156" y2="62" stroke="#D7DDF0" stroke-width="1"/>
+    <circle cx="1156" cy="62" r="3" fill="#DEC27A"/>
 
-    <!-- Layer 1: Three Entry Surfaces -->
-    <g transform="translate(52 132)">
+    <!-- Layer 1: Four Surfaces (y = 84..190) -->
+    <g transform="translate(44 84)">
       <!-- Desktop GUI -->
-      <rect x="0" y="0" width="346" height="106" rx="16" fill="#FFFFFF" stroke="#6D77B0" stroke-width="1.8"/>
-      <rect x="0" y="0" width="8" height="106" rx="4" fill="#6D77B0"/>
-      <text x="26" y="34" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="700">Desktop GUI</text>
-      <text x="26" y="62" fill="#5B6580" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">Compose Multiplatform · M3E</text>
-      <text x="26" y="88" fill="#6D77B0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">:desktopApp · :shared</text>
+      <rect x="0" y="0" width="264" height="104" rx="14" fill="#FFFFFF" stroke="#6D77B0" stroke-width="1.5"/>
+      <rect x="0" y="0" width="7" height="104" rx="3.5" fill="#6D77B0"/>
+      <text x="22" y="30" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700">Desktop GUI (:desktopApp)</text>
+      <text x="22" y="54" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">Compose Multiplatform · MD3E</text>
+      <text x="22" y="74" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">macOS · Windows · Linux</text>
+      <text x="22" y="92" fill="#6D77B0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">Rail + Floating Dock + Bubbles</text>
+
+      <!-- Android App -->
+      <rect x="282" y="0" width="264" height="104" rx="14" fill="#FFFFFF" stroke="#53A888" stroke-width="1.5"/>
+      <rect x="282" y="0" width="7" height="104" rx="3.5" fill="#53A888"/>
+      <text x="304" y="30" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700">Android App (:androidApp)</text>
+      <text x="304" y="54" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">Shared CMP UI · API 26–37</text>
+      <text x="304" y="74" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">Adaptive Phone / Tablet Layout</text>
+      <text x="304" y="92" fill="#3D8A6E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">Edge Bubbles + Cronet QUIC</text>
 
       <!-- Agent-First CLI -->
-      <rect x="375" y="0" width="346" height="106" rx="16" fill="#FFFFFF" stroke="#1B2332" stroke-width="1.8"/>
-      <rect x="375" y="0" width="8" height="106" rx="4" fill="#1B2332"/>
-      <text x="401" y="34" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="700">Agent-First CLI</text>
-      <text x="401" y="62" fill="#5B6580" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">JSON Envelope · --no-input</text>
-      <text x="401" y="88" fill="#4E578B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">:cli (ptilo)</text>
+      <rect x="564" y="0" width="264" height="104" rx="14" fill="#FFFFFF" stroke="#1B2332" stroke-width="1.5"/>
+      <rect x="564" y="0" width="7" height="104" rx="3.5" fill="#1B2332"/>
+      <text x="586" y="30" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700">Agent-First CLI (:cli)</text>
+      <text x="586" y="54" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">Clikt 5 · --json · --no-input</text>
+      <text x="586" y="74" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">16 Command Groups · --account</text>
+      <text x="586" y="92" fill="#1B2332" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">preset collect · direct-test</text>
 
-      <!-- MCP Registry -->
-      <rect x="750" y="0" width="346" height="106" rx="16" fill="#FFFFFF" stroke="#CF7B88" stroke-width="1.8"/>
-      <rect x="750" y="0" width="8" height="106" rx="4" fill="#CF7B88"/>
-      <text x="776" y="34" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="700">MCP Tool Boundary</text>
-      <text x="776" y="62" fill="#5B6580" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">10 Core Specs · AI Agents</text>
-      <text x="776" y="88" fill="#A65461" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">:mcp (PtiloMcpToolRegistry)</text>
+      <!-- MCP Tool Boundary -->
+      <rect x="846" y="0" width="266" height="104" rx="14" fill="#FFFFFF" stroke="#CF7B88" stroke-width="1.5"/>
+      <rect x="846" y="0" width="7" height="104" rx="3.5" fill="#CF7B88"/>
+      <text x="868" y="30" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700">MCP Boundary (:mcp)</text>
+      <text x="868" y="54" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">PtiloMcpToolRegistry</text>
+      <text x="868" y="74" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">18 Built-in + Plugin Tools</text>
+      <text x="868" y="92" fill="#B85B6B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">AI Agent Ready Contracts</text>
     </g>
 
-    <!-- Connector arrows Layer 1 -> Layer 2 -->
-    <g stroke="#6D77B0" stroke-width="2" fill="none">
-      <path d="M225 238 L225 268"/>
-      <path d="M600 238 L600 268"/>
-      <path d="M975 238 L975 268"/>
-      <polygon points="225,274 219,264 231,264" fill="#6D77B0"/>
-      <polygon points="600,274 594,264 606,264" fill="#6D77B0"/>
-      <polygon points="975,274 969,264 981,264" fill="#6D77B0"/>
+    <!-- Arrows down to Core -->
+    <g stroke="#6D77B0" stroke-width="1.8" marker-end="url(#arrowIris)">
+      <line x1="176" y1="188" x2="176" y2="220"/>
+      <line x1="458" y1="188" x2="458" y2="220"/>
+      <line x1="740" y1="188" x2="740" y2="220"/>
+      <line x1="1023" y1="188" x2="1023" y2="220"/>
     </g>
 
-    <!-- Layer 2: Core Domain & Application Bar -->
-    <g transform="translate(52 276)">
-      <rect x="0" y="0" width="1096" height="72" rx="16" fill="#1B2332"/>
-      <text x="28" y="32" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="700">Clean-Room Core Use Cases</text>
-      <text x="28" y="56" fill="#CBD2EC" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">:core:contracts · :core:domain · :core:application  (Auth / Pixiv / Download / Settings)</text>
-      <rect x="936" y="18" width="134" height="36" rx="10" fill="#DEC27A" fill-opacity="0.18" stroke="#DEC27A" stroke-opacity="0.7" stroke-width="1"/>
-      <text x="1003" y="42" text-anchor="middle" fill="#DEC27A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="700">100% SHARED</text>
+    <!-- Layer 2: Core Use Cases + Plugin Host (y = 224..316) -->
+    <g transform="translate(44 224)">
+      <rect x="0" y="0" width="746" height="92" rx="16" fill="url(#coreBar)"/>
+      <text x="26" y="34" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" font-weight="700">Core Application &amp; Domain (:core:contracts · :core:domain · :core:application)</text>
+      <text x="26" y="60" fill="#B9C2DC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13">Auth · Unified Illust/Novel Feed · Search &amp; Preset Collector · Bookmarks · History · Mute · WatchLater · Downloads</text>
+      <text x="26" y="80" fill="#DEC27A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">Shared UI (:shared) · Koin 4.2 DI · Zero Platform Leakage</text>
+
+      <!-- Zipline Plugin Host -->
+      <rect x="764" y="0" width="348" height="92" rx="16" fill="#232B42" stroke="#CF7B88" stroke-opacity="0.7" stroke-width="1.4"/>
+      <text x="786" y="34" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700">Zipline Plugin Sandbox</text>
+      <text x="786" y="58" fill="#E3C3CA" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">:plugin-system:* · :plugins:ptilo-*</text>
+      <text x="786" y="78" fill="#B9C2DC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12">.ptplugin · Permission Approval · JS Guest</text>
     </g>
 
-    <!-- Connector arrows Layer 2 -> Layer 3 -->
-    <g stroke="#6D77B0" stroke-width="2" fill="none">
-      <path d="M330 348 L330 374"/>
-      <path d="M870 348 L870 374"/>
-      <polygon points="330,380 324,370 336,370" fill="#6D77B0"/>
-      <polygon points="870,380 864,370 876,370" fill="#6D77B0"/>
+    <!-- Arrows down to Infrastructure -->
+    <g stroke="#6D77B0" stroke-width="1.8" marker-end="url(#arrowIris)">
+      <line x1="230" y1="316" x2="230" y2="348"/>
+      <line x1="600" y1="316" x2="600" y2="348"/>
+      <line x1="970" y1="316" x2="970" y2="348"/>
     </g>
 
-    <!-- Layer 3: Infrastructure Engines -->
-    <g transform="translate(52 382)">
-      <!-- Shaft Network Engine -->
-      <rect x="0" y="0" width="534" height="82" rx="14" fill="#FFFFFF" stroke="#99A3C4" stroke-width="1.5"/>
-      <text x="24" y="34" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="21" font-weight="700">Shaft Network Engine</text>
-      <text x="24" y="62" fill="#5B6580" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">DoH · No-SNI TLS · 5 Mirrors · Proxy · 4D Diag</text>
+    <!-- Layer 3: Infrastructure (y = 352..452) -->
+    <g transform="translate(44 352)">
+      <!-- PiPixiv + Shaft Network -->
+      <rect x="0" y="0" width="360" height="100" rx="14" fill="#FFFFFF" stroke="#99A3C4" stroke-width="1.4"/>
+      <text x="20" y="28" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" font-weight="700">Dual-Upstream Network Stack</text>
+      <text x="20" y="50" fill="#55607A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">:infrastructure:pipixiv-transport</text>
+      <text x="20" y="68" fill="#55607A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">:infrastructure:pixiv-network</text>
+      <text x="20" y="88" fill="#6D77B0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12">PiPixiv ECH/No-SNI · Shaft QUIC · 5 Mirrors · Aria2</text>
 
-      <!-- SQLite WAL Storage -->
-      <rect x="562" y="0" width="534" height="82" rx="14" fill="#FFFFFF" stroke="#99A3C4" stroke-width="1.5"/>
-      <text x="586" y="34" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="21" font-weight="700">SQLite WAL Persistence</text>
-      <text x="586" y="62" fill="#5B6580" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">~/.ptilo/ptilo.db · Multi-Account · Task Queue</text>
+      <!-- Room 3 Storage -->
+      <rect x="376" y="0" width="360" height="100" rx="14" fill="#FFFFFF" stroke="#99A3C4" stroke-width="1.4"/>
+      <text x="396" y="28" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" font-weight="700">Room 3 + SQLite WAL Storage</text>
+      <text x="396" y="50" fill="#55607A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">:infrastructure:storage</text>
+      <text x="396" y="68" fill="#55607A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">~/.ptilo/ptilo_room.db (Desktop/CLI/MCP)</text>
+      <text x="396" y="88" fill="#3D8A6E" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12">Accounts · Tasks · Mute · Presets · Rec History</text>
+
+      <!-- Config & Sync -->
+      <rect x="752" y="0" width="360" height="100" rx="14" fill="#FFFFFF" stroke="#99A3C4" stroke-width="1.4"/>
+      <text x="772" y="28" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" font-weight="700">Config &amp; Sync Infrastructure</text>
+      <text x="772" y="50" fill="#55607A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">:infrastructure:config · :infrastructure:sync</text>
+      <text x="772" y="68" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12">Shaft JSON Round-trip (Auto-Sanitized)</text>
+      <text x="772" y="88" fill="#B85B6B" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12">Novel Cloud Markers · Export / Import Backup</text>
     </g>
-
-    <rect x="0.75" y="0.75" width="1198.5" height="488.5" rx="21.25" fill="none" stroke="#D7DCEB" stroke-width="1.5"/>
   </g>
 </svg>

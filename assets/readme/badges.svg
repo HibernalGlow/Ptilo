@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="84" viewBox="0 0 1200 84"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Ptilo Badges</title>
+  <desc id="desc">Ptilo 项目核心徽章：Kotlin 2.4.20、Compose Multiplatform 1.13、Material 3 Expressive、多端平台、GPL-3.0、Room 3、PiPixiv ECH + Shaft QUIC、Zipline 1.28、18+ MCP Tools、v2.0.1。</desc>
+
+  <!-- Row 1: Primary for-the-badge style (centered in 1200px, total width = 994, start x = 103) -->
+  <g transform="translate(103 6)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.6">
+    <!-- Kotlin 2.4.20 (w=146) -->
+    <g transform="translate(0 0)">
+      <rect x="0" y="0" width="70" height="30" rx="6" fill="#1B2332"/>
+      <rect x="64" y="0" width="82" height="30" rx="6" fill="#7F52FF"/>
+      <rect x="64" y="0" width="8" height="30" fill="#7F52FF"/>
+      <text x="33" y="19" text-anchor="middle" fill="#E8ECF9">KOTLIN</text>
+      <text x="106" y="19" text-anchor="middle" fill="#FFFFFF">2.4.20</text>
+    </g>
+
+    <!-- Compose Multiplatform 1.13 (w=236) -->
+    <g transform="translate(156 0)">
+      <rect x="0" y="0" width="174" height="30" rx="6" fill="#1B2332"/>
+      <rect x="168" y="0" width="68" height="30" rx="6" fill="#6D77B0"/>
+      <rect x="168" y="0" width="8" height="30" fill="#6D77B0"/>
+      <text x="85" y="19" text-anchor="middle" fill="#E8ECF9">COMPOSE MULTIPLATFORM</text>
+      <text x="203" y="19" text-anchor="middle" fill="#FFFFFF">1.13</text>
+    </g>
+
+    <!-- Material 3 Expressive (w=194) -->
+    <g transform="translate(402 0)">
+      <rect x="0" y="0" width="94" height="30" rx="6" fill="#1B2332"/>
+      <rect x="88" y="0" width="106" height="30" rx="6" fill="#CF7B88"/>
+      <rect x="88" y="0" width="8" height="30" fill="#CF7B88"/>
+      <text x="45" y="19" text-anchor="middle" fill="#E8ECF9">MATERIAL 3</text>
+      <text x="142" y="19" text-anchor="middle" fill="#FFFFFF">EXPRESSIVE</text>
+    </g>
+
+    <!-- Platforms (w=252) -->
+    <g transform="translate(606 0)">
+      <rect x="0" y="0" width="86" height="30" rx="6" fill="#1B2332"/>
+      <rect x="80" y="0" width="172" height="30" rx="6" fill="#3B4866"/>
+      <rect x="80" y="0" width="8" height="30" fill="#3B4866"/>
+      <text x="41" y="19" text-anchor="middle" fill="#E8ECF9">PLATFORMS</text>
+      <text x="167" y="19" text-anchor="middle" fill="#F5F6FA">DESKTOP · ANDROID</text>
+    </g>
+
+    <!-- License GPL-3.0 (w=126) -->
+    <g transform="translate(868 0)">
+      <rect x="0" y="0" width="64" height="30" rx="6" fill="#1B2332"/>
+      <rect x="58" y="0" width="68" height="30" rx="6" fill="#DEC27A"/>
+      <rect x="58" y="0" width="8" height="30" fill="#DEC27A"/>
+      <text x="30" y="19" text-anchor="middle" fill="#E8ECF9">LICENSE</text>
+      <text x="93" y="19" text-anchor="middle" fill="#1B2332">GPL-3.0</text>
+    </g>
+  </g>
+
+  <!-- Row 2: Secondary flat-square style (centered in 1200px, total width = 948, start x = 126) -->
+  <g transform="translate(126 48)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600">
+    <!-- Storage: Room 3 + SQLite WAL (w=196) -->
+    <g transform="translate(0 0)">
+      <rect x="0" y="0" width="66" height="24" rx="4" fill="#232D42"/>
+      <rect x="62" y="0" width="134" height="24" rx="4" fill="#469679"/>
+      <rect x="62" y="0" width="6" height="24" fill="#469679"/>
+      <text x="32" y="16" text-anchor="middle" fill="#CBD2EC">storage</text>
+      <text x="130" y="16" text-anchor="middle" fill="#FFFFFF">Room 3 · WAL</text>
+    </g>
+
+    <!-- Direct: PiPixiv ECH + Shaft QUIC (w=236) -->
+    <g transform="translate(206 0)">
+      <rect x="0" y="0" width="58" height="24" rx="4" fill="#232D42"/>
+      <rect x="54" y="0" width="182" height="24" rx="4" fill="#5D67A0"/>
+      <rect x="54" y="0" width="6" height="24" fill="#5D67A0"/>
+      <text x="28" y="16" text-anchor="middle" fill="#CBD2EC">direct</text>
+      <text x="146" y="16" text-anchor="middle" fill="#FFFFFF">PiPixiv ECH + Shaft QUIC</text>
+    </g>
+
+    <!-- Plugins: Zipline 1.28 (w=162) -->
+    <g transform="translate(452 0)">
+      <rect x="0" y="0" width="64" height="24" rx="4" fill="#232D42"/>
+      <rect x="60" y="0" width="102" height="24" rx="4" fill="#B86674"/>
+      <rect x="60" y="0" width="6" height="24" fill="#B86674"/>
+      <text x="31" y="16" text-anchor="middle" fill="#CBD2EC">plugins</text>
+      <text x="112" y="16" text-anchor="middle" fill="#FFFFFF">Zipline 1.28</text>
+    </g>
+
+    <!-- MCP: 18+ Tools (w=172) -->
+    <g transform="translate(624 0)">
+      <rect x="0" y="0" width="44" height="24" rx="4" fill="#232D42"/>
+      <rect x="40" y="0" width="132" height="24" rx="4" fill="#C9AD64"/>
+      <rect x="40" y="0" width="6" height="24" fill="#C9AD64"/>
+      <text x="21" y="16" text-anchor="middle" fill="#CBD2EC">mcp</text>
+      <text x="107" y="16" text-anchor="middle" fill="#1B2332">18 Built-in + Ext</text>
+    </g>
+
+    <!-- CLI + Version (w=142) -->
+    <g transform="translate(806 0)">
+      <rect x="0" y="0" width="64" height="24" rx="4" fill="#232D42"/>
+      <rect x="60" y="0" width="82" height="24" rx="4" fill="#3B4866"/>
+      <rect x="60" y="0" width="6" height="24" fill="#3B4866"/>
+      <text x="31" y="16" text-anchor="middle" fill="#CBD2EC">version</text>
+      <text x="102" y="16" text-anchor="middle" fill="#F5F6FA">v2.0.1</text>
+    </g>
+  </g>
+</svg>
