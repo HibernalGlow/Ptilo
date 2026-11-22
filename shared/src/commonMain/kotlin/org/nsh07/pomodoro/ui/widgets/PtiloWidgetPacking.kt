@@ -144,7 +144,9 @@ fun resolveWidgetDragTargetIndex(
     cellWidthPx: Float,
     cellHeightPx: Float,
     spacingPx: Float,
-    currentIndex: Int
+    currentIndex: Int,
+    rowTopsPx: FloatArray? = null,
+    rowHeightsPx: FloatArray? = null
 ): Int {
     if (rects.isEmpty() || cellWidthPx <= 0f || cellHeightPx <= 0f) return currentIndex
 
@@ -153,9 +155,21 @@ fun resolveWidgetDragTargetIndex(
 
     for (rect in rects) {
         val left = rect.col * (cellWidthPx + spacingPx)
-        val top = rect.row * (cellHeightPx + spacingPx)
+        val top = if (rowTopsPx != null && rect.row in rowTopsPx.indices) {
+            rowTopsPx[rect.row]
+        } else {
+            rect.row * (cellHeightPx + spacingPx)
+        }
         val width = rect.colSpan * cellWidthPx + (rect.colSpan - 1) * spacingPx
-        val height = rect.rowSpan * cellHeightPx + (rect.rowSpan - 1) * spacingPx
+        val height = if (rowHeightsPx != null && rect.row in rowHeightsPx.indices) {
+            var sum = (rect.rowSpan - 1) * spacingPx
+            for (r in rect.row until (rect.row + rect.rowSpan).coerceAtMost(rowHeightsPx.size)) {
+                sum += rowHeightsPx[r]
+            }
+            sum
+        } else {
+            rect.rowSpan * cellHeightPx + (rect.rowSpan - 1) * spacingPx
+        }
         val right = left + width
         val bottom = top + height
 
