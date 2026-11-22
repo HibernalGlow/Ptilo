@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.CardInfoStyle
+import org.ptilo.core.domain.CardInformationPreferences
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.download
@@ -71,35 +73,43 @@ internal fun PtiloSocialIllustPost(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            SocialPostAuthor(illust, settings, onOpenArtist)
-            SocialPostTitle(illust, settings)
-            SocialPostMedia(illust, settings)
-            SocialPostFooter(illust, settings, compact = false, onDownload)
+            val information = settings.socialCardInformation
+            if (information.style != CardInfoStyle.MINIMAL) SocialPostAuthor(illust, settings, onOpenArtist)
+            SocialPostMedia(illust, settings, onDownload, onOpenArtist)
+            SocialPostCaptionBelow(illust, information)
+            SocialPostFooter(illust, information, compact = false, onDownload = onDownload, settings = settings, onOpenArtist = onOpenArtist)
         }
     }
 }
 
 @Composable
-internal fun SocialPostTitle(illust: IllustSummaryDto, settings: PtiloSettings, compact: Boolean = false) {
-    if (!settings.cardShowTitle || illust.title.isBlank()) return
-    Text(
-        text = illust.title,
+internal fun SocialPostCaptionBelow(
+    illust: IllustSummaryDto,
+    information: CardInformationPreferences,
+    compact: Boolean = false
+) {
+    if (information.style != CardInfoStyle.BELOW) return
+    PtiloCardTitle(
+        illust, information,
         style = if (compact) typography.titleSmall else typography.titleMediumEmphasized,
-        maxLines = settings.cardTitleMaxLines.coerceIn(1, if (compact) 2 else 3),
-        overflow = TextOverflow.Ellipsis
+        maxLines = if (compact) 2 else 3
     )
+    if (information.showTags) PtiloCardTags(illust)
 }
 
 @Composable
 internal fun SocialPostFooter(
     illust: IllustSummaryDto,
-    settings: PtiloSettings,
+    information: CardInformationPreferences,
     compact: Boolean,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    settings: PtiloSettings = PtiloSettings(),
+    onOpenArtist: (() -> Unit)? = null
 ) {
+    if (information.style != CardInfoStyle.BELOW) return
     val bookmarked = rememberSocialPostBookmark(illust)
-    val stats = buildSocialStatsLine(illust, settings, compact)
-    val hasBadges = settings.cardShowBadges && (illust.isR18 || illust.isAi || illust.isUgoira)
+    val stats = buildSocialStatsLine(illust, information, compact)
+    val hasBadges = information.showBadges && (illust.isR18 || illust.isAi || illust.isUgoira)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val metadata: @Composable () -> Unit = {
             val content: @Composable () -> Unit = {
@@ -119,11 +129,11 @@ internal fun SocialPostFooter(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
             }
         }
-        if (maxWidth < if (settings.cardShowQuickDownload) 182.dp else 130.dp) {
+        if (maxWidth < if (information.showQuickDownload) 182.dp else 130.dp) {
             Column(Modifier.fillMaxWidth()) {
                 if (hasBadges || stats.isNotEmpty()) metadata()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    SocialPostActions(illust, settings, bookmarked, onDownload)
+                    SocialPostActions(illust, settings, information, bookmarked, onDownload, onOpenArtist)
                 }
             }
         } else {
@@ -132,7 +142,7 @@ internal fun SocialPostFooter(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) { if (hasBadges || stats.isNotEmpty()) metadata() }
-                SocialPostActions(illust, settings, bookmarked, onDownload)
+                SocialPostActions(illust, settings, information, bookmarked, onDownload, onOpenArtist)
             }
         }
     }
@@ -146,21 +156,14 @@ internal fun buildSocialAuthorSubtitle(illust: IllustSummaryDto): String {
         } else if (illust.seriesId != null) {
             add("系列作品")
         }
-        val tagSummary = illust.tags
-            .asSequence()
-            .map { it.trim() }
-            .filter { it.isNotBlank() && !it.equals("R-18", ignoreCase = true) }
-            .take(2)
-            .joinToString(" ") { "#$it" }
-        if (tagSummary.isNotBlank()) add(tagSummary)
         val datePart = illust.createDate.take(10).takeIf { it.length == 10 }
         if (datePart != null) add(datePart)
     }
     return parts.joinToString(" · ").ifBlank { "插画作品" }
 }
 
-internal fun buildSocialStatsLine(illust: IllustSummaryDto, settings: PtiloSettings, compact: Boolean): String = buildList {
-    if (settings.cardShowBookmarks) {
+internal fun buildSocialStatsLine(illust: IllustSummaryDto, information: CardInformationPreferences, compact: Boolean): String = buildList {
+    if (information.showBookmarks) {
         add("收藏 ${formatCompactCount(illust.totalBookmarks)}")
         if (!compact && illust.totalViews > 0) {
             add("浏览 ${formatCompactCount(illust.totalViews)}")
@@ -199,29 +202,43 @@ internal fun rememberSocialPostBookmark(illust: IllustSummaryDto): Boolean {
 private fun SocialPostActions(
     illust: IllustSummaryDto,
     settings: PtiloSettings,
+    information: CardInformationPreferences,
     bookmarked: Boolean,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    onOpenArtist: (() -> Unit)?
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        FilledTonalIconToggleButton(
-            checked = bookmarked,
-            onCheckedChange = { PtiloBookmarkStore.toggle(illust) },
-            shapes = IconButtonDefaults.toggleableShapes(),
-            colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                containerColor = colorScheme.surfaceContainerHighest,
-                contentColor = colorScheme.onSurfaceVariant,
-                checkedContainerColor = colorScheme.tertiaryContainer,
-                checkedContentColor = colorScheme.onTertiaryContainer
-            ),
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(
-                painter = painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                contentDescription = if (bookmarked) "取消收藏" else "收藏",
-                modifier = Modifier.size(18.dp)
-            )
+        PtiloBookmarkArtistAnchor(
+            illust = illust,
+            settings = settings,
+            bookmarked = bookmarked,
+            sourceKey = "social:${illust.id}",
+            onOpenArtist = onOpenArtist,
+            placement = BookmarkArtistCuePlacement.START_ATTACHED
+        ) { notifyBookmarkTap, heartModifier ->
+            FilledTonalIconToggleButton(
+                checked = bookmarked,
+                onCheckedChange = {
+                    notifyBookmarkTap()
+                    PtiloBookmarkStore.toggle(illust)
+                },
+                shapes = IconButtonDefaults.toggleableShapes(),
+                colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                    containerColor = colorScheme.surfaceContainerHighest,
+                    contentColor = colorScheme.onSurfaceVariant,
+                    checkedContainerColor = colorScheme.tertiaryContainer,
+                    checkedContentColor = colorScheme.onTertiaryContainer
+                ),
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    painter = painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                    contentDescription = if (bookmarked) "取消收藏" else "收藏",
+                    modifier = heartModifier.size(18.dp)
+                )
+            }
         }
-        if (settings.cardShowQuickDownload) {
+        if (information.showQuickDownload) {
             FilledTonalIconButton(
                 onClick = onDownload,
                 shapes = IconButtonDefaults.shapes(),

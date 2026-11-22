@@ -158,6 +158,7 @@ object PtiloBookmarkStore {
             // 服务端确认后再落盘：进程在请求途中被杀时，本地仍保留上一个已确认的状态。
             accountId?.let { runCatching { bookmarkRepository()?.set(it, illust.id, target) } }
             if (target) {
+                PtiloArtistStatusStore.recordBookmarkedAuthor(illust.authorId)
                 recordBookmarkedWork(res.meta?.activeUserId, illust.id)
                 _bookmarkedEvents.tryEmit(illust.copy(isBookmarked = true))
             }

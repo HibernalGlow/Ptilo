@@ -2,8 +2,6 @@ package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -18,7 +16,12 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +42,7 @@ import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
-import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensSelector
+import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensMenuButton
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -47,6 +50,9 @@ import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.domain.FeedMediaSurface
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.label
+import tomato.shared.generated.resources.r18_badge
+import tomato.shared.generated.resources.recommend
 import tomato.shared.generated.resources.refresh
 
 /**
@@ -89,6 +95,14 @@ fun PtiloRecommendPage(
     val basePages = if (settings.shaftNative.recommendHotTagsFirst) listOf("热门标签", "推荐内容") else listOf("推荐内容", "热门标签")
     val pages = if (showR18Tab) basePages + "R-18" else basePages
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size })
+    val r18PageIndex = basePages.size
+    var pendingR18Navigation by remember { mutableStateOf(false) }
+    LaunchedEffect(showR18Tab) {
+        if (showR18Tab && pendingR18Navigation) {
+            pagerState.animateScrollToPage(r18PageIndex)
+            pendingR18Navigation = false
+        }
+    }
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -118,52 +132,72 @@ fun PtiloRecommendPage(
     }
     val novelSnapshot = novelFeedState?.snapshot ?: FeedSnapshot<NovelFeedEntry>()
 
-    Column(
+    PtiloScrollAwayHeader(
+        enabled = windowTier != PtiloWindowTier.DESKTOP,
+        resetKey = pagerState.currentPage to lens,
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+        header = {
             // 顶部 MD3E 分段切换：推荐内容 ↔ 热门标签（可选 R-18 Tab）+ 媒介透镜
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                    pages.forEachIndexed { idx, label ->
-                        SegmentedButton(
+                PtiloAdaptiveSegmentedTabs(
+                    tabs = basePages.mapIndexed { idx, label ->
+                        PtiloSegmentedTab(
+                            label = label,
+                            icon = recommendTabIcon(label),
                             selected = pagerState.currentPage == idx,
-                            onClick = {
-                                scope.launch { pagerState.animateScrollToPage(idx) }
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = pages.size),
-                            label = { Text(label, maxLines = 1) }
+                            onClick = { scope.launch { pagerState.animateScrollToPage(idx) } }
                         )
+                    },
+                    modifier = Modifier.weight(1f),
+                    fillWidth = true
+                )
+                PtiloExpressiveActionGroup {
+                    if (pagerState.currentPage == 0 && lens != PtiloMediaLens.NOVELS) {
+                        PtiloFeedLayoutSwitch(FeedLayoutDestination.RECOMMENDATIONS, settings)
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (novelNavigation != null) {
-                        PtiloMediaLensSelector(
+                        PtiloMediaLensMenuButton(
                             selected = lens,
-                            onSelect = selectLens,
-                            modifier = Modifier.weight(1f, fill = false),
-                            compact = isCompact
+                            onSelect = selectLens
                         )
                     }
-                    if (!isLoggedIn && !isCompact) {
-                        FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) {
-                            Text("登录解锁个性化推荐")
-                        }
-                    }
-                    FilterChip(
-                        selected = showR18Tab,
+                    val onR18Page = pagerState.currentPage == r18PageIndex
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.r18_badge,
+                        contentDescription = "R-18 专区",
+                        tooltipText = "R-18 专区",
+                        selected = onR18Page,
+                        size = 44.dp,
+                        selectedContainerColor = colorScheme.errorContainer,
+                        selectedContentColor = colorScheme.onErrorContainer,
+                        morphGroupKey = "recommend_header_actions",
+                        morphIndex = 1,
                         onClick = {
-                            if (!showR18Tab && r18Items.isEmpty()) onRefreshR18()
-                            onToggleR18Tab()
-                        },
-                        label = { Text(if (showR18Tab) "R-18" else "+R", fontSize = 12.sp) },
-                        shape = CircleShape
+                            when {
+                                !showR18Tab -> {
+                                    pendingR18Navigation = true
+                                    onToggleR18Tab()
+                                }
+                                onR18Page -> scope.launch { pagerState.animateScrollToPage(0) }
+                                else -> {
+                                    if (r18Items.isEmpty() && !r18Loading) onRefreshR18()
+                                    scope.launch { pagerState.animateScrollToPage(r18PageIndex) }
+                                }
+                            }
+                        }
                     )
-                    FilledTonalIconButton(
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.refresh,
+                        contentDescription = "刷新",
+                        tooltipText = "刷新推荐内容",
+                        enabled = if (pages.getOrNull(pagerState.currentPage) == "R-18") !r18Loading else !(isLoading || novelSnapshot.loading),
+                        size = 44.dp,
+                        morphGroupKey = "recommend_header_actions",
+                        morphIndex = 2,
                         onClick = {
                             if (pages.getOrNull(pagerState.currentPage) == "R-18") {
                                 onRefreshR18()
@@ -171,18 +205,21 @@ fun PtiloRecommendPage(
                                 if (lens != PtiloMediaLens.NOVELS) onRefresh()
                                 if (lens != PtiloMediaLens.PICTURES) novelNavigation?.feedStore?.refreshRecommended()
                             }
-                        },
-                        enabled = if (pages.getOrNull(pagerState.currentPage) == "R-18") !r18Loading else !(isLoading || novelSnapshot.loading),
-                        shapes = IconButtonDefaults.shapes()
-                    ) {
-                        Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
+                        }
+                    )
+                }
+                if (!isLoggedIn && !isCompact) {
+                    FilledTonalButton(onClick = onOpenLogin, shape = shapes.large) {
+                        Text("登录解锁个性化推荐")
                     }
                 }
             }
-
+        },
+        content = {
+            Box(Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.weight(1f).fillMaxWidth()
+                modifier = Modifier.fillMaxSize()
             ) { page ->
                 if (pages.getOrNull(page) == "R-18") {
                     PtiloR18Page(
@@ -321,9 +358,18 @@ fun PtiloRecommendPage(
                     }
                 }
             }
-        }
+            } // end content Box
+        } // end content slot
+    ) // end PtiloScrollAwayHeader
 }
 
+private fun recommendTabIcon(label: String) = when (label) {
+    "推荐内容" -> Res.drawable.recommend
+    "热门标签" -> Res.drawable.label
+    else -> Res.drawable.recommend
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RecommendRankingStrip(
     rankingPreviewItems: List<IllustSummaryDto>,
@@ -332,7 +378,7 @@ private fun RecommendRankingStrip(
     onSelectIllust: (IllustSummaryDto) -> Unit
 ) {
     Surface(
-        shape = shapes.extraLarge,
+        shape = shapes.extraLargeIncreased,
         color = colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
         modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
@@ -346,12 +392,15 @@ private fun RecommendRankingStrip(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "今日排行榜",
-                    style = typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = colorScheme.onSurface
+                PtiloTomatoSectionTitle(
+                    title = "今日排行榜",
+                    style = typography.titleMediumEmphasized,
+                    accentRole = ExpressiveShapeRole.FEATURE_BADGE,
+                    accentGroupKey = "recommend_rank_strip_title",
+                    accentIndex = 0,
+                    useBrandFont = false
                 )
-                TextButton(onClick = onOpenFullRanking, shape = CircleShape) {
+                TextButton(onClick = onOpenFullRanking, shape = shapes.medium) {
                     Text("查看更多 >", style = typography.labelLarge)
                 }
             }
@@ -372,6 +421,7 @@ private fun RecommendRankingStrip(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RecommendRankPreviewCard(
     rank: Int,
@@ -379,25 +429,13 @@ private fun RecommendRankPreviewCard(
     settings: PtiloSettings,
     onClick: () -> Unit
 ) {
-    val badgeBg = when (rank) {
-        1 -> colorScheme.primary
-        2 -> colorScheme.secondary
-        3 -> colorScheme.tertiary
-        else -> colorScheme.surfaceContainerHighest.copy(alpha = 0.9f)
-    }
-    val badgeFg = when (rank) {
-        1 -> colorScheme.onPrimary
-        2 -> colorScheme.onSecondary
-        3 -> colorScheme.onTertiary
-        else -> colorScheme.onSurface
-    }
     Surface(
-        shape = shapes.large,
+        shape = shapes.largeIncreased,
         color = colorScheme.surfaceContainerHigh,
         modifier = Modifier
-            .width(136.dp)
-            .height(172.dp)
-            .clip(shapes.large)
+            .width(138.dp)
+            .height(176.dp)
+            .clip(shapes.largeIncreased)
             .clickable(onClick = onClick)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -413,18 +451,11 @@ private fun RecommendRankPreviewCard(
                     .fillMaxSize()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))
             )
-            Surface(
-                shape = CircleShape,
-                color = badgeBg,
-                contentColor = badgeFg,
+            PtiloExpressiveRankBadge(
+                rank = rank,
+                groupKey = "recommend_rank_badge",
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-            ) {
-                Text(
-                    text = "#$rank",
-                    style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
+            )
             Column(
                 modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)

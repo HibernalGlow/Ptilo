@@ -75,7 +75,7 @@ private enum class PtiloSettingSection(
         NETWORK -> s.catNetworkSub
         THEME -> s.catThemeSub
         APPEARANCE -> s.catAppearanceSub
-        BROWSE -> "足迹历史、私密收藏与关注、已收藏过滤、小说字数与评论过滤"
+        BROWSE -> "快速回顾、足迹历史、私密收藏与关注、已收藏过滤、小说字数与评论过滤"
         AI_TRANSLATE -> "漫画/小说云端翻译、AI 标签识别规则与就地过滤"
         MUTE -> s.catMuteSub
         BACKUP -> "WebDAV / GitHub 仓库云同步、ZIP 打包导出与恢复"
@@ -97,8 +97,9 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("主题预设切换与修改", "切换薰衣草/樱花/抹茶/午夜纯黑或保存自定义预设", "preset 主题 预设 自定义 切换 修改", PtiloSettingSection.THEME, 2),
     SettingSearchEntry("明暗模式与 AMOLED 纯黑", "跟随系统 / 浅色 / 深色与纯黑背景", "dark light amoled 深色 浅色 纯黑", PtiloSettingSection.THEME, 5),
     SettingSearchEntry("自定义种子色 (HEX) 与配色风格", "自定义 HEX、MaterialKolor 风格与对比度", "hex seed color palette contrast 种子色 对比度", PtiloSettingSection.THEME, 9),
-    SettingSearchEntry("精细画框与插画卡片设置", "圆角、间距、描边、阴影、叠层透明度、标题行数", "frame card 画框 卡片 描边 间距 圆角 阴影 密度", PtiloSettingSection.APPEARANCE, 24),
+    SettingSearchEntry("精细画框与插画卡片设置", "瀑布流和信息流的卡片样式、标题、标签和叠层，以及画框尺寸与推荐画师刷新", "frame card tag overlay 画框 卡片 瀑布流 信息流 标题 标签 叠层 描边 间距 圆角 阴影 密度 推荐画师 刷新 缓存", PtiloSettingSection.APPEARANCE, 24),
     SettingSearchEntry("Dock 与顶栏布局", "底部悬浮 Dock、左侧栏、Tab 排序与顶栏图标", "dock sidebar topbar 导航 侧栏 顶栏", PtiloSettingSection.APPEARANCE, 0),
+    SettingSearchEntry("第三种气泡（特殊界面）", "推荐画师、快速回顾以特殊气泡打开及单实例复用", "bubble special panel 气泡 第三种气泡 特殊界面 推荐画师 快速回顾", PtiloSettingSection.APPEARANCE, 20),
     SettingSearchEntry("作品详情默认展开方式", "左右侧栏停靠、悬浮居中、圆顶展开，侧栏宽度与占位面板", "detail inspector 详情 侧栏 悬浮 圆顶 宽度 占位", PtiloSettingSection.APPEARANCE, 1),
     SettingSearchEntry("界面语言 (Language)", "切换简体中文、English、日本語", "language zh en ja 语言 中文 英文 日文", PtiloSettingSection.APPEARANCE, 2),
     SettingSearchEntry("WebDAV 云同步", "配置坚果云 / Nextcloud / Alist 双向同步", "webdav sync cloud 坚果云 同步 云同步", PtiloSettingSection.BACKUP, 7),
@@ -114,10 +115,11 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("网络直连、DoH 与图床镜像", "免翻直连、安全 DNS、5 档图床与代理设置", "network doh proxy image host 直连 代理 图床 诊断", PtiloSettingSection.NETWORK, 3),
     SettingSearchEntry("屏蔽管理", "标签、画师与作品黑名单", "mute block blacklist 屏蔽 黑名单", PtiloSettingSection.MUTE, 0),
     SettingSearchEntry("下载目录与并发线程", "下载路径、命名模板与 Aria2 远程下载", "download dir template aria2 下载 目录 并发", PtiloSettingSection.DOWNLOAD, 0),
-    SettingSearchEntry("足迹记录与私密收藏", "记录足迹历史、默认私密收藏/关注与取消收藏", "history bookmark star private 足迹 历史 收藏 私密 关注 取消", PtiloSettingSection.BROWSE, 0),
-    SettingSearchEntry("收藏后自动插入相关推荐", "在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方并同步推荐历史", "showRelatedWhenStar related star bookmark 相关推荐 关联推荐 收藏 插入", PtiloSettingSection.BROWSE, 1),
-    SettingSearchEntry("已收藏作品过滤与自动加载", "榜单、推荐流与搜索结果中过滤已收藏作品，及推荐页自动向下加载", "filter bookmark star auto load 过滤 收藏 榜单 推荐 搜索 自动加载", PtiloSettingSection.BROWSE, 5),
-    SettingSearchEntry("小说与评论过滤规则", "小说最小/最大字数限制、标签广告过滤与评论反垃圾", "novel comment filter 小说 评论 过滤 字数 垃圾 广告", PtiloSettingSection.BROWSE, 9),
+    SettingSearchEntry("快速回顾", "关注动态未看图片、收藏、历史与每批数量", "quick review following unread 动态 积压 未读 来源 回顾 数量", PtiloSettingSection.BROWSE, 0),
+    SettingSearchEntry("足迹记录与私密收藏", "记录足迹历史、默认私密收藏/关注与取消收藏", "history bookmark star private 足迹 历史 收藏 私密 关注 取消", PtiloSettingSection.BROWSE, 1),
+    SettingSearchEntry("收藏后自动插入相关推荐", "在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方并同步推荐历史", "showRelatedWhenStar related star bookmark 相关推荐 关联推荐 收藏 插入", PtiloSettingSection.BROWSE, 3),
+    SettingSearchEntry("已收藏作品过滤与自动加载", "榜单、推荐流与搜索结果中过滤已收藏作品，及推荐页自动向下加载", "filter bookmark star auto load 过滤 收藏 榜单 推荐 搜索 自动加载", PtiloSettingSection.BROWSE, 9),
+    SettingSearchEntry("小说与评论过滤规则", "小说最小/最大字数限制、标签广告过滤与评论反垃圾", "novel comment filter 小说 评论 过滤 字数 垃圾 广告", PtiloSettingSection.BROWSE, 15),
     SettingSearchEntry("关于 Ptilo 与开源协议", "版本号、Tomato / Shaft / NeriPlayer 致谢与 GPL-3.0", "about version license gpl 关于 协议", PtiloSettingSection.ABOUT, 0)
 )
 
@@ -377,6 +379,7 @@ fun PtiloSettingsScreen(
                     )
 
                     PtiloSettingSection.BROWSE -> BrowseSettingsDetailPane(
+                        initialJumpItemIndex = pendingJumpIndex,
                         settings = settings,
                         bottomPadding = bottomPadding,
                         onBack = compactBack,

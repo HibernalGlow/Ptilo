@@ -101,23 +101,29 @@ internal fun DiscoverTabHost(
     val navigation = LocalNovelNavigation.current
     val uriHandler = LocalUriHandler.current
     var showNovels by rememberSaveable { mutableStateOf(false) }
-    PtiloPlatformBackHandler(tab == PtiloTab.DISCOVER && showNovels, settings.predictiveBackEnabled) { showNovels = false }
     when (tab) {
-        PtiloTab.DISCOVER -> if (showNovels && navigation != null) {
-            PtiloNovelRecommendationPage(
-                navigation = navigation,
-                settings = settings,
-                bottomPadding = bottomPadding,
-                onBack = { showNovels = false }
-            )
-        } else {
-            PtiloDiscoverShelfPage(
-                shelfState, settings, windowTier, selectedId, isLoggedIn, bottomPadding,
-                onOpenSearch = onOpenPictureSearch, onOpenLogin = onOpenLogin,
-                onSelectTagSearch = onSearchPictureTag, onSelectIllust = onSelectIllust,
-                onQuickDownload = onQuickDownload, onOpenNovels = { showNovels = true },
-                onArticleClick = { article -> if (article.articleUrl.isNotBlank()) uriHandler.openUri(article.articleUrl) }
-            )
+        PtiloTab.DISCOVER -> PtiloPredictiveNavDisplay(
+            backStack = if (showNovels && navigation != null) listOf("SHELF", "NOVELS") else listOf("SHELF"),
+            predictiveEnabled = settings.predictiveBackEnabled,
+            onBack = { showNovels = false },
+            modifier = Modifier.fillMaxSize()
+        ) { dest ->
+            if (dest == "NOVELS" && navigation != null) {
+                PtiloNovelRecommendationPage(
+                    navigation = navigation,
+                    settings = settings,
+                    bottomPadding = bottomPadding,
+                    onBack = { showNovels = false }
+                )
+            } else {
+                PtiloDiscoverShelfPage(
+                    shelfState, settings, windowTier, selectedId, isLoggedIn, bottomPadding,
+                    onOpenSearch = onOpenPictureSearch, onOpenLogin = onOpenLogin,
+                    onSelectTagSearch = onSearchPictureTag, onSelectIllust = onSelectIllust,
+                    onQuickDownload = onQuickDownload, onOpenNovels = { showNovels = true },
+                    onArticleClick = { article -> if (article.articleUrl.isNotBlank()) uriHandler.openUri(article.articleUrl) }
+                )
+            }
         }
         PtiloTab.FOLLOWING -> PtiloFollowingPage(
             restrict, items, hasMore, selectedId, settings, windowTier, isLoading, error, isLoggedIn, bottomPadding,

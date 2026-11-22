@@ -35,12 +35,6 @@ internal fun PtiloMainBackHandlers(
         activeTab !in visibleTabs
 
     PtiloPlatformBackHandler(
-        enabled = isInMeSub,
-        predictiveEnabled = settings.predictiveBackEnabled,
-        onBack = onPopMeSub
-    )
-
-    PtiloPlatformBackHandler(
         enabled = isInTopBarPage,
         predictiveEnabled = settings.predictiveBackEnabled,
         onBack = onPopQuickTopBarPage

@@ -2,21 +2,26 @@ package org.nsh07.pomodoro.ui.quickreview
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -28,19 +33,37 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.FeedLayoutDestination
+import org.nsh07.pomodoro.ui.LocalPtiloUpdateFeedLayout
+import org.nsh07.pomodoro.ui.PtiloFeedLayoutSwitch
+import org.nsh07.pomodoro.ui.PtiloScrollAwayHeader
+import org.nsh07.pomodoro.ui.PtiloWindowTier
+import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
+import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
+import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
+import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
+import org.ptilo.core.domain.PtiloSettings
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.settings
 
 internal const val QUICK_REVIEW_RESTART_MESSAGE = "应用组件版本不一致。请完全退出 Ptilo，再重新启动。"
 
@@ -53,101 +76,240 @@ internal data class QuickReviewPageState(
     val error: String? = null,
     val requiresRestart: Boolean = false,
     val preferences: QuickReviewPreferences = QuickReviewPreferences(),
-    val statuses: Map<Long, QuickReviewReadState> = emptyMap()
+    val statuses: Map<Long, QuickReviewReadState> = emptyMap(),
+    val canGoPreviousBatch: Boolean = false,
+    val canGoNextSavedBatch: Boolean = false,
+    val batchIndex: Int = 0,
+    val batchHistoryCount: Int = 0
 )
 
 internal sealed interface QuickReviewCommand {
     data class SelectWork(val index: Int) : QuickReviewCommand
     data class SelectPage(val index: Int) : QuickReviewCommand
+    data class SavePreferences(val preferences: QuickReviewPreferences) : QuickReviewCommand
+    data class ResetRead(val scope: QuickReviewResetScope) : QuickReviewCommand
 }
 
 internal enum class QuickReviewAction : QuickReviewCommand {
-    Start, Previous, Next, Open, Read, Skip, Undo, Clear, LoadImages
+    Start, Previous, Next, PreviousBatch, NextBatch, Open, Read, Skip, Undo, Clear, LoadImages
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * Material 3 Expressive 低摩擦快速回顾页：
+ * - 直接复用全站瀑布流 / 社交信息流（[PtiloUnifiedFeedLayout]）展示插画与小说；
+ * - 顶栏精简为单行状态条与波浪进度条，并随内容滚动自动隐藏；
+ * - 所有批次与面板高频操作（收起、上一批、下一批、结束批次、回顾设置、关闭、工作区气泡）统一收拢在底部悬浮胶囊中。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickReviewPage(
     state: QuickReviewPageState,
+    settings: PtiloSettings,
+    windowTier: PtiloWindowTier,
+    selectedIllustId: Long?,
     bottomPadding: Dp,
     hasAccount: Boolean,
+    accountId: Long?,
     onAction: (QuickReviewCommand) -> Unit,
-    artwork: ReviewArt
+    onSelectIllust: (IllustSummaryDto) -> Unit,
+    onQuickDownload: (IllustSummaryDto) -> Unit,
+    onOpenNovel: (NovelSummaryDto) -> Unit,
+    onOpenAuthor: ((Long, String) -> Unit)? = null,
+    onSearchTag: ((String) -> Unit)? = null,
+    onMinimize: (() -> Unit)? = null,
+    onClose: (() -> Unit)? = null,
+    bottomBarTrailingSlot: (@Composable () -> Unit)? = null
 ) {
-    val batch = state.batch
-    val work = batch?.displayWorks?.getOrNull(batch.currentIndex)
-    var confirmClear by rememberSaveable(batch?.id) { mutableStateOf(false) }
-    var showFocusedWork by rememberSaveable(batch?.id, state.preferences.layout) { mutableStateOf(false) }
-    var pendingFocus by rememberSaveable(batch?.id) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(pendingFocus, batch?.currentIndex, state.busy) {
-        val target = pendingFocus
-        if (target != null && !state.busy) {
-            if (target == batch?.currentIndex) showFocusedWork = true
-            pendingFocus = null
-        }
+    var showOptions by rememberSaveable { mutableStateOf(false) }
+    if (showOptions) {
+        val updateFeedLayout = LocalPtiloUpdateFeedLayout.current
+        QuickReviewOptionsPanel(
+            state.preferences, hasAccount, state.batch != null, state.busy,
+            onDismiss = { showOptions = false },
+            onSave = { showOptions = false; onAction(QuickReviewCommand.SavePreferences(it)) },
+            onReset = { showOptions = false; onAction(QuickReviewCommand.ResetRead(it)) },
+            feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
+            onFeedLayoutChange = { mode -> updateFeedLayout?.invoke(FeedLayoutDestination.QUICK_REVIEW, mode) }
+        )
     }
-    val useGrid = state.preferences.layout == QuickReviewLayout.GRID
-    val showGrid = batch != null && useGrid && !showFocusedWork
+    val batch = state.batch
+    var confirmClear by rememberSaveable(batch?.id) { mutableStateOf(false) }
     val enabled = !state.busy && !state.requiresRestart
+    val isPhone = windowTier == PtiloWindowTier.PHONE
+    val horizontalPad = when (windowTier) {
+        PtiloWindowTier.PHONE -> 12.dp
+        PtiloWindowTier.TABLET -> 18.dp
+        PtiloWindowTier.DESKTOP -> 24.dp
+    }
+    val gridMinDp = when (windowTier) {
+        PtiloWindowTier.PHONE -> settings.cardMinWidthDp.coerceIn(135, 165).dp
+        PtiloWindowTier.TABLET -> settings.cardMinWidthDp.coerceIn(150, 200).dp
+        PtiloWindowTier.DESKTOP -> settings.cardMinWidthDp.coerceIn(140, 320).dp
+    }
+    val spacing = when (windowTier) {
+        PtiloWindowTier.PHONE -> 8.dp
+        PtiloWindowTier.TABLET -> 10.dp
+        PtiloWindowTier.DESKTOP -> 12.dp
+    }
 
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val compact = maxWidth < 600.dp
-        Column(
-            Modifier.widthIn(max = if (showGrid) 1040.dp else 688.dp).fillMaxSize()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (useGrid && work != null && !showGrid) {
-                TextButton(onClick = { showFocusedWork = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text("返回网格") }
-            }
-            state.error?.let { error ->
-                Surface(shape = shapes.medium, color = colorScheme.errorContainer) {
-                    Text(
-                        error,
-                        Modifier.fillMaxWidth().padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                        style = typography.bodyMedium
+    val activeBatch = batch?.takeIf { it.totalItemCount > 0 }
+    val reviewLens = when (activeBatch?.media) {
+        QuickReviewMedia.ILLUSTRATIONS -> PtiloMediaLens.PICTURES
+        QuickReviewMedia.NOVELS -> PtiloMediaLens.NOVELS
+        else -> PtiloMediaLens.ALL
+    }
+    val novelSnapshot = remember(activeBatch?.novels) {
+        FeedSnapshot(items = activeBatch?.novels?.map { NovelFeedEntry(it) }.orEmpty())
+    }
+    val showBottomBar = activeBatch != null || onMinimize != null || onClose != null || bottomBarTrailingSlot != null
+    val feedBottomPadding = if (showBottomBar) bottomPadding + 88.dp else bottomPadding + 16.dp
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        PtiloScrollAwayHeader(
+            enabled = true,
+            resetKey = activeBatch?.id,
+            modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
+            header = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 8.dp)
+                        .testTag("quick_review_header"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    state.error?.let { error ->
+                        Surface(shape = shapes.large, color = colorScheme.errorContainer) {
+                            Text(
+                                text = error,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                                style = typography.bodyMedium,
+                                color = colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+
+                    if (activeBatch != null) {
+                        val totalCount = activeBatch.totalItemCount
+                        val progress = (state.reviewedCount.toFloat() / totalCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        val batchTag = if (state.batchHistoryCount > 1 && state.batchIndex > 0) {
+                            "批次 ${state.batchIndex}/${state.batchHistoryCount}"
+                        } else null
+                        val sourceLabel = activeBatch.source?.label
+                        val summaryParts = listOfNotNull(batchTag, sourceLabel, "已看 ${state.reviewedCount}/$totalCount")
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "快速回顾",
+                                style = typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colorScheme.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier.semantics { heading() }
+                            )
+                            Text(
+                                text = summaryParts.joinToString(" · "),
+                                style = typography.labelMedium,
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (state.busy) {
+                                LoadingIndicator(Modifier.size(20.dp))
+                            }
+                            if (activeBatch.media != QuickReviewMedia.NOVELS) {
+                                PtiloFeedLayoutSwitch(FeedLayoutDestination.QUICK_REVIEW, settings, showLabel = false)
+                            }
+                        }
+
+                        LinearWavyProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else if (onMinimize != null || onClose != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "快速回顾",
+                                style = typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colorScheme.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier.semantics { heading() }
+                            )
+                            Text(
+                                text = "${state.preferences.media.label} · ${(if (hasAccount) state.preferences.source else QuickReviewSource.HISTORY).label}",
+                                style = typography.labelMedium,
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            },
+            content = {
+                if (activeBatch != null) {
+                    FollowingImageMarks(accountId, activeBatch.works) {
+                        PtiloUnifiedFeedLayout(
+                            lens = reviewLens,
+                            illustItems = activeBatch.works,
+                            novelSnapshot = novelSnapshot,
+                            settings = settings,
+                            layoutMode = settings.ptiloExtensions.quickReviewFeedLayout,
+                            selectedIllustId = selectedIllustId,
+                            bottomPadding = feedBottomPadding,
+                            minCardWidth = gridMinDp,
+                            spacing = spacing,
+                            onSelectIllust = onSelectIllust,
+                            onQuickDownload = onQuickDownload,
+                            onOpenNovel = onOpenNovel,
+                            onOpenAuthor = onOpenAuthor,
+                            onSearchTag = onSearchTag,
+                            modifier = Modifier.fillMaxSize().testTag("quick_review_feed")
+                        )
+                    }
+                } else {
+                    QuickReviewStart(
+                        state = state,
+                        source = if (hasAccount) state.preferences.source else QuickReviewSource.HISTORY,
+                        compact = isPhone,
+                        bottomPadding = feedBottomPadding,
+                        enabled = enabled,
+                        onStart = { onAction(QuickReviewAction.Start) },
+                        onPreviousBatch = { onAction(QuickReviewAction.PreviousBatch) },
+                        onSettings = { showOptions = true }
                     )
                 }
             }
-            if (batch != null && work != null) {
-                Text(
-                    (batch.source?.let { "${it.label} · " } ?: "") + "第 ${batch.currentIndex + 1} / ${batch.displayWorks.size} 件作品 · 已处理 ${state.reviewedCount} 件",
-                    Modifier.semantics { heading() },
-                    style = typography.titleMedium
-                )
-                LinearWavyProgressIndicator(
-                    progress = { state.reviewedCount.toFloat() / batch.displayWorks.size },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                val gridState = key(batch.id) { rememberLazyGridState(batch.currentIndex) }
-                if (showGrid) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { showFocusedWork = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("继续回顾")
-                        }
-                        TextButton(onClick = { confirmClear = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("结束批次")
-                        }
-                    }
-                    QuickReviewGallery(batch, state.statuses, gridState, compact, bottomPadding, enabled, onSelect = { index ->
-                        if (index == batch.currentIndex) showFocusedWork = true else {
-                            pendingFocus = index
-                            onAction(QuickReviewCommand.SelectWork(index))
-                        }
-                    }, artwork = artwork)
-                } else {
-                    val scroll = rememberScrollState()
-                    Column(
-                        Modifier.fillMaxWidth().verticalScroll(scroll).padding(bottom = bottomPadding + 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        QuickReviewArtwork(work, state, compact, onAction, artwork)
-                        QuickReviewControls(state, batch, onAction, onClearRequest = { confirmClear = true })
-                    }
-                }
-            } else {
-                QuickReviewStart(state, if (hasAccount) state.preferences.source else QuickReviewSource.HISTORY, compact, bottomPadding, enabled, onStart = { onAction(QuickReviewAction.Start) })
-            }
+        )
+
+        if (showBottomBar) {
+            QuickReviewBottomBar(
+                hasActiveBatch = activeBatch != null,
+                enabled = enabled,
+                canGoPreviousBatch = state.canGoPreviousBatch,
+                canGoNextSavedBatch = state.canGoNextSavedBatch,
+                onPreviousBatch = { onAction(QuickReviewAction.PreviousBatch) },
+                onNextBatch = { onAction(QuickReviewAction.NextBatch) },
+                onEndBatch = { confirmClear = true },
+                onOpenSettings = { showOptions = true },
+                onMinimize = onMinimize,
+                onClose = onClose,
+                trailingBubbleSlot = bottomBarTrailingSlot,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = bottomPadding + 16.dp)
+                    .zIndex(14f)
+            )
         }
     }
 
@@ -155,7 +317,7 @@ internal fun QuickReviewPage(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("结束当前批次？") },
-            text = { Text("会清除这批作品的顺序与停留位置，保留已读记录和跳过标记。") },
+            text = { Text("会退出当前批次视图，已读记录与历史批次仍会保留。") },
             confirmButton = {
                 TextButton(enabled = enabled, onClick = {
                     confirmClear = false
@@ -167,62 +329,56 @@ internal fun QuickReviewPage(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun QuickReviewStart(state: QuickReviewPageState, source: QuickReviewSource, compact: Boolean, bottomPadding: Dp, enabled: Boolean, onStart: () -> Unit) {
+private fun QuickReviewStart(
+    state: QuickReviewPageState,
+    source: QuickReviewSource,
+    compact: Boolean,
+    bottomPadding: Dp,
+    enabled: Boolean,
+    onStart: () -> Unit,
+    onPreviousBatch: () -> Unit,
+    onSettings: () -> Unit
+) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = bottomPadding + 16.dp)) {
-        Surface(shape = shapes.largeIncreased, color = colorScheme.surfaceContainerLow) {
+        Surface(shape = shapes.extraLarge, color = colorScheme.surfaceContainerLow) {
             Column(
                 Modifier.fillMaxWidth().padding(if (compact) 20.dp else 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("开始一批回顾", Modifier.semantics { heading() }, style = typography.headlineSmall)
-                Text("${state.preferences.media.label} · ${source.label} · ${state.preferences.batchSize.takeIf { it > 0 }?.let { "最多 $it 件" } ?: "不限数量"}", style = typography.bodyLarge)
-                Text("在设置 → 浏览与过滤 → 快速回顾中更改。", style = typography.bodyMedium)
+                Text("开始一批快速回顾", Modifier.semantics { heading() }, style = typography.headlineSmallEmphasized)
+                Text(
+                    "${state.preferences.media.label} · ${source.label} · ${state.preferences.batchSize.takeIf { it > 0 }?.let { "最多 $it 件" } ?: "不限数量"}",
+                    style = typography.bodyLarge,
+                    color = colorScheme.onSurface
+                )
+                Text(
+                    "作品直接以瀑布流/信息流呈现，点开即复用全站详情页；点「回顾设置」即可调整内容类型、来源与每批作品数。",
+                    style = typography.bodyMedium,
+                    color = colorScheme.onSurfaceVariant
+                )
                 if (state.busy) {
                     Box(contentAlignment = Alignment.CenterStart) { LoadingIndicator() }
                 } else if (enabled) {
-                    Button(onClick = onStart, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(if (state.error == null) "开始回顾" else "重试")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onStart, shape = CircleShape, modifier = Modifier.heightIn(min = 46.dp)) {
+                            Text(if (state.error == null) "开始回顾" else "重试")
+                        }
+                        FilledTonalButton(onClick = onSettings, shape = CircleShape, modifier = Modifier.heightIn(min = 46.dp)) {
+                            Icon(painterResource(Res.drawable.settings), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("回顾设置")
+                        }
+                        if (state.canGoPreviousBatch) {
+                            OutlinedButton(onClick = onPreviousBatch, shape = CircleShape, modifier = Modifier.heightIn(min = 46.dp)) {
+                                Text("回到上一批")
+                            }
+                        }
                     }
                 }
             }
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QuickReviewControls(
-    state: QuickReviewPageState,
-    batch: QuickReviewBatchSnapshot,
-    onAction: (QuickReviewCommand) -> Unit,
-    onClearRequest: () -> Unit
-) {
-    val enabled = !state.busy && !state.requiresRestart
-    val touchTarget = Modifier.heightIn(min = 48.dp)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onAction(QuickReviewAction.Open) }, modifier = touchTarget, enabled = enabled) {
-            Text(if (batch.media == QuickReviewMedia.NOVELS) "打开小说详情" else "打开作品")
-        }
-        OutlinedButton(onClick = { onAction(QuickReviewAction.Read) }, modifier = touchTarget,
-            enabled = enabled && state.status != QuickReviewReadState.READ) { Text("标为已读") }
-        OutlinedButton(onClick = { onAction(QuickReviewAction.Skip) }, modifier = touchTarget,
-            enabled = enabled && (state.status == QuickReviewReadState.UNREAD || state.status == QuickReviewReadState.VIEWED)) {
-            Text("跳过")
-        }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { onAction(QuickReviewAction.Previous) }, modifier = touchTarget,
-            enabled = enabled && batch.currentIndex > 0) { Text("上一件作品") }
-        TextButton(onClick = { onAction(QuickReviewAction.Next) }, modifier = touchTarget,
-            enabled = enabled && batch.currentIndex < batch.displayWorks.lastIndex) { Text("下一件作品") }
-        if (state.canUndo) {
-            TextButton(onClick = { onAction(QuickReviewAction.Undo) }, modifier = touchTarget, enabled = enabled) {
-                Text("撤销已读")
-            }
-        }
-        TextButton(onClick = onClearRequest, modifier = touchTarget, enabled = enabled) { Text("结束批次") }
     }
 }
 

@@ -1,8 +1,6 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -106,10 +104,7 @@ fun PtiloR18Page(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        PtiloFeedLayoutFilterBar(FeedLayoutDestination.R18, settings) {
             R18ChannelMode.entries.forEach { m ->
                 FilterChip(
                     selected = mode == m,

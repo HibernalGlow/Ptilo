@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <!-- 外框：圆角矩形描边 -->
+    <path
+        android:fillColor="#e3e3e3"
+        android:pathData="M240,120h480q50,0 85,35t35,85v480q0,50 -35,85t-85,35H240q-50,0 -85,-35t-35,-85V240q0,-50 35,-85t85,-35ZM240,200q-17,0 -28.5,11.5T200,240v480q0,17 11.5,28.5T240,760h480q17,0 28.5,-11.5T760,720V240q0,-17 -11.5,-28.5T720,200H240Z" />
+    <!-- 数字 1 -->
+    <path
+        android:fillColor="#e3e3e3"
+        android:pathData="M284,620V400h-44v-56h104v276h-60Z" />
+    <!-- 数字 8 -->
+    <path
+        android:fillColor="#e3e3e3"
+        android:pathData="M432,620q-18,0 -31,-13t-13,-31v-72q0,-14 7.5,-24.5T414,464q-11,-5 -18.5,-15.5T388,424v-40q0,-18 13,-31t31,-13h76q18,0 31,13t13,31v40q0,14 -7.5,24.5T526,464q11,5 18.5,15.5T552,504v72q0,18 -13,31t-31,13h-76ZM440,452h60v-62h-60v62ZM440,570h60v-64h-60v64Z" />
+    <!-- 加号 + -->
+    <path
+        android:fillColor="#e3e3e3"
+        android:pathData="M630,540v-38h-38v-44h38v-38h44v38h38v44h-38v38h-44Z" />
+</vector>

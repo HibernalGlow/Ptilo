@@ -39,7 +39,7 @@ internal fun followingImageBadges(works: List<IllustSummaryDto>, marks: Map<Long
     for (work in works) {
         val saved = marks[work.id] ?: QuickReviewWorkState(work.id)
         if (saved.status == QuickReviewReadState.UNREAD && !work.isBookmarked) continue
-        val state = if (work.isBookmarked) saved.withSeenPage(0) else saved
+        val state = if (work.isBookmarked && !saved.ignoreBookmarkRead) saved.withSeenPage(0) else saved
         val complete = state.firstUnseen(work) == null
         val urls = resolveIllustMediaUrls(work)
         fun badge(page: Int): String? = when {

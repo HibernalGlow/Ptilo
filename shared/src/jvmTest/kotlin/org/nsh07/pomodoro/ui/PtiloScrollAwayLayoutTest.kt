@@ -1,0 +1,119 @@
+package org.nsh07.pomodoro.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * 组件级布局回归：在 JVM/桌面 Compose 测试宿主里渲染滚动让位头部，验证
+ * 1) 初始 header 占位、结果在下方；2) 向下滚动后 header 移出、结果填满视口。
+ *
+ * 该测试无需 Android 设备，可在现有 `:shared:jvmTest` 里跑，CI 已覆盖。
+ */
+@OptIn(ExperimentalTestApi::class)
+class PtiloScrollAwayLayoutTest {
+
+    @Test
+    fun compactPhoneHeaderCollapses() = verifyCollapse(width = 320.dp, height = 568.dp)
+
+    @Test
+    fun standardPhoneHeaderCollapses() = verifyCollapse(width = 360.dp, height = 640.dp)
+
+    @Test
+    fun tabletHeaderCollapses() = verifyCollapse(width = 600.dp, height = 720.dp)
+
+    @Test
+    fun landscapeHeaderCollapses() = verifyCollapse(width = 800.dp, height = 360.dp, headerHeight = 180.dp)
+
+    @Test
+    fun disabledHeaderStaysFixedAndFeedDoesNotCoverIt() = runComposeUiTest {
+        setContent {
+            Box(Modifier.size(360.dp, 640.dp)) {
+                PtiloScrollAwayHeader(
+                    enabled = false,
+                    modifier = Modifier.fillMaxSize(),
+                    header = {
+                        Box(Modifier.fillMaxWidth().height(200.dp).testTag("fixed_header")) {
+                            Text("fixed")
+                        }
+                    },
+                    content = { FakeFeed(heightDp = 50.dp) }
+                )
+            }
+        }
+
+        onNodeWithTag("feed").performScrollToIndex(40)
+        waitForIdle()
+
+        val headerBounds = onNodeWithTag("fixed_header").getBoundsInRoot()
+        assertTrue(headerBounds.top >= 0.dp, "Disabled header must not move: $headerBounds")
+        assertTrue(headerBounds.bottom >= 199.dp, "Disabled header must stay fully visible: $headerBounds")
+    }
+
+    private fun verifyCollapse(width: Dp, height: Dp, headerHeight: Dp = 300.dp) = runComposeUiTest {
+        setContent {
+            Box(Modifier.size(width, height)) {
+                PtiloScrollAwayHeader(
+                    enabled = true,
+                    modifier = Modifier.fillMaxSize(),
+                    header = {
+                        Box(Modifier.fillMaxWidth().height(headerHeight).testTag("header")) {
+                            Text("header")
+                        }
+                    },
+                    content = { FakeFeed(heightDp = 50.dp) }
+                )
+            }
+        }
+
+        val initialBottom = onNodeWithTag("header").getBoundsInRoot().bottom
+        assertTrue(initialBottom >= headerHeight - 1.dp, "Header should be expanded initially, bottom=$initialBottom")
+
+        repeat(3) {
+            onNodeWithTag("feed").performTouchInput { swipeUp() }
+            waitForIdle()
+        }
+
+        val collapsedBottom = onNodeWithTag("header").getBoundsInRoot().bottom
+        assertTrue(collapsedBottom <= 1.dp, "Header should collapse after scrolling down, bottom=$collapsedBottom")
+
+        val feedBounds = onNodeWithTag("feed").getBoundsInRoot()
+        val rootBottom = onRoot().getBoundsInRoot().bottom
+        assertTrue(feedBounds.top <= 1.dp, "Feed should start at top after collapse: $feedBounds")
+        assertTrue(
+            feedBounds.bottom >= rootBottom - 1.dp,
+            "Feed should fill viewport after collapse: feed=$feedBounds rootBottom=$rootBottom"
+        )
+    }
+
+    @Composable
+    private fun FakeFeed(heightDp: Dp) {
+        LazyColumn(Modifier.fillMaxSize().testTag("feed")) {
+            items(200) { index ->
+                Box(Modifier.fillMaxWidth().height(heightDp).testTag("row_$index")) {
+                    Text("row $index")
+                }
+            }
+        }
+    }
+}

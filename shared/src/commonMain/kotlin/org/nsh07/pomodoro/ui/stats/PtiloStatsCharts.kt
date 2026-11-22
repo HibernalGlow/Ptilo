@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalLocaleList
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -55,6 +57,7 @@ import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberShapeComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
 import com.patrykandpatrick.vico.compose.m3.common.rememberM3VicoTheme
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.nsh07.pomodoro.ui.statsScreen.components.HEATMAP_CELL_GAP
 import org.nsh07.pomodoro.ui.statsScreen.components.HEATMAP_CELL_SIZE
 import org.nsh07.pomodoro.ui.statsScreen.components.HorizontalStackedBar
@@ -176,12 +179,34 @@ fun PtiloCountLineChart(
     unitSuffix: String = "次",
     modifier: Modifier = Modifier
 ) {
+    // Vico throws on a blank CartesianValueFormatter result. When there is no series (e.g. an
+    // account with no monthly growth yet), avoid feeding the chart a synthetic single point
+    // with no matching label — render a deterministic empty state instead of crashing.
+    if (values.isEmpty() || labels.isEmpty()) {
+        Box(
+            modifier = modifier.fillMaxWidth().height(200.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("暂无趋势数据", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+
+    val motion = motionScheme
     val modelProducer = remember { CartesianChartModelProducer() }
     LaunchedEffect(values) {
-        val safe = if (values.isEmpty()) listOf(0) else values
         modelProducer.runTransaction {
-            lineModel { series(safe) }
+            lineModel { series(values) }
         }
+    }
+
+    // Keep the x axis readable (roughly six labels) and anchor the first/last labels, instead of
+    // relying on a formatter that returns an empty string for values outside the labels range.
+    val bottomItemPlacer = remember(labels.size) {
+        HorizontalAxis.ItemPlacer.aligned(
+            spacing = { (labels.size / 6f).toInt().coerceAtLeast(1) },
+            shiftExtremeLabels = true
+        )
     }
 
     ProvideVicoTheme(rememberM3VicoTheme()) {
@@ -210,8 +235,12 @@ fun PtiloCountLineChart(
                     label = rememberTextComponent(typography.bodySmall.copy(colorScheme.onSurfaceVariant)),
                     tick = null,
                     guideline = null,
+                    itemPlacer = bottomItemPlacer,
+                    // Never return blank — Vico throws for blank formatter output. Fall back to
+                    // the index so out-of-range x values can never freeze the screen.
                     valueFormatter = CartesianValueFormatter { _, v, _ ->
-                        labels.getOrNull(v.toInt()) ?: ""
+                        val index = v.toInt()
+                        labels.getOrNull(index)?.takeIf { it.isNotBlank() } ?: index.toString()
                     }
                 ),
                 marker = rememberDefaultCartesianMarker(
@@ -244,6 +273,7 @@ fun PtiloCountLineChart(
             modelProducer = modelProducer,
             zoomState = rememberVicoZoomState(zoomEnabled = true, initialZoom = Zoom.Content, minZoom = Zoom.Content),
             scrollState = rememberVicoScrollState(scrollEnabled = true, initialScroll = Scroll.Absolute.End, autoScrollCondition = AutoScrollCondition.OnModelGrowth),
+            animationSpec = motion.defaultSpatialSpec(),
             modifier = modifier.fillMaxWidth().height(200.dp)
         )
     }
@@ -448,6 +478,30 @@ fun PtiloPluginStatsWidgetCard(
             if (widget.spec.note.isNotBlank()) {
                 Text(widget.spec.note, style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
             }
+        }
+    }
+}
+
+@Preview(name = "Count line chart — populated")
+@Composable
+private fun PtiloCountLineChartPreview() {
+    TomatoTheme {
+        Surface {
+            PtiloCountLineChart(
+                values = listOf(3, 5, 2, 8, 6, 11, 9, 14, 7, 12),
+                labels = (1..10).map { "11-%02d".format(it) },
+                unitSuffix = "件"
+            )
+        }
+    }
+}
+
+@Preview(name = "Count line chart — empty (previous crash case)")
+@Composable
+private fun PtiloCountLineChartEmptyPreview() {
+    TomatoTheme {
+        Surface {
+            PtiloCountLineChart(values = emptyList(), labels = emptyList())
         }
     }
 }

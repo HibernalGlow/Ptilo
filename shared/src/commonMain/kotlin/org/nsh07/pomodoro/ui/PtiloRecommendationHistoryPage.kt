@@ -35,7 +35,9 @@ import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelCard
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.application.RecommendationHistoryUseCase
 import org.ptilo.core.application.clearBatchesByType
-import org.ptilo.core.application.listBatchesByType
+import org.ptilo.core.application.clearBatchesByTypes
+import org.ptilo.core.application.getRecommendedArtistsPage
+import org.ptilo.core.application.listBatchesByTypes
 import org.ptilo.core.application.loadNovelRecommendations
 import org.ptilo.core.application.toNovelSummaryFromSnapshot
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -57,6 +59,8 @@ import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.settings
 
+private data class HistoryBatchKey(val batch: RecommendationBatch?)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun RecommendationHistoryPage(
@@ -73,10 +77,23 @@ fun RecommendationHistoryPage(
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
     onUpdateSettings: (PtiloSettings) -> Unit,
-    recommendationType: String? = null
+    recommendationType: String? = null,
+    includeArtistHistory: Boolean = false
 ) {
     val history = pixiv.recommendationHistory
     val novelOnly = recommendationType == RecommendationHistoryUseCase.NOVEL
+    val artistOnly = recommendationType == RecommendationHistoryUseCase.ARTIST
+    // 图片推荐历史同时展示插画、漫画与画师批次，小说历史保持单独过滤。
+    val historyTypes: Set<String>? = when {
+        recommendationType == null -> null
+        includeArtistHistory && recommendationType == RecommendationHistoryUseCase.ILLUST ->
+            setOf(
+                RecommendationHistoryUseCase.ILLUST,
+                RecommendationHistoryUseCase.MANGA,
+                RecommendationHistoryUseCase.ARTIST
+            )
+        else -> setOf(recommendationType)
+    }
     val isPhone = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = if (embedded) 0.dp else when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -148,7 +165,11 @@ fun RecommendationHistoryPage(
     }
 
     suspend fun loadBatches(append: Boolean = false, filter: RecommendationBatchLookup? = lookup) {
-        val page = history.listBatchesByType(accountId, recommendationType, if (append) batches.size else 0, filter)
+        val page = if (historyTypes == null) {
+            history.listBatches(accountId, if (append) batches.size else 0, filter)
+        } else {
+            history.listBatchesByTypes(accountId, historyTypes, if (append) batches.size else 0, filter)
+        }
         check(history.accountId() == accountId) { "账号已切换" }
         batches = if (append) (batches + page).distinctBy { it.id } else page
         moreBatches = page.size == 30
@@ -242,9 +263,9 @@ fun RecommendationHistoryPage(
     }
 
     PtiloPlatformBackHandler(
-        enabled = (!embedded || selected != null) && !detailOpen && !showPolicy && !showLocator && confirmation == null,
+        enabled = !embedded && selected == null && !detailOpen && !showPolicy && !showLocator && confirmation == null,
         predictiveEnabled = settings.predictiveBackEnabled,
-        onBack = ::back
+        onBack = onBack
     )
 
     Column(
@@ -284,6 +305,7 @@ fun RecommendationHistoryPage(
                     Text(
                         text = when {
                             selected != null -> "批次详情"
+                            artistOnly -> "画师推荐历史"
                             novelOnly && !isPhone -> "小说推荐历史"
                             else -> "推荐历史"
                         },
@@ -295,7 +317,13 @@ fun RecommendationHistoryPage(
                         color = colorScheme.secondaryContainer
                     ) {
                         Text(
-                            text = if (selected == null) "${batches.size} 批" else "${items.size}/${selected!!.itemCount} 件",
+                            text = if (selected == null) {
+                                "${batches.size} 批"
+                            } else if (selected?.recommendationType == RecommendationHistoryUseCase.ARTIST) {
+                                "${items.size}/${selected!!.itemCount} 位"
+                            } else {
+                                "${items.size}/${selected!!.itemCount} 件"
+                            },
                             style = typography.labelMedium,
                             color = colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -328,7 +356,7 @@ fun RecommendationHistoryPage(
                             Text("保留策略")
                         }
                     }
-                    if (!novelOnly) {
+                    if (!novelOnly && !artistOnly) {
                         FilledTonalButton(
                             onClick = { scope.launch { launchPicker() } },
                             enabled = !busy,
@@ -354,7 +382,11 @@ fun RecommendationHistoryPage(
                         ) {
                             Icon(
                                 painterResource(Res.drawable.delete),
-                                contentDescription = if (novelOnly) "清空小说推荐历史" else "清空全部"
+                                contentDescription = when {
+                                    artistOnly -> "清空画师推荐历史"
+                                    novelOnly -> "清空小说推荐历史"
+                                    else -> "清空全部"
+                                }
                             )
                         }
                     }
@@ -395,13 +427,15 @@ fun RecommendationHistoryPage(
             LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         }
 
-        AnimatedContent(
-            targetState = selected,
-            transitionSpec = {
-                fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
-            },
+        PtiloPredictiveNavDisplay(
+            backStack = if (selected != null) listOf(HistoryBatchKey(null), HistoryBatchKey(selected)) else listOf(HistoryBatchKey(null)),
+            predictiveEnabled = settings.predictiveBackEnabled,
+            backHandlerEnabled = !detailOpen && !showPolicy && !showLocator && confirmation == null,
+            onBack = ::back,
+            contentKey = { it.batch?.id ?: "BATCH_LIST" },
             modifier = Modifier.weight(1f).fillMaxWidth()
-        ) { batch ->
+        ) { keyEntry ->
+            val batch = keyEntry.batch
             if (batch == null) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (lookup != null) {
@@ -446,7 +480,11 @@ fun RecommendationHistoryPage(
                                 )
                             } else {
                                 ExpressiveEmptyCard(
-                                    title = if (novelOnly) "还没有小说推荐历史" else "还没有推荐历史",
+                                    title = when {
+                                        artistOnly -> "还没有画师推荐历史"
+                                        novelOnly -> "还没有小说推荐历史"
+                                        else -> "还没有推荐历史"
+                                    },
                                     subtitle = "成功加载的推荐会按批次保存在本机；收藏、阅读书签和浏览历史不受影响。",
                                     actionLabel = if (!embedded) "返回推荐" else null,
                                     onAction = onBack
@@ -509,7 +547,14 @@ fun RecommendationHistoryPage(
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            RecommendationBatchIdentity(batch, expanded = true)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { RecommendationBatchIdentity(batch, expanded = true) }
+                                if (batch.recommendationType != RecommendationHistoryUseCase.NOVEL &&
+                                    batch.recommendationType != RecommendationHistoryUseCase.ARTIST
+                                ) {
+                                    PtiloFeedLayoutSwitch(FeedLayoutDestination.RECOMMENDATION_HISTORY, settings)
+                                }
+                            }
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -520,7 +565,11 @@ fun RecommendationHistoryPage(
                                     contentColor = colorScheme.onSecondaryContainer
                                 )
                                 BatchMetaPill(
-                                    text = "${batch.itemCount} 件作品",
+                                    text = if (batch.recommendationType == RecommendationHistoryUseCase.ARTIST) {
+                                        "${batch.itemCount} 位画师"
+                                    } else {
+                                        "${batch.itemCount} 件作品"
+                                    },
                                     containerColor = colorScheme.primaryContainer,
                                     contentColor = colorScheme.onPrimaryContainer
                                 )
@@ -586,6 +635,55 @@ fun RecommendationHistoryPage(
                                                     val refreshed = history.repository.getBatch(accountId, batch.id) ?: error("此批次已被删除")
                                                     val more = history.listItems(accountId, batch.id, items.size)
                                                     items = items + more
+                                                    selected = refreshed
+                                                }
+                                            },
+                                            enabled = !busy,
+                                            shape = CircleShape
+                                        ) { Text("尝试联网继续此批次") }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (batch.recommendationType == RecommendationHistoryUseCase.ARTIST) {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(bottom = bottomPadding),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(items, key = { it.id }) { item ->
+                                ArtistRecommendationHistoryRow(
+                                    snapshot = item.snapshot,
+                                    settings = settings,
+                                    onClick = {
+                                        val name = item.snapshot.authorName.ifBlank { item.snapshot.title }
+                                        novelNav?.author?.invoke(item.snapshot.authorId, name)
+                                    }
+                                )
+                            }
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    if (items.size < batch.itemCount) {
+                                        FilledTonalButton(
+                                            onClick = { runAction { items = items + history.listItems(accountId, batch.id, items.size) } },
+                                            enabled = !busy,
+                                            shape = CircleShape
+                                        ) { Text("读取更多已保存画师") }
+                                    } else if (batch.nextCursor != null) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                runAction {
+                                                    val response = pixiv.getRecommendedArtistsPage(
+                                                        cursor = batch.nextCursor,
+                                                        batchId = batch.id
+                                                    )
+                                                    if (!response.ok) error(response.error?.message ?: "继续加载失败，已保存的内容不受影响")
+                                                    response.data?.persistenceWarning?.let { error(it) }
+                                                    val refreshed = history.repository.getBatch(accountId, batch.id) ?: error("此批次已被删除")
+                                                    items = items + history.listItems(accountId, batch.id, items.size)
                                                     selected = refreshed
                                                 }
                                             },
@@ -672,15 +770,17 @@ fun RecommendationHistoryPage(
             title = {
                 Text(when {
                     target != "clear" -> "删除此批次？"
+                    artistOnly -> "清空画师推荐历史？"
                     novelOnly -> "清空小说推荐历史？"
                     else -> "清空推荐历史？"
                 })
             },
             text = {
-                Text(if (novelOnly) {
-                    "仅删除当前账号的小说推荐历史，不影响插画、漫画推荐历史、收藏、阅读书签和浏览历史。"
-                } else {
-                    "仅删除当前账号的推荐历史，不影响收藏、稍后再看和浏览历史。"
+                Text(when {
+                    artistOnly -> "仅删除当前账号的画师推荐历史，不影响插画、漫画、小说推荐历史与收藏。"
+                    novelOnly -> "仅删除当前账号的小说推荐历史，不影响插画、漫画推荐历史、收藏、阅读书签和浏览历史。"
+                    includeArtistHistory -> "仅删除当前账号的插画、漫画与画师推荐历史，不影响小说推荐历史、收藏、稍后再看和浏览历史。"
+                    else -> "仅删除当前账号的推荐历史，不影响收藏、稍后再看和浏览历史。"
                 })
             },
             confirmButton = {
@@ -689,7 +789,8 @@ fun RecommendationHistoryPage(
                         confirmation = null
                         runAction {
                             if (target == "clear") {
-                                history.clearBatchesByType(accountId, recommendationType)
+                                if (historyTypes == null) history.clearBatchesByType(accountId, null)
+                                else history.clearBatchesByTypes(accountId, historyTypes)
                             } else {
                                 history.repository.deleteBatch(accountId, target)
                             }

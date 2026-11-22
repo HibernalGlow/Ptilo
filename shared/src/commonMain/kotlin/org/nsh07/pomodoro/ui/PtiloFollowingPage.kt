@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -15,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
@@ -28,6 +31,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.FeedMediaSurface
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.refresh
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -69,6 +73,15 @@ fun PtiloFollowingPage(
     }
 
     val navigation = LocalNovelNavigation.current
+    val scope = rememberCoroutineScope()
+    // 手动刷新动态时一并刷新推荐画师；平时只有切到本页才会自动刷新。
+    val refreshRecommendedArtists: () -> Unit = {
+        val nav = navigation
+        val accountId = nav?.accountId
+        if (nav != null && accountId != null) {
+            scope.launch { PtiloRecommendedArtistsStore.refresh(accountId, nav.pixiv) }
+        }
+    }
     val novelSource = NovelFeedSource.Following(restrict)
     val novelFeedState = if (navigation != null && navigation.accountId != null) {
         navigation.feedStore.feedFor(novelSource)
@@ -79,20 +92,32 @@ fun PtiloFollowingPage(
         }
     }
     val novelSnapshot = novelFeedState?.snapshot ?: FeedSnapshot<NovelFeedEntry>()
+    LaunchedEffect(items) {
+        if (items.isNotEmpty()) {
+            PtiloArtistStatusStore.seedFollowedUsers(items.map { it.authorId })
+        }
+    }
 
-    Column(
+    PtiloScrollAwayHeader(
+        enabled = windowTier != PtiloWindowTier.DESKTOP,
+        resetKey = Triple(lens, restrict, isLoading),
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+        header = {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "关注动态",
-                style = typography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-                color = colorScheme.onSurface
+            PtiloTomatoSectionTitle(
+                title = "关注动态",
+                style = typography.headlineMediumEmphasized,
+                accentRole = ExpressiveShapeRole.HERO_DECOR,
+                accentGroupKey = "following_page_title",
+                accentIndex = 1
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -110,42 +135,76 @@ fun PtiloFollowingPage(
                     )
                 }
                 if (!isLoggedIn && !isPhone) {
-                    FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) {
+                    FilledTonalButton(onClick = onOpenLogin, shape = shapes.large) {
                         Text("登录查看关注", style = typography.labelMedium)
                     }
                 }
-                FilledTonalIconButton(
+                PtiloExpressiveIconAction(
+                    icon = Res.drawable.refresh,
+                    contentDescription = "刷新",
+                    tooltipText = "刷新关注动态",
+                    enabled = !(isLoading || novelSnapshot.loading),
+                    size = 44.dp,
+                    morphGroupKey = "following_refresh",
                     onClick = {
                         if (lens != PtiloMediaLens.NOVELS) onRefresh()
                         if (lens != PtiloMediaLens.PICTURES) novelFeedState?.refresh()
-                    },
-                    enabled = !(isLoading || novelSnapshot.loading),
-                    shapes = IconButtonDefaults.shapes()
-                ) {
-                    Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
-                }
+                        refreshRecommendedArtists()
+                    }
+                )
             }
         }
 
         navigation?.let { nav ->
-            PtiloFollowingUserRail(nav, settings)
+            PtiloFollowingUserRail(
+                navigation = nav,
+                settings = settings,
+                selectedId = selectedId,
+                onSelectIllust = onSelectIllust,
+                onQuickDownload = onQuickDownload
+            )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PtiloFeedLayoutFilterBar(FeedLayoutDestination.FOLLOWING, settings, showSwitch = lens != PtiloMediaLens.NOVELS) {
             val tabs = listOf("all" to "全部", "public" to "公开关注", "private" to "悄悄关注")
             tabs.forEach { (key, label) ->
-                FilterChip(
-                    selected = restrict == key,
-                    onClick = { onSelectRestrict(key) },
-                    label = { Text(label) },
-                    shape = CircleShape
-                )
+                val isSelected = restrict == key
+                ToggleButton(
+                    checked = isSelected,
+                    onCheckedChange = { if (it) onSelectRestrict(key) },
+                    colors = ToggleButtonDefaults.colors(
+                        containerColor = colorScheme.surfaceContainerHigh,
+                        contentColor = colorScheme.onSurfaceVariant,
+                        checkedContainerColor = colorScheme.primaryContainer,
+                        checkedContentColor = colorScheme.onPrimaryContainer
+                    ),
+                    shapes = ToggleButtonShapes(
+                        shape = shapes.medium,
+                        pressedShape = shapes.small,
+                        checkedShape = CircleShape
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            painter = painterResource(Res.drawable.check),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                    }
+                    Text(label, style = typography.labelLarge, maxLines = 1, softWrap = false)
+                }
             }
         }
 
         if (error != null && items.isNotEmpty() && lens != PtiloMediaLens.NOVELS) {
             Text(error, color = colorScheme.error, style = typography.bodyMedium)
         }
+        } // end header Column
+        }, // end header slot
+        content = {
+            Box(Modifier.fillMaxSize()) {
 
         val showEmptyAuth = !isLoggedIn && (lens == PtiloMediaLens.NOVELS || (items.isEmpty() && !isLoading))
         val bothLoading = (isLoading || (lens != PtiloMediaLens.PICTURES && novelSnapshot.loading)) &&
@@ -179,6 +238,7 @@ fun PtiloFollowingPage(
                 onAction = {
                     if (lens != PtiloMediaLens.NOVELS) onRefresh()
                     if (lens != PtiloMediaLens.PICTURES) novelFeedState?.refresh()
+                    refreshRecommendedArtists()
                 }
             )
             else -> org.nsh07.pomodoro.ui.quickreview.FollowingImageMarks(navigation?.accountId, items) {
@@ -206,5 +266,7 @@ fun PtiloFollowingPage(
                 )
             }
         }
-    }
+            }
+        }
+    ) // end PtiloScrollAwayHeader
 }

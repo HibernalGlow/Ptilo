@@ -268,6 +268,18 @@ fun PtiloTabRouter(
                 onQuickDownload = onQuickDownload
             )
 
+            PtiloTab.QUICK_REVIEW -> PtiloQuickReviewRoute(
+                accountId = authStatus?.activeAccount?.userId,
+                settings = settings,
+                windowTier = windowTier,
+                selectedIllustId = selectedIllust?.id,
+                bottomPadding = bottomPad,
+                pixiv = pixivUseCases,
+                onOpenWork = onSelectIllust,
+                onQuickDownload = onQuickDownload,
+                onShowMessage = onShowMessage
+            )
+
             PtiloTab.DOWNLOADS -> DownloadsPage(
                 tasks = tasks,
                 settings = settings,

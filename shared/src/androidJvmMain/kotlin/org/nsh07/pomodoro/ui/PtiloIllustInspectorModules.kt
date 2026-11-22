@@ -48,86 +48,7 @@ internal fun InspectorMediaModule(
     val slotW = solver.mediaSlotWidthDp.dp
     val slotH = solver.mediaSlotHeightDp.dp
 
-    if (solver.pagesVisible == 2 && urls.size >= 2) {
-        val p1 = activePageIndex.coerceIn(0, urls.lastIndex)
-        val p2 = (p1 + 1) % urls.size
-        Box(modifier = modifier.width(slotW).height(slotH)) {
-            Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(p1, p2).forEach { pageIdx ->
-                    Surface(
-                        shape = shapes.largeIncreased,
-                        color = colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(shapes.largeIncreased)
-                            .clickable { onOpenViewer(urls, pageIdx) }
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            PtiloAsyncImage(
-                                url = urls[pageIdx],
-                                settings = settings,
-                                contentDescription = "${illust.title} (${pageIdx + 1}/${urls.size})",
-                                contentScale = ContentScale.Fit,
-                                placeholderUrl = if (pageIdx == 0) illust.previewUrl else null,
-                                backgroundColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.25f),
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Surface(
-                                shape = CircleShape,
-                                color = colorScheme.surfaceContainerHighest.copy(alpha = 0.88f),
-                                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                            ) {
-                                Text(
-                                    text = "P${pageIdx + 1}",
-                                    style = typography.labelSmall,
-                                    color = colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            if (urls.size > 2) {
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.primaryContainer.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp)
-                        .clip(CircleShape)
-                        .clickable { onSelectPage((p1 + 1) % urls.size) }
-                ) {
-                    Text(
-                        text = "${p1 + 1}-${p2 + 1} / ${urls.size} · 切页",
-                        style = typography.labelSmall,
-                        color = colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
-                }
-            }
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.surfaceContainerHighest.copy(alpha = 0.88f),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(8.dp)
-                    .clip(CircleShape)
-                    .clickable { onOpenViewer(urls, p1) }
-            ) {
-                Text(
-                    text = "查看大图",
-                    style = typography.labelSmall,
-                    color = colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-        }
-    } else {
-        val dispW = solver.renderedImageWidthDp.dp
-        val dispH = solver.renderedImageHeightDp.dp
+    if (urls.size <= 1) {
         val safeIdx = activePageIndex.coerceIn(0, urls.lastIndex)
         Surface(
             shape = shapes.extraLarge,
@@ -139,64 +60,37 @@ internal fun InspectorMediaModule(
                 .clip(shapes.extraLarge)
                 .clickable { onOpenViewer(urls, safeIdx) }
         ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                PtiloAsyncImage(
-                    url = urls[safeIdx],
-                    settings = settings,
-                    contentDescription = illust.title,
-                    contentScale = ContentScale.Fit,
-                    placeholderUrl = if (safeIdx == 0) illust.previewUrl else null,
-                    backgroundColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.20f),
-                    modifier = Modifier.width(dispW).height(dispH)
-                )
-                if (urls.size > 1) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colorScheme.primaryContainer.copy(alpha = 0.90f),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .clip(CircleShape)
-                            .clickable { onSelectPage((safeIdx + 1) % urls.size) }
-                    ) {
-                        Text(
-                            text = "${safeIdx + 1} / ${urls.size} · 切页",
-                            style = typography.labelSmall,
-                            color = colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.align(Alignment.BottomStart).padding(9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        urls.take(6).forEachIndexed { idx, _ ->
-                            val selected = idx == safeIdx
-                            Surface(
-                                shape = CircleShape,
-                                color = if (selected) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.35f),
-                                modifier = Modifier
-                                    .width(if (selected) 16.dp else 7.dp)
-                                    .height(7.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onSelectPage(idx) }
-                            ) {}
-                        }
-                    }
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.surfaceContainerHighest.copy(alpha = 0.88f),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                ) {
-                    Text(
-                        text = "查看大图",
-                        style = typography.labelSmall,
-                        color = colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
+            PtiloAsyncImage(
+                url = urls[safeIdx],
+                settings = settings,
+                contentDescription = illust.title,
+                contentScale = ContentScale.Fit,
+                placeholderUrl = if (safeIdx == 0) illust.previewUrl else null,
+                backgroundColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.20f),
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    } else {
+        // 多图恢复 Material 3 Expressive 浏览条：聚焦页占 84%，相邻图片露出边缘，
+        // 左下角圆点保留页码提示；点露边相邻页先聚焦，再点已聚焦页才查看大图。
+        ExpressiveMediaCarousel(
+            urls = urls,
+            onOpen = { index -> onOpenViewer(urls, index) },
+            onCurrentPageChange = onSelectPage,
+            initialPage = activePageIndex,
+            modifier = modifier.width(slotW).height(slotH),
+            itemShape = shapes.largeIncreased,
+            itemBackground = colorScheme.surfaceContainerLowest.copy(alpha = 0.55f)
+        ) { index, imageModifier ->
+            PtiloAsyncImage(
+                url = urls[index],
+                settings = settings,
+                contentDescription = "${illust.title} (${index + 1}/${urls.size})",
+                contentScale = ContentScale.Fit,
+                placeholderUrl = if (index == 0) illust.previewUrl else null,
+                backgroundColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.20f),
+                modifier = imageModifier
+            )
         }
     }
 }
@@ -317,30 +211,42 @@ internal fun InspectorMetaActionModule(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    ToggleButton(
-                        checked = bookmarked,
-                        onCheckedChange = { onBookmark() },
-                        colors = ToggleButtonDefaults.colors(
-                            containerColor = colorScheme.secondaryContainer,
-                            contentColor = colorScheme.onSecondaryContainer,
-                            checkedContainerColor = colorScheme.tertiaryContainer,
-                            checkedContentColor = colorScheme.onTertiaryContainer
-                        ),
-                        shapes = ToggleButtonShapes(
-                            shape = shapes.medium,
-                            pressedShape = shapes.small,
-                            checkedShape = CircleShape
-                        ),
-                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Icon(
-                            painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (bookmarked) "已收藏" else "收藏", style = typography.labelMedium)
+                    PtiloBookmarkArtistAnchor(
+                        illust = illust,
+                        settings = settings,
+                        bookmarked = bookmarked,
+                        sourceKey = "detail_bar:${illust.id}",
+                        onOpenArtist = onOpenArtist,
+                        placement = BookmarkArtistCuePlacement.ABOVE_CENTER
+                    ) { notifyBookmarkTap, heartModifier ->
+                        ToggleButton(
+                            checked = bookmarked,
+                            onCheckedChange = {
+                                notifyBookmarkTap()
+                                onBookmark()
+                            },
+                            colors = ToggleButtonDefaults.colors(
+                                containerColor = colorScheme.secondaryContainer,
+                                contentColor = colorScheme.onSecondaryContainer,
+                                checkedContainerColor = colorScheme.tertiaryContainer,
+                                checkedContentColor = colorScheme.onTertiaryContainer
+                            ),
+                            shapes = ToggleButtonShapes(
+                                shape = shapes.medium,
+                                pressedShape = shapes.small,
+                                checkedShape = CircleShape
+                            ),
+                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Icon(
+                                painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                                contentDescription = null,
+                                modifier = heartModifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (bookmarked) "已收藏" else "收藏", style = typography.labelMedium)
+                        }
                     }
                     FilledTonalIconToggleButton(
                         checked = isWatchLater,
@@ -481,30 +387,43 @@ internal fun InspectorMetaActionModule(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ToggleButton(
-                            checked = bookmarked,
-                            onCheckedChange = { onBookmark() },
-                            colors = ToggleButtonDefaults.colors(
-                                containerColor = colorScheme.secondaryContainer,
-                                contentColor = colorScheme.onSecondaryContainer,
-                                checkedContainerColor = colorScheme.tertiaryContainer,
-                                checkedContentColor = colorScheme.onTertiaryContainer
-                            ),
-                            shapes = ToggleButtonShapes(
-                                shape = shapes.medium,
-                                pressedShape = shapes.small,
-                                checkedShape = CircleShape
-                            ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            modifier = Modifier.weight(1f).height(34.dp)
-                        ) {
-                            Icon(
-                                painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (bookmarked) "已收藏" else "收藏", style = typography.labelSmall)
+                        PtiloBookmarkArtistAnchor(
+                            illust = illust,
+                            settings = settings,
+                            bookmarked = bookmarked,
+                            sourceKey = "detail_side:${illust.id}",
+                            onOpenArtist = onOpenArtist,
+                            placement = BookmarkArtistCuePlacement.ABOVE_CENTER,
+                            modifier = Modifier.weight(1f)
+                        ) { notifyBookmarkTap, heartModifier ->
+                            ToggleButton(
+                                checked = bookmarked,
+                                onCheckedChange = {
+                                    notifyBookmarkTap()
+                                    onBookmark()
+                                },
+                                colors = ToggleButtonDefaults.colors(
+                                    containerColor = colorScheme.secondaryContainer,
+                                    contentColor = colorScheme.onSecondaryContainer,
+                                    checkedContainerColor = colorScheme.tertiaryContainer,
+                                    checkedContentColor = colorScheme.onTertiaryContainer
+                                ),
+                                shapes = ToggleButtonShapes(
+                                    shape = shapes.medium,
+                                    pressedShape = shapes.small,
+                                    checkedShape = CircleShape
+                                ),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth().height(34.dp)
+                            ) {
+                                Icon(
+                                    painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                                    contentDescription = null,
+                                    modifier = heartModifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (bookmarked) "已收藏" else "收藏", style = typography.labelSmall)
+                            }
                         }
                         FilledTonalIconToggleButton(
                             checked = isWatchLater,

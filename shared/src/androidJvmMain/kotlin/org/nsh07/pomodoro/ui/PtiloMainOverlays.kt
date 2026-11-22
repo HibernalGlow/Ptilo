@@ -34,12 +34,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import org.nsh07.pomodoro.ui.quickreview.recordBookmarkedWork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.ptilo.core.application.AuthUseCases
 import org.ptilo.core.application.DownloadAndTaskUseCases
-import org.nsh07.pomodoro.ui.quickreview.recordBookmarkedWork
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.AccountSummaryDto
 import org.ptilo.core.contracts.AuthStatusDto
@@ -47,6 +48,9 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.PtiloSettings
+
+/** 详情浮层需盖住工作区气泡（zIndex 18），但低于全屏图片查看器（zIndex 24）。 */
+private const val DetailOverlayZIndex = 20f
 
 /**
  * PtiloMainScreen 的浮层与弹窗层：作品详情浮层、图片查看器、画师/系列面板、
@@ -65,9 +69,6 @@ internal fun PtiloMainOverlays(
     motion: MotionScheme,
     settings: PtiloSettings,
     selectedIllust: IllustSummaryDto?,
-    viewerIllust: IllustSummaryDto?,
-    viewerPageUrls: List<String>,
-    viewerInitialPage: Int,
     artistTarget: Pair<Long, String>?,
     seriesTarget: Pair<Long, String>?,
     showCardCustomize: Boolean,
@@ -83,8 +84,6 @@ internal fun PtiloMainOverlays(
     renderInspector: @Composable (DetailPresentationStyle, Boolean, Dp) -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onClearSelectedIllust: () -> Unit,
-    onClearViewer: () -> Unit,
-    onRefreshTasks: () -> Unit,
     onShowMessage: (String?) -> Unit,
     onClearArtistTarget: () -> Unit,
     onClearSeriesTarget: () -> Unit,
@@ -100,18 +99,24 @@ internal fun PtiloMainOverlays(
     onRefreshAuth: () -> Unit,
     onReloadDiscover: () -> Unit
 ) {
-    val scope = rememberCoroutineScope()
-
-    // 详情浮层系统返回拦截
+    val isModalDetail = showIllustDetail && (effectiveDetailStyle != DetailPresentationStyle.SIDE_PANEL || !settings.detailSidebarPinned)
+    // 固定侧栏模式下仍保留系统返回拦截关闭详情
     PtiloPlatformBackHandler(
-        enabled = showIllustDetail && viewerIllust == null,
+        enabled = showIllustDetail && !isModalDetail,
         predictiveEnabled = settings.predictiveBackEnabled,
         onBack = onClearSelectedIllust
     )
 
-    // Scaffold 已为这层让开顶部栏；这里补齐侧边刘海和底部系统栏的安全区。
-    val modalSafeInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+    // 位于最外层容器（与工作区气泡同级），需完整避开顶部状态栏、侧边刘海与底部系统栏安全区。
+    val modalSafeInsets = WindowInsets.safeDrawing
 
+    PtiloPredictiveBackContainer(
+        enabled = isModalDetail,
+        predictiveEnabled = settings.predictiveBackEnabled,
+        onBack = onClearSelectedIllust,
+        showDestinationScrim = false,
+        modifier = Modifier.fillMaxSize().zIndex(DetailOverlayZIndex)
+    ) {
     // 浮层形态 0：左右悬浮侧栏（取消 Pin 时覆盖在主内容之上，不触发布局重排）
     val isRightFloatingSide = settings.detailSidebarSide == DetailSidebarSide.RIGHT
     AnimatedVisibility(
@@ -150,6 +155,7 @@ internal fun PtiloMainOverlays(
     // 浮层形态 1：悬浮居中模态弹窗（带背景遮罩与缩放动效）
     AnimatedVisibility(
         visible = showIllustDetail && effectiveDetailStyle == DetailPresentationStyle.FLOATING_CENTER,
+        modifier = Modifier.zIndex(DetailOverlayZIndex),
         enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.92f),
         exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.92f)
     ) {
@@ -171,6 +177,7 @@ internal fun PtiloMainOverlays(
     // 浮层形态 2：大圆顶自底向上滑出半屏/全屏抽屉（Dome Sheet）
     AnimatedVisibility(
         visible = showIllustDetail && effectiveDetailStyle == DetailPresentationStyle.DOME_SHEET,
+        modifier = Modifier.zIndex(DetailOverlayZIndex),
         enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { it },
         exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { it }
     ) {
@@ -196,57 +203,6 @@ internal fun PtiloMainOverlays(
             }
         }
     }
-
-    // 查看器手势与返回容器放在 AnimatedVisibility 外层：
-    // 返回回调不会因浮层进入/退出动画的重新组合时序而丢失，避免回退到 Activity 默认退出应用。
-    PtiloPredictiveBackContainer(
-        enabled = viewerIllust != null,
-        predictiveEnabled = settings.predictiveBackEnabled,
-        onBack = onClearViewer,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        AnimatedVisibility(
-            visible = viewerIllust != null,
-            enter = fadeIn(motion.defaultEffectsSpec()),
-            exit = fadeOut(motion.defaultEffectsSpec())
-        ) {
-            viewerIllust?.let { illust ->
-                PtiloImageViewerOverlay(
-                    illust = illust,
-                    pageUrls = viewerPageUrls.ifEmpty { listOf(illust.previewUrl) },
-                    initialPage = viewerInitialPage,
-                    settings = settings,
-                    isPhone = isPhone,
-                    onClose = { onClearViewer() },
-                    onDownload = {
-                        scope.launch {
-                            onShowMessage("开始下载 #${illust.id}...")
-                            val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
-                            onRefreshTasks()
-                            onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
-                        }
-                    },
-                    onBookmark = {
-                        scope.launch {
-                            val target = !PtiloBookmarkStore.isBookmarked(illust)
-                            val res = if (target) pixivUseCases.addBookmark(illust.id) else pixivUseCases.removeBookmark(illust.id)
-                            if (res.ok) {
-                                PtiloBookmarkStore.recordServerState(illust.id, target)
-                                if (target) recordBookmarkedWork(res.meta?.activeUserId, illust.id)
-                                onShowMessage(if (target) "已收藏 #${illust.id}" else "已取消收藏")
-                            } else {
-                                onShowMessage(res.error?.message)
-                            }
-                        }
-                    },
-                    onOpenArtist = if (illust.authorId > 0L) ({
-                        onClearViewer()
-                        onSelectFollowingUser(illust.authorId, illust.authorName)
-                    }) else null,
-                    onShowMessage = { onShowMessage(it) }
-                )
-            }
-        }
     }
 
     artistTarget?.let { (uid, name) ->
@@ -405,5 +361,78 @@ internal fun PtiloMainOverlays(
             predictiveEnabled = settings.predictiveBackEnabled,
             onBack = onDismissAuthDialog
         )
+    }
+}
+
+/**
+ * 全屏图片查看器独立顶层：
+ * 画师工作区拥有 `zIndex(18f)`，若把查看器留在详情浮层内，会被工作区整层盖住。
+ * 这里在 Scaffold 内容的最上层单独渲染，并用更高 `zIndex` 保证从任何入口打开都可见。
+ */
+@Composable
+internal fun PtiloImageViewerLayer(
+    viewerIllust: IllustSummaryDto?,
+    viewerPageUrls: List<String>,
+    viewerInitialPage: Int,
+    settings: PtiloSettings,
+    isPhone: Boolean,
+    motion: MotionScheme,
+    pixivUseCases: PixivUseCases,
+    downloadUseCases: DownloadAndTaskUseCases,
+    onClearViewer: () -> Unit,
+    onRefreshTasks: () -> Unit,
+    onShowMessage: (String?) -> Unit,
+    onSelectFollowingUser: (Long, String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+
+    PtiloPredictiveBackContainer(
+        enabled = viewerIllust != null,
+        predictiveEnabled = settings.predictiveBackEnabled,
+        onBack = onClearViewer,
+        modifier = Modifier.fillMaxSize().zIndex(24f)
+    ) {
+        AnimatedVisibility(
+            visible = viewerIllust != null,
+            enter = fadeIn(motion.defaultEffectsSpec()),
+            exit = fadeOut(motion.defaultEffectsSpec())
+        ) {
+            viewerIllust?.let { illust ->
+                PtiloImageViewerOverlay(
+                    illust = illust,
+                    pageUrls = viewerPageUrls.ifEmpty { listOf(illust.previewUrl) },
+                    initialPage = viewerInitialPage,
+                    settings = settings,
+                    isPhone = isPhone,
+                    onClose = { onClearViewer() },
+                    onDownload = {
+                        scope.launch {
+                            onShowMessage("开始下载 #${illust.id}...")
+                            val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                            onRefreshTasks()
+                            onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
+                        }
+                    },
+                    onBookmark = {
+                        scope.launch {
+                            val target = !PtiloBookmarkStore.isBookmarked(illust)
+                            val res = if (target) pixivUseCases.addBookmark(illust.id) else pixivUseCases.removeBookmark(illust.id)
+                            if (res.ok) {
+                                PtiloBookmarkStore.recordServerState(illust.id, target)
+                                if (target) recordBookmarkedWork(res.meta?.activeUserId, illust.id)
+                                onShowMessage(if (target) "已收藏 #${illust.id}" else "已取消收藏")
+                            } else {
+                                onShowMessage(res.error?.message)
+                            }
+                        }
+                    },
+                    onOpenArtist = if (illust.authorId > 0L) ({
+                        onClearViewer()
+                        onSelectFollowingUser(illust.authorId, illust.authorName)
+                    }) else null,
+                    onShowMessage = { onShowMessage(it) }
+                )
+            }
+        }
     }
 }

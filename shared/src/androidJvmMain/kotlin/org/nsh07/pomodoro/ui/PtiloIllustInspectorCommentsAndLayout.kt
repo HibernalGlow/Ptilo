@@ -291,7 +291,7 @@ internal fun ScrollableSidebarInspectorContent(
                 InspectorSplitDragHandle(
                     onDragDeltaDp = { delta ->
                         val base = userTopHeightRatio ?: (solver.mediaSlotHeightDp / innerH)
-                        onChangeTopHeightRatio((base + delta / innerH).coerceIn(0.24f, 0.56f))
+                        onChangeTopHeightRatio((base + delta / innerH).coerceIn(0.36f, 0.68f))
                     },
                     onReset = { onChangeTopHeightRatio(null) }
                 )
@@ -334,7 +334,7 @@ internal fun ScrollableSidebarInspectorContent(
                 InspectorSplitDragHandle(
                     onDragDeltaDp = { delta ->
                         val base = userTopHeightRatio ?: (solver.mediaSlotHeightDp / innerH)
-                        onChangeTopHeightRatio((base + delta / innerH).coerceIn(0.22f, 0.54f))
+                        onChangeTopHeightRatio((base + delta / innerH).coerceIn(0.34f, 0.68f))
                     },
                     onReset = { onChangeTopHeightRatio(null) }
                 )

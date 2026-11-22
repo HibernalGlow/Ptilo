@@ -19,7 +19,7 @@ internal val DockPlatform.label: String
 
 private val defaultDockOrder = listOf(
     PtiloTab.RECOMMEND, PtiloTab.DISCOVER, PtiloTab.FOLLOWING, PtiloTab.ME, PtiloTab.RANKING,
-    PtiloTab.SEARCH, PtiloTab.LIBRARY, PtiloTab.DOWNLOADS, PtiloTab.STATS, PtiloTab.SETTINGS
+    PtiloTab.SEARCH, PtiloTab.LIBRARY, PtiloTab.QUICK_REVIEW, PtiloTab.DOWNLOADS, PtiloTab.STATS, PtiloTab.SETTINGS
 )
 
 internal val PtiloTab.isRequiredInDock: Boolean
@@ -46,6 +46,12 @@ internal fun DockProfile.initialTab(): PtiloTab {
     val visibleTabs = visibleTabs()
     return visibleTabs.find { it.name == startupTab } ?: visibleTabs.first()
 }
+
+private val floatingIslandBottomTabs = setOf(PtiloTab.QUICK_REVIEW, PtiloTab.SETTINGS)
+
+/** Split the visible tabs between the top (primary navigation) and bottom (actions) floating islands. */
+internal fun List<PtiloTab>.partitionForFloatingIslands(): Pair<List<PtiloTab>, List<PtiloTab>> =
+    filterNot { it in floatingIslandBottomTabs } to filter { it in floatingIslandBottomTabs }
 
 internal fun DockProfile.withTabVisibility(tab: PtiloTab, visible: Boolean): DockProfile {
     if (tab.isRequiredInDock) return this

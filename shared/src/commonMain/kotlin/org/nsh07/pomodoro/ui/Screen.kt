@@ -30,6 +30,9 @@ sealed class Screen : NavKey {
     object AOD : Screen()
 
     @Serializable
+    object MotionShowcase : Screen()
+
+    @Serializable
     sealed class Settings : Screen() {
         @Serializable
         object Main : Settings()

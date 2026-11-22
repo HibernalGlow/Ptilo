@@ -23,16 +23,51 @@ internal data class DetailResponsivePlan(
 )
 
 /**
+ * 详情页主图的安全显示比例与尺寸范围，确保主图不会被标签、相关推荐等辅助区压缩过小。
+ */
+internal data class MainMediaSafeBounds(
+    val minHeightDp: Float,
+    val maxHeightDp: Float,
+    val minWidthRatio: Float
+)
+
+/**
+ * 计算主图在当前详情容器中的安全高度区间与分栏最小宽度占比：
+ * - 常规竖图/方图：至少保留可用高度的 42%（常规窗口不低于 220dp），上限 72% 以保持首屏信息可见；
+ * - 超宽横图：下限贴合按全宽自然渲染所需高度（1.15 倍内），避免无意义的上下大黑边。
+ */
+internal fun computeMainMediaSafeBounds(
+    availableWidthDp: Float,
+    availableHeightDp: Float,
+    imageAspectRatio: Float
+): MainMediaSafeBounds {
+    val safeW = availableWidthDp.coerceAtLeast(240f)
+    val safeH = availableHeightDp.coerceAtLeast(240f)
+    val ratio = imageAspectRatio.coerceIn(0.36f, 2.5f)
+    val naturalFullWidthHeight = safeW / ratio
+    val proportionalMinH = (safeH * 0.42f).coerceIn(180f, 340f)
+    val minHeight = min(proportionalMinH, max(160f, naturalFullWidthHeight * 1.15f))
+        .coerceAtMost(safeH * 0.65f)
+    val maxHeight = (safeH * 0.72f).coerceAtLeast(minHeight)
+    val minWidthRatio = if (ratio >= 0.9f) 0.56f else 0.48f
+    return MainMediaSafeBounds(
+        minHeightDp = minHeight,
+        maxHeightDp = maxHeight,
+        minWidthRatio = minWidthRatio
+    )
+}
+
+/**
  * 侧栏详情页「B+C 融合模块化零滚动」拓扑类型。
  */
 internal enum class SidebarTopology {
-    /** 上半屏左右劈开：左图按高度反算精确宽度（零黑边），右放竖排元信息与操作；下半屏全宽直出标签/推荐/内滚评论 */
+    /** 上半屏左右劈开：左图按高度反算精确宽度（零黑边），右放竖排元信息与操作；下半屏全宽直出标签/单行推荐/评论条 */
     L_SPLIT_TOP,
     /** 多 P 竖图将相邻 2 页并排成双页拼幅，等效宽高比翻倍，铺满全宽几乎零黑边 */
     MULTI_SPREAD_TOP,
-    /** 全宽按原图比例精确算高置顶（横图 / 窄栏方图最优），下方紧凑信息栏 + 标签/推荐/内滚评论 */
+    /** 全宽按原图比例精确算高置顶（横图 / 方图最优），下方紧凑信息栏 + 标签/单行推荐/评论条 */
     FULL_TOP_STACK,
-    /** 宽侧栏（>= 510dp）双轨展开：左轨「大图 + 相关推荐」，右轨「元信息 + 标签 + 大容量内滚评论」 */
+    /** 宽侧栏（>= 500dp 净宽）双轨展开：左轨「大竖图 + 单行相关推荐」，右轨「元信息 + 标签 + 评论条」 */
     DUAL_RAIL
 }
 
@@ -73,6 +108,7 @@ internal fun computeDetailResponsivePlan(
     val safeW = availableWidthDp.coerceAtLeast(240f)
     val safeH = availableHeightDp.coerceAtLeast(320f)
     val ratio = imageAspectRatio.coerceIn(0.4f, 2.4f)
+    val safeBounds = computeMainMediaSafeBounds(safeW, safeH, ratio)
 
     val sideMetaWidth = when {
         safeW >= 1100f -> (safeW * 0.27f).coerceIn(320f, 380f)
@@ -84,16 +120,16 @@ internal fun computeDetailResponsivePlan(
     val splitArea = fittedImageArea(splitMediaW, safeH, ratio)
 
     val stackedMaxHeight = when {
-        isPhone -> (safeH * 0.72f).coerceIn(280f, 620f)
-        safeW >= 680f -> (safeH * 0.76f).coerceIn(340f, 760f)
-        else -> (safeH * 0.70f).coerceIn(280f, 600f)
+        isPhone -> (safeH * 0.72f).coerceIn(max(280f, safeBounds.minHeightDp), 620f)
+        safeW >= 680f -> (safeH * 0.76f).coerceIn(max(340f, safeBounds.minHeightDp), 760f)
+        else -> (safeH * 0.70f).coerceIn(max(280f, safeBounds.minHeightDp), 600f)
     }
     val stackedArea = fittedImageArea(safeW, stackedMaxHeight, ratio)
 
     val carouselHeight = if (isPhone) {
-        (safeH * 0.56f).coerceIn(260f, 440f)
+        (safeH * 0.56f).coerceIn(max(260f, safeBounds.minHeightDp), 440f)
     } else {
-        (safeH * 0.64f).coerceIn(320f, 580f)
+        (safeH * 0.64f).coerceIn(max(320f, safeBounds.minHeightDp), 580f)
     }
 
     val canSplit = !isPhone && safeW >= 640f
@@ -113,8 +149,8 @@ internal fun computeDetailResponsivePlan(
 
 /**
  * 侧栏详情页「无黑边最大面积约束求解器」（Constrained Guillotine Packing）：
- * 在保证零外层滚动、硬性保留「作品标签 + 相关推荐 + 评论内滚槽」可视预算的前提下，
- * 解析求解各候选模块化拓扑的精确槽位宽高，使图片按原比例有效显示面积最大化、周围黑边/空余趋近于 0。
+ * 在保障主图处于安全比例范围、同时首屏可见「作品标签 + 单行相关推荐 + 评论预览条」的前提下，
+ * 解析求解各候选模块化拓扑的精确槽位宽高，使图片有效显示面积最大化。
  */
 internal fun solveZeroScrollSidebarLayout(
     availableWidthDp: Float,
@@ -127,35 +163,36 @@ internal fun solveZeroScrollSidebarLayout(
     preferMultiSpread: Boolean = true
 ): SidebarSolverResult {
     val innerW = availableWidthDp.coerceAtLeast(300f)
-    val innerH = availableHeightDp.coerceAtLeast(480f)
+    val innerH = availableHeightDp.coerceAtLeast(400f)
     val r = imageAspectRatio.coerceIn(0.36f, 2.5f)
     val gap = 8f
+    val safeBounds = computeMainMediaSafeBounds(innerW, innerH, r)
 
-    // 为下区固定模块保留最小高度预算（保障不被画作挤出首屏）
-    val tagsBudget = if (hasTags) 72f else 0f
-    val relatedBudget = if (hasRelated) 104f else 0f
-    val minCommentsBudget = 104f
-    val dividerBudget = 16f
-    val lowerMinBase = tagsBudget + relatedBudget + minCommentsBudget + dividerBudget + 16f
-    val compactMetaBudget = 106f
+    // 单行标签 + 单行相关推荐 + 单行评论条的真实首屏高度预算
+    val tagsBudget = if (hasTags) 56f else 0f
+    val relatedBudget = if (hasRelated) 88f else 0f
+    val minCommentsBudget = 52f
+    val dividerBudget = 14f
+    val lowerMinBase = tagsBudget + relatedBudget + minCommentsBudget + dividerBudget + 18f
+    val compactMetaBudget = 96f
 
     val candidates = mutableListOf<SidebarSolverResult>()
 
     // 1. L_SPLIT_TOP (B+C 融合：左图按高度精确算宽 + 右元信息)
     run {
-        val minMetaW = 162f
+        val minMetaW = 156f
         val maxMediaW = (innerW - minMetaW - gap).coerceAtLeast(100f)
-        val minMediaW = max(118f, innerW * 0.30f)
-        val maxTopH = max(205f, innerH - lowerMinBase)
+        val minMediaW = max(124f, innerW * 0.34f).coerceAtMost(maxMediaW)
+        val maxTopH = max(safeBounds.minHeightDp, innerH - lowerMinBase).coerceAtMost(safeBounds.maxHeightDp)
         val targetTopH = if (userTopHeightRatio != null) {
-            (innerH * userTopHeightRatio).coerceIn(170f, maxTopH)
+            (innerH * userTopHeightRatio).coerceIn(safeBounds.minHeightDp * 0.85f, maxTopH)
         } else {
-            (innerH * 0.43f).coerceIn(205f, maxTopH)
+            (innerH * 0.50f).coerceIn(safeBounds.minHeightDp, maxTopH)
         }
 
         val idealW = targetTopH * r
         val slotW = idealW.coerceIn(minMediaW, maxMediaW)
-        val slotH = min(targetTopH, slotW / r).coerceAtLeast(min(targetTopH, 170f))
+        val slotH = min(targetTopH, slotW / r).coerceAtLeast(min(targetTopH, safeBounds.minHeightDp * 0.85f))
 
         val dispW = min(slotW, slotH * r)
         val dispH = dispW / r
@@ -165,7 +202,7 @@ internal fun solveZeroScrollSidebarLayout(
         val feasible = metaW >= minMetaW && r <= 1.25f
 
         val score = if (feasible) {
-            areaNorm * 1.45f + fillEfficiency * 0.65f + (if (r < 0.90f) 0.16f else 0f)
+            areaNorm * 1.65f + fillEfficiency * 0.55f + (if (r < 0.90f) 0.20f else 0f)
         } else -1f
 
         candidates += SidebarSolverResult(
@@ -186,12 +223,16 @@ internal fun solveZeroScrollSidebarLayout(
         val allowSpread = preferMultiSpread && pageCount >= 2 && r < 1.05f
         val spreadGap = 5f
         val effectiveR = 2f * r
-        val maxTopH = max(150f, innerH - lowerMinBase - compactMetaBudget)
+        val maxTopH = max(safeBounds.minHeightDp, innerH - lowerMinBase - compactMetaBudget)
+            .coerceAtMost(safeBounds.maxHeightDp)
         val exactFullH = (innerW - spreadGap) / effectiveR
+        // 双页拼幅的单页高度可小于常规单图最小高度（feasible 只要 slotH >= 145），
+        // 若强行用 safeBounds.minHeightDp 撑高会拉低填充率，故用更小下界。
+        val minSpreadH = min(145f, maxTopH)
         val slotH = if (userTopHeightRatio != null) {
-            (innerH * userTopHeightRatio).coerceIn(145f, maxTopH)
+            (innerH * userTopHeightRatio).coerceIn(minSpreadH, maxTopH)
         } else {
-            exactFullH.coerceIn(150f, maxTopH)
+            exactFullH.coerceIn(minSpreadH, maxTopH)
         }
         val slotW = innerW
         val tileMaxW = (slotW - spreadGap) / 2f
@@ -203,7 +244,7 @@ internal fun solveZeroScrollSidebarLayout(
         val feasible = allowSpread && slotH >= 145f
 
         val score = if (feasible) {
-            areaNorm * 1.45f + fillEfficiency * 0.70f + 0.12f
+            areaNorm * 1.65f + fillEfficiency * 0.60f + 0.16f
         } else -1f
 
         candidates += SidebarSolverResult(
@@ -219,14 +260,18 @@ internal fun solveZeroScrollSidebarLayout(
         )
     }
 
-    // 3. FULL_TOP_STACK (全宽等比画幅置顶)
+    // 3. FULL_TOP_STACK (全宽等比画幅置顶：方图与横图优先，主图面积最大化)
     run {
-        val maxTopH = max(145f, innerH - lowerMinBase - compactMetaBudget)
+        val maxTopH = max(safeBounds.minHeightDp, innerH - lowerMinBase - compactMetaBudget)
+            .coerceAtMost(safeBounds.maxHeightDp)
         val exactH = innerW / r
+        // 全宽置顶按原图精确比例算高；下界不得用最小可视高度把 slot 撑得比精确高度还高，
+        // 否则会拉伸出黑边、拉低填充率（横图/方图尤为明显）。
+        val minTopH = min(safeBounds.minHeightDp, min(exactH, maxTopH))
         val slotH = if (userTopHeightRatio != null) {
-            (innerH * userTopHeightRatio).coerceIn(140f, maxTopH)
+            (innerH * userTopHeightRatio).coerceIn(minTopH, maxTopH)
         } else {
-            exactH.coerceIn(145f, maxTopH)
+            exactH.coerceIn(minTopH, maxTopH)
         }
         val slotW = innerW
         val dispW = min(slotW, slotH * r)
@@ -234,7 +279,7 @@ internal fun solveZeroScrollSidebarLayout(
         val fillEfficiency = ((dispW * dispH) / (slotW * slotH)).coerceIn(0f, 1f)
         val areaNorm = (dispW * dispH) / (innerW * innerH)
 
-        val score = areaNorm * 1.45f + fillEfficiency * 0.65f + (if (r >= 1.15f) 0.15f else 0f)
+        val score = areaNorm * 1.65f + fillEfficiency * 0.55f + (if (r >= 1.15f) 0.15f else 0f)
 
         candidates += SidebarSolverResult(
             topology = SidebarTopology.FULL_TOP_STACK,
@@ -249,14 +294,14 @@ internal fun solveZeroScrollSidebarLayout(
         )
     }
 
-    // 4. DUAL_RAIL (宽侧栏 >= 500dp 净宽双轨展开)
+    // 4. DUAL_RAIL (宽侧栏 >= 500dp 净宽双轨展开：适合竖图获得超高画幅；相关推荐固定单行不挤占主图)
     run {
         val feasible = innerW >= 500f
-        val rightMinW = 225f
-        val maxLeftW = (innerW - rightMinW - gap).coerceAtLeast(180f)
-        val availMediaH = max(200f, innerH - if (hasRelated) 112f else 0f)
+        val rightMinW = 216f
+        val maxLeftW = (innerW - rightMinW - gap).coerceAtLeast(200f)
+        val availMediaH = max(safeBounds.minHeightDp, innerH - if (hasRelated) 96f else 0f)
         val idealLeftW = availMediaH * r
-        val minLeftW = (innerW * 0.44f).coerceAtMost(maxLeftW)
+        val minLeftW = (innerW * safeBounds.minWidthRatio).coerceAtMost(maxLeftW)
         val leftW = idealLeftW.coerceIn(minLeftW, maxLeftW)
         val slotH = min(availMediaH, leftW / r)
 
@@ -266,7 +311,7 @@ internal fun solveZeroScrollSidebarLayout(
         val areaNorm = (dispW * dispH) / (innerW * innerH)
 
         val score = if (feasible) {
-            areaNorm * 1.50f + fillEfficiency * 0.65f + 0.10f
+            areaNorm * 1.65f + fillEfficiency * 0.55f + 0.08f
         } else -1f
 
         candidates += SidebarSolverResult(

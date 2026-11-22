@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.MultiImageLayoutMode
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
+import kotlin.math.roundToInt
 
 @Composable
 internal fun PtiloFeedPresentationSettings(
@@ -30,35 +32,34 @@ internal fun PtiloFeedPresentationSettings(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("各入口信息流布局", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        FeedLayoutChoiceRow("发现页", settings.discoverFeedLayout) {
-            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(discoverFeedLayout = it)))
+        FeedLayoutDestination.entries.forEach { destination ->
+            FeedLayoutChoiceRow(destination.label, destination.mode(settings)) {
+                onUpdateSettings(destination.update(settings, it))
+            }
         }
-        FeedLayoutChoiceRow("动态页", settings.followingFeedLayout) {
-            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(followingFeedLayout = it)))
-        }
-        FeedLayoutChoiceRow("搜索页", settings.searchFeedLayout) {
-            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(searchFeedLayout = it)))
-        }
-        FeedLayoutChoiceRow("榜单页", settings.rankingFeedLayout) {
-            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(rankingFeedLayout = it)))
-        }
-        FeedLayoutChoiceRow("推荐页", settings.recommendationsFeedLayout) {
-            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(recommendationsFeedLayout = it)))
-        }
-        FeedLayoutChoiceRow("我的收藏", settings.libraryFeedLayout) {
-            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(libraryFeedLayout = it)))
-        }
-        FeedLayoutChoiceRow("稍后观看", settings.watchLaterFeedLayout) {
-            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(watchLaterFeedLayout = it)))
-        }
-        FeedLayoutChoiceRow("浏览历史", settings.historyFeedLayout) {
-            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(historyFeedLayout = it)))
-        }
-        FeedLayoutChoiceRow("推荐历史", settings.recommendationHistoryFeedLayout) {
-            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(recommendationHistoryFeedLayout = it)))
-        }
-        FeedLayoutChoiceRow("R-18", settings.r18FeedLayout) {
-            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(r18FeedLayout = it)))
+
+        Text("推荐画师预览", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("每位画师展示作品数", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "${settings.ptiloExtensions.recommendedArtistPreviewCount} 张",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Slider(
+                value = settings.ptiloExtensions.recommendedArtistPreviewCount.toFloat(),
+                onValueChange = {
+                    onUpdateSettings(
+                        settings.copy(
+                            ptiloExtensions = settings.ptiloExtensions.copy(recommendedArtistPreviewCount = it.roundToInt())
+                        )
+                    )
+                },
+                valueRange = 2f..12f,
+                steps = 9
+            )
         }
 
         Text("社交信息流媒体", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

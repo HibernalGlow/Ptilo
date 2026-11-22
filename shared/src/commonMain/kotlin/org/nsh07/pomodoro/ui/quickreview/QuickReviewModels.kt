@@ -21,7 +21,9 @@ data class QuickReviewWorkState(
     val lastPage: Int = 0,
     val updatedAt: Long = 0L,
     val revision: Long = 0L,
-    val seenPages: Set<Int> = emptySet()
+    val seenPages: Set<Int> = emptySet(),
+    // Explicit reset overrides the read status inferred from an existing remote bookmark.
+    val ignoreBookmarkRead: Boolean = false
 )
 
 /**
@@ -40,27 +42,46 @@ data class QuickReviewBatchSnapshot(
     val scrollOffset: Int = 0,
     val lastPageByWork: Map<Long, Int> = emptyMap(),
     val source: QuickReviewSource? = null,
-    val novels: List<NovelSummaryDto> = emptyList()
+    val novels: List<NovelSummaryDto> = emptyList(),
+    val batchMedia: QuickReviewMedia? = null
 ) {
-    val media: QuickReviewMedia get() = if (novels.isEmpty()) QuickReviewMedia.ILLUSTRATIONS else QuickReviewMedia.NOVELS
+    val media: QuickReviewMedia
+        get() = batchMedia ?: when {
+            works.isNotEmpty() && novels.isNotEmpty() -> QuickReviewMedia.BOTH
+            novels.isNotEmpty() -> QuickReviewMedia.NOVELS
+            else -> QuickReviewMedia.ILLUSTRATIONS
+        }
 
     @Transient
-    val displayWorks = if (novels.isEmpty()) works else novels.map { it.reviewCover() }
+    val displayWorks: List<IllustSummaryDto> = when {
+        novels.isEmpty() -> works
+        works.isEmpty() -> novels.map { it.reviewCover() }
+        else -> works + novels.map { it.reviewCover() }
+    }
+
+    val totalItemCount: Int get() = works.size + novels.size
 
     fun normalized(): QuickReviewBatchSnapshot {
-        val byId = displayWorks.distinctBy { it.id }.associateBy { it.id }
-        val ids = workIds.filterTo(linkedSetOf()) { it in byId }
-        ids.addAll(byId.keys)
-        val completeIds = ids.toList()
+        val distinctWorks = works.distinctBy { it.id }
+        val distinctNovels = novels.distinctBy { it.id }
+        val validIds = (distinctWorks.map { it.id } + distinctNovels.map { it.id }).toSet()
+        val orderedIds = workIds.filterTo(linkedSetOf()) { it in validIds }
+        distinctWorks.forEach { orderedIds.add(it.id) }
+        distinctNovels.forEach { orderedIds.add(it.id) }
+        val completeIds = orderedIds.toList()
+        val workById = distinctWorks.associateBy { it.id }
+        val novelById = distinctNovels.associateBy { it.id }
+        val orderedWorks = completeIds.mapNotNull(workById::get)
+        val orderedNovels = completeIds.mapNotNull(novelById::get)
         val maxIndex = (completeIds.size - 1).coerceAtLeast(0)
         return copy(
             workIds = completeIds,
-            works = if (novels.isEmpty()) completeIds.map(byId::getValue) else emptyList(),
-            novels = novels.associateBy { it.id }.let { byNovelId -> completeIds.mapNotNull(byNovelId::get) },
+            works = orderedWorks,
+            novels = orderedNovels,
             currentIndex = currentIndex.coerceIn(0, maxIndex),
             scrollIndex = scrollIndex.coerceAtLeast(0),
             scrollOffset = scrollOffset.coerceAtLeast(0),
-            lastPageByWork = lastPageByWork.filterKeys { it in ids }.mapValues { (_, page) -> page.coerceAtLeast(0) }
+            lastPageByWork = lastPageByWork.filterKeys { it in validIds }.mapValues { (_, page) -> page.coerceAtLeast(0) }
         )
     }
 }
@@ -71,7 +92,10 @@ data class QuickReviewAccountSnapshot(
     val works: List<QuickReviewWorkState> = emptyList(),
     val preferences: QuickReviewPreferences = QuickReviewPreferences(),
     val importedWorkViews: Boolean = false,
-    val novels: List<QuickReviewWorkState> = emptyList()
+    val batchGeneration: Long = 0,
+    val novels: List<QuickReviewWorkState> = emptyList(),
+    val batchHistory: List<QuickReviewBatchSnapshot> = emptyList(),
+    val batchHistoryIndex: Int = -1
 ) {
     fun marksFor(media: QuickReviewMedia) = if (media == QuickReviewMedia.NOVELS) novels else works
 

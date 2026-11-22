@@ -50,23 +50,16 @@ fun PtiloMeHostView(
     onRetryTask: (String?) -> Unit = {},
     onOpenDownloadedWork: (DownloadTaskDto) -> Unit = {}
 ) {
-    val motion = motionScheme
-    val subStateHolder = rememberSaveableStateHolder()
-
-    AnimatedContent(
-        targetState = subDest,
-        transitionSpec = {
-            val isForward = when {
-                initialState == MeSubDestination.ROOT -> true
-                targetState == MeSubDestination.ROOT -> false
-                else -> targetState.ordinal > initialState.ordinal
-            }
-            expressiveSharedAxisTransition(isForward = isForward, motion = motion)
+    PtiloPredictiveNavDisplay(
+        backStack = if (subDest == MeSubDestination.ROOT) {
+            listOf(MeSubDestination.ROOT)
+        } else {
+            listOf(MeSubDestination.ROOT, subDest)
         },
-        label = "ptilo_me_sub_navigation",
+        predictiveEnabled = settings.predictiveBackEnabled,
+        onBack = { onNavigateSub(MeSubDestination.ROOT) },
         modifier = Modifier.fillMaxSize()
     ) { dest ->
-        subStateHolder.SaveableStateProvider(key = dest.name) {
             when (dest) {
                 MeSubDestination.ROOT -> PtiloMePage(
                     authStatus = authStatus,
@@ -114,9 +107,12 @@ fun PtiloMeHostView(
                 MeSubDestination.QUICK_REVIEW -> PtiloQuickReviewRoute(
                     accountId = authStatus?.activeAccount?.userId,
                     settings = settings,
+                    windowTier = windowTier,
+                    selectedIllustId = selectedIllustId,
                     bottomPadding = bottomPadding,
                     pixiv = pixivUseCases,
                     onOpenWork = onSelectIllust,
+                    onQuickDownload = onQuickDownload,
                     onShowMessage = onShowMessage
                 )
                 MeSubDestination.DOWNLOADS -> DownloadsPage(
@@ -141,6 +137,5 @@ fun PtiloMeHostView(
                 )
                 MeSubDestination.SETTINGS -> renderSettingsPage()
             }
-        }
     }
 }

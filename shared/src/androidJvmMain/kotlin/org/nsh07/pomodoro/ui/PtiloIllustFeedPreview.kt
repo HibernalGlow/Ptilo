@@ -7,6 +7,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
@@ -14,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.UserDetailDto
+import org.ptilo.core.domain.CardInfoStyle
+import org.ptilo.core.domain.CardInformationPreferences
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.MultiImageLayoutMode
 import org.ptilo.core.domain.ArtworkCardSettings
@@ -45,7 +51,7 @@ private fun SocialDoubleFeedPreview() = FeedPreview(
     dark = true,
     settings = PtiloSettings(
         feedPresentation = FeedPresentationSettings(socialPostColumnMode = SocialPostColumnMode.DOUBLE),
-        cards = ArtworkCardSettings(cardShowQuickDownload = true),
+        cards = ArtworkCardSettings(socialCardInformation = CardInformationPreferences(showQuickDownload = true)),
     )
 )
 
@@ -62,7 +68,7 @@ private fun AdaptiveSocialFeedDesktopPreview() = FeedPreview(
     layout = FeedLayoutMode.SOCIAL, dark = true, interleaveAlbum = true,
     settings = PtiloSettings(
         feedPresentation = FeedPresentationSettings(mergeSingleImagePosts = true),
-        cards = ArtworkCardSettings(cardShowQuickDownload = true),
+        cards = ArtworkCardSettings(socialCardInformation = CardInformationPreferences(showQuickDownload = true)),
     )
 )
 
@@ -72,9 +78,45 @@ private fun AdaptiveSocialFeedLargeTextPreview() = FeedPreview(
     layout = FeedLayoutMode.SOCIAL, interleaveAlbum = true,
     settings = PtiloSettings(
         feedPresentation = FeedPresentationSettings(mergeSingleImagePosts = true),
-        cards = ArtworkCardSettings(cardShowQuickDownload = true),
+        cards = ArtworkCardSettings(socialCardInformation = CardInformationPreferences(showQuickDownload = true)),
     )
 )
+
+@Preview(name = "Image overlays · merged and album · compact", widthDp = 320, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun AdaptiveSocialOverlayPreview() = FeedPreview(
+    layout = FeedLayoutMode.SOCIAL,
+    interleaveAlbum = true,
+    settings = PtiloSettings(
+        feedPresentation = FeedPresentationSettings(mergeSingleImagePosts = true),
+        cards = ArtworkCardSettings(
+            socialCardInformation = CardInformationPreferences(style = CardInfoStyle.OVERLAY, showTags = true, showQuickDownload = true),
+        ),
+    )
+)
+
+@Preview(name = "Image overlays · shared style · dark", widthDp = 400, heightDp = 660)
+@Composable
+private fun MasonryOverlayPreview() = FeedPreview(
+    layout = FeedLayoutMode.MASONRY,
+    dark = true,
+    settings = PtiloSettings(cards = ArtworkCardSettings(cardInfoStyle = CardInfoStyle.OVERLAY, cardShowTags = true))
+)
+
+@Preview(name = "Information profiles · narrow", widthDp = 320, heightDp = 680)
+@Composable
+private fun CardInformationEditorPreview() {
+    TomatoTheme(darkTheme = false, dynamicColor = false) {
+        Surface {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
+                var settings by remember { mutableStateOf(PtiloSettings(
+                    cards = ArtworkCardSettings(cardInfoStyle = CardInfoStyle.OVERLAY, cardShowTags = true),
+                )) }
+                PtiloCardInformationEditor(settings) { settings = it }
+            }
+        }
+    }
+}
 
 @Preview(name = "Adaptive merging switch · large text", widthDp = 320, fontScale = 1.3f)
 @Composable

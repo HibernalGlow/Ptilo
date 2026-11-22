@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
-import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,16 +34,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
-import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_back
-import tomato.shared.generated.resources.arrow_forward_big
 
 /**
  * 全屏多页图片与 Ugoira 动图查看器（Material 3 Expressive + 对齐 Shaft 原版交互）：
- * - 画布 0 边距铺满可用空间，底部单行 Expressive 胶囊栏独立位于画布下方，零遮挡作品；
+ * - 画布 0 边距铺满可用空间，翻页控件与单行 Expressive 胶囊栏都独立位于画布下方，零遮挡作品；
  * - 单击画面空白背景直接关闭；单击图片本体切换沉浸全屏；双击平滑缩放 100% ↔ 220%；
  * - 原生鼠标滚轮缩放（Shift+滚轮切页）、双指捏合平移、键盘 Esc/方向键/+/-/0/R/H/F 快捷键；
  * - 完整移植 Shaft 能力：收藏同步、下载原图、旋转/水平镜像、多页缩略图网格快跳、作品信息/复制链接、AI 增强、以图搜图与快捷屏蔽。
@@ -271,35 +266,20 @@ fun PtiloImageViewerOverlay(
                         }
                 )
 
-                // 左右翻页按钮（仅多页且非沉浸态显示）
-                if (urls.size > 1 && showChrome) {
-                    if (pageIndex > 0) {
-                        FilledTonalIconButton(
-                            onClick = { pageIndex-- },
-                            shapes = IconButtonDefaults.shapes(),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
-                                contentColor = colorScheme.onSurface
-                            ),
-                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp).size(42.dp)
-                        ) {
-                            Icon(painterResource(Res.drawable.arrow_back), contentDescription = "上一页")
-                        }
-                    }
-                    if (pageIndex < urls.lastIndex) {
-                        FilledTonalIconButton(
-                            onClick = { pageIndex++ },
-                            shapes = IconButtonDefaults.shapes(),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
-                                contentColor = colorScheme.onSurface
-                            ),
-                            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(42.dp)
-                        ) {
-                            Icon(painterResource(Res.drawable.arrow_forward_big), contentDescription = "下一页")
-                        }
-                    }
-                }
+            }
+
+            // 多页翻页条：独立于画布，位于底部控制栏上方；图标统一且不再压在图片上。
+            AnimatedVisibility(
+                visible = showChrome && urls.size > 1,
+                enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.fastSpatialSpec()),
+                exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
+            ) {
+                ViewerPageNavigation(
+                    pageIndex = pageIndex,
+                    pageCount = urls.size,
+                    onPrevious = { pageIndex-- },
+                    onNext = { pageIndex++ }
+                )
             }
 
             // 底部独立单行 Expressive 胶囊控制栏（位于画布下方，零遮挡；沉浸模式平滑收起）
@@ -310,6 +290,7 @@ fun PtiloImageViewerOverlay(
             ) {
                 ViewerExpressiveBottomBar(
                     illust = illust,
+                    settings = settings,
                     pageIndex = pageIndex,
                     pageCount = urls.size,
                     scale = targetScale,
@@ -327,6 +308,7 @@ fun PtiloImageViewerOverlay(
                     onRotate90 = { rotationDeg += 90f },
                     onToggleMirror = { isMirrored = !isMirrored },
                     onToggleBookmark = { onBookmark?.invoke() },
+                    onOpenArtist = onOpenArtist,
                     onDownload = onDownload,
                     onToggleWatchLater = {
                         PtiloWatchLaterStore.toggle(illust)

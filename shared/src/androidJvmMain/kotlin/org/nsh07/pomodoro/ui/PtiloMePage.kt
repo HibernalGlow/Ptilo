@@ -118,7 +118,7 @@ fun PtiloMePage(
         MeEntrySpec(
             icon = Res.drawable.play,
             title = MeSubDestination.QUICK_REVIEW.title,
-            subtitle = "逐张回顾收藏和历史作品，随时接着看",
+            subtitle = "补看关注画师的更新，也可回顾收藏和浏览历史",
             containerColor = colorScheme.secondaryContainer,
             contentColor = colorScheme.onSecondaryContainer,
             onClick = { onNavigateSub(MeSubDestination.QUICK_REVIEW) }

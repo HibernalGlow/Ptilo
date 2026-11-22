@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
@@ -50,6 +51,7 @@ import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
 import androidx.compose.material3.FloatingToolbarExitDirection
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.PlainTooltip
@@ -89,7 +91,9 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import org.nsh07.pomodoro.di.AppInfo
 import org.nsh07.pomodoro.di.FlavorUI
+import org.nsh07.pomodoro.ui.motionshowcase.MotionShowcaseScreen
 import org.nsh07.pomodoro.ui.settingsScreen.SettingsScreenRoot
 import org.nsh07.pomodoro.ui.settingsScreen.components.CreateTopicBottomSheet
 import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsViewModel
@@ -107,6 +111,7 @@ import tomato.shared.generated.resources.monitoring
 import tomato.shared.generated.resources.monitoring_filled
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.settings_filled
+import tomato.shared.generated.resources.style
 import tomato.shared.generated.resources.stats
 import tomato.shared.generated.resources.timer
 import tomato.shared.generated.resources.timer_filled
@@ -128,6 +133,7 @@ fun AppScreen(
     val progress by timerViewModel.progress.collectAsStateWithLifecycle()
     val currentTopic by timerViewModel.currentTopic.collectAsStateWithLifecycle()
     val isPlus by settingsViewModel.isPlus.collectAsStateWithLifecycle()
+    val appInfo: AppInfo = koinInject()
 
     val layoutDirection = LocalLayoutDirection.current
     val motionScheme = motionScheme
@@ -374,6 +380,12 @@ fun AppScreen(
                             )
                         }
 
+                        entry<Screen.MotionShowcase> {
+                            MotionShowcaseScreen(
+                                onBack = { if (backStack.size > 1) backStack.removeLastOrNull() }
+                            )
+                        }
+
                         entry<Screen.Settings.Main> {
                             SettingsScreenRoot(contentPadding = contentPadding)
                         }
@@ -405,6 +417,31 @@ fun AppScreen(
             exit = slideOutVertically { it }
         ) {
             flavorUI.tomatoPlusPaywallDialog(isPlus) { showPaywall = false }
+        }
+
+        // 调试入口：仅在 debug 构建可见，用于打开 Expressive Motion Showcase 设计规范页。
+        if (appInfo.debug && backStack.last() !is Screen.MotionShowcase) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        top = systemBarsInsets.calculateTopPadding() + ScreenOffset,
+                        end = ScreenOffset
+                    ),
+                contentAlignment = Alignment.TopEnd
+            ) {
+                IconButton(
+                    onClick = {
+                        if (backStack.size < 2) backStack.add(Screen.MotionShowcase)
+                        else backStack[1] = Screen.MotionShowcase
+                    }
+                ) {
+                    Icon(
+                        painter = painterResource(Res.drawable.style),
+                        contentDescription = "打开动效规范展示"
+                    )
+                }
+            }
         }
     }
 }

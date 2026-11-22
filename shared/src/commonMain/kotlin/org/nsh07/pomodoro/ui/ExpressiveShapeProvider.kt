@@ -25,8 +25,11 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
@@ -113,6 +116,16 @@ fun PtiloTomatoTheme(
         MaterialExpressiveTheme(
             colorScheme = animatedScheme,
             typography = typography(),
+            shapes = Shapes(
+                extraSmall = RoundedCornerShape(6.dp),
+                small = RoundedCornerShape(10.dp),
+                medium = RoundedCornerShape(16.dp),
+                large = RoundedCornerShape(24.dp),
+                extraLarge = RoundedCornerShape(32.dp),
+                largeIncreased = RoundedCornerShape(28.dp),
+                extraLargeIncreased = RoundedCornerShape(36.dp),
+                extraExtraLarge = RoundedCornerShape(44.dp)
+            ),
             motionScheme = MotionScheme.expressive(),
             content = content
         )
@@ -149,15 +162,15 @@ enum class ExpressiveShapeRole(
     AVATAR(
         displayName = "头像容器",
         description = "画师头像、关注画师列表与个人资料头像",
-        defaultShape = TopicShape.CIRCLE,
-        pressedTarget = TopicShape.FLOWER,
+        defaultShape = TopicShape.FLOWER,
+        pressedTarget = TopicShape.SOFT_BURST,
         pool = listOf(
-            TopicShape.CIRCLE,
             TopicShape.FLOWER,
             TopicShape.CLOVER_4_LEAF,
             TopicShape.CLOVER_8_LEAF,
             TopicShape.COOKIE_9_SIDED,
-            TopicShape.SOFT_BURST
+            TopicShape.SOFT_BURST,
+            TopicShape.SUNNY
         )
     ),
     EMPTY_STATE(
@@ -177,13 +190,13 @@ enum class ExpressiveShapeRole(
     FEATURE_BADGE(
         displayName = "特色徽章与焦点按钮",
         description = "状态徽章、核心操作强调容器",
-        defaultShape = TopicShape.COOKIE_6_SIDED,
-        pressedTarget = TopicShape.PILL,
+        defaultShape = TopicShape.COOKIE_9_SIDED,
+        pressedTarget = TopicShape.SOFT_BURST,
         pool = listOf(
-            TopicShape.COOKIE_6_SIDED,
             TopicShape.COOKIE_9_SIDED,
+            TopicShape.COOKIE_6_SIDED,
             TopicShape.SUNNY,
-            TopicShape.PILL,
+            TopicShape.SOFT_BURST,
             TopicShape.FLOWER,
             TopicShape.GEM
         )

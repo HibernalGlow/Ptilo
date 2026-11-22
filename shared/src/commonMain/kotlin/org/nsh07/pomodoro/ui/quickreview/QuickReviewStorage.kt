@@ -35,12 +35,33 @@ class QuickReviewStore(
     private fun QuickReviewFileSnapshot.normalized(): QuickReviewFileSnapshot = copy(
         version = 1,
         accounts = accounts.mapValues { (_, account) ->
-            account.copy(
-                currentBatch = account.currentBatch?.normalized(),
+            val preferences = account.preferences.normalized()
+            val current = account.currentBatch?.normalized()
+            val normalizedHistory = account.batchHistory.map { it.normalized() }.filter { it.workIds.isNotEmpty() }
+            val history = when {
+                normalizedHistory.isNotEmpty() -> normalizedHistory.takeLast(MAX_BATCH_HISTORY)
+                current != null && current.workIds.isNotEmpty() -> listOf(current)
+                else -> emptyList()
+            }
+            val index = when {
+                current == null -> -1
+                account.batchHistoryIndex in history.indices && history[account.batchHistoryIndex].id == current.id -> account.batchHistoryIndex
+                else -> history.indexOfLast { it.id == current.id }.takeIf { it >= 0 } ?: history.lastIndex
+            }
+            val normalized = account.copy(
+                currentBatch = current,
+                batchHistory = history,
+                batchHistoryIndex = index,
                 works = account.works.distinctBy { it.workId },
                 novels = account.novels.distinctBy { it.workId },
-                preferences = account.preferences.normalized()
+                preferences = preferences
             )
+            // Old versions could persist a batch larger than its saved size (notably mixed media).
+            // Do not resume that immutable list or retain it in previous/next batch history.
+            val batches = normalized.batchHistory + listOfNotNull(normalized.currentBatch)
+            if (batches.any { it.works.size + it.novels.size > preferences.limit }) {
+                normalized.withoutReviewBatches().copy(batchGeneration = normalized.batchGeneration + 1)
+            } else normalized
         }
     )
 
@@ -70,17 +91,35 @@ class QuickReviewStore(
     fun preferences(accountId: Long?): QuickReviewPreferences = account(accountId).preferences
 
     fun savePreferences(accountId: Long?, preferences: QuickReviewPreferences) =
-        updateAccount(accountId) { it.copy(preferences = preferences.normalized()) }
+        updateAccount(accountId) { account ->
+            val next = preferences.normalized()
+            if (next == account.preferences) account
+            else if (next.copy(layout = account.preferences.layout) == account.preferences) {
+                account.copy(preferences = next)
+            } else account.withoutReviewBatches().copy(
+                preferences = next, batchGeneration = account.batchGeneration + 1
+            )
+        }
+
+    internal fun batchGeneration(accountId: Long?): Long = account(accountId).batchGeneration
+
+    /** Reset persisted marks, not Pixiv bookmarks or recommendation history. */
+    internal fun resetReadState(accountId: Long?, scope: QuickReviewResetScope) {
+        updateAccount(accountId) { account -> account.resetReading(scope, now()) }
+        // Recovery must not resurrect marks or batches that the user explicitly reset.
+        quickReviewAtomicWrite(fs, "$file.bak", json.encodeToString(snapshot))
+    }
 
     internal fun updatePreview(accountId: Long?, batchId: String, work: IllustSummaryDto) =
         updateAccount(accountId) { account ->
             val batch = account.currentBatch ?: return@updateAccount account
             if (batch.id != batchId || work.id !in batch.workIds) return@updateAccount account
-            account.copy(currentBatch = batch.copy(works = batch.works.map { if (it.id == work.id) work else it }))
+            val updated = batch.copy(works = batch.works.map { if (it.id == work.id) work else it })
+            account.withUpdatedCurrentBatch(updated)
         }
 
     fun startBatch(accountId: Long?, items: List<IllustSummaryDto>, createdAt: Long = now(), firstPages: Map<Long, Int> = emptyMap()): QuickReviewBatchSnapshot {
-        val works = items.distinctBy { it.id }
+        val works = items.distinctBy { it.id }.take(preferences(accountId).limit)
         val batch = QuickReviewBatchSnapshot(
             id = newId(),
             accountId = accountId,
@@ -88,27 +127,118 @@ class QuickReviewStore(
             workIds = works.map { it.id },
             works = works,
             source = if (accountId == null) QuickReviewSource.HISTORY else preferences(accountId).source,
-            lastPageByWork = firstPages
+            lastPageByWork = firstPages,
+            batchMedia = QuickReviewMedia.ILLUSTRATIONS
         ).normalized()
-        updateAccount(accountId) { it.copy(currentBatch = batch) }
+        updateAccount(accountId) { it.pushBatch(batch) }
         return batch
     }
 
     internal fun startNovelBatch(accountId: Long?, novels: List<NovelSummaryDto>): QuickReviewBatchSnapshot {
+        val selected = novels.distinctBy { it.id }.take(preferences(accountId).limit)
         val batch = QuickReviewBatchSnapshot(
-            id = newId(), accountId = accountId, createdAt = now(), workIds = novels.map { it.id },
-            works = emptyList(), novels = novels,
-            source = if (accountId == null) QuickReviewSource.HISTORY else preferences(accountId).source
+            id = newId(), accountId = accountId, createdAt = now(), workIds = selected.map { it.id },
+            works = emptyList(), novels = selected,
+            source = if (accountId == null) QuickReviewSource.HISTORY else preferences(accountId).source,
+            batchMedia = QuickReviewMedia.NOVELS
         ).normalized()
-        updateAccount(accountId) { it.copy(currentBatch = batch) }
+        updateAccount(accountId) { it.pushBatch(batch) }
         return batch
+    }
+
+    internal fun startMixedBatch(
+        accountId: Long?,
+        items: List<IllustSummaryDto>,
+        novels: List<NovelSummaryDto>,
+        firstPages: Map<Long, Int> = emptyMap()
+    ): QuickReviewBatchSnapshot {
+        val (distinctWorks, distinctNovels) = selectReviewBatchItems(
+            items.distinctBy { it.id }, novels.distinctBy { it.id }, preferences(accountId).limit
+        )
+        val media = when {
+            distinctWorks.isNotEmpty() && distinctNovels.isNotEmpty() -> QuickReviewMedia.BOTH
+            distinctNovels.isNotEmpty() -> QuickReviewMedia.NOVELS
+            else -> QuickReviewMedia.ILLUSTRATIONS
+        }
+        val batch = QuickReviewBatchSnapshot(
+            id = newId(),
+            accountId = accountId,
+            createdAt = now(),
+            workIds = distinctWorks.map { it.id } + distinctNovels.map { it.id },
+            works = distinctWorks,
+            novels = distinctNovels,
+            source = if (accountId == null) QuickReviewSource.HISTORY else preferences(accountId).source,
+            lastPageByWork = firstPages,
+            batchMedia = media
+        ).normalized()
+        updateAccount(accountId) { it.pushBatch(batch) }
+        return batch
+    }
+
+    fun canGoPreviousBatch(accountId: Long?): Boolean {
+        val acc = account(accountId)
+        return acc.batchHistoryIndex > 0 || (acc.currentBatch == null && acc.batchHistory.isNotEmpty())
+    }
+
+    fun canGoNextSavedBatch(accountId: Long?): Boolean {
+        val acc = account(accountId)
+        return acc.batchHistoryIndex >= 0 && acc.batchHistoryIndex < acc.batchHistory.lastIndex
+    }
+
+    fun batchHistoryPosition(accountId: Long?): Pair<Int, Int> {
+        val acc = account(accountId)
+        val total = acc.batchHistory.size
+        val pos = if (acc.batchHistoryIndex in acc.batchHistory.indices) acc.batchHistoryIndex + 1 else 0
+        return pos to total
+    }
+
+    fun previousBatch(accountId: Long?): QuickReviewBatchSnapshot? {
+        var target: QuickReviewBatchSnapshot? = null
+        updateAccount(accountId) { acc ->
+            val nextIdx = when {
+                acc.batchHistoryIndex > 0 -> acc.batchHistoryIndex - 1
+                acc.currentBatch == null && acc.batchHistory.isNotEmpty() -> acc.batchHistory.lastIndex
+                else -> return@updateAccount acc
+            }
+            target = acc.batchHistory[nextIdx]
+            acc.copy(currentBatch = target, batchHistoryIndex = nextIdx)
+        }
+        return target
+    }
+
+    fun nextSavedBatch(accountId: Long?): QuickReviewBatchSnapshot? {
+        var target: QuickReviewBatchSnapshot? = null
+        updateAccount(accountId) { acc ->
+            if (acc.batchHistoryIndex < 0 || acc.batchHistoryIndex >= acc.batchHistory.lastIndex) return@updateAccount acc
+            val nextIdx = acc.batchHistoryIndex + 1
+            target = acc.batchHistory[nextIdx]
+            acc.copy(currentBatch = target, batchHistoryIndex = nextIdx)
+        }
+        return target
     }
 
     /** Resume the saved batch; only create a batch when this account has none. */
     fun resumeOrStartBatch(accountId: Long?, items: List<IllustSummaryDto>): QuickReviewBatchSnapshot? =
         currentBatch(accountId) ?: items.takeIf { it.isNotEmpty() }?.let { startBatch(accountId, it) }
 
-    fun clearBatch(accountId: Long?) = updateAccount(accountId) { it.copy(currentBatch = null) }
+    fun clearBatch(accountId: Long?) = updateAccount(accountId) { it.copy(currentBatch = null, batchHistoryIndex = -1) }
+
+    private fun QuickReviewAccountSnapshot.pushBatch(batch: QuickReviewBatchSnapshot): QuickReviewAccountSnapshot {
+        val prefix = if (batchHistoryIndex in batchHistory.indices) batchHistory.take(batchHistoryIndex + 1) else batchHistory
+        val updated = (prefix + batch).takeLast(MAX_BATCH_HISTORY)
+        return copy(currentBatch = batch, batchHistory = updated, batchHistoryIndex = updated.lastIndex)
+    }
+
+    private fun QuickReviewAccountSnapshot.withUpdatedCurrentBatch(batch: QuickReviewBatchSnapshot): QuickReviewAccountSnapshot {
+        val updatedHistory = if (batchHistoryIndex in batchHistory.indices && batchHistory[batchHistoryIndex].id == batch.id) {
+            batchHistory.toMutableList().apply { set(batchHistoryIndex, batch) }
+        } else batchHistory
+        return copy(currentBatch = batch, batchHistory = updatedHistory)
+    }
+
+    private companion object {
+        const val MAX_BATCH_HISTORY = 20
+    }
 
     internal fun marks(accountId: Long?, media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS) =
         account(accountId).marksFor(media).associateBy { it.workId }

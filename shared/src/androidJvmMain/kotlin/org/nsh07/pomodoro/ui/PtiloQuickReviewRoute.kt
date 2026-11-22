@@ -1,9 +1,6 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.runtime.Composable
-import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
-import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
-import org.ptilo.core.contracts.NovelSummaryDto
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -12,131 +9,174 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
+import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewAction
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewCommand
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewPage
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewPageState
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewReadState
-import org.nsh07.pomodoro.ui.quickreview.QuickReviewSourceException
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewStore
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewUndoToken
-import org.nsh07.pomodoro.ui.quickreview.recoverQuickReviewOperation
-import org.nsh07.pomodoro.ui.quickreview.reviewPageUrls
 import org.nsh07.pomodoro.ui.quickreview.displayStatus
 import org.nsh07.pomodoro.ui.quickreview.invalidateReviewMarks
 import org.nsh07.pomodoro.ui.quickreview.quickReviewTransaction
+import org.nsh07.pomodoro.ui.quickreview.recoverQuickReviewOperation
 import org.nsh07.pomodoro.ui.quickreview.rememberReviewMarks
-import org.nsh07.pomodoro.ui.quickreview.RememberDisplayedReviewPage
-import org.koin.compose.koinInject
-import org.ptilo.core.application.statistics.StatisticsUseCases
+import org.nsh07.pomodoro.ui.quickreview.rememberReviewRevision
 import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.application.statistics.StatisticsUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 
 @Composable
 internal fun PtiloQuickReviewRoute(
     accountId: Long?,
     settings: PtiloSettings,
+    windowTier: PtiloWindowTier = PtiloWindowTier.DESKTOP,
+    selectedIllustId: Long? = null,
     bottomPadding: Dp,
     pixiv: PixivUseCases,
     onOpenWork: (IllustSummaryDto) -> Unit,
+    onQuickDownload: (IllustSummaryDto) -> Unit = {},
+    onMinimize: (() -> Unit)? = null,
+    onClose: (() -> Unit)? = null,
+    bottomBarTrailingSlot: (@Composable () -> Unit)? = null,
     onShowMessage: (String) -> Unit
 ) = key(accountId) {
     var state by remember { mutableStateOf(QuickReviewPageState(busy = true)) }
     var undoToken by remember { mutableStateOf<QuickReviewUndoToken?>(null) }
+    // The initial busy state means "not loaded yet", not "an action is running".
+    // Only an in-flight action may suppress recovery when marks change; otherwise a
+    // fresh entry after any read mark would stay on the loading indicator forever.
+    var actionInFlight by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val openWork by rememberUpdatedState(onOpenWork)
     val showMessage by rememberUpdatedState(onShowMessage)
 
     val statistics = koinInject<StatisticsUseCases>()
-    LaunchedEffect(pixiv) {
-        state = recoverQuickReviewOperation(
-            previous = QuickReviewPageState(),
+    val reviewRevision = rememberReviewRevision()
+    LaunchedEffect(pixiv, accountId, reviewRevision) {
+        if (actionInFlight) return@LaunchedEffect
+        val latest = recoverQuickReviewOperation(
+            previous = if (reviewRevision == 0L) QuickReviewPageState() else state,
             fallback = "无法恢复回顾批次，请重试。",
             onFailure = { it }
         ) {
             quickReviewTransaction { it.pageState(accountId) }
         }
+        if (reviewRevision == 0L || latest.preferences != state.preferences || latest.batch?.id != state.batch?.id || latest.batchHistoryCount != state.batchHistoryCount) {
+            state = latest
+        }
     }
 
-    val selectNovel by rememberUpdatedState(LocalNovelNavigation.current?.selectNovel)
+    val navigation = LocalNovelNavigation.current
+    val selectNovel by rememberUpdatedState(navigation?.selectNovel)
+    val openAuthor by rememberUpdatedState(navigation?.author)
+    val searchTag by rememberUpdatedState(navigation?.search)
     val batch = state.batch
-    val marks = rememberReviewMarks(accountId, batch?.media ?: QuickReviewMedia.ILLUSTRATIONS)
-    val liveStatuses = remember(batch?.displayWorks, marks, state.statuses) {
-        batch?.displayWorks?.associate { it.id to (marks[it.id]?.displayStatus(it) ?: state.statuses[it.id] ?: QuickReviewReadState.UNREAD) }.orEmpty()
-    }
-    val displayState = state.copy(statuses = liveStatuses,
-        status = liveStatuses[batch?.workIds?.getOrNull(batch.currentIndex)] ?: state.status,
-        reviewedCount = liveStatuses.values.count { it == QuickReviewReadState.READ || it == QuickReviewReadState.SKIPPED })
-    QuickReviewPage(displayState, bottomPadding, hasAccount = accountId != null, onAction = { action ->
-        if (!state.busy && !state.requiresRestart) {
-            val previous = state
-            val token = undoToken
-            state = state.copy(busy = true, error = null)
-            scope.launch {
-                val result = recoverQuickReviewOperation<ReviewResult?>(
-                    previous = previous,
-                    fallback = when (action) {
-                        QuickReviewAction.Start -> "无法创建回顾批次，请重试。"
-                        QuickReviewAction.LoadImages -> "无法加载作品图片，请重试。"
-                        else -> "无法保存回顾进度，请重试。"
-                    },
-                    onFailure = {
-                        state = it
-                        null
-                    }
-                ) {
-                    when (action) {
-                        QuickReviewAction.Start -> ReviewResult(startReview(pixiv, statistics, accountId))
-                        QuickReviewAction.LoadImages -> loadReviewImages(pixiv, accountId, previous, token)
-                        else -> quickReviewTransaction { it.applyAction(accountId, previous, action, token) }
-                    }
-                } ?: return@launch
-                undoToken = result.undoToken
-                state = result.state
-                result.notice?.let(showMessage)
-                result.openWork?.let(openWork)
-                result.openNovel?.let { selectNovel?.invoke(it) }
+    val illustMarks = rememberReviewMarks(accountId, QuickReviewMedia.ILLUSTRATIONS)
+    val novelMarks = rememberReviewMarks(accountId, QuickReviewMedia.NOVELS)
+    val liveStatuses = remember(batch?.works, batch?.novels, illustMarks, novelMarks, state.statuses) {
+        buildMap {
+            batch?.works?.forEach { work ->
+                put(work.id, illustMarks[work.id]?.displayStatus(work) ?: state.statuses[work.id] ?: QuickReviewReadState.UNREAD)
+            }
+            batch?.novels?.forEach { novel ->
+                put(novel.id, novelMarks[novel.id]?.status ?: state.statuses[novel.id] ?: QuickReviewReadState.UNREAD)
             }
         }
-    }) { url, description, modifier, visit ->
-        PtiloAsyncImage(
-            url = url,
-            settings = settings,
-            contentDescription = description,
-            modifier = modifier,
-            onImageDisplayed = { visit?.let { RememberDisplayedReviewPage(it.workId, it.page, accountId) } },
-            contentScale = ContentScale.Fit
-        )
     }
-}
+    val displayState = state.copy(
+        statuses = liveStatuses,
+        status = liveStatuses[batch?.workIds?.getOrNull(batch.currentIndex)] ?: state.status,
+        reviewedCount = liveStatuses.values.count {
+            it == QuickReviewReadState.READ || it == QuickReviewReadState.VIEWED || it == QuickReviewReadState.SKIPPED
+        }
+    )
 
-private suspend fun loadReviewImages(
-    pixiv: PixivUseCases,
-    accountId: Long?,
-    previous: QuickReviewPageState,
-    token: QuickReviewUndoToken?
-): ReviewResult {
-    val batch = requireNotNull(previous.batch)
-    val work = batch.displayWorks[batch.currentIndex]
-    val response = withContext(Dispatchers.IO) { pixiv.getIllustrationDetail(work.id) }
-    val detail = response.data ?: throw QuickReviewSourceException("无法加载作品图片，请检查网络后重试。")
-    val previews = detail.summary.reviewPageUrls()
-    val fullPages = detail.pageUrls.filter { it.isNotBlank() }
-    val pages = if (previews.size >= fullPages.size) previews else fullPages
-    val updated = detail.summary.copy(pageUrls = pages)
-    val stillIncomplete = pages.isEmpty() || pages.size < updated.pageCount
-    return quickReviewTransaction { store ->
-        store.updatePreview(accountId, batch.id, updated)
-        val state = store.pageState(accountId, token != null)
-        val error = if (stillIncomplete) "尚未取得全部图片，可以重试或打开作品。" else null
-        ReviewResult(state.copy(error = error), token)
-    }
+    QuickReviewPage(
+        state = displayState,
+        settings = settings,
+        windowTier = windowTier,
+        selectedIllustId = selectedIllustId,
+        bottomPadding = bottomPadding,
+        hasAccount = accountId != null,
+        accountId = accountId,
+        onAction = { action ->
+            if (!state.busy && !state.requiresRestart) {
+                val previous = state
+                val token = undoToken
+                state = state.copy(busy = true, error = null)
+                actionInFlight = true
+                scope.launch {
+                    try {
+                        val result = recoverQuickReviewOperation<ReviewResult?>(
+                            previous = previous,
+                            fallback = when (action) {
+                                QuickReviewAction.Start -> "无法创建回顾批次，请重试。"
+                                QuickReviewAction.NextBatch -> "无法加载下一批次，请重试。"
+                                QuickReviewAction.PreviousBatch -> "无法返回上一批次，请重试。"
+                                else -> "无法保存回顾进度，请重试。"
+                            },
+                            onFailure = {
+                                state = it
+                                null
+                            }
+                        ) {
+                            when (action) {
+                                QuickReviewAction.Start -> ReviewResult(startReview(pixiv, statistics, accountId))
+                                is QuickReviewCommand.SavePreferences, is QuickReviewCommand.ResetRead ->
+                                    ReviewResult(editQuickReview(pixiv, statistics, accountId, action))
+                                QuickReviewAction.NextBatch -> ReviewResult(advanceToNextReviewBatch(pixiv, statistics, accountId))
+                                QuickReviewAction.PreviousBatch -> quickReviewTransaction { store ->
+                                    store.previousBatch(accountId)
+                                    ReviewResult(store.pageState(accountId))
+                                }
+                                else -> quickReviewTransaction { it.applyAction(accountId, previous, action, token) }
+                            }
+                        } ?: return@launch
+                        undoToken = result.undoToken
+                        state = result.state
+                        result.notice?.let(showMessage)
+                        result.openWork?.let(openWork)
+                        result.openNovel?.let { selectNovel?.invoke(it) }
+                    } finally {
+                        actionInFlight = false
+                    }
+                }
+            }
+        },
+        onSelectIllust = { illust ->
+            // Opt-out keeps the user in the review batch; the tap still records a view.
+            if (state.preferences.openDetailOnImageTap) openWork(illust)
+            scope.launch {
+                runCatching {
+                    quickReviewTransaction { it.markViewed(accountId, illust.id) }
+                    invalidateReviewMarks()
+                }
+            }
+        },
+        onQuickDownload = onQuickDownload,
+        onOpenNovel = { novel ->
+            selectNovel?.invoke(novel)
+            scope.launch {
+                runCatching {
+                    quickReviewTransaction { it.markRead(accountId, novel.id, media = QuickReviewMedia.NOVELS) }
+                    invalidateReviewMarks()
+                }
+            }
+        },
+        onOpenAuthor = openAuthor,
+        onSearchTag = searchTag,
+        onMinimize = onMinimize,
+        onClose = onClose,
+        bottomBarTrailingSlot = bottomBarTrailingSlot
+    )
 }
 
 private data class ReviewResult(
@@ -156,9 +196,7 @@ private fun QuickReviewStore.applyAction(
     val batch = currentBatch(accountId)
     val work = batch?.displayWorks?.getOrNull(batch.currentIndex)
     val displayedBatch = previous.batch
-    if (batch == null || work == null || displayedBatch == null ||
-        batch.id != displayedBatch.id || batch.currentIndex != displayedBatch.currentIndex
-    ) {
+    if (batch == null || work == null || displayedBatch == null || batch.id != displayedBatch.id) {
         return ReviewResult(pageState(accountId))
     }
     var nextToken = token
@@ -172,11 +210,9 @@ private fun QuickReviewStore.applyAction(
         }
         is QuickReviewCommand.SelectWork ->
             saveViewport(accountId, action.index, batch.scrollIndex, batch.scrollOffset)
-        is QuickReviewCommand.SelectPage -> {
-            if (action.index in work.reviewPageUrls().indices) saveProgress(accountId, work.id, action.index)
-        }
+        is QuickReviewCommand.SelectPage -> saveProgress(accountId, work.id, action.index)
         QuickReviewAction.Open -> {
-            if (batch.media == QuickReviewMedia.NOVELS) openNovel = batch.novels[batch.currentIndex]
+            if (batch.media == QuickReviewMedia.NOVELS) openNovel = batch.novels.getOrNull(batch.currentIndex)
             else openWork = work
         }
         QuickReviewAction.Read -> nextToken = markRead(accountId, work.id, media = batch.media)
@@ -189,7 +225,8 @@ private fun QuickReviewStore.applyAction(
             clearBatch(accountId)
             nextToken = null
         }
-        QuickReviewAction.Start, QuickReviewAction.LoadImages ->
+        is QuickReviewCommand.SavePreferences, is QuickReviewCommand.ResetRead,
+        QuickReviewAction.Start, QuickReviewAction.LoadImages, QuickReviewAction.PreviousBatch, QuickReviewAction.NextBatch ->
             error("This command is handled before updating the active work.")
     }
     if (action in listOf(QuickReviewAction.Read, QuickReviewAction.Skip, QuickReviewAction.Undo)) invalidateReviewMarks()
@@ -198,15 +235,23 @@ private fun QuickReviewStore.applyAction(
 
 internal fun QuickReviewStore.pageState(accountId: Long?, canUndo: Boolean = false): QuickReviewPageState {
     val batch = currentBatch(accountId)?.takeIf { it.workIds.isNotEmpty() }
-    val states = states(accountId, batch?.workIds.orEmpty(), batch?.media ?: QuickReviewMedia.ILLUSTRATIONS)
-    val statuses = batch?.displayWorks?.associate { it.id to states.getValue(it.id).displayStatus(it) }.orEmpty()
+    val illustStates = states(accountId, batch?.works?.map { it.id }.orEmpty(), QuickReviewMedia.ILLUSTRATIONS)
+    val novelStates = states(accountId, batch?.novels?.map { it.id }.orEmpty(), QuickReviewMedia.NOVELS)
+    val mergedStates = illustStates + novelStates
     val currentId = batch?.let { it.workIds.getOrNull(it.currentIndex) }
+    val (batchPos, batchCount) = batchHistoryPosition(accountId)
     return QuickReviewPageState(
         batch = batch,
-        status = statuses[currentId] ?: QuickReviewReadState.UNREAD,
-        reviewedCount = statuses.values.count { it == QuickReviewReadState.READ || it == QuickReviewReadState.SKIPPED },
+        status = mergedStates[currentId]?.status ?: QuickReviewReadState.UNREAD,
+        reviewedCount = mergedStates.values.count {
+            it.status == QuickReviewReadState.READ || it.status == QuickReviewReadState.VIEWED || it.status == QuickReviewReadState.SKIPPED
+        },
         canUndo = canUndo,
         preferences = preferences(accountId),
-        statuses = statuses
+        statuses = mergedStates.mapValues { it.value.status },
+        canGoPreviousBatch = canGoPreviousBatch(accountId),
+        canGoNextSavedBatch = canGoNextSavedBatch(accountId),
+        batchIndex = batchPos,
+        batchHistoryCount = batchCount
     )
 }

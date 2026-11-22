@@ -1,20 +1,28 @@
 package org.nsh07.pomodoro.ui.stats
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.PtiloWindowTier
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.application.statistics.StatisticsUseCases
 import org.ptilo.core.domain.defaultPlatformFileSystem
 import org.ptilo.core.domain.statistics.StatisticsRange
@@ -91,7 +99,7 @@ fun PtiloStatisticsPage(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("数据中心 · Statistics", style = typography.headlineSmall)
+                            Text("数据中心 · Statistics", style = typography.headlineSmallEmphasized)
                             Text(
                                 text = "本地优先行为分析 · 账号 ${if (resolvedAccountId > 0L) "#$resolvedAccountId" else "访客"}",
                                 style = typography.bodySmall,
@@ -168,6 +176,8 @@ fun PtiloStatisticsPage(
             }
 
             // 分类 Tab 切换（总览 / 浏览 / 兴趣 / 发现 / 图库）
+            if (accountId != null) item(key = "preset_statistics") { PresetStatisticsCard(accountId) }
+
             item(key = "stats_tabs") {
                 PrimaryTabRow(selectedTabIndex = subTab.ordinal) {
                     StatsSubTab.entries.forEach { t ->
@@ -180,17 +190,28 @@ fun PtiloStatisticsPage(
                 }
             }
 
-            item(key = "stats_tab_content_${subTab.name}") {
+            item(key = "stats_tab_content") {
                 val sectionWidgets = pluginWidgets.filter {
                     it.spec.section.equals(subTab.sectionKey, ignoreCase = true) ||
                         it.spec.section.equals("all", ignoreCase = true)
                 }
-                when (subTab) {
-                    StatsSubTab.OVERVIEW -> StatsOverviewTab(snapshot, sectionWidgets)
-                    StatsSubTab.BROWSING -> StatsBrowsingTab(snapshot, sectionWidgets)
-                    StatsSubTab.INTERESTS -> StatsInterestsTab(snapshot, sectionWidgets, onSearchTag)
-                    StatsSubTab.DISCOVERY -> StatsDiscoveryTab(snapshot, sectionWidgets)
-                    StatsSubTab.LIBRARY -> StatsLibraryTab(snapshot, sectionWidgets)
+                val motion = motionScheme
+                AnimatedContent(
+                    targetState = subTab,
+                    transitionSpec = {
+                        (fadeIn(animationSpec = motion.defaultEffectsSpec()) +
+                            slideInVertically(animationSpec = motion.defaultSpatialSpec()) { it / 14 }) togetherWith
+                            fadeOut(animationSpec = motion.fastEffectsSpec())
+                    },
+                    label = "stats_tab_content"
+                ) { tab ->
+                    when (tab) {
+                        StatsSubTab.OVERVIEW -> StatsOverviewTab(snapshot, sectionWidgets)
+                        StatsSubTab.BROWSING -> StatsBrowsingTab(snapshot, sectionWidgets)
+                        StatsSubTab.INTERESTS -> StatsInterestsTab(snapshot, sectionWidgets, onSearchTag)
+                        StatsSubTab.DISCOVERY -> StatsDiscoveryTab(snapshot, sectionWidgets)
+                        StatsSubTab.LIBRARY -> StatsLibraryTab(snapshot, sectionWidgets)
+                    }
                 }
             }
         }
@@ -236,7 +257,7 @@ private fun OverviewMetricCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = shapes.large,
+        shape = shapes.largeIncreased,
         color = colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
         modifier = modifier
@@ -246,8 +267,30 @@ private fun OverviewMetricCard(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(title, style = typography.labelMedium, color = colorScheme.onSurfaceVariant)
-            Text(value, style = typography.headlineMedium, color = colorScheme.primary, maxLines = 1)
+            Text(value, style = typography.headlineMediumEmphasized, color = colorScheme.primary, maxLines = 1)
             Text(caption, style = typography.labelSmall, color = colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Preview(name = "Statistics metric cards")
+@Composable
+private fun PtiloStatisticsMetricCardsPreview() {
+    TomatoTheme {
+        Surface {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OverviewMetricCard("浏览作品", "78", "独立 64 件", Modifier.weight(1f))
+                    OverviewMetricCard("收藏作品", "0", "取消 0 次", Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OverviewMetricCard("浏览画师", "52", "标签 279 个", Modifier.weight(1f))
+                    OverviewMetricCard("下载作品", "0", "0 B", Modifier.weight(1f))
+                }
+            }
         }
     }
 }

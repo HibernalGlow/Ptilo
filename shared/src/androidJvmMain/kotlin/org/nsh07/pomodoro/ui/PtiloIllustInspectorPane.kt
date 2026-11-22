@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
+import org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,7 +29,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
-import org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -86,6 +86,7 @@ internal fun IllustInspectorPane(
         mutableStateOf(illust.seriesId?.let { it to (illust.seriesTitle ?: "插画系列 #$it") })
     }
     var detailTags by remember(illust.id) { mutableStateOf(emptyList<WorkTagDto>()) }
+    var detailCaption by remember(illust.id) { mutableStateOf("") }
     var relatedItems by remember(illust.id) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
     var comments by remember(illust.id) { mutableStateOf<List<IllustCommentDto>>(emptyList()) }
     var relatedStatus by remember(illust.id) { mutableStateOf(InspectorLoadStatus.Loading) }
@@ -117,6 +118,39 @@ internal fun IllustInspectorPane(
             }
         }
     }
+    // Flare-style one-tap translation for the whole artwork (title / author / tags / comments / caption).
+    val translation = rememberPtiloTextTranslationState()
+    LaunchedEffect(illust.id) { translation.restore() }
+    suspend fun runTranslation() {
+        val targetId = illust.id
+        val fields = buildInspectorFields(illust, detailTags, comments, detailCaption)
+        val finalState = translation.translate(fields, settings.translateTargetLang) { texts ->
+            translateInspectorTexts(texts, settings)
+        }
+        if (illust.id != targetId) {
+            translation.restore() // the artwork changed while the request was in flight
+            return
+        }
+        if (finalState == TranslationDisplayState.Failed) {
+            onMessage(translation.error ?: "翻译失败，请重试")
+        }
+    }
+    fun onTranslateClick() {
+        when (translation.state) {
+            TranslationDisplayState.Translated -> translation.restore()
+            TranslationDisplayState.Translating -> Unit
+            TranslationDisplayState.Hidden, TranslationDisplayState.Failed -> scope.launch { runTranslation() }
+        }
+    }
+    // Comments and tags load asynchronously; translate them too if translation is already on.
+    LaunchedEffect(detailTags, comments, detailCaption) {
+        if (translation.state == TranslationDisplayState.Translated) runTranslation()
+    }
+    val displayIllust = illust.withTranslatedText(translation)
+    val displayTags = detailTags.map { it.withTranslatedText(translation) }
+    val displayComments = comments.map { it.withTranslatedText(translation) }
+    val displayCaption = translation.translated(fieldKeyCaption(illust.id), detailCaption)
+
     val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
     val bookmarked = bookmarkOverrides[illust.id] ?: illust.isBookmarked
     val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
@@ -127,6 +161,7 @@ internal fun IllustInspectorPane(
             // 详情接口是该作品最新的服务端状态，用它修正推荐历史里保存时的旧收藏态。
             PtiloBookmarkStore.seedServerState(detail.summary.id, detail.summary.isBookmarked)
             detailTags = detail.summary.tagDetails
+            detailCaption = detail.caption
             if (detail.pageUrls.isNotEmpty()) {
                 pageUrls = detail.pageUrls
                 PtiloDesktopImageCache.prefetch(detail.pageUrls, settings, maxCount = 6)
@@ -229,7 +264,8 @@ internal fun IllustInspectorPane(
                         onBack = closeComments
                     )
                     InspectorCommentsHeader(comments.size, closeComments)
-                } else {
+                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
+                } else if (presentationStyle != DetailPresentationStyle.FLOATING_CENTER) {
                     IllustInspectorHeader(
                         presentationStyle = presentationStyle,
                         sidebarSide = sidebarSide,
@@ -240,9 +276,8 @@ internal fun IllustInspectorPane(
                         onClose = onClose,
                         artworkTabs = artworkTabs
                     )
+                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
                 }
-
-                HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
 
                 @Composable
                 fun MetadataAndActionsContent(
@@ -425,29 +460,41 @@ internal fun IllustInspectorPane(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            ToggleButton(
-                                checked = bookmarked,
-                                onCheckedChange = { onBookmark() },
-                                colors = ToggleButtonDefaults.colors(
-                                    containerColor = colorScheme.secondaryContainer,
-                                    contentColor = colorScheme.onSecondaryContainer,
-                                    checkedContainerColor = colorScheme.tertiaryContainer,
-                                    checkedContentColor = colorScheme.onTertiaryContainer
-                                ),
-                                shapes = ToggleButtonShapes(
-                                    shape = shapes.large,
-                                    pressedShape = shapes.small,
-                                    checkedShape = CircleShape
-                                ),
-                                modifier = Modifier.height(44.dp)
-                            ) {
-                                Icon(
-                                    painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(if (bookmarked) "已收藏" else "收藏", style = typography.labelLarge)
+                            PtiloBookmarkArtistAnchor(
+                                illust = targetIllust,
+                                settings = settings,
+                                bookmarked = bookmarked,
+                                sourceKey = "detail_main:${targetIllust.id}",
+                                onOpenArtist = onOpenArtist,
+                                placement = BookmarkArtistCuePlacement.ABOVE_CENTER
+                            ) { notifyBookmarkTap, heartModifier ->
+                                ToggleButton(
+                                    checked = bookmarked,
+                                    onCheckedChange = {
+                                        notifyBookmarkTap()
+                                        onBookmark()
+                                    },
+                                    colors = ToggleButtonDefaults.colors(
+                                        containerColor = colorScheme.secondaryContainer,
+                                        contentColor = colorScheme.onSecondaryContainer,
+                                        checkedContainerColor = colorScheme.tertiaryContainer,
+                                        checkedContentColor = colorScheme.onTertiaryContainer
+                                    ),
+                                    shapes = ToggleButtonShapes(
+                                        shape = shapes.large,
+                                        pressedShape = shapes.small,
+                                        checkedShape = CircleShape
+                                    ),
+                                    modifier = Modifier.height(44.dp)
+                                ) {
+                                    Icon(
+                                        painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                                        contentDescription = null,
+                                        modifier = heartModifier.size(17.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(if (bookmarked) "已收藏" else "收藏", style = typography.labelLarge)
+                                }
                             }
                             TooltipBox(
                                 positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
@@ -496,7 +543,7 @@ internal fun IllustInspectorPane(
                                     val (ext, mime) = detectImageExtensionAndMime(bytes, url)
                                     val pageSuffix = if (pageUrls.size > 1) "_p${activePageIndex + 1}" else ""
                                     val safeTitle = sanitizeExternalFileName(
-                                        "${targetIllust.id}_${targetIllust.title}$pageSuffix",
+                                        "${illust.id}_${illust.title}$pageSuffix",
                                         "illust_${targetIllust.id}"
                                     )
                                     externalOpener.openFile("$safeTitle.$ext", bytes, mime, programPath)
@@ -509,7 +556,7 @@ internal fun IllustInspectorPane(
                     @Composable
                     fun TagsAndRelatedSection(sectionModifier: Modifier = Modifier) {
                         Column(modifier = sectionModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            InspectorTagsModule(targetIllust, detailTags, onTagClick)
+                            InspectorTagsModule(displayIllust, displayTags, onTagClick)
                             InspectorRelatedPreview(
                                 relatedItems, relatedStatus, settings, 112.dp, onSelectRelated, { relatedRefresh++ }
                             )
@@ -519,7 +566,7 @@ internal fun IllustInspectorPane(
                     @Composable
                     fun CommentsSection(sectionModifier: Modifier = Modifier) {
                         Box(sectionModifier) {
-                            InspectorCommentStrip(comments, commentsStatus, settings, openComments)
+                            InspectorCommentStrip(displayComments, commentsStatus, settings, openComments)
                         }
                     }
 
@@ -578,7 +625,7 @@ internal fun IllustInspectorPane(
                         showComments = showFullComments,
                         comments = {
                             InspectorFullComments(
-                                comments = comments,
+                                comments = displayComments,
                                 status = commentsStatus,
                                 initialCommentId = initialCommentId,
                                 onRetry = { commentsRefresh++ },
@@ -607,12 +654,61 @@ internal fun IllustInspectorPane(
                                     0.85f
                                 }
                                 val sidebar = presentationStyle == DetailPresentationStyle.SIDE_PANEL
+                                if (presentationStyle == DetailPresentationStyle.FLOATING_CENTER) {
+                                    FloatingCenterIllustInspector(
+                                        illust = displayIllust,
+                                        detailTags = displayTags,
+                                        detailCaption = displayCaption,
+                                        pageUrls = pageUrls,
+                                        activePageIndex = activePageIndex,
+                                        resolvedSeries = resolvedSeries,
+                                        relatedItems = relatedItems,
+                                        relatedStatus = relatedStatus,
+                                        comments = displayComments,
+                                        commentsStatus = commentsStatus,
+                                        bookmarked = bookmarked,
+                                        isWatchLater = isWatchLater,
+                                        settings = settings,
+                                        isPhone = isPhone,
+                                        presentationStyle = presentationStyle,
+                                        sidebarSide = sidebarSide,
+                                        artworkTabs = artworkTabs,
+                                        onChangeStyle = onChangeStyle,
+                                        onSelectPage = { if (activeIllust.id == illust.id) activePageIndex = it },
+                                        onOpenViewer = onOpenViewer,
+                                        onOpenArtist = onOpenArtist,
+                                        onOpenSeries = onOpenSeries,
+                                        onSelectRelated = onSelectRelated,
+                                        onRetryRelated = { relatedRefresh++ },
+                                        onTagClick = onTagClick,
+                                        onBookmark = onBookmark,
+                                        onDownload = onDownload,
+                                        onOpenComments = openComments,
+                                        onUpdateSettings = onUpdateSettings,
+                                        onOpenFileWithProgram = { programPath ->
+                                            val url = pageUrls.getOrElse(activePageIndex) { activeIllust.previewUrl }
+                                                .ifBlank { activeIllust.previewUrl }
+                                            val bytes = fetchPtiloImageBytes(url, settings)
+                                                ?: return@FloatingCenterIllustInspector Result.failure(
+                                                    IllegalStateException("未能获取图片数据")
+                                                )
+                                            val (ext, mime) = detectImageExtensionAndMime(bytes, url)
+                                            val pageSuffix = if (pageUrls.size > 1) "_p${activePageIndex + 1}" else ""
+                                            val safeTitle = sanitizeExternalFileName(
+                                                "${activeIllust.id}_${illust.title}$pageSuffix",
+                                                "illust_${activeIllust.id}"
+                                            )
+                                            externalOpener.openFile("$safeTitle.$ext", bytes, mime, programPath)
+                                        },
+                                        onMessage = onMessage,
+                                        onClose = onClose
+                                    )
+                                } else {
                                 val compactPlacement = if (sidebar && maxHeight >= 480.dp && maxWidth >= 300.dp) null
                                 else compactInspectorPlacement(maxWidth.value, maxHeight.value, isPhone)
                                 if (compactPlacement != null) {
                                     val showSectionTitles = maxHeight >= 290.dp
-                                    val mediaNaturalHeight = (maxWidth - 20.dp).coerceAtLeast(0.dp) / imageRatio +
-                                        if (pageUrls.size > 1) 48.dp else 0.dp
+                                    val mediaNaturalHeight = (maxWidth - 20.dp).coerceAtLeast(0.dp) / imageRatio
                                     val relatedPreviewHeight = when (compactPlacement) {
                                         CompactInspectorPlacement.Stacked -> maxHeight - mediaNaturalHeight - 180.dp
                                         CompactInspectorPlacement.Beside -> maxHeight - 172.dp
@@ -620,56 +716,100 @@ internal fun IllustInspectorPane(
                                     CompactIllustInspector(
                                         placement = compactPlacement,
                                         naturalMediaHeight = mediaNaturalHeight,
-                                        media = {
+                                        imageAspectRatio = imageRatio,
+                                        media = { overlay ->
                                             CompactInspectorMedia(
-                                                illust = activeIllust,
+                                                illust = displayIllust,
                                                 pageUrls = pageUrls,
                                                 activePageIndex = activePageIndex,
                                                 onSelectPage = { if (activeIllust.id == illust.id) activePageIndex = it },
-                                                onOpenViewer = onOpenViewer
-                                            ) { url, modifier -> FitInspectorArtwork(url, activeIllust, settings, modifier) }
-                                        },
-                                        information = {
-                                            CompactInspectorHeading(
-                                                illust = activeIllust,
-                                                bookmarked = bookmarked,
-                                                onOpenArtist = onOpenArtist,
-                                                onDownload = onDownload,
-                                                onBookmark = onBookmark
-                                            ) {
-                                                InspectorCompactExtraActions(
-                                                    illust = activeIllust,
-                                                    pageUrls = pageUrls,
-                                                    activePageIndex = activePageIndex,
-                                                    resolvedSeries = resolvedSeries,
-                                                    isWatchLater = isWatchLater,
+                                                onOpenViewer = onOpenViewer,
+                                                overlay = overlay,
+                                                floatingTitle = {
+                                                    CompactFloatingTitle(
+                                                        illust = displayIllust,
+                                                        singleLineRow = overlay == MediaLetterboxOverlay.TopBottomTitleAndActions,
+                                                        onOpenArtist = onOpenArtist
+                                                    )
+                                                },
+                                                floatingActions = { vertical ->
+                                                    CompactFloatingActions(
+                                                        illust = displayIllust,
+                                                        bookmarked = bookmarked,
+                                                        vertical = vertical,
+                                                        onDownload = onDownload,
+                                                        onBookmark = onBookmark,
+                                                        settings = settings,
+                                                        onOpenArtist = onOpenArtist
+                                                    ) {
+                                                        InspectorCompactExtraActions(
+                                                            illust = displayIllust,
+                                                            pageUrls = pageUrls,
+                                                            activePageIndex = activePageIndex,
+                                                            resolvedSeries = resolvedSeries,
+                                                            isWatchLater = isWatchLater,
+                                                            settings = settings,
+                                                            onOpenSeries = onOpenSeries,
+                                                            onUpdateSettings = onUpdateSettings,
+                                                            onMessage = onMessage
+                                                        )
+                                                    }
+                                                }
+                                            ) { url, modifier, pageIndex ->
+                                                FitInspectorArtwork(
+                                                    url = url,
+                                                    illust = displayIllust,
                                                     settings = settings,
-                                                    onOpenSeries = onOpenSeries,
-                                                    onUpdateSettings = onUpdateSettings,
-                                                    onMessage = onMessage
+                                                    modifier = modifier,
+                                                    placeholderUrl = if (pageIndex == 0) activeIllust.previewUrl else null
                                                 )
                                             }
+                                        },
+                                        information = { overlay ->
+                                            if (overlay == MediaLetterboxOverlay.None || overlay == MediaLetterboxOverlay.SideActionsOnly) {
+                                                CompactInspectorHeading(
+                                                    illust = displayIllust,
+                                                    bookmarked = bookmarked,
+                                                    onOpenArtist = onOpenArtist,
+                                                    onDownload = onDownload,
+                                                    onBookmark = onBookmark,
+                                                    settings = settings,
+                                                    showActions = overlay == MediaLetterboxOverlay.None
+                                                ) {
+                                                    InspectorCompactExtraActions(
+                                                        illust = displayIllust,
+                                                        pageUrls = pageUrls,
+                                                        activePageIndex = activePageIndex,
+                                                        resolvedSeries = resolvedSeries,
+                                                        isWatchLater = isWatchLater,
+                                                        settings = settings,
+                                                        onOpenSeries = onOpenSeries,
+                                                        onUpdateSettings = onUpdateSettings,
+                                                        onMessage = onMessage
+                                                    )
+                                                }
+                                            }
                                             InspectorTagsModule(
-                                                activeIllust, detailTags, onTagClick, showTitle = showSectionTitles
+                                                displayIllust, displayTags, onTagClick, showTitle = showSectionTitles
                                             )
                                             InspectorRelatedPreview(
                                                 relatedItems, relatedStatus, settings, relatedPreviewHeight,
                                                 onSelectRelated, { relatedRefresh++ }, showTitle = showSectionTitles
                                             )
-                                            InspectorCommentStrip(comments, commentsStatus, settings, openComments)
+                                            InspectorCommentStrip(displayComments, commentsStatus, settings, openComments)
                                         }
                                     )
                                 } else if (presentationStyle == DetailPresentationStyle.SIDE_PANEL) {
                                     ScrollableSidebarInspectorContent(
-                                        activeIllust = activeIllust,
+                                        activeIllust = displayIllust,
                                         availableWidthDp = maxWidth.value,
                                         availableHeightDp = maxHeight.value,
                                         pageUrls = pageUrls,
                                         activePageIndex = activePageIndex,
                                         resolvedSeries = resolvedSeries,
-                                        detailTags = detailTags,
+                                        detailTags = displayTags,
                                         relatedItems = relatedItems,
-                                        comments = comments,
+                                        comments = displayComments,
                                         bookmarked = bookmarked,
                                         isWatchLater = isWatchLater,
                                         settings = settings,
@@ -691,7 +831,17 @@ internal fun IllustInspectorPane(
                                         onMessage = onMessage
                                     )
                                 } else {
-                                    val mediaHeightBudget = (maxHeight - 356.dp).coerceAtLeast(120.dp)
+                                    val safeBounds = remember(maxWidth, maxHeight, imageRatio) {
+                                        computeMainMediaSafeBounds(
+                                            availableWidthDp = (maxWidth.value - 24f).coerceAtLeast(240f),
+                                            availableHeightDp = (maxHeight.value - 24f).coerceAtLeast(320f),
+                                            imageAspectRatio = imageRatio
+                                        )
+                                    }
+                                    val mediaHeightBudget = maxOf(
+                                        maxHeight - 280.dp,
+                                        safeBounds.minHeightDp.dp
+                                    ).coerceAtMost(safeBounds.maxHeightDp.dp)
                                     val plan = remember(maxWidth, maxHeight, imageRatio, isPhone, pageUrls.size) {
                                         computeDetailResponsivePlan(
                                             availableWidthDp = (maxWidth.value - 24f).coerceAtLeast(240f),
@@ -714,7 +864,7 @@ internal fun IllustInspectorPane(
                                                     .fillMaxHeight()
                                             ) {
                                                 IllustMediaShowcase(
-                                                    illust = activeIllust,
+                                                    illust = displayIllust,
                                                     pageUrls = pageUrls,
                                                     settings = settings,
                                                     fillAvailableHeight = true,
@@ -726,7 +876,7 @@ internal fun IllustInspectorPane(
                                                 )
                                             }
                                             MetadataAndActionsContent(
-                                                targetIllust = activeIllust,
+                                                targetIllust = displayIllust,
                                                 twoColumnBento = false,
                                                 modifier = Modifier
                                                     .width(plan.sideMetaWidthDp.dp)
@@ -745,7 +895,7 @@ internal fun IllustInspectorPane(
                                         ) {
                                             // Keep the visible resource rows in the first viewport of wide stacked overlays too.
                                             IllustMediaShowcase(
-                                                illust = activeIllust,
+                                                illust = displayIllust,
                                                 pageUrls = pageUrls,
                                                 settings = settings,
                                                 fillAvailableHeight = false,
@@ -757,12 +907,13 @@ internal fun IllustInspectorPane(
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                             MetadataAndActionsContent(
-                                                targetIllust = activeIllust,
+                                                targetIllust = displayIllust,
                                                 twoColumnBento = plan.stackedTwoColumnMeta,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                         }
                                     }
+                                }
                                 }
                             }
                         }
@@ -787,5 +938,12 @@ internal fun IllustInspectorPane(
                 )
             )
         }
+        // One compact globe toggle, always reachable in every presentation style.
+        PtiloTranslateToggleButton(
+            state = translation.state,
+            onToggle = { onTranslateClick() },
+            onRetry = { scope.launch { runTranslation() } },
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 12.dp),
+        )
     }
 }

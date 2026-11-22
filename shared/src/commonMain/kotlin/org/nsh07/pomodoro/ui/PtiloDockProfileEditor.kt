@@ -44,14 +44,15 @@ internal fun PtiloDockProfileEditor(
 
         Text("Dock 形态", style = typography.labelLarge, color = colorScheme.primary)
         DockChoiceRow(
-            listOf(DockStyle.FLOATING_BOTTOM to "底部悬浮", DockStyle.DOCKED_BOTTOM to "底部通栏", DockStyle.SIDE_RAIL to "左侧边栏"),
+            listOf(DockStyle.FLOATING_BOTTOM to "底部悬浮", DockStyle.DOCKED_BOTTOM to "底部通栏", DockStyle.SIDE_RAIL to "悬浮导航岛"),
             profile.style
         ) { onUpdateProfile(profile.copy(style = it)) }
         if (profile.style == DockStyle.SIDE_RAIL) {
             if (editedPlatform == currentPlatform && windowTier == PtiloWindowTier.PHONE) {
-                Text("当前窗口较窄，暂用底部悬浮。窗口变宽后会恢复侧栏。", style = typography.bodySmall)
+                Text("当前窗口较窄，暂用底部悬浮。窗口变宽后会恢复导航岛。", style = typography.bodySmall)
+            } else {
+                Text("上下两个悬浮导航岛，中间留空；悬停图标查看名称。", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
             }
-            DockProfileSwitch("展开侧栏", profile.sidebarExpanded) { onUpdateProfile(profile.copy(sidebarExpanded = it)) }
         }
 
         Text("标签文字", style = typography.labelLarge, color = colorScheme.primary)
@@ -62,9 +63,19 @@ internal fun PtiloDockProfileEditor(
         Surface(shape = shapes.largeIncreased, color = colorScheme.surfaceContainerLow) {
             Column {
                 DockProfileSwitch("使用强调色", profile.vibrant) { onUpdateProfile(profile.copy(vibrant = it)) }
-                HorizontalDivider()
-                DockProfileSwitch("将工作区气泡收进底栏", profile.workspaceBubblesInBottomDock) {
-                    onUpdateProfile(profile.copy(workspaceBubblesInBottomDock = it))
+                if (editedPlatform == DockPlatform.MOBILE && windowTier == PtiloWindowTier.PHONE) {
+                    HorizontalDivider()
+                    Text(
+                        "手机端气泡固定浮在底栏右上方，不再占用底栏槽位。",
+                        style = typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                } else {
+                    HorizontalDivider()
+                    DockProfileSwitch("将工作区气泡收进底栏", profile.workspaceBubblesInBottomDock) {
+                        onUpdateProfile(profile.copy(workspaceBubblesInBottomDock = it))
+                    }
                 }
             }
         }

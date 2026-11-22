@@ -29,7 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
-import org.nsh07.pomodoro.ui.PtiloPlatformBackHandler
+import org.nsh07.pomodoro.ui.PtiloPredictiveBackContainer
 import org.nsh07.pomodoro.ui.ptiloNeedsMacTrafficLightInset
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.NovelReadDto
@@ -69,8 +69,14 @@ internal fun PtiloNovelReader(
         }
     }
 
-    PtiloPlatformBackHandler(enabled = true, onBack = onClose)
-    Box(Modifier.fillMaxSize().background(preferences.paper())) {
+    PtiloPredictiveBackContainer(
+        enabled = true,
+        predictiveEnabled = settings.predictiveBackEnabled,
+        onBack = onClose,
+        cardBackgroundColor = preferences.paper(),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(Modifier.fillMaxSize().background(preferences.paper())) {
         val current = source
         if (current == null) {
             ReaderLocalLibrary(store, platform, accountId, onClose, { source = it }, { message(it) })
@@ -117,6 +123,7 @@ internal fun PtiloNovelReader(
                 },
                 onMessage = { message(it) }
             )
+        }
         }
     }
 }
