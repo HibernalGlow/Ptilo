@@ -68,6 +68,8 @@ class TomatoApplication : Application() {
             )
         }
 
+        org.nsh07.pomodoro.service.AndroidPresetCollectionHost.install(this, get())
+
         get<NotificationManagerCompat>().createNotificationChannel(notificationChannel)
 
         // created eagerly so that a stored session is restored however the process was started
