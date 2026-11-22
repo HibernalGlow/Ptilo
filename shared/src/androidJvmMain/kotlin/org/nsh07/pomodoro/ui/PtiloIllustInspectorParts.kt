@@ -1,17 +1,22 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -28,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -35,16 +41,20 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.check
 
 /**
  * 侧栏固定（Pin）/ 悬浮（Floating）一键切换胶囊：
@@ -280,14 +290,37 @@ internal fun DetailExpandToggleChip(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * 作品详情页标签胶囊。交互：
+ * - 点击 = 搜索该标签（[onClick]）。
+ * - 桌面悬停浮出复制按钮；任意平台长按胶囊直接复制，复制后短暂显示对勾反馈。
+ * - 复制内容取 [copyText]（默认即显示文本），调用方可传入不带 `#` 的原始标签名。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun DetailExpressiveTagChip(
     tag: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    copyText: String = tag,
+    modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
+    val clipboard = LocalClipboardManager.current
+    var justCopied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(justCopied) {
+        if (justCopied) {
+            delay(1400)
+            justCopied = false
+        }
+    }
+
+    val copyTag: () -> Unit = {
+        clipboard.setText(AnnotatedString(copyText))
+        justCopied = true
+    }
+
     val bgColor by animateColorAsState(
         targetValue = if (isHovered) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh,
         animationSpec = motionScheme.fastEffectsSpec(),
@@ -300,8 +333,14 @@ internal fun DetailExpressiveTagChip(
     )
 
     Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
+        modifier = modifier
+            .clip(CircleShape)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                onClick = onClick,
+                onLongClick = { copyTag() }
+            )
+            .semantics { contentDescription = "标签 $tag，长按复制，点击搜索" },
         shape = CircleShape,
         color = bgColor,
         contentColor = fgColor
@@ -323,7 +362,59 @@ internal fun DetailExpressiveTagChip(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            AnimatedVisibility(
+                visible = isHovered || justCopied,
+                enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
+                exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec())
+            ) {
+                val feedbackColor = if (justCopied) colorScheme.primary else fgColor
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .clickable { copyTag() }
+                        .semantics { contentDescription = "复制标签 $tag" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (justCopied) {
+                        Icon(
+                            painter = painterResource(Res.drawable.check),
+                            contentDescription = null,
+                            tint = feedbackColor,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    } else {
+                        DetailCopyIcon(color = feedbackColor, modifier = Modifier.size(13.dp))
+                    }
+                }
+            }
         }
+    }
+}
+
+/** 轻量复制图标（两张叠放的圆角卡片），与本文件的 [ExpressivePushPinIcon] 同属 Canvas 绘制风格。 */
+@Composable
+private fun DetailCopyIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        val corner = androidx.compose.ui.geometry.CornerRadius(w * 0.18f, w * 0.18f)
+        val stroke = Stroke(width = (w * 0.095f).coerceAtLeast(1f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.30f, h * 0.10f),
+            size = Size(w * 0.60f, h * 0.60f),
+            cornerRadius = corner,
+            style = stroke
+        )
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.10f, h * 0.30f),
+            size = Size(w * 0.60f, h * 0.60f),
+            cornerRadius = corner,
+            style = stroke
+        )
     }
 }
 
