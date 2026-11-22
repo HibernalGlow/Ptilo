@@ -1,5 +1,7 @@
 package org.ptilo.infrastructure.storage
 
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.json.Json
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.RecommendationBatch
@@ -8,8 +10,12 @@ import org.ptilo.core.domain.RecommendationHistoryItem
 import org.ptilo.core.domain.RecommendationHistoryRepository
 import org.ptilo.core.domain.RecommendationRetention
 import org.ptilo.core.domain.RecommendationStatus
+import org.ptilo.core.domain.RecommendationSyncArchive
+import org.ptilo.core.domain.RecommendationSyncRepository
 
-class SqlRecommendationHistoryRepository(private val store: RecommendationHistoryStore) : RecommendationHistoryRepository {
+class SqlRecommendationHistoryRepository(private val store: RecommendationHistoryStore) : RecommendationHistoryRepository, RecommendationSyncRepository {
+    private val syncChanges = MutableSharedFlow<Long>(extraBufferCapacity = 64)
+    override val recommendationSyncChanges = syncChanges.asSharedFlow()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val batchColumns = "id,accountId,recommendationType,createdAt,updatedAt,lastFetchedAt,status,nextCursor,itemCount,pageCount,schemaVersion,source"
 
@@ -32,7 +38,7 @@ class SqlRecommendationHistoryRepository(private val store: RecommendationHistor
             "INSERT INTO recommendation_imports (accountId,importKey) VALUES (?,?)", batch.accountId.toString(), importKey
         )
         get(batch.accountId, batch.id)
-    }
+    }.also { if (it != null) syncChanges.tryEmit(batch.accountId) }
 
     override suspend fun appendPage(
         accountId: Long, batchId: String, requestCursor: String, items: List<IllustSummaryDto>, nextCursor: String?, fetchedAt: Long
@@ -60,7 +66,7 @@ class SqlRecommendationHistoryRepository(private val store: RecommendationHistor
             cursor, batchId, accountId.toString()
         )
         get(accountId, batchId)
-    }
+    }.also { if (it != null) syncChanges.tryEmit(accountId) }
 
     override suspend fun insertItemsAfter(
         accountId: Long,
@@ -111,7 +117,7 @@ class SqlRecommendationHistoryRepository(private val store: RecommendationHistor
             batchId, accountId.toString()
         )
         get(accountId, batchId)
-    }
+    }.also { if (it != null) syncChanges.tryEmit(accountId) }
 
     override suspend fun getBatch(accountId: Long, batchId: String) = store.read { get(accountId, batchId) }
 
@@ -156,11 +162,23 @@ class SqlRecommendationHistoryRepository(private val store: RecommendationHistor
         }
     }
 
-    override suspend fun deleteBatch(accountId: Long, batchId: String) = store.write { delete(accountId, batchId) }
+    override suspend fun deleteBatch(accountId: Long, batchId: String) = store.write {
+        if (get(accountId, batchId) != null) recordRecommendationDeletion(accountId.toString(), batchId)
+        delete(accountId, batchId)
+    }.also { syncChanges.tryEmit(accountId) }
+
+    override suspend fun mergeRecommendationArchive(accountId: Long, remote: RecommendationSyncArchive, now: Long) = store.write {
+        mergeArchive(accountId.toString(), remote, now, json) { id -> delete(accountId, id) }
+    }
 
     override suspend fun clear(accountId: Long) = store.write {
-        query("SELECT id FROM recommendation_batches WHERE accountId=?", accountId.toString()).forEach { delete(accountId, it[0]!!) }
-    }
+        recordRecommendationClear(accountId.toString())
+        query("SELECT id FROM recommendation_batches WHERE accountId=?", accountId.toString()).forEach {
+            val id = requireNotNull(it[0])
+            recordRecommendationDeletion(accountId.toString(), id)
+            delete(accountId, id)
+        }
+    }.also { syncChanges.tryEmit(accountId) }
 
     override suspend fun prune(accountId: Long, retention: RecommendationRetention, now: Long) = store.write {
         val cutoff = if (retention.maxAgeDays == 0) Long.MIN_VALUE else now - retention.maxAgeDays * 86_400_000L

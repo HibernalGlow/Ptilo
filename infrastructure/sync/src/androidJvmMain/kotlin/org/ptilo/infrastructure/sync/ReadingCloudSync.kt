@@ -1,0 +1,54 @@
+package org.ptilo.infrastructure.sync
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import org.ptilo.core.domain.RecommendationSyncArchive
+import java.security.MessageDigest
+
+interface ReadingSyncLocal {
+    suspend fun mergeMarks(accountId: Long, remote: ReadingMarks): ReadingMarks
+    suspend fun mergeReview(accountId: Long, remote: ReadingReviewState): ReadingReviewState
+    suspend fun mergeRecommendations(accountId: Long, remote: RecommendationSyncArchive): RecommendationSyncArchive
+}
+
+/** Three independently merged resources keep recommendation traffic separate from page turns. */
+class ReadingCloudSync internal constructor(
+    private val codec: ReadingSyncCodec,
+    private val transport: ReadingWebDavClient,
+    private val local: ReadingSyncLocal
+) {
+    constructor(baseUrl: String, remotePath: String, credentials: PtiloSyncCredentials, local: ReadingSyncLocal) : this(
+        ReadingSyncCodec(credentials.readingSyncKey),
+        ReadingWebDavClient(baseUrl, remotePath, credentials.webDavUsername, credentials.webDavPassword),
+        local
+    )
+
+    suspend fun sync(accountId: Long, recommendations: Boolean, stillActive: () -> Boolean): Unit = withContext(Dispatchers.IO) {
+        require(accountId > 0)
+        val namespace = MessageDigest.getInstance("SHA-256").digest("ptilo-reading-v1/$accountId".encodeToByteArray())
+            .take(16).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        suspend fun <T> syncResource(kind: String, serializer: KSerializer<T>, empty: T, merge: suspend (Long, T) -> T) {
+            val name = "$namespace-$kind.bin"
+            repeat(3) {
+                ensureActive()
+                check(stillActive()) { "同步账号或设置已变更，请重新同步" }
+                val remote = transport.pull(name)
+                val before = remote.bytes?.let { codec.decode(serializer, it, accountId, kind) } ?: empty
+                ensureActive()
+                check(stillActive()) { "同步账号或设置已变更，请重新同步" }
+                val result = merge(accountId, before)
+                if (result == before) return
+                val bytes = codec.encode(serializer, result, accountId, kind)
+                ensureActive()
+                check(stillActive()) { "同步账号或设置已变更，请重新同步" }
+                if (transport.push(name, bytes, remote.etag)) return
+            }
+            throw ReadingSyncFailure("其他设备正在更新阅读记录，已保留本机变更，请稍后重试")
+        }
+        syncResource("marks", ReadingMarks.serializer(), ReadingMarks(), local::mergeMarks)
+        syncResource("review", ReadingReviewState.serializer(), ReadingReviewState(), local::mergeReview)
+        if (recommendations) syncResource("recommendations", RecommendationSyncArchive.serializer(), RecommendationSyncArchive(), local::mergeRecommendations)
+    }
+}

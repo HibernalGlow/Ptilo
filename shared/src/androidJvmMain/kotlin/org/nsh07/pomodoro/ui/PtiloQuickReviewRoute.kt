@@ -1,6 +1,7 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -23,6 +24,7 @@ import org.nsh07.pomodoro.ui.quickreview.QuickReviewStore
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewUndoToken
 import org.nsh07.pomodoro.ui.quickreview.displayStatus
 import org.nsh07.pomodoro.ui.quickreview.invalidateReviewMarks
+import org.nsh07.pomodoro.ui.quickreview.importedReviewRevision
 import org.nsh07.pomodoro.ui.quickreview.quickReviewTransaction
 import org.nsh07.pomodoro.ui.quickreview.recoverQuickReviewOperation
 import org.nsh07.pomodoro.ui.quickreview.rememberReviewMarks
@@ -61,8 +63,15 @@ internal fun PtiloQuickReviewRoute(
 
     val statistics = koinInject<StatisticsUseCases>()
     val reviewRevision = rememberReviewRevision()
-    LaunchedEffect(pixiv, accountId, reviewRevision) {
+    val imported by importedReviewRevision.collectAsState()
+    var lastImported by remember { mutableStateOf(imported) }
+    LaunchedEffect(pixiv, accountId, reviewRevision, imported) {
         if (actionInFlight) return@LaunchedEffect
+        // A synced review can replace the batch/preferences; the undo token no longer applies.
+        if (imported != lastImported) {
+            undoToken = null
+            lastImported = imported
+        }
         val latest = recoverQuickReviewOperation(
             previous = if (reviewRevision == 0L) QuickReviewPageState() else state,
             fallback = "无法恢复回顾批次，请重试。",
@@ -80,6 +89,25 @@ internal fun PtiloQuickReviewRoute(
     val openAuthor by rememberUpdatedState(navigation?.author)
     val searchTag by rememberUpdatedState(navigation?.search)
     val batch = state.batch
+    // Cloud-synced batches can carry ID-only placeholders; hydrate the focused work on demand.
+    val focused = batch?.displayWorks?.getOrNull(batch.currentIndex)
+    LaunchedEffect(batch?.id, focused?.id, focused?.authorId) {
+        if (batch == null || focused == null || focused.authorId != 0L) return@LaunchedEffect
+        val restored = recoverQuickReviewOperation(
+            previous = state,
+            fallback = "此作品暂不可用，可以跳过或继续浏览本批次。",
+            onFailure = { it }
+        ) {
+            if (batch.media == QuickReviewMedia.NOVELS) {
+                val novel = pixiv.getNovelDetail(focused.id).data ?: error("小说不可用")
+                quickReviewTransaction { it.updateNovelPreview(accountId, batch.id, novel); it.pageState(accountId) }
+            } else {
+                val work = pixiv.getIllustrationInfo(focused.id).data ?: error("作品不可用")
+                quickReviewTransaction { it.updatePreview(accountId, batch.id, work); it.pageState(accountId) }
+            }
+        }
+        if (state.batch?.id == batch.id && state.batch?.displayWorks?.getOrNull(batch.currentIndex)?.id == focused.id && !state.busy) state = restored
+    }
     val illustMarks = rememberReviewMarks(accountId, QuickReviewMedia.ILLUSTRATIONS)
     val novelMarks = rememberReviewMarks(accountId, QuickReviewMedia.NOVELS)
     val liveStatuses = remember(batch?.works, batch?.novels, illustMarks, novelMarks, state.statuses) {
@@ -228,7 +256,8 @@ private fun QuickReviewStore.applyAction(
             saveViewport(accountId, action.index, batch.scrollIndex, batch.scrollOffset)
         is QuickReviewCommand.SelectPage -> saveProgress(accountId, work.id, action.index)
         QuickReviewAction.Open -> {
-            if (batch.media == QuickReviewMedia.NOVELS) openNovel = batch.novels.getOrNull(batch.currentIndex)
+            if (work.authorId == 0L) notice = "此作品暂不可用"
+            else if (batch.media == QuickReviewMedia.NOVELS) openNovel = batch.novels.getOrNull(batch.currentIndex)
             else openWork = work
         }
         QuickReviewAction.Read -> nextToken = markRead(accountId, work.id, media = batch.media)

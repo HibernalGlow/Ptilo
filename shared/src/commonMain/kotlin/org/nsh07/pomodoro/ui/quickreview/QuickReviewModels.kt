@@ -2,6 +2,7 @@ package org.nsh07.pomodoro.ui.quickreview
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import org.ptilo.infrastructure.sync.ReadingDecisionVersion
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 
@@ -23,7 +24,8 @@ data class QuickReviewWorkState(
     val revision: Long = 0L,
     val seenPages: Set<Int> = emptySet(),
     // Explicit reset overrides the read status inferred from an existing remote bookmark.
-    val ignoreBookmarkRead: Boolean = false
+    val ignoreBookmarkRead: Boolean = false,
+    val decisionVersion: ReadingDecisionVersion? = null
 )
 
 /**
@@ -95,7 +97,8 @@ data class QuickReviewAccountSnapshot(
     val batchGeneration: Long = 0,
     val novels: List<QuickReviewWorkState> = emptyList(),
     val batchHistory: List<QuickReviewBatchSnapshot> = emptyList(),
-    val batchHistoryIndex: Int = -1
+    val batchHistoryIndex: Int = -1,
+    val sync: QuickReviewSyncMetadata = QuickReviewSyncMetadata()
 ) {
     fun marksFor(media: QuickReviewMedia) = if (media == QuickReviewMedia.NOVELS) novels else works
 
