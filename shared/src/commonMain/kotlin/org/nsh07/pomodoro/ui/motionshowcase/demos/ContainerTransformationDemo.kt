@@ -34,7 +34,7 @@ import org.nsh07.pomodoro.ui.motionshowcase.showcaseSpatial
 
 /**
  * ② Container Transformation — 卡片展开时尺寸、圆角、位置、颜色协调变化，
- * 以及导航指示器随选中项滑动。多属性共用同一 transitionSpec，避免各自为政。
+ * 以及导航指示器随选中项滑动。多属性共用同一运动规格，避免各自为政。
  */
 @Composable
 fun ContainerTransformationDemo(
@@ -159,7 +159,7 @@ fun ContainerTransformationDemo(
         }
 
         MotionTokenLegend(
-            text = "spatial + effects · ${speed.label} · 多属性共享 transitionSpec",
+            text = "spatial + effects · ${speed.label} · 多属性共享同一运动规格",
             family = MotionFamily.SPATIAL
         )
     }
