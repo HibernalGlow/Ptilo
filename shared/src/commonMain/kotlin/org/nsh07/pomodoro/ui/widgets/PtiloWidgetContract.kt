@@ -41,7 +41,8 @@ data class PtiloWidgetScope(
     val sizeClass: PtiloWidgetSizeClass,
     val widthDp: Dp,
     val heightDp: Dp,
-    val isEditing: Boolean
+    val isEditing: Boolean,
+    val flexibleHeight: Boolean = false
 ) {
     val isCompact: Boolean get() = sizeClass == PtiloWidgetSizeClass.COMPACT
     val isWide: Boolean get() = sizeClass == PtiloWidgetSizeClass.WIDE
@@ -61,6 +62,7 @@ data class PtiloWidgetDescriptor(
     val defaultSpan: WidgetSpan,
     val supportedSpans: List<WidgetSpan>,
     val accentRole: PtiloWidgetAccentRole = PtiloWidgetAccentRole.PRIMARY,
+    val flexibleHeight: Boolean = false,
     val content: @Composable PtiloWidgetScope.() -> Unit
 ) {
     fun toDefaultPlacement(): WidgetPlacement = WidgetPlacement(

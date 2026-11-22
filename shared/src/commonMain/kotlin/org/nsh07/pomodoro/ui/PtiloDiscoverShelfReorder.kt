@@ -77,12 +77,12 @@ fun DiscoverModuleReorderBar(
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "自定义模块顺序",
+                    text = "定制发现页小组件",
                     style = typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = colorScheme.onPrimaryContainer
                 )
                 Text(
-                    text = "点按置顶或上下移动，改动立即生效并自动保存",
+                    text = "拖动卡片排序，点击顶部胶囊或拉动右下角调整尺寸，改动自动保存",
                     style = typography.bodySmall,
                     color = colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                 )

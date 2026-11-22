@@ -134,7 +134,8 @@ internal fun buildDiscoverWidgetDescriptors(
         subtitle = DiscoverShelfModule.PIXIVISION.subtitle,
         defaultSpan = WidgetSpan.SQUARE_2X2,
         supportedSpans = DISCOVER_FEED_SPANS,
-        accentRole = PtiloWidgetAccentRole.SECONDARY
+        accentRole = PtiloWidgetAccentRole.SECONDARY,
+        flexibleHeight = true
     ) {
         val articles = shelves.spotlightArticles
         PtiloWidgetCardShell(
@@ -163,12 +164,12 @@ internal fun buildDiscoverWidgetDescriptors(
                 }
                 else -> {
                     if (articles.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.CenterStart) {
                             Text("暂无特辑内容", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                         }
                     } else {
                         LazyRow(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -188,7 +189,8 @@ internal fun buildDiscoverWidgetDescriptors(
         subtitle = DiscoverShelfModule.PRIME_TAGS.subtitle,
         defaultSpan = WidgetSpan.SQUARE_2X2,
         supportedSpans = DISCOVER_FEED_SPANS,
-        accentRole = PtiloWidgetAccentRole.TERTIARY
+        accentRole = PtiloWidgetAccentRole.TERTIARY,
+        flexibleHeight = true
     ) {
         val tags = shelves.primeTags
         PtiloWidgetCardShell(
@@ -217,12 +219,12 @@ internal fun buildDiscoverWidgetDescriptors(
                 }
                 else -> {
                     if (tags.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.CenterStart) {
                             Text("暂无热度标签", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                         }
                     } else {
                         LazyRow(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -362,7 +364,8 @@ private fun illustShelfDescriptor(
     subtitle = subtitle,
     defaultSpan = WidgetSpan.EXPANDED_4X2,
     supportedSpans = DISCOVER_FEED_SPANS,
-    accentRole = accentRole
+    accentRole = accentRole,
+    flexibleHeight = true
 ) {
     PtiloWidgetCardShell(
         scope = this,
@@ -401,19 +404,18 @@ private fun illustShelfDescriptor(
             }
             else -> {
                 if (illusts.isEmpty()) {
-                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.CenterStart) {
                         Text("暂无${title}内容", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    Box(Modifier.fillMaxWidth().weight(1f)) {
-                        PtiloDiscoverBentoGrid(
-                            illusts = illusts.take(if (isExpanded) 7 else 4),
-                            settings = settings,
-                            windowTier = windowTier,
-                            onSelectIllust = { if (!isEditing) onSelectIllust(it) },
-                            onQuickDownload = { if (!isEditing) onQuickDownload(it) }
-                        )
-                    }
+                    PtiloDiscoverBentoGrid(
+                        illusts = illusts,
+                        settings = settings,
+                        windowTier = windowTier,
+                        onSelectIllust = { if (!isEditing) onSelectIllust(it) },
+                        onQuickDownload = { if (!isEditing) onQuickDownload(it) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -436,7 +438,8 @@ private fun chipGroupWidgetDescriptor(
     subtitle = subtitle,
     defaultSpan = WidgetSpan.SQUARE_2X2,
     supportedSpans = DISCOVER_FEED_SPANS,
-    accentRole = accentRole
+    accentRole = accentRole,
+    flexibleHeight = true
 ) {
     PtiloWidgetCardShell(
         scope = this,
@@ -467,11 +470,11 @@ private fun chipGroupWidgetDescriptor(
             }
             else -> {
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    entries.take(if (isExpanded) 12 else 8).forEach { (channel, label) ->
+                    entries.forEach { (channel, label) ->
                         AssistChip(
                             onClick = { if (!isEditing) onOpenSubChannel(channel) },
                             label = { Text(label, style = typography.labelSmall) },
