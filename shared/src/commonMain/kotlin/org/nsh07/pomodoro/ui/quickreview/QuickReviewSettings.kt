@@ -1,135 +1,160 @@
 package org.nsh07.pomodoro.ui.quickreview
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.shapes
+import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.ExpressiveSwitchItem
 import org.nsh07.pomodoro.ui.FeedLayoutDestination
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
+import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.domain.FeedLayoutMode
-import org.ptilo.core.domain.ImageReaderMode
-import org.ptilo.core.domain.ReaderBindingPreset
 import org.ptilo.core.domain.PtiloSettings
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.bolt
+import tomato.shared.generated.resources.bookmark
+import tomato.shared.generated.resources.check
+import tomato.shared.generated.resources.grid_view
+import tomato.shared.generated.resources.refresh
+import tomato.shared.generated.resources.restore
+import tomato.shared.generated.resources.view_day
+
+internal class QuickReviewSettingsController(
+    val saved: QuickReviewPreferences?,
+    val error: String?,
+    val busy: Boolean,
+    val hasBatch: Boolean,
+    val hasAccount: Boolean,
+    val retry: () -> Unit,
+    val save: (QuickReviewPreferences) -> Unit,
+    val reset: (QuickReviewResetScope) -> Unit
+)
+
+@Composable
+internal fun rememberQuickReviewSettingsController(): QuickReviewSettingsController {
+    val accountId = LocalNovelNavigation.current?.accountId
+    var saved by remember(accountId) { mutableStateOf<QuickReviewPreferences?>(null) }
+    var error by remember(accountId) { mutableStateOf<String?>(null) }
+    var busy by remember(accountId) { mutableStateOf(false) }
+    var hasBatch by remember(accountId) { mutableStateOf(false) }
+    var retryTick by remember(accountId) { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val imported = importedReviewRevision.collectAsState().value
+
+    LaunchedEffect(accountId, retryTick, imported) {
+        try {
+            val loaded = quickReviewTransaction { it.preferences(accountId) to (it.currentBatch(accountId) != null) }
+            saved = loaded.first
+            hasBatch = loaded.second
+            error = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error = "回顾设置读取失败"
+        }
+    }
+
+    return QuickReviewSettingsController(
+        saved = saved,
+        error = error,
+        busy = busy,
+        hasBatch = hasBatch,
+        hasAccount = accountId != null,
+        retry = { retryTick++ },
+        save = { next ->
+            if (!busy) {
+                busy = true
+                scope.launch {
+                    try {
+                        hasBatch = quickReviewTransaction {
+                            it.savePreferences(accountId, next)
+                            it.currentBatch(accountId) != null
+                        }
+                        invalidateReviewMarks()
+                        saved = next
+                        error = null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        error = "回顾设置未保存，请重试"
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        },
+        reset = { resetScope ->
+            if (!busy) {
+                busy = true
+                scope.launch {
+                    try {
+                        quickReviewTransaction { it.resetReadState(accountId, resetScope) }
+                        invalidateReviewMarks()
+                        hasBatch = false
+                        error = null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        error = "已读记录未重置，请重试"
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        }
+    )
+}
 
 @Composable
 internal fun QuickReviewSettingsItem(
     settings: PtiloSettings = PtiloSettings(),
     onUpdateSettings: (PtiloSettings) -> Unit = {}
 ) {
-    val accountId = LocalNovelNavigation.current?.accountId
-    key(accountId) {
-        var saved by remember { mutableStateOf<QuickReviewPreferences?>(null) }
-        var error by remember { mutableStateOf<String?>(null) }
-        var busy by remember { mutableStateOf(false) }
-        var hasBatch by remember { mutableStateOf(false) }
-        var retry by remember { mutableIntStateOf(0) }
-        var showBindingEditor by remember { mutableStateOf(false) }
-        val scope = rememberCoroutineScope()
-        val imported = importedReviewRevision.collectAsState().value
-        LaunchedEffect(retry, imported) {
-            try {
-                val loaded = quickReviewTransaction { it.preferences(accountId) to (it.currentBatch(accountId) != null) }
-                saved = loaded.first; hasBatch = loaded.second; error = null
-            }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { error = "回顾设置读取失败" }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            saved?.let { preferences ->
-                QuickReviewSettingsContent(
-                    preferences, accountId != null,
-                    feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
-                    onFeedLayoutChange = { mode -> onUpdateSettings(FeedLayoutDestination.QUICK_REVIEW.update(settings, mode)) },
-                    imageReaderMode = settings.ptiloExtensions.imageReaderMode,
-                    onImageReaderModeChange = { mode ->
-                        onUpdateSettings(
-                            settings.copy(
-                                ptiloExtensions = settings.ptiloExtensions.copy(imageReaderMode = mode)
-                            )
+    val controller = rememberQuickReviewSettingsController()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        controller.saved?.let { preferences ->
+            QuickReviewSettingsContent(
+                saved = preferences,
+                hasAccount = controller.hasAccount,
+                onSave = controller.save,
+                busy = controller.busy,
+                feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
+                onFeedLayoutChange = { mode -> onUpdateSettings(FeedLayoutDestination.QUICK_REVIEW.update(settings, mode)) },
+                autoAdvance = settings.ptiloExtensions.completeBatchAdvances,
+                onAutoAdvanceChange = { enabled ->
+                    onUpdateSettings(
+                        settings.copy(
+                            ptiloExtensions = settings.ptiloExtensions.copy(completeBatchAdvances = enabled)
                         )
-                    },
-                    bindingPreset = settings.ptiloExtensions.readerBindingPreset,
-                    onBindingPresetChange = { preset ->
-                        onUpdateSettings(
-                            settings.copy(
-                                ptiloExtensions = settings.ptiloExtensions.copy(readerBindingPreset = preset)
-                            )
-                        )
-                    },
-                    readingDirection = settings.ptiloExtensions.readerReadingDirection,
-                    onReadingDirectionChange = { mode ->
-                        onUpdateSettings(
-                            settings.copy(
-                                ptiloExtensions = settings.ptiloExtensions.copy(readerReadingDirection = mode)
-                            )
-                        )
-                    },
-                    onOpenBindingEditor = { showBindingEditor = true },
-                    autoAdvance = settings.ptiloExtensions.completeBatchAdvances,
-                    onAutoAdvanceChange = { enabled ->
-                        onUpdateSettings(
-                            settings.copy(
-                                ptiloExtensions = settings.ptiloExtensions.copy(completeBatchAdvances = enabled)
-                            )
-                        )
-                    },
-                    onSave = { next ->
-                    if (!busy) {
-                        busy = true
-                        scope.launch {
-                            try {
-                                hasBatch = quickReviewTransaction {
-                                    it.savePreferences(accountId, next)
-                                    it.currentBatch(accountId) != null
-                                }
-                                invalidateReviewMarks(); saved = next; error = null
-                            }
-                            catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { error = "回顾设置未保存，请重试" }
-                            finally { busy = false }
-                        }
-                    }
-                }, busy = busy)
-                QuickReviewResetSection(hasBatch, accountId != null, busy) { resetScope ->
-                    if (!busy) {
-                        busy = true
-                        scope.launch {
-                            try {
-                                quickReviewTransaction { it.resetReadState(accountId, resetScope) }
-                                invalidateReviewMarks(); hasBatch = false; error = null
-                            } catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { error = "已读记录未重置，请重试" }
-                            finally { busy = false }
-                        }
-                    }
+                    )
                 }
-            }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (saved == null && error != null) TextButton(onClick = { retry++ }) { Text("重试") }
-        }
-        if (showBindingEditor) {
-            org.nsh07.pomodoro.ui.settingsScreen.readerBindings.ReaderBindingsEditorHost(
-                settings = settings,
-                onUpdateSettings = onUpdateSettings,
-                onDismiss = { showBindingEditor = false },
             )
+            QuickReviewResetSection(controller.hasBatch, controller.hasAccount, controller.busy, controller.reset)
+        }
+        controller.error?.let { Text(it, color = colorScheme.error, style = typography.bodyMedium) }
+        if (controller.saved == null && controller.error != null) {
+            TextButton(onClick = controller.retry) { Text("重试") }
         }
     }
 }
 
 internal fun parseReviewSize(text: String): Int? = if (text.isBlank()) 0 else text.toIntOrNull()?.takeIf { it > 0 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickReviewSettingsContent(
     saved: QuickReviewPreferences,
@@ -140,13 +165,6 @@ internal fun QuickReviewSettingsContent(
     saveLabel: String = "保存回顾偏好",
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
-    imageReaderMode: ImageReaderMode = ImageReaderMode.PAGED,
-    onImageReaderModeChange: (ImageReaderMode) -> Unit = {},
-    bindingPreset: ReaderBindingPreset = ReaderBindingPreset.DEFAULT,
-    onBindingPresetChange: (ReaderBindingPreset) -> Unit = {},
-    readingDirection: Int = 1,
-    onReadingDirectionChange: (Int) -> Unit = {},
-    onOpenBindingEditor: () -> Unit = {},
     autoAdvance: Boolean = false,
     onAutoAdvanceChange: (Boolean) -> Unit = {}
 ) {
@@ -161,136 +179,277 @@ internal fun QuickReviewSettingsContent(
     val next = parsed?.let {
         QuickReviewPreferences(layout, source, it, filterRead, includePartial, media, openDetailOnTap)
     }
-    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("快速回顾", style = MaterialTheme.typography.titleLarge)
-            Text("浏览布局", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(FeedLayoutMode.MASONRY, FeedLayoutMode.SOCIAL).forEach { option ->
-                    FilterChip(
-                        selected = feedLayout == option,
-                        onClick = { onFeedLayoutChange(option) },
-                        label = { Text(if (option == FeedLayoutMode.MASONRY) "瀑布流" else "信息流") },
-                        enabled = !busy,
-                        modifier = Modifier.testTag(
-                            if (option == FeedLayoutMode.MASONRY) "quick_review_layout_masonry" else "quick_review_layout_social"
-                        )
-                    )
-                }
-            }
-            Text("多图查看方式", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ImageReaderMode.entries.forEach { option ->
-                    FilterChip(
-                        selected = imageReaderMode == option,
-                        onClick = { onImageReaderModeChange(option) },
-                        label = {
-                            Text(
-                                when (option) {
-                                    ImageReaderMode.PAGED -> "分页浏览"
-                                    ImageReaderMode.ADAPTIVE -> "自适应多图"
-                                    ImageReaderMode.ENGINE -> "引擎布局"
-                                }
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        QuickReviewLayoutAndBehaviorSection(
+            feedLayout = feedLayout,
+            onFeedLayoutChange = onFeedLayoutChange,
+            openDetailOnTap = openDetailOnTap,
+            onOpenDetailOnTapChange = { openDetailOnTap = it },
+            autoAdvance = autoAdvance,
+            onAutoAdvanceChange = onAutoAdvanceChange,
+            busy = busy
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        QuickReviewSourceAndFilterSection(
+            hasAccount = hasAccount,
+            media = media,
+            onMediaChange = { media = it },
+            source = source,
+            onSourceChange = { source = it },
+            filterRead = filterRead,
+            onFilterReadChange = { filterRead = it },
+            includePartial = includePartial,
+            onIncludePartialChange = { includePartial = it },
+            busy = busy
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        QuickReviewBatchSizeSection(
+            size = size,
+            parsed = parsed,
+            onSizeChange = { size = it },
+            canSave = !busy && next != null && next != saved,
+            saveLabel = saveLabel,
+            onSave = { next?.let(onSave) },
+            busy = busy
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun QuickReviewLayoutAndBehaviorSection(
+    feedLayout: FeedLayoutMode,
+    onFeedLayoutChange: (FeedLayoutMode) -> Unit,
+    openDetailOnTap: Boolean,
+    onOpenDetailOnTapChange: (Boolean) -> Unit,
+    autoAdvance: Boolean,
+    onAutoAdvanceChange: (Boolean) -> Unit,
+    busy: Boolean
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = "浏览与交互",
+            style = typography.titleMediumEmphasized,
+            color = colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+        )
+        SegmentedListItem(
+            onClick = {},
+            leadingContent = { Icon(painterResource(Res.drawable.grid_view), contentDescription = null) },
+            content = { Text("浏览布局") },
+            supportingContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    val modes = listOf(FeedLayoutMode.MASONRY, FeedLayoutMode.SOCIAL)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        modes.forEachIndexed { idx, option ->
+                            SegmentedButton(
+                                selected = feedLayout == option,
+                                onClick = { onFeedLayoutChange(option) },
+                                enabled = !busy,
+                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = modes.size),
+                                modifier = Modifier.testTag(
+                                    if (option == FeedLayoutMode.MASONRY) "quick_review_layout_masonry" else "quick_review_layout_social"
+                                ),
+                                label = { Text(if (option == FeedLayoutMode.MASONRY) "瀑布流" else "信息流") }
                             )
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.testTag("quick_review_reader_${option.name.lowercase()}")
-                    )
-                }
-            }
-            Text("操作绑定预设", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReaderBindingPreset.entries.forEach { option ->
-                    FilterChip(
-                        selected = bindingPreset == option,
-                        onClick = { onBindingPresetChange(option) },
-                        label = {
-                            Text(
-                                when (option) {
-                                    ReaderBindingPreset.DEFAULT -> "默认"
-                                    ReaderBindingPreset.RIGHT_HANDED -> "右手"
-                                    ReaderBindingPreset.LEFT_HANDED -> "左手"
-                                }
-                            )
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.testTag("quick_review_binding_${option.name.lowercase()}")
-                    )
-                }
-            }
-            Text("阅读方向", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1 to "左开（LTR）", 2 to "右开（RTL）").forEach { (value, label) ->
-                    FilterChip(
-                        selected = readingDirection == value,
-                        onClick = { onReadingDirectionChange(value) },
-                        label = { Text(label) },
-                        enabled = !busy,
-                        modifier = Modifier.testTag("quick_review_direction_$value")
-                    )
-                }
-            }
-            Button(
-                onClick = onOpenBindingEditor,
-                enabled = !busy,
-                modifier = Modifier.testTag("quick_review_open_binding_editor"),
-            ) { Text("编辑操作绑定与轮盘") }
-            ReviewFilterSwitch(
-                "点击图片进入详情页", openDetailOnTap, !busy,
-                modifier = Modifier.testTag("quick_review_open_detail_tap"),
-                description = "关闭后点击图片只标记为已看，留在当前回顾批次。",
-                onChange = { openDetailOnTap = it }
-            )
-            ReviewFilterSwitch(
-                "完成后进入下一批", autoAdvance, !busy,
-                modifier = Modifier.testTag("quick_review_auto_advance"),
-                description = "开启后点「完成」把整批标为已读，并直接开始下一批。",
-                onChange = onAutoAdvanceChange
-            )
-            Text("作品类型", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickReviewMedia.entries.forEach { option ->
-                    FilterChip(media == option, { media = option }, { Text(option.label) }, enabled = !busy)
-                }
-            }
-            Text("作品来源", style = MaterialTheme.typography.titleSmall)
-            if (hasAccount) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickReviewSource.entries.forEach { option ->
-                        FilterChip(source == option, { source = option }, { Text(option.label) }, enabled = !busy)
+                        }
                     }
                 }
-            } else Text("未登录时使用本机浏览历史；登录后可选关注动态与收藏。")
-            ReviewFilterSwitch("过滤已读内容", filterRead, !busy, onChange = { filterRead = it })
-            if (hasAccount && source == QuickReviewSource.BOOKMARKS && filterRead && (media == QuickReviewMedia.NOVELS || !includePartial)) {
-                Text("收藏默认计为已读；已重置的作品可重新回顾。", style = MaterialTheme.typography.bodySmall)
-            }
-            if (media != QuickReviewMedia.NOVELS) {
-                ReviewFilterSwitch(
-                    "保留首张已读、尚未看完的图组", includePartial, filterRead && !busy,
-                    modifier = Modifier.padding(start = 16.dp),
-                    description = "即使首张已读，也从第一张未读图片开始回顾。",
-                    onChange = { includePartial = it }
-                )
-            }
-            Text("每批作品数", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(20, 40, 80, 120, 0).forEach { preset ->
-                    val selected = parsed == preset
-                    FilterChip(
-                        selected = selected,
-                        onClick = { size = if (preset == 0) "" else preset.toString() },
-                        label = { Text(if (preset == 0) "不限" else "$preset 件") },
-                        enabled = !busy
+            },
+            colors = listItemColors,
+            shapes = segmentedListItemShapes(0, 3)
+        )
+        ExpressiveSwitchItem(
+            checked = openDetailOnTap,
+            icon = Res.drawable.view_day,
+            title = "点击图片进入详情页",
+            description = "关闭后点击图片只标记为已看，留在当前回顾批次",
+            index = 1,
+            count = 3,
+            enabled = !busy,
+            modifier = Modifier.testTag("quick_review_open_detail_tap"),
+            onCheckedChange = onOpenDetailOnTapChange
+        )
+        ExpressiveSwitchItem(
+            checked = autoAdvance,
+            icon = Res.drawable.refresh,
+            title = "完成后进入下一批",
+            description = "开启后点「完成」把整批标为已读，并直接开始下一批",
+            index = 2,
+            count = 3,
+            enabled = !busy,
+            modifier = Modifier.testTag("quick_review_auto_advance"),
+            onCheckedChange = onAutoAdvanceChange
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun QuickReviewSourceAndFilterSection(
+    hasAccount: Boolean,
+    media: QuickReviewMedia,
+    onMediaChange: (QuickReviewMedia) -> Unit,
+    source: QuickReviewSource,
+    onSourceChange: (QuickReviewSource) -> Unit,
+    filterRead: Boolean,
+    onFilterReadChange: (Boolean) -> Unit,
+    includePartial: Boolean,
+    onIncludePartialChange: (Boolean) -> Unit,
+    busy: Boolean
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = "作品来源与已读过滤",
+            style = typography.titleMediumEmphasized,
+            color = colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+        )
+        val filterGroupCount = if (media != QuickReviewMedia.NOVELS) 4 else 3
+        SegmentedListItem(
+            onClick = {},
+            leadingContent = { Icon(painterResource(Res.drawable.bookmark), contentDescription = null) },
+            content = { Text("作品类型") },
+            supportingContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        QuickReviewMedia.entries.forEachIndexed { idx, option ->
+                            SegmentedButton(
+                                selected = media == option,
+                                onClick = { onMediaChange(option) },
+                                enabled = !busy,
+                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = QuickReviewMedia.entries.size),
+                                label = { Text(option.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            )
+                        }
+                    }
+                }
+            },
+            colors = listItemColors,
+            shapes = segmentedListItemShapes(0, filterGroupCount)
+        )
+        SegmentedListItem(
+            onClick = {},
+            leadingContent = { Icon(painterResource(Res.drawable.bolt), contentDescription = null) },
+            content = { Text("作品来源") },
+            supportingContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    if (hasAccount) {
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            QuickReviewSource.entries.forEachIndexed { idx, option ->
+                                SegmentedButton(
+                                    selected = source == option,
+                                    onClick = { onSourceChange(option) },
+                                    enabled = !busy,
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = QuickReviewSource.entries.size),
+                                    label = { Text(option.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                )
+                            }
+                        }
+                    } else {
+                        Text("未登录时使用本机浏览历史；登录后可选关注动态与收藏。")
+                    }
+                }
+            },
+            colors = listItemColors,
+            shapes = segmentedListItemShapes(1, filterGroupCount)
+        )
+        ExpressiveSwitchItem(
+            checked = filterRead,
+            icon = Res.drawable.check,
+            title = "过滤已读内容",
+            description = if (hasAccount && source == QuickReviewSource.BOOKMARKS && filterRead && (media == QuickReviewMedia.NOVELS || !includePartial)) {
+                "收藏默认计为已读；已重置的作品可重新回顾"
+            } else {
+                "跳过已看过的作品，仅展示未读内容"
+            },
+            index = 2,
+            count = filterGroupCount,
+            enabled = !busy,
+            onCheckedChange = onFilterReadChange
+        )
+        if (media != QuickReviewMedia.NOVELS) {
+            ExpressiveSwitchItem(
+                checked = includePartial,
+                icon = Res.drawable.restore,
+                title = "保留首张已读、尚未看完的图组",
+                description = "即使首张已读，也从第一张未读图片开始回顾",
+                index = 3,
+                count = filterGroupCount,
+                enabled = filterRead && !busy,
+                onCheckedChange = onIncludePartialChange
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun QuickReviewBatchSizeSection(
+    size: String,
+    parsed: Int?,
+    onSizeChange: (String) -> Unit,
+    canSave: Boolean,
+    saveLabel: String,
+    onSave: () -> Unit,
+    busy: Boolean
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = "批次数量",
+            style = typography.titleMediumEmphasized,
+            color = colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+        )
+        SegmentedListItem(
+            onClick = {},
+            colors = listItemColors,
+            shapes = segmentedListItemShapes(0, 1),
+            content = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                    Text("每批作品数", style = typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(20, 40, 80, 120, 0).forEach { preset ->
+                            FilterChip(
+                                selected = parsed == preset,
+                                onClick = { onSizeChange(if (preset == 0) "" else preset.toString()) },
+                                label = { Text(if (preset == 0) "不限" else "$preset 件") },
+                                enabled = !busy,
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = size,
+                        onValueChange = onSizeChange,
+                        singleLine = true,
+                        enabled = !busy,
+                        shape = shapes.large,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("自定义每批作品数") },
+                        placeholder = { Text("不限") },
+                        isError = parsed == null,
+                        supportingText = {
+                            Text(
+                                if (parsed == null) "请输入正整数，或留空表示不限。"
+                                else "按作品计数，图组算 1 件；留空不限。保存后立即按新批次数生成。"
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
+                    Button(
+                        onClick = onSave,
+                        enabled = canSave,
+                        shape = CircleShape
+                    ) { Text(saveLabel) }
                 }
             }
-            OutlinedTextField(size, { size = it }, singleLine = true, enabled = !busy,
-                label = { Text("自定义每批作品数") }, placeholder = { Text("不限") }, isError = parsed == null,
-                supportingText = { Text(if (parsed == null) "请输入正整数，或留空表示不限。" else "按作品计数，图组算 1 件；留空不限。保存后立即按新批次数生成。") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            Button(onClick = { next?.let(onSave) }, enabled = !busy && next != null && next != saved) { Text(saveLabel) }
-        }
+        )
     }
 }
 
@@ -308,28 +467,3 @@ internal val QuickReviewMedia.label
         QuickReviewMedia.NOVELS -> "仅小说"
         QuickReviewMedia.BOTH -> "图片与小说"
     }
-
-@Composable
-private fun ReviewFilterSwitch(
-    label: String,
-    checked: Boolean,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    description: String? = null,
-    onChange: (Boolean) -> Unit
-) {
-    val color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
-            description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = color) }
-        }
-        Switch(checked, onCheckedChange = null, enabled = enabled)
-    }
-}

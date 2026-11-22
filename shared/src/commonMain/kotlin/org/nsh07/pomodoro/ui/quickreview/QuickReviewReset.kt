@@ -1,5 +1,7 @@
 package org.nsh07.pomodoro.ui.quickreview
 
+import org.ptilo.infrastructure.sync.ReadingStamp
+
 internal enum class QuickReviewResetScope { CURRENT_BATCH, ACCOUNT }
 
 /** Selection-affecting changes must not resume an immutable batch made with old preferences. */
@@ -21,7 +23,11 @@ internal fun QuickReviewAccountSnapshot.resetReading(scope: QuickReviewResetScop
             all[id] = old.copy(
                 status = if (old.status == QuickReviewReadState.SKIPPED) old.status else QuickReviewReadState.UNREAD,
                 seenPages = emptySet(), lastPage = 0, updatedAt = at,
-                revision = old.revision + 1, ignoreBookmarkRead = true
+                revision = old.revision + 1, ignoreBookmarkRead = true,
+                // Clear stale decisions so they cannot be re-uploaded. SKIPPED is re-stamped by
+                // trackLocalReadingChange so it outlives the tombstone.
+                decisionVersion = old.decisionVersion?.takeIf { old.status == QuickReviewReadState.SKIPPED },
+                version = ReadingStamp(), clearedStamp = ReadingStamp()
             )
         }
         return all.values.toList()
