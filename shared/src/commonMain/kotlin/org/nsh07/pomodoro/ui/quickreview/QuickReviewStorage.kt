@@ -79,13 +79,14 @@ class QuickReviewStore(
         accountId: Long?,
         trackSync: Boolean = true,
         decision: Pair<QuickReviewMedia, Long>? = null,
+        reset: QuickReviewResetScope? = null,
         transform: (QuickReviewAccountSnapshot) -> QuickReviewAccountSnapshot
     ) {
         val key = quickReviewAccountKey(accountId)
         val old = account(accountId)
         val next = transform(old)
         if (next == old) return
-        val tracked = if (trackSync && accountId != null) next.trackLocalReadingChange(old, decision, now, newId) else next
+        val tracked = if (trackSync && accountId != null) next.trackLocalReadingChange(old, decision, reset, now, newId) else next
         snapshot = snapshot.copy(accounts = snapshot.accounts + (key to tracked))
         persist()
         if (trackSync && accountId != null) syncDirtyAccount = accountId
@@ -141,7 +142,7 @@ class QuickReviewStore(
 
     /** Reset persisted marks, not Pixiv bookmarks or recommendation history. */
     internal fun resetReadState(accountId: Long?, scope: QuickReviewResetScope) {
-        updateAccount(accountId) { account -> account.resetReading(scope, now()) }
+        updateAccount(accountId, reset = scope) { account -> account.resetReading(scope, now()) }
         // Recovery must not resurrect marks or batches that the user explicitly reset.
         quickReviewAtomicWrite(fs, "$file.bak", json.encodeToString(snapshot))
     }

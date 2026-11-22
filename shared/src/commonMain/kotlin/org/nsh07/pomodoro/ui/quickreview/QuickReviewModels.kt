@@ -3,6 +3,7 @@ package org.nsh07.pomodoro.ui.quickreview
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import org.ptilo.infrastructure.sync.ReadingDecisionVersion
+import org.ptilo.infrastructure.sync.ReadingStamp
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 
@@ -25,7 +26,11 @@ data class QuickReviewWorkState(
     val seenPages: Set<Int> = emptySet(),
     // Explicit reset overrides the read status inferred from an existing remote bookmark.
     val ignoreBookmarkRead: Boolean = false,
-    val decisionVersion: ReadingDecisionVersion? = null
+    val decisionVersion: ReadingDecisionVersion? = null,
+    /** Logical generation of the last change to this row; zero = legacy/undated. */
+    val version: ReadingStamp = ReadingStamp(),
+    /** Non-null after an explicit reset; zero is the sentinel replaced by a real generation on sync. */
+    val clearedStamp: ReadingStamp? = null
 )
 
 /**

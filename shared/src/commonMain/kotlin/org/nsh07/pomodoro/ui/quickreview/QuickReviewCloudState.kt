@@ -12,6 +12,7 @@ import org.ptilo.infrastructure.sync.ReadingReviewBatch
 import org.ptilo.infrastructure.sync.ReadingReviewPreferences
 import org.ptilo.infrastructure.sync.ReadingReviewState
 import org.ptilo.infrastructure.sync.ReadingStamp
+import org.ptilo.infrastructure.sync.ReadingTombstone
 import org.ptilo.infrastructure.sync.ReadingWorkKind
 import org.ptilo.infrastructure.sync.ReadingWorkRef
 import org.ptilo.infrastructure.sync.SeenWork
@@ -25,7 +26,8 @@ data class QuickReviewSyncMetadata(
     @SerialName("pf") val preferences: ReadingStamp? = null,
     val closed: Set<String> = emptySet(),
     val latestStarted: ReadingBatchOrigin? = null,
-    val pendingReview: ReadingReviewState? = null
+    val pendingReview: ReadingReviewState? = null,
+    val marksCleared: ReadingStamp = ReadingStamp()
 )
 
 private fun QuickReviewReadState.decision() = when (this) {
@@ -37,6 +39,7 @@ private fun QuickReviewReadState.decision() = when (this) {
 internal fun QuickReviewAccountSnapshot.trackLocalReadingChange(
     old: QuickReviewAccountSnapshot,
     decision: Pair<QuickReviewMedia, Long>?,
+    reset: QuickReviewResetScope?,
     now: () -> Long,
     newId: () -> String
 ): QuickReviewAccountSnapshot {
@@ -65,49 +68,128 @@ internal fun QuickReviewAccountSnapshot.trackLocalReadingChange(
         metadata = metadata.copy(cursor = stamp())
     }
     if (preferences != old.preferences) metadata = metadata.copy(preferences = stamp())
-    if (decision == null) return copy(sync = metadata)
+
+    // Stamp every row whose readable content changed, including page-only views (no decision argument).
+    fun restamp(media: QuickReviewMedia): List<QuickReviewWorkState> {
+        val before = old.marksFor(media).associateBy { it.workId }
+        return marksFor(media).map { state ->
+            val prev = before[state.workId]
+            val changed = prev == null || prev.status != state.status || prev.seenPages != state.seenPages ||
+                prev.lastPage != state.lastPage || prev.decisionVersion != state.decisionVersion ||
+                prev.clearedStamp != state.clearedStamp
+            if (changed) state.copy(version = stamp()) else state
+        }
+    }
+    var nextWorks = restamp(QuickReviewMedia.ILLUSTRATIONS)
+    var nextNovels = restamp(QuickReviewMedia.NOVELS)
+
+    if (reset != null) {
+        val clear = stamp()
+        if (reset == QuickReviewResetScope.ACCOUNT) metadata = metadata.copy(marksCleared = clear)
+        // An already-cleared row keeps its original tombstone; a fresh reset only stamps new targets.
+        fun applyClear(media: QuickReviewMedia): List<QuickReviewWorkState> {
+            val before = old.marksFor(media).associateBy { it.workId }
+            val states = if (media == QuickReviewMedia.NOVELS) nextNovels else nextWorks
+            return states.map { state ->
+                if (state.clearedStamp == null || before[state.workId]?.clearedStamp != null) state else state.copy(
+                    clearedStamp = clear,
+                    version = clear,
+                    // SKIPPED is preserved on reset; re-stamp it so it outlives the tombstone.
+                    decisionVersion = if (state.status == QuickReviewReadState.SKIPPED)
+                        ReadingDecisionVersion(ReadingDecision.SKIP, ReadingStamp(clear.tick + 1, clear.device))
+                    else null
+                )
+            }
+        }
+        nextWorks = applyClear(QuickReviewMedia.ILLUSTRATIONS)
+        nextNovels = applyClear(QuickReviewMedia.NOVELS)
+        // Keep the local clock strictly ahead of the SKIP re-stamp above.
+        metadata = metadata.copy(tick = maxOf(metadata.tick, clear.tick + 1))
+    }
+
+    if (decision == null) return copy(works = nextWorks, novels = nextNovels, sync = metadata)
     val (media, id) = decision
-    val states = marksFor(media).map { state ->
+    fun decide(states: List<QuickReviewWorkState>) = states.map { state ->
         if (state.workId != id) state else state.copy(decisionVersion = ReadingDecisionVersion(state.status.decision(), stamp()))
     }
-    return if (media == QuickReviewMedia.NOVELS) copy(sync = metadata, novels = states) else copy(sync = metadata, works = states)
+    return if (media == QuickReviewMedia.NOVELS)
+        copy(works = nextWorks, novels = decide(nextNovels), sync = metadata)
+    else
+        copy(works = decide(nextWorks), novels = nextNovels, sync = metadata)
 }
 
-internal fun QuickReviewAccountSnapshot.cloudMarks() = ReadingMarks(
-    (works.mapNotNull { it.cloudWork(ReadingWorkKind.IMAGE) } + novels.mapNotNull { it.cloudWork(ReadingWorkKind.NOVEL) })
-)
+internal fun QuickReviewAccountSnapshot.cloudMarks(): ReadingMarks {
+    val rows = works.mapNotNull { it.cloudWork(ReadingWorkKind.IMAGE) } + novels.mapNotNull { it.cloudWork(ReadingWorkKind.NOVEL) }
+    val tombstones = works.mapNotNull { state ->
+        state.clearedStamp?.takeIf { it > ReadingStamp() }
+            ?.let { ReadingTombstone(ReadingWorkRef(ReadingWorkKind.IMAGE, state.workId), it) }
+    } + novels.mapNotNull { state ->
+        state.clearedStamp?.takeIf { it > ReadingStamp() }
+            ?.let { ReadingTombstone(ReadingWorkRef(ReadingWorkKind.NOVEL, state.workId), it) }
+    }
+    return ReadingMarks(rows, tombstones, sync.marksCleared)
+}
 
 private fun QuickReviewWorkState.cloudWork(kind: ReadingWorkKind): SeenWork? {
     val pages = seenPages.ifEmpty { if (status == QuickReviewReadState.VIEWED) setOf(0) else emptySet() }
     val decision = decisionVersion ?: status.decision().takeUnless { it == ReadingDecision.AUTOMATIC }
         ?.let { ReadingDecisionVersion(it, ReadingStamp()) }
-    return if (workId > 0 && (pages.isNotEmpty() || decision != null)) SeenWork(ReadingWorkRef(kind, workId), pages, decision) else null
+    return if (workId > 0 && (pages.isNotEmpty() || decision != null))
+        SeenWork(ReadingWorkRef(kind, workId), pages, decision, version) else null
 }
 
 internal fun QuickReviewAccountSnapshot.withCloudMarks(marks: ReadingMarks): QuickReviewAccountSnapshot {
     var tick = sync.tick
+    fun observe(stamp: ReadingStamp) { tick = maxOf(tick, stamp.tick) }
+    marks.works.forEach { row ->
+        observe(row.version)
+        row.decision?.let { observe(it.version) }
+    }
+    marks.cleared.forEach { observe(it.cleared) }
+    observe(marks.clearedThrough)
+
+    val clearedByWork = marks.cleared.associate { it.work to it.cleared }
+    fun clearFor(work: ReadingWorkRef) = maxOf(marks.clearedThrough, clearedByWork[work] ?: ReadingStamp())
+
+    // Apply clears to local rows too: an absent remote row must not keep a reset read alive.
+    fun applyClear(current: List<QuickReviewWorkState>, kind: ReadingWorkKind) = current.map { state ->
+        val clear = clearFor(ReadingWorkRef(kind, state.workId))
+        if (clear <= ReadingStamp() || state.version > clear) state else state.copy(
+            status = if (state.status == QuickReviewReadState.SKIPPED) state.status else QuickReviewReadState.UNREAD,
+            seenPages = emptySet(), lastPage = 0, version = clear, clearedStamp = clear,
+            ignoreBookmarkRead = true, revision = state.revision + 1
+        )
+    }
+
     fun apply(current: List<QuickReviewWorkState>, kind: ReadingWorkKind): List<QuickReviewWorkState> {
         val indexed = current.associateBy { it.workId }.toMutableMap()
-        for ((work, pages, decision) in marks.works) {
-            if (work.kind != kind) continue
-            tick = maxOf(tick, decision?.version?.tick ?: 0)
-            val state = indexed[work.id] ?: QuickReviewWorkState(work.id)
-            val status = when (decision?.decision) {
+        for (row in marks.works) {
+            if (row.work.kind != kind) continue
+            val clear = clearFor(row.work)
+            if (clear > ReadingStamp() && row.version <= clear) continue
+            val state = indexed[row.work.id] ?: QuickReviewWorkState(row.work.id)
+            val status = when (row.decision?.decision) {
                 ReadingDecision.READ -> QuickReviewReadState.READ
                 ReadingDecision.SKIP -> QuickReviewReadState.SKIPPED
-                else -> if (pages.isEmpty()) QuickReviewReadState.UNREAD else QuickReviewReadState.VIEWED
+                else -> if (row.pages.isEmpty()) QuickReviewReadState.UNREAD else QuickReviewReadState.VIEWED
             }
-            if (state.status != status || state.seenPages != pages || state.decisionVersion != decision) {
-                val decisionChanged = state.cloudWork(kind)?.decision != decision
-                indexed[work.id] = state.copy(status = status, seenPages = pages, decisionVersion = decision,
-                    revision = if (decisionChanged) state.revision + 1 else state.revision)
+            if (state.status != status || state.seenPages != row.pages || state.decisionVersion != row.decision || state.version != row.version) {
+                val decisionChanged = state.cloudWork(kind)?.decision != row.decision
+                indexed[row.work.id] = state.copy(
+                    status = status, seenPages = row.pages, decisionVersion = row.decision,
+                    version = maxOf(state.version, row.version), ignoreBookmarkRead = false,
+                    revision = if (decisionChanged) state.revision + 1 else state.revision
+                )
             }
         }
         return indexed.values.toList()
     }
-    val images = apply(works, ReadingWorkKind.IMAGE)
-    val novels = apply(novels, ReadingWorkKind.NOVEL)
-    return copy(works = images, novels = novels, sync = sync.copy(tick = tick))
+
+    return copy(
+        works = apply(applyClear(works, ReadingWorkKind.IMAGE), ReadingWorkKind.IMAGE),
+        novels = apply(applyClear(novels, ReadingWorkKind.NOVEL), ReadingWorkKind.NOVEL),
+        sync = sync.copy(tick = tick, marksCleared = maxOf(sync.marksCleared, marks.clearedThrough))
+    )
 }
 
 internal fun QuickReviewAccountSnapshot.cloudReview(): ReadingReviewState {

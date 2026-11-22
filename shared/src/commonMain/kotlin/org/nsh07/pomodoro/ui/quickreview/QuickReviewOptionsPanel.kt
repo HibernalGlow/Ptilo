@@ -2,20 +2,25 @@ package org.nsh07.pomodoro.ui.quickreview
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,10 +35,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
+import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.domain.FeedLayoutMode
-import org.ptilo.core.domain.ImageReaderMode
-import org.ptilo.core.domain.ReaderBindingPreset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,13 +52,6 @@ internal fun QuickReviewOptionsPanel(
     onReset: (QuickReviewResetScope) -> Unit,
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
-    imageReaderMode: ImageReaderMode = ImageReaderMode.PAGED,
-    onImageReaderModeChange: (ImageReaderMode) -> Unit = {},
-    bindingPreset: ReaderBindingPreset = ReaderBindingPreset.DEFAULT,
-    onBindingPresetChange: (ReaderBindingPreset) -> Unit = {},
-    readingDirection: Int = 1,
-    onReadingDirectionChange: (Int) -> Unit = {},
-    onOpenBindingEditor: () -> Unit = {},
     autoAdvance: Boolean = false,
     onAutoAdvanceChange: (Boolean) -> Unit = {}
 ) {
@@ -64,10 +62,17 @@ internal fun QuickReviewOptionsPanel(
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         QuickReviewOptionsContent(
-            preferences, hasAccount, hasBatch, busy, onDismiss, onSave, onReset,
-            feedLayout, onFeedLayoutChange, imageReaderMode, onImageReaderModeChange,
-            bindingPreset, onBindingPresetChange, readingDirection, onReadingDirectionChange,
-            onOpenBindingEditor, autoAdvance, onAutoAdvanceChange
+            preferences = preferences,
+            hasAccount = hasAccount,
+            hasBatch = hasBatch,
+            busy = busy,
+            onDismiss = onDismiss,
+            onSave = onSave,
+            onReset = onReset,
+            feedLayout = feedLayout,
+            onFeedLayoutChange = onFeedLayoutChange,
+            autoAdvance = autoAdvance,
+            onAutoAdvanceChange = onAutoAdvanceChange
         )
     }
 }
@@ -83,13 +88,6 @@ private fun QuickReviewOptionsContent(
     onReset: (QuickReviewResetScope) -> Unit,
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
-    imageReaderMode: ImageReaderMode = ImageReaderMode.PAGED,
-    onImageReaderModeChange: (ImageReaderMode) -> Unit = {},
-    bindingPreset: ReaderBindingPreset = ReaderBindingPreset.DEFAULT,
-    onBindingPresetChange: (ReaderBindingPreset) -> Unit = {},
-    readingDirection: Int = 1,
-    onReadingDirectionChange: (Int) -> Unit = {},
-    onOpenBindingEditor: () -> Unit = {},
     autoAdvance: Boolean = false,
     onAutoAdvanceChange: (Boolean) -> Unit = {}
 ) {
@@ -98,22 +96,25 @@ private fun QuickReviewOptionsContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("回顾设置", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            Text("回顾设置", Modifier.weight(1f).semantics { heading() }, style = typography.headlineSmall)
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("关闭") }
         }
         QuickReviewSettingsContent(
-            preferences, hasAccount, onSave, busy = busy, saveLabel = "保存并应用",
-            feedLayout = feedLayout, onFeedLayoutChange = onFeedLayoutChange,
-            imageReaderMode = imageReaderMode, onImageReaderModeChange = onImageReaderModeChange,
-            bindingPreset = bindingPreset, onBindingPresetChange = onBindingPresetChange,
-            readingDirection = readingDirection, onReadingDirectionChange = onReadingDirectionChange,
-            onOpenBindingEditor = onOpenBindingEditor,
-            autoAdvance = autoAdvance, onAutoAdvanceChange = onAutoAdvanceChange
+            saved = preferences,
+            hasAccount = hasAccount,
+            onSave = onSave,
+            busy = busy,
+            saveLabel = "保存并应用",
+            feedLayout = feedLayout,
+            onFeedLayoutChange = onFeedLayoutChange,
+            autoAdvance = autoAdvance,
+            onAutoAdvanceChange = onAutoAdvanceChange
         )
         QuickReviewResetSection(hasBatch, hasAccount, busy, onReset)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickReviewResetSection(
     hasBatch: Boolean,
@@ -122,22 +123,44 @@ internal fun QuickReviewResetSection(
     onReset: (QuickReviewResetScope) -> Unit
 ) {
     var pending by rememberSaveable { mutableStateOf<QuickReviewResetScope?>(null) }
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("修复已读记录", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "清除误标的已读及逐页阅读进度，同时移除旧回顾批次。不会取消收藏、删除作品或推荐历史，也不影响其他账号；已跳过记录保留。",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            if (hasBatch) {
-                OutlinedButton(onClick = { pending = QuickReviewResetScope.CURRENT_BATCH }, enabled = !busy) {
-                    Text("重置本批已读")
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = "修复已读记录",
+            style = typography.titleMediumEmphasized,
+            color = colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+        )
+        SegmentedListItem(
+            onClick = {},
+            colors = listItemColors,
+            shapes = segmentedListItemShapes(0, 1),
+            content = {
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "清除误标的已读及逐页阅读进度，同时移除旧回顾批次。不会取消收藏、删除作品或推荐历史，也不影响其他账号；已跳过记录保留。",
+                        style = typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (hasBatch) {
+                            OutlinedButton(
+                                onClick = { pending = QuickReviewResetScope.CURRENT_BATCH },
+                                enabled = !busy,
+                                shape = CircleShape
+                            ) {
+                                Text("重置本批已读")
+                            }
+                        }
+                        TextButton(
+                            onClick = { pending = QuickReviewResetScope.ACCOUNT },
+                            enabled = !busy
+                        ) {
+                            Text(if (hasAccount) "重置当前账号全部已读" else "重置本机游客已读")
+                        }
+                    }
                 }
             }
-            TextButton(onClick = { pending = QuickReviewResetScope.ACCOUNT }, enabled = !busy) {
-                Text(if (hasAccount) "重置当前账号全部已读" else "重置本机游客已读")
-            }
-        }
+        )
     }
     pending?.let { scope ->
         AlertDialog(
