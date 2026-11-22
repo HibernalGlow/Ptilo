@@ -16,6 +16,8 @@ data class ReaderPreferences(
     val font: String = "serif",
     val mode: String = "scroll",
     val rightToLeft: Boolean = false,
+    /** true = Kototoro engine-driven page placement; false = classic pager/scroll. */
+    val engineLayout: Boolean = true,
     val theme: String = "paper",
     val foreground: Long = 0xFF302B25,
     val background: Long = 0xFFF5EFDF,

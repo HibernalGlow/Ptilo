@@ -26,6 +26,10 @@ data class ArtworkDetailSettings(
     val hideSingleArtworkTab: Boolean = true,
     val detailMediaSpotlightDefault: Boolean = false,
     val detailMediaSpotlightByContext: Map<String, Boolean> = emptyMap(),
+    val detailMediaSpotlightOverflowSidebar: Boolean = false,
+    val detailMediaSpotlightShowToolbar: Boolean = true,
+    val detailMediaSpotlightHoverToRestore: Boolean = false,
+    val detailMediaSpotlightHoverRestoreDelayMs: Int = 450,
 ) {
     fun isMediaSpotlightDefault(context: DetailSpotlightContext): Boolean =
         detailMediaSpotlightByContext[context.name]

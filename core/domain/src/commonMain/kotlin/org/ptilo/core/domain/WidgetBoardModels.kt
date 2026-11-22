@@ -27,6 +27,7 @@ data class WidgetSpan(
     companion object {
         val COMPACT_1X1 = WidgetSpan(cols = 1, rows = 1)
         val WIDE_2X1 = WidgetSpan(cols = 2, rows = 1)
+        val WIDE_3X1 = WidgetSpan(cols = 3, rows = 1)
         val SQUARE_2X2 = WidgetSpan(cols = 2, rows = 2)
         val BANNER_4X1 = WidgetSpan(cols = 4, rows = 1)
         val EXPANDED_4X2 = WidgetSpan(cols = 4, rows = 2)
