@@ -62,6 +62,8 @@ import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.ImageReaderMode
+import org.ptilo.core.domain.ReaderBindingPreset
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.settings
 
@@ -91,7 +93,7 @@ internal sealed interface QuickReviewCommand {
 }
 
 internal enum class QuickReviewAction : QuickReviewCommand {
-    Start, Previous, Next, PreviousBatch, NextBatch, Open, Read, Skip, Undo, Clear, LoadImages
+    Start, Previous, Next, PreviousBatch, NextBatch, CompleteBatch, Open, Read, Skip, Undo, Clear, LoadImages
 }
 
 /**
@@ -118,7 +120,8 @@ internal fun QuickReviewPage(
     onSearchTag: ((String) -> Unit)? = null,
     onMinimize: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
-    bottomBarTrailingSlot: (@Composable () -> Unit)? = null
+    bottomBarTrailingSlot: (@Composable () -> Unit)? = null,
+    onUpdateSettings: (PtiloSettings) -> Unit = {}
 ) {
     var showOptions by rememberSaveable { mutableStateOf(false) }
     if (showOptions) {
@@ -129,7 +132,13 @@ internal fun QuickReviewPage(
             onSave = { showOptions = false; onAction(QuickReviewCommand.SavePreferences(it)) },
             onReset = { showOptions = false; onAction(QuickReviewCommand.ResetRead(it)) },
             feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
-            onFeedLayoutChange = { mode -> updateFeedLayout?.invoke(FeedLayoutDestination.QUICK_REVIEW, mode) }
+            onFeedLayoutChange = { mode -> updateFeedLayout?.invoke(FeedLayoutDestination.QUICK_REVIEW, mode) },
+            autoAdvance = settings.ptiloExtensions.completeBatchAdvances,
+            onAutoAdvanceChange = { enabled ->
+                onUpdateSettings(
+                    settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(completeBatchAdvances = enabled))
+                )
+            }
         )
     }
     val batch = state.batch
@@ -299,6 +308,7 @@ internal fun QuickReviewPage(
                 canGoNextSavedBatch = state.canGoNextSavedBatch,
                 onPreviousBatch = { onAction(QuickReviewAction.PreviousBatch) },
                 onNextBatch = { onAction(QuickReviewAction.NextBatch) },
+                onCompleteBatch = { onAction(QuickReviewAction.CompleteBatch) },
                 onEndBatch = { confirmClear = true },
                 onOpenSettings = { showOptions = true },
                 onMinimize = onMinimize,

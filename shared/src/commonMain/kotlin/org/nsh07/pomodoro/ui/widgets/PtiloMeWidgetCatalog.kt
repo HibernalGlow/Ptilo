@@ -38,6 +38,8 @@ val DEFAULT_ME_WIDGET_PLACEMENTS: List<WidgetPlacement> = listOf(
 internal val ME_STANDARD_SPANS = listOf(
     WidgetSpan.COMPACT_1X1,
     WidgetSpan.WIDE_2X1,
+    WidgetSpan.WIDE_3X1,
+    WidgetSpan.BANNER_4X1,
     WidgetSpan.SQUARE_2X2,
     WidgetSpan.EXPANDED_4X2
 )
@@ -45,5 +47,7 @@ internal val ME_STANDARD_SPANS = listOf(
 internal val ME_COMPACT_TO_SQUARE_SPANS = listOf(
     WidgetSpan.COMPACT_1X1,
     WidgetSpan.WIDE_2X1,
+    WidgetSpan.WIDE_3X1,
+    WidgetSpan.BANNER_4X1,
     WidgetSpan.SQUARE_2X2
 )

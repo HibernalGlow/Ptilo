@@ -103,10 +103,11 @@ class QuickReviewLayoutTest {
 
         onNodeWithTag("quick_review_prev_batch").performClick()
         onNodeWithTag("quick_review_next_batch").performClick()
+        onNodeWithTag("quick_review_complete_batch").performClick()
         onNodeWithTag("quick_review_minimize").performClick()
         onNodeWithTag("quick_review_close").performClick()
         assertEquals(
-            listOf("PreviousBatch", "NextBatch", "MINIMIZE", "CLOSE"),
+            listOf("PreviousBatch", "NextBatch", "CompleteBatch", "MINIMIZE", "CLOSE"),
             actions.toList()
         )
 
@@ -154,6 +155,7 @@ class QuickReviewLayoutTest {
         onNodeWithTag("quick_review_layout_masonry").assertIsDisplayed()
         onNodeWithTag("quick_review_layout_social").assertIsDisplayed()
         onNodeWithTag("quick_review_open_detail_tap").assertIsDisplayed()
+        onNodeWithTag("quick_review_auto_advance").assertIsDisplayed()
         onNodeWithTag("quick_review_layout_social").performClick()
         waitForIdle()
         assertEquals(listOf(FeedLayoutMode.SOCIAL), applied.toList())

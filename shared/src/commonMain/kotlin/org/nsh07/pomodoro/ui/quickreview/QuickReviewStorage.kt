@@ -311,6 +311,38 @@ class QuickReviewStore(
         return requireNotNull(token)
     }
 
+    /** One-shot completion: mark every work in the current batch as read. */
+    internal fun markBatchRead(accountId: Long?, at: Long = now()): Int {
+        var count = 0
+        updateAccount(accountId) { account ->
+            val batch = account.currentBatch ?: return@updateAccount account
+            val workIds = batch.works.map { it.id }.toSet()
+            val novelIds = batch.novels.map { it.id }.toSet()
+            count = workIds.size + novelIds.size
+            account.copy(
+                works = account.works.withReadStatus(workIds, at),
+                novels = account.novels.withReadStatus(novelIds, at)
+            )
+        }
+        return count
+    }
+
+    private fun List<QuickReviewWorkState>.withReadStatus(ids: Set<Long>, at: Long): List<QuickReviewWorkState> {
+        if (ids.isEmpty()) return this
+        val updated = map { state ->
+            if (state.workId in ids && state.status != QuickReviewReadState.READ) {
+                state.copy(status = QuickReviewReadState.READ, updatedAt = at, revision = state.revision + 1)
+            } else state
+        }.toMutableList()
+        val known = updated.mapTo(HashSet()) { it.workId }
+        ids.forEach { id ->
+            if (id !in known) updated += QuickReviewWorkState(
+                workId = id, status = QuickReviewReadState.READ, updatedAt = at, revision = 1
+            )
+        }
+        return updated
+    }
+
     fun markSkipped(
         accountId: Long?, workId: Long, at: Long = now(), media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
     ): QuickReviewWorkState {

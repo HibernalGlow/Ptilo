@@ -1,0 +1,284 @@
+package org.nsh07.pomodoro.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
+import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
+import org.ptilo.core.domain.PtiloSettings
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.bolt
+import tomato.shared.generated.resources.check
+import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.contrast
+import tomato.shared.generated.resources.favorite
+import tomato.shared.generated.resources.gavel
+import tomato.shared.generated.resources.grid_view
+import tomato.shared.generated.resources.query_stats
+import tomato.shared.generated.resources.refresh
+import tomato.shared.generated.resources.restore
+
+@Composable
+internal fun QuickReviewSettingsDetailPane(
+    settings: PtiloSettings,
+    bottomPadding: Dp,
+    onBack: (() -> Unit)? = null,
+    initialJumpItemIndex: Int? = null,
+    onUpdateSettings: (PtiloSettings) -> Unit
+) {
+    DetailPaneScaffold(
+        title = "快速回顾",
+        subtitle = "浏览布局、多图查看、操作绑定、作品来源与未读过滤",
+        bottomPadding = bottomPadding,
+        initialJumpItemIndex = initialJumpItemIndex,
+        onBack = onBack
+    ) {
+        item(key = "quick-review") {
+            org.nsh07.pomodoro.ui.quickreview.QuickReviewSettingsItem(settings, onUpdateSettings)
+        }
+    }
+}
+
+@Composable
+internal fun BrowseSettingsDetailPane(
+    settings: PtiloSettings,
+    bottomPadding: Dp,
+    onBack: (() -> Unit)? = null,
+    initialJumpItemIndex: Int? = null,
+    onUpdateSettings: (PtiloSettings) -> Unit
+) {
+    val jumpSections = remember {
+        listOf(
+            SettingJumpSection("足迹、收藏与关注", 0, Res.drawable.favorite),
+            SettingJumpSection("已收藏作品过滤", 8, Res.drawable.grid_view),
+            SettingJumpSection("小说与评论过滤", 14, Res.drawable.gavel)
+        )
+    }
+    DetailPaneScaffold(
+        title = "浏览与过滤",
+        subtitle = "足迹历史、私密收藏与关注、已收藏过滤、小说字数与评论过滤",
+        bottomPadding = bottomPadding,
+        sections = jumpSections,
+        initialJumpItemIndex = initialJumpItemIndex,
+        onBack = onBack
+    ) {
+        // 0: 第 1 组：浏览足迹、收藏与关注偏好
+        item {
+            Text(
+                text = "足迹、收藏与关注",
+                style = typography.titleMediumEmphasized,
+                color = colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+        // 1
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.saveViewHistory,
+                icon = Res.drawable.restore,
+                title = "记录足迹",
+                description = "查看作品时保存到历史足迹",
+                index = 0, count = 6,
+                onCheckedChange = { onUpdateSettings(settings.copy(history = settings.history.copy(saveViewHistory = it))) }
+            )
+        }
+        // 2
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.showRelatedWhenStar,
+                icon = Res.drawable.bolt,
+                title = "收藏后自动插入相关推荐",
+                description = "在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方并同步更新推荐历史",
+                index = 1, count = 6,
+                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(showRelatedWhenStar = it))) }
+            )
+        }
+        // 3
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.privateStar,
+                icon = Res.drawable.favorite,
+                title = "默认私密收藏",
+                description = "添加收藏时默认使用私密收藏模式",
+                index = 2, count = 6,
+                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(privateStar = it))) }
+            )
+        }
+        // 4
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.deleteStarIllust,
+                icon = Res.drawable.clear,
+                title = "允许取消收藏",
+                description = "再次点击已收藏按钮时取消收藏",
+                index = 3, count = 6,
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(deleteStarIllust = it))) }
+            )
+        }
+        // 5
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.autoFollowAfterStar,
+                icon = Res.drawable.check,
+                title = "收藏后自动关注",
+                description = "收藏画作后自动关注该作者",
+                index = 4, count = 6,
+                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(autoFollowAfterStar = it))) }
+            )
+        }
+        // 6
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.privateFollow,
+                icon = Res.drawable.contrast,
+                title = "默认私密关注",
+                description = "关注画师时默认使用私密关注模式",
+                index = 5, count = 6,
+                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(privateFollow = it))) }
+            )
+        }
+
+        // 7
+        item { Spacer(Modifier.height(14.dp)) }
+
+        // 8: 第 2 组：已收藏过滤
+        item {
+            Text(
+                text = "已收藏作品过滤",
+                style = typography.titleMediumEmphasized,
+                color = colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+        // 9
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.filterRankBookmarked,
+                icon = Res.drawable.grid_view,
+                title = "榜单过滤已收藏",
+                description = "在日榜/周榜/月榜中自动过滤已收藏的作品",
+                index = 0, count = 4,
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(filterRankBookmarked = it))) }
+            )
+        }
+        // 10
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.filterRecmdBookmarked,
+                icon = Res.drawable.bolt,
+                title = "推荐流过滤已收藏",
+                description = "在首页发现推荐流中自动过滤已收藏的作品",
+                index = 1, count = 4,
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(filterRecmdBookmarked = it))) }
+            )
+        }
+        // 11
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.searchFilterBookmarked,
+                icon = Res.drawable.query_stats,
+                title = "搜索过滤已收藏",
+                description = "在搜索结果中自动过滤已收藏的作品",
+                index = 2, count = 4,
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(searchFilterBookmarked = it))) }
+            )
+        }
+        // 12
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.autoLoadMoreRecommendations,
+                icon = Res.drawable.refresh,
+                title = "推荐页自动向下加载",
+                description = "滚动接近推荐列表底部时自动加载下一页，并同步更新当前推荐历史批次",
+                index = 3, count = 4,
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(autoLoadMoreRecommendations = it))) }
+            )
+        }
+
+        // 13
+        item { Spacer(Modifier.height(14.dp)) }
+
+        // 14: 第 3 组：评论过滤与小说长度过滤
+        item {
+            Text(
+                text = "小说与评论过滤",
+                style = typography.titleMediumEmphasized,
+                color = colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+        // 15
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.filterComment,
+                icon = Res.drawable.gavel,
+                title = "过滤垃圾评论",
+                description = "自动拦截纯表情、滥发与广告引流评论",
+                index = 0, count = 2,
+                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(filterComment = it))) }
+            )
+        }
+        // 16
+        item {
+            SegmentedListItem(
+                onClick = {},
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(1, 2),
+                content = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                        Text("小说过滤规则（0 或留空表示不限）", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = if (settings.novelFilterMinTextLength <= 0) "" else settings.novelFilterMinTextLength.toString(),
+                                onValueChange = { onUpdateSettings(settings.copy(
+                                    novelReader = settings.novelReader.copy(
+                                        novelFilterMinTextLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0,
+                                    ),
+                                )) },
+                                label = { Text("最小字数") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = if (settings.novelFilterMaxTextLength <= 0) "" else settings.novelFilterMaxTextLength.toString(),
+                                onValueChange = { onUpdateSettings(settings.copy(
+                                    novelReader = settings.novelReader.copy(
+                                        novelFilterMaxTextLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0,
+                                    ),
+                                )) },
+                                label = { Text("最大字数") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = if (settings.novelFilterMaxTagNameLength <= 0) "" else settings.novelFilterMaxTagNameLength.toString(),
+                            onValueChange = { onUpdateSettings(settings.copy(
+                                novelReader = settings.novelReader.copy(
+                                    novelFilterMaxTagNameLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0,
+                                ),
+                            )) },
+                            label = { Text("标签最大长度（过滤引流广告）") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            )
+        }
+    }
+}

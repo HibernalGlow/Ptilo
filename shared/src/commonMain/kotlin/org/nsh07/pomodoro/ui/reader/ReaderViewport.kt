@@ -112,11 +112,13 @@ internal fun ReaderViewport(
             .fillMaxSize()
             .background(preferences.paper())
             .safeDrawingPadding()
-            .readerSingleTap(session, preferences.mode, preferences.rightToLeft) { tap, widthPx ->
+            .readerSingleTap(session, preferences.mode, preferences.rightToLeft, preferences.engineLayout) { tap, widthPx ->
                 if (session.selection != null) {
                     session.selection = null
                     return@readerSingleTap
                 }
+                // Engine mode handles its own taps inside NovelEngineViewport.
+                if (preferences.engineLayout) return@readerSingleTap
                 val handler = pagedTapHandler
                 if (preferences.mode == "paged" && handler != null) handler(tap, widthPx)
                 else onToggleChrome()
@@ -146,7 +148,26 @@ internal fun ReaderViewport(
                 ?: session.content?.title.orEmpty()
         }
         val viewport = Modifier.width(width).fillMaxHeight().padding(horizontal = preferences.horizontalMargin.dp, vertical = preferences.verticalMargin.dp)
-        if (preferences.mode == "paged") {
+        if (preferences.engineLayout) {
+            NovelEngineViewport(
+                layout = current,
+                session = session,
+                preferences = preferences,
+                settings = settings,
+                style = style,
+                speech = speech,
+                innerWidthPx = innerWidth,
+                innerHeightPx = innerHeight,
+                // The padded content box equals innerWidth × innerHeight; the scene's page size
+                // must match the viewport SceneCanvas is given, or pages misalign.
+                viewportWidthPx = innerWidth.toFloat(),
+                viewportHeightPx = innerHeight.toFloat(),
+                autoScroll = autoScroll,
+                onToggleChrome = onToggleChrome,
+                onMessage = onMessage,
+                modifier = viewport,
+            )
+        } else if (preferences.mode == "paged") {
             val pager = rememberPagerState(initialPage = current.pageAt(session.offset), pageCount = { current.pages.size })
             var restoring by remember { mutableStateOf(true) }
             LaunchedEffect(layoutRevision, session.seekRevision) {
@@ -273,7 +294,7 @@ private fun ReaderCompactFooter(chapterTitle: String, progressText: String, ink:
 }
 
 @Composable
-private fun ReaderPieceView(
+internal fun ReaderPieceView(
     piece: ReaderPiece,
     session: ReaderSession,
     style: TextStyle,
@@ -374,7 +395,7 @@ private fun ReaderPieceView(
  * 在 [PointerEventPass.Initial] 通道轻量监听“短按单击”（不消费事件），
  * 既避免被正文里的只读 `BasicTextField` 吞掉单击，又完整保留长按选词批注、链接点击与上下滚动/翻页。
  */
-private fun Modifier.readerSingleTap(
+internal fun Modifier.readerSingleTap(
     vararg keys: Any?,
     onTap: (position: Offset, widthPx: Int) -> Unit
 ): Modifier = pointerInput(keys = keys) {

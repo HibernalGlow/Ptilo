@@ -79,7 +79,8 @@ fun PtiloWidgetGrid(
     modifier: Modifier = Modifier,
     cellHeight: Dp = 144.dp,
     spacing: Dp = 12.dp,
-    headerTitle: String? = null
+    headerTitle: String? = null,
+    showHeaderBar: Boolean = true
 ) {
     val visibleItems = remember(placements, descriptors) {
         placements.filter { it.visible && it.id in descriptors }
@@ -129,12 +130,12 @@ fun PtiloWidgetGrid(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 顶部精简控制栏
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        if (showHeaderBar) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -207,6 +208,7 @@ fun PtiloWidgetGrid(
                     Text(if (isEditing) "完成" else "定制布局", style = typography.labelMedium)
                 }
             }
+        }
         }
 
         // 外层静止画布：负责坐标稳定的拖拽重排与右下角缩放手势
@@ -360,7 +362,7 @@ fun PtiloWidgetGrid(
                                             val snapped = available.minByOrNull { candidate ->
                                                 val dc = candidate.cols - desiredCols
                                                 val dr = candidate.rows - desiredRows
-                                                dc * dc + dr * dr
+                                                dc * dc + (dr * 1.25f) * (dr * 1.25f)
                                             } ?: state.startSpan
 
                                             if (snapped != state.previewSpan) {

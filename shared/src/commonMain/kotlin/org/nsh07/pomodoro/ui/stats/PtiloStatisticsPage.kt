@@ -21,9 +21,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
+import org.nsh07.pomodoro.ui.LocalPtiloUpdateSettings
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
+import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
+import org.nsh07.pomodoro.ui.widgets.defaultWidgetColumnsForTier
+import org.nsh07.pomodoro.ui.widgets.resolveWidgetBoard
 import org.ptilo.core.application.statistics.StatisticsUseCases
+import org.ptilo.core.domain.PtiloWidgetBoardIds
+import org.ptilo.core.domain.SettingsRepository
+import org.ptilo.core.domain.WidgetBoardLayout
+import org.ptilo.core.domain.WidgetPlacement
 import org.ptilo.core.domain.defaultPlatformFileSystem
 import org.ptilo.core.domain.statistics.StatisticsRange
 import org.ptilo.plugins.api.PluginStatsContext
@@ -46,12 +54,30 @@ fun PtiloStatisticsPage(
     onSearchTag: (String) -> Unit,
     onShowMessage: (String) -> Unit,
     statisticsUseCases: StatisticsUseCases = koinInject(),
-    pluginHost: PtiloPluginHost = koinInject()
+    pluginHost: PtiloPluginHost = koinInject(),
+    settingsRepository: SettingsRepository = koinInject()
 ) {
     var range by remember { mutableStateOf(StatisticsRange.DAYS_30) }
     var subTab by remember { mutableStateOf(StatsSubTab.OVERVIEW) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var showCleanDialog by remember { mutableStateOf(false) }
+    val updateSettingsLocal = LocalPtiloUpdateSettings.current
+    var localSettings by remember { mutableStateOf(settingsRepository.load()) }
+    val savedBoard = localSettings.ptiloExtensions.widgetBoards[PtiloWidgetBoardIds.STATS]
+    var statsPlacements by remember(savedBoard) {
+        mutableStateOf(resolveWidgetBoard(savedBoard, DEFAULT_STATS_WIDGET_PLACEMENTS))
+    }
+    var isStatsEditing by remember { mutableStateOf(false) }
+
+    fun persistStatsBoard(nextItems: List<WidgetPlacement>) {
+        val nextBoards = localSettings.ptiloExtensions.widgetBoards + (PtiloWidgetBoardIds.STATS to WidgetBoardLayout(nextItems))
+        val updated = localSettings.copy(
+            ptiloExtensions = localSettings.ptiloExtensions.copy(widgetBoards = nextBoards)
+        )
+        localSettings = updated
+        if (updateSettingsLocal != null) updateSettingsLocal(updated)
+        else settingsRepository.save(updated)
+    }
 
     val resolvedAccountId = accountId ?: 0L
     val snapshot = remember(resolvedAccountId, range, refreshTick) {
@@ -151,30 +177,6 @@ fun PtiloStatisticsPage(
                 }
             }
 
-            // 顶部 4 项总览指标卡
-            item(key = "stats_overview_cards") {
-                val ov = snapshot.overview
-                if (isPhone) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OverviewMetricCard("浏览作品", ov.totalViews.toString(), "独立 ${ov.uniqueWorksViewed} 件", Modifier.weight(1f))
-                            OverviewMetricCard("收藏作品", ov.totalBookmarks.toString(), "取消 ${ov.totalUnbookmarks} 次", Modifier.weight(1f))
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OverviewMetricCard("浏览画师", ov.uniqueAuthorsViewed.toString(), "标签 ${ov.uniqueTagsViewed} 个", Modifier.weight(1f))
-                            OverviewMetricCard("下载作品", ov.totalDownloads.toString(), formatBytes(ov.totalDownloadBytes), Modifier.weight(1f))
-                        }
-                    }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        OverviewMetricCard("浏览作品", ov.totalViews.toString(), "独立 ${ov.uniqueWorksViewed} 件", Modifier.weight(1f))
-                        OverviewMetricCard("收藏作品", ov.totalBookmarks.toString(), "取消 ${ov.totalUnbookmarks} 次", Modifier.weight(1f))
-                        OverviewMetricCard("浏览画师", ov.uniqueAuthorsViewed.toString(), "标签 ${ov.uniqueTagsViewed} 个", Modifier.weight(1f))
-                        OverviewMetricCard("下载作品", ov.totalDownloads.toString(), formatBytes(ov.totalDownloadBytes), Modifier.weight(1f))
-                    }
-                }
-            }
-
             // 分类 Tab 切换（总览 / 浏览 / 兴趣 / 发现 / 图库）
             if (accountId != null) item(key = "preset_statistics") { PresetStatisticsCard(accountId) }
 
@@ -206,7 +208,34 @@ fun PtiloStatisticsPage(
                     label = "stats_tab_content"
                 ) { tab ->
                     when (tab) {
-                        StatsSubTab.OVERVIEW -> StatsOverviewTab(snapshot, sectionWidgets)
+                        StatsSubTab.OVERVIEW -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            val statsDescriptors = remember(snapshot, range, refreshTick) {
+                                buildStatsWidgetDescriptors(
+                                    snapshot = snapshot,
+                                    onSearchTag = onSearchTag,
+                                    onJumpTab = { idx -> subTab = StatsSubTab.entries[idx.coerceIn(0, StatsSubTab.entries.lastIndex)] }
+                                )
+                            }
+                            PtiloWidgetGrid(
+                                placements = statsPlacements,
+                                descriptors = statsDescriptors,
+                                columns = defaultWidgetColumnsForTier(windowTier),
+                                isEditing = isStatsEditing,
+                                onEditingChange = { isStatsEditing = it },
+                                onPlacementsChange = { next, persist ->
+                                    statsPlacements = next
+                                    if (persist) persistStatsBoard(next)
+                                },
+                                onResetDefault = {
+                                    statsPlacements = DEFAULT_STATS_WIDGET_PLACEMENTS
+                                    persistStatsBoard(DEFAULT_STATS_WIDGET_PLACEMENTS)
+                                },
+                                cellHeight = if (isPhone) 136.dp else 152.dp,
+                                spacing = if (isPhone) 10.dp else 12.dp,
+                                headerTitle = "数据中心小组件"
+                            )
+                            sectionWidgets.forEach { PtiloPluginStatsWidgetCard(it) }
+                        }
                         StatsSubTab.BROWSING -> StatsBrowsingTab(snapshot, sectionWidgets)
                         StatsSubTab.INTERESTS -> StatsInterestsTab(snapshot, sectionWidgets, onSearchTag)
                         StatsSubTab.DISCOVERY -> StatsDiscoveryTab(snapshot, sectionWidgets)

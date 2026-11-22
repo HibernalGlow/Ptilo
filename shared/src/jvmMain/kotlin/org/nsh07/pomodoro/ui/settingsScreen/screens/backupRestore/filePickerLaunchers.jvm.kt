@@ -41,3 +41,18 @@ actual fun rememberFilePickerLauncher(
     )
     file?.let { onResult(it) }
 }
+
+@Composable
+actual fun rememberFileSaverLauncher(
+    suggestedName: String,
+    extension: String,
+    content: () -> String,
+): () -> Unit = {
+    val chooser = javax.swing.JFileChooser().apply {
+        dialogType = javax.swing.JFileChooser.SAVE_DIALOG
+        selectedFile = java.io.File("$suggestedName.$extension")
+    }
+    if (chooser.showSaveDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
+        runCatching { chooser.selectedFile.writeText(content()) }
+    }
+}

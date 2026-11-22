@@ -60,7 +60,9 @@ data class ArtistWorkspace(
     val novelMarkerPage: Int? = null,
     val specialPanelKind: SpecialPanelKind? = null,
     val recommendedSeedUsers: List<UserSummaryDto> = emptyList(),
-    val recommendedSeedCursor: String? = null
+    val recommendedSeedCursor: String? = null,
+    // Special panels keep their own opened work so the detail gets a local side panel.
+    val specialPanelWork: IllustSummaryDto? = null
 ) {
     val activeWork: IllustSummaryDto?
         get() = artworkTabs.firstOrNull { it.id == activeWorkId } ?: artworkTabs.firstOrNull()
@@ -265,6 +267,18 @@ class WorkspaceManager(
         overflowOpen = false
         recomputeLruDormancy()
         return workspaces.first { it.workspaceId == id }
+    }
+
+    fun openSpecialPanelWork(workspaceId: String, illust: IllustSummaryDto) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index >= 0) workspaces[index] = workspaces[index].copy(
+            specialPanelWork = illust, lastUsedAt = ++tick, dormant = false
+        )
+    }
+
+    fun closeSpecialPanelWork(workspaceId: String) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index >= 0) workspaces[index] = workspaces[index].copy(specialPanelWork = null)
     }
 
     fun updateNovelProgress(novelId: Long?, accountId: Long?, progress: Float) {

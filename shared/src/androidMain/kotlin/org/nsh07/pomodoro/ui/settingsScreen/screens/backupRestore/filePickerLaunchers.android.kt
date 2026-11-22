@@ -20,6 +20,8 @@ package org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import io.github.vinceglb.filekit.PlatformFile
 
 @Composable
@@ -46,4 +48,26 @@ actual fun rememberFilePickerLauncher(
         uri?.let { onResult(PlatformFile(uri)) }
     }
     return { launcher.launch(arrayOf(mimeType)) }
+}
+
+@Composable
+actual fun rememberFileSaverLauncher(
+    suggestedName: String,
+    extension: String,
+    content: () -> String,
+): () -> Unit {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pending = remember { mutableStateOf<String?>(null) }
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val text = pending.value
+        pending.value = null
+        if (uri != null && text != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+            }
+        }
+    }
+    return { pending.value = content(); launcher.launch("$suggestedName.$extension") }
 }

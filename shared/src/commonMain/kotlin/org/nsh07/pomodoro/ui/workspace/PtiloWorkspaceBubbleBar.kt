@@ -64,7 +64,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.jetbrains.compose.resources.painterResource
-import org.nsh07.pomodoro.ui.FloatingIslandsMetrics
+import org.nsh07.pomodoro.ui.SidebarMetrics
 import org.nsh07.pomodoro.ui.PtiloCollapsedTopBarActions
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.nsh07.pomodoro.ui.activeDockProfile
@@ -100,6 +100,8 @@ fun PtiloWorkspaceBubbleBarOverlay(
 ) {
     val motion = motionScheme
     val isPhone = windowTier == PtiloWindowTier.PHONE
+    val isTablet = windowTier == PtiloWindowTier.TABLET
+    val sideRailInset = SidebarMetrics.contentInset(settings.activeDockProfile.sidebarExpanded, isTablet)
     val hasWorkspaces = manager.workspaces.isNotEmpty()
     val hasCollapsedTools = isPhone && !hideCollapsedPhoneBubble && topBarCollapsed && collapsedTopBarActions != null && collapsedTopBarActions.hasAnyTool
     if (!hasWorkspaces && !hasCollapsedTools) return
@@ -118,7 +120,8 @@ fun PtiloWorkspaceBubbleBarOverlay(
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var dropHot by remember { mutableStateOf(false) }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize().zIndex(24f)) {
+    // Keep above the workspace (18) but below the detail overlay (20) and viewer (24).
+    BoxWithConstraints(modifier = modifier.fillMaxSize().zIndex(19f)) {
         // 展开态外部遮罩：点击空白处收起为 Collapsed，不销毁工作区
         AnimatedVisibility(
             visible = isBarExpanded || isToolsOnlyExpanded,
@@ -184,7 +187,7 @@ fun PtiloWorkspaceBubbleBarOverlay(
                 .align(if (isPhone) Alignment.BottomCenter else Alignment.BottomStart)
                 .navigationBarsPadding()
                 .padding(
-                    start = if (hasSideRail && !isPhone) FloatingIslandsMetrics.ContentInset else 16.dp,
+                    start = if (hasSideRail && !isPhone) sideRailInset else 16.dp,
                     end = 16.dp,
                     bottom = 86.dp,
                 )
@@ -274,7 +277,7 @@ fun PtiloWorkspaceBubbleBarOverlay(
                         Modifier
                             .navigationBarsPadding()
                             .padding(
-                                start = if (hasSideRail && !isPhone) FloatingIslandsMetrics.ContentInset else 14.dp,
+                                start = if (hasSideRail && !isPhone) sideRailInset else 14.dp,
                                 end = 14.dp,
                                 bottom = if (isPhone) 16.dp else 18.dp
                             )

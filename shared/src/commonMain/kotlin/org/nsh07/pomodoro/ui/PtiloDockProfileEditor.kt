@@ -20,6 +20,8 @@ import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockPlatform
 import org.ptilo.core.domain.DockProfile
 import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.MobileBubblePlacement
+import org.ptilo.core.domain.SidebarStyle
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.dockProfile
 
@@ -50,9 +52,12 @@ internal fun PtiloDockProfileEditor(
         if (profile.style == DockStyle.SIDE_RAIL) {
             if (editedPlatform == currentPlatform && windowTier == PtiloWindowTier.PHONE) {
                 Text("当前窗口较窄，暂用底部悬浮。窗口变宽后会恢复导航岛。", style = typography.bodySmall)
-            } else {
-                Text("上下两个悬浮导航岛，中间留空；悬停图标查看名称。", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
             }
+            DockChoiceRow(
+                SidebarStyle.entries.map { it to it.displayName },
+                profile.sidebarStyle,
+            ) { onUpdateProfile(profile.copy(sidebarStyle = it)) }
+            DockProfileSwitch("展开导航岛", profile.sidebarExpanded) { onUpdateProfile(profile.copy(sidebarExpanded = it)) }
         }
 
         Text("标签文字", style = typography.labelLarge, color = colorScheme.primary)
@@ -63,16 +68,15 @@ internal fun PtiloDockProfileEditor(
         Surface(shape = shapes.largeIncreased, color = colorScheme.surfaceContainerLow) {
             Column {
                 DockProfileSwitch("使用强调色", profile.vibrant) { onUpdateProfile(profile.copy(vibrant = it)) }
-                if (editedPlatform == DockPlatform.MOBILE && windowTier == PtiloWindowTier.PHONE) {
-                    HorizontalDivider()
-                    Text(
-                        "手机端气泡固定浮在底栏右上方，不再占用底栏槽位。",
-                        style = typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                    )
+                HorizontalDivider()
+                if (editedPlatform == DockPlatform.MOBILE) {
+                    Text("手机端工作区气泡位置", style = typography.labelMedium, color = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    DockChoiceRow(
+                        MobileBubblePlacement.entries.map { it to it.displayName },
+                        profile.mobileBubblePlacement,
+                    ) { onUpdateProfile(profile.copy(mobileBubblePlacement = it)) }
                 } else {
-                    HorizontalDivider()
                     DockProfileSwitch("将工作区气泡收进底栏", profile.workspaceBubblesInBottomDock) {
                         onUpdateProfile(profile.copy(workspaceBubblesInBottomDock = it))
                     }

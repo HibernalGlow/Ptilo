@@ -125,6 +125,25 @@ class QuickReviewStoreTest {
     }
 
     @Test
+    fun `complete marks the whole batch read and leaves other works alone`() = withDisk { fs ->
+        val store = QuickReviewStore(fs)
+        store.startBatch(1L, listOf(work(1), work(2), work(3)))
+        store.markSkipped(1L, 2)
+
+        assertEquals(3, store.markBatchRead(1L))
+
+        val reopened = QuickReviewStore(fs)
+        assertEquals(QuickReviewReadState.READ, reopened.state(1L, 1).status)
+        assertEquals(QuickReviewReadState.READ, reopened.state(1L, 2).status)
+        assertEquals(QuickReviewReadState.READ, reopened.state(1L, 3).status)
+        assertEquals(
+            QuickReviewReadState.UNREAD,
+            reopened.states(1L, listOf(99), QuickReviewMedia.ILLUSTRATIONS)[99]?.status
+                ?: QuickReviewReadState.UNREAD
+        )
+    }
+
+    @Test
     fun `detail tap preference defaults on and survives restart`() = withDisk { fs ->
         val store = QuickReviewStore(fs)
         assertTrue(store.preferences(null).openDetailOnImageTap)

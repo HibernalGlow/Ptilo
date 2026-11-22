@@ -35,6 +35,7 @@ internal fun DownloadSettingsDetailPane(
     settings: PtiloSettings,
     bottomPadding: Dp,
     onBack: (() -> Unit)? = null,
+    initialJumpItemIndex: Int? = null,
     onUpdateSettings: (PtiloSettings) -> Unit
 ) {
     val s = LocalPtiloStrings.current
@@ -49,7 +50,22 @@ internal fun DownloadSettingsDetailPane(
             }
         )
     }
-    DetailPaneScaffold(title = s.catDownloadTitle, subtitle = s.downloadPaneSub, bottomPadding = bottomPadding, onBack = onBack) {
+    val jumpSections = remember {
+        listOf(
+            SettingJumpSection("基础与命名模板", 0, Res.drawable.bolt),
+            SettingJumpSection("动图保存格式", 8, Res.drawable.grid_view),
+            SettingJumpSection("分流与自动操作", 11, Res.drawable.check),
+            SettingJumpSection("简介导出与独立路径", 20, Res.drawable.folder)
+        )
+    }
+    DetailPaneScaffold(
+        title = s.catDownloadTitle,
+        subtitle = s.downloadPaneSub,
+        bottomPadding = bottomPadding,
+        onBack = onBack,
+        sections = jumpSections,
+        initialJumpItemIndex = initialJumpItemIndex
+    ) {
         // 第 1 组：并发任务数与默认目录 / 命名模板
         item {
             Text(

@@ -42,7 +42,7 @@ object PtiloTabGroups {
         SEARCH_MODE to listOf("ILLUST", "NOVEL", "USER"),
         LIBRARY_SUB to listOf("BOOKMARKS", "WATCH_LATER", "HISTORY", "RECOMMENDATION_HISTORY"),
         DOWNLOAD_FILTER to listOf("ALL", "RUNNING", "COMPLETED", "FAILED"),
-        SETTINGS_SECTION to listOf("NETWORK", "THEME", "APPEARANCE", "AI_TRANSLATE", "MUTE", "PLUGINS", "BACKUP", "DOWNLOAD", "ABOUT"),
+        SETTINGS_SECTION to listOf("NETWORK", "THEME", "APPEARANCE", "NAVIGATION", "CARDS", "BROWSE", "QUICK_REVIEW", "AI_TRANSLATE", "MUTE", "BACKUP", "DOWNLOAD", "ABOUT"),
         MUTE_CATEGORY to listOf("TAGS", "ARTISTS", "WORKS"),
         ARTIST_TAB to listOf("WORKS", "NOVELS", "BOOKMARKS")
     )
@@ -115,11 +115,15 @@ internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrin
     PtiloTabGroups.SETTINGS_SECTION -> when (itemKey) {
         "NETWORK" -> s.catNetworkTitle
         "THEME" -> s.catThemeTitle
-        "APPEARANCE" -> s.catAppearanceTitle
+        "APPEARANCE" -> "外观与详情"
+        "NAVIGATION" -> "导航与气泡"
+        "CARDS" -> "画框与卡片"
+        "BROWSE" -> "浏览与过滤"
+        "QUICK_REVIEW" -> "快速回顾"
         "AI_TRANSLATE" -> "翻译与 AI"
         "MUTE" -> s.catMuteTitle
         "PLUGINS" -> s.catPluginsTitle
-        "BACKUP" -> s.catBackupTitle
+        "BACKUP" -> "同步与备份"
         "DOWNLOAD" -> s.catDownloadTitle
         "ABOUT" -> s.catAboutTitle
         else -> itemKey

@@ -43,6 +43,7 @@ import kotlin.math.min
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.reader.FOCUSED_PAGE_FRACTION
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
@@ -109,6 +110,10 @@ internal fun CompactIllustInspector(
     placement: CompactInspectorPlacement,
     naturalMediaHeight: Dp,
     imageAspectRatio: Float = 1f,
+    spotlightState: DetailMediaSpotlightState? = null,
+    hoverToRestore: Boolean = false,
+    hoverRestoreDelayMs: Int = 450,
+    isPhone: Boolean = false,
     media: @Composable (MediaLetterboxOverlay) -> Unit,
     information: @Composable (MediaLetterboxOverlay) -> Unit
 ) {
@@ -116,6 +121,7 @@ internal fun CompactIllustInspector(
     val spacing = Arrangement.spacedBy(6.dp)
     val frame = Modifier.fillMaxSize().clipToBounds().padding(horizontal = 10.dp, vertical = 6.dp)
     val informationScroll = rememberScrollState()
+    val spotlightProgress = spotlightState?.let { animateSpotlightProgress(it) } ?: 0f
 
     BoxWithConstraints(frame) {
         val innerW = maxWidth.value
@@ -135,47 +141,113 @@ internal fun CompactIllustInspector(
                 computeMediaLetterboxOverlay(innerW, estimatedMediaH, imageAspectRatio)
             }
         }
+        val effectiveOverlay = if (spotlightProgress > 0.25f) MediaLetterboxOverlay.None else overlay
+        val mediaHoverModifier = if (spotlightState != null) {
+            Modifier.detailSpotlightHoverTarget(spotlightState, enableSwipeToExpand = isPhone)
+        } else Modifier
 
         when (placement) {
-            CompactInspectorPlacement.Stacked -> Layout(
-                modifier = Modifier.fillMaxSize(),
-                content = {
-                    Box(Modifier.fillMaxSize().then(viewport)) { media(overlay) }
-                    Column(Modifier.fillMaxWidth().verticalScroll(informationScroll), verticalArrangement = spacing) {
-                        information(overlay)
+            CompactInspectorPlacement.Stacked -> {
+                val bottomMetrics = computeDetailSpotlightMetrics(
+                    containerWidthDp = innerW,
+                    containerHeightDp = innerH,
+                    imageAspectRatio = imageAspectRatio,
+                    normalMediaSizeDp = safeBounds.minHeightDp,
+                    edge = DetailSpotlightEdge.BOTTOM,
+                    gapDp = 6f
+                )
+                Layout(
+                    modifier = Modifier.fillMaxSize(),
+                    content = {
+                        Box(Modifier.fillMaxSize().then(viewport).then(mediaHoverModifier)) { media(effectiveOverlay) }
+                        Box(Modifier.fillMaxWidth().clipToBounds()) {
+                            Column(
+                                Modifier.fillMaxWidth().verticalScroll(informationScroll),
+                                verticalArrangement = spacing
+                            ) {
+                                information(effectiveOverlay)
+                            }
+                            if (spotlightState != null) {
+                                DetailSpotlightEdgeOverlay(
+                                    progress = spotlightProgress,
+                                    edge = DetailSpotlightEdge.BOTTOM,
+                                    onCollapse = { spotlightState.collapseFromEdge() },
+                                    hoverToRestore = hoverToRestore,
+                                    hoverRestoreDelayMs = hoverRestoreDelayMs,
+                                    isPhone = isPhone,
+                                    suppressHover = spotlightState.toolbarHovered
+                                )
+                            }
+                        }
+                    }
+                ) { children, constraints ->
+                    val width = constraints.maxWidth
+                    val height = constraints.maxHeight
+                    val gap = 6.dp.roundToPx().coerceAtMost(height)
+                    val safeMinMediaPx = minOf(
+                        naturalMediaHeight.roundToPx().coerceAtLeast(120.dp.roundToPx()),
+                        safeBounds.minHeightDp.dp.roundToPx(),
+                        (height * 0.62f).toInt()
+                    ).coerceAtMost((height - gap).coerceAtLeast(0))
+                    val baseInfoMaxH = (height - gap - safeMinMediaPx).coerceAtLeast(0)
+                    val measuredInfo = children[1].measure(
+                        Constraints.fixedWidth(width).copy(maxHeight = baseInfoMaxH)
+                    )
+                    val normalMediaHeight = minOf(
+                        naturalMediaHeight.roundToPx(),
+                        (height - gap - measuredInfo.height).coerceAtLeast(safeMinMediaPx)
+                    ).coerceIn(0, (height - gap).coerceAtLeast(0))
+                    val expandedMediaPx = bottomMetrics.expandedMediaSizeDp.dp.roundToPx()
+                        .coerceIn(normalMediaHeight, (height - gap - bottomMetrics.edgePeekDp.dp.roundToPx()).coerceAtLeast(normalMediaHeight))
+                    val mediaHeight = lerpFloat(normalMediaHeight.toFloat(), expandedMediaPx.toFloat(), spotlightProgress)
+                        .toInt().coerceIn(0, (height - gap).coerceAtLeast(0))
+                    val finalInfoHeight = (height - gap - mediaHeight).coerceAtLeast(0)
+                    val artwork = children[0].measure(Constraints.fixed(width, mediaHeight))
+                    val info = if (spotlightProgress > 0.01f) {
+                        children[1].measure(Constraints.fixed(width, finalInfoHeight))
+                    } else measuredInfo
+                    layout(width, height) {
+                        artwork.placeRelative(0, 0)
+                        info.placeRelative(0, mediaHeight + gap)
                     }
                 }
-            ) { children, constraints ->
-                val width = constraints.maxWidth
-                val height = constraints.maxHeight
-                val gap = 6.dp.roundToPx().coerceAtMost(height)
-                val safeMinMediaPx = minOf(
-                    naturalMediaHeight.roundToPx().coerceAtLeast(120.dp.roundToPx()),
-                    safeBounds.minHeightDp.dp.roundToPx(),
-                    (height * 0.62f).toInt()
-                ).coerceAtMost((height - gap).coerceAtLeast(0))
-                val info = children[1].measure(
-                    Constraints.fixedWidth(width).copy(maxHeight = (height - gap - safeMinMediaPx).coerceAtLeast(0))
-                )
-                val mediaHeight = minOf(
-                    naturalMediaHeight.roundToPx(),
-                    (height - gap - info.height).coerceAtLeast(safeMinMediaPx)
-                ).coerceIn(0, (height - gap).coerceAtLeast(0))
-                val artwork = children[0].measure(Constraints.fixed(width, mediaHeight))
-                layout(width, height) {
-                    artwork.placeRelative(0, 0)
-                    info.placeRelative(0, mediaHeight + gap)
-                }
             }
-            CompactInspectorPlacement.Beside -> Row(
-                Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(Modifier.weight(1f).fillMaxHeight().then(viewport)) { media(overlay) }
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(informationScroll),
-                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
-                ) { information(overlay) }
+            CompactInspectorPlacement.Beside -> {
+                val normalHalfW = ((innerW - 10f) / 2f).coerceAtLeast(120f)
+                val endMetrics = computeDetailSpotlightMetrics(
+                    containerWidthDp = innerW,
+                    containerHeightDp = innerH,
+                    imageAspectRatio = imageAspectRatio,
+                    normalMediaSizeDp = normalHalfW,
+                    edge = DetailSpotlightEdge.END,
+                    gapDp = 10f
+                )
+                val infoWidthDp = lerpFloat(normalHalfW, endMetrics.edgePeekDp, spotlightProgress).dp
+                Row(
+                    Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(Modifier.weight(1f).fillMaxHeight().then(viewport).then(mediaHoverModifier)) {
+                        media(effectiveOverlay)
+                    }
+                    Box(Modifier.width(infoWidthDp).fillMaxHeight().clipToBounds()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().verticalScroll(informationScroll),
+                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
+                        ) { information(effectiveOverlay) }
+                        if (spotlightState != null) {
+                            DetailSpotlightEdgeOverlay(
+                                progress = spotlightProgress,
+                                edge = DetailSpotlightEdge.END,
+                                onCollapse = { spotlightState.collapseFromEdge() },
+                                hoverToRestore = hoverToRestore,
+                                hoverRestoreDelayMs = hoverRestoreDelayMs,
+                                isPhone = isPhone,
+                                suppressHover = spotlightState.toolbarHovered
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -189,6 +261,7 @@ internal fun CompactInspectorMedia(
     onSelectPage: (Int) -> Unit,
     onOpenViewer: (List<String>, Int) -> Unit,
     overlay: MediaLetterboxOverlay = MediaLetterboxOverlay.None,
+    spotlightExpanded: Boolean = false,
     floatingTitle: @Composable () -> Unit = {},
     floatingActions: @Composable (vertical: Boolean) -> Unit = {},
     image: @Composable (url: String, modifier: Modifier, pageIndex: Int) -> Unit
@@ -201,7 +274,7 @@ internal fun CompactInspectorMedia(
     Surface(
         modifier = Modifier.fillMaxSize(),
         shape = shapes.medium,
-        color = colorScheme.surfaceContainerLowest
+        color = if (spotlightExpanded) Color.Transparent else colorScheme.surfaceContainerLowest
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val slotW = maxWidth.value
@@ -228,6 +301,16 @@ internal fun CompactInspectorMedia(
                         }
                 ) {
                     image(urls.first(), Modifier.fillMaxSize(), 0)
+                }
+            } else if (spotlightExpanded) {
+                DetailSpotlightFullWidthPager(
+                    pageCount = urls.size,
+                    activePageIndex = activePageIndex,
+                    onSelectPage = onSelectPage,
+                    onOpenViewer = { index -> onOpenViewer(urls, index) },
+                    modifier = Modifier.fillMaxSize().clip(shapes.large)
+                ) { index, imageModifier ->
+                    image(urls[index], imageModifier, index)
                 }
             } else {
                 ExpressiveMediaCarousel(

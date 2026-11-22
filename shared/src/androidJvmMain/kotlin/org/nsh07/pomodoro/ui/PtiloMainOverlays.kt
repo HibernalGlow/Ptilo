@@ -49,7 +49,7 @@ import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.PtiloSettings
 
-/** 详情浮层需盖住工作区气泡（zIndex 18），但低于全屏图片查看器（zIndex 24）。 */
+/** 层级顺序：工作区 18 < 气泡栏 19 < 详情 20 < 全屏图片查看器 24。 */
 private const val DetailOverlayZIndex = 20f
 
 /**

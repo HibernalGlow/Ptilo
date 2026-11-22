@@ -36,6 +36,7 @@ import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.DockStyle
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SearchPreset
@@ -396,7 +397,8 @@ fun PtiloMainScreen(
     val feedMediaFilters = koinInject<PtiloStorageProvider>().feedMediaFilterRepository
     ProvidePtiloFeedLocals(novelNavigation, ::openArtistWs, feedMediaFilters = feedMediaFilters,
         updateFeedLayout = { destination, mode -> settings = destination.update(settings, mode); settingsRepository.save(settings) },
-        updateTabOrder = { groupKey, newOrder -> settings = updateTabOrder(settings, groupKey, newOrder); settingsRepository.save(settings) }) {
+        updateTabOrder = { groupKey, newOrder -> settings = updateTabOrder(settings, groupKey, newOrder); settingsRepository.save(settings) },
+        updateSettings = { updated -> settings = updated; settingsRepository.save(updated) }) {
     CompositionLocalProvider(LocalOpenRecommendedArtistsBubble provides { u, c -> openSpecialPanelWs(SpecialPanelKind.RECOMMENDED_ARTISTS, u, c) }) {
     ProvideExpressiveShapes(settings = settings) {
     val shapeProvider = LocalExpressiveShapeProvider.current
@@ -417,6 +419,7 @@ fun PtiloMainScreen(
 
         val effectiveSidebar = dockProfile.styleAt(windowTier) == DockStyle.SIDE_RAIL
         val visibleTabs = remember(dockProfile) { dockProfile.visibleTabs() }
+        val animatedNavInset = animateSidebarInset(effectiveSidebar, dockProfile.sidebarExpanded, isTablet, motion.defaultSpatialSpec())
 
         fun handleSelectTab(tab: PtiloTab) {
             workspaceManager.collapseToFeed()
@@ -449,31 +452,27 @@ fun PtiloMainScreen(
         val showDockedSidebar = (showIllustDetail || showDetailPlaceholder) && settings.detailSidebarPinned
         val showPinnedLeft = showDockedSidebar && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.LEFT
         val showPinnedRight = showDockedSidebar && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.RIGHT
+        val detailSpotlightContext = resolveDetailSpotlightContext(activeTab, discoverChannel, isQuickReviewTab, isQuickReviewBubbleFocused, isMeLibrary, isDownloadsTab)
 
-        fun persistDetailSidebarWidth(widthDp: Int) { val updated = settings.copy(
-            artworkDetail = settings.artworkDetail.copy(detailSidebarWidthDp = widthDp),
-        ); settings = updated; settingsRepository.save(updated) }
+        fun persistDetailSidebarWidth(widthDp: Int) {
+            val updated = settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarWidthDp = widthDp))
+            settings = updated; settingsRepository.save(updated)
+        }
 
         @Composable
         fun renderInspector(presentationStyle: DetailPresentationStyle, isWideOverlay: Boolean, inspectorPadding: Dp = 16.dp) {
             DetailInspectorHost(
                 illust = selectedIllust, novel = selectedNovel, settings = settings, pixivUseCases = pixivUseCases,
                 presentationStyle = presentationStyle, isPhone = isPhone, isWideOverlay = isWideOverlay, bottomPadding = inspectorPadding,
-                onChangeStyle = { style, side -> val u = settings.copy(
-                    artworkDetail = settings.artworkDetail.copy(
-                        detailPresentationStyle = style,
-                        detailSidebarSide = side,
-                    ),
-                ); settings = u; settingsRepository.save(u) },
-                onToggleSidebarPinned = { pinned -> val u = settings.copy(
-                    artworkDetail = settings.artworkDetail.copy(detailSidebarPinned = pinned),
-                ); settings = u; settingsRepository.save(u) },
+                onChangeStyle = { style, side -> val u = settings.copy(artworkDetail = settings.artworkDetail.copy(detailPresentationStyle = style, detailSidebarSide = side)); settings = u; settingsRepository.save(u) },
+                onToggleSidebarPinned = { pinned -> val u = settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarPinned = pinned)); settings = u; settingsRepository.save(u) },
                 onChangeSidebarWidth = ::persistDetailSidebarWidth,
+                onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
                 onClose = { selectedIllust = null; selectedNovel = null },
                 onOpenArtist = { illust -> openArtistWs(illust.authorId, illust.authorName) },
                 onOpenSeries = { sid, title -> seriesTarget = sid to title },
                 onSelectRelated = { selectedIllust = it },
-                onOpenViewer = { illust, pages, initial -> viewerPageUrls = pages.ifEmpty { listOf(illust.previewUrl) }; viewerInitialPage = initial; viewerIllust = illust },
+                onOpenViewer = { illust, pages, initial -> settings.rememberSocialImagePage(illust.id, initial); viewerPageUrls = pages.ifEmpty { listOf(illust.previewUrl) }; viewerInitialPage = initial; viewerIllust = illust },
                 onTagClick = { tag -> if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) { selectedIllust = null; selectedNovel = null }; activeTab = PtiloTab.SEARCH; searchMode = 0; executeSearch(tag) },
                 onBookmarkUpdated = { toggled -> selectedIllust = toggled; discoverItems = discoverItems.map { if (it.id == toggled.id) toggled else it }; searchItems = searchItems.map { if (it.id == toggled.id) toggled else it } },
                 onDownloadRequested = ::quickDownloadIllust,
@@ -481,7 +480,8 @@ fun PtiloMainScreen(
                 onOpenNovelAuthor = { uid, name -> openArtistWs(uid, name) },
                 onNovelTagClick = { tag -> if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) { selectedIllust = null; selectedNovel = null }; activeTab = PtiloTab.SEARCH; searchMode = NOVEL_SEARCH_MODE; executeSearch(tag) },
                 onNovelBookmarkUpdated = { toggled -> selectedNovel = toggled; novelFeedStore.updateBookmark(toggled.id, toggled.isBookmarked) },
-                onMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true }
+                onMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true },
+                spotlightContext = detailSpotlightContext
             )
         }
 
@@ -509,8 +509,9 @@ fun PtiloMainScreen(
                     onBack = { if (isInMeSub) meSubDest = MeSubDestination.ROOT else if (isInQuickTopBarPage) activeTab = quickBackTab },
                     onSearchQueryChange = { searchQuery = it; activePresetId = null },
                     onSubmitSearch = { q -> openTopBarSearch(); executeSearch(q, append = false) },
-                    onOpenSearchPage = openTopBarSearch, onOpenQuickReview = openTopBarQuickReview,
-                    onOpenDownloads = openTopBarDownloads, onOpenSettings = openTopBarSettings, onAccountClick = openTopBarAccount
+                    onOpenSearchPage = openTopBarSearch, onOpenQuickReview = openTopBarQuickReview, onOpenDownloads = openTopBarDownloads,
+                    onOpenSettings = openTopBarSettings, onAccountClick = openTopBarAccount,
+                    workspaceBubbleSlot = { PtiloTopBarWorkspaceBubble(workspaceManager, settings, dockProfile.mobileBubblePlacement) }
                 )
             }
             Box(modifier = Modifier.fillMaxSize()) {
@@ -518,7 +519,7 @@ fun PtiloMainScreen(
                 containerColor = topBarColors.containerColor,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = if (effectiveSidebar) FloatingIslandsMetrics.ContentInset else 0.dp)
+                    .padding(start = animatedNavInset)
                     .then(if (useMobileCollapsibleTopBar) Modifier.nestedScroll(mobileTopBarScrollState.nestedScrollConnection) else Modifier),
                 topBar = { if (!hideTopBar && !useMobileCollapsibleTopBar) renderMainTopBar(true) },
                 bottomBar = {
@@ -526,7 +527,7 @@ fun PtiloMainScreen(
                     if (!effectiveSidebar && !hideDockForBubbleBar && !showModalDetail) {
                         PtiloBottomDockBar(
                             visibleTabs = visibleTabs, activeTab = activeTab, settings = settings, windowTier = windowTier, onTabSelect = ::handleSelectTab,
-                            workspaceSlot = if (!isPhone && dockProfile.workspaceBubblesInBottomDock && workspaceManager.workspaces.isNotEmpty()) ({ PtiloBottomBarWorkspaceChip(workspaceManager, settings) }) else null
+                            workspaceSlot = if (dockProfile.bubblesInBottomDock(isPhone) && workspaceManager.workspaces.isNotEmpty()) ({ PtiloBottomBarWorkspaceChip(workspaceManager, settings) }) else null
                         )
                     }
                 }
@@ -817,7 +818,7 @@ fun PtiloMainScreen(
                                         onOpenNovel = ::openDownloadedWork
                                     )
 
-                                    PtiloTab.QUICK_REVIEW -> PtiloQuickReviewRoute(activeAccountId, settings, windowTier, selectedIllust?.id, contentPadding.calculateBottomPadding() + 24.dp, pixivUseCases, { selectedIllust = it }, ::quickDownloadIllust) { snackbarMessage = it }
+                                    PtiloTab.QUICK_REVIEW -> PtiloQuickReviewRoute(activeAccountId, settings, windowTier, selectedIllust?.id, contentPadding.calculateBottomPadding() + 24.dp, pixivUseCases, { selectedIllust = it }, ::quickDownloadIllust, onShowMessage = { snackbarMessage = it }, onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) })
                                     PtiloTab.STATS -> org.nsh07.pomodoro.ui.stats.PtiloStatisticsPage(
                                         accountId = activeAccountId,
                                         windowTier = windowTier,
@@ -862,7 +863,12 @@ fun PtiloMainScreen(
                                         },
                                         onSelectIllust = { selectedIllust = it },
                                         onQuickDownload = ::quickDownloadIllust,
-                                        onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
+                                        onUpdateSettings = { updated ->
+                                            val appearanceChanged = updated.appearance != settings.appearance
+                                            settings = updated
+                                            settingsRepository.save(updated)
+                                            if (appearanceChanged) onSyncPersistedAppearance(updated)
+                                        },
                                         onShowMessage = { snackbarMessage = it },
                                         onRefreshTasks = { tasks = downloadUseCases.listTasks().data?.items.orEmpty() },
                                         onCancelTask = {
@@ -899,17 +905,17 @@ fun PtiloMainScreen(
                 if (useMobileCollapsibleTopBar) PtiloMobileCollapsibleTopBarContainer(mobileTopBarScrollState, topBarColors.containerColor, { renderMainTopBar(false) }) { scaffoldBody() } else scaffoldBody()
                 }
                 if (effectiveSidebar) {
-                    PtiloFloatingNavigationIslands(
-                        visibleTabs = visibleTabs, activeTab = activeTab, settings = settings, windowTier = windowTier,
-                        workspaceBubbleCount = workspaceManager.workspaces.size,
-                        workspaceBubblesExpanded = workspaceManager.barState == BubbleBarVisualState.EXPANDED,
+                    PtiloSidebarOverlay(
+                        settings = settings, dockProfile = dockProfile, windowTier = windowTier,
+                        visibleTabs = visibleTabs, activeTab = activeTab, workspaceManager = workspaceManager,
+                        onSettingsChange = { settings = it },
+                        onSaveSettings = { settingsRepository.save(it) },
                         onTabSelect = ::handleSelectTab,
-                        onToggleWorkspaceBubbles = {
-                            workspaceManager.setBarState(
-                                if (workspaceManager.barState == BubbleBarVisualState.EXPANDED) BubbleBarVisualState.COLLAPSED else BubbleBarVisualState.EXPANDED
-                            )
-                        },
                         onOpenDockCustomize = { showDockCustomize = true },
+                        activeDownloadCount = activeDownloadCount,
+                        onOpenQuickReview = openTopBarQuickReview,
+                        onOpenDownloads = openTopBarDownloads,
+                        onOpenSettings = openTopBarSettings,
                     )
                 }
                 // 详情与工作区必须同级：zIndex(20) 只能在同一父布局内盖住工作区(18)，否则快速回顾点作品只高亮卡片。
@@ -925,7 +931,7 @@ fun PtiloMainScreen(
                     onShowMessage = { snackbarMessage = it },
                     onOpenArtist = { target -> openArtistWs(target.authorId, target.authorName) },
                     onOpenSeries = { sid, title -> seriesTarget = sid to title }, onSelectRelated = { selectedIllust = it },
-                    onOpenViewer = { target, pages, initial -> viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target }, onSearchTag = { tag -> activeTab = PtiloTab.SEARCH; searchMode = 0; executeSearch(tag) },
+                    onOpenViewer = { target, pages, initial -> settings.rememberSocialImagePage(target.id, initial); viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target }, onSearchTag = { tag -> activeTab = PtiloTab.SEARCH; searchMode = 0; executeSearch(tag) },
                     onBookmarkUpdated = { toggled -> selectedIllust = toggled; discoverItems = discoverItems.map { if (it.id == toggled.id) toggled else it }; searchItems = searchItems.map { if (it.id == toggled.id) toggled else it } },
                     onDownloadRequested = ::quickDownloadIllust,
                     onStartReadingNovel = { novel -> openNovelWs(novel.id, novel.title, novel.coverUrl) }, onOpenNovelAuthor = { uid, name -> openArtistWs(uid, name) },
@@ -938,18 +944,20 @@ fun PtiloMainScreen(
                     onDismissAuthDialog = { showAuthDialog = false },
                     onOpenAccountManage = { showAuthDialog = true },
                     onRefreshAuth = ::refreshAuth,
-                    onReloadDiscover = { loadDiscover(discoverChannel, rankingPeriod) }
+                    onReloadDiscover = { loadDiscover(discoverChannel, rankingPeriod) },
+                    spotlightContext = detailSpotlightContext
                 )
                 PtiloMainWorkspaceLayer(
                     manager = workspaceManager, accountId = activeAccountId, selectedIllustId = selectedIllust?.id,
                     settings = settings, pixivUseCases = pixivUseCases, downloadUseCases = downloadUseCases,
                     isPhone = isPhone, windowTier = windowTier, hasSideRail = effectiveSidebar, hideBubbleBar = reader.target != null || viewerIllust != null || showModalDetail,
+                    suppressPhoneFloatingBubble = dockProfile.suppressPhoneFloatingBubble(isPhone),
                     collapsedTopBarActions = collapsedTopBarActions, mobileTopBarScrollState = mobileTopBarScrollState, topBarToolsExpanded = topBarToolsExpanded, onTopBarToolsExpandedChange = { topBarToolsExpanded = it },
                     backHandlerEnabled = !showModalDetail,
                     onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
                     onSelectIllust = { selectedIllust = it }, onQuickDownload = ::quickDownloadIllust,
                     onOpenSeries = { sid, title -> seriesTarget = sid to title },
-                    onOpenViewer = { target, pages, initial -> viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target },
+                    onOpenViewer = { target, pages, initial -> settings.rememberSocialImagePage(target.id, initial); viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target },
                     onSearchTag = { tag -> activeTab = PtiloTab.SEARCH; searchMode = 0; executeSearch(tag) }, onShowMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }
                 )
                 // 查看器必须位于画师工作区之上，否则从工作区详情打开的大图会被整层遮住。

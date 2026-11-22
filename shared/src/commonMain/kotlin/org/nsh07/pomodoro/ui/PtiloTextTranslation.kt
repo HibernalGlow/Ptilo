@@ -26,6 +26,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -186,6 +187,17 @@ class PtiloTextTranslationState internal constructor() {
 
 @Composable
 fun rememberPtiloTextTranslationState(): PtiloTextTranslationState = remember { PtiloTextTranslationState() }
+
+/**
+ * A detail surface provides one translate toggle; each layout's existing action row renders it in
+ * place. Keeping it in the row (instead of floating over the artwork) avoids covering the image.
+ */
+val LocalPtiloTranslateAction = compositionLocalOf<(@Composable () -> Unit)?> { null }
+
+@Composable
+fun PtiloTranslateActionSlot() {
+    LocalPtiloTranslateAction.current?.invoke()
+}
 
 fun IllustSummaryDto.withTranslatedText(translation: PtiloTextTranslationState): IllustSummaryDto = copy(
     title = translation.translated(fieldKeyTitle(id), title),

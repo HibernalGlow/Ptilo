@@ -24,6 +24,7 @@ import org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.WorkTagDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bookmark
@@ -71,13 +73,16 @@ internal fun IllustInspectorPane(
     onBookmark: () -> Unit,
     onDownload: () -> Unit,
     onMessage: (String?) -> Unit = {},
-    artworkTabs: (@Composable () -> Unit)? = null
+    artworkTabs: (@Composable () -> Unit)? = null,
+    spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER
 ) {
     val scope = rememberCoroutineScope()
     val externalOpener = rememberPtiloExternalOpener()
     val motion = motionScheme
     var pageUrls by remember(illust.id) { mutableStateOf(illust.pageUrls.ifEmpty { listOf(illust.previewUrl) }) }
-    var activePageIndex by remember(illust.id) { mutableIntStateOf(0) }
+    var activePageIndex by remember(illust.id) {
+        mutableIntStateOf(PtiloIllustPageMemory.consume(illust.id) ?: 0)
+    }
     ObserveReadVisit(illust.id, onFailure = onMessage)
     if (activePageIndex > 0 && activePageIndex in pageUrls.indices) {
         ObserveReadVisit(illust.id, page = activePageIndex, onFailure = onMessage)
@@ -103,6 +108,15 @@ internal fun IllustInspectorPane(
         showFullComments = true
     }
     var userTopHeightRatio by remember(illust.id) { mutableStateOf<Float?>(null) }
+    val defaultSpotlightForContext = settings.artworkDetail.isMediaSpotlightDefault(spotlightContext)
+    val spotlightState = rememberDetailMediaSpotlightState(
+        artworkKey = illust.id to spotlightContext,
+        defaultExpanded = defaultSpotlightForContext
+    )
+    val onToggleDefaultSpotlight: (Boolean) -> Unit = { enabled ->
+        spotlightState.syncDefaultExpanded(enabled)
+        onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.withMediaSpotlightForContext(spotlightContext, enabled)))
+    }
     val sendComment: (Long) -> Unit = { targetId ->
         if (commentDraft.isNotBlank() && !postingComment) {
             postingComment = true
@@ -199,9 +213,19 @@ internal fun IllustInspectorPane(
             )
         )
     }
+    val spotlightProgress = animateSpotlightProgress(spotlightState)
+    val overflowTargetWidthDp = (liveSidebarWidthDp + 220f).coerceIn(560f, 760f)
+    val effectiveSidebarWidthDp = if (
+        presentationStyle == DetailPresentationStyle.SIDE_PANEL &&
+        settings.artworkDetail.detailMediaSpotlightOverflowSidebar
+    ) {
+        lerpFloat(liveSidebarWidthDp, overflowTargetWidthDp, spotlightProgress)
+    } else {
+        liveSidebarWidthDp
+    }
     val containerModifier = when (presentationStyle) {
         DetailPresentationStyle.SIDE_PANEL -> Modifier
-            .width(liveSidebarWidthDp.dp)
+            .width(effectiveSidebarWidthDp.dp)
             .fillMaxHeight()
             .padding(
                 start = if (sidebarSide == DetailSidebarSide.LEFT) 14.dp else 0.dp,
@@ -213,9 +237,17 @@ internal fun IllustInspectorPane(
         DetailPresentationStyle.DOME_SHEET -> Modifier.fillMaxSize()
     }
 
-    Box(modifier = containerModifier) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
+    val translateAction: @Composable () -> Unit = {
+        PtiloTranslateToggleButton(
+            state = translation.state,
+            onToggle = { onTranslateClick() },
+            onRetry = { scope.launch { runTranslation() } },
+        )
+    }
+    CompositionLocalProvider(LocalPtiloTranslateAction provides translateAction) {
+        Box(modifier = containerModifier) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
             shape = containerShape,
             color = colorScheme.surfaceContainerLow,
             tonalElevation = when {
@@ -274,7 +306,10 @@ internal fun IllustInspectorPane(
                         onChangeStyle = onChangeStyle,
                         onToggleSidebarPinned = onToggleSidebarPinned,
                         onClose = onClose,
-                        artworkTabs = artworkTabs
+                        artworkTabs = artworkTabs,
+                        defaultSpotlightExpanded = defaultSpotlightForContext,
+                        spotlightContextLabel = spotlightContext.displayName,
+                        onToggleDefaultSpotlight = onToggleDefaultSpotlight
                     )
                     HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
                 }
@@ -520,6 +555,7 @@ internal fun IllustInspectorPane(
                                     )
                                 }
                             }
+                            PtiloTranslateActionSlot()
                             DetailExternalOpenMenuButton(
                                 contentLabel = "图片",
                                 pixivUrl = "https://www.pixiv.net/artworks/${targetIllust.id}",
@@ -701,7 +737,10 @@ internal fun IllustInspectorPane(
                                             externalOpener.openFile("$safeTitle.$ext", bytes, mime, programPath)
                                         },
                                         onMessage = onMessage,
-                                        onClose = onClose
+                                        onClose = onClose,
+                                        spotlightContext = spotlightContext,
+                                        spotlightState = spotlightState,
+                                        onToggleDefaultSpotlight = onToggleDefaultSpotlight
                                     )
                                 } else {
                                 val compactPlacement = if (sidebar && maxHeight >= 480.dp && maxWidth >= 300.dp) null
@@ -717,6 +756,10 @@ internal fun IllustInspectorPane(
                                         placement = compactPlacement,
                                         naturalMediaHeight = mediaNaturalHeight,
                                         imageAspectRatio = imageRatio,
+                                        spotlightState = spotlightState,
+                                        isPhone = isPhone,
+                                        hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
+                                        hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
                                         media = { overlay ->
                                             CompactInspectorMedia(
                                                 illust = displayIllust,
@@ -725,6 +768,7 @@ internal fun IllustInspectorPane(
                                                 onSelectPage = { if (activeIllust.id == illust.id) activePageIndex = it },
                                                 onOpenViewer = onOpenViewer,
                                                 overlay = overlay,
+                                                spotlightExpanded = spotlightProgress > 0.25f,
                                                 floatingTitle = {
                                                     CompactFloatingTitle(
                                                         illust = displayIllust,
@@ -742,6 +786,7 @@ internal fun IllustInspectorPane(
                                                         settings = settings,
                                                         onOpenArtist = onOpenArtist
                                                     ) {
+                                                        PtiloTranslateActionSlot()
                                                         InspectorCompactExtraActions(
                                                             illust = displayIllust,
                                                             pageUrls = pageUrls,
@@ -776,6 +821,7 @@ internal fun IllustInspectorPane(
                                                     settings = settings,
                                                     showActions = overlay == MediaLetterboxOverlay.None
                                                 ) {
+                                                    PtiloTranslateActionSlot()
                                                     InspectorCompactExtraActions(
                                                         illust = displayIllust,
                                                         pageUrls = pageUrls,
@@ -828,96 +874,56 @@ internal fun IllustInspectorPane(
                                         relatedStatus = relatedStatus,
                                         onRetryRelated = { relatedRefresh++ },
                                         onUpdateSettings = onUpdateSettings,
-                                        onMessage = onMessage
+                                        onMessage = onMessage,
+                                        spotlightState = spotlightState
                                     )
                                 } else {
-                                    val safeBounds = remember(maxWidth, maxHeight, imageRatio) {
-                                        computeMainMediaSafeBounds(
-                                            availableWidthDp = (maxWidth.value - 24f).coerceAtLeast(240f),
-                                            availableHeightDp = (maxHeight.value - 24f).coerceAtLeast(320f),
-                                            imageAspectRatio = imageRatio
-                                        )
-                                    }
-                                    val mediaHeightBudget = maxOf(
-                                        maxHeight - 280.dp,
-                                        safeBounds.minHeightDp.dp
-                                    ).coerceAtMost(safeBounds.maxHeightDp.dp)
-                                    val plan = remember(maxWidth, maxHeight, imageRatio, isPhone, pageUrls.size) {
-                                        computeDetailResponsivePlan(
-                                            availableWidthDp = (maxWidth.value - 24f).coerceAtLeast(240f),
-                                            availableHeightDp = (maxHeight.value - 24f).coerceAtLeast(320f),
-                                            imageAspectRatio = imageRatio,
-                                            isPhone = isPhone,
-                                            isMultiPage = pageUrls.size > 1
-                                        )
-                                    }
-
-                                    if (plan.mode == DetailResponsiveMode.SPLIT_HORIZONTAL) {
-                                        // 宽画布 + 紧凑侧信息栏：把 68%~74% 宽度留给画作，消除大面积留白
-                                        Row(
-                                            modifier = Modifier.fillMaxSize().padding(12.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .fillMaxHeight()
-                                            ) {
-                                                IllustMediaShowcase(
-                                                    illust = displayIllust,
-                                                    pageUrls = pageUrls,
-                                                    settings = settings,
-                                                    fillAvailableHeight = true,
-                                                    isPhone = isPhone,
-                                                    carouselHeightDp = plan.carouselHeightDp.dp,
-                                                    onOpenViewer = onOpenViewer,
-                                                    onCurrentPageChange = { activePageIndex = it },
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            }
+                                    DomeSheetResponsiveInspectorBody(
+                                        displayIllust = displayIllust,
+                                        pageUrls = pageUrls,
+                                        activePageIndex = activePageIndex,
+                                        settings = settings,
+                                        isPhone = isPhone,
+                                        maxWidthDp = maxWidth.value,
+                                        maxHeightDp = maxHeight.value,
+                                        imageRatio = imageRatio,
+                                        spotlightState = spotlightState,
+                                        onOpenViewer = onOpenViewer,
+                                        onSelectPage = { activePageIndex = it },
+                                        metadataContent = { twoColumnBento, mod ->
                                             MetadataAndActionsContent(
                                                 targetIllust = displayIllust,
-                                                twoColumnBento = false,
-                                                modifier = Modifier
-                                                    .width(plan.sideMetaWidthDp.dp)
-                                                    .fillMaxHeight()
-                                                    .verticalScroll(rememberScrollState())
+                                                twoColumnBento = twoColumnBento,
+                                                modifier = mod
                                             )
                                         }
-                                    } else {
-                                        // 全宽大图置顶 + 下方响应式信息区（宽屏自动双栏 Bento，侧栏/手机流畅单栏）
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                                .verticalScroll(rememberScrollState()),
-                                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            // Keep the visible resource rows in the first viewport of wide stacked overlays too.
-                                            IllustMediaShowcase(
-                                                illust = displayIllust,
-                                                pageUrls = pageUrls,
-                                                settings = settings,
-                                                fillAvailableHeight = false,
-                                                isPhone = isPhone,
-                                                maxHeightDp = minOf(plan.stackedMediaMaxHeightDp.dp, mediaHeightBudget),
-                                                carouselHeightDp = minOf(plan.carouselHeightDp.dp, mediaHeightBudget),
-                                                onOpenViewer = onOpenViewer,
-                                                onCurrentPageChange = { activePageIndex = it },
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                            MetadataAndActionsContent(
-                                                targetIllust = displayIllust,
-                                                twoColumnBento = plan.stackedTwoColumnMeta,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-                                    }
+                                    )
                                 }
                                 }
                             }
                         }
                     }
+                    DetailSpotlightQuickToolbar(
+                        visible = !showFullComments &&
+                            settings.artworkDetail.detailMediaSpotlightShowToolbar &&
+                            spotlightProgress > 0.35f,
+                        illust = displayIllust,
+                        pageUrls = pageUrls,
+                        activePageIndex = activePageIndex,
+                        bookmarked = bookmarked,
+                        isWatchLater = isWatchLater,
+                        settings = settings,
+                        spotlightState = spotlightState,
+                        onSelectPage = { activePageIndex = it },
+                        onBookmark = onBookmark,
+                        onDownload = onDownload,
+                        onOpenArtist = onOpenArtist,
+                        onOpenViewer = { onOpenViewer(pageUrls, activePageIndex) },
+                        onMessage = onMessage,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = if (presentationStyle == DetailPresentationStyle.SIDE_PANEL || isPhone) 76.dp else 18.dp)
+                    )
                 }
             }
         }
@@ -938,12 +944,6 @@ internal fun IllustInspectorPane(
                 )
             )
         }
-        // One compact globe toggle, always reachable in every presentation style.
-        PtiloTranslateToggleButton(
-            state = translation.state,
-            onToggle = { onTranslateClick() },
-            onRetry = { scope.launch { runTranslation() } },
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 12.dp),
-        )
+        }
     }
 }

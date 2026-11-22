@@ -83,6 +83,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.UserDetailDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.add
@@ -182,7 +183,7 @@ internal fun PtiloArtistWorkspaceHost(
     fun renderWorkspaceDetail(style: DetailPresentationStyle, isWideOverlay: Boolean) {
         val activeIllust = workspace.activeWork ?: return
         val detailContainerModifier = if (style == DetailPresentationStyle.SIDE_PANEL) {
-            Modifier.width(settings.detailSidebarWidthDp.coerceIn(300, 640).dp).fillMaxHeight()
+            Modifier.fillMaxHeight()
         } else {
             Modifier.fillMaxSize()
         }
@@ -258,7 +259,8 @@ internal fun PtiloArtistWorkspaceHost(
                 },
                 onMessage = onShowMessage,
                 onRequireAuth = onRequireAuth,
-                onCollapsePlaceholder = { manager.closeArtworkTab(workspace.workspaceId, activeIllust.id) }
+                onCollapsePlaceholder = { manager.closeArtworkTab(workspace.workspaceId, activeIllust.id) },
+                spotlightContext = DetailSpotlightContext.ARTIST_WORKSPACE
             )
         }
     }

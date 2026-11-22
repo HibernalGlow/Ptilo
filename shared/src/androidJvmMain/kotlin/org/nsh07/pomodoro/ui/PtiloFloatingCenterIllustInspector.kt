@@ -21,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -33,6 +34,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.WorkTagDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
@@ -85,9 +87,17 @@ internal fun FloatingCenterIllustInspector(
     onUpdateSettings: (PtiloSettings) -> Unit,
     onOpenFileWithProgram: suspend (String?) -> Result<Unit>,
     onMessage: (String?) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
+    spotlightState: DetailMediaSpotlightState = rememberDetailMediaSpotlightState(
+        illust.id to spotlightContext,
+        settings.artworkDetail.isMediaSpotlightDefault(spotlightContext)
+    ),
+    onToggleDefaultSpotlight: (Boolean) -> Unit = {}
 ) {
     val urls = remember(illust.id, pageUrls) { pageUrls.ifEmpty { listOf(illust.previewUrl) } }
+    val spotlightProgress = animateSpotlightProgress(spotlightState)
+    val defaultSpotlightForContext = settings.artworkDetail.isMediaSpotlightDefault(spotlightContext)
     val imageRatio = remember(illust.id, illust.width, illust.height) {
         if (illust.width > 0 && illust.height > 0) {
             (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.32f, 2.4f)
@@ -242,6 +252,7 @@ internal fun FloatingCenterIllustInspector(
                             )
                         }
 
+                        PtiloTranslateActionSlot()
                         DetailExternalOpenMenuButton(
                             contentLabel = "图片",
                             pixivUrl = "https://www.pixiv.net/artworks/${illust.id}",
@@ -416,15 +427,26 @@ internal fun FloatingCenterIllustInspector(
 
         if (useSplitLayout) {
             val sideWidth = (maxWidth * 0.42f).coerceIn(320.dp, 440.dp)
-            val showcaseHeightDp = (maxHeight - 28.dp).coerceAtLeast(240.dp)
+            val endMetrics = computeDetailSpotlightMetrics(
+                containerWidthDp = maxWidth.value,
+                containerHeightDp = maxHeight.value,
+                imageAspectRatio = imageRatio,
+                normalMediaSizeDp = (maxWidth - sideWidth).value,
+                edge = DetailSpotlightEdge.END,
+                gapDp = 0f
+            )
+            val animatedSideWidth = lerpFloat(sideWidth.value, endMetrics.edgePeekDp, spotlightProgress).dp
+            val mediaPad = lerpFloat(14f, 4f, spotlightProgress).dp
+            val showcaseHeightDp = (maxHeight - mediaPad * 2).coerceAtLeast(240.dp)
             Row(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .background(colorScheme.surfaceContainerLowest)
+                        .detailSpotlightHoverTarget(spotlightState)
                 ) {
-                    Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+                    Box(modifier = Modifier.fillMaxSize().padding(mediaPad)) {
                         IllustMediaShowcase(
                             illust = illust,
                             pageUrls = urls,
@@ -434,7 +456,9 @@ internal fun FloatingCenterIllustInspector(
                             carouselHeightDp = showcaseHeightDp,
                             onOpenViewer = onOpenViewer,
                             onCurrentPageChange = onSelectPage,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            activePageIndex = activePageIndex,
+                            spotlightExpanded = spotlightProgress > 0.25f
                         )
                     }
                     FloatingOverlayIconButton(
@@ -444,52 +468,84 @@ internal fun FloatingCenterIllustInspector(
                     ) {
                         Icon(painterResource(Res.drawable.arrow_back), contentDescription = null, modifier = Modifier.size(18.dp))
                     }
+                    if (spotlightProgress > 0.25f) {
+                        DetailSpotlightDefaultToggleButton(
+                            defaultExpanded = defaultSpotlightForContext,
+                            onToggleDefault = onToggleDefaultSpotlight,
+                            contextLabel = spotlightContext.displayName,
+                            onDarkOverlay = true,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                        )
+                    }
                 }
 
-                Column(
+                Box(
                     modifier = Modifier
-                        .width(sideWidth)
+                        .width(animatedSideWidth)
                         .fillMaxHeight()
+                        .clipToBounds()
                         .background(colorScheme.surfaceContainerLow)
                 ) {
-                    if (artworkTabs != null) {
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                            artworkTabs()
-                        }
-                    } else if (!isPhone) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            DetailStyleSwitcher(
-                                presentationStyle = presentationStyle,
-                                sidebarSide = sidebarSide,
-                                onChangeStyle = onChangeStyle
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            FilledTonalIconButton(
-                                onClick = onClose,
-                                shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-
                     Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .fillMaxSize()
+                            .alpha(lerpFloat(1f, 0.55f, spotlightProgress))
                     ) {
-                        Tier1HeroAndActions()
-                        Tier2TagsAndRelated()
-                        Tier3CommentsAndMetadata()
+                        if (artworkTabs != null) {
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                artworkTabs()
+                            }
+                        } else if (!isPhone) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                DetailSpotlightDefaultToggleButton(
+                                    defaultExpanded = defaultSpotlightForContext,
+                                    onToggleDefault = onToggleDefaultSpotlight,
+                                    contextLabel = spotlightContext.displayName,
+                                    compactIconOnly = true
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                DetailStyleSwitcher(
+                                    presentationStyle = presentationStyle,
+                                    sidebarSide = sidebarSide,
+                                    onChangeStyle = onChangeStyle
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                FilledTonalIconButton(
+                                    onClick = onClose,
+                                    shapes = IconButtonDefaults.shapes(),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState(), enabled = spotlightProgress < 0.08f)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Tier1HeroAndActions()
+                            Tier2TagsAndRelated()
+                            Tier3CommentsAndMetadata()
+                        }
                     }
+                    DetailSpotlightEdgeOverlay(
+                        progress = spotlightProgress,
+                        edge = DetailSpotlightEdge.END,
+                        onCollapse = { spotlightState.collapseFromEdge() },
+                        hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
+                        hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+                        isPhone = isPhone,
+                        suppressHover = spotlightState.toolbarHovered
+                    )
                 }
             }
         } else {
@@ -501,6 +557,16 @@ internal fun FloatingCenterIllustInspector(
                 imageRatio >= 1.15f -> (maxHeight * 0.45f).coerceIn(190.dp, 340.dp)
                 else -> (maxHeight * 0.54f).coerceIn(250.dp, 450.dp)
             }
+            val bottomMetrics = computeDetailSpotlightMetrics(
+                containerWidthDp = maxWidth.value,
+                containerHeightDp = maxHeight.value,
+                imageAspectRatio = imageRatio,
+                normalMediaSizeDp = mediaMaxHeight.value,
+                edge = DetailSpotlightEdge.BOTTOM,
+                gapDp = 0f
+            )
+            val animatedMediaHeight = lerpFloat(mediaMaxHeight.value, bottomMetrics.expandedMediaSizeDp, spotlightProgress).dp
+            val bottomPeekHeight = (maxHeight - animatedMediaHeight).coerceAtLeast(bottomMetrics.edgePeekDp.dp)
 
             Column(modifier = Modifier.fillMaxSize()) {
                 if (artworkTabs != null) {
@@ -513,19 +579,20 @@ internal fun FloatingCenterIllustInspector(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(scrollState)
+                            .verticalScroll(scrollState, enabled = spotlightProgress < 0.08f)
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(colorScheme.surfaceContainerLowest),
+                                .background(colorScheme.surfaceContainerLowest)
+                                .detailSpotlightHoverTarget(spotlightState, enableSwipeToExpand = isPhone),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isUltraTallComic) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(mediaMaxHeight)
+                                        .height(animatedMediaHeight)
                                         .clickable { onOpenViewer(urls, 0) }
                                 ) {
                                     PtiloAsyncImage(
@@ -573,25 +640,43 @@ internal fun FloatingCenterIllustInspector(
                                         settings = settings,
                                         fillAvailableHeight = false,
                                         isPhone = isPhone,
-                                        maxHeightDp = mediaMaxHeight,
-                                        carouselHeightDp = mediaMaxHeight,
+                                        maxHeightDp = animatedMediaHeight,
+                                        carouselHeightDp = animatedMediaHeight,
                                         onOpenViewer = onOpenViewer,
                                         onCurrentPageChange = onSelectPage,
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier.fillMaxWidth(),
+                                        activePageIndex = activePageIndex,
+                                        spotlightExpanded = spotlightProgress > 0.25f
                                     )
                                 }
                             }
                         }
 
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                                .then(if (spotlightProgress > 0.08f) Modifier.height(bottomPeekHeight).clipToBounds() else Modifier)
                         ) {
-                            Tier1HeroAndActions()
-                            Tier2TagsAndRelated()
-                            Tier3CommentsAndMetadata()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .alpha(lerpFloat(1f, 0.55f, spotlightProgress))
+                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Tier1HeroAndActions()
+                                Tier2TagsAndRelated()
+                                Tier3CommentsAndMetadata()
+                            }
+                            DetailSpotlightEdgeOverlay(
+                                progress = spotlightProgress,
+                                edge = DetailSpotlightEdge.BOTTOM,
+                                onCollapse = { spotlightState.collapseFromEdge() },
+                                hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
+                                hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+                                isPhone = isPhone,
+                                suppressHover = spotlightState.toolbarHovered
+                            )
                         }
                     }
 
@@ -640,6 +725,14 @@ internal fun FloatingCenterIllustInspector(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+
+                        DetailSpotlightDefaultToggleButton(
+                            defaultExpanded = defaultSpotlightForContext,
+                            onToggleDefault = onToggleDefaultSpotlight,
+                            contextLabel = spotlightContext.displayName,
+                            onDarkOverlay = !isScrolled,
+                            compactIconOnly = true
+                        )
 
                         if (!isPhone) {
                             DetailStyleSwitcher(

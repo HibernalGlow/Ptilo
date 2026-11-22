@@ -14,6 +14,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,6 +70,7 @@ internal fun PtiloMainDetailLayer(
     onOpenAccountManage: () -> Unit,
     onRefreshAuth: () -> Unit,
     onReloadDiscover: () -> Unit,
+    spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
 ) {
     @Composable
     fun renderInspector(
@@ -123,6 +125,7 @@ internal fun PtiloMainDetailLayer(
             onMessage = onShowMessage,
             onRequireAuth = onRequireAuth,
             onCollapsePlaceholder = onCollapsePlaceholder,
+            spotlightContext = spotlightContext,
         )
     }
 
@@ -195,6 +198,7 @@ private fun PtiloMainDetailInspector(
     onMessage: (String?) -> Unit,
     onRequireAuth: () -> Unit,
     onCollapsePlaceholder: () -> Unit,
+    spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
 ) {
     DetailInspectorHost(
         illust = illust,
@@ -224,5 +228,21 @@ private fun PtiloMainDetailInspector(
         onMessage = onMessage,
         onRequireAuth = onRequireAuth,
         onCollapsePlaceholder = onCollapsePlaceholder,
+        spotlightContext = spotlightContext,
     )
+}
+
+internal fun resolveDetailSpotlightContext(
+    activeTab: PtiloTab,
+    discoverChannel: DiscoverChannel,
+    isQuickReviewTab: Boolean,
+    isQuickReviewBubbleFocused: Boolean,
+    isMeLibrary: Boolean,
+    isDownloadsTab: Boolean
+): DetailSpotlightContext = when {
+    isQuickReviewTab || isQuickReviewBubbleFocused -> DetailSpotlightContext.QUICK_REVIEW
+    activeTab == PtiloTab.FOLLOWING || (activeTab == PtiloTab.DISCOVER && discoverChannel == DiscoverChannel.FOLLOWING) -> DetailSpotlightContext.FOLLOWING
+    activeTab == PtiloTab.SEARCH -> DetailSpotlightContext.SEARCH
+    activeTab == PtiloTab.LIBRARY || isMeLibrary || isDownloadsTab -> DetailSpotlightContext.LIBRARY
+    else -> DetailSpotlightContext.DISCOVER
 }

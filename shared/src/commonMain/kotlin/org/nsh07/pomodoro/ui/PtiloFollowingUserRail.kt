@@ -1,44 +1,27 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme.colorScheme
-import androidx.compose.material3.MaterialTheme.shapes
-import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.novelfeed.NovelNavigation
+import org.nsh07.pomodoro.ui.widgets.DEFAULT_FOLLOWING_ARTISTS_WIDGET_PLACEMENTS
+import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
+import org.nsh07.pomodoro.ui.widgets.buildFollowingArtistsWidgetDescriptors
+import org.nsh07.pomodoro.ui.widgets.resolveWidgetBoard
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.PtiloWidgetBoardIds
+import org.ptilo.core.domain.WidgetBoardLayout
 
 internal val LocalOpenRecommendedArtistsBubble = staticCompositionLocalOf<((List<UserSummaryDto>, String?) -> Unit)?> { null }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * 动态页「推荐画师」小组件栏：
+ * - 接入统一 `PtiloWidgetGrid` 体系，支持拖拽重排、长按/点“定制布局”调整宽高（1×1 / 2×1 / 3×1 / 4×1 / 2×2 / 4×2）；
+ * - 搭配「画师调参」就地控制小组件，无需跳转设置页即可直接切换视图、预览作品数和自动刷新。
+ */
 @Composable
 internal fun PtiloFollowingUserRail(
     navigation: NovelNavigation,
@@ -51,8 +34,8 @@ internal fun PtiloFollowingUserRail(
     val state = rememberRecommendedArtistsState(accountId)
     var retry by remember(accountId) { mutableStateOf(0) }
     var expanded by remember(accountId) { mutableStateOf(false) }
+    var isEditing by remember(accountId) { mutableStateOf(false) }
 
-    // 切到「动态」页才会进入这段组合：缓存立即可见；是否刷新由设置开关决定。
     val refreshOnEnter = settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter || retry > 0
     LaunchedEffect(accountId, retry, settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter) {
         PtiloRecommendedArtistsStore.enterFollowing(
@@ -64,103 +47,66 @@ internal fun PtiloFollowingUserRail(
 
     val users = state.users
     val error = state.error
-    val loading = state.loading
+    val openBubble = LocalOpenRecommendedArtistsBubble.current
+    val updateSettings = LocalPtiloUpdateSettings.current
+
+    fun openMoreView() {
+        if (settings.navigation.specialPanelBubblesEnabled && settings.navigation.recommendedArtistsInBubble && openBubble != null) {
+            openBubble(users, state.cursor)
+        } else {
+            expanded = true
+        }
+    }
 
     if (users.isNotEmpty() || error != null) {
-        Surface(
-            shape = shapes.extraLarge,
-            color = colorScheme.surfaceContainerLow,
-            tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(top = 12.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PtiloTomatoSectionTitle(
-                        title = "推荐画师",
-                        style = typography.titleSmallEmphasized,
-                        accentGroupKey = "following_user_rail_title",
-                        accentIndex = 1,
-                        accentColor = colorScheme.secondary,
-                        useBrandFont = false,
-                        modifier = Modifier.weight(1f)
-                    )
-                    when {
-                        error != null && users.isEmpty() -> TextButton(
-                            onClick = { if (!loading) retry++ },
-                            enabled = !loading,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                        ) { Text("重试", style = typography.labelMedium) }
-                        users.isNotEmpty() -> {
-                            val openBubble = LocalOpenRecommendedArtistsBubble.current
-                            TextButton(
-                                onClick = {
-                                    if (settings.navigation.specialPanelBubblesEnabled && settings.navigation.recommendedArtistsInBubble && openBubble != null) {
-                                        openBubble(users, state.cursor)
-                                    } else {
-                                        expanded = true
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                            ) { Text("更多", style = typography.labelMedium) }
-                        }
-                    }
-                }
-                if (error != null && users.isEmpty()) {
-                    Text(
-                        text = error.orEmpty(),
-                        style = typography.bodySmall,
-                        color = colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                }
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    itemsIndexed(users, key = { _, u -> u.id }) { index, user ->
-                        Column(
-                            modifier = Modifier
-                                .width(72.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable(role = Role.Button, onClickLabel = "查看画师 ${user.name}") {
-                                    navigation.author(user.id, user.name)
-                                }
-                                .padding(vertical = 4.dp, horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            PtiloAuthorAvatar(
-                                avatarUrl = user.avatarUrl,
-                                authorName = user.name,
-                                settings = settings,
-                                size = 54.dp,
-                                borderColor = when (index % 3) {
-                                    0 -> colorScheme.primary.copy(alpha = 0.45f)
-                                    1 -> colorScheme.secondary.copy(alpha = 0.45f)
-                                    else -> colorScheme.tertiary.copy(alpha = 0.45f)
-                                },
-                                groupKey = "following_recommended_artists",
-                                shapeIndex = index
-                            )
-                            Text(
-                                text = user.name,
-                                style = typography.labelSmall,
-                                color = colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
+        val savedBoard = settings.ptiloExtensions.widgetBoards[PtiloWidgetBoardIds.FOLLOWING_RECOMMENDED_ARTISTS]
+        var placements by remember(savedBoard) {
+            mutableStateOf(resolveWidgetBoard(savedBoard, DEFAULT_FOLLOWING_ARTISTS_WIDGET_PLACEMENTS))
+        }
+
+        val descriptors = remember(state, users, error, settings) {
+            buildFollowingArtistsWidgetDescriptors(
+                state = state,
+                settings = settings,
+                onOpenArtist = { id, name -> navigation.author(id, name) },
+                onOpenMore = ::openMoreView,
+                onRetry = { if (!state.loading) retry++ },
+                onSelectIllust = onSelectIllust,
+                onUpdateSettings = { updated -> updateSettings?.invoke(updated) }
+            )
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val cols = when {
+                maxWidth < 560.dp -> 2
+                else -> 4
             }
+            PtiloWidgetGrid(
+                placements = placements,
+                descriptors = descriptors,
+                columns = cols,
+                isEditing = isEditing,
+                onEditingChange = { isEditing = it },
+                onPlacementsChange = { next, persist ->
+                    placements = next
+                    if (persist && updateSettings != null) {
+                        val nextBoards = settings.ptiloExtensions.widgetBoards +
+                            (PtiloWidgetBoardIds.FOLLOWING_RECOMMENDED_ARTISTS to WidgetBoardLayout(next))
+                        updateSettings(settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(widgetBoards = nextBoards)))
+                    }
+                },
+                onResetDefault = {
+                    placements = DEFAULT_FOLLOWING_ARTISTS_WIDGET_PLACEMENTS
+                    if (updateSettings != null) {
+                        val nextBoards = settings.ptiloExtensions.widgetBoards +
+                            (PtiloWidgetBoardIds.FOLLOWING_RECOMMENDED_ARTISTS to WidgetBoardLayout(DEFAULT_FOLLOWING_ARTISTS_WIDGET_PLACEMENTS))
+                        updateSettings(settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(widgetBoards = nextBoards)))
+                    }
+                },
+                cellHeight = if (cols == 2) 130.dp else 142.dp,
+                spacing = 10.dp,
+                headerTitle = "推荐画师模块"
+            )
         }
     }
 

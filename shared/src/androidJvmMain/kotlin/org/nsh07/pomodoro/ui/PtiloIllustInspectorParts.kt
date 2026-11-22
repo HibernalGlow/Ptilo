@@ -35,11 +35,16 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_down
 
 /**
  * 侧栏固定（Pin）/ 悬浮（Floating）一键切换胶囊：
@@ -233,6 +238,48 @@ internal fun DetailSectionHeader(
     }
 }
 
+/** 分区标题右侧的展开/收起胶囊；标签与相关作品推荐共用，保持交互动效一致。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun DetailExpandToggleChip(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    contentLabel: String
+) {
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "detail_expand_arrow"
+    )
+    Surface(
+        onClick = onToggle,
+        shape = CircleShape,
+        color = if (expanded) colorScheme.secondaryContainer else colorScheme.surfaceContainerHigh,
+        contentColor = if (expanded) colorScheme.onSecondaryContainer else colorScheme.onSurfaceVariant,
+        modifier = Modifier.heightIn(min = 24.dp).semantics {
+            contentDescription = if (expanded) "收起$contentLabel" else "展开全部$contentLabel"
+        }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = if (expanded) "收起" else "展开",
+                style = typography.labelSmall
+            )
+            Icon(
+                painter = painterResource(Res.drawable.arrow_down),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(13.dp)
+                    .graphicsLayer { rotationZ = arrowRotation }
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DetailExpressiveTagChip(
@@ -298,7 +345,9 @@ internal fun IllustMediaShowcase(
     carouselHeightDp: Dp = 420.dp,
     onOpenViewer: (List<String>, Int) -> Unit,
     onCurrentPageChange: (Int) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    activePageIndex: Int = 0,
+    spotlightExpanded: Boolean = false
 ) {
     val urls = remember(illust.id, pageUrls) {
         pageUrls.ifEmpty { listOf(illust.previewUrl) }
@@ -323,12 +372,12 @@ internal fun IllustMediaShowcase(
                 .aspectRatio(naturalRatio, matchHeightConstraintsFirst = false)
         }
         Surface(
-            shape = shapes.extraLarge,
-            color = colorScheme.surfaceContainerLowest.copy(alpha = 0.65f),
-            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.20f)),
+            shape = if (spotlightExpanded) shapes.large else shapes.extraLarge,
+            color = if (spotlightExpanded) Color.Transparent else colorScheme.surfaceContainerLowest.copy(alpha = 0.65f),
+            border = if (spotlightExpanded) null else BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.20f)),
             modifier = modifier
                 .then(boxModifier)
-                .clip(shapes.extraLarge)
+                .clip(if (spotlightExpanded) shapes.large else shapes.extraLarge)
                 .clickable { onOpenViewer(urls, 0) }
         ) {
             PtiloAsyncImage(
@@ -341,6 +390,32 @@ internal fun IllustMediaShowcase(
                 modifier = Modifier.fillMaxSize()
             )
         }
+    } else if (spotlightExpanded) {
+        BoxWithConstraints(
+            modifier = if (fillAvailableHeight) modifier.fillMaxSize() else modifier.fillMaxWidth()
+        ) {
+            val pagerHeight = if (fillAvailableHeight) maxHeight else carouselHeightDp
+            DetailSpotlightFullWidthPager(
+                pageCount = urls.size,
+                activePageIndex = activePageIndex,
+                onSelectPage = onCurrentPageChange,
+                onOpenViewer = { index -> onOpenViewer(urls, index) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(pagerHeight)
+                    .clip(shapes.large)
+            ) { index, imageModifier ->
+                PtiloAsyncImage(
+                    url = urls[index],
+                    settings = settings,
+                    contentDescription = "${illust.title} (${index + 1}/${urls.size})",
+                    contentScale = ContentScale.Fit,
+                    placeholderUrl = if (index == 0) illust.previewUrl else null,
+                    backgroundColor = Color.Transparent,
+                    modifier = imageModifier
+                )
+            }
+        }
     } else {
         BoxWithConstraints(
             modifier = if (fillAvailableHeight) modifier.fillMaxSize() else modifier.fillMaxWidth()
@@ -351,6 +426,11 @@ internal fun IllustMediaShowcase(
                     urls = urls,
                     onOpen = { index -> onOpenViewer(urls, index) },
                     onCurrentPageChange = onCurrentPageChange,
+                    mode = settings.ptiloExtensions.imageReaderMode.toReaderMode(),
+                    bindingPreset = settings.ptiloExtensions.readerBindingPreset,
+                    readingDirection = settings.ptiloExtensions.readerReadingDirection,
+                    bindingsJson = settings.ptiloExtensions.readerBindingsJson,
+                    radialJson = settings.ptiloExtensions.readerRadialConfigJson,
                     modifier = Modifier.fillMaxSize(),
                     itemBackground = colorScheme.surfaceContainerLowest.copy(alpha = 0.65f)
                 ) { index, imageModifier ->

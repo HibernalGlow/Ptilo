@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
+import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -234,6 +235,27 @@ class WorkspaceReturnNavigationTest {
         assertFocused(manager, artist.workspaceId)
         manager.dismissWorkspace(artist.workspaceId)
         assertAtFeed(manager)
+    }
+
+    @Test
+    fun specialPanelWorkIsKeptPerPanelAndCanBeClosedWithoutLeavingThePanel() {
+        val manager = WorkspaceManager()
+        val review = manager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW)
+        val artists = manager.openSpecialPanel(SpecialPanelKind.RECOMMENDED_ARTISTS)
+        val work = IllustSummaryDto(
+            id = 7, title = "Work", authorId = 1, authorName = "Artist",
+            width = 800, height = 1200, pageCount = 1, totalBookmarks = 0, totalViews = 0,
+            isBookmarked = false, isAi = false, isR18 = false,
+            tags = emptyList(), previewUrl = "", pageUrls = emptyList()
+        )
+
+        manager.openSpecialPanelWork(review.workspaceId, work)
+        assertEquals(work.id, manager.activeWorkspace?.specialPanelWork?.id)
+        assertNull(manager.workspaces.first { it.workspaceId == artists.workspaceId }.specialPanelWork)
+
+        manager.closeSpecialPanelWork(review.workspaceId)
+        assertNull(manager.activeWorkspace?.specialPanelWork)
+        assertEquals(review.workspaceId, manager.selectedWorkspaceId)
     }
 
     @OptIn(ExperimentalTestApi::class)

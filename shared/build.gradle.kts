@@ -82,6 +82,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":core:contracts"))
+            api(project(":reader"))
             api(project(":core:domain"))
             api(project(":core:application"))
             api(project(":infrastructure:config"))

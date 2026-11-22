@@ -42,22 +42,25 @@ internal fun InspectorMediaModule(
     settings: PtiloSettings,
     onSelectPage: (Int) -> Unit,
     onOpenViewer: (List<String>, Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    slotWidthDpOverride: androidx.compose.ui.unit.Dp? = null,
+    slotHeightDpOverride: androidx.compose.ui.unit.Dp? = null,
+    spotlightExpanded: Boolean = false
 ) {
     val urls = remember(illust.id, pageUrls) { pageUrls.ifEmpty { listOf(illust.previewUrl) } }
-    val slotW = solver.mediaSlotWidthDp.dp
-    val slotH = solver.mediaSlotHeightDp.dp
+    val slotW = slotWidthDpOverride ?: solver.mediaSlotWidthDp.dp
+    val slotH = slotHeightDpOverride ?: solver.mediaSlotHeightDp.dp
 
     if (urls.size <= 1) {
         val safeIdx = activePageIndex.coerceIn(0, urls.lastIndex)
         Surface(
-            shape = shapes.extraLarge,
-            color = colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
-            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
+            shape = if (spotlightExpanded) shapes.large else shapes.extraLarge,
+            color = if (spotlightExpanded) androidx.compose.ui.graphics.Color.Transparent else colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
+            border = if (spotlightExpanded) null else BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
             modifier = modifier
                 .width(slotW)
                 .height(slotH)
-                .clip(shapes.extraLarge)
+                .clip(if (spotlightExpanded) shapes.large else shapes.extraLarge)
                 .clickable { onOpenViewer(urls, safeIdx) }
         ) {
             PtiloAsyncImage(
@@ -66,8 +69,29 @@ internal fun InspectorMediaModule(
                 contentDescription = illust.title,
                 contentScale = ContentScale.Fit,
                 placeholderUrl = if (safeIdx == 0) illust.previewUrl else null,
-                backgroundColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.20f),
+                backgroundColor = if (spotlightExpanded) androidx.compose.ui.graphics.Color.Transparent else colorScheme.surfaceContainerLowest.copy(alpha = 0.20f),
                 modifier = Modifier.fillMaxSize()
+            )
+        }
+    } else if (spotlightExpanded) {
+        DetailSpotlightFullWidthPager(
+            pageCount = urls.size,
+            activePageIndex = activePageIndex,
+            onSelectPage = onSelectPage,
+            onOpenViewer = { index -> onOpenViewer(urls, index) },
+            modifier = modifier
+                .width(slotW)
+                .height(slotH)
+                .clip(shapes.large)
+        ) { index, imageModifier ->
+            PtiloAsyncImage(
+                url = urls[index],
+                settings = settings,
+                contentDescription = "${illust.title} (${index + 1}/${urls.size})",
+                contentScale = ContentScale.Fit,
+                placeholderUrl = if (index == 0) illust.previewUrl else null,
+                backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
+                modifier = imageModifier
             )
         }
     } else {
@@ -78,6 +102,11 @@ internal fun InspectorMediaModule(
             onOpen = { index -> onOpenViewer(urls, index) },
             onCurrentPageChange = onSelectPage,
             initialPage = activePageIndex,
+            mode = settings.ptiloExtensions.imageReaderMode.toReaderMode(),
+            bindingPreset = settings.ptiloExtensions.readerBindingPreset,
+            readingDirection = settings.ptiloExtensions.readerReadingDirection,
+            bindingsJson = settings.ptiloExtensions.readerBindingsJson,
+            radialJson = settings.ptiloExtensions.readerRadialConfigJson,
             modifier = modifier.width(slotW).height(slotH),
             itemShape = shapes.largeIncreased,
             itemBackground = colorScheme.surfaceContainerLowest.copy(alpha = 0.55f)
@@ -266,6 +295,7 @@ internal fun InspectorMetaActionModule(
                             modifier = Modifier.size(17.dp)
                         )
                     }
+                    PtiloTranslateActionSlot()
                     InspectorExternalOpenButton(illust, pageUrls, activePageIndex, settings, onUpdateSettings, onMessage)
                 }
             }
@@ -443,7 +473,8 @@ internal fun InspectorMetaActionModule(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                        InspectorExternalOpenButton(illust, pageUrls, activePageIndex, settings, onUpdateSettings, onMessage)
+                        PtiloTranslateActionSlot()
+                    InspectorExternalOpenButton(illust, pageUrls, activePageIndex, settings, onUpdateSettings, onMessage)
                     }
                 }
             }

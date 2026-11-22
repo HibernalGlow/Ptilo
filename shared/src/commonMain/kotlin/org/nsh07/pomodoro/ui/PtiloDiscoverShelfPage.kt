@@ -6,9 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -30,9 +29,15 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.ShaftDiscoverShelvesDto
+import org.nsh07.pomodoro.ui.widgets.DEFAULT_DISCOVER_WIDGET_PLACEMENTS
+import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
+import org.nsh07.pomodoro.ui.widgets.buildDiscoverWidgetDescriptors
+import org.nsh07.pomodoro.ui.widgets.resolveWidgetBoard
 import org.ptilo.core.contracts.SpotlightArticleDto
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.PtiloWidgetBoardIds
+import org.ptilo.core.domain.WidgetBoardLayout
 import tomato.shared.generated.resources.*
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -69,6 +74,7 @@ fun PtiloDiscoverShelfPage(
     var isReordering by rememberSaveable { mutableStateOf(false) }
 
     val updateTabOrder = LocalPtiloUpdateTabOrder.current
+    val updateSettings = LocalPtiloUpdateSettings.current
     val orderedModules = remember(settings.tabOrders) { resolveDiscoverModuleOrder(settings) }
 
     PtiloPlatformBackHandler(
@@ -128,7 +134,7 @@ fun PtiloDiscoverShelfPage(
             selectedId = selectedId,
             isLoggedIn = isLoggedIn,
             bottomPadding = bottomPadding,
-            canCustomizeOrder = updateTabOrder != null,
+            canCustomizeOrder = updateSettings != null || updateTabOrder != null,
             onToggleReordering = { isReordering = !isReordering },
             onUpdateModuleOrder = { nextOrder ->
                 updateTabOrder?.invoke(
@@ -153,7 +159,8 @@ fun PtiloDiscoverShelfPage(
                 shelfState.openSubChannel(ShaftDiscoverSubChannel.RECOMMENDED_MANGA)
             },
             onOpenNovels = onOpenNovels,
-            onArticleClick = onArticleClick
+            onArticleClick = onArticleClick,
+            onUpdateSettings = { updated -> updateSettings?.invoke(updated) }
             )
         }
     }
@@ -188,7 +195,8 @@ internal fun PtiloDiscoverShelfContent(
     onQuickDownload: (IllustSummaryDto) -> Unit = {},
     onOpenManga: () -> Unit = {},
     onOpenNovels: () -> Unit = {},
-    onArticleClick: (SpotlightArticleDto) -> Unit = {}
+    onArticleClick: (SpotlightArticleDto) -> Unit = {},
+    onUpdateSettings: (PtiloSettings) -> Unit = {}
 ) {
     val motion = motionScheme
     val isCompact = windowTier == PtiloWindowTier.PHONE
@@ -207,7 +215,11 @@ internal fun PtiloDiscoverShelfContent(
         shelves.siteRecommend.isNotEmpty() ||
         shelves.spotlightArticles.isNotEmpty() ||
         shelves.primeTags.isNotEmpty()
-    val isOrderModified = moduleOrder != DiscoverShelfModule.defaultOrder
+    val savedBoard = settings.ptiloExtensions.widgetBoards[PtiloWidgetBoardIds.DISCOVER]
+    var placements by remember(savedBoard) {
+        mutableStateOf(resolveWidgetBoard(savedBoard, DEFAULT_DISCOVER_WIDGET_PLACEMENTS))
+    }
+    val isOrderModified = placements != DEFAULT_DISCOVER_WIDGET_PLACEMENTS
 
     val showSocialToggle = settings.discoverFeedLayout == FeedLayoutMode.SOCIAL && !isReordering
     val showLatestFeed = showSocialToggle && !showChannels && shelves.latest.isNotEmpty()
@@ -261,7 +273,13 @@ internal fun PtiloDiscoverShelfContent(
                 ) {
                     DiscoverModuleReorderBar(
                         isModified = isOrderModified,
-                        onResetDefault = onResetModuleOrder,
+                        onResetDefault = {
+                            placements = DEFAULT_DISCOVER_WIDGET_PLACEMENTS
+                            onResetModuleOrder()
+                            val nextBoards = settings.ptiloExtensions.widgetBoards +
+                                (PtiloWidgetBoardIds.DISCOVER to WidgetBoardLayout(DEFAULT_DISCOVER_WIDGET_PLACEMENTS))
+                            onUpdateSettings(settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(widgetBoards = nextBoards)))
+                        },
                         onDone = onToggleReordering
                     )
                 }
@@ -317,20 +335,13 @@ internal fun PtiloDiscoverShelfContent(
                         onSelectIllust = onSelectIllust,
                         onQuickDownload = onQuickDownload
                     )
-                    isReordering -> DiscoverReorderList(
-                        moduleOrder = moduleOrder,
-                        bottomPadding = bottomPadding,
-                        onUpdateModuleOrder = onUpdateModuleOrder,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    else -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 2.dp, bottom = bottomPadding + 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp)
-                    ) {
-                        items(moduleOrder, key = { it.name }) { module ->
-                            DiscoverShelfModuleItem(
-                                module = module,
+                    else -> {
+                        val widgetDescriptors = remember(
+                            shelves,
+                            settings,
+                            windowTier
+                        ) {
+                            buildDiscoverWidgetDescriptors(
                                 shelves = shelves,
                                 settings = settings,
                                 windowTier = windowTier,
@@ -341,8 +352,46 @@ internal fun PtiloDiscoverShelfContent(
                                 onSelectTagSearch = onSelectTagSearch,
                                 onSelectIllust = onSelectIllust,
                                 onQuickDownload = onQuickDownload,
-                                onArticleClick = onArticleClick,
-                                modifier = Modifier.animateItem(placementSpec = motion.defaultSpatialSpec())
+                                onArticleClick = onArticleClick
+                            )
+                        }
+                        val widgetCols = if (windowTier == PtiloWindowTier.PHONE) 2 else 4
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(top = 2.dp, bottom = bottomPadding + 24.dp)
+                        ) {
+                            PtiloWidgetGrid(
+                                placements = placements,
+                                descriptors = widgetDescriptors,
+                                columns = widgetCols,
+                                isEditing = isReordering,
+                                onEditingChange = { next ->
+                                    if (next != isReordering) onToggleReordering()
+                                },
+                                onPlacementsChange = { next, persist ->
+                                    placements = next
+                                    if (persist) {
+                                        val nextBoards = settings.ptiloExtensions.widgetBoards +
+                                            (PtiloWidgetBoardIds.DISCOVER to WidgetBoardLayout(next))
+                                        onUpdateSettings(
+                                            settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(widgetBoards = nextBoards))
+                                        )
+                                    }
+                                },
+                                onResetDefault = {
+                                    placements = DEFAULT_DISCOVER_WIDGET_PLACEMENTS
+                                    onResetModuleOrder()
+                                    val nextBoards = settings.ptiloExtensions.widgetBoards +
+                                        (PtiloWidgetBoardIds.DISCOVER to WidgetBoardLayout(DEFAULT_DISCOVER_WIDGET_PLACEMENTS))
+                                    onUpdateSettings(
+                                        settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(widgetBoards = nextBoards))
+                                    )
+                                },
+                                cellHeight = if (windowTier == PtiloWindowTier.PHONE) 128.dp else 142.dp,
+                                spacing = if (windowTier == PtiloWindowTier.PHONE) 10.dp else 12.dp,
+                                showHeaderBar = false
                             )
                         }
                     }
@@ -434,171 +483,3 @@ private fun DiscoverHeaderBar(
     }
 }
 
-@Composable
-private fun DiscoverShelfModuleItem(
-    module: DiscoverShelfModule,
-    shelves: ShaftDiscoverShelvesDto,
-    settings: PtiloSettings,
-    windowTier: PtiloWindowTier,
-    onOpenManga: () -> Unit,
-    onOpenNovels: () -> Unit,
-    onOpenSubChannel: (ShaftDiscoverSubChannel) -> Unit,
-    onOpenPrimeTagsDialog: () -> Unit,
-    onSelectTagSearch: (String) -> Unit,
-    onSelectIllust: (IllustSummaryDto) -> Unit,
-    onQuickDownload: (IllustSummaryDto) -> Unit,
-    onArticleClick: (SpotlightArticleDto) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    when (module) {
-        DiscoverShelfModule.HERO_ENTRY -> Row(
-            modifier = modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            DiscoverHeroModuleCard(
-                title = "漫画",
-                subtitle = "推荐漫画 · 官方连载",
-                icon = Res.drawable.palette,
-                containerColor = colorScheme.primaryContainer.copy(alpha = 0.72f),
-                contentColor = colorScheme.onPrimaryContainer,
-                iconBgColor = colorScheme.primary,
-                iconTint = colorScheme.onPrimary,
-                onClick = onOpenManga,
-                heroIndex = 0,
-                modifier = Modifier.weight(1f)
-            )
-            DiscoverHeroModuleCard(
-                title = "小说",
-                subtitle = "推荐小说 · 精选阅读",
-                icon = Res.drawable.mobile_text,
-                containerColor = colorScheme.secondaryContainer.copy(alpha = 0.78f),
-                contentColor = colorScheme.onSecondaryContainer,
-                iconBgColor = colorScheme.secondary,
-                iconTint = colorScheme.onSecondary,
-                onClick = onOpenNovels,
-                heroIndex = 1,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        DiscoverShelfModule.PIXIVISION -> if (shelves.spotlightArticles.isNotEmpty()) {
-            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShelfSectionHeader(
-                    title = "特辑 pixivision",
-                    accentIndex = 0,
-                    onActionClick = { onOpenSubChannel(ShaftDiscoverSubChannel.PIVISION) }
-                )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(horizontal = 2.dp)
-                ) {
-                    items(shelves.spotlightArticles, key = { it.id }) { article ->
-                        PixivisionCard(
-                            article = article,
-                            settings = settings,
-                            onClick = { onArticleClick(article) }
-                        )
-                    }
-                }
-            }
-        }
-
-        DiscoverShelfModule.PRIME_TAGS -> if (shelves.primeTags.isNotEmpty()) {
-            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShelfSectionHeader(
-                    title = "热度标签",
-                    accentIndex = 1,
-                    onActionClick = onOpenPrimeTagsDialog
-                )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(horizontal = 2.dp)
-                ) {
-                    items(shelves.primeTags.size, key = { shelves.primeTags[it].tag.name }) { idx ->
-                        val item = shelves.primeTags[idx]
-                        PrimeTagCard(
-                            item = item,
-                            settings = settings,
-                            cardIndex = idx,
-                            onClick = { onSelectTagSearch(item.tag.name) }
-                        )
-                    }
-                }
-            }
-        }
-
-        DiscoverShelfModule.LATEST -> if (shelves.latest.isNotEmpty()) {
-            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShelfSectionHeader(
-                    title = "最新作品",
-                    onActionClick = { onOpenSubChannel(ShaftDiscoverSubChannel.LATEST) }
-                )
-                PtiloDiscoverBentoGrid(
-                    illusts = shelves.latest,
-                    settings = settings,
-                    windowTier = windowTier,
-                    onSelectIllust = onSelectIllust,
-                    onQuickDownload = onQuickDownload
-                )
-            }
-        }
-
-        DiscoverShelfModule.RECENT_HOT -> if (shelves.recentHot.isNotEmpty()) {
-            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShelfSectionHeader(
-                    title = "当前最热",
-                    onActionClick = { onOpenSubChannel(ShaftDiscoverSubChannel.RECENT_HOT) }
-                )
-                PtiloDiscoverBentoGrid(
-                    illusts = shelves.recentHot,
-                    settings = settings,
-                    windowTier = windowTier,
-                    onSelectIllust = onSelectIllust,
-                    onQuickDownload = onQuickDownload
-                )
-            }
-        }
-
-        DiscoverShelfModule.SITE_RECOMMEND -> if (shelves.siteRecommend.isNotEmpty()) {
-            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShelfSectionHeader(
-                    title = "本月收藏",
-                    subtitle = "站长推荐 · 月度高质量精选",
-                    onActionClick = { onOpenSubChannel(ShaftDiscoverSubChannel.SITE_RECOMMEND) }
-                )
-                PtiloDiscoverBentoGrid(
-                    illusts = shelves.siteRecommend,
-                    settings = settings,
-                    windowTier = windowTier,
-                    onSelectIllust = onSelectIllust,
-                    onQuickDownload = onQuickDownload
-                )
-            }
-        }
-
-        DiscoverShelfModule.CATEGORIES -> DiscoverChipGroupCard(
-            title = "更多分类",
-            subtitle = "直达漫步、连载画单、算法发现与专题频道",
-            entries = discoverCategoryEntries,
-            chipContainerColor = colorScheme.surfaceContainerHigh,
-            chipContentColor = colorScheme.onSurface,
-            onSelectChannel = onOpenSubChannel,
-            modifier = modifier
-        )
-
-        DiscoverShelfModule.SHAFT_RANKS -> DiscoverChipGroupCard(
-            title = "Shaft 榜单",
-            subtitle = "多维度热门作品与画师排行",
-            entries = discoverRankEntries,
-            chipContainerColor = colorScheme.secondaryContainer.copy(alpha = 0.78f),
-            chipContentColor = colorScheme.onSecondaryContainer,
-            onSelectChannel = onOpenSubChannel,
-            modifier = modifier
-        )
-
-        DiscoverShelfModule.PLAZA -> DiscoverPlazaBannerCard(
-            onOpenPlaza = { onOpenSubChannel(ShaftDiscoverSubChannel.WALKTHROUGH) },
-            modifier = modifier
-        )
-    }
-}

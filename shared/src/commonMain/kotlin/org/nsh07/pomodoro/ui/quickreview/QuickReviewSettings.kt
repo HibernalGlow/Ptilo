@@ -17,6 +17,8 @@ import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.FeedLayoutDestination
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.ptilo.core.domain.FeedLayoutMode
+import org.ptilo.core.domain.ImageReaderMode
+import org.ptilo.core.domain.ReaderBindingPreset
 import org.ptilo.core.domain.PtiloSettings
 
 @Composable
@@ -31,6 +33,7 @@ internal fun QuickReviewSettingsItem(
         var busy by remember { mutableStateOf(false) }
         var hasBatch by remember { mutableStateOf(false) }
         var retry by remember { mutableIntStateOf(0) }
+        var showBindingEditor by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         LaunchedEffect(retry) {
             try {
@@ -46,6 +49,39 @@ internal fun QuickReviewSettingsItem(
                     preferences, accountId != null,
                     feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
                     onFeedLayoutChange = { mode -> onUpdateSettings(FeedLayoutDestination.QUICK_REVIEW.update(settings, mode)) },
+                    imageReaderMode = settings.ptiloExtensions.imageReaderMode,
+                    onImageReaderModeChange = { mode ->
+                        onUpdateSettings(
+                            settings.copy(
+                                ptiloExtensions = settings.ptiloExtensions.copy(imageReaderMode = mode)
+                            )
+                        )
+                    },
+                    bindingPreset = settings.ptiloExtensions.readerBindingPreset,
+                    onBindingPresetChange = { preset ->
+                        onUpdateSettings(
+                            settings.copy(
+                                ptiloExtensions = settings.ptiloExtensions.copy(readerBindingPreset = preset)
+                            )
+                        )
+                    },
+                    readingDirection = settings.ptiloExtensions.readerReadingDirection,
+                    onReadingDirectionChange = { mode ->
+                        onUpdateSettings(
+                            settings.copy(
+                                ptiloExtensions = settings.ptiloExtensions.copy(readerReadingDirection = mode)
+                            )
+                        )
+                    },
+                    onOpenBindingEditor = { showBindingEditor = true },
+                    autoAdvance = settings.ptiloExtensions.completeBatchAdvances,
+                    onAutoAdvanceChange = { enabled ->
+                        onUpdateSettings(
+                            settings.copy(
+                                ptiloExtensions = settings.ptiloExtensions.copy(completeBatchAdvances = enabled)
+                            )
+                        )
+                    },
                     onSave = { next ->
                     if (!busy) {
                         busy = true
@@ -80,6 +116,13 @@ internal fun QuickReviewSettingsItem(
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (saved == null && error != null) TextButton(onClick = { retry++ }) { Text("重试") }
         }
+        if (showBindingEditor) {
+            org.nsh07.pomodoro.ui.settingsScreen.readerBindings.ReaderBindingsEditorHost(
+                settings = settings,
+                onUpdateSettings = onUpdateSettings,
+                onDismiss = { showBindingEditor = false },
+            )
+        }
     }
 }
 
@@ -95,7 +138,16 @@ internal fun QuickReviewSettingsContent(
     busy: Boolean = false,
     saveLabel: String = "保存回顾偏好",
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
-    onFeedLayoutChange: (FeedLayoutMode) -> Unit = {}
+    onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
+    imageReaderMode: ImageReaderMode = ImageReaderMode.PAGED,
+    onImageReaderModeChange: (ImageReaderMode) -> Unit = {},
+    bindingPreset: ReaderBindingPreset = ReaderBindingPreset.DEFAULT,
+    onBindingPresetChange: (ReaderBindingPreset) -> Unit = {},
+    readingDirection: Int = 1,
+    onReadingDirectionChange: (Int) -> Unit = {},
+    onOpenBindingEditor: () -> Unit = {},
+    autoAdvance: Boolean = false,
+    onAutoAdvanceChange: (Boolean) -> Unit = {}
 ) {
     var layout by rememberSaveable(saved) { mutableStateOf(saved.layout) }
     var source by rememberSaveable(saved) { mutableStateOf(saved.source) }
@@ -125,11 +177,74 @@ internal fun QuickReviewSettingsContent(
                     )
                 }
             }
+            Text("多图查看方式", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ImageReaderMode.entries.forEach { option ->
+                    FilterChip(
+                        selected = imageReaderMode == option,
+                        onClick = { onImageReaderModeChange(option) },
+                        label = {
+                            Text(
+                                when (option) {
+                                    ImageReaderMode.PAGED -> "分页浏览"
+                                    ImageReaderMode.ADAPTIVE -> "自适应多图"
+                                    ImageReaderMode.ENGINE -> "引擎布局"
+                                }
+                            )
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.testTag("quick_review_reader_${option.name.lowercase()}")
+                    )
+                }
+            }
+            Text("操作绑定预设", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReaderBindingPreset.entries.forEach { option ->
+                    FilterChip(
+                        selected = bindingPreset == option,
+                        onClick = { onBindingPresetChange(option) },
+                        label = {
+                            Text(
+                                when (option) {
+                                    ReaderBindingPreset.DEFAULT -> "默认"
+                                    ReaderBindingPreset.RIGHT_HANDED -> "右手"
+                                    ReaderBindingPreset.LEFT_HANDED -> "左手"
+                                }
+                            )
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.testTag("quick_review_binding_${option.name.lowercase()}")
+                    )
+                }
+            }
+            Text("阅读方向", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1 to "左开（LTR）", 2 to "右开（RTL）").forEach { (value, label) ->
+                    FilterChip(
+                        selected = readingDirection == value,
+                        onClick = { onReadingDirectionChange(value) },
+                        label = { Text(label) },
+                        enabled = !busy,
+                        modifier = Modifier.testTag("quick_review_direction_$value")
+                    )
+                }
+            }
+            Button(
+                onClick = onOpenBindingEditor,
+                enabled = !busy,
+                modifier = Modifier.testTag("quick_review_open_binding_editor"),
+            ) { Text("编辑操作绑定与轮盘") }
             ReviewFilterSwitch(
                 "点击图片进入详情页", openDetailOnTap, !busy,
                 modifier = Modifier.testTag("quick_review_open_detail_tap"),
                 description = "关闭后点击图片只标记为已看，留在当前回顾批次。",
                 onChange = { openDetailOnTap = it }
+            )
+            ReviewFilterSwitch(
+                "完成后进入下一批", autoAdvance, !busy,
+                modifier = Modifier.testTag("quick_review_auto_advance"),
+                description = "开启后点「完成」把整批标为已读，并直接开始下一批。",
+                onChange = onAutoAdvanceChange
             )
             Text("作品类型", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

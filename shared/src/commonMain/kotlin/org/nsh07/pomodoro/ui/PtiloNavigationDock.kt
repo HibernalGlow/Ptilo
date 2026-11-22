@@ -1,12 +1,15 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
@@ -67,6 +70,86 @@ enum class PtiloTab(
         DOWNLOADS -> s.tabDownloads
         STATS -> s.tabStats
         SETTINGS -> s.tabSettings
+    }
+}
+
+/**
+ * Classic full-height left rail — the pre-floating-islands layout, kept switchable via
+ * [SidebarStyle.CLASSIC_RAIL]. Built from the same shared pieces as the floating islands
+ * so expand/collapse, selected state and the embedded workspace bubbles stay identical.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PtiloNavigationRailBar(
+    visibleTabs: List<PtiloTab>,
+    activeTab: PtiloTab,
+    settings: PtiloSettings,
+    windowTier: PtiloWindowTier,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onTabSelect: (PtiloTab) -> Unit,
+    onOpenDockCustomize: () -> Unit,
+    workspaceBubbleSlot: (@Composable (Boolean) -> Unit)? = null,
+    quickActionsSlot: (@Composable (Boolean) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalPtiloStrings.current
+    val motion = motionScheme
+    val isTablet = windowTier == PtiloWindowTier.TABLET
+    val profile = settings.activeDockProfile
+    val selectedContainer = if (profile.vibrant) colorScheme.primaryContainer else colorScheme.secondaryContainer
+    val selectedContent = if (profile.vibrant) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer
+
+    val targetWidth = SidebarMetrics.width(expanded, isTablet)
+    val animatedWidth by animateDpAsState(targetValue = targetWidth, animationSpec = motion.defaultSpatialSpec())
+
+    Surface(
+        color = if (profile.vibrant) colorScheme.surfaceContainerLow else colorScheme.surfaceContainer,
+        tonalElevation = SidebarMetrics.Elevation,
+        modifier = modifier.width(animatedWidth).fillMaxHeight(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxHeight(),
+            horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
+        ) {
+            SidebarBrand(
+                expanded = expanded,
+                isTablet = isTablet,
+                modifier = Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 12.dp),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(if (expanded) 2.dp else 0.dp),
+            ) {
+                visibleTabs.forEach { tab ->
+                    SidebarNavItem(
+                        icon = painterResource(if (tab == activeTab) tab.selectedIcon else tab.icon),
+                        label = tab.label(strings),
+                        selected = tab == activeTab,
+                        expanded = expanded,
+                        selectedContainer = selectedContainer,
+                        selectedContent = selectedContent,
+                        onClick = { onTabSelect(tab) },
+                    )
+                }
+            }
+            quickActionsSlot?.invoke(expanded)
+            workspaceBubbleSlot?.invoke(expanded)
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                SidebarToggleButton(
+                    expanded = expanded,
+                    onToggleExpand = onToggleExpand,
+                    onOpenDockCustomize = onOpenDockCustomize,
+                )
+            }
+        }
     }
 }
 
