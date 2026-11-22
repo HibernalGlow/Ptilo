@@ -760,6 +760,7 @@ internal fun IllustInspectorPane(
                                         isPhone = isPhone,
                                         hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
                                         hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+                                        hoverZoneRatio = settings.artworkDetail.detailMediaSpotlightHoverZoneRatio,
                                         media = { overlay ->
                                             CompactInspectorMedia(
                                                 illust = displayIllust,
@@ -906,6 +907,18 @@ internal fun IllustInspectorPane(
                             }
                         }
                     }
+                    val toolbarDock = settings.artworkDetail.detailMediaSpotlightToolbarDock
+                    val toolbarModifier = when (toolbarDock) {
+                        org.ptilo.core.domain.DetailSpotlightToolbarDock.ABOVE_RESTORE -> Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = if (presentationStyle == DetailPresentationStyle.SIDE_PANEL || isPhone) 74.dp else 18.dp)
+                        org.ptilo.core.domain.DetailSpotlightToolbarDock.LEFT -> Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 10.dp)
+                        org.ptilo.core.domain.DetailSpotlightToolbarDock.RIGHT -> Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = if (presentationStyle != DetailPresentationStyle.SIDE_PANEL && !isPhone) 82.dp else 10.dp)
+                    }
                     DetailSpotlightQuickToolbar(
                         visible = !showFullComments &&
                             settings.artworkDetail.detailMediaSpotlightShowToolbar &&
@@ -917,15 +930,19 @@ internal fun IllustInspectorPane(
                         isWatchLater = isWatchLater,
                         settings = settings,
                         spotlightState = spotlightState,
+                        dock = toolbarDock,
+                        onChangeDock = { nextDock ->
+                            onUpdateSettings(settings.copy(
+                                artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightToolbarDock = nextDock)
+                            ))
+                        },
                         onSelectPage = { activePageIndex = it },
                         onBookmark = onBookmark,
                         onDownload = onDownload,
                         onOpenArtist = onOpenArtist,
                         onOpenViewer = { onOpenViewer(pageUrls, activePageIndex) },
                         onMessage = onMessage,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = if (presentationStyle == DetailPresentationStyle.SIDE_PANEL || isPhone) 76.dp else 18.dp)
+                        modifier = toolbarModifier
                     )
                 }
             }
