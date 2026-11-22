@@ -4,6 +4,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PlatformFileSystem
 import org.ptilo.core.domain.defaultPlatformFileSystem
+import org.ptilo.infrastructure.sync.ReadingDecision
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,6 +38,35 @@ class QuickReviewResetTest {
         assertTrue(reopened.state(1, 3).seenPages.isEmpty())
         assertTrue(reopened.recordSeenPage(1, 1, 0))
         assertEquals(setOf(0), QuickReviewStore(fs).state(1, 1).seenPages)
+    }
+
+    @Test
+    fun `reset produces mergeable tombstone metadata and re-stamps skipped`() = withDisk { fs ->
+        val store = QuickReviewStore(fs, now = { 100 }, newId = { "dev" })
+        store.recordSeenPage(1, 1, 0)
+        store.markRead(1, 1)
+        store.markSkipped(1, 2)
+        store.startBatch(1, listOf(work(1), work(2)))
+        store.resetReadState(1, QuickReviewResetScope.ACCOUNT)
+
+        val cleared = QuickReviewStore(fs).state(1, 1)
+        assertNull(cleared.decisionVersion)
+        assertNotNull(cleared.clearedStamp)
+        assertTrue(cleared.clearedStamp!!.tick > 0)
+        assertTrue(cleared.version.tick > 0)
+        val skipped = QuickReviewStore(fs).state(1, 2)
+        assertEquals(QuickReviewReadState.SKIPPED, skipped.status)
+        assertEquals(ReadingDecision.SKIP, skipped.decisionVersion?.decision)
+        assertNotNull(skipped.clearedStamp)
+        assertTrue(skipped.decisionVersion!!.version.tick > skipped.clearedStamp!!.tick)
+
+        val cloud = QuickReviewStore(fs).mergeCloudMarks(1, org.ptilo.infrastructure.sync.ReadingMarks())
+        assertTrue(cloud.clearedThrough.tick > 0)
+        // Account reset is represented by the watermark; per-work tombstones are subsumed by it.
+        assertTrue(cloud.works.isEmpty())
+        val firstClear = cloud.clearedThrough.tick
+        store.resetReadState(1, QuickReviewResetScope.ACCOUNT)
+        assertTrue(QuickReviewStore(fs).mergeCloudMarks(1, org.ptilo.infrastructure.sync.ReadingMarks()).clearedThrough.tick > firstClear)
     }
 
     @Test

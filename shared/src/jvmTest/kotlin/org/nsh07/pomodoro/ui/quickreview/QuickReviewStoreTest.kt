@@ -320,6 +320,51 @@ class QuickReviewStoreTest {
     } }
 
     @Test
+    fun `reset beats offline marks and fresh reads survive the next sync`() = withDisk { aFs -> withDisk { bFs ->
+        val empty = org.ptilo.infrastructure.sync.ReadingMarks()
+        val a = QuickReviewStore(aFs, now = { 10 }, newId = { "a" })
+        val b = QuickReviewStore(bFs, now = { 20 }, newId = { "b" })
+        a.recordSeenPage(42, 7, 0)
+        a.markRead(42, 7)
+        a.recordSeenPage(42, 8, 0)
+        b.mergeCloudMarks(42, a.mergeCloudMarks(42, empty))
+
+        a.startBatch(42, listOf(work(7), work(8)))
+        a.resetReadState(42, QuickReviewResetScope.CURRENT_BATCH)
+        val reset = a.mergeCloudMarks(42, empty)
+        b.mergeCloudMarks(42, reset)
+
+        assertEquals(QuickReviewReadState.UNREAD, b.state(42, 7).status)
+        assertTrue(b.state(42, 7).seenPages.isEmpty())
+        assertTrue(b.state(42, 7).ignoreBookmarkRead)
+        assertEquals(QuickReviewReadState.UNREAD, b.state(42, 8).status)
+
+        // A fresh page on the formerly offline device must not be resurrected away.
+        b.recordSeenPage(42, 7, 0)
+        val roundTrip = a.mergeCloudMarks(42, b.mergeCloudMarks(42, empty))
+        assertEquals(setOf(0), b.state(42, 7).seenPages)
+        assertEquals(roundTrip, b.mergeCloudMarks(42, empty))
+    } }
+
+    @Test
+    fun `account reset watermark clears marks the resetting device never saw`() = withDisk { aFs -> withDisk { bFs ->
+        val empty = org.ptilo.infrastructure.sync.ReadingMarks()
+        val a = QuickReviewStore(aFs, now = { 10 }, newId = { "a" })
+        val b = QuickReviewStore(bFs, now = { 20 }, newId = { "b" })
+        a.recordSeenPage(42, 7, 0)
+        b.mergeCloudMarks(42, a.mergeCloudMarks(42, empty))
+        b.recordSeenPage(42, 9, 0) // only B knows this work
+        b.mergeCloudMarks(42, empty)
+
+        // The reset happens later in real time on A; B's offline mark is older than the clear.
+        val aLater = QuickReviewStore(aFs, now = { 30 }, newId = { "a" })
+        aLater.resetReadState(42, QuickReviewResetScope.ACCOUNT)
+        b.mergeCloudMarks(42, aLater.mergeCloudMarks(42, empty))
+        assertTrue(b.state(42, 9).seenPages.isEmpty())
+        assertTrue(b.state(42, 9).ignoreBookmarkRead)
+    } }
+
+    @Test
     fun `newer cursor moving backwards wins and closed batch never resurrects`() = withDisk { aFs -> withDisk { bFs ->
         val empty = org.ptilo.infrastructure.sync.ReadingReviewState()
         val a = QuickReviewStore(aFs, now = { 10 }, newId = { "a" })
