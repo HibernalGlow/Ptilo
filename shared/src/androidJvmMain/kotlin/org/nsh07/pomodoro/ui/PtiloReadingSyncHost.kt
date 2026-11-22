@@ -25,6 +25,9 @@ import org.nsh07.pomodoro.ui.quickreview.importedRecommendationsRevision
 import org.nsh07.pomodoro.ui.quickreview.invalidateReviewMarks
 import org.nsh07.pomodoro.ui.quickreview.localReadingRevision
 import org.nsh07.pomodoro.ui.quickreview.quickReviewTransaction
+import org.nsh07.pomodoro.ui.reader.ReaderStore
+import org.nsh07.pomodoro.ui.reader.importedReaderRevision
+import org.nsh07.pomodoro.ui.reader.readerSyncRevision
 import org.nsh07.pomodoro.ui.stats.PtiloStatsTracker
 import org.ptilo.core.application.statistics.StatisticsUseCases
 import org.ptilo.core.domain.AccountRepository
@@ -37,6 +40,7 @@ import org.ptilo.infrastructure.sync.ReadingCloudSync
 import org.ptilo.infrastructure.sync.ReadingMarks
 import org.ptilo.infrastructure.sync.ReadingReviewState
 import org.ptilo.infrastructure.sync.ReadingSyncLocal
+import org.ptilo.infrastructure.sync.ReaderSyncArchive
 import org.ptilo.infrastructure.sync.createDefaultSyncCredentialStore
 
 internal object PtiloReadingSyncRuntime {
@@ -89,7 +93,7 @@ private fun PtiloReadingSyncHost(accountId: Long?, url: String, path: String) {
                     launch { for (requested in PtiloReadingSyncRuntime.requests) if (requested == accountId) signals.trySend(Unit) }
                     launch {
                         val historyChanges = if (credentials.readingSyncRecommendations) repository?.recommendationSyncChanges else null
-                        merge(localReadingRevision, historyChanges ?: emptyFlow()).filter { it == accountId }
+                        merge(localReadingRevision, historyChanges ?: emptyFlow(), readerSyncRevision).filter { it == accountId }
                             .debounce(5_000L).collect { signals.trySend(Unit) }
                     }
                     for (signal in signals) {
@@ -119,6 +123,8 @@ private fun Exception.readingSyncMessage(): String = when (this) {
 
 private class ReadingSyncLocalState(private val repository: RecommendationSyncRepository?) : ReadingSyncLocal {
     private var lastRecommendations: RecommendationSyncArchive? = null
+    private val readerStore = ReaderStore()
+    private var lastReader: ReaderSyncArchive? = null
     override suspend fun mergeMarks(accountId: Long, remote: ReadingMarks): ReadingMarks =
         quickReviewTransaction { it.mergeCloudMarks(accountId, remote) }.also { invalidateReviewMarks() }
 
@@ -135,4 +141,12 @@ private class ReadingSyncLocalState(private val repository: RecommendationSyncRe
             if (remote != RecommendationSyncArchive() && lastRecommendations != it) importedRecommendationsRevision.update { version -> version + 1 }
             lastRecommendations = it
         }
+
+    override suspend fun mergeReader(accountId: Long, remote: ReaderSyncArchive): ReaderSyncArchive {
+        val result = readerStore.capture(accountId).merge(remote)
+        readerStore.apply(accountId, result)
+        if (remote != ReaderSyncArchive() && lastReader != result) importedReaderRevision.update { it + 1 }
+        lastReader = result
+        return result
+    }
 }

@@ -83,6 +83,13 @@ internal fun PtiloNovelReader(
         } else key(current) {
             val scope = rememberCoroutineScope()
             val session = remember(pixivUseCases, current) { ReaderSession(current, pixivUseCases, store, scope) { message(it) } }
+            val imported by importedReaderRevision.collectAsState()
+            LaunchedEffect(imported) {
+                if (imported == 0L) return@LaunchedEffect
+                try { preferences = withContext(Dispatchers.IO) { store.preferences(defaults) } }
+                catch (_: Exception) { /* Keep the current preferences on transient storage failure. */ }
+                session.refreshFromDisk()
+            }
             DisposableEffect(session) {
                 session.load()
                 onDispose {
@@ -116,7 +123,7 @@ internal fun PtiloNovelReader(
                     val normalized = next.normalized()
                     preferences = normalized
                     try {
-                        store.savePreferences(normalized)
+                        store.savePreferences(normalized, notifyAccount = accountId)
                     } catch (failure: Exception) {
                         message("保存阅读设置失败：${failure.message}")
                     }

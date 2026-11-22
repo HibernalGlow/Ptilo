@@ -42,6 +42,7 @@ internal class ReaderSession(
     private var progressJob: Job? = null
     private var markerJob: Job? = null
     private var seriesJob: Job? = null
+    private var lastSavedAnchor: ReaderAnchor? = null
     var content by mutableStateOf<NovelReadDto?>(null); private set
     var document by mutableStateOf<ReaderDocument?>(null); private set
     var loading by mutableStateOf(false); private set
@@ -136,8 +137,29 @@ internal class ReaderSession(
     }
     private fun saveProgress() {
         val text = document?.source ?: return
-        try { store.saveProgress(source, ReaderAnchor.at(text, offset)) }
-        catch (failure: Exception) { message("保存阅读进度失败：${failure.message}") }
+        val anchor = ReaderAnchor.at(text, offset)
+        try {
+            store.saveProgress(source, anchor)
+            lastSavedAnchor = anchor
+        } catch (failure: Exception) { message("保存阅读进度失败：${failure.message}") }
+    }
+
+    /** Apply state imported by reading sync without refetching the novel body or disrupting newer local reading. */
+    fun refreshFromDisk() {
+        scope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) { store.progress(source) to store.marks(source) }
+                marks = saved.second
+                val text = document?.source ?: return@launch
+                // If local writes are newer than what the importer saw, keep the user's current position.
+                if (saved.first == lastSavedAnchor) return@launch
+                val target = saved.first.resolve(text).coerceIn(0, text.length)
+                offset = target
+                seekOffset = target
+                seekRevision++
+                lastSavedAnchor = saved.first
+            } catch (_: Exception) { /* Keep current state; the next sync will retry. */ }
+        }
     }
     fun addMark(bookmark: Boolean, note: String = "", color: Long = 0x66F1C453) {
         val doc = document ?: return
