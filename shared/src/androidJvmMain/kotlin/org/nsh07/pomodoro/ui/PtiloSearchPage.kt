@@ -127,7 +127,9 @@ internal fun SearchPage(
     var searchDraft by remember { mutableStateOf("") }
     val searchChips = remember(query) { chipsFromSearchQuery(query) }
 
-    val resolvedPixivUseCases: PixivUseCases? = pixivUseCases ?: runCatching { koinInject<PixivUseCases>() }.getOrNull()
+    val resolvedPixivUseCases: PixivUseCases? = pixivUseCases ?: runCatching {
+        org.koin.mp.KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<PixivUseCases>()
+    }.getOrNull()
     val autocompleteState = rememberPtiloSearchAutocompleteState(resolvedPixivUseCases)
 
     LaunchedEffect(searchDraft, mode) {

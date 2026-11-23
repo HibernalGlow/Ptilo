@@ -1,5 +1,7 @@
 package org.nsh07.pomodoro.ui
 
+import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.ui.novelfeed.NovelNavigation
 import org.nsh07.pomodoro.ui.workspace.BubbleBarVisualState
 import org.nsh07.pomodoro.ui.workspace.WorkspaceManager
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -200,7 +202,7 @@ internal fun resolvePtiloTopBarNavigationState(
         isInMeSub = isInMeSub,
         isInQuickTopBarPage = isInQuickTopBarPage,
         isWorkspaceFocused = workspaceManager.isWorkspaceFocused,
-        activeWorkspaceName = workspaceManager.activeWorkspace?.name,
+        activeWorkspaceName = workspaceManager.activeWorkspace?.artistName,
         hasModalDetail = hasModalDetail
     )
 
