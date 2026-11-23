@@ -1,6 +1,13 @@
 package org.nsh07.pomodoro.ui.recall.sources
 
 import kotlinx.coroutines.runBlocking
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
+import org.ptilo.core.application.RecommendationHistoryUseCase
+import org.ptilo.core.application.toRecommendationSnapshot
+import org.ptilo.core.domain.RecommendationBatch
+import org.ptilo.core.domain.RecommendationStatus
+import org.ptilo.infrastructure.storage.JvmPtiloStorageProvider
+import kotlin.io.path.createTempDirectory
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import org.nsh07.pomodoro.ui.ShaftDiscoverSubChannel
@@ -137,6 +144,37 @@ class RecallSourcesTest {
         assertEquals(11L, NovelContentResolver.resolve(marks.items.single())?.id)
         val deferred = firstPage(RecallSourceIds.WATCH_LATER_WORKS)
         assertEquals("Saved artwork", IllustContentResolver.resolve(deferred.items.single())?.title)
+    }
+
+    @Test
+    fun `recommendation review loads only the requested batch and retains its content type`() = runBlocking {
+        val directory = createTempDirectory("ptilo-recommendation-recall").toFile()
+        try {
+            val provider = JvmPtiloStorageProvider(directory)
+            val accounts = provider.accountRepository
+            accounts.saveAndActivate(StubAccountRepo().getActiveAccount())
+            val settings = provider.settingsRepository
+            val repository = provider.recommendationHistoryRepository
+            val pixiv = PixivUseCases(
+                StubPixivGateway(), accounts, settings, provider.historyRepository,
+                recommendationHistory = RecommendationHistoryUseCase(repository, accounts, settings)
+            )
+            fun batch(id: String, account: Long) = RecommendationBatch(
+                id, account, RecommendationHistoryUseCase.ARTIST, 0L, 0L, 0L, RecommendationStatus.COMPLETE, null
+            )
+            repository.createBatch(batch("requested", 1L), listOf(UserSummaryDto(15L, "Saved artist", "saved", "avatar").toRecommendationSnapshot()))
+            repository.createBatch(batch("other-account", 2L), listOf(UserSummaryDto(99L, "Other", "other", "avatar").toRecommendationSnapshot()))
+            val source = createDefaultRecallRegistry(pixiv).require(RecallSourceIds.RECOMMENDATION_BATCH)
+            val request = ptiloRecallRequest(RecallSourceIds.RECOMMENDATION_BATCH, 1L, "batchId" to "requested", "contentType" to "artist")
+            val page = source.loadPage(source.createSession(request), null)
+            assertEquals(15L, ArtistContentResolver.resolve(page.items.single())?.id)
+            assertFailsWith<QuickReviewSourceException> {
+                val inaccessible = ptiloRecallRequest(RecallSourceIds.RECOMMENDATION_BATCH, 1L, "batchId" to "other-account")
+                source.loadPage(source.createSession(inaccessible), null)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test
