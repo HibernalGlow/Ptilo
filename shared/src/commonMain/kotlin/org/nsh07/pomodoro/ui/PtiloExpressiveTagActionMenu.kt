@@ -27,7 +27,7 @@ import tomato.shared.generated.resources.search
 
 /**
  * 标签专属的 Expressive 操作菜单组件：
- * 聚合复制、收藏/取消收藏、屏蔽/取消屏蔽、搜索、组合搜索、Pixiv 外部链接等全套操作。
+ * 聚合复制、收藏/取消收藏、屏蔽/取消屏蔽、搜索、多选、Pixiv 外部链接等全套操作。
  */
 @Composable
 fun PtiloTagActionMenu(
@@ -37,8 +37,8 @@ fun PtiloTagActionMenu(
     modifier: Modifier = Modifier,
     translatedName: String? = null,
     onSearchTag: ((String) -> Unit)? = null,
-    isComboActive: Boolean = false,
-    onToggleCombo: (() -> Unit)? = null,
+    isTagSelected: Boolean = false,
+    onToggleSelection: (() -> Unit)? = null,
     onCopiedFeedback: ((String) -> Unit)? = null
 ) {
     if (!expanded || tag.isBlank()) return
@@ -49,8 +49,8 @@ fun PtiloTagActionMenu(
     val mutedTags by PtiloMuteStore.mutedTags.collectAsState()
     val isMuted = remember(mutedTags, tag) { PtiloMuteStore.isTagMuted(tag) }
 
-    val favoriteTags by PtiloArtistStatusStore.favoriteTags.collectAsState()
-    val isFavorite = remember(favoriteTags, tag) { PtiloArtistStatusStore.isTagFavorite(tag) }
+    val favoriteTags by PtiloFavoriteTagStore.tags.collectAsState()
+    val isFavorite = normalizeTagKey(tag) in favoriteTags
 
     val cleanTag = tag.trim().removePrefix("#")
     val pixivTagUrl = "https://www.pixiv.net/tags/$cleanTag"
@@ -89,9 +89,9 @@ fun PtiloTagActionMenu(
         translatedName,
         isMuted,
         isFavorite,
-        isComboActive,
+        isTagSelected,
         onSearchTag,
-        onToggleCombo,
+        onToggleSelection,
         surfVariant
     ) {
         buildList {
@@ -107,7 +107,7 @@ fun PtiloTagActionMenu(
                             icon = if (isFavorite) Res.drawable.favorite else Res.drawable.favorite_border,
                             isEmphasized = isFavorite,
                             onClick = {
-                                PtiloArtistStatusStore.toggleFavoriteTag(cleanTag)
+                                PtiloFavoriteTagStore.toggle(cleanTag)
                             }
                         ),
                         PtiloMenuItemData(
@@ -128,7 +128,7 @@ fun PtiloTagActionMenu(
                 )
             )
 
-            // Group 2: 检索与组合搜索
+            // Group 2: 检索与多选
             val searchItems = buildList {
                 if (onSearchTag != null) {
                     add(
@@ -143,15 +143,15 @@ fun PtiloTagActionMenu(
                         )
                     )
                 }
-                if (onToggleCombo != null) {
+                if (onToggleSelection != null) {
                     add(
                         PtiloMenuItemData(
-                            id = "combo_tag",
-                            title = if (isComboActive) "从组合搜索移除" else "加入多标签组合搜索",
-                            subtitle = if (isComboActive) "已选中为筛选条件" else "合并多个标签精确筛选",
-                            icon = if (isComboActive) Res.drawable.check else Res.drawable.label,
-                            isSelected = isComboActive,
-                            onClick = onToggleCombo
+                            id = "select_tag",
+                            title = if (isTagSelected) "取消选中此标签" else "选中此标签",
+                            subtitle = if (isTagSelected) "此标签已加入多选" else "可与其他标签一起操作",
+                            icon = if (isTagSelected) Res.drawable.check else Res.drawable.label,
+                            isSelected = isTagSelected,
+                            onClick = onToggleSelection
                         )
                     )
                 }

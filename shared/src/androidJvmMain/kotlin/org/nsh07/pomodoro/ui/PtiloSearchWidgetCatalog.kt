@@ -15,6 +15,7 @@ object SearchWidgetIds {
     const val SEARCH_BAR = "search_bar"
     const val PRESET_BAR = "search_preset_bar"
     const val HISTORY_PINNED = "search_history_pinned"
+    const val FAVORITE_TAGS = "search_favorite_tags"
     const val TRENDING_TAGS = "search_trending_tags"
     const val LOCAL_RANKING_STRIP = "search_local_ranking_strip"
     const val RANKING_FEED = "search_ranking_feed"
@@ -22,7 +23,7 @@ object SearchWidgetIds {
 
 /**
  * 搜索页默认小组件编排：
- * - 4 列（平板/桌面）：搜索与筛选 4×2 + 预设 2×1 + 历史 2×1 + 热门趋势 4×2
+ * - 4 列（平板/桌面）：搜索与筛选 4×2 + 预设 2×1 + 历史 2×1 + 收藏标签 4×1 + 热门趋势 4×2
  * - 2 列（手机）：自动折行，紧密对称无缝拼接。
  * 注：本地热度榜已恢复在顶部独立「本地」大 Tab 专属展示，组件库仍保留本地榜小组件供用户定制选配。
  */
@@ -30,6 +31,7 @@ val DEFAULT_SEARCH_WIDGET_PLACEMENTS: List<WidgetPlacement> = listOf(
     WidgetPlacement(id = SearchWidgetIds.SEARCH_BAR, cols = 4, rows = 2, visible = true),
     WidgetPlacement(id = SearchWidgetIds.PRESET_BAR, cols = 2, rows = 1, visible = true),
     WidgetPlacement(id = SearchWidgetIds.HISTORY_PINNED, cols = 2, rows = 1, visible = true),
+    WidgetPlacement(id = SearchWidgetIds.FAVORITE_TAGS, cols = 4, rows = 1, visible = true),
     WidgetPlacement(id = SearchWidgetIds.TRENDING_TAGS, cols = 4, rows = 2, visible = true)
 )
 
@@ -103,7 +105,9 @@ internal fun buildSearchWidgetDescriptors(
     onClearSearchHistory: () -> Unit,
     // 热门趋势
     trendingTags: List<TrendingTagDto>,
-    onSearchTag: (String) -> Unit
+    onSearchTag: (String) -> Unit,
+    favoriteTags: List<String>,
+    onSearchFavoriteTags: (String) -> Unit = onSearchTag
 ): Map<String, PtiloWidgetDescriptor> = mapOf(
     SearchWidgetIds.SEARCH_BAR to PtiloWidgetDescriptor(
         id = SearchWidgetIds.SEARCH_BAR,
@@ -221,6 +225,7 @@ internal fun buildSearchWidgetDescriptors(
         }
     },
 
+    SearchWidgetIds.FAVORITE_TAGS to favoriteTagsWidgetDescriptor(favoriteTags, onSearchFavoriteTags),
     SearchWidgetIds.TRENDING_TAGS to PtiloWidgetDescriptor(
         id = SearchWidgetIds.TRENDING_TAGS,
         title = "热门标签趋势",

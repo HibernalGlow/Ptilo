@@ -47,6 +47,7 @@ internal data class PtiloPixivSearchDelegate(
     val onModeChange: (Int) -> Unit,
     val onQueryChange: (String) -> Unit,
     val onSearch: (String) -> Unit,
+    val onSearchFavoriteTags: (String) -> Unit,
     val onLoadMore: () -> Unit,
     val onSortChange: (SearchSortType) -> Unit,
     val onFilterV3Change: (ShaftSearchFilterV3) -> Unit,
@@ -94,6 +95,7 @@ internal data class PtiloPixivSearchDelegate(
             onModeChange = onModeChange,
             onQueryChange = onQueryChange,
             onSearch = onSearch,
+            onSearchFavoriteTags = onSearchFavoriteTags,
             onTogglePinQuery = { q ->
                 val nextPinned = if (q in settings.pinnedSearches) {
                     settings.pinnedSearches - q
@@ -420,6 +422,11 @@ internal fun rememberPixivSearchDelegate(
                 if (it.isBlank()) onResetNovelSearch()
             },
             onSearch = { onExecuteSearch(it, false) },
+            onSearchFavoriteTags = { tags ->
+                if (mode == 1) onUpdateMode(0) // Tags search artworks, not artist names.
+                onActivePresetIdChange(null)
+                onExecuteSearch(tags, false)
+            },
             onLoadMore = { onExecuteSearch(query, true) },
             onSortChange = {
                 onSortChange(it)
