@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.ui.quickreview
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -50,8 +53,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.ExpressiveShapeRole
 import org.nsh07.pomodoro.ui.FeedLayoutDestination
+import org.nsh07.pomodoro.ui.LocalExpressiveShapeProvider
 import org.nsh07.pomodoro.ui.LocalPtiloUpdateFeedLayout
+import org.nsh07.pomodoro.ui.PtiloExpressiveIconAction
 import org.nsh07.pomodoro.ui.PtiloFeedLayoutSwitch
 import org.nsh07.pomodoro.ui.PtiloScrollAwayHeader
 import org.nsh07.pomodoro.ui.PtiloWindowTier
@@ -59,10 +65,13 @@ import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
+import org.nsh07.pomodoro.ui.rememberRoleMorphShape
+import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.play
 import tomato.shared.generated.resources.settings
 
 internal const val QUICK_REVIEW_RESTART_MESSAGE = "应用组件版本不一致。请完全退出 Ptilo，再重新启动。"
@@ -84,6 +93,7 @@ internal data class QuickReviewPageState(
 )
 
 internal sealed interface QuickReviewCommand {
+    data class SaveViewport(val index: Int, val offset: Int) : QuickReviewCommand
     data class SelectWork(val index: Int) : QuickReviewCommand
     data class SelectPage(val index: Int) : QuickReviewCommand
     data class SavePreferences(val preferences: QuickReviewPreferences) : QuickReviewCommand
@@ -97,8 +107,8 @@ internal enum class QuickReviewAction : QuickReviewCommand {
 /**
  * Material 3 Expressive 低摩擦快速回顾页：
  * - 直接复用全站瀑布流 / 社交信息流（[PtiloUnifiedFeedLayout]）展示插画与小说；
- * - 顶栏精简为单行状态条与波浪进度条，并随内容滚动自动隐藏；
- * - 所有批次与面板高频操作（收起、上一批、下一批、结束批次、回顾设置、关闭、工作区气泡）统一收拢在底部悬浮胶囊中。
+ * - 顶栏采用 Expressive 品牌徽章 + 进度胶囊 + 回顾设置与右上角最右侧工作区气泡入口，并随内容滚动自动隐藏；
+ * - 批次切换与收起/关闭等高频操作统一收拢在底部悬浮胶囊中。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -118,6 +128,7 @@ internal fun QuickReviewPage(
     onSearchTag: ((String) -> Unit)? = null,
     onMinimize: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
+    topBarTrailingSlot: (@Composable () -> Unit)? = null,
     bottomBarTrailingSlot: (@Composable () -> Unit)? = null,
     onUpdateSettings: (PtiloSettings) -> Unit = {}
 ) {
@@ -177,90 +188,16 @@ internal fun QuickReviewPage(
             resetKey = activeBatch?.id,
             modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
             header = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 8.dp)
-                        .testTag("quick_review_header"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    state.error?.let { error ->
-                        Surface(shape = shapes.large, color = colorScheme.errorContainer) {
-                            Text(
-                                text = error,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
-                                    .semantics { liveRegion = LiveRegionMode.Polite },
-                                style = typography.bodyMedium,
-                                color = colorScheme.onErrorContainer
-                            )
-                        }
-                    }
-
-                    if (activeBatch != null) {
-                        val totalCount = activeBatch.totalItemCount
-                        val progress = (state.reviewedCount.toFloat() / totalCount.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        val batchTag = if (state.batchHistoryCount > 1 && state.batchIndex > 0) {
-                            "批次 ${state.batchIndex}/${state.batchHistoryCount}"
-                        } else null
-                        val sourceLabel = activeBatch.source?.label
-                        val summaryParts = listOfNotNull(batchTag, sourceLabel, "已看 ${state.reviewedCount}/$totalCount")
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "快速回顾",
-                                style = typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = colorScheme.onSurface,
-                                maxLines = 1,
-                                modifier = Modifier.semantics { heading() }
-                            )
-                            Text(
-                                text = summaryParts.joinToString(" · "),
-                                style = typography.labelMedium,
-                                color = colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (state.busy) {
-                                LoadingIndicator(Modifier.size(20.dp))
-                            }
-                            if (activeBatch.media != QuickReviewMedia.NOVELS) {
-                                PtiloFeedLayoutSwitch(FeedLayoutDestination.QUICK_REVIEW, settings, showLabel = false)
-                            }
-                        }
-
-                        LinearWavyProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else if (onMinimize != null || onClose != null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "快速回顾",
-                                style = typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = colorScheme.onSurface,
-                                maxLines = 1,
-                                modifier = Modifier.semantics { heading() }
-                            )
-                            Text(
-                                text = "${state.preferences.media.label} · ${(if (hasAccount) state.preferences.source else QuickReviewSource.HISTORY).label}",
-                                style = typography.labelMedium,
-                                color = colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
+                QuickReviewExpressiveHeader(
+                    state = state,
+                    activeBatch = activeBatch,
+                    settings = settings,
+                    hasAccount = hasAccount,
+                    isPhone = isPhone,
+                    enabled = enabled,
+                    onOpenSettings = { showOptions = true },
+                    topBarTrailingSlot = topBarTrailingSlot
+                )
             },
             content = {
                 if (activeBatch != null) {
@@ -280,6 +217,7 @@ internal fun QuickReviewPage(
                             onOpenNovel = onOpenNovel,
                             onOpenAuthor = onOpenAuthor,
                             onSearchTag = onSearchTag,
+                            onViewportChange = { index, offset -> onAction(QuickReviewCommand.SaveViewport(index, offset)) },
                             modifier = Modifier.fillMaxSize().testTag("quick_review_feed")
                         )
                     }
@@ -308,7 +246,6 @@ internal fun QuickReviewPage(
                 onNextBatch = { onAction(QuickReviewAction.NextBatch) },
                 onCompleteBatch = { onAction(QuickReviewAction.CompleteBatch) },
                 onEndBatch = { confirmClear = true },
-                onOpenSettings = { showOptions = true },
                 onMinimize = onMinimize,
                 onClose = onClose,
                 trailingBubbleSlot = bottomBarTrailingSlot,
@@ -334,6 +271,161 @@ internal fun QuickReviewPage(
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun QuickReviewExpressiveHeader(
+    state: QuickReviewPageState,
+    activeBatch: QuickReviewBatchSnapshot?,
+    settings: PtiloSettings,
+    hasAccount: Boolean,
+    isPhone: Boolean,
+    enabled: Boolean,
+    onOpenSettings: () -> Unit,
+    topBarTrailingSlot: (@Composable () -> Unit)?
+) {
+    val provider = LocalExpressiveShapeProvider.current
+    val appFonts = LocalAppFonts.current
+    val badgeShape = if (provider.settings.shapeApplyBadges) {
+        rememberRoleMorphShape(
+            role = ExpressiveShapeRole.FEATURE_BADGE,
+            groupKey = "quick_review_header_badge",
+            index = 0
+        )
+    } else {
+        RoundedCornerShape(12.dp)
+    }
+
+    val totalCount = activeBatch?.totalItemCount ?: 0
+    val progress = (state.reviewedCount.toFloat() / totalCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val batchTag = if (activeBatch != null && state.batchHistoryCount > 1 && state.batchIndex > 0) {
+        "批次 ${state.batchIndex}/${state.batchHistoryCount}"
+    } else null
+    val subtitle = if (activeBatch != null) {
+        listOfNotNull(batchTag, activeBatch.source?.label)
+            .joinToString(" · ")
+            .ifBlank { activeBatch.media.label }
+    } else {
+        val source = if (hasAccount) state.preferences.source else QuickReviewSource.HISTORY
+        "${state.preferences.media.label} · ${source.label}"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 8.dp)
+            .testTag("quick_review_header"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        state.error?.let { error ->
+            Surface(shape = shapes.large, color = colorScheme.errorContainer) {
+                Text(
+                    text = error,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    style = typography.bodyMedium,
+                    color = colorScheme.onErrorContainer
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(if (isPhone) 36.dp else 38.dp)
+                        .clip(badgeShape)
+                        .background(colorScheme.primaryContainer)
+                ) {
+                    Icon(
+                        painter = painterResource(Res.drawable.play),
+                        contentDescription = null,
+                        tint = colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "快速回顾",
+                            style = (if (isPhone) typography.titleMediumEmphasized else typography.titleLargeEmphasized)
+                                .copy(fontFamily = appFonts.topBarTitle),
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() }
+                        )
+                        if (activeBatch != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colorScheme.secondaryContainer,
+                                contentColor = colorScheme.onSecondaryContainer
+                            ) {
+                                Text(
+                                    text = "${state.reviewedCount}/$totalCount",
+                                    style = typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = subtitle,
+                        style = typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (state.busy) {
+                LoadingIndicator(Modifier.size(20.dp))
+            }
+            if (activeBatch != null && activeBatch.media != QuickReviewMedia.NOVELS) {
+                PtiloFeedLayoutSwitch(FeedLayoutDestination.QUICK_REVIEW, settings, showLabel = false)
+            }
+            PtiloExpressiveIconAction(
+                icon = Res.drawable.settings,
+                contentDescription = "回顾设置",
+                tooltipText = "回顾设置",
+                onClick = onOpenSettings,
+                enabled = enabled,
+                size = 38.dp,
+                iconSize = 18.dp,
+                containerColor = colorScheme.surfaceContainerHigh,
+                contentColor = colorScheme.onSurfaceVariant,
+                morphGroupKey = "quick_review_header_settings",
+                modifier = Modifier.testTag("quick_review_settings")
+            )
+            topBarTrailingSlot?.invoke()
+        }
+
+        if (activeBatch != null) {
+            LinearWavyProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
