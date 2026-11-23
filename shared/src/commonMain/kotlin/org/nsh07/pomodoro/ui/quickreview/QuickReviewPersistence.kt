@@ -76,6 +76,7 @@ internal class QuickReviewPersistence(
                 recallSessions = account.recallSessions.distinctBy { it.sessionId }.takeLast(50),
                 recallBatches = recallBatches,
                 recallBatchIndex = recallIndex,
+                recallWorkspaces = account.recallWorkspaces.takeLast(MAX_CONTEXTUAL_WORKSPACES),
                 preferences = preferences
             )
             // Old versions could persist a batch larger than its saved size (notably mixed media).
@@ -124,7 +125,8 @@ internal class QuickReviewPersistence(
             session?.commit(accountId, edited)
             return
         }
-        val tracked = if (trackSync && accountId != null) {
+        val syncChanged = trackSync && accountId != null && next.copy(recallWorkspaces = old.recallWorkspaces) != old
+        val tracked = if (syncChanged) {
             next.trackLocalReadingChange(old, decision, reset, resetWork, now, newId)
         } else {
             next
@@ -132,7 +134,12 @@ internal class QuickReviewPersistence(
         snapshot = snapshot.copy(accounts = snapshot.accounts + (key to tracked))
         persist()
         session?.commit(accountId, edited)
-        if (trackSync && accountId != null) syncDirtyAccount = accountId
+        if (syncChanged) syncDirtyAccount = accountId
+    }
+
+    internal fun saveWorkspaceCheckpoint(accountId: Long?, checkpoint: QuickReviewWorkspaceCheckpoint) {
+        if (checkpoint.request.accountId != accountId) return
+        updateAccount(accountId, trackSync = false) { it.withWorkspaceCheckpoint(checkpoint) }
     }
 
     internal fun reload() {

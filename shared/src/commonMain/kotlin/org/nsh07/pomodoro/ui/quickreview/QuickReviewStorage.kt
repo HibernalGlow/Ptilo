@@ -37,6 +37,9 @@ class QuickReviewStore(
 
     fun currentBatch(accountId: Long?): QuickReviewBatchSnapshot? = batches.currentBatch(accountId)
 
+    internal fun saveWorkspaceCheckpoint(accountId: Long?, checkpoint: QuickReviewWorkspaceCheckpoint) =
+        persistence.saveWorkspaceCheckpoint(accountId, checkpoint)
+
     fun preferences(accountId: Long?): QuickReviewPreferences = batches.preferences(accountId)
 
     fun savePreferences(accountId: Long?, preferences: QuickReviewPreferences) =

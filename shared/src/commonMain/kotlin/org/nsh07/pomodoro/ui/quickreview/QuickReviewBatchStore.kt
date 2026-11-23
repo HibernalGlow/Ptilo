@@ -158,7 +158,7 @@ internal class QuickReviewBatchStore(
     fun saveViewport(accountId: Long?, currentIndex: Int, scrollIndex: Int, scrollOffset: Int) {
         updateAccount(accountId) { account ->
             val batch = account.currentBatch ?: return@updateAccount account
-            account.copy(currentBatch = batch.copy(
+            account.withUpdatedCurrentBatch(batch.copy(
                 currentIndex = currentIndex.coerceIn(0, (batch.workIds.size - 1).coerceAtLeast(0)),
                 scrollIndex = scrollIndex.coerceAtLeast(0),
                 scrollOffset = scrollOffset.coerceAtLeast(0)

@@ -112,7 +112,8 @@ data class QuickReviewAccountSnapshot(
     val recallEvents: List<RecallEvent> = emptyList(),
     val recallSessions: List<RecallSession> = emptyList(),
     val recallBatches: List<RecallBatch> = emptyList(),
-    val recallBatchIndex: Int = -1
+    val recallBatchIndex: Int = -1,
+    val recallWorkspaces: List<QuickReviewWorkspaceCheckpoint> = emptyList()
 ) {
     fun marksFor(media: QuickReviewMedia) = if (media == QuickReviewMedia.NOVELS) novels else works
 

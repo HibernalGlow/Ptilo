@@ -132,7 +132,7 @@ internal fun PtiloMainWorkspaceLayer(
                                 reviewSession = if (ws.specialPanelKind == SpecialPanelKind.QUICK_REVIEW) {
                                     manager.reviewSessions[ws.workspaceId]
                                         ?.takeIf { it.belongsTo(accountId, ws.recallSessionRequest) }
-                                        ?: QuickReviewWorkspaceSession(accountId, ws.recallSessionRequest).also {
+                                        ?: QuickReviewWorkspaceSession(accountId, ws.recallSessionRequest, persistContext = true).also {
                                             manager.reviewSessions[ws.workspaceId] = it
                                         }
                                 } else null,
