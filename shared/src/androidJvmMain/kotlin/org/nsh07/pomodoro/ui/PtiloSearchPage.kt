@@ -1,5 +1,7 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -11,9 +13,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
@@ -23,6 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,10 +39,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.workspace.PtiloKeepAliveTabSlot
 import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
 import org.koin.compose.koinInject
+import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.domain.FeedProgressRepository
 import org.ptilo.core.domain.FeedProgressStreamKey
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
@@ -124,7 +137,8 @@ internal fun SearchPage(
     onFilterV3Change: ((ShaftSearchFilterV3) -> Unit)? = null,
     presetCollection: PresetSearchBinding? = null,
     onOverwritePresetWithCurrent: (SearchPreset) -> Unit = {},
-    onUpdatePreset: (presetId: String, name: String, query: String, filter: ShaftSearchFilterV3, autoCheck: Boolean) -> Unit = { _, _, _, _, _ -> }
+    onUpdatePreset: (presetId: String, name: String, query: String, filter: ShaftSearchFilterV3, autoCheck: Boolean) -> Unit = { _, _, _, _, _ -> },
+    pixivUseCases: PixivUseCases? = null
 ) {
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
@@ -149,8 +163,23 @@ internal fun SearchPage(
     var searchDraft by remember { mutableStateOf("") }
     val searchChips = remember(query) { chipsFromSearchQuery(query) }
 
+    val resolvedPixivUseCases: PixivUseCases = pixivUseCases ?: koinInject()
+    val autocompleteState = rememberPtiloSearchAutocompleteState(resolvedPixivUseCases)
+    LaunchedEffect(searchDraft, mode) {
+        autocompleteState.onDraftChanged(
+            draft = searchDraft,
+            isSupportedMode = (mode == 0 || mode == NOVEL_SEARCH_MODE)
+        )
+    }
+
+    PtiloPlatformBackHandler(
+        enabled = autocompleteState.isVisible && autocompleteState.candidates.isNotEmpty(),
+        onBack = { autocompleteState.dismiss() }
+    )
+
     // 点击搜索/按回车时，把正在输入的最后一个词也自动收成标签，无需再敲空格。
     fun commitSearchDraft(): String {
+        autocompleteState.clear()
         val nextChips = commitDraftIntoChips(searchChips, searchDraft)
         val nextQuery = nextChips.joinToString(" ")
         searchDraft = ""
@@ -160,6 +189,7 @@ internal fun SearchPage(
 
     // 预设、历史词、热门标签会整体替换 query，旧的草稿不能再挂在输入框里。
     fun searchWith(queryToUse: String) {
+        autocompleteState.clear()
         searchDraft = ""
         onSearch(queryToUse)
     }
@@ -254,7 +284,7 @@ internal fun SearchPage(
                     items = listOf(false, true),
                     selectedItem = localRanking,
                     label = { if (it) "本地热度榜" else "在线搜索" },
-                    onSelect = { localRanking = it },
+                    onSelect = { localRanking = it; autocompleteState.clear() },
                     fillWidth = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -265,73 +295,120 @@ internal fun SearchPage(
                 )
             }
             if (!showRanking) {
-        // 紧凑型 Expressive 胶囊搜索框：空格切分的标签 + 草稿输入框，至少 44dp 高
+        // 紧凑型 Expressive 胶囊搜索框：空格切分的标签 + 草稿输入框，至少 44dp 高，带下拉联想候选框
         val searchBarContent: @Composable (Modifier) -> Unit = { barModifier ->
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.surfaceContainerHigh,
-                modifier = barModifier.heightIn(min = if (isCompact) 44.dp else 46.dp)
+            var searchBarWidthPx by remember { mutableStateOf(0) }
+            val density = LocalDensity.current
+            val searchBarWidthDp = remember(searchBarWidthPx, density) {
+                with(density) { searchBarWidthPx.toDp() }
+            }
+
+            Box(
+                modifier = barModifier.onGloballyPositioned { coords ->
+                    searchBarWidthPx = coords.size.width
+                }
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().wrapContentHeight(Alignment.CenterVertically)
-                        .padding(start = 14.dp, end = 5.dp).padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = if (isCompact) 44.dp else 46.dp)
                 ) {
-                    Icon(
-                        painterResource(Res.drawable.query_stats),
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart
+                    Row(
+                        modifier = Modifier.fillMaxWidth().wrapContentHeight(Alignment.CenterVertically)
+                            .padding(start = 14.dp, end = 5.dp).padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SearchTagInputField(
-                            chips = searchChips,
-                            draft = searchDraft,
-                            onDraftChange = { searchDraft = it },
-                            onChipsChange = { chips -> onQueryChange(chips.joinToString(" ")) },
-                            placeholder = when (mode) {
-                                NOVEL_SEARCH_MODE -> "搜索小说标题或标签…"
-                                1 -> "搜索画师昵称或账号…"
-                                else -> "搜索标签、作品名或角色…"
-                            },
-                            onSearch = { onSearch(commitSearchDraft()) },
-                            modifier = Modifier.fillMaxWidth()
+                        Icon(
+                            painterResource(Res.drawable.query_stats),
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
-                    }
-                    if (query.isNotEmpty() || searchDraft.isNotEmpty()) {
-                        IconButton(
-                            onClick = { searchDraft = ""; onQueryChange("") },
-                            modifier = Modifier.size(28.dp)
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            Icon(
-                                painterResource(Res.drawable.clear),
-                                contentDescription = "清空",
-                                modifier = Modifier.size(15.dp)
+                            SearchTagInputField(
+                                chips = searchChips,
+                                draft = searchDraft,
+                                onDraftChange = { searchDraft = it },
+                                onChipsChange = { chips -> onQueryChange(chips.joinToString(" ")) },
+                                placeholder = when (mode) {
+                                    NOVEL_SEARCH_MODE -> "搜索小说标题或标签…"
+                                    1 -> "搜索画师昵称或账号…"
+                                    else -> "搜索标签、作品名或角色…"
+                                },
+                                onSearch = { onSearch(commitSearchDraft()) },
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                    }
-                    if (mode == 0 && (query.isNotBlank() || searchDraft.isNotBlank()) && !isCompact) {
-                        FilledTonalButton(
-                            onClick = { commitSearchDraft(); showSavePresetDialog = true },
+                        if (query.isNotEmpty() || searchDraft.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchDraft = ""; onQueryChange(""); autocompleteState.clear() },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    painterResource(Res.drawable.clear),
+                                    contentDescription = "清空",
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                        if (mode == 0 && (query.isNotBlank() || searchDraft.isNotBlank()) && !isCompact) {
+                            FilledTonalButton(
+                                onClick = { commitSearchDraft(); showSavePresetDialog = true },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Text("存为预设", style = typography.labelMedium)
+                            }
+                        }
+                        Button(
+                            onClick = { onSearch(commitSearchDraft()) },
+                            enabled = !isLoading && (query.isNotBlank() || searchDraft.isNotBlank()),
                             shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = if (isCompact) 14.dp else 16.dp, vertical = 0.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            Text("存为预设", style = typography.labelMedium)
+                            Text("搜索", style = typography.labelLarge)
                         }
                     }
-                    Button(
-                        onClick = { onSearch(commitSearchDraft()) },
-                        enabled = !isLoading && (query.isNotBlank() || searchDraft.isNotBlank()),
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = if (isCompact) 14.dp else 16.dp, vertical = 0.dp),
-                        modifier = Modifier.height(34.dp)
+                }
+
+                if (autocompleteState.isVisible && autocompleteState.candidates.isNotEmpty()) {
+                    Popup(
+                        popupPositionProvider = remember(density) {
+                            SearchAutocompletePositionProvider(density, verticalMargin = 6.dp)
+                        },
+                        onDismissRequest = { autocompleteState.dismiss() },
+                        properties = PopupProperties(
+                            focusable = false,
+                            dismissOnClickOutside = true,
+                            dismissOnBackPress = true
+                        )
                     ) {
-                        Text("搜索", style = typography.labelLarge)
+                        PtiloSearchAutocompleteDropdown(
+                            candidates = autocompleteState.candidates,
+                            keyword = searchDraft,
+                            onSelect = { tag ->
+                                val nextChips = if (tag.name in searchChips) searchChips else searchChips + tag.name
+                                val nextQuery = nextChips.joinToString(" ")
+                                searchDraft = ""
+                                onQueryChange(nextQuery)
+                                onSearch(nextQuery)
+                                autocompleteState.dismiss()
+                            },
+                            onAppend = { tag ->
+                                val nextChips = if (tag.name in searchChips) searchChips else searchChips + tag.name
+                                val nextQuery = nextChips.joinToString(" ")
+                                searchDraft = ""
+                                onQueryChange(nextQuery)
+                                autocompleteState.dismiss()
+                            },
+                            modifier = Modifier.width(searchBarWidthDp)
+                        )
                     }
                 }
             }
@@ -363,7 +440,7 @@ internal fun SearchPage(
                             label = label,
                             icon = searchModeIcon(label),
                             selected = mode == targetMode,
-                            onClick = { onModeChange(targetMode) }
+                            onClick = { autocompleteState.clear(); onModeChange(targetMode) }
                         )
                     },
                     modifier = Modifier.weight(1f),
@@ -415,7 +492,7 @@ internal fun SearchPage(
                                 label = label,
                                 icon = searchModeIcon(label),
                                 selected = mode == targetMode,
-                                onClick = { onModeChange(targetMode) }
+                                onClick = { autocompleteState.clear(); onModeChange(targetMode) }
                             )
                         }
                     )
