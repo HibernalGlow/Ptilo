@@ -63,6 +63,46 @@ internal fun PtiloQuickReviewRoute(
     onUpdateSettings: (PtiloSettings) -> Unit = {},
     workspaceSession: QuickReviewWorkspaceSession? = null
 ) = key(accountId, workspaceSession) {
+    // 早期 return 不能写在 `key {}` 这类 inline Composable lambda 里：Kotlin 2.4 会为它生成
+    // 非法合成类 `$$$$$NON_LOCAL_RETURN$$$$$."<anonymous>"`，D8 直接报“cannot be represented
+    // in dex format”。因此 key 只负责作用域，具体内容放进普通私有 Composable。
+    PtiloQuickReviewRouteContent(
+        accountId = accountId,
+        settings = settings,
+        windowTier = windowTier,
+        selectedIllustId = selectedIllustId,
+        bottomPadding = bottomPadding,
+        pixiv = pixiv,
+        onOpenWork = onOpenWork,
+        onQuickDownload = onQuickDownload,
+        onMinimize = onMinimize,
+        onClose = onClose,
+        topBarTrailingSlot = topBarTrailingSlot,
+        bottomBarTrailingSlot = bottomBarTrailingSlot,
+        onShowMessage = onShowMessage,
+        onUpdateSettings = onUpdateSettings,
+        workspaceSession = workspaceSession
+    )
+}
+
+@Composable
+private fun PtiloQuickReviewRouteContent(
+    accountId: Long?,
+    settings: PtiloSettings,
+    windowTier: PtiloWindowTier,
+    selectedIllustId: Long?,
+    bottomPadding: Dp,
+    pixiv: PixivUseCases,
+    onOpenWork: (IllustSummaryDto) -> Unit,
+    onQuickDownload: (IllustSummaryDto) -> Unit,
+    onMinimize: (() -> Unit)?,
+    onClose: (() -> Unit)?,
+    topBarTrailingSlot: (@Composable () -> Unit)?,
+    bottomBarTrailingSlot: (@Composable () -> Unit)?,
+    onShowMessage: (String) -> Unit,
+    onUpdateSettings: (PtiloSettings) -> Unit,
+    workspaceSession: QuickReviewWorkspaceSession?
+) {
     val request = workspaceSession?.request
     val statistics = koinInject<StatisticsUseCases>()
     val navigation = LocalNovelNavigation.current
@@ -86,7 +126,7 @@ internal fun PtiloQuickReviewRoute(
             onAction = {}, onSelectIllust = {}, onQuickDownload = {}, onOpenNovel = {},
             onMinimize = onMinimize, onClose = onClose
         )
-        return@key
+        return
     }
     val runtime = remember(pixiv, statistics) { createRecallRuntime(pixiv, statistics) }
     if (request?.isArtistReview == true) {
@@ -96,7 +136,7 @@ internal fun PtiloQuickReviewRoute(
             onMinimize = onMinimize, onClose = onClose, onTogglePresentation = togglePresentation,
             topBarTrailingSlot = topBarTrailingSlot
         )
-        return@key
+        return
     }
     suspend fun startBatch(): QuickReviewPageState = if (request != null) {
         loadContextualWorkBatch(runtime, checkNotNull(workspaceSession), accountId)
