@@ -1,10 +1,5 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -36,7 +31,6 @@ import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
-import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.DockStyle
 import org.ptilo.core.domain.PtiloSettings
@@ -534,13 +528,11 @@ fun PtiloMainScreen(
             workspaceManager.activeWorkspace?.specialPanelKind == SpecialPanelKind.QUICK_REVIEW
         val detailTabActive = isFeedTab || activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.LIBRARY || isMeLibrary || isQuickReviewTab || isDownloadsTab || isQuickReviewBubbleFocused
         val showIllustDetail = (selectedIllust != null || selectedNovel != null) && detailTabActive
-        val effectiveDetailStyle = if (isPhone) DetailPresentationStyle.FLOATING_CENTER else settings.detailPresentationStyle
-        val showDetailPlaceholder = !isPhone && selectedIllust == null && selectedNovel == null && detailTabActive && !detailSidebarClosed &&
-            settings.detailSidebarPinned && settings.detailSidebarPlaceholderEnabled && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL
-        val showModalDetail = showIllustDetail && (effectiveDetailStyle != DetailPresentationStyle.SIDE_PANEL || !settings.detailSidebarPinned)
-        val showDockedSidebar = (showIllustDetail || showDetailPlaceholder) && settings.detailSidebarPinned
-        val showPinnedLeft = showDockedSidebar && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.LEFT
-        val showPinnedRight = showDockedSidebar && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.RIGHT
+        val configuredDetailLayout = settings.artworkDetail.resolveDetailLayout(isPhone)
+        val detailLayout = configuredDetailLayout.takeIf { showIllustDetail }
+        val showModalDetail = detailLayout?.isDocked == false
+        val showDetailPlaceholder = detailTabActive && selectedIllust == null && selectedNovel == null && !detailSidebarClosed &&
+            settings.detailSidebarPlaceholderEnabled && configuredDetailLayout.isDocked
         val detailSpotlightContext = resolveDetailSpotlightContext(activeTab, discoverChannel, isQuickReviewTab, isQuickReviewBubbleFocused, isMeLibrary, isDownloadsTab)
 
         val renderSideInspector: @Composable (Dp) -> Unit = { padding ->
@@ -650,21 +642,14 @@ fun PtiloMainScreen(
             ) { contentPadding ->
                 val scaffoldBody: @Composable () -> Unit = {
                 Box(modifier = Modifier.fillMaxSize().padding(top = if (useMobileCollapsibleTopBar) 0.dp else contentPadding.calculateTopPadding()).clipToBounds()) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        // 左侧栏 Pin 样式。切到不承载详情页的 Tab（如「我的」首页）时，
-                        // 侧栏必须当帧让出宽度：否则淡出动画期间内容区仍按窄宽排版，
-                        // 动画结束后再突然撑满，视觉上就是先卡一下、再跳回全宽。
-                        if (detailTabActive) {
-                            AnimatedVisibility(
-                                visible = showPinnedLeft,
-                                enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { -it },
-                                exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { -it }
-                            ) {
-                                renderSideInspector(contentPadding.calculateBottomPadding() + 16.dp)
-                            }
-                        }
-
-                        PtiloHomeTabContent(activeTab, Modifier.weight(1f).fillMaxHeight()) { tab ->
+                    PtiloDockedDetailRow(
+                        layout = if (showDetailPlaceholder) configuredDetailLayout else detailLayout,
+                        motion = motion,
+                        // 不承载详情的 Tab 当帧让出宽度，不等待侧栏退场。
+                        detailEnabled = detailTabActive,
+                        detail = { renderSideInspector(contentPadding.calculateBottomPadding() + 16.dp) },
+                    ) { contentModifier ->
+                        PtiloHomeTabContent(activeTab, contentModifier) { tab ->
                                 val renderSettingsPage: @Composable () -> Unit = {
                                     val settingsBack: (() -> Unit)? = when {
                                         activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS -> ({ meSubDest = MeSubDestination.ROOT })
@@ -879,16 +864,6 @@ fun PtiloMainScreen(
                                     PtiloTab.SETTINGS -> renderSettingsPage()
                                 }
                         }
-
-                        if (detailTabActive) {
-                            AnimatedVisibility(
-                                visible = showPinnedRight,
-                                enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { it },
-                                exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { it }
-                            ) {
-                                renderSideInspector(contentPadding.calculateBottomPadding() + 16.dp)
-                            }
-                        }
                     }
 
                     }
@@ -913,7 +888,7 @@ fun PtiloMainScreen(
                 }
                 // 详情与工作区必须同级：zIndex(20) 只能在同一父布局内盖住工作区(18)，否则快速回顾点作品只高亮卡片。
                 PtiloMainDetailLayer(
-                    showIllustDetail = showIllustDetail, effectiveDetailStyle = effectiveDetailStyle, isPhone = isPhone,
+                    detailLayout = detailLayout, isPhone = isPhone,
                     windowTier = windowTier, motion = motion, settings = settings, selectedIllust = selectedIllust, selectedNovel = selectedNovel,
                     artistTarget = artistTarget, seriesTarget = seriesTarget, showCardCustomize = showCardCustomize, showDockCustomize = showDockCustomize,
                     showPersonalProfile = showPersonalProfile, showFollowingUsers = showFollowingUsers, showAuthDialog = showAuthDialog,
@@ -947,7 +922,7 @@ fun PtiloMainScreen(
                     backHandlerEnabled = true,
                     specialPanelSlots = specialPanelSlots,
                     onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
-                    onSelectIllust = { selectedIllust = it }, onQuickDownload = ::quickDownloadIllust,
+                    onQuickDownload = ::quickDownloadIllust,
                     onOpenSeries = { sid, title -> seriesTarget = sid to title },
                     onOpenViewer = { target, pages, initial -> settings.rememberSocialImagePage(target.id, initial); viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target },
                     onSearchTag = { tag -> navigateToSearch(targetMode = 0, query = tag, forceBubble = true) }, onShowMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }

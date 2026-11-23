@@ -1,25 +1,14 @@
 package org.nsh07.pomodoro.ui.workspace
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -27,6 +16,7 @@ import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,10 +26,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.nsh07.pomodoro.ui.DetailInspectorHost
+import org.nsh07.pomodoro.ui.PtiloDetailOverlays
+import org.nsh07.pomodoro.ui.PtiloDockedDetailRow
 import org.nsh07.pomodoro.ui.PtiloQuickReviewRoute
 import org.nsh07.pomodoro.ui.PtiloRecommendedArtistsContent
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.nsh07.pomodoro.ui.activeDockProfile
+import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.resolveDetailLayout
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
@@ -68,7 +62,6 @@ internal fun PtiloSpecialPanelHost(
     bottomPadding: Dp,
     specialPanelSlots: SpecialPanelContentSlots? = null,
     onSettingsSubPageActiveChange: (Boolean) -> Unit = {},
-    onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
     onShowMessage: (String?) -> Unit,
     onUpdateSettings: (PtiloSettings) -> Unit = {},
@@ -78,53 +71,58 @@ internal fun PtiloSpecialPanelHost(
     onRequireAuth: () -> Unit = {}
 ) {
     val panelWork = workspace.specialPanelWork
-    LaunchedEffect(workspace.workspaceId, workspace.recommendedSeedUsers.size, panelWork?.id) {
+    val panelNovel = workspace.specialPanelNovel
+    val hasDetail = workspace.hasOpenLocalDetail
+    val novelNavigation = LocalNovelNavigation.current
+    LaunchedEffect(workspace.workspaceId, workspace.recommendedSeedUsers.size, hasDetail) {
         manager.reportWorkspaceUsage(
             workspaceId = workspace.workspaceId,
             estimatedBytes = estimateSpecialPanelBytes(
                 itemCount = workspace.recommendedSeedUsers.size,
-                hasDetailOpen = panelWork != null
+                hasDetailOpen = hasDetail
             ),
             itemCount = workspace.recommendedSeedUsers.size,
             isLoading = false
         )
     }
-    val presentation = workspace.presentationState
-    val effectiveStyle = when {
-        panelWork == null -> presentation.style
-        isPhone || !presentation.sidebarPinned -> DetailPresentationStyle.FLOATING_CENTER
-        else -> presentation.style
+    val usesSearchSettings = workspace.specialPanelKind == SpecialPanelKind.SEARCH
+    val artworkDetail = workspace.detailSettings(settings.artworkDetail)
+    val layout = artworkDetail.resolveDetailLayout(isPhone).takeIf { hasDetail }
+    val motion = motionScheme
+    val localPresentation = WorkspacePresentationState(
+        artworkDetail.detailPresentationStyle, artworkDetail.detailSidebarSide, artworkDetail.detailSidebarPinned
+    )
+    val closeDetail = { manager.closeSpecialPanelWork(workspace.workspaceId) }
+
+    fun changePresentation(style: DetailPresentationStyle, side: DetailSidebarSide, pinned: Boolean) {
+        if (usesSearchSettings) {
+            onUpdateSettings(settings.copy(artworkDetail = artworkDetail.copy(
+                detailPresentationStyle = style,
+                detailSidebarSide = side,
+                detailSidebarPinned = pinned,
+            )))
+        } else {
+            manager.updatePresentation(workspace.workspaceId, style, side, pinned)
+        }
     }
-    val isRightSide = presentation.sidebarSide == DetailSidebarSide.RIGHT
-    val showDockedLeft = panelWork != null && effectiveStyle == DetailPresentationStyle.SIDE_PANEL &&
-        presentation.sidebarPinned && !isRightSide
-    val showDockedRight = panelWork != null && effectiveStyle == DetailPresentationStyle.SIDE_PANEL &&
-        presentation.sidebarPinned && isRightSide
 
     @Composable
-    fun renderPanelDetail(style: DetailPresentationStyle, isWideOverlay: Boolean) {
-        val illust = panelWork ?: return
+    fun renderPanelDetail(style: DetailPresentationStyle, isWideOverlay: Boolean, padding: Dp) {
+        if (!hasDetail) return
         DetailInspectorHost(
-            illust = illust,
-            settings = settings.copy(
-                artworkDetail = settings.artworkDetail.copy(
-                    detailPresentationStyle = presentation.style,
-                    detailSidebarSide = presentation.sidebarSide,
-                    detailSidebarPinned = presentation.sidebarPinned,
-                ),
-            ),
+            illust = panelWork,
+            novel = panelNovel,
+            settings = settings.copy(artworkDetail = artworkDetail),
             pixivUseCases = pixivUseCases,
             presentationStyle = style,
             isPhone = isPhone,
             isWideOverlay = isWideOverlay,
-            bottomPadding = if (style == DetailPresentationStyle.SIDE_PANEL) bottomPadding else bottomPadding + 72.dp,
+            bottomPadding = padding,
             onChangeStyle = { nextStyle, nextSide ->
-                manager.updatePresentation(workspace.workspaceId, nextStyle, nextSide)
+                changePresentation(nextStyle, nextSide, artworkDetail.detailSidebarPinned)
             },
             onToggleSidebarPinned = { pinned ->
-                manager.updatePresentation(
-                    workspace.workspaceId, presentation.style, presentation.sidebarSide, pinned
-                )
+                changePresentation(artworkDetail.detailPresentationStyle, artworkDetail.detailSidebarSide, pinned)
             },
             onChangeSidebarWidth = { width ->
                 onUpdateSettings(
@@ -133,29 +131,43 @@ internal fun PtiloSpecialPanelHost(
                     )
                 )
             },
-            onUpdateSettings = onUpdateSettings,
-            onClose = { manager.closeSpecialPanelWork(workspace.workspaceId) },
+            onUpdateSettings = { updated ->
+                onUpdateSettings(updated.copy(artworkDetail = updated.artworkDetail.copy(
+                    detailPresentationStyle = settings.detailPresentationStyle,
+                    detailSidebarSide = settings.detailSidebarSide,
+                    detailSidebarPinned = settings.detailSidebarPinned,
+                )))
+            },
+            onClose = closeDetail,
             onOpenArtist = { target ->
                 if (target.authorId > 0L) {
                     manager.openArtist(
                         artistId = target.authorId,
                         artistName = target.authorName,
-                        defaultPresentation = presentation
+                        defaultPresentation = localPresentation
                     )
                 }
             },
             onOpenSeries = onOpenSeries,
             onSelectRelated = { related -> manager.openSpecialPanelWork(workspace.workspaceId, related) },
             onOpenViewer = onOpenViewer,
-            onTagClick = { tag ->
-                manager.closeSpecialPanelWork(workspace.workspaceId)
-                onSearchTag(tag)
+            onTagClick = { tag -> closeDetail(); onSearchTag(tag) },
+            onNovelTagClick = { tag -> closeDetail(); novelNavigation?.search?.invoke(tag) },
+            onOpenNovelAuthor = { id, name ->
+                if (id > 0L) manager.openArtist(id, name, defaultPresentation = localPresentation)
+            },
+            onStartReadingNovel = { novel ->
+                manager.openNovel(novel.id, novel.title, novel.coverUrl, accountId = accountId)
+            },
+            onNovelBookmarkUpdated = { novel ->
+                manager.openSpecialPanelNovel(workspace.workspaceId, novel)
+                novelNavigation?.feedStore?.updateBookmark(novel.id, novel.isBookmarked)
             },
             onBookmarkUpdated = { toggled -> manager.openSpecialPanelWork(workspace.workspaceId, toggled) },
             onDownloadRequested = onQuickDownload,
             onMessage = onShowMessage,
             onRequireAuth = onRequireAuth,
-            onCollapsePlaceholder = { manager.closeSpecialPanelWork(workspace.workspaceId) },
+            onCollapsePlaceholder = closeDetail,
             spotlightContext = when (workspace.specialPanelKind) {
                 SpecialPanelKind.RECOMMENDED_ARTISTS -> DetailSpotlightContext.RECOMMENDED_ARTISTS
                 SpecialPanelKind.SEARCH -> DetailSpotlightContext.SEARCH
@@ -193,16 +205,13 @@ internal fun PtiloSpecialPanelHost(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    if (showDockedLeft) {
-                        Box(Modifier.fillMaxHeight()) {
-                            renderPanelDetail(DetailPresentationStyle.SIDE_PANEL, isWideOverlay = false)
-                        }
-                    }
+                PtiloDockedDetailRow(
+                    layout = layout,
+                    motion = motion,
+                    detail = { renderPanelDetail(DetailPresentationStyle.SIDE_PANEL, false, bottomPadding) },
+                ) { contentModifier ->
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
+                        modifier = contentModifier
                             .then(if (isPhone) Modifier.statusBarsPadding() else Modifier)
                     ) {
                         when (workspace.specialPanelKind) {
@@ -253,12 +262,17 @@ internal fun PtiloSpecialPanelHost(
                             }
 
                             SpecialPanelKind.SEARCH -> {
-                                specialPanelSlots?.searchPanelContent?.invoke(
-                                    panelWork?.id ?: selectedIllustId,
-                                    { illust -> manager.openSpecialPanelWork(workspace.workspaceId, illust) },
-                                    { manager.collapseToFeed() },
-                                    { manager.dismissWorkspace(workspace.workspaceId) }
-                                )
+                                val localNavigation = novelNavigation?.withSelection { novel ->
+                                    manager.openSpecialPanelNovel(workspace.workspaceId, novel)
+                                }
+                                CompositionLocalProvider(LocalNovelNavigation provides localNavigation) {
+                                    specialPanelSlots?.searchPanelContent?.invoke(
+                                        panelWork?.id,
+                                        { illust -> manager.openSpecialPanelWork(workspace.workspaceId, illust) },
+                                        { manager.collapseToFeed() },
+                                        { manager.dismissWorkspace(workspace.workspaceId) }
+                                    )
+                                }
                             }
 
                             SpecialPanelKind.SETTINGS -> {
@@ -274,59 +288,9 @@ internal fun PtiloSpecialPanelHost(
                             }
                         }
                     }
-                    if (showDockedRight) {
-                        Box(Modifier.fillMaxHeight()) {
-                            renderPanelDetail(DetailPresentationStyle.SIDE_PANEL, isWideOverlay = false)
-                        }
-                    }
                 }
-
-                if (panelWork != null) {
-                    AnimatedVisibility(
-                        visible = effectiveStyle == DetailPresentationStyle.FLOATING_CENTER,
-                        enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.defaultSpatialSpec(), initialScale = 0.94f),
-                        exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec(), targetScale = 0.94f),
-                        modifier = Modifier.zIndex(2f)
-                    ) {
-                        Box(
-                            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { manager.closeSpecialPanelWork(workspace.workspaceId) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                Modifier.fillMaxSize()
-                                    .then(if (isPhone) Modifier.statusBarsPadding() else Modifier)
-                                    .padding(if (isPhone) 8.dp else 14.dp)
-                            ) {
-                                renderPanelDetail(DetailPresentationStyle.FLOATING_CENTER, isWideOverlay = !isPhone)
-                            }
-                        }
-                    }
-                    AnimatedVisibility(
-                        visible = effectiveStyle == DetailPresentationStyle.DOME_SHEET,
-                        enter = slideInVertically(motionScheme.defaultSpatialSpec()) { it },
-                        exit = slideOutVertically(motionScheme.defaultSpatialSpec()) { it },
-                        modifier = Modifier.zIndex(2f)
-                    ) {
-                        Box(
-                            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.52f))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { manager.closeSpecialPanelWork(workspace.workspaceId) },
-                            contentAlignment = Alignment.BottomCenter
-                        ) {
-                            Box(
-                                Modifier.fillMaxWidth().fillMaxHeight(0.92f)
-                                    .then(if (isPhone) Modifier.statusBarsPadding() else Modifier)
-                            ) {
-                                renderPanelDetail(DetailPresentationStyle.DOME_SHEET, isWideOverlay = !isPhone)
-                            }
-                        }
-                    }
+                PtiloDetailOverlays(layout, isPhone, motion, closeDetail) { style, wideOverlay, _ ->
+                    renderPanelDetail(style, wideOverlay, bottomPadding + 72.dp)
                 }
             }
         }

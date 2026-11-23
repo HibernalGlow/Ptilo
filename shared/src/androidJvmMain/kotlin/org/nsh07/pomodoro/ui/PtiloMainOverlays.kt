@@ -3,37 +3,13 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.runtime.remember
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.nsh07.pomodoro.ui.quickreview.recordBookmarkedWork
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +22,6 @@ import org.ptilo.core.contracts.AccountSummaryDto
 import org.ptilo.core.contracts.AuthStatusDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
-import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.PtiloSettings
 
 /** 层级顺序：工作区 18 < 气泡栏 19 < 详情 20 < 全屏图片查看器 24。 */
@@ -62,8 +37,7 @@ private const val DetailOverlayZIndex = 20f
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PtiloMainOverlays(
-    showIllustDetail: Boolean,
-    effectiveDetailStyle: DetailPresentationStyle,
+    detailLayout: PtiloDetailLayout?,
     isPhone: Boolean,
     windowTier: PtiloWindowTier,
     motion: MotionScheme,
@@ -100,16 +74,13 @@ internal fun PtiloMainOverlays(
     onRefreshAuth: () -> Unit,
     onReloadDiscover: () -> Unit
 ) {
-    val isModalDetail = showIllustDetail && (effectiveDetailStyle != DetailPresentationStyle.SIDE_PANEL || !settings.detailSidebarPinned)
+    val isModalDetail = detailLayout?.isDocked == false
     // 固定侧栏模式下仍保留系统返回拦截关闭详情；若工作区在前台聚焦，优先让前台工作区消费返回
     PtiloPlatformBackHandler(
-        enabled = showIllustDetail && !isModalDetail && !isWorkspaceFocused,
+        enabled = detailLayout?.isDocked == true && !isWorkspaceFocused,
         predictiveEnabled = settings.predictiveBackEnabled,
         onBack = onClearSelectedIllust
     )
-
-    // 位于最外层容器（与工作区气泡同级），需完整避开顶部状态栏、侧边刘海与底部系统栏安全区。
-    val modalSafeInsets = WindowInsets.safeDrawing
 
     PtiloPredictiveBackContainer(
         enabled = isModalDetail && !isWorkspaceFocused,
@@ -118,92 +89,7 @@ internal fun PtiloMainOverlays(
         showDestinationScrim = false,
         modifier = Modifier.fillMaxSize().zIndex(DetailOverlayZIndex)
     ) {
-    // 浮层形态 0：左右悬浮侧栏（取消 Pin 时覆盖在主内容之上，不触发布局重排）
-    val isRightFloatingSide = settings.detailSidebarSide == DetailSidebarSide.RIGHT
-    AnimatedVisibility(
-        visible = showIllustDetail && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && !settings.detailSidebarPinned,
-        enter = fadeIn(motion.fastEffectsSpec()) +
-            slideInHorizontally(motion.defaultSpatialSpec()) { if (isRightFloatingSide) it else -it } +
-            scaleIn(motion.defaultSpatialSpec(), initialScale = 0.97f),
-        exit = fadeOut(motion.fastEffectsSpec()) +
-            slideOutHorizontally(motion.defaultSpatialSpec()) { if (isRightFloatingSide) it else -it } +
-            scaleOut(motion.defaultSpatialSpec(), targetScale = 0.97f)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.24f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onClearSelectedIllust() },
-            contentAlignment = if (isRightFloatingSide) Alignment.CenterEnd else Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .windowInsetsPadding(modalSafeInsets)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {}
-            ) {
-                renderInspector(DetailPresentationStyle.SIDE_PANEL, false, 16.dp)
-            }
-        }
-    }
-
-    // 浮层形态 1：悬浮居中模态弹窗（带背景遮罩与缩放动效）
-    AnimatedVisibility(
-        visible = showIllustDetail && effectiveDetailStyle == DetailPresentationStyle.FLOATING_CENTER,
-        modifier = Modifier.zIndex(DetailOverlayZIndex),
-        enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.92f),
-        exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.92f)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.62f))
-                .clickable { onClearSelectedIllust() }
-                .windowInsetsPadding(modalSafeInsets)
-                .padding(if (isPhone) 0.dp else 14.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(modifier = Modifier.fillMaxSize().clickable(enabled = false) {}) {
-                renderInspector(DetailPresentationStyle.FLOATING_CENTER, !isPhone, 12.dp)
-            }
-        }
-    }
-
-    // 浮层形态 2：大圆顶自底向上滑出半屏/全屏抽屉（Dome Sheet）
-    AnimatedVisibility(
-        visible = showIllustDetail && effectiveDetailStyle == DetailPresentationStyle.DOME_SHEET,
-        modifier = Modifier.zIndex(DetailOverlayZIndex),
-        enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { it },
-        exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { it }
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.52f))
-                .clickable { onClearSelectedIllust() },
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Surface(
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                color = colorScheme.surfaceContainerLow,
-                tonalElevation = 6.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(if (isPhone) 0.96f else 0.94f)
-                    .clickable(enabled = false) {}
-            ) {
-                Box(Modifier.fillMaxSize().windowInsetsPadding(modalSafeInsets)) {
-                    renderInspector(DetailPresentationStyle.DOME_SHEET, !isPhone, 12.dp)
-                }
-            }
-        }
-    }
+        PtiloDetailOverlays(detailLayout, isPhone, motion, onClearSelectedIllust, renderInspector)
     }
 
     artistTarget?.let { (uid, name) ->

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
@@ -64,16 +65,22 @@ data class ArtistWorkspace(
     val specialPanelKind: SpecialPanelKind? = null,
     val recommendedSeedUsers: List<UserSummaryDto> = emptyList(),
     val recommendedSeedCursor: String? = null,
-    // Special panels keep their own opened work so the detail gets a local side panel.
-    val specialPanelWork: IllustSummaryDto? = null
+    // Special panels keep their own selection instead of opening a detail behind the bubble.
+    val specialPanelDetail: SpecialPanelDetail? = null
 ) {
     val activeWork: IllustSummaryDto?
         get() = artworkTabs.firstOrNull { it.id == activeWorkId } ?: artworkTabs.firstOrNull()
 
+    val specialPanelWork: IllustSummaryDto?
+        get() = (specialPanelDetail as? SpecialPanelDetail.Illust)?.work
+
+    val specialPanelNovel: NovelSummaryDto?
+        get() = (specialPanelDetail as? SpecialPanelDetail.Novel)?.work
+
     /** 当前气泡内是否叠着一层“作品详情”，返回键应先关掉它而不是直接离开气泡。 */
     val hasOpenLocalDetail: Boolean
         get() = when (kind) {
-            WorkspaceKind.SPECIAL_PANEL -> specialPanelWork != null
+            WorkspaceKind.SPECIAL_PANEL -> specialPanelDetail != null
             WorkspaceKind.ARTIST -> activeWork != null
             WorkspaceKind.NOVEL -> false
         }
@@ -305,16 +312,22 @@ class WorkspaceManager(
         return workspaces.first { it.workspaceId == id }
     }
 
-    fun openSpecialPanelWork(workspaceId: String, illust: IllustSummaryDto) {
+    fun openSpecialPanelWork(workspaceId: String, illust: IllustSummaryDto) =
+        openSpecialPanelDetail(workspaceId, SpecialPanelDetail.Illust(illust))
+
+    fun openSpecialPanelNovel(workspaceId: String, novel: NovelSummaryDto) =
+        openSpecialPanelDetail(workspaceId, SpecialPanelDetail.Novel(novel))
+
+    private fun openSpecialPanelDetail(workspaceId: String, detail: SpecialPanelDetail) {
         val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
         if (index >= 0) workspaces[index] = workspaces[index].copy(
-            specialPanelWork = illust, lastUsedAt = ++tick, dormant = false
+            specialPanelDetail = detail, lastUsedAt = ++tick, dormant = false
         )
     }
 
     fun closeSpecialPanelWork(workspaceId: String) {
         val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
-        if (index >= 0) workspaces[index] = workspaces[index].copy(specialPanelWork = null)
+        if (index >= 0) workspaces[index] = workspaces[index].copy(specialPanelDetail = null)
     }
 
     fun updateNovelProgress(novelId: Long?, accountId: Long?, progress: Float) {
@@ -384,7 +397,7 @@ class WorkspaceManager(
 
     private fun closeBalloonLocalDetail(ws: ArtistWorkspace): Boolean = when (ws.kind) {
         WorkspaceKind.SPECIAL_PANEL -> {
-            val hadDetail = ws.specialPanelWork != null
+            val hadDetail = ws.hasOpenLocalDetail
             if (hadDetail) closeSpecialPanelWork(ws.workspaceId)
             hadDetail
         }

@@ -1,6 +1,7 @@
 package org.nsh07.pomodoro.ui.workspace
 
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -44,6 +45,23 @@ class SpecialPanelWorkspaceTest {
         assertEquals(first.workspaceId, second.workspaceId)
         assertEquals(1, manager.workspaces.size)
         assertEquals(first.workspaceId, manager.selectedWorkspaceId)
+    }
+
+    @Test
+    fun novelReplacesIllustrationLocallyAndBackClosesOnlyTheDetail() {
+        val manager = WorkspaceManager()
+        val search = manager.openSpecialPanel(SpecialPanelKind.SEARCH)
+        val novel = NovelSummaryDto(1L, "Sample novel", 2L, "Author", 900, 0, false, tags = emptyList())
+        manager.openSpecialPanelWork(search.workspaceId, work(101L))
+        manager.openSpecialPanelNovel(search.workspaceId, novel)
+        assertNull(manager.activeWorkspace?.specialPanelWork)
+        assertEquals(novel, manager.activeWorkspace?.specialPanelNovel)
+        assertTrue(manager.activeWorkspace?.hasOpenLocalDetail == true)
+
+        manager.navigateBackInWorkspace()
+        assertEquals(search.workspaceId, manager.activeWorkspace?.workspaceId)
+        assertNull(manager.activeWorkspace?.specialPanelNovel)
+        assertFalse(manager.activeWorkspace?.hasOpenLocalDetail == true)
     }
 
     @Test

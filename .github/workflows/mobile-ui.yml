@@ -5,13 +5,16 @@ on:
     paths:
       - 'shared/src/**/ui/**'
       - 'shared/src/commonMain/**'
+      - '.github/workflows/mobile-ui.yml'
   push:
     branches:
       - 'main'
       - 'dev'
+      - 'feat/tomato-base'
     paths:
       - 'shared/src/**/ui/**'
       - 'shared/src/commonMain/**'
+      - '.github/workflows/mobile-ui.yml'
 
 jobs:
   jvm-ui:
@@ -35,7 +38,9 @@ jobs:
       # 无需模拟器：Compose desktop UI test 在 JVM 上验证滚动让位头部在
       # 320/360/600/800dp 宽度与横屏下的收起与填充行为。
       - name: Run mobile UI layout regression
-        run: ./gradlew :shared:jvmTest --tests '*PtiloScrollAway*' --console=plain
+        run: >-
+          ./gradlew :shared:jvmTest --tests '*PtiloScrollAway*'
+          --tests '*PtiloSearchDetailLayoutTest' --tests '*SpecialPanelWorkspaceTest' --console=plain
 
       - name: Upload UI report
         if: always()

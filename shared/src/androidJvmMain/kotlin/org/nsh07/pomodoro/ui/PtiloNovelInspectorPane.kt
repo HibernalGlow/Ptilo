@@ -117,8 +117,7 @@ internal fun NovelInspectorPane(
     }
     val containerModifier = when (presentationStyle) {
         DetailPresentationStyle.SIDE_PANEL -> Modifier
-            .width(liveSidebarWidthDp.dp)
-            .fillMaxHeight()
+            .ptiloDetailPaneSize(presentationStyle, liveSidebarWidthDp.dp)
             .padding(
                 start = if (sidebarSide == DetailSidebarSide.LEFT) 14.dp else 0.dp,
                 end = if (sidebarSide == DetailSidebarSide.RIGHT) 14.dp else 0.dp,
@@ -464,7 +463,7 @@ internal fun NovelInspectorPane(
                             val searchableTags = active.tagDetails.distinctBy { it.name }
                             val legacyLabels = if (searchableTags.isEmpty()) active.tags.distinct() else emptyList()
                             if (searchableTags.isNotEmpty()) {
-                                InspectorTagCollectionModule(
+                                PtiloTagCollection(
                                     tags = searchableTags,
                                     onTagClick = onTagClick,
                                     resetKey = active.id,
