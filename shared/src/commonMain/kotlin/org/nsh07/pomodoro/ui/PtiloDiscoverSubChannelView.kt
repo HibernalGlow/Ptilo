@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -257,7 +258,11 @@ private fun DiscoverSubChannelHeaderPreview() {
                     onBack = {},
                     recallRequest = discoverShelfRecallRequest(channel, 1L),
                     onRecall = {},
-                    trailing = { PtiloFeedLayoutSwitch(FeedLayoutDestination.DISCOVER, PtiloSettings()) }
+                    trailing = {
+                        CompositionLocalProvider(LocalPtiloUpdateFeedLayout provides { _, _ -> }) {
+                            PtiloFeedLayoutSwitch(FeedLayoutDestination.DISCOVER, PtiloSettings())
+                        }
+                    }
                 )
             }
         }
