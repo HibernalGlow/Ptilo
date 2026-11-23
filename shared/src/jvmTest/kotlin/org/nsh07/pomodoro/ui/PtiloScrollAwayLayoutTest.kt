@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
@@ -37,13 +40,68 @@ class PtiloScrollAwayLayoutTest {
     fun compactPhoneHeaderCollapses() = verifyCollapse(width = 320.dp, height = 568.dp)
 
     @Test
-    fun standardPhoneHeaderCollapses() = verifyCollapse(width = 360.dp, height = 640.dp)
+    fun narrowPhoneHeaderCollapses() = verifyCollapse(width = 360.dp, height = 800.dp)
+
+    @Test
+    fun primaryPhoneHeaderCollapses() = verifyCollapse(width = 400.dp, height = 890.dp)
 
     @Test
     fun tabletHeaderCollapses() = verifyCollapse(width = 600.dp, height = 720.dp)
 
     @Test
     fun landscapeHeaderCollapses() = verifyCollapse(width = 800.dp, height = 360.dp, headerHeight = 180.dp)
+
+    @Test
+    fun desktopWheelMovesHeaderWithSocialFeed() = verifyDesktopWheel(masonry = false)
+
+    @Test
+    fun desktopWheelMovesHeaderWithMasonryFeed() = verifyDesktopWheel(masonry = true)
+
+    private fun verifyDesktopWheel(masonry: Boolean) = runComposeUiTest {
+        setContent {
+            Box(Modifier.size(1080.dp, 680.dp)) {
+                PtiloScrollAwayHeader(
+                    enabled = true,
+                    modifier = Modifier.fillMaxSize(),
+                    header = {
+                        Box(Modifier.fillMaxWidth().height(180.dp).testTag("header")) {
+                            Text("推荐画师")
+                        }
+                    },
+                    content = {
+                        if (masonry) {
+                            LazyVerticalStaggeredGrid(
+                                columns = StaggeredGridCells.Fixed(4),
+                                modifier = Modifier.fillMaxSize().testTag("feed")
+                            ) {
+                                items(200) { index ->
+                                    Box(Modifier.fillMaxWidth().height((50 + index % 3 * 10).dp))
+                                }
+                            }
+                        } else {
+                            FakeFeed(heightDp = 50.dp)
+                        }
+                    }
+                )
+            }
+        }
+
+        val feed = onNodeWithTag("feed")
+        assertTrue(feed.getBoundsInRoot().top >= 179.dp, "Feed should start below the header")
+        feed.performMouseInput {
+            moveTo(center)
+            scroll(20f)
+        }
+        waitForIdle()
+        assertTrue(feed.getBoundsInRoot().top <= 1.dp, "Wheel scrolling should move the header out of the viewport")
+
+        feed.performMouseInput {
+            moveTo(center)
+            scroll(-40f)
+        }
+        waitForIdle()
+        assertTrue(feed.getBoundsInRoot().top >= 179.dp, "Scrolling back at the top should reveal the header")
+    }
 
     @Test
     fun disabledHeaderStaysFixedAndFeedDoesNotCoverIt() = runComposeUiTest {
