@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -203,9 +204,12 @@ internal fun CompactIllustInspector(
                     val measuredInfo = children[1].measure(
                         Constraints.fixedWidth(width).copy(maxHeight = baseInfoMaxH)
                     )
+                    // 为加载中的推荐/评论区预留稳定最小高度，避免刚进入时信息区偏矮导致图片区被撑成「伪弹开态」再回弹
+                    val stableMinInfoPx = minOf(baseInfoMaxH, 210.dp.roundToPx())
+                    val effectiveInfoHeight = maxOf(measuredInfo.height, stableMinInfoPx)
                     val normalMediaHeight = minOf(
                         naturalMediaHeight.roundToPx(),
-                        (height - gap - measuredInfo.height).coerceAtLeast(safeMinMediaPx)
+                        (height - gap - effectiveInfoHeight).coerceAtLeast(safeMinMediaPx)
                     ).coerceIn(0, (height - gap).coerceAtLeast(0))
                     val expandedMediaPx = bottomMetrics.expandedMediaSizeDp.dp.roundToPx()
                         .coerceIn(normalMediaHeight, (height - gap - bottomMetrics.edgePeekDp.dp.roundToPx()).coerceAtLeast(normalMediaHeight))
@@ -284,7 +288,15 @@ internal fun CompactInspectorMedia(
     floatingActions: @Composable (vertical: Boolean) -> Unit = {},
     image: @Composable (url: String, modifier: Modifier, pageIndex: Int) -> Unit
 ) {
-    val urls = pageUrls.ifEmpty { listOf(illust.previewUrl) }
+    val isMultiPage = illust.pageCount > 1 || pageUrls.size > 1
+    val totalCount = maxOf(illust.pageCount, pageUrls.size, 1)
+    val urls = remember(pageUrls, illust.previewUrl, totalCount) {
+        if (pageUrls.isNotEmpty()) {
+            pageUrls
+        } else {
+            List(totalCount) { index -> if (index == 0) illust.previewUrl else "" }
+        }
+    }
     val imageRatio = if (illust.width > 0 && illust.height > 0) {
         (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.25f, 4.0f)
     } else 1f
@@ -298,19 +310,19 @@ internal fun CompactInspectorMedia(
             val slotW = maxWidth.value
             val slotH = maxHeight.value
             // 单图铺满整个媒体槽；多图聚焦页缩到 84%，留出相邻页露边的空间。
-            val contentW = if (urls.size > 1) slotW * FOCUSED_PAGE_FRACTION else slotW
+            val contentW = if (isMultiPage) slotW * FOCUSED_PAGE_FRACTION else slotW
             val dispW = min(contentW, slotH * imageRatio)
             val dispH = dispW / imageRatio
             val sideBandDp = ((contentW - dispW) / 2f).coerceAtLeast(0f).dp
             val verticalBandDp = ((slotH - dispH) / 2f).coerceAtLeast(0f).dp
 
-            if (urls.size <= 1) {
+            if (!isMultiPage) {
                 Surface(
-                    shape = shapes.large,
+                    shape = shapes.largeIncreased,
                     color = Color.Transparent,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(shapes.large)
+                        .clip(shapes.largeIncreased)
                         .clickable(
                             role = Role.Button,
                             onClickLabel = if (illust.isUgoira) "打开动图" else "查看大图"
@@ -326,7 +338,7 @@ internal fun CompactInspectorMedia(
                     activePageIndex = activePageIndex,
                     onSelectPage = onSelectPage,
                     onOpenViewer = { index -> onOpenViewer(urls, index) },
-                    modifier = Modifier.fillMaxSize().clip(shapes.large)
+                    modifier = Modifier.fillMaxSize().clip(shapes.largeIncreased)
                 ) { index, imageModifier ->
                     image(urls[index], imageModifier, index)
                 }
@@ -338,7 +350,7 @@ internal fun CompactInspectorMedia(
                     onCurrentPageChange = onSelectPage,
                     initialPage = activePageIndex,
                     modifier = Modifier.fillMaxSize(),
-                    itemShape = shapes.large,
+                    itemShape = shapes.largeIncreased,
                     itemSpacing = 8.dp,
                     mode = imageReaderMode.toReaderMode(),
                     bindingPreset = bindingPreset,
@@ -349,7 +361,7 @@ internal fun CompactInspectorMedia(
             }
 
             // 浮动标题/操作按钮仅在单图且留白充足时浮动，多图轮播绝不叠加浮层避免干扰手势与点击
-            if (urls.size <= 1 && overlay != MediaLetterboxOverlay.None) {
+            if (!isMultiPage && overlay != MediaLetterboxOverlay.None) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -565,12 +577,12 @@ internal fun FitInspectorArtwork(
     placeholderUrl: String? = null
 ) {
     PtiloAsyncImage(
-        url = url,
+        url = url.ifBlank { placeholderUrl ?: illust.previewUrl },
         settings = settings,
         contentDescription = illust.title.ifBlank { "作品画面" },
         contentScale = ContentScale.Fit,
-        // previewUrl 是第 1 页的缩略图；仅首页用作占位，后续页翻到时会错误显示前一页缩略图。
-        placeholderUrl = placeholderUrl,
+        // previewUrl 是第 1 页的缩略图；仅首页或 URL 为空占位时用作占位
+        placeholderUrl = placeholderUrl ?: if (url.isBlank()) illust.previewUrl else null,
         backgroundColor = Color.Transparent,
         modifier = modifier
     )

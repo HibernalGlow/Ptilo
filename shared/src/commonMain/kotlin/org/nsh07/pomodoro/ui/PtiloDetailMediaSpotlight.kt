@@ -69,6 +69,13 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -289,20 +296,46 @@ internal fun Modifier.detailSpotlightHoverTarget(
     val swipeThresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
     val swipeModifier = if (enableSwipeToExpand && !state.expanded) {
         Modifier.pointerInput(state, swipeThresholdPx) {
-            var draggedDown = 0f
-            detectVerticalDragGestures(
-                onDragStart = { draggedDown = 0f },
-                onDragEnd = { draggedDown = 0f },
-                onDragCancel = { draggedDown = 0f }
-            ) { _, dragAmount ->
-                if (dragAmount > 0f) {
-                    draggedDown += dragAmount
-                    if (!state.expanded && draggedDown >= swipeThresholdPx) {
-                        draggedDown = 0f
-                        state.expandFromGesture()
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var totalX = 0f
+                var totalY = 0f
+                var directionLocked = false
+                var isVerticalDownDrag = false
+
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+
+                    val delta = change.positionChange()
+                    totalX += delta.x
+                    totalY += delta.y
+
+                    if (!directionLocked) {
+                        val absX = kotlin.math.abs(totalX)
+                        val absY = kotlin.math.abs(totalY)
+                        val touchSlop = viewConfiguration.touchSlop
+                        // 当位移超过 touchSlop 时，严格仲裁手势主方向
+                        if (absX >= touchSlop || absY >= touchSlop) {
+                            directionLocked = true
+                            // 仅在明确向下拖拽且纵向位移明显主导（纵向超过横向的 1.5 倍）时才确认为弹开手势
+                            if (totalY > 0f && absY > absX * 1.5f) {
+                                isVerticalDownDrag = true
+                            } else {
+                                // 一旦检测为横向滑动或向上滑动，立即放弃拦截，将所有事件无阻让渡给横向轮播或普通滚动
+                                break
+                            }
+                        }
                     }
-                } else {
-                    draggedDown = 0f
+
+                    if (isVerticalDownDrag) {
+                        if (totalY >= swipeThresholdPx) {
+                            change.consume()
+                            state.expandFromGesture()
+                            break
+                        }
+                    }
                 }
             }
         }
@@ -578,8 +611,23 @@ internal fun DetailSpotlightFullWidthPager(
     pageContent: @Composable (index: Int, modifier: Modifier) -> Unit
 ) {
     val motion = motionScheme
+    val scope = rememberCoroutineScope()
     val safeCount = pageCount.coerceAtLeast(1)
     val safeIndex = activePageIndex.coerceIn(0, safeCount - 1)
+    val pagerState = rememberPagerState(initialPage = safeIndex) { safeCount }
+
+    LaunchedEffect(safeIndex) {
+        if (pagerState.currentPage != safeIndex && !pagerState.isScrollInProgress) {
+            pagerState.scrollToPage(safeIndex)
+        }
+    }
+
+    LaunchedEffect(pagerState.settledPage) {
+        if (pagerState.settledPage != safeIndex) {
+            onSelectPage(pagerState.settledPage)
+        }
+    }
+
     val canPrev = safeIndex > 0
     val canNext = safeIndex < safeCount - 1
     val leftInteraction = remember { MutableInteractionSource() }
@@ -588,12 +636,8 @@ internal fun DetailSpotlightFullWidthPager(
     val rightHovered by rightInteraction.collectIsHoveredAsState()
 
     Box(modifier = modifier) {
-        AnimatedContent(
-            targetState = safeIndex,
-            transitionSpec = {
-                fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
-            },
-            label = "spotlight_multipage_switch",
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier.fillMaxSize()
         ) { pageIdx ->
             pageContent(pageIdx, Modifier.fillMaxSize())
@@ -611,7 +655,16 @@ internal fun DetailSpotlightFullWidthPager(
                         enabled = canPrev,
                         role = Role.Button,
                         onClickLabel = "上一页"
-                    ) { onSelectPage(safeIndex - 1) },
+                    ) {
+                        val target = (safeIndex - 1).coerceAtLeast(0)
+                        scope.launch {
+                            pagerState.animateScrollToPage(
+                                page = target,
+                                animationSpec = motion.defaultSpatialSpec()
+                            )
+                        }
+                        onSelectPage(target)
+                    },
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (canPrev) {
@@ -654,7 +707,16 @@ internal fun DetailSpotlightFullWidthPager(
                         enabled = canNext,
                         role = Role.Button,
                         onClickLabel = "下一页"
-                    ) { onSelectPage(safeIndex + 1) },
+                    ) {
+                        val target = (safeIndex + 1).coerceAtMost(safeCount - 1)
+                        scope.launch {
+                            pagerState.animateScrollToPage(
+                                page = target,
+                                animationSpec = motion.defaultSpatialSpec()
+                            )
+                        }
+                        onSelectPage(target)
+                    },
                 contentAlignment = Alignment.CenterEnd
             ) {
                 if (canNext) {
