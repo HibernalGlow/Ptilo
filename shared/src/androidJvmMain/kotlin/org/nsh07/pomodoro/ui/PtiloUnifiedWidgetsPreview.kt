@@ -39,8 +39,14 @@ private fun DiscoverAndArtistsWidgetsDesktopDarkPreview() = UnifiedWidgetsPrevie
 @Composable
 private fun DiscoverAndArtistsWidgetsPhoneLightPreview() = UnifiedWidgetsPreviewHost(dark = false, tier = PtiloWindowTier.PHONE)
 
+// 1200×2670 @3.0 主力测试机的窄屏编辑态：标题、提示、恢复默认、完成必须同屏可见可点
+@Preview(name = "Artists widgets · narrow phone editing", widthDp = 360, heightDp = 780)
 @Composable
-private fun UnifiedWidgetsPreviewHost(dark: Boolean, tier: PtiloWindowTier) {
+private fun ArtistsWidgetsNarrowPhoneEditingPreview() =
+    UnifiedWidgetsPreviewHost(dark = true, tier = PtiloWindowTier.PHONE, editing = true)
+
+@Composable
+private fun UnifiedWidgetsPreviewHost(dark: Boolean, tier: PtiloWindowTier, editing: Boolean = false) {
     val settings = remember { PtiloSettings() }
     val sampleIllust = IllustSummaryDto(
         id = 1001L,
@@ -104,7 +110,7 @@ private fun UnifiedWidgetsPreviewHost(dark: Boolean, tier: PtiloWindowTier) {
                                 onUpdateSettings = {}
                             ),
                             columns = cols,
-                            isEditing = false,
+                            isEditing = editing,
                             onEditingChange = {},
                             onPlacementsChange = { next, _ -> artistPlacements = next },
                             onResetDefault = {},

@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -133,84 +134,19 @@ fun PtiloWidgetGrid(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (showHeaderBar) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.primary,
-                    modifier = Modifier.size(width = 6.dp, height = 16.dp)
-                ) {}
-                Text(
-                    text = headerTitle ?: if (isEditing) "自定义小组件布局" else "我的工作台",
-                    style = typography.titleMediumEmphasized,
-                    color = colorScheme.onSurface
-                )
-                if (isEditing) {
-                    Text(
-                        text = "拖动排序 · 点击顶部胶囊或拉动右下角改尺寸",
-                        style = typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant
-                    )
+            WidgetGridHeaderBar(
+                title = headerTitle ?: if (isEditing) "自定义小组件布局" else "我的工作台",
+                isEditing = isEditing,
+                onResetDefault = {
+                    interaction = GridInteraction.Idle
+                    onResetDefault()
+                },
+                onToggleEditing = {
+                    val nextEditing = !isEditing
+                    if (!nextEditing) interaction = GridInteraction.Idle
+                    onEditingChange(nextEditing)
                 }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AnimatedVisibility(visible = isEditing) {
-                    FilledTonalButton(
-                        onClick = {
-                            interaction = GridInteraction.Idle
-                            onResetDefault()
-                        },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(34.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.restore_default), contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("恢复默认", style = typography.labelMedium)
-                    }
-                }
-                FilledTonalButton(
-                    onClick = {
-                        val nextEditing = !isEditing
-                        if (!nextEditing) interaction = GridInteraction.Idle
-                        onEditingChange(nextEditing)
-                    },
-                    shape = CircleShape,
-                    colors = if (isEditing) {
-                        ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colorScheme.primary,
-                            contentColor = colorScheme.onPrimary
-                        )
-                    } else {
-                        ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colorScheme.surfaceContainerHigh,
-                            contentColor = colorScheme.onSurface
-                        )
-                    },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp)
-                ) {
-                    Icon(
-                        painterResource(if (isEditing) Res.drawable.check else Res.drawable.edit),
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(if (isEditing) "完成" else "定制布局", style = typography.labelMedium)
-                }
-            }
-        }
+            )
         }
 
         // 外层静止画布：负责坐标稳定的拖拽重排与右下角缩放手势
@@ -653,3 +589,149 @@ fun PtiloWidgetGrid(
         }
     }
 }
+
+/**
+ * 网格标题栏。
+ *
+ * 窄屏（手机竖屏，约 360–420dp）里「标题 + 操作提示 + 恢复默认 + 完成」塞不进一行：
+ * 旧实现直接 `SpaceBetween`，左侧文字把右侧按钮组整块挤出屏幕，导致「完成」点不到。
+ * 这里在窄宽度把提示换到第二行、标题单行省略，保证操作按钮始终完整可见可点；
+ * 宽屏保持原有的单行 SpaceBetween 排版。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun WidgetGridHeaderBar(
+    title: String,
+    isEditing: Boolean,
+    onResetDefault: () -> Unit,
+    onToggleEditing: () -> Unit
+) {
+    val accentBar: @Composable () -> Unit = {
+        Surface(
+            shape = CircleShape,
+            color = colorScheme.primary,
+            modifier = Modifier.size(width = 6.dp, height = 16.dp)
+        ) {}
+    }
+    val editHint: @Composable (Int) -> Unit = { maxLines ->
+        Text(
+            text = "拖动排序 · 点击顶部胶囊或拉动右下角改尺寸",
+            style = typography.labelSmall,
+            color = colorScheme.onSurfaceVariant,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+    val resetButton: @Composable () -> Unit = {
+        AnimatedVisibility(visible = isEditing) {
+            FilledTonalButton(
+                onClick = onResetDefault,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.height(34.dp)
+            ) {
+                Icon(painterResource(Res.drawable.restore_default), contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("恢复默认", style = typography.labelMedium, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+    val toggleButton: @Composable () -> Unit = {
+        FilledTonalButton(
+            onClick = onToggleEditing,
+            shape = CircleShape,
+            colors = if (isEditing) {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = colorScheme.primary,
+                    contentColor = colorScheme.onPrimary
+                )
+            } else {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = colorScheme.surfaceContainerHigh,
+                    contentColor = colorScheme.onSurface
+                )
+            },
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            modifier = Modifier.height(34.dp)
+        ) {
+            Icon(
+                painterResource(if (isEditing) Res.drawable.check else Res.drawable.edit),
+                contentDescription = null,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(if (isEditing) "完成" else "定制布局", style = typography.labelMedium, maxLines = 1, softWrap = false)
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        // 单行排版需要容纳标题、提示与两个按钮；低于该宽度改为标题行 + 提示行
+        if (maxWidth < WIDGET_HEADER_INLINE_MIN_WIDTH) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        accentBar()
+                        Text(
+                            text = title,
+                            style = typography.titleMediumEmphasized,
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        resetButton()
+                        toggleButton()
+                    }
+                }
+                if (isEditing) {
+                    editHint(2)
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    accentBar()
+                    Text(
+                        text = title,
+                        style = typography.titleMediumEmphasized,
+                        color = colorScheme.onSurface
+                    )
+                    if (isEditing) {
+                        editHint(1)
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    resetButton()
+                    toggleButton()
+                }
+            }
+        }
+    }
+}
+
+/** 标题、操作提示与两个按钮能排在同一行的最小宽度。 */
+private val WIDGET_HEADER_INLINE_MIN_WIDTH = 560.dp
