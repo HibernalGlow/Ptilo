@@ -31,6 +31,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
+import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.FeedProgressRepository
 import org.ptilo.core.domain.FeedProgressStreamKey
@@ -88,6 +92,7 @@ fun DiscoverPage(
     accountId: Long? = null
 ) {
     val motion = motionScheme
+    val navigation = LocalNovelNavigation.current
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -186,6 +191,27 @@ fun DiscoverPage(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 headerTrailing?.invoke(this)
+                if (navigation != null && items.isNotEmpty()) {
+                    val source = when (channel) {
+                        DiscoverChannel.RANKING -> PtiloRecallSourceIds.RANKING_ILLUSTRATIONS
+                        DiscoverChannel.FOLLOWING -> PtiloRecallSourceIds.FOLLOWING_WORKS
+                        else -> PtiloRecallSourceIds.DISCOVER_WORKS
+                    }
+                    PtiloRecallEntryAction(
+                        request = ptiloRecallRequest(
+                            source,
+                            navigation.accountId,
+                            "contentType" to "artwork",
+                            "period" to period.apiMode,
+                            "channel" to channel.name
+                        ),
+                        onOpen = navigation::openRecall,
+                        contentDescription = "回顾${channel.label}",
+                        size = 40.dp,
+                        morphGroupKey = "discover_actions",
+                        morphIndex = 0
+                    )
+                }
                 PtiloFeedLayoutSwitch(layoutDestination, settings)
                 if (!isLoggedIn && !isCompact) {
                     FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) { Text("登录解锁完整排行") }

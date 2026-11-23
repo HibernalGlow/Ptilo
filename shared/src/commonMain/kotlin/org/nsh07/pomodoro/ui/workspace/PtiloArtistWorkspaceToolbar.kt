@@ -25,6 +25,8 @@ import org.nsh07.pomodoro.ui.PtiloAuthorAvatar
 import org.nsh07.pomodoro.ui.PtiloFeedLayoutSwitch
 import org.nsh07.pomodoro.ui.PtiloMobileTabChip
 import org.nsh07.pomodoro.ui.PtiloMobileTabStrip
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.ptilo.core.domain.recall.RecallSessionRequest
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.add
@@ -44,6 +46,8 @@ internal fun ArtistWorkspaceToolbar(
     followEnabled: Boolean,
     onSelectTab: (Int) -> Unit,
     onChangeFollow: (Boolean) -> Unit,
+    recallRequest: RecallSessionRequest? = null,
+    onOpenRecall: ((RecallSessionRequest) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier) {
@@ -90,6 +94,18 @@ internal fun ArtistWorkspaceToolbar(
 
             if (selectedTab != 2) {
                 PtiloFeedLayoutSwitch(FeedLayoutDestination.ARTIST, settings, showLabel = false)
+            }
+
+            if (recallRequest != null && onOpenRecall != null) {
+                PtiloRecallEntryAction(
+                    request = recallRequest,
+                    onOpen = onOpenRecall,
+                    contentDescription = "回顾该画师作品",
+                    tooltipText = "回顾该画师作品",
+                    size = 40.dp,
+                    morphGroupKey = "artist_workspace_actions",
+                    morphIndex = 0
+                )
             }
 
             if (showText) {

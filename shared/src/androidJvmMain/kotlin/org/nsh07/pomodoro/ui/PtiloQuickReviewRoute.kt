@@ -14,9 +14,6 @@ import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
-import org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession
-import org.nsh07.pomodoro.ui.quickreview.withQuickReviewWorkspace
-import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewAction
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewCommand
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
@@ -25,6 +22,9 @@ import org.nsh07.pomodoro.ui.quickreview.QuickReviewPageState
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewReadState
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewStore
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewUndoToken
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession
+import org.nsh07.pomodoro.ui.quickreview.withQuickReviewWorkspace
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.ui.quickreview.displayStatus
 import org.nsh07.pomodoro.ui.quickreview.invalidateReviewMarks
 import org.nsh07.pomodoro.ui.quickreview.importedReviewRevision
@@ -37,6 +37,12 @@ import org.ptilo.core.application.statistics.StatisticsUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.nsh07.pomodoro.ui.recall.PtiloArtistRecallRoute
+import org.nsh07.pomodoro.ui.recall.isArtistReview
+import org.nsh07.pomodoro.ui.recall.loadContextualWorkBatch
+import org.nsh07.pomodoro.ui.recall.parameter
+import org.nsh07.pomodoro.ui.recall.reviewMedia
+import org.nsh07.pomodoro.ui.recall.sources.createRecallRuntime
 
 @Composable
 internal fun PtiloQuickReviewRoute(
@@ -56,6 +62,47 @@ internal fun PtiloQuickReviewRoute(
     onUpdateSettings: (PtiloSettings) -> Unit = {},
     workspaceSession: QuickReviewWorkspaceSession? = null
 ) = key(accountId, workspaceSession) {
+    val request = workspaceSession?.request
+    val statistics = koinInject<StatisticsUseCases>()
+    val navigation = LocalNovelNavigation.current
+    val isBubble = onMinimize != null
+    val modeChange = navigation?.moveQuickReview
+    val togglePresentation: (() -> Unit)? = if (modeChange != null && (isBubble || settings.navigation.specialPanelBubblesEnabled)) {
+        {
+            val moving = workspaceSession ?: QuickReviewWorkspaceSession(accountId)
+            val targetInBubble = !isBubble
+            if (settings.navigation.quickReviewInBubble != targetInBubble) {
+                onUpdateSettings(settings.copy(navigation = settings.navigation.copy(quickReviewInBubble = targetInBubble)))
+            }
+            modeChange(targetInBubble, moving)
+        }
+    } else null
+    if (request != null && request.accountId != accountId) {
+        QuickReviewPage(
+            state = QuickReviewPageState(error = "当前账号已切换，请从浏览页面重新打开回顾。"),
+            settings = settings, bottomPadding = bottomPadding, hasAccount = accountId != null,
+            accountId = accountId, windowTier = windowTier, selectedIllustId = null,
+            onAction = {}, onSelectIllust = {}, onQuickDownload = {}, onOpenNovel = {},
+            onMinimize = onMinimize, onClose = onClose
+        )
+        return@key
+    }
+    val runtime = remember(pixiv, statistics) { createRecallRuntime(pixiv, statistics) }
+    if (request?.isArtistReview == true) {
+        PtiloArtistRecallRoute(
+            accountId, settings, bottomPadding, checkNotNull(workspaceSession), runtime,
+            onOpenArtist = { artist -> navigation?.author?.invoke(artist.id, artist.name) },
+            onMinimize = onMinimize, onClose = onClose, onTogglePresentation = togglePresentation,
+            topBarTrailingSlot = topBarTrailingSlot
+        )
+        return@key
+    }
+    suspend fun startBatch(): QuickReviewPageState = if (request != null) {
+        loadContextualWorkBatch(runtime, checkNotNull(workspaceSession), accountId)
+    } else startReview(pixiv, statistics, accountId)
+    suspend fun nextBatch(): QuickReviewPageState = if (request != null) {
+        loadContextualWorkBatch(runtime, checkNotNull(workspaceSession), accountId, next = true)
+    } else advanceToNextReviewBatch(pixiv, statistics, accountId)
     var state by remember { mutableStateOf(QuickReviewPageState(busy = true)) }
     var undoToken by remember { mutableStateOf(workspaceSession?.legacyUndoToken) }
     // The initial busy state means "not loaded yet", not "an action is running".
@@ -67,7 +114,6 @@ internal fun PtiloQuickReviewRoute(
     val openWork by rememberUpdatedState(onOpenWork)
     val showMessage by rememberUpdatedState(onShowMessage)
 
-    val statistics = koinInject<StatisticsUseCases>()
     val reviewRevision = rememberReviewRevision()
     val imported by importedReviewRevision.collectAsState()
     var lastImported by remember { mutableStateOf(imported) }
@@ -85,7 +131,7 @@ internal fun PtiloQuickReviewRoute(
                 fallback = "无法恢复回顾批次，请重试。",
                 onFailure = { it }
             ) {
-                quickReviewTransaction { it.pageState(accountId) }
+                if (request != null && state.busy) startBatch() else quickReviewTransaction { it.pageState(accountId) }
             }
             if (state.busy || latest.preferences != state.preferences || latest.batch?.id != state.batch?.id || latest.batchHistoryCount != state.batchHistoryCount) {
                 state = latest
@@ -93,10 +139,12 @@ internal fun PtiloQuickReviewRoute(
         }
     }
 
-    val navigation = LocalNovelNavigation.current
     val selectNovel by rememberUpdatedState(navigation?.selectNovel)
     val openAuthor by rememberUpdatedState(navigation?.author)
     val searchTag by rememberUpdatedState(navigation?.search)
+    fun tracking() = workspaceSession?.pager?.session?.let { session ->
+        runtime.engine.trackingContext(session, queryText = request?.parameter("query").orEmpty())
+    }
     val batch = state.batch
     // Cloud-synced batches can carry ID-only placeholders; hydrate the focused work on demand.
     val focused = batch?.displayWorks?.getOrNull(batch.currentIndex)
@@ -132,6 +180,13 @@ internal fun PtiloQuickReviewRoute(
         }
     }
     val displayState = state.copy(
+        preferences = if (request != null) state.preferences.copy(media = request.reviewMedia) else state.preferences,
+        canUndo = undoToken != null,
+        sourceLabel = request?.let {
+            val label = runtime.registry.get(it.sourceId)?.descriptor?.name ?: "当前浏览来源"
+            val query = it.parameter("query").orEmpty()
+            if (query.isBlank()) label else "$label · $query"
+        },
         statuses = liveStatuses,
         status = liveStatuses[batch?.workIds?.getOrNull(batch.currentIndex)] ?: state.status,
         reviewedCount = liveStatuses.values.count {
@@ -170,10 +225,13 @@ internal fun PtiloQuickReviewRoute(
                             }
                         ) {
                             when (action) {
-                                QuickReviewAction.Start -> ReviewResult(startReview(pixiv, statistics, accountId))
+                                QuickReviewAction.Start -> ReviewResult(startBatch())
                                 is QuickReviewCommand.SavePreferences, is QuickReviewCommand.ResetRead ->
-                                    ReviewResult(editQuickReview(pixiv, statistics, accountId, action))
-                                QuickReviewAction.NextBatch -> ReviewResult(advanceToNextReviewBatch(pixiv, statistics, accountId))
+                                    ReviewResult(editQuickReview(pixiv, statistics, accountId, action) {
+                                        workspaceSession?.pager?.restart()
+                                        startBatch()
+                                    })
+                                QuickReviewAction.NextBatch -> ReviewResult(nextBatch())
                                 QuickReviewAction.PreviousBatch -> quickReviewTransaction { store ->
                                     store.previousBatch(accountId)
                                     ReviewResult(store.pageState(accountId))
@@ -182,7 +240,7 @@ internal fun PtiloQuickReviewRoute(
                                     val count = quickReviewTransaction { it.markBatchRead(accountId) }
                                     invalidateReviewMarks()
                                     if (settings.ptiloExtensions.completeBatchAdvances) {
-                                        val next = advanceToNextReviewBatch(pixiv, statistics, accountId)
+                                        val next = nextBatch()
                                         ReviewResult(next, notice = "已完成本批 $count 件，进入下一批")
                                     } else {
                                         ReviewResult(
@@ -196,6 +254,7 @@ internal fun PtiloQuickReviewRoute(
                         } ?: return@launch
                         undoToken = result.undoToken
                         workspaceSession?.legacyUndoToken = result.undoToken
+                        result.openWork?.let { work -> tracking()?.let { runtime.activityUseCases.recordArtworkOpen(accountId, work, tracking = it) } }
                         state = result.state
                         if (isForeground) {
                             result.notice?.let(showMessage)
@@ -213,7 +272,10 @@ internal fun PtiloQuickReviewRoute(
             if (state.preferences.openDetailOnImageTap) openWork(illust)
             scope.launch {
                 runCatching {
-                    quickReviewTransaction { it.markViewed(accountId, illust.id) }
+                    val context = tracking()
+                    if (context != null && state.preferences.openDetailOnImageTap) {
+                        runtime.activityUseCases.recordArtworkOpen(accountId, illust, tracking = context)
+                    } else quickReviewTransaction { it.markViewed(accountId, illust.id) }
                     invalidateReviewMarks()
                 }
             }
@@ -223,7 +285,9 @@ internal fun PtiloQuickReviewRoute(
             selectNovel?.invoke(novel)
             scope.launch {
                 runCatching {
-                    quickReviewTransaction { it.markRead(accountId, novel.id, media = QuickReviewMedia.NOVELS) }
+                    val context = tracking()
+                    if (context != null) runtime.activityUseCases.markRead(accountId, org.ptilo.core.domain.recall.RecallItemKey.novel(novel.id), tracking = context)
+                    else quickReviewTransaction { it.markRead(accountId, novel.id, media = QuickReviewMedia.NOVELS) }
                     invalidateReviewMarks()
                 }
             }
@@ -232,6 +296,8 @@ internal fun PtiloQuickReviewRoute(
         onSearchTag = searchTag,
         onMinimize = onMinimize,
         onClose = onClose,
+        isBubble = isBubble,
+        onTogglePresentation = togglePresentation?.takeUnless { state.busy },
         topBarTrailingSlot = topBarTrailingSlot,
         bottomBarTrailingSlot = bottomBarTrailingSlot,
         onUpdateSettings = onUpdateSettings

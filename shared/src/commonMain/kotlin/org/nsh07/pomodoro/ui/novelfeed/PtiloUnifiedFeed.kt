@@ -132,7 +132,8 @@ fun PtiloUnifiedFeedLayout(
     header: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     onViewportChange: ((Int, Int) -> Unit)? = null,
-    progressController: PtiloFeedProgressController? = null
+    progressController: PtiloFeedProgressController? = null,
+    initialViewport: Pair<Int, Int> = 0 to 0
 ) {
     val motion = motionScheme
     when (lens) {
@@ -154,7 +155,8 @@ fun PtiloUnifiedFeedLayout(
                 header = header,
                 modifier = modifier,
                 onViewportChange = onViewportChange,
-                progressController = progressController
+                progressController = progressController,
+                initialViewport = initialViewport
             )
         }
         PtiloMediaLens.NOVELS -> {
@@ -168,7 +170,8 @@ fun PtiloUnifiedFeedLayout(
                 onOpenAuthor = onOpenAuthor,
                 onSearchTag = onSearchTag,
                 onOpenMarker = onOpenMarker,
-                onViewportChange = onViewportChange
+                onViewportChange = onViewportChange,
+                initialViewport = initialViewport
             )
         }
         PtiloMediaLens.ALL -> {
@@ -241,7 +244,7 @@ fun PtiloUnifiedFeedLayout(
 
             when {
                 layoutMode == FeedLayoutMode.MASONRY -> {
-                    val state = rememberLazyStaggeredGridState()
+                    val state = rememberLazyStaggeredGridState(initialViewport.first, initialViewport.second)
                     ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
                     UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
                         val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
@@ -314,7 +317,7 @@ fun PtiloUnifiedFeedLayout(
                         } else {
                             GridCells.Fixed(2)
                         }
-                        val state = rememberLazyGridState()
+                        val state = rememberLazyGridState(initialViewport.first, initialViewport.second)
                         ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
                         UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
                             val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
@@ -349,7 +352,7 @@ fun PtiloUnifiedFeedLayout(
                     }
                 }
                 else -> {
-                    val state = rememberLazyListState()
+                    val state = rememberLazyListState(initialViewport.first, initialViewport.second)
                     ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
                     UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
                         val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }

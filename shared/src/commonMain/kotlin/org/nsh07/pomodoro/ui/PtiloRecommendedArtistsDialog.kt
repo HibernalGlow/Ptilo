@@ -35,6 +35,10 @@ import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.recall.RecallSessionRequest
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.clear
@@ -55,6 +59,7 @@ internal fun PtiloRecommendedArtistsDialog(
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
     onOpenArtist: (Long, String) -> Unit,
+    onOpenRecall: ((RecallSessionRequest) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -76,6 +81,7 @@ internal fun PtiloRecommendedArtistsDialog(
                 onSelectIllust = onSelectIllust,
                 onQuickDownload = onQuickDownload,
                 onOpenArtist = onOpenArtist,
+                onOpenRecall = onOpenRecall,
                 onDismiss = onDismiss
             )
         }
@@ -93,6 +99,7 @@ internal fun PtiloRecommendedArtistsContent(
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
     onOpenArtist: (Long, String) -> Unit,
+    onOpenRecall: ((RecallSessionRequest) -> Unit)? = null,
     onMinimize: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -140,6 +147,17 @@ internal fun PtiloRecommendedArtistsContent(
                 )
             }
             PtiloFeedLayoutSwitch(FeedLayoutDestination.RECOMMENDED_ARTISTS, settings)
+            if (accountId != null && onOpenRecall != null) {
+                PtiloRecallEntryAction(
+                    request = ptiloRecallRequest(PtiloRecallSourceIds.RECOMMENDED_ARTISTS, accountId, "contentType" to "artist"),
+                    onOpen = onOpenRecall,
+                    contentDescription = "回顾推荐画师",
+                    tooltipText = "回顾推荐画师",
+                    size = 40.dp,
+                    morphGroupKey = "recommended_artists_actions",
+                    morphIndex = 0
+                )
+            }
             if (onMinimize != null) {
                 Spacer(Modifier.width(8.dp))
                 FilledTonalIconButton(onClick = onMinimize, shapes = IconButtonDefaults.shapes()) {

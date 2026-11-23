@@ -99,7 +99,9 @@ private fun ReviewPreview(
                 onQuickDownload = {},
                 onOpenNovel = {},
                 onMinimize = if (asSpecialPanel) ({}) else null,
-                onClose = if (asSpecialPanel) ({}) else null
+                onClose = if (asSpecialPanel) ({}) else null,
+                isBubble = asSpecialPanel,
+                onTogglePresentation = {}
             )
         }
     }

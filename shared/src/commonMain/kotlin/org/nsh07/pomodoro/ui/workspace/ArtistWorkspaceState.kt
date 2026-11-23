@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -11,6 +12,7 @@ import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.recall.RecallSessionRequest
 
 /**
  * 借鉴 Android 17 AOSP BubbleBarView 的三态视觉模型：
@@ -66,6 +68,7 @@ data class ArtistWorkspace(
     val specialPanelKind: SpecialPanelKind? = null,
     val recommendedSeedUsers: List<UserSummaryDto> = emptyList(),
     val recommendedSeedCursor: String? = null,
+    val recallSessionRequest: RecallSessionRequest? = null,
     // Special panels keep their own selection instead of opening a detail behind the bubble.
     val specialPanelDetail: SpecialPanelDetail? = null,
     val hasLocalPresentation: Boolean = false
@@ -123,7 +126,7 @@ class WorkspaceManager(
 
     private var seq = 1L
     private var tick = 1L
-    internal val reviewSessions = mutableMapOf<String, org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession>()
+    internal val reviewSessions = mutableStateMapOf<String, org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession>()
     private val usageById = mutableMapOf<String, WorkspaceResourceUsage>()
 
     // 只记录本次前台导航路径；后台保留的气泡不等于返回目标。
@@ -267,6 +270,7 @@ class WorkspaceManager(
         singleInstance: Boolean = true,
         seedUsers: List<UserSummaryDto> = emptyList(),
         seedCursor: String? = null,
+        recallSessionRequest: RecallSessionRequest? = null,
         focus: Boolean = true
     ): ArtistWorkspace {
         if (singleInstance) {
@@ -278,8 +282,11 @@ class WorkspaceManager(
                 if (seedUsers.isNotEmpty() && existing.recommendedSeedUsers.isEmpty()) {
                     workspaces[existingIdx] = existing.copy(
                         recommendedSeedUsers = seedUsers,
-                        recommendedSeedCursor = seedCursor
+                        recommendedSeedCursor = seedCursor,
+                        recallSessionRequest = recallSessionRequest ?: existing.recallSessionRequest
                     )
+                } else if (recallSessionRequest != null && existing.recallSessionRequest != recallSessionRequest) {
+                    workspaces[existingIdx] = existing.copy(recallSessionRequest = recallSessionRequest)
                 }
                 if (focus) {
                     selectWorkspace(existing.workspaceId, collapseBar = true)
@@ -301,7 +308,8 @@ class WorkspaceManager(
             kind = WorkspaceKind.SPECIAL_PANEL,
             specialPanelKind = panelKind,
             recommendedSeedUsers = seedUsers,
-            recommendedSeedCursor = seedCursor
+            recommendedSeedCursor = seedCursor,
+            recallSessionRequest = recallSessionRequest
         )
         workspaces.add(0, created)
         if (focus) {

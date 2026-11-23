@@ -34,6 +34,8 @@ import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.storage.PtiloStorageProvider
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.defaultPlatformFileSystem
+import org.ptilo.core.domain.recall.RecallSessionRequest
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession
 
 
 /**
@@ -78,6 +80,7 @@ fun PtiloMainScreen(
 
     // 收藏结论按账号持久化；账号切换后重新载入，避免推荐历史显示上一个账号的收藏态。
     val activeAccountId = authStatus?.activeAccount?.userId
+    var activeQuickReviewSession by remember(activeAccountId) { mutableStateOf<QuickReviewWorkspaceSession?>(null) }
     val shelfState = rememberDiscoverShelfState(pixivUseCases, activeAccountId)
     LaunchedEffect(activeAccountId) { PtiloBookmarkStore.refresh(activeAccountId) }
     PtiloPanelServices(activeAccountId, settings, statisticsUseCases)
@@ -306,13 +309,35 @@ fun PtiloMainScreen(
 
     val reader = remember(activeAccountId) { NovelReaderRouter() }
     val novelFeedStore = remember(pixivUseCases, activeAccountId) { NovelFeedStore(scope, pixivUseCases, activeAccountId) }
+    fun showReviewBubble(request: RecallSessionRequest?, session: QuickReviewWorkspaceSession? = null) {
+        if (activeTab == PtiloTab.QUICK_REVIEW) activeTab = quickBackTab
+        else if (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.QUICK_REVIEW) meSubDest = MeSubDestination.ROOT
+        workspaceManager.openQuickReviewBubble(request, settings.navigation.specialBubbleSingleInstance, session)
+    }
+    fun showReviewLocally(request: RecallSessionRequest?, session: QuickReviewWorkspaceSession? = null) {
+        workspaceManager.openQuickReviewLocally(request) {
+            if (activeTab != PtiloTab.QUICK_REVIEW) quickBackTab = activeTab
+            activeQuickReviewSession = session ?: request?.let {
+                activeQuickReviewSession?.takeIf { current -> current.belongsTo(activeAccountId, it) }
+                    ?: QuickReviewWorkspaceSession(activeAccountId, it)
+            }
+            activeTab = PtiloTab.QUICK_REVIEW
+        }
+    }
+
     val novelNavigation = NovelNavigation(pixivUseCases, activeAccountId, settings, novelFeedStore,
         selectNovel = { novel -> selectedIllust = null; selectedNovel = novel; detailSidebarClosed = false },
         open = { id, page -> val k = selectedNovel?.takeIf { it.id == id }; openNovelWs(id, k?.title.orEmpty(), k?.coverUrl.orEmpty(), page) },
         author = { id, name -> openArtistWs(id, name) },
         search = { tag -> navigateToSearch(targetMode = NOVEL_SEARCH_MODE, query = tag) },
         login = { showAuthDialog = true },
-        updateSearchBookmark = searchSessions::updateNovelBookmark)
+        openQuickReviewBubble = { showReviewBubble(it) },
+        updateSearchBookmark = searchSessions::updateNovelBookmark,
+        openQuickReviewLocally = { showReviewLocally(it) },
+        moveQuickReview = { inBubble, session ->
+            if (inBubble) showReviewBubble(session.request, session)
+            else showReviewLocally(session.request, session)
+        })
 
     fun openDownloadedWork(task: org.ptilo.core.contracts.DownloadTaskDto) =
         openDownloadedWorkTask(task, novelNavigation, pixivUseCases, scope) { selectedIllust = it }
@@ -472,7 +497,10 @@ fun PtiloMainScreen(
             LaunchedEffect(activeTab, meSubDest) { mobileTopBarScrollState.reset(); topBarToolsExpanded = false }
             val topBarSearch = focusedSearchWorkspace()?.let { searchSessions.forWorkspace(it.workspaceId) } ?: mainSearch
             val openTopBarSearch = { navigateToSearch() }
-            val openTopBarQuickReview: () -> Unit = { if (settings.navigation.specialPanelBubblesEnabled && settings.navigation.quickReviewInBubble) { workspaceManager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW, singleInstance = settings.navigation.specialBubbleSingleInstance) } else { if (activeTab != PtiloTab.QUICK_REVIEW) quickBackTab = activeTab; activeTab = PtiloTab.QUICK_REVIEW } }
+            val openTopBarQuickReview: () -> Unit = {
+                if (settings.navigation.specialPanelBubblesEnabled && settings.navigation.quickReviewInBubble) showReviewBubble(null)
+                else if (activeTab != PtiloTab.QUICK_REVIEW || activeQuickReviewSession?.request != null) showReviewLocally(null)
+            }
             val openTopBarDownloads: () -> Unit = { if (activeTab != PtiloTab.DOWNLOADS) quickBackTab = activeTab; tasks = downloadUseCases.listTasks().data?.items.orEmpty(); activeTab = PtiloTab.DOWNLOADS }
             val openTopBarSettings: () -> Unit = {
                 if (shouldOpenSettingsInBubble(settings, visibleTabs)) workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
@@ -704,7 +732,19 @@ fun PtiloMainScreen(
                                         onOpenNovel = ::openDownloadedWork
                                     )
 
-                                    PtiloTab.QUICK_REVIEW -> PtiloQuickReviewRoute(activeAccountId, settings, windowTier, selectedIllust?.id, contentPadding.calculateBottomPadding() + 24.dp, pixivUseCases, { selectedIllust = it }, ::quickDownloadIllust, onShowMessage = { snackbarMessage = it }, onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) })
+                                    PtiloTab.QUICK_REVIEW -> PtiloQuickReviewRoute(
+                                        accountId = activeAccountId,
+                                        settings = settings,
+                                        windowTier = windowTier,
+                                        selectedIllustId = selectedIllust?.id,
+                                        bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
+                                        pixiv = pixivUseCases,
+                                        onOpenWork = { selectedIllust = it },
+                                        onQuickDownload = ::quickDownloadIllust,
+                                        workspaceSession = activeQuickReviewSession,
+                                        onShowMessage = { snackbarMessage = it },
+                                        onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) }
+                                    )
                                     PtiloTab.STATS -> org.nsh07.pomodoro.ui.stats.PtiloStatisticsPage(
                                         accountId = activeAccountId,
                                         windowTier = windowTier,
@@ -733,7 +773,7 @@ fun PtiloMainScreen(
                                         onOpenFollowingUsers = { showFollowingUsers = true },
                                         onNavigateSub = { dest ->
                                             if (dest == MeSubDestination.QUICK_REVIEW && settings.navigation.specialPanelBubblesEnabled && settings.navigation.quickReviewInBubble) {
-                                                workspaceManager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW, singleInstance = settings.navigation.specialBubbleSingleInstance)
+                                                showReviewBubble(null)
                                             } else if (dest == MeSubDestination.SETTINGS && shouldOpenSettingsInBubble(settings, visibleTabs)) {
                                                 workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
                                             } else {

@@ -166,7 +166,8 @@ internal fun QuickReviewSettingsContent(
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
     autoAdvance: Boolean = false,
-    onAutoAdvanceChange: (Boolean) -> Unit = {}
+    onAutoAdvanceChange: (Boolean) -> Unit = {},
+    fixedSourceLabel: String? = null
 ) {
     var layout by rememberSaveable(saved) { mutableStateOf(saved.layout) }
     var source by rememberSaveable(saved) { mutableStateOf(saved.source) }
@@ -199,6 +200,7 @@ internal fun QuickReviewSettingsContent(
             onMediaChange = { media = it },
             source = source,
             onSourceChange = { source = it },
+            fixedSourceLabel = fixedSourceLabel,
             filterRead = filterRead,
             onFilterReadChange = { filterRead = it },
             includePartial = includePartial,
@@ -297,6 +299,7 @@ internal fun QuickReviewSourceAndFilterSection(
     onMediaChange: (QuickReviewMedia) -> Unit,
     source: QuickReviewSource,
     onSourceChange: (QuickReviewSource) -> Unit,
+    fixedSourceLabel: String? = null,
     filterRead: Boolean,
     onFilterReadChange: (Boolean) -> Unit,
     includePartial: Boolean,
@@ -317,7 +320,7 @@ internal fun QuickReviewSourceAndFilterSection(
             content = { Text("作品类型") },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    if (fixedSourceLabel != null) Text(media.label) else SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         QuickReviewMedia.entries.forEachIndexed { idx, option ->
                             SegmentedButton(
                                 selected = media == option,
@@ -339,7 +342,9 @@ internal fun QuickReviewSourceAndFilterSection(
             content = { Text("作品来源") },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    if (hasAccount) {
+                    if (fixedSourceLabel != null) {
+                        Text(fixedSourceLabel)
+                    } else if (hasAccount) {
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                             QuickReviewSource.entries.forEachIndexed { idx, option ->
                                 SegmentedButton(

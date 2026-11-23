@@ -214,6 +214,10 @@ internal fun PtiloSpecialPanelHost(
                                     onOpenArtist = { id, name ->
                                         manager.openArtist(id, name)
                                     },
+                                    onOpenRecall = { request ->
+                                        if (novelNavigation != null) novelNavigation.openRecall(request)
+                                        else manager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW, recallSessionRequest = request)
+                                    },
                                     onMinimize = { manager.collapseToFeed() },
                                     onDismiss = { manager.dismissWorkspace(workspace.workspaceId) }
                                 )

@@ -22,6 +22,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.novelfeed.*
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import kotlinx.serialization.json.JsonObject
+import org.nsh07.pomodoro.ui.recall.sources.toRecallParameters
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
@@ -112,6 +117,7 @@ internal fun SearchPage(
 ) {
     val isForeground = LocalWorkspaceActive.current
     val isCompact = windowTier == PtiloWindowTier.PHONE
+    val navigation = LocalNovelNavigation.current
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
         PtiloWindowTier.TABLET -> 18.dp
@@ -526,6 +532,33 @@ internal fun SearchPage(
                                 contentDescription = if (showSearchResults) "返回小组件看板" else "查看搜索结果"
                             )
                         }
+                    }
+                    if (!isLocalTab && hasActiveOnlineResults && query.isNotBlank() && navigation?.accountId != null) {
+                        val request = ptiloRecallRequest(
+                                PtiloRecallSourceIds.SEARCH_WORKS,
+                                navigation.accountId,
+                                "query" to query,
+                                "contentType" to when (mode) {
+                                    1 -> "artist"
+                                    NOVEL_SEARCH_MODE -> "novel"
+                                    else -> "artwork"
+                                },
+                                "sort" to sort.name,
+                                "aiFilter" to ai.name,
+                                "r18Filter" to r18.name,
+                                "minBookmarks" to minBookmarks.toString()
+                            )
+                        PtiloRecallEntryAction(
+                            request = if (mode == 0) request.copy(
+                                parameters = JsonObject(request.parameters + ("filterV3" to effectiveFilter.toRecallParameters()))
+                            ) else request,
+                            onOpen = navigation::openRecall,
+                            contentDescription = "回顾当前搜索结果",
+                            tooltipText = "回顾当前搜索结果",
+                            size = 40.dp,
+                            morphGroupKey = "search_actions",
+                            morphIndex = 0
+                        )
                     }
                     PtiloSpecialPanelBubbleActions(
                         onPopOutToBubble = onPopOutToBubble,

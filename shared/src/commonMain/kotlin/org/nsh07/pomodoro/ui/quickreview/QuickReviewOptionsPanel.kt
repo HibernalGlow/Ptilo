@@ -53,7 +53,8 @@ internal fun QuickReviewOptionsPanel(
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
     autoAdvance: Boolean = false,
-    onAutoAdvanceChange: (Boolean) -> Unit = {}
+    onAutoAdvanceChange: (Boolean) -> Unit = {},
+    fixedSourceLabel: String? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -72,7 +73,8 @@ internal fun QuickReviewOptionsPanel(
             feedLayout = feedLayout,
             onFeedLayoutChange = onFeedLayoutChange,
             autoAdvance = autoAdvance,
-            onAutoAdvanceChange = onAutoAdvanceChange
+            onAutoAdvanceChange = onAutoAdvanceChange,
+            fixedSourceLabel = fixedSourceLabel
         )
     }
 }
@@ -89,7 +91,8 @@ private fun QuickReviewOptionsContent(
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
     autoAdvance: Boolean = false,
-    onAutoAdvanceChange: (Boolean) -> Unit = {}
+    onAutoAdvanceChange: (Boolean) -> Unit = {},
+    fixedSourceLabel: String? = null
 ) {
     Column(
         Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -108,7 +111,8 @@ private fun QuickReviewOptionsContent(
             feedLayout = feedLayout,
             onFeedLayoutChange = onFeedLayoutChange,
             autoAdvance = autoAdvance,
-            onAutoAdvanceChange = onAutoAdvanceChange
+            onAutoAdvanceChange = onAutoAdvanceChange,
+            fixedSourceLabel = fixedSourceLabel
         )
         QuickReviewResetSection(hasBatch, hasAccount, busy, onReset)
     }
