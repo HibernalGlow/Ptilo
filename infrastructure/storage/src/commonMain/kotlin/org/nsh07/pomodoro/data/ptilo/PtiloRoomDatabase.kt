@@ -76,9 +76,9 @@ data class PtiloPreferenceEntity(
     val updatedAt: Long
 )
 
-@Entity(tableName = "ptilo_browse_history")
+@Entity(tableName = "ptilo_browse_history", primaryKeys = ["workId", "workType"])
 data class PtiloBrowseHistoryEntity(
-    @PrimaryKey val workId: Long,
+    val workId: Long,
     val title: String,
     val authorId: Long,
     val authorName: String,
@@ -326,7 +326,7 @@ interface PtiloRoomDao {
         PtiloFeedProgressEntity::class,
         PtiloFeedProgressTombstoneEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class PtiloRoomDatabase : RoomDatabase() {

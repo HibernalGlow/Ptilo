@@ -40,7 +40,9 @@ class StatisticsUseCases(
         work: IllustSummaryDto,
         source: DiscoverySource = DiscoverySource.UNKNOWN,
         queryText: String = "",
-        durationMs: Long = 0L
+        durationMs: Long = 0L,
+        sourceId: String = "",
+        recallSessionId: String = ""
     ) {
         statisticsRepository.recordEvent(
             BehaviorEvent(
@@ -57,12 +59,19 @@ class StatisticsUseCases(
                 durationMs = durationMs,
                 isR18 = work.isR18,
                 isAi = work.isAi,
-                sessionId = sessionId
+                sessionId = sessionId,
+                sourceId = sourceId,
+                recallSessionId = recallSessionId
             )
         )
     }
 
-    fun recordRecommendImpressions(works: List<IllustSummaryDto>, source: DiscoverySource = DiscoverySource.RECOMMENDED) {
+    fun recordRecommendImpressions(
+        works: List<IllustSummaryDto>,
+        source: DiscoverySource = DiscoverySource.RECOMMENDED,
+        sourceId: String = "",
+        recallSessionId: String = ""
+    ) {
         if (works.isEmpty()) return
         val accountId = activeAccountId()
         val now = currentTimeMillis()
@@ -81,13 +90,20 @@ class StatisticsUseCases(
                     isR18 = work.isR18,
                     isAi = work.isAi,
                     sessionId = sessionId,
-                    occurredAt = now
+                    occurredAt = now,
+                    sourceId = sourceId,
+                    recallSessionId = recallSessionId
                 )
             }
         )
     }
 
-    fun recordSearch(query: String, source: DiscoverySource = DiscoverySource.SEARCH) {
+    fun recordSearch(
+        query: String,
+        source: DiscoverySource = DiscoverySource.SEARCH,
+        sourceId: String = "",
+        recallSessionId: String = ""
+    ) {
         val clean = query.trim()
         if (clean.isEmpty()) return
         statisticsRepository.recordEvent(
@@ -96,7 +112,9 @@ class StatisticsUseCases(
                 eventType = BehaviorEventType.SEARCH_QUERY,
                 source = source,
                 queryText = clean,
-                sessionId = sessionId
+                sessionId = sessionId,
+                sourceId = sourceId,
+                recallSessionId = recallSessionId
             )
         )
     }
@@ -109,7 +127,9 @@ class StatisticsUseCases(
         authorName: String = "",
         tags: List<String> = emptyList(),
         source: DiscoverySource = DiscoverySource.UNKNOWN,
-        queryText: String = ""
+        queryText: String = "",
+        sourceId: String = "",
+        recallSessionId: String = ""
     ) {
         statisticsRepository.recordEvent(
             BehaviorEvent(
@@ -122,7 +142,9 @@ class StatisticsUseCases(
                 tags = tags,
                 source = source,
                 queryText = queryText,
-                sessionId = sessionId
+                sessionId = sessionId,
+                sourceId = sourceId,
+                recallSessionId = recallSessionId
             )
         )
     }
@@ -136,7 +158,9 @@ class StatisticsUseCases(
         pageCount: Int = 1,
         fileFormat: String = "",
         fileBytes: Long = 0L,
-        source: DiscoverySource = DiscoverySource.UNKNOWN
+        source: DiscoverySource = DiscoverySource.UNKNOWN,
+        sourceId: String = "",
+        recallSessionId: String = ""
     ) {
         statisticsRepository.recordEvent(
             BehaviorEvent(
@@ -151,7 +175,9 @@ class StatisticsUseCases(
                 pageCount = pageCount,
                 fileFormat = fileFormat,
                 fileBytes = fileBytes,
-                sessionId = sessionId
+                sessionId = sessionId,
+                sourceId = sourceId,
+                recallSessionId = recallSessionId
             )
         )
     }
@@ -168,15 +194,23 @@ class StatisticsUseCases(
         )
     }
 
-    fun recordArtistProfileVisit(authorId: Long, authorName: String = "") {
+    fun recordArtistProfileVisit(
+        authorId: Long,
+        authorName: String = "",
+        source: DiscoverySource = DiscoverySource.ARTIST_PROFILE,
+        sourceId: String = "",
+        recallSessionId: String = ""
+    ) {
         statisticsRepository.recordEvent(
             BehaviorEvent(
                 accountId = activeAccountId(),
                 eventType = BehaviorEventType.ARTIST_PROFILE_VISIT,
                 authorId = authorId,
                 authorName = authorName,
-                source = DiscoverySource.ARTIST_PROFILE,
-                sessionId = sessionId
+                source = source,
+                sessionId = sessionId,
+                sourceId = sourceId,
+                recallSessionId = recallSessionId
             )
         )
     }

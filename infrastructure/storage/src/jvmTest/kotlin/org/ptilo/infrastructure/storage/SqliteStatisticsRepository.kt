@@ -126,7 +126,7 @@ class SqliteStatisticsRepository : StatisticsRepository {
                     if (value <= old) return
                 }
             }
-            conn.prepareStatement("INSERT INTO app_preferences(pref_key, pref_value, updated_at) VALUES(?, ?, ?)").use { ps ->
+            conn.prepareStatement("INSERT OR REPLACE INTO app_preferences(pref_key, pref_value, updated_at) VALUES(?, ?, ?)").use { ps ->
                 ps.setString(1, key)
                 ps.setString(2, value.toString())
                 ps.setLong(3, System.currentTimeMillis())
