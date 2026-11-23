@@ -1,9 +1,13 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.data.TopicShape
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.backup
@@ -48,9 +56,7 @@ import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.gavel
 import tomato.shared.generated.resources.globe
 
-private val BentoTileShape = RoundedCornerShape(24.dp)
-private val BentoCompactTileShape = RoundedCornerShape(20.dp)
-
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PtiloSettingsBentoHome(
     settings: PtiloSettings,
@@ -74,30 +80,30 @@ internal fun PtiloSettingsBentoHome(
     }
 
     LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(
             top = 8.dp,
-            bottom = bottomPadding + 16.dp,
+            bottom = bottomPadding + 18.dp,
             start = 16.dp,
             end = 16.dp
         ),
         modifier = modifier.fillMaxSize()
     ) {
-        // Row 1-2: 非对称 Bento 主视觉拼图（左高卡画框画廊 + 右双叠卡主题配色与阅读器）
+        // Row 1-2: 非对称 MD3E Bento 主视觉拼图（高饱和 Hero 画框画廊 + 雕塑配色卡 + 排版九宫格卡）
         item(key = "bento-hero-row") {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth().height(238.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().height(254.dp)
             ) {
                 CardsHeroBentoTile(
                     settings = settings,
                     selected = isSelected(PtiloSettingSection.CARDS),
                     onClick = { onSelectSection(PtiloSettingSection.CARDS) },
-                    modifier = Modifier.weight(1f).fillMaxHeight()
+                    modifier = Modifier.weight(1.06f).fillMaxHeight()
                 )
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f).fillMaxHeight()
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(0.94f).fillMaxHeight()
                 ) {
                     ThemeBentoTile(
                         presetName = activePresetName,
@@ -117,11 +123,11 @@ internal fun PtiloSettingsBentoHome(
             }
         }
 
-        // Row 3: 导航与气泡 + 外观与详情（2 列微缩骨架可视化卡）
+        // Row 3: 导航与气泡 + 外观与详情（对比色调 + 真实 Expressive 形状）
         item(key = "bento-layout-row") {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth().height(126.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().height(136.dp)
             ) {
                 NavigationBentoTile(
                     settings = settings,
@@ -139,17 +145,17 @@ internal fun PtiloSettingsBentoHome(
             }
         }
 
-        // Row 4: 快速回顾（通栏横幅预览卡）
+        // Row 4: 快速回顾（大圆角胶囊感通栏横幅）
         item(key = "bento-quick-review-banner") {
             QuickReviewBannerBentoTile(
                 settings = settings,
                 selected = isSelected(PtiloSettingSection.QUICK_REVIEW),
                 onClick = { onSelectSection(PtiloSettingSection.QUICK_REVIEW) },
-                modifier = Modifier.fillMaxWidth().height(80.dp)
+                modifier = Modifier.fillMaxWidth().height(86.dp)
             )
         }
 
-        // Row 5: 3 列紧凑快捷方卡（浏览与过滤 / 翻译与 AI / 屏蔽管理）
+        // Row 5: 3 列 Expressive 异形徽章方卡（浏览过滤 / 翻译与 AI / 屏蔽管理）
         item(key = "bento-quick-trio") {
             val activeFilterCount = listOf(
                 settings.filterRankBookmarked,
@@ -159,33 +165,39 @@ internal fun PtiloSettingsBentoHome(
             ).count { it }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth().height(96.dp)
+                modifier = Modifier.fillMaxWidth().height(106.dp)
             ) {
-                CompactSquareBentoTile(
+                CompactExpressiveBentoTile(
                     title = "浏览过滤",
                     caption = if (activeFilterCount > 0) "已开 $activeFilterCount 项" else "足迹与收藏",
                     icon = Res.drawable.bookmark,
+                    badgeShape = TopicShape.CLOVER_4_LEAF,
+                    badgePressedShape = TopicShape.SOFT_BURST,
                     accentContainer = colorScheme.secondaryContainer,
                     accentContent = colorScheme.onSecondaryContainer,
                     selected = isSelected(PtiloSettingSection.BROWSE),
                     onClick = { onSelectSection(PtiloSettingSection.BROWSE) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
-                CompactSquareBentoTile(
+                CompactExpressiveBentoTile(
                     title = "翻译与 AI",
                     caption = "识图与规则",
                     icon = Res.drawable.bolt,
+                    badgeShape = TopicShape.SOFT_BURST,
+                    badgePressedShape = TopicShape.SUNNY,
                     accentContainer = colorScheme.tertiaryContainer,
                     accentContent = colorScheme.onTertiaryContainer,
                     selected = isSelected(PtiloSettingSection.AI_TRANSLATE),
                     onClick = { onSelectSection(PtiloSettingSection.AI_TRANSLATE) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
-                CompactSquareBentoTile(
+                CompactExpressiveBentoTile(
                     title = "屏蔽管理",
                     caption = "标签与画师",
                     icon = Res.drawable.gavel,
-                    accentContainer = colorScheme.errorContainer.copy(alpha = 0.75f),
+                    badgeShape = TopicShape.COOKIE_7_SIDED,
+                    badgePressedShape = TopicShape.FLOWER,
+                    accentContainer = colorScheme.errorContainer,
                     accentContent = colorScheme.onErrorContainer,
                     selected = isSelected(PtiloSettingSection.MUTE),
                     onClick = { onSelectSection(PtiloSettingSection.MUTE) },
@@ -198,17 +210,18 @@ internal fun PtiloSettingsBentoHome(
         item(key = "bento-system-header") {
             Text(
                 text = "连接、存储与系统",
-                style = typography.labelLarge,
+                style = typography.titleSmall,
+                fontWeight = FontWeight.Bold,
                 color = colorScheme.primary,
-                modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 2.dp)
+                modifier = Modifier.padding(start = 8.dp, top = 6.dp)
             )
         }
 
-        // Row 6: 网络与直连 + 下载配置（2 列状态卡）
+        // Row 6: 网络与直连 + 下载配置（无边框纯色调层级 + 异形徽章）
         item(key = "bento-net-download-row") {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth().height(104.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().height(110.dp)
             ) {
                 NetworkBentoTile(
                     settings = settings,
@@ -228,8 +241,8 @@ internal fun PtiloSettingsBentoHome(
         // Row 7: 同步与备份 + 关于 Ptilo
         item(key = "bento-backup-about-row") {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth().height(74.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().height(78.dp)
             ) {
                 BackupBentoTile(
                     selected = isSelected(PtiloSettingSection.BACKUP),
@@ -246,47 +259,84 @@ internal fun PtiloSettingsBentoHome(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun BentoTileSurface(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = BentoTileShape,
-    containerColor: Color = colorScheme.surfaceContainerLow,
+    cornerRadius: Dp = 28.dp,
+    pressedCornerRadius: Dp = 16.dp,
+    containerColor: Color = colorScheme.surfaceContainerHigh,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable () -> Unit
 ) {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val animatedRadius by animateDpAsState(
+        targetValue = if (isPressed) pressedCornerRadius else cornerRadius,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "bentoRadius"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.965f else 1f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "bentoScale"
+    )
     val bg by animateColorAsState(
-        targetValue = if (selected) colorScheme.primaryContainer.copy(alpha = 0.55f) else containerColor,
-        label = "bentoTileBg"
+        targetValue = if (selected) colorScheme.primaryContainer else containerColor,
+        label = "bentoBg"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.34f),
-        label = "bentoTileBorder"
-    )
+    val shape = RoundedCornerShape(animatedRadius)
+
     Surface(
         shape = shape,
         color = bg,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
+        border = if (selected) BorderStroke(2.5.dp, colorScheme.primary) else null,
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(shape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick
+            )
     ) {
         content()
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CompactSquareBentoTile(
+private fun CompactExpressiveBentoTile(
     title: String,
     caption: String,
     icon: DrawableResource,
+    badgeShape: TopicShape,
+    badgePressedShape: TopicShape,
     accentContainer: Color,
     accentContent: Color,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BentoTileSurface(selected = selected, onClick = onClick, shape = BentoCompactTileShape, modifier = modifier) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val morphShape = rememberExpressiveMorphShape(
+        target = if (isPressed) badgePressedShape else badgeShape
+    )
+
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 24.dp,
+        pressedCornerRadius = 14.dp,
+        containerColor = colorScheme.surfaceContainerHigh,
+        interactionSource = interactionSource,
+        modifier = modifier
+    ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -295,17 +345,22 @@ private fun CompactSquareBentoTile(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(42.dp)
+                    .clip(morphShape)
                     .background(accentContainer)
             ) {
-                Icon(painterResource(icon), contentDescription = null, tint = accentContent, modifier = Modifier.size(18.dp))
+                Icon(
+                    painterResource(icon),
+                    contentDescription = null,
+                    tint = accentContent,
+                    modifier = Modifier.size(20.dp)
+                )
             }
             Spacer(Modifier.height(7.dp))
             Text(
                 text = title,
-                style = typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = typography.labelLarge,
+                fontWeight = FontWeight.Bold,
                 color = colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -335,10 +390,15 @@ private fun NetworkBentoTile(
         append(if (settings.directConnect) "直连开" else "直连关")
         if (settings.useSecureDns) append(" · DoH")
     }
-    BentoTileSurface(selected = selected, onClick = onClick, modifier = modifier) {
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        containerColor = colorScheme.surfaceContainerHigh,
+        modifier = modifier
+    ) {
         Column(
             verticalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxSize().padding(12.dp)
+            modifier = Modifier.fillMaxSize().padding(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -348,36 +408,35 @@ private fun NetworkBentoTile(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(36.dp)
+                        .clip(TopicShape.COOKIE_9_SIDED.toShape())
                         .background(colorScheme.primaryContainer)
                 ) {
                     Icon(
                         painterResource(Res.drawable.globe),
                         contentDescription = null,
                         tint = colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Surface(
                     shape = CircleShape,
-                    color = if (settings.directConnect) colorScheme.primary.copy(alpha = 0.14f) else colorScheme.surfaceContainerHighest
+                    color = if (settings.directConnect) colorScheme.primary else colorScheme.surfaceContainerHighest
                 ) {
                     Text(
                         text = statusText,
                         fontSize = 10.sp,
                         lineHeight = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (settings.directConnect) colorScheme.primary else colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        fontWeight = FontWeight.Bold,
+                        color = if (settings.directConnect) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
             Column {
                 Text(
                     text = "网络与直连",
-                    style = typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = typography.titleMediumEmphasized,
                     color = colorScheme.onSurface,
                     maxLines = 1
                 )
@@ -405,10 +464,15 @@ private fun DownloadBentoTile(
         2 -> "WebP"
         else -> "ZIP"
     }
-    BentoTileSurface(selected = selected, onClick = onClick, modifier = modifier) {
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        containerColor = colorScheme.surfaceContainerHigh,
+        modifier = modifier
+    ) {
         Column(
             verticalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxSize().padding(12.dp)
+            modifier = Modifier.fillMaxSize().padding(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -418,32 +482,32 @@ private fun DownloadBentoTile(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(36.dp)
+                        .clip(TopicShape.ARCH.toShape())
                         .background(colorScheme.secondaryContainer)
                 ) {
                     Icon(
                         painterResource(Res.drawable.folder),
                         contentDescription = null,
                         tint = colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                Surface(shape = CircleShape, color = colorScheme.surfaceContainerHighest) {
+                Surface(shape = CircleShape, color = colorScheme.secondaryContainer) {
                     Text(
                         text = "${settings.downloadConcurrentTasks} 线程 · $ugoiraLabel",
                         fontSize = 10.sp,
                         lineHeight = 12.sp,
-                        color = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
             Column {
                 Text(
                     text = "下载配置",
-                    style = typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = typography.titleMediumEmphasized,
                     color = colorScheme.onSurface,
                     maxLines = 1
                 )
@@ -465,7 +529,13 @@ private fun BackupBentoTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BentoTileSurface(selected = selected, onClick = onClick, shape = BentoCompactTileShape, modifier = modifier) {
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 24.dp,
+        containerColor = colorScheme.surfaceContainerHigh,
+        modifier = modifier
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -474,8 +544,8 @@ private fun BackupBentoTile(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(38.dp)
+                    .clip(TopicShape.FLOWER.toShape())
                     .background(colorScheme.tertiaryContainer)
             ) {
                 Icon(
@@ -488,8 +558,8 @@ private fun BackupBentoTile(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "同步与备份",
-                    style = typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -512,18 +582,24 @@ private fun AboutBentoTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BentoTileSurface(selected = selected, onClick = onClick, shape = BentoCompactTileShape, modifier = modifier) {
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 24.dp,
+        containerColor = colorScheme.surfaceContainerHigh,
+        modifier = modifier
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            PtiloExpressiveLogo(size = 32.dp)
+            PtiloExpressiveLogo(size = 36.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "关于 Ptilo",
-                    style = typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
