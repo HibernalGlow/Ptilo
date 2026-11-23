@@ -1,11 +1,13 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +32,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +42,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -46,6 +50,7 @@ import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PtiloIllustFeedLayout(
     items: List<IllustSummaryDto>,
@@ -123,6 +128,9 @@ internal fun PtiloIllustFeedLayout(
     val shouldAutoLoad = autoLoadMore && hasMore && !isLoading && items.isNotEmpty()
     val padding = PaddingValues(bottom = bottomPadding)
     val arrangement = Arrangement.spacedBy(spacing)
+    // 统一列表增删/筛选补位动效：新增淡入、移除淡出、其余条目按默认空间规格滑到新位置。
+    val placementSpec: FiniteAnimationSpec<IntOffset> = motionScheme.defaultSpatialSpec()
+    val itemFadeSpec: FiniteAnimationSpec<Float> = motionScheme.fastEffectsSpec()
 
     val effectiveViewportChange: ((Int, Int) -> Unit)? = if (progressController != null || onViewportChange != null) {
         { index, offset ->
@@ -155,7 +163,11 @@ internal fun PtiloIllustFeedLayout(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
-                    itemsIndexed(items, key = itemKey) { _, illust -> card(illust) }
+                    itemsIndexed(items, key = itemKey) { _, illust ->
+                        Box(Modifier.animateItem(fadeInSpec = itemFadeSpec, placementSpec = placementSpec, fadeOutSpec = itemFadeSpec)) {
+                            card(illust)
+                        }
+                    }
                     if (endContent != null) item(span = StaggeredGridItemSpan.FullLine) { endContent() }
                 }
             }
@@ -208,7 +220,11 @@ internal fun PtiloIllustFeedLayout(
                         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
                         itemsIndexed(items, key = itemKey, span = { _, illust ->
                             GridItemSpan(socialPostSpan(illust, maxLineSpan))
-                        }) { _, illust -> card(illust) }
+                        }) { _, illust ->
+                            Box(Modifier.animateItem(fadeInSpec = itemFadeSpec, placementSpec = placementSpec, fadeOutSpec = itemFadeSpec)) {
+                                card(illust)
+                            }
+                        }
                         if (endContent != null) item(span = { GridItemSpan(maxLineSpan) }) { endContent() }
                     }
                 }
@@ -233,7 +249,11 @@ internal fun PtiloIllustFeedLayout(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (header != null) item { header() }
-                    itemsIndexed(items, key = itemKey) { _, illust -> card(illust) }
+                    itemsIndexed(items, key = itemKey) { _, illust ->
+                        Box(Modifier.animateItem(fadeInSpec = itemFadeSpec, placementSpec = placementSpec, fadeOutSpec = itemFadeSpec)) {
+                            card(illust)
+                        }
+                    }
                     if (endContent != null) item { endContent() }
                 }
             }

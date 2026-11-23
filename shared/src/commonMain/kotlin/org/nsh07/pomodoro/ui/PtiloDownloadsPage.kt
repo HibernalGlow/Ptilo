@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -62,7 +63,7 @@ private enum class DownloadTypeFilter(val label: String) {
     NOVEL("小说")
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun DownloadsPage(
     tasks: List<DownloadTaskDto>,
@@ -387,7 +388,13 @@ fun DownloadsPage(
                             items(illustTasks, key = { "gal_ill_${it.taskId}" }) { task ->
                                 val thumbUrl = thumbnailMap[task.taskId].orEmpty()
                                 val illust = remember(task, thumbUrl) { task.toIllustSummary(thumbUrl) }
-                                Box {
+                                Box(
+                                    Modifier.animateItem(
+                                        fadeInSpec = motion.fastEffectsSpec(),
+                                        placementSpec = motion.defaultSpatialSpec(),
+                                        fadeOutSpec = motion.fastEffectsSpec()
+                                    )
+                                ) {
                                     PtiloIllustMasonryCard(
                                         illust = illust,
                                         settings = settings,
