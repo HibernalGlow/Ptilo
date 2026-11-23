@@ -149,10 +149,13 @@ internal fun LazyListScope.tagExplorer(session: TagExplorerSession) {
                 session.visible.map { explorerIndexKey(it.name) }.distinct().sorted(), session.letter, session.onLetter)
         }
     }
-    if (session.index) explorerIndex(session.visible.filter { session.letter == null || explorerIndexKey(it.name) == session.letter },
-        session.selection, session.onSelect)
-    else items(session.visible.sortedByDescending { it.count ?: 0 }.chunked(24)) { tags ->
-        ExplorerCloudPage(tags, session.maxCount, session.selection, session.onSelect)
+    if (session.index) {
+        explorerIndex(session.visible.filter { session.letter == null || explorerIndexKey(it.name) == session.letter },
+            session.selection, session.onSelect)
+    } else {
+        val (original, official) = session.visible.partition { !it.official }
+        explorerCloudSection("original", "收藏的原始标签", original, session)
+        explorerCloudSection("pixiv", "Pixiv 收藏分类", official.sortedByDescending { it.count }, session)
     }
     item(key = "explorer-status") {
         session.status?.let { ManagementStatus(it) }
@@ -160,5 +163,17 @@ internal fun LazyListScope.tagExplorer(session: TagExplorerSession) {
         if (session.visible.isEmpty() && session.status == null) {
             ManagementStatus(if (session.query.isNotBlank()) "没有匹配的标签" else "还没有收藏标签")
         }
+    }
+}
+
+
+private fun LazyListScope.explorerCloudSection(id: String, title: String, tags: List<ExplorerTag>, session: TagExplorerSession) {
+    if (tags.isEmpty()) return
+    item(key = "cloud-title:$id") {
+        Text(title, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    items(tags.chunked(24), key = { "$id:${it.first().key}" }) { page ->
+        ExplorerCloudPage(page, session.maxCount, session.selection, session.onSelect)
     }
 }
