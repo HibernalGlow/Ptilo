@@ -11,9 +11,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -24,11 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -96,6 +91,7 @@ internal fun SearchPage(
     onSearch: (String) -> Unit,
     onTogglePinQuery: (String) -> Unit,
     onClearSearchHistory: () -> Unit,
+    onRemoveSearchHistoryItem: (String) -> Unit = {},
     onLoadMore: () -> Unit,
     onSortChange: (SearchSortType) -> Unit,
     onSearchTargetChange: (SearchTargetType) -> Unit = {},
@@ -117,7 +113,9 @@ internal fun SearchPage(
     searchOptions: ShaftSearchOptionsResponse? = null,
     isPremium: Boolean = false,
     onFilterV3Change: ((ShaftSearchFilterV3) -> Unit)? = null,
-    presetCollection: PresetSearchBinding? = null
+    presetCollection: PresetSearchBinding? = null,
+    onOverwritePresetWithCurrent: (SearchPreset) -> Unit = {},
+    onUpdatePreset: (presetId: String, name: String, query: String, filter: ShaftSearchFilterV3, autoCheck: Boolean) -> Unit = { _, _, _, _, _ -> }
 ) {
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
@@ -138,6 +136,24 @@ internal fun SearchPage(
 
     var selectedFilterDimension by remember { mutableStateOf<FilterDimension?>(null) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
+    var editingPreset by remember { mutableStateOf<SearchPreset?>(null) }
+    var searchDraft by remember { mutableStateOf("") }
+    val searchChips = remember(query) { chipsFromSearchQuery(query) }
+
+    // 点击搜索/按回车时，把正在输入的最后一个词也自动收成标签，无需再敲空格。
+    fun commitSearchDraft(): String {
+        val nextChips = commitDraftIntoChips(searchChips, searchDraft)
+        val nextQuery = nextChips.joinToString(" ")
+        searchDraft = ""
+        if (nextQuery != query) onQueryChange(nextQuery)
+        return nextQuery
+    }
+
+    // 预设、历史词、热门标签会整体替换 query，旧的草稿不能再挂在输入框里。
+    fun searchWith(queryToUse: String) {
+        searchDraft = ""
+        onSearch(queryToUse)
+    }
 
     val effectiveFilter = filterV3 ?: legacySearchFilterV3(
         sort = sort,
@@ -150,8 +166,24 @@ internal fun SearchPage(
         startDate = startDate,
         endDate = endDate
     )
-    val activeCollection = presetCollection?.active?.takeIf { mode == 0 }
-    var localRanking by remember(activeCollection?.id) { mutableStateOf(false) }
+    var localRanking by remember { mutableStateOf(false) }
+    var rankingPresetId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(presetCollection?.active?.id) {
+        presetCollection?.active?.id?.let { rankingPresetId = it }
+    }
+    val selectedRankingPreset = remember(
+        settings.searchPresets,
+        rankingPresetId,
+        presetCollection?.active?.id,
+        presetCollection?.summaries
+    ) {
+        resolveRankingPreset(
+            presets = settings.searchPresets,
+            selectedId = rankingPresetId,
+            activeId = presetCollection?.active?.id,
+            summaries = presetCollection?.summaries.orEmpty()
+        )
+    }
     val presetsWithUpdates = settings.searchPresets.count { preset ->
         presetCollection?.summaries?.get(preset.id)?.let { it.unread > 0 }
             ?: (preset.unreadNewCount > 0)
@@ -172,7 +204,7 @@ internal fun SearchPage(
         }
     }
 
-    val showRanking = activeCollection != null && localRanking
+    val showRanking = localRanking
     PtiloScrollAwayHeader(
         enabled = windowTier != PtiloWindowTier.DESKTOP,
         resetKey = Triple(mode, query, localRanking),
@@ -182,24 +214,24 @@ internal fun SearchPage(
             modifier = Modifier.fillMaxWidth().padding(bottom = if (isCompact) 8.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
         ) {
-            if (activeCollection != null) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf("在线搜索", "本地热度榜").forEachIndexed { i, label ->
-                        SegmentedButton(selected = localRanking == (i == 1), onClick = { localRanking = i == 1 },
-                            shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
-                    }
-                }
-            }
+            PtiloConnectedTabGroup(
+                items = listOf(false, true),
+                selectedItem = localRanking,
+                label = { if (it) "本地热度榜" else "在线搜索" },
+                onSelect = { localRanking = it },
+                fillWidth = true
+            )
             if (!showRanking) {
-        // 紧凑型 Expressive 胶囊搜索框（BasicTextField，单行不撑高，移动端高度锁定 44dp）
+        // 紧凑型 Expressive 胶囊搜索框：空格切分的标签 + 草稿输入框，至少 44dp 高
         val searchBarContent: @Composable (Modifier) -> Unit = { barModifier ->
             Surface(
                 shape = CircleShape,
                 color = colorScheme.surfaceContainerHigh,
-                modifier = barModifier.height(if (isCompact) 44.dp else 46.dp)
+                modifier = barModifier.heightIn(min = if (isCompact) 44.dp else 46.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxSize().padding(start = 14.dp, end = 5.dp),
+                    modifier = Modifier.fillMaxWidth().wrapContentHeight(Alignment.CenterVertically)
+                        .padding(start = 14.dp, end = 5.dp).padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -213,35 +245,23 @@ internal fun SearchPage(
                         modifier = Modifier.weight(1f),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = when (mode) {
-                                    NOVEL_SEARCH_MODE -> "搜索小说标题或标签…"
-                                    1 -> "搜索画师昵称或账号…"
-                                    else -> "搜索标签、作品名或角色…"
-                                },
-                                style = typography.bodyMedium,
-                                color = colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            singleLine = true,
-                            textStyle = typography.bodyMedium.copy(color = colorScheme.onSurface),
-                            cursorBrush = SolidColor(colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = { if (query.isNotBlank()) onSearch(query) }
-                            ),
+                        SearchTagInputField(
+                            chips = searchChips,
+                            draft = searchDraft,
+                            onDraftChange = { searchDraft = it },
+                            onChipsChange = { chips -> onQueryChange(chips.joinToString(" ")) },
+                            placeholder = when (mode) {
+                                NOVEL_SEARCH_MODE -> "搜索小说标题或标签…"
+                                1 -> "搜索画师昵称或账号…"
+                                else -> "搜索标签、作品名或角色…"
+                            },
+                            onSearch = { onSearch(commitSearchDraft()) },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    if (query.isNotEmpty()) {
+                    if (query.isNotEmpty() || searchDraft.isNotEmpty()) {
                         IconButton(
-                            onClick = { onQueryChange("") },
+                            onClick = { searchDraft = ""; onQueryChange("") },
                             modifier = Modifier.size(28.dp)
                         ) {
                             Icon(
@@ -251,9 +271,9 @@ internal fun SearchPage(
                             )
                         }
                     }
-                    if (mode == 0 && query.isNotBlank() && !isCompact) {
+                    if (mode == 0 && (query.isNotBlank() || searchDraft.isNotBlank()) && !isCompact) {
                         FilledTonalButton(
-                            onClick = { showSavePresetDialog = true },
+                            onClick = { commitSearchDraft(); showSavePresetDialog = true },
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                             modifier = Modifier.height(34.dp)
@@ -262,8 +282,8 @@ internal fun SearchPage(
                         }
                     }
                     Button(
-                        onClick = { onSearch(query) },
-                        enabled = !isLoading && query.isNotBlank(),
+                        onClick = { onSearch(commitSearchDraft()) },
+                        enabled = !isLoading && (query.isNotBlank() || searchDraft.isNotBlank()),
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = if (isCompact) 14.dp else 16.dp, vertical = 0.dp),
                         modifier = Modifier.height(34.dp)
@@ -329,9 +349,9 @@ internal fun SearchPage(
                             maxLines = 1
                         )
                     }
-                    if (query.isNotBlank()) {
+                    if (query.isNotBlank() || searchDraft.isNotBlank()) {
                         FilledTonalButton(
-                            onClick = { showSavePresetDialog = true },
+                            onClick = { commitSearchDraft(); showSavePresetDialog = true },
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier.height(38.dp)
@@ -342,247 +362,135 @@ internal fun SearchPage(
                 }
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                PtiloAdaptiveSegmentedTabs(
-                    tabs = orderedSearchModes.map { (targetMode, label) ->
-                        PtiloSegmentedTab(
-                            label = label,
-                            icon = searchModeIcon(label),
-                            selected = mode == targetMode,
-                            onClick = { onModeChange(targetMode) }
-                        )
-                    }
-                )
-                searchBarContent(Modifier.weight(1f))
-                if (mode == 0) {
-                    PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings)
-                    FilledTonalButton(
-                        onClick = { selectedFilterDimension = FilterDimension.SORT },
-                        shape = CircleShape,
-                        colors = if (activeFilterCount > 0) {
-                            ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colorScheme.primaryContainer,
-                                contentColor = colorScheme.onPrimaryContainer
+            PtiloAdaptiveSearchToolbar(
+                query = query,
+                showSavePresetButton = mode == 0 && (query.isNotBlank() || searchDraft.isNotBlank()),
+                tabs = {
+                    PtiloAdaptiveSegmentedTabs(
+                        tabs = orderedSearchModes.map { (targetMode, label) ->
+                            PtiloSegmentedTab(
+                                label = label,
+                                icon = searchModeIcon(label),
+                                selected = mode == targetMode,
+                                onClick = { onModeChange(targetMode) }
                             )
-                        } else {
-                            ButtonDefaults.filledTonalButtonColors()
-                        },
-                        modifier = Modifier.height(42.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.menu), contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (activeFilterCount > 0) "全部筛选 ($activeFilterCount)" else "全部筛选")
+                        }
+                    )
+                },
+                searchBar = {
+                    searchBarContent(Modifier.fillMaxWidth())
+                },
+                actions = {
+                    if (mode == 0) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings)
+                            FilledTonalButton(
+                                onClick = { selectedFilterDimension = FilterDimension.SORT },
+                                shape = CircleShape,
+                                colors = if (activeFilterCount > 0) {
+                                    ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = colorScheme.primaryContainer,
+                                        contentColor = colorScheme.onPrimaryContainer
+                                    )
+                                } else {
+                                    ButtonDefaults.filledTonalButtonColors()
+                                },
+                                modifier = Modifier.height(42.dp)
+                            ) {
+                                Icon(painterResource(Res.drawable.menu), contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (activeFilterCount > 0) "全部筛选 ($activeFilterCount)" else "全部筛选")
+                            }
+                        }
                     }
                 }
-            }
+            )
         }
 
         // 条件摘要只展示已启用维度，完整维度入口在筛选面板中固定可见
         if (mode == 0) {
             ActiveFilterChips(effectiveFilter, searchOptions, isPremium) { selectedFilterDimension = it }
 
-            // 保存的搜索预设 + 自动更新数量徽章栏
+            // 保存的搜索预设 + 自动更新数量徽章栏（支持多行自动换行 & 抽屉/弹窗快速切换）
             if (settings.searchPresets.isNotEmpty()) {
-                Surface(
-                    shape = shapes.large,
-                    color = colorScheme.surfaceContainerLow,
-                    tonalElevation = 1.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("搜索预设 (${settings.searchPresets.size})", style = typography.labelLarge, color = colorScheme.primary)
-                                if (presetsWithUpdates > 0) {
-                                    Surface(shape = CircleShape, color = colorScheme.tertiaryContainer) {
-                                        Text(
-                                            text = "$presetsWithUpdates 项更新",
-                                            style = typography.labelSmall,
-                                            color = colorScheme.onTertiaryContainer,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            FilledTonalButton(
-                                onClick = onCheckPresetsNow,
-                                enabled = !checkingPresets,
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.refresh), contentDescription = null, modifier = Modifier.size(13.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (checkingPresets) "检查中..." else "检查更新", style = typography.labelSmall)
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            settings.searchPresets.forEach { preset ->
-                                val collection = presetCollection?.summaries?.get(preset.id)
-                                val unread = collection?.unread ?: preset.unreadNewCount.toLong()
-                                val sort = preset.filterV3?.sort ?: ShaftSortType.fromLegacy(preset.sort)
-                                val isPopularPreview = ShaftSortType.usesPopularPreview(sort, isPremium)
-                                val hasUpdate = unread > 0
-                                Surface(
-                                    shape = shapes.medium,
-                                    color = if (hasUpdate) colorScheme.tertiaryContainer.copy(alpha = 0.55f) else colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier
-                                        .clip(shapes.medium)
-                                        .clickable { onApplyPreset(preset) }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = preset.name,
-                                                    style = typography.labelLarge,
-                                                    color = colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (unread > 0) {
-                                                    Surface(shape = CircleShape, color = colorScheme.primary) {
-                                                        Text(
-                                                            text = if (collection == null && isPopularPreview) "+$unread 新入榜" else "+$unread 新作品",
-                                                            style = typography.labelSmall,
-                                                            color = colorScheme.onPrimary,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            val subtitle = buildList {
-                                                if (collection == null) {
-                                                    if (isPopularPreview) add("热度预览")
-                                                    else add("上次 ${preset.lastKnownCount} 项")
-                                                } else {
-                                                    add("已采集 ${collection.count} 篇 · ${rankDate(collection.lastObservedAt)} 更新")
-                                                }
-                                                if (preset.minBookmarks > 0) add("≥${preset.minBookmarks}收藏")
-                                                if (!preset.startDate.isNullOrBlank()) add("${preset.startDate}~${preset.endDate ?: "今"}")
-                                                add(if (preset.autoCheckEnabled) "自动监测" else "已暂停")
-                                            }.joinToString(" · ")
-                                            Text(
-                                                text = subtitle,
-                                                style = typography.labelSmall,
-                                                color = colorScheme.onSurfaceVariant,
-                                                maxLines = 1
-                                            )
-                                        }
-
-                                        Text(
-                                            text = if (preset.autoCheckEnabled) "自动" else "手动",
-                                            style = typography.labelSmall,
-                                            color = if (preset.autoCheckEnabled) colorScheme.primary else colorScheme.onSurfaceVariant,
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .clickable { onTogglePresetAutoCheck(preset.id) }
-                                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                                        )
-                                        Icon(
-                                            painterResource(Res.drawable.clear),
-                                            contentDescription = "删除预设",
-                                            tint = colorScheme.onSurfaceVariant,
-                                            modifier = Modifier
-                                                .size(14.dp)
-                                                .clickable { onDeletePreset(preset.id) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                SearchPresetBar(
+                    presets = settings.searchPresets,
+                    activePresetId = presetCollection?.active?.id,
+                    summaries = presetCollection?.summaries.orEmpty(),
+                    presetsWithUpdates = presetsWithUpdates,
+                    checkingPresets = checkingPresets,
+                    isPremium = isPremium,
+                    canOverwriteWithCurrent = query.isNotBlank() || searchDraft.isNotBlank(),
+                    onApplyPreset = { preset -> searchDraft = ""; onApplyPreset(preset) },
+                    onOverwritePreset = onOverwritePresetWithCurrent,
+                    onEditPreset = { editingPreset = it },
+                    onTogglePresetAutoCheck = onTogglePresetAutoCheck,
+                    onDeletePreset = onDeletePreset,
+                    onCheckPresetsNow = onCheckPresetsNow,
+                    windowTier = windowTier,
+                    hasActiveResults = items.isNotEmpty() || userItems.isNotEmpty() || novelSearch != null
+                )
             }
         }
 
-        // 置顶搜索与历史记录快捷栏
-        if (settings.pinnedSearches.isNotEmpty() || settings.searchHistory.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (query.isNotBlank()) {
-                    val isPinned = query.trim() in settings.pinnedSearches
-                    FilledTonalButton(
-                        onClick = { onTogglePinQuery(query.trim()) },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        modifier = Modifier.height(30.dp)
-                    ) {
-                        Text(if (isPinned) "已置顶 ★" else "置顶当前词 ☆", style = typography.labelSmall)
-                    }
-                }
-                settings.pinnedSearches.forEach { pinned ->
-                    InputChip(
-                        selected = true,
-                        onClick = { onSearch(pinned) },
-                        label = { Text("★ $pinned", style = typography.labelSmall) },
-                        trailingIcon = {
-                            Icon(
-                                painterResource(Res.drawable.clear),
-                                contentDescription = "取消置顶",
-                                modifier = Modifier.size(14.dp).clickable { onTogglePinQuery(pinned) }
-                            )
-                        },
-                        shape = CircleShape
-                    )
-                }
-                settings.searchHistory.filterNot { it in settings.pinnedSearches }.take(10).forEach { hist ->
-                    AssistChip(
-                        onClick = { onSearch(hist) },
-                        label = { Text(hist, style = typography.labelSmall) },
-                        shape = CircleShape
-                    )
-                }
-                if (settings.searchHistory.isNotEmpty()) {
-                    TextButton(onClick = onClearSearchHistory) {
-                        Text("清空历史", style = typography.labelSmall)
-                    }
-                }
-            }
-        }
+        // MD3 Expressive 搜索历史与置顶词面板（空态自动展开 FlowRow，有结果时自动收起为紧凑条）
+        PtiloExpressiveSearchHistoryDock(
+            query = query,
+            pinnedSearches = settings.pinnedSearches,
+            searchHistory = settings.searchHistory,
+            hasActiveResults = items.isNotEmpty() || userItems.isNotEmpty() || novelSearch != null,
+            isCompact = isCompact,
+            onSearch = { q -> searchWith(q) },
+            onTogglePinQuery = onTogglePinQuery,
+            onRemoveHistoryItem = onRemoveSearchHistoryItem,
+            onClearSearchHistory = onClearSearchHistory
+        )
             } // end if (!showRanking)
         } // end header Column
         }, // end header slot
         content = {
             Box(Modifier.fillMaxSize()) {
-                if (showRanking && activeCollection != null) {
-                    PresetRankingHost(
-                        preset = activeCollection,
-                        accountId = presetCollection?.accountId,
-                        settings = settings,
-                        windowTier = windowTier,
-                        selectedId = selectedId,
-                        bottomPadding = bottomPadding,
-                        conditions = settings.search.collectionConditions,
-                        onSelectIllust = onSelectIllust,
-                        onQuickDownload = onQuickDownload,
-                        onConfigure = { config, conditions -> presetCollection?.configure?.invoke(config, conditions) }
-                    )
+                if (showRanking) {
+                    if (selectedRankingPreset == null) {
+                        ExpressiveEmptyCard(
+                            title = "还没有搜索预设",
+                            subtitle = "在「在线搜索」中输入关键词并保存为预设，即可在此持续采集并查看本地热度榜。",
+                            actionLabel = "前往在线搜索",
+                            onAction = { localRanking = false }
+                        )
+                    } else {
+                        Column(Modifier.fillMaxSize()) {
+                            LocalRankingPresetStrip(
+                                presets = settings.searchPresets,
+                                selectedPreset = selectedRankingPreset,
+                                summaries = presetCollection?.summaries.orEmpty(),
+                                canOverwriteWithCurrent = query.isNotBlank() || searchDraft.isNotBlank(),
+                                onSelectPreset = { rankingPresetId = it.id },
+                                onEditPreset = { editingPreset = it },
+                                onOverwritePreset = onOverwritePresetWithCurrent,
+                                windowTier = windowTier
+                            )
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                PresetRankingHost(
+                                    preset = selectedRankingPreset,
+                                    accountId = presetCollection?.accountId,
+                                    settings = settings,
+                                    windowTier = windowTier,
+                                    selectedId = selectedId,
+                                    bottomPadding = bottomPadding,
+                                    conditions = settings.search.collectionConditions,
+                                    onSelectIllust = onSelectIllust,
+                                    onQuickDownload = onQuickDownload,
+                                    onConfigure = { config, conditions ->
+                                        presetCollection?.configure?.invoke(selectedRankingPreset.id, config, conditions)
+                                    }
+                                )
+                            }
+                        }
+                    }
                 } else {
         when {
             mode == NOVEL_SEARCH_MODE -> PeerNovelSearch(novelSearch, sort, bottomPadding, onSortChange, onSearch)
@@ -662,7 +570,7 @@ internal fun SearchPage(
                                         .fillMaxWidth()
                                         .aspectRatio(1.1f)
                                         .clip(TomatoShapeDefaults.cardShape)
-                                        .clickable { onSearch(tag.tag) }
+                                        .clickable { searchWith(tag.tag) }
                                 ) {
                                     Box(modifier = Modifier.fillMaxSize()) {
                                         PtiloAsyncImage(
@@ -732,64 +640,36 @@ internal fun SearchPage(
             initialDimension = dimension,
             onDismiss = { selectedFilterDimension = null },
             onFilterChange = applyFilterChange,
-            onSearch = onSearch,
+            onSearch = { q -> searchWith(q) },
         )
     }
 
-    // 保存搜索预设弹窗
+    // 保存或更新搜索预设弹窗
     if (showSavePresetDialog) {
-        val suggestedName = remember(query, effectiveFilter) {
-            buildList {
-                add(query.trim())
-                effectiveFilter.bookmarkRange?.let { add("${it.displayLabel()} 收藏") }
-                if (filterDimensionActive(effectiveFilter, FilterDimension.DURATION)) {
-                    add(filterDimensionSummary(effectiveFilter, FilterDimension.DURATION))
-                }
-            }.joinToString(" · ").take(42)
-        }
-        var presetName by remember(suggestedName) { mutableStateOf(suggestedName) }
-        var autoCheck by remember { mutableStateOf(true) }
-
-        AlertDialog(
-            onDismissRequest = { showSavePresetDialog = false },
-            shape = shapes.extraLargeIncreased,
-            title = { Text("保存搜索预设", style = typography.titleLargeEmphasized) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = presetName,
-                        onValueChange = { presetName = it },
-                        label = { Text("预设名称") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("自动检查结果数量更新", style = typography.bodyMedium)
-                            Text("进入搜索页时自动静默检查是否有新作品入库", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = autoCheck, onCheckedChange = { autoCheck = it })
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val finalName = presetName.trim().ifBlank { query.trim() }
-                        showSavePresetDialog = false
-                        onSavePreset(finalName, autoCheck)
-                    },
-                    enabled = query.isNotBlank(),
-                    shape = CircleShape
-                ) { Text("保存预设") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSavePresetDialog = false }) { Text("取消") }
+        SaveOrUpdatePresetDialog(
+            query = query,
+            effectiveFilter = effectiveFilter,
+            existingPresets = settings.searchPresets,
+            activePresetId = presetCollection?.active?.id,
+            onDismiss = { showSavePresetDialog = false },
+            onSaveNew = onSavePreset,
+            onUpdateExisting = { targetId, name, autoCheck ->
+                onUpdatePreset(targetId, name, query, effectiveFilter, autoCheck)
             }
+        )
+    }
+
+    // 手动编辑搜索预设弹窗
+    editingPreset?.let { target ->
+        EditSearchPresetDialog(
+            preset = target,
+            windowTier = windowTier,
+            currentQuery = query,
+            currentFilter = effectiveFilter,
+            searchOptions = searchOptions,
+            isPremium = isPremium,
+            onDismiss = { editingPreset = null },
+            onSave = onUpdatePreset
         )
     }
 }

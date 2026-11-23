@@ -12,7 +12,7 @@ internal data class PresetSearchBinding(
     val accountId: Long?,
     val active: SearchPreset?,
     val summaries: Map<String, PresetRankTotals>,
-    val configure: (PresetCollectionConfig, PresetCollectionConditions) -> Unit
+    val configure: (presetId: String, PresetCollectionConfig, PresetCollectionConditions) -> Unit
 )
 
 @Composable
@@ -25,7 +25,7 @@ internal fun rememberPresetSearchBinding(settings: PtiloSettings, accountId: Lon
     var summaries by remember(accountId) { mutableStateOf(emptyMap<String, PresetRankTotals>()) }
     LaunchedEffect(accountId, presets) {
         val id = accountId ?: return@LaunchedEffect
-        repository.deleteMissing(id, presets.mapTo(mutableSetOf()) { it.id })
+        repository.deleteMissing(id, presets.mapTo(mutableSetOf()) { it.id }, org.ptilo.core.domain.currentTimeMillis())
         while (true) {
             summaries = buildMap {
                 for (item in presets) {
@@ -42,9 +42,9 @@ internal fun rememberPresetSearchBinding(settings: PtiloSettings, accountId: Lon
             if (PresetCollectionPlatform.foregroundAutomaticAllowed()) scheduler.runDue(PresetCollectionTrigger.PRESET_OPEN, preset.id)
         }
     }
-    return PresetSearchBinding(accountId, preset, summaries) { config, conditions ->
+    return PresetSearchBinding(accountId, preset, summaries) { targetId, config, conditions ->
         commit(settings.copy(search = settings.search.copy(collectionConditions = conditions,
-            searchPresets = presets.map { if (it.id == activeId) it.copy(collectionConfig = config) else it })))
+            searchPresets = presets.map { if (it.id == targetId) it.copy(collectionConfig = config) else it })))
         PresetCollectionPlatform.settingsChanged()
     }
 }

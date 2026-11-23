@@ -257,6 +257,82 @@ class PtiloSearchPresetCheckerTest {
         assertEquals(listOf(checked[0]), mergeSearchPresetChecks(listOf(initial), listOf(initial), checked))
     }
 
+    @Test
+    fun updateSearchPreset_metadataOnlyChangePreservesSnapshotAndCollectionConfig() {
+        val customConfig = PresetCollectionConfig(automatic = false, maxPages = 25)
+        val existing = previewPreset().copy(
+            unreadNewCount = 2,
+            lastCheckedAt = 500L,
+            collectionConfig = customConfig
+        )
+        val updated = updateSearchPreset(
+            existing = existing,
+            name = "重命名预设",
+            query = existing.query,
+            filter = filterFromSearchPreset(existing),
+            autoCheck = false
+        )
+
+        assertEquals(existing.id, updated.id)
+        assertEquals("重命名预设", updated.name)
+        assertEquals(false, updated.autoCheckEnabled)
+        assertEquals(customConfig, updated.collectionConfig)
+        assertEquals(existing.lastWorkIds, updated.lastWorkIds)
+        assertEquals(existing.unreadNewCount, updated.unreadNewCount)
+        assertEquals(500L, updated.lastCheckedAt)
+    }
+
+    @Test
+    fun updateSearchPreset_criteriaChangeResetsOrSeedsSnapshotWhileKeepingIdAndConfig() {
+        val customConfig = PresetCollectionConfig(automatic = false, onOpen = true)
+        val existing = previewPreset().copy(unreadNewCount = 4, collectionConfig = customConfig)
+        val newFilter = ShaftSearchFilterV3(
+            sort = ShaftSortType.DATE_DESC,
+            bookmarkRange = BookmarkRangeSpec(1000, null)
+        )
+
+        val reset = updateSearchPreset(
+            existing = existing,
+            name = existing.name,
+            query = "Arknights",
+            filter = newFilter,
+            autoCheck = true,
+            currentItems = null
+        )
+        assertEquals(existing.id, reset.id)
+        assertEquals(customConfig, reset.collectionConfig)
+        assertEquals("Arknights", reset.query)
+        assertEquals(1000, reset.minBookmarks)
+        assertEquals(null, reset.lastWorkIds)
+        assertEquals(0, reset.unreadNewCount)
+
+        val seeded = updateSearchPreset(
+            existing = existing,
+            name = existing.name,
+            query = "Arknights",
+            filter = newFilter,
+            autoCheck = true,
+            currentItems = listOf(summary(88L, "W88"), summary(89L, "W89"))
+        )
+        assertEquals(listOf(88L, 89L), seeded.lastWorkIds)
+        assertEquals(2, seeded.lastKnownCount)
+        assertEquals(88L, seeded.lastTopIllustId)
+    }
+
+    @Test
+    fun resolveRankingPreset_prioritizesSelectedThenActiveThenCollectedThenFirst() {
+        val p1 = previewPreset().copy(id = "p1")
+        val p2 = previewPreset().copy(id = "p2")
+        val p3 = previewPreset().copy(id = "p3")
+        val summaries = mapOf("p2" to PresetRankTotals(10, 10, 100.0, 1000, 1000L, 0))
+
+        assertEquals(p3, resolveRankingPreset(listOf(p1, p2, p3), selectedId = "p3", activeId = "p1", summaries = summaries))
+        assertEquals(p1, resolveRankingPreset(listOf(p1, p2, p3), selectedId = "missing", activeId = "p1", summaries = summaries))
+        assertEquals(p2, resolveRankingPreset(listOf(p1, p2, p3), selectedId = null, activeId = null, summaries = summaries))
+        assertEquals(p1, resolveRankingPreset(listOf(p1, p2, p3), selectedId = null, activeId = null, summaries = emptyMap()))
+        assertEquals(null, resolveRankingPreset(emptyList(), selectedId = null, activeId = null, summaries = emptyMap()))
+    }
+
     private fun summary(id: Long, title: String) = IllustSummaryDto(
         id = id, title = title, authorId = 1L, authorName = "Fixture", width = 600, height = 800,
         pageCount = 1, totalBookmarks = 0, totalViews = 0, isBookmarked = false, isAi = false,
