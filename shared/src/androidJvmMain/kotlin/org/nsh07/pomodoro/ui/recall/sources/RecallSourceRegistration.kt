@@ -7,6 +7,8 @@ import org.ptilo.core.application.recall.RecallActivityUseCases
 import org.ptilo.core.application.recall.RecallEngine
 import org.ptilo.core.application.recall.RecallRegistry
 import org.ptilo.core.application.statistics.StatisticsUseCases
+import org.ptilo.core.contracts.UserSummaryDto
+import org.ptilo.infrastructure.network.shaft.ShaftDiscoverClient
 
 internal typealias RecallSourceIds = org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
 
@@ -18,7 +20,12 @@ internal class RecallRuntime(
     val engine: RecallEngine
 )
 
-internal fun createDefaultRecallRegistry(pixiv: PixivUseCases): RecallRegistry = RecallRegistry().apply {
+internal fun createDefaultRecallRegistry(
+    pixiv: PixivUseCases,
+    fetchArtistRankings: suspend (String) -> List<UserSummaryDto> = { sort ->
+        ShaftDiscoverClient.fetchArtistRankings(sort = sort, limit = 30)
+    }
+): RecallRegistry = RecallRegistry().apply {
     registerAll(
         listOf(
             FollowingRecallSource(pixiv),
@@ -26,8 +33,8 @@ internal fun createDefaultRecallRegistry(pixiv: PixivUseCases): RecallRegistry =
             HistoryRecallSource(pixiv),
             SearchRecallSource(pixiv),
             RankingRecallSource(pixiv),
-            ArtistRankingRecallSource(pixiv),
-            ArtistRankingRecallSource(pixiv, recommendation = true),
+            ArtistRankingRecallSource(pixiv, fetchRankings = fetchArtistRankings),
+            ArtistRankingRecallSource(pixiv, fetchRankings = fetchArtistRankings, recommendation = true),
             DiscoverRecallSource(pixiv),
             ArtistWorksRecallSource(pixiv)
         )

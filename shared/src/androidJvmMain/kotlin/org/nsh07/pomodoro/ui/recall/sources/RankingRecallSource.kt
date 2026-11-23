@@ -4,7 +4,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewSourceException
 import org.ptilo.core.application.PixivUseCases
-import org.ptilo.infrastructure.network.shaft.ShaftDiscoverClient
+import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.randomUuidString
 import org.ptilo.core.domain.recall.RecallCapability
 import org.ptilo.core.domain.recall.RecallContentTypes
@@ -66,6 +66,7 @@ internal class RankingRecallSource(
 
 internal class ArtistRankingRecallSource(
     private val pixiv: PixivUseCases,
+    private val fetchRankings: suspend (String) -> List<UserSummaryDto>,
     private val recommendation: Boolean = false
 ) : RecallDataSource {
     override val descriptor: RecallSourceDescriptor = RecallSourceDescriptor(
@@ -95,7 +96,7 @@ internal class ArtistRankingRecallSource(
         pixiv.ensureActiveRecallAccount(session.accountId)
         if (!recommendation) {
             val sort = if (session.parameters["sort"]?.jsonPrimitive?.contentOrNull == "avg") "avg" else "total"
-            val users = ShaftDiscoverClient.fetchArtistRankings(sort = sort, limit = 30)
+            val users = fetchRankings(sort)
             pixiv.ensureActiveRecallAccount(session.accountId)
             return RecallPage(users.map { it.toRecallItem(descriptor.id) })
         }
