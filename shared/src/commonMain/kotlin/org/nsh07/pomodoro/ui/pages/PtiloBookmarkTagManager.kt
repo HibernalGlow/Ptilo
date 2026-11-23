@@ -108,12 +108,16 @@ fun PtiloBookmarkTagManagerSheet(
         restrict: String,
         onProgress: (scanned: Int, updated: Int, failed: Int) -> Unit
     ) -> BookmarkTagMigrationResultDto,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    initialWorkType: String = "all",
+    initialRestrict: String = "all"
 ) {
     val loadTagsNow by rememberUpdatedState(loadTags)
     val migrateNow by rememberUpdatedState(migrate)
     val scope = rememberCoroutineScope()
-    var state by remember { mutableStateOf(BookmarkTagManagerUiState()) }
+    var state by remember {
+        mutableStateOf(BookmarkTagManagerUiState(workType = initialWorkType, restrict = initialRestrict))
+    }
 
     fun reload(type: String = state.workType, privacy: String = state.restrict) {
         scope.launch {
