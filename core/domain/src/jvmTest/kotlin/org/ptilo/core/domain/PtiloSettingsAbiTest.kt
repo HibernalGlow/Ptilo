@@ -45,4 +45,10 @@ class PtiloSettingsAbiTest {
         assertEquals(updated.network.directConnect, updated.directConnect)
         assertEquals(original, updated.copy(network = original.network))
     }
+
+    @Test
+    fun quickReviewTopBarEntryIsEnabledByDefault() {
+        assertEquals(true, NavigationSettings().topBarShowQuickReview)
+        assertEquals(true, PtiloSettings().navigation.topBarShowQuickReview)
+    }
 }
