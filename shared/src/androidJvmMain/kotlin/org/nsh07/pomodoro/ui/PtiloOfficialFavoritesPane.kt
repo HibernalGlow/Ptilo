@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -7,6 +8,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
@@ -34,9 +36,11 @@ internal fun PtiloOfficialFavoritesPane(bottomPadding: Dp, onBack: (() -> Unit)?
     var novel by rememberSaveable(accountId) { mutableStateOf(false) }
     var privateShelf by rememberSaveable(accountId) { mutableStateOf(false) }
     var tag by rememberSaveable(accountId) { mutableStateOf("") }
+    var manageTags by remember(accountId) { mutableStateOf(false) }
+    var refreshTags by remember(accountId) { mutableIntStateOf(0) }
     val restrict = if (privateShelf) "private" else "public"
 
-    val page = key(accountId, tab, restrict, if (tab == OfficialFavoriteTab.ARTISTS) false else novel, tag) {
+    val page = key(accountId, tab, restrict, if (tab == OfficialFavoriteTab.ARTISTS) false else novel, tag, refreshTags) {
         rememberOfficialFavoritesPage(
             enabled = accountId != null && navigation != null,
             load = { cursor ->
@@ -70,6 +74,11 @@ internal fun PtiloOfficialFavoritesPane(bottomPadding: Dp, onBack: (() -> Unit)?
                     onClearTag = { tag = "" }
                 )
             }
+            if (tab == OfficialFavoriteTab.TAGS) {
+                item(key = "edit-favorite-tags") {
+                    TextButton(onClick = { manageTags = true }) { Text("编辑收藏标签") }
+                }
+            }
             items(page.rows, key = { it.key }) { row ->
                 OfficialFavoriteListItem(
                     row = row,
@@ -88,6 +97,14 @@ internal fun PtiloOfficialFavoritesPane(bottomPadding: Dp, onBack: (() -> Unit)?
                     page.rows.isEmpty() && !page.canLoad -> ManagementStatus("暂无${tab.label}")
                     page.canLoad -> TextButton(onClick = page.loadMore) { Text("加载更多") }
                 }
+            }
+        }
+    }
+    if (manageTags && navigation != null && accountId != null) {
+        BoxWithConstraints {
+            PtiloManageOfficialTagsSheet(navigation.pixiv, maxWidth < 600.dp, novel, restrict) {
+                manageTags = false
+                refreshTags++
             }
         }
     }
