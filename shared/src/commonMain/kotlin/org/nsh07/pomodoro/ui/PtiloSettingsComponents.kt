@@ -62,6 +62,7 @@ fun DetailPaneScaffold(
     onBack: (() -> Unit)? = null,
     sections: List<SettingJumpSection> = emptyList(),
     initialJumpItemIndex: Int? = null,
+    footer: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -136,13 +137,16 @@ fun DetailPaneScaffold(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     contentPadding = PaddingValues(
                         top = 6.dp,
-                        bottom = bottomPadding,
+                        bottom = if (footer == null) bottomPadding else 8.dp,
                         start = 16.dp,
                         end = 16.dp
                     ),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     content = content
                 )
+                if (footer != null) {
+                    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = bottomPadding)) { footer() }
+                }
             }
         }
     }

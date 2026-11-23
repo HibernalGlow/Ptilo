@@ -1,6 +1,5 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -8,7 +7,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
@@ -36,49 +34,53 @@ internal fun PtiloOfficialFavoritesPane(bottomPadding: Dp, onBack: (() -> Unit)?
     var novel by rememberSaveable(accountId) { mutableStateOf(false) }
     var privateShelf by rememberSaveable(accountId) { mutableStateOf(false) }
     var tag by rememberSaveable(accountId) { mutableStateOf("") }
-    var manageTags by remember(accountId) { mutableStateOf(false) }
-    var refreshTags by remember(accountId) { mutableIntStateOf(0) }
     val restrict = if (privateShelf) "private" else "public"
 
-    val page = key(accountId, tab, restrict, if (tab == OfficialFavoriteTab.ARTISTS) false else novel, tag, refreshTags) {
+    val explorer = rememberTagExplorer(navigation, novel, restrict, tab == OfficialFavoriteTab.TAGS, openIllust) {
+        tag = it
+        tab = OfficialFavoriteTab.WORKS
+    }
+    val page = key(accountId, tab, restrict, if (tab == OfficialFavoriteTab.ARTISTS) false else novel, tag) {
         rememberOfficialFavoritesPage(
-            enabled = accountId != null && navigation != null,
+            enabled = tab != OfficialFavoriteTab.TAGS && accountId != null && navigation != null,
             load = { cursor ->
-                loadOfficialFavorites(checkNotNull(navigation), tab, novel, restrict, tag, cursor, openIllust) { selected ->
-                    tag = selected
-                    tab = OfficialFavoriteTab.WORKS
-                }
+                loadOfficialFavorites(checkNotNull(navigation), tab, novel, restrict, tag, cursor, openIllust)
             }
         )
     }
 
+    val selectionBar: (@Composable () -> Unit)? = if (tab == OfficialFavoriteTab.TAGS && explorer.selected.isNotEmpty()) {{
+        ExplorerSelectionBar(explorer.selected, explorer.busy, explorer.onClear, explorer.onInspect, explorer.onEdit)
+    }} else null
     DetailPaneScaffold(
-        title = LocalPtiloStrings.current.catMuteTitle,
-        subtitle = "收藏标签、关注与作品由 Pixiv 账号管理",
+        title = if (tab == OfficialFavoriteTab.TAGS) "标签探索器" else LocalPtiloStrings.current.catMuteTitle,
+        subtitle = if (tab == OfficialFavoriteTab.TAGS) "收藏标签的个人索引" else "Pixiv 账号收藏",
         bottomPadding = bottomPadding,
-        onBack = onBack
+        onBack = onBack,
+        footer = selectionBar
     ) {
         item(key = "management-header") { header() }
-        if (accountId == null || navigation == null) {
+        item(key = "favorite-filters") {
+            OfficialFavoriteFilters(
+                tab, novel, privateShelf, tag,
+                onTab = { if (!explorer.busy) { tab = it; tag = "" } },
+                onNovel = { novel = it; tag = "" },
+                onPrivate = { privateShelf = it; tag = "" },
+                onClearTag = { tag = "" },
+                filterEnabled = accountId != null && !explorer.busy
+            )
+        }
+        if (tab == OfficialFavoriteTab.TAGS) {
+            tagExplorer(explorer)
+            if (accountId == null && navigation != null) item(key = "official-tags-login") {
+                TextButton(onClick = navigation.login) { Text("登录后查看 Pixiv 分类") }
+            }
+        } else if (accountId == null || navigation == null) {
             item {
                 ManagementStatus("登录 Pixiv 后即可管理收藏")
                 if (navigation != null) Button(onClick = navigation.login) { Text("登录 Pixiv") }
             }
         } else {
-            item(key = "favorite-filters") {
-                OfficialFavoriteFilters(
-                    tab, novel, privateShelf, tag,
-                    onTab = { tab = it; tag = "" },
-                    onNovel = { novel = it; tag = "" },
-                    onPrivate = { privateShelf = it; tag = "" },
-                    onClearTag = { tag = "" }
-                )
-            }
-            if (tab == OfficialFavoriteTab.TAGS) {
-                item(key = "edit-favorite-tags") {
-                    TextButton(onClick = { manageTags = true }) { Text("编辑收藏标签") }
-                }
-            }
             items(page.rows, key = { it.key }) { row ->
                 OfficialFavoriteListItem(
                     row = row,
@@ -100,14 +102,7 @@ internal fun PtiloOfficialFavoritesPane(bottomPadding: Dp, onBack: (() -> Unit)?
             }
         }
     }
-    if (manageTags && navigation != null && accountId != null) {
-        BoxWithConstraints {
-            PtiloManageOfficialTagsSheet(navigation.pixiv, maxWidth < 600.dp, novel, restrict) {
-                manageTags = false
-                refreshTags++
-            }
-        }
-    }
+
 }
 
 private data class OfficialFavoritesPage(
@@ -179,18 +174,11 @@ private suspend fun loadOfficialFavorites(
     restrict: String,
     tag: String,
     cursor: String?,
-    openIllust: ((org.ptilo.core.contracts.IllustSummaryDto) -> Unit)?,
-    onTag: (String) -> Unit
+    openIllust: ((org.ptilo.core.contracts.IllustSummaryDto) -> Unit)?
 ): PagedResult<OfficialFavoriteRow> {
     val pixiv = navigation.pixiv
     return when (tab) {
-        OfficialFavoriteTab.TAGS -> {
-            val response = if (novel) pixiv.getAllNovelBookmarkTags(restrict, cursor)
-                else pixiv.getAllIllustBookmarkTags(restrict, cursor)
-            response.mapPage {
-                OfficialFavoriteRow("tag:${it.name}", it.name, "${it.count} 件收藏", open = { onTag(it.name) })
-            }
-        }
+        OfficialFavoriteTab.TAGS -> PagedResult(emptyList())
         OfficialFavoriteTab.ARTISTS -> pixiv.getFollowingUsers(navigation.accountId, restrict, cursor = cursor).mapPage {
             OfficialFavoriteRow("artist:${it.id}", it.name, "@${it.account}",
                 open = { navigation.author(it.id, it.name) }, remove = { pixiv.unfollowUser(it.id) })

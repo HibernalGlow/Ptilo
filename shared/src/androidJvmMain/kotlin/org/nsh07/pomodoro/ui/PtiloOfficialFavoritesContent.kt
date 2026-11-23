@@ -13,21 +13,6 @@ import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.delete
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ManagementChoices(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        labels.forEachIndexed { index, label ->
-            SegmentedButton(
-                selected = index == selected,
-                onClick = { onSelect(index) },
-                shape = SegmentedButtonDefaults.itemShape(index, labels.size),
-                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            )
-        }
-    }
-}
-
 @Composable
 internal fun OfficialFavoriteFilters(
     tab: OfficialFavoriteTab,
@@ -37,14 +22,23 @@ internal fun OfficialFavoriteFilters(
     onTab: (OfficialFavoriteTab) -> Unit,
     onNovel: (Boolean) -> Unit,
     onPrivate: (Boolean) -> Unit,
-    onClearTag: () -> Unit
+    onClearTag: () -> Unit,
+    filterEnabled: Boolean = true
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ManagementChoices(OfficialFavoriteTab.entries.map { it.label }, tab.ordinal) { onTab(OfficialFavoriteTab.entries[it]) }
-        if (tab != OfficialFavoriteTab.ARTISTS) {
-            ManagementChoices(listOf("插画", "小说"), if (novel) 1 else 0) { onNovel(it == 1) }
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                ExplorerNavigation(OfficialFavoriteTab.entries.map { it.label }, tab.ordinal) { onTab(OfficialFavoriteTab.entries[it]) }
+            }
+            ExplorerScopeFilter(tab != OfficialFavoriteTab.ARTISTS, novel, privateShelf, onNovel, onPrivate, filterEnabled)
         }
-        ManagementChoices(listOf("公开", "非公开"), if (privateShelf) 1 else 0) { onPrivate(it == 1) }
+        if (filterEnabled) Text(
+            text = (if (tab == OfficialFavoriteTab.ARTISTS) "" else if (novel) "小说 · " else "插画 · ") +
+                if (privateShelf) "非公开" else "公开",
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(start = 8.dp, bottom = 6.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         if (tab == OfficialFavoriteTab.WORKS && tag.isNotEmpty()) {
             InputChip(
                 selected = true,
@@ -62,7 +56,7 @@ internal fun OfficialFavoriteListItem(row: OfficialFavoriteRow, actionLabel: Str
         modifier = row.open?.let { Modifier.clickable(onClick = it) } ?: Modifier,
         headlineContent = { Text(row.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(row.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
         trailingContent = if (row.remove != null) {{
             IconButton(enabled = allowRemoval, onClick = onRemove) {
                 Icon(painterResource(Res.drawable.delete), contentDescription = "$actionLabel：${row.title}")
@@ -76,10 +70,6 @@ internal fun ManagementStatus(text: String) {
     Text(text, modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-@Preview(name = "官方收藏标签 · 窄屏", widthDp = 360, heightDp = 720)
-@Composable
-private fun OfficialFavoriteTagsPreview() = OfficialFavoritePreview(OfficialFavoriteTab.TAGS, false)
-
 @Preview(name = "官方作品管理 · 窄屏", widthDp = 360, heightDp = 720)
 @Composable
 private fun OfficialFavoriteWorksPreview() = OfficialFavoritePreview(OfficialFavoriteTab.WORKS, true)
@@ -88,7 +78,7 @@ private fun OfficialFavoriteWorksPreview() = OfficialFavoritePreview(OfficialFav
 private fun OfficialFavoritePreview(tab: OfficialFavoriteTab, dark: Boolean) {
     TomatoTheme(darkTheme = dark, dynamicColor = false) {
         DetailPaneScaffold("收藏与屏蔽", "收藏标签、关注与作品由 Pixiv 账号管理", bottomPadding = 88.dp, onBack = {}) {
-            item { ManagementChoices(listOf("收藏", "屏蔽"), 0) {} }
+            item { ExplorerNavigation(listOf("收藏", "屏蔽"), 0) {} }
             item { OfficialFavoriteFilters(tab, false, dark, if (dark) "墙纸和长标题示例" else "", {}, {}, {}, {}) }
             item {
                 OfficialFavoriteListItem(
