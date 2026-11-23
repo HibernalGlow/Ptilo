@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import org.nsh07.pomodoro.ui.workspace.PtiloKeepAliveWorkspaceSlot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +31,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.workspace.PtiloKeepAliveTabSlot
+import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
+import org.koin.compose.koinInject
+import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressStreamKey
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
@@ -51,11 +55,9 @@ import org.ptilo.core.domain.ShaftSearchFilterV3
 import org.ptilo.core.domain.ShaftSearchOptionsResponse
 import org.ptilo.core.domain.ShaftSortType
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.mobile_text
-import tomato.shared.generated.resources.open_in_browser
 import tomato.shared.generated.resources.palette
 import tomato.shared.generated.resources.pfp
 import tomato.shared.generated.resources.query_stats
@@ -196,6 +198,28 @@ internal fun SearchPage(
             ?: (preset.unreadNewCount > 0)
     }
     val activeFilterCount = FilterDimension.entries.count { filterDimensionActive(effectiveFilter, it) }
+    val feedProgressRepo: FeedProgressRepository = koinInject()
+    val searchStreamKey = remember(presetCollection?.active?.id, mode, query, effectiveFilter) {
+        val presetId = presetCollection?.active?.id
+        if (!presetId.isNullOrBlank()) {
+            "search_preset:$presetId"
+        } else {
+            val searchMode = mode.toString()
+            val normalizedQuery = query.trim().lowercase()
+            val filterHash = effectiveFilter.hashCode().toString(16)
+            FeedProgressStreamKey.search(searchMode, normalizedQuery, filterHash)
+        }
+    }
+    val progressController = if (mode == 0 && (query.isNotBlank() || presetCollection?.active != null)) {
+        rememberPtiloFeedProgressController(
+            streamKey = searchStreamKey,
+            items = items,
+            onRequestMore = onLoadMore.takeIf { hasMore },
+            repository = feedProgressRepo,
+            accountId = presetCollection?.accountId,
+            settings = settings
+        )
+    } else null
     val applyFilterChange: (ShaftSearchFilterV3) -> Unit = { next ->
         if (onFilterV3Change != null) {
             onFilterV3Change(next)
@@ -234,34 +258,11 @@ internal fun SearchPage(
                     fillWidth = true,
                     modifier = Modifier.weight(1f)
                 )
-                if (onMinimizeBubble != null || onCloseBubble != null) {
-                    if (onMinimizeBubble != null) {
-                        FilledTonalIconButton(
-                            onClick = onMinimizeBubble,
-                            shapes = IconButtonDefaults.shapes(),
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(painterResource(Res.drawable.arrow_down), contentDescription = "收起为气泡")
-                        }
-                    }
-                    if (onCloseBubble != null) {
-                        FilledTonalIconButton(
-                            onClick = onCloseBubble,
-                            shapes = IconButtonDefaults.shapes(),
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
-                        }
-                    }
-                } else if (onPopOutToBubble != null) {
-                    FilledTonalIconButton(
-                        onClick = onPopOutToBubble,
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.open_in_browser), contentDescription = "转为悬浮气泡")
-                    }
-                }
+                PtiloSpecialPanelBubbleActions(
+                    onPopOutToBubble = onPopOutToBubble,
+                    onMinimizeBubble = onMinimizeBubble,
+                    onCloseBubble = onCloseBubble
+                )
             }
             if (!showRanking) {
         // 紧凑型 Expressive 胶囊搜索框：空格切分的标签 + 草稿输入框，至少 44dp 高
@@ -494,51 +495,55 @@ internal fun SearchPage(
         } // end header Column
         }, // end header slot
         content = {
+            var rankingMounted by rememberSaveable { mutableStateOf(showRanking) }
+            if (showRanking && !rankingMounted) rankingMounted = true
             Box(Modifier.fillMaxSize()) {
-                PtiloKeepAliveWorkspaceSlot(
-                    visible = showRanking,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    if (selectedRankingPreset == null) {
-                        ExpressiveEmptyCard(
-                            title = "还没有搜索预设",
-                            subtitle = "在「在线搜索」中输入关键词并保存为预设，即可在此持续采集并查看本地热度榜。",
-                            actionLabel = "前往在线搜索",
-                            onAction = { localRanking = false }
-                        )
-                    } else {
-                        Column(Modifier.fillMaxSize()) {
-                            LocalRankingPresetStrip(
-                                presets = settings.searchPresets,
-                                selectedPreset = selectedRankingPreset,
-                                summaries = presetCollection?.summaries.orEmpty(),
-                                canOverwriteWithCurrent = query.isNotBlank() || searchDraft.isNotBlank(),
-                                onSelectPreset = { rankingPresetId = it.id },
-                                onEditPreset = { editingPreset = it },
-                                onOverwritePreset = onOverwritePresetWithCurrent,
-                                windowTier = windowTier
+                if (rankingMounted) {
+                    PtiloKeepAliveTabSlot(
+                        visible = showRanking,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (selectedRankingPreset == null) {
+                            ExpressiveEmptyCard(
+                                title = "还没有搜索预设",
+                                subtitle = "在「在线搜索」中输入关键词并保存为预设，即可在此持续采集并查看本地热度榜。",
+                                actionLabel = "前往在线搜索",
+                                onAction = { localRanking = false }
                             )
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                PresetRankingHost(
-                                    preset = selectedRankingPreset,
-                                    accountId = presetCollection?.accountId,
-                                    settings = settings,
-                                    windowTier = windowTier,
-                                    selectedId = selectedId,
-                                    bottomPadding = bottomPadding,
-                                    conditions = settings.search.collectionConditions,
-                                    onSelectIllust = onSelectIllust,
-                                    onQuickDownload = onQuickDownload,
-                                    onConfigure = { config, conditions ->
-                                        presetCollection?.configure?.invoke(selectedRankingPreset.id, config, conditions)
-                                    }
+                        } else {
+                            Column(Modifier.fillMaxSize()) {
+                                LocalRankingPresetStrip(
+                                    presets = settings.searchPresets,
+                                    selectedPreset = selectedRankingPreset,
+                                    summaries = presetCollection?.summaries.orEmpty(),
+                                    canOverwriteWithCurrent = query.isNotBlank() || searchDraft.isNotBlank(),
+                                    onSelectPreset = { rankingPresetId = it.id },
+                                    onEditPreset = { editingPreset = it },
+                                    onOverwritePreset = onOverwritePresetWithCurrent,
+                                    windowTier = windowTier
                                 )
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    PresetRankingHost(
+                                        preset = selectedRankingPreset,
+                                        accountId = presetCollection?.accountId,
+                                        settings = settings,
+                                        windowTier = windowTier,
+                                        selectedId = selectedId,
+                                        bottomPadding = bottomPadding,
+                                        conditions = settings.search.collectionConditions,
+                                        onSelectIllust = onSelectIllust,
+                                        onQuickDownload = onQuickDownload,
+                                        onConfigure = { config, conditions ->
+                                            presetCollection?.configure?.invoke(selectedRankingPreset.id, config, conditions)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                PtiloKeepAliveWorkspaceSlot(
+                PtiloKeepAliveTabSlot(
                     visible = !showRanking,
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -672,6 +677,7 @@ internal fun SearchPage(
                             isLoading = isLoading,
                             onLoadMore = onLoadMore,
                             loadMoreLabel = "加载更多搜索结果",
+                            progressController = progressController,
                         )
                     }
                 }
