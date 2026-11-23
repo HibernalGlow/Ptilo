@@ -7,9 +7,6 @@ import kotlin.coroutines.CoroutineContext
 /** A bubble borrows the account's starting defaults, then owns its batch, history and viewport. */
 internal class QuickReviewWorkspaceSession(private val accountId: Long?) : AbstractCoroutineContextElement(Key) {
     var legacyUndoToken: QuickReviewUndoToken? = null
-    val artistBatches = mutableListOf<List<RecallItem>>()
-    var artistBatchIndex = -1
-    val artistViewports = mutableMapOf<String, Pair<Int, Int>>()
 
     companion object Key : CoroutineContext.Key<QuickReviewWorkspaceSession>
 

@@ -96,14 +96,11 @@ internal class QuickReviewPersistence(
         return workspaceSession?.overlay(accountId, persisted) ?: persisted
     }
 
-    internal fun accounts(): Map<String, QuickReviewAccountSnapshot> = snapshot.accounts
-
     internal fun updateAccount(
         accountId: Long?,
         trackSync: Boolean = true,
         decision: Pair<QuickReviewMedia, Long>? = null,
         reset: QuickReviewResetScope? = null,
-        resetWork: Pair<QuickReviewMedia, Long>? = null,
         transform: (QuickReviewAccountSnapshot) -> QuickReviewAccountSnapshot
     ) {
         val key = quickReviewAccountKey(accountId)
@@ -116,7 +113,7 @@ internal class QuickReviewPersistence(
             return
         }
         val tracked = if (trackSync && accountId != null) {
-            next.trackLocalReadingChange(old, decision, reset, resetWork, now, newId)
+            next.trackLocalReadingChange(old, decision, reset, now, newId)
         } else {
             next
         }
