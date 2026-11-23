@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -15,7 +16,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.FeedProgressRepository
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.refresh
@@ -50,7 +53,8 @@ fun PtiloR18Page(
     onLoadMore: () -> Unit,
     onOpenLogin: () -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
-    onQuickDownload: (IllustSummaryDto) -> Unit
+    onQuickDownload: (IllustSummaryDto) -> Unit,
+    accountId: Long? = null
 ) {
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -67,6 +71,17 @@ fun PtiloR18Page(
         PtiloWindowTier.TABLET -> 10.dp
         PtiloWindowTier.DESKTOP -> 12.dp
     }
+
+    val feedProgressRepo: FeedProgressRepository = koinInject()
+    val streamKey = remember(mode) { "r18:${mode.apiMode}" }
+    val progressController = rememberPtiloFeedProgressController(
+        streamKey = streamKey,
+        items = items,
+        onRequestMore = onLoadMore.takeIf { hasMore },
+        repository = feedProgressRepo,
+        accountId = accountId,
+        settings = settings
+    )
 
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
@@ -150,6 +165,7 @@ fun PtiloR18Page(
                 isLoading = isLoading,
                 onLoadMore = onLoadMore,
                 loadMoreLabel = "加载更多",
+                progressController = progressController,
             )
         }
     }

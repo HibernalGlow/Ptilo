@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
@@ -48,6 +49,8 @@ import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.domain.FeedMediaSurface
+import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressStreamKey
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.label
@@ -131,6 +134,17 @@ fun PtiloRecommendPage(
         }
     }
     val novelSnapshot = novelFeedState?.snapshot ?: FeedSnapshot<NovelFeedEntry>()
+
+    val feedProgressRepo: FeedProgressRepository = koinInject()
+    val recommendStreamKey = remember { FeedProgressStreamKey.recommend("all") }
+    val recommendProgressController = rememberPtiloFeedProgressController(
+        streamKey = recommendStreamKey,
+        items = recommendedItems,
+        onRequestMore = onLoadMore.takeIf { hasMore },
+        repository = feedProgressRepo,
+        accountId = novelNavigation?.accountId,
+        settings = settings
+    )
 
     PtiloScrollAwayHeader(
         enabled = windowTier != PtiloWindowTier.DESKTOP,
@@ -238,7 +252,8 @@ fun PtiloRecommendPage(
                         onLoadMore = onLoadMoreR18,
                         onOpenLogin = onOpenLogin,
                         onSelectIllust = onSelectIllust,
-                        onQuickDownload = onQuickDownload
+                        onQuickDownload = onQuickDownload,
+                        accountId = novelNavigation?.accountId
                     )
                 } else if (pages.getOrNull(page) == "推荐内容") {
                     val bothEmptyLoading = (isLoading || (lens != PtiloMediaLens.PICTURES && novelSnapshot.loading)) &&
@@ -279,7 +294,8 @@ fun PtiloRecommendPage(
                             onLoadMoreNovels = { novelFeedState?.loadMore() },
                             header = if (rankingPreviewItems.isEmpty() || lens == PtiloMediaLens.NOVELS) null else {
                                 { RecommendRankingStrip(rankingPreviewItems, settings, onOpenFullRanking, onSelectIllust) }
-                            }
+                            },
+                            progressController = recommendProgressController
                         )
                     }
                 } else {

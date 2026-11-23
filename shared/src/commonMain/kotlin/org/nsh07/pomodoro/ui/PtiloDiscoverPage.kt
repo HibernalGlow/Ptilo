@@ -30,7 +30,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressStreamKey
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.refresh
@@ -81,7 +84,8 @@ fun DiscoverPage(
     onOpenLogin: () -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
-    headerTrailing: (@Composable RowScope.() -> Unit)? = null
+    headerTrailing: (@Composable RowScope.() -> Unit)? = null,
+    accountId: Long? = null
 ) {
     val motion = motionScheme
     val isCompact = windowTier == PtiloWindowTier.PHONE
@@ -116,6 +120,25 @@ fun DiscoverPage(
         DiscoverChannel.FOLLOWING, DiscoverChannel.MYPIXIV -> FeedLayoutDestination.FOLLOWING
         DiscoverChannel.NEW_ILLUSTS -> FeedLayoutDestination.DISCOVER
     }
+
+    val feedProgressRepo: FeedProgressRepository = koinInject()
+    val streamKey = remember(channel, period) {
+        when (channel) {
+            DiscoverChannel.RANKING -> FeedProgressStreamKey.ranking(period.apiMode, "all")
+            DiscoverChannel.RECOMMENDED -> FeedProgressStreamKey.recommend("all")
+            DiscoverChannel.FOLLOWING -> FeedProgressStreamKey.following("all", "all")
+            DiscoverChannel.NEW_ILLUSTS -> "discover:new"
+            DiscoverChannel.MYPIXIV -> "mypixiv:all"
+        }
+    }
+    val progressController = rememberPtiloFeedProgressController(
+        streamKey = streamKey,
+        items = items,
+        onRequestMore = onLoadMore.takeIf { hasMore },
+        repository = feedProgressRepo,
+        accountId = accountId,
+        settings = settings
+    )
 
     PtiloScrollAwayHeader(
         enabled = windowTier != PtiloWindowTier.DESKTOP,
@@ -228,7 +251,8 @@ fun DiscoverPage(
                 autoLoadMore = channel == DiscoverChannel.RECOMMENDED && settings.autoLoadMoreRecommendations && error == null,
                 onLoadMore = onLoadMore,
                 onSelectIllust = onSelectIllust,
-                onQuickDownload = onQuickDownload
+                onQuickDownload = onQuickDownload,
+                progressController = progressController
             )
         }
             }

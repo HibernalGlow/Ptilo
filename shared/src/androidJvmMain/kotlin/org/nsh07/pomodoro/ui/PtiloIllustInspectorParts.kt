@@ -341,6 +341,7 @@ internal fun DetailExpressiveTagChip(
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "detail_tag_fg"
     )
+    val motion = motionScheme
     val border = when {
         selectable && selected -> BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.72f))
         selectable -> BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -374,8 +375,8 @@ internal fun DetailExpressiveTagChip(
             AnimatedContent(
                 targetState = selectable && selected,
                 transitionSpec = {
-                    (fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec(), initialScale = 0.75f))
-                        .togetherWith(fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec(), targetScale = 0.75f))
+                    (fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec(), initialScale = 0.75f))
+                        .togetherWith(fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec(), targetScale = 0.75f))
                 },
                 label = "detail_tag_prefix"
             ) { isChecked ->

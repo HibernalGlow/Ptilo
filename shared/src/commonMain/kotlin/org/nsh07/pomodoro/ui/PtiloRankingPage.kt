@@ -16,7 +16,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressStreamKey
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.refresh
@@ -42,7 +45,8 @@ fun PtiloRankingPage(
     onLoadMore: () -> Unit,
     onOpenLogin: () -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
-    onQuickDownload: (IllustSummaryDto) -> Unit
+    onQuickDownload: (IllustSummaryDto) -> Unit,
+    accountId: Long? = null
 ) {
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
@@ -60,6 +64,19 @@ fun PtiloRankingPage(
         PtiloWindowTier.TABLET -> 10.dp
         PtiloWindowTier.DESKTOP -> 12.dp
     }
+
+    val feedProgressRepo: FeedProgressRepository = koinInject()
+    val streamKey = remember(period) {
+        FeedProgressStreamKey.ranking(period.apiMode, "all")
+    }
+    val progressController = rememberPtiloFeedProgressController(
+        streamKey = streamKey,
+        items = items,
+        onRequestMore = onLoadMore.takeIf { hasMore },
+        repository = feedProgressRepo,
+        accountId = accountId,
+        settings = settings
+    )
 
     val orderedPeriods = remember(settings.tabOrders) {
         resolveTabOrder(settings, PtiloTabGroups.RANKING_PERIOD)
@@ -165,6 +182,7 @@ fun PtiloRankingPage(
                 isLoading = isLoading,
                 onLoadMore = onLoadMore,
                 loadMoreLabel = "加载更多排行作品",
+                progressController = progressController,
             )
         }
     }

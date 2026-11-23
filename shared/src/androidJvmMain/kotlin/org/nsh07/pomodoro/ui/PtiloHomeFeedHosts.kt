@@ -177,7 +177,8 @@ internal fun DiscoverTabHost(
                                 compact = windowTier == PtiloWindowTier.PHONE
                             )
                         }
-                    } else null
+                    } else null,
+                    accountId = navigation?.accountId
                 )
             }
         }
