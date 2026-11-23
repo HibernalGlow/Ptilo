@@ -24,6 +24,10 @@ class QuickReviewStore(
     private val activity = QuickReviewActivityStore(persistence)
     private val batches = QuickReviewBatchStore(persistence)
 
+    internal var workspaceSession: QuickReviewWorkspaceSession?
+        get() = persistence.workspaceSession
+        set(value) { persistence.workspaceSession = value }
+
     internal val syncDirtyAccount: Long? get() = persistence.syncDirtyAccount
 
     fun reload() = persistence.reload()

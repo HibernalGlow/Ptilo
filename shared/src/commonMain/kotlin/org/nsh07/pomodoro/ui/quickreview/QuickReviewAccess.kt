@@ -31,7 +31,7 @@ internal fun rememberReviewRevision(): Long {
 internal suspend fun <T> quickReviewTransaction(block: (QuickReviewStore) -> T): T =
     withContext(Dispatchers.IO) {
         fileLock.withLock {
-            val store = QuickReviewStore()
+            val store = QuickReviewStore().apply { workspaceSession = coroutineContext[QuickReviewWorkspaceSession] }
             block(store).also { store.syncDirtyAccount?.let(localReadingRevision::tryEmit) }
         }
     }

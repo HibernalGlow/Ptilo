@@ -472,7 +472,7 @@ fun PtiloMainScreen(
             LaunchedEffect(activeTab, meSubDest) { mobileTopBarScrollState.reset(); topBarToolsExpanded = false }
             val topBarSearch = focusedSearchWorkspace()?.let { searchSessions.forWorkspace(it.workspaceId) } ?: mainSearch
             val openTopBarSearch = { navigateToSearch() }
-            val openTopBarQuickReview: () -> Unit = { if (settings.navigation.specialPanelBubblesEnabled && settings.navigation.quickReviewInBubble) { workspaceManager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW) } else { if (activeTab != PtiloTab.QUICK_REVIEW) quickBackTab = activeTab; activeTab = PtiloTab.QUICK_REVIEW } }
+            val openTopBarQuickReview: () -> Unit = { if (settings.navigation.specialPanelBubblesEnabled && settings.navigation.quickReviewInBubble) { workspaceManager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW, singleInstance = settings.navigation.specialBubbleSingleInstance) } else { if (activeTab != PtiloTab.QUICK_REVIEW) quickBackTab = activeTab; activeTab = PtiloTab.QUICK_REVIEW } }
             val openTopBarDownloads: () -> Unit = { if (activeTab != PtiloTab.DOWNLOADS) quickBackTab = activeTab; tasks = downloadUseCases.listTasks().data?.items.orEmpty(); activeTab = PtiloTab.DOWNLOADS }
             val openTopBarSettings: () -> Unit = {
                 if (shouldOpenSettingsInBubble(settings, visibleTabs)) workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
@@ -733,7 +733,7 @@ fun PtiloMainScreen(
                                         onOpenFollowingUsers = { showFollowingUsers = true },
                                         onNavigateSub = { dest ->
                                             if (dest == MeSubDestination.QUICK_REVIEW && settings.navigation.specialPanelBubblesEnabled && settings.navigation.quickReviewInBubble) {
-                                                workspaceManager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW)
+                                                workspaceManager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW, singleInstance = settings.navigation.specialBubbleSingleInstance)
                                             } else if (dest == MeSubDestination.SETTINGS && shouldOpenSettingsInBubble(settings, visibleTabs)) {
                                                 workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
                                             } else {
@@ -832,7 +832,7 @@ fun PtiloMainScreen(
                     spotlightContext = detailSpotlightContext, isWorkspaceFocused = workspaceManager.isWorkspaceFocused
                 )
                 PtiloMainWorkspaceLayer(
-                    manager = workspaceManager, accountId = activeAccountId, selectedIllustId = selectedIllust?.id,
+                    manager = workspaceManager, accountId = activeAccountId,
                     settings = settings, pixivUseCases = pixivUseCases, downloadUseCases = downloadUseCases,
                     isPhone = isPhone, windowTier = windowTier, hasSideRail = effectiveSidebar, hideBubbleBar = reader.target != null || viewerIllust != null,
                     suppressPhoneFloatingBubble = if (showModalDetail) false else dockProfile.suppressPhoneFloatingBubble(isPhone),

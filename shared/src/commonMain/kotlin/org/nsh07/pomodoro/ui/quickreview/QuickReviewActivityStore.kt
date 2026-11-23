@@ -194,12 +194,12 @@ internal class QuickReviewActivityStore(
     fun saveProgress(accountId: Long?, workId: Long, page: Int) {
         val normalizedPage = page.coerceAtLeast(0)
         updateAccount(accountId) { account ->
-            val batch = account.currentBatch?.let { current ->
-                current.copy(lastPageByWork = current.lastPageByWork + (workId to normalizedPage))
-            }
-            val previous = account.stateFor(workId)
-            val next = previous.copy(lastPage = normalizedPage)
-            putState(account.copy(currentBatch = batch), next)
+            val updated = account.currentBatch?.let { current ->
+                account.withUpdatedCurrentBatch(current.copy(lastPageByWork = current.lastPageByWork + (workId to normalizedPage)))
+            } ?: account
+            // Preview navigation belongs to the bubble; recordSeenPage still tracks actual reading.
+            if (persistence.workspaceSession?.ownsAccount(accountId) == true) updated
+            else putState(updated, account.stateFor(workId).copy(lastPage = normalizedPage))
         }
     }
 

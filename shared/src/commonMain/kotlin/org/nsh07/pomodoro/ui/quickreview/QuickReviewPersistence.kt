@@ -27,6 +27,8 @@ internal class QuickReviewPersistence(
 
     private var snapshot: QuickReviewFileSnapshot = readSnapshot()
 
+    internal var workspaceSession: QuickReviewWorkspaceSession? = null
+
     internal var syncDirtyAccount: Long? = null
         private set
 
@@ -86,27 +88,41 @@ internal class QuickReviewPersistence(
         quickReviewAtomicWrite(fs, "$file.bak", json.encodeToString(snapshot))
     }
 
-    internal fun account(accountId: Long?): QuickReviewAccountSnapshot =
+    private fun persistedAccount(accountId: Long?): QuickReviewAccountSnapshot =
         snapshot.accounts[quickReviewAccountKey(accountId)] ?: QuickReviewAccountSnapshot()
+
+    internal fun account(accountId: Long?): QuickReviewAccountSnapshot {
+        val persisted = persistedAccount(accountId)
+        return workspaceSession?.overlay(accountId, persisted) ?: persisted
+    }
+
+    internal fun accounts(): Map<String, QuickReviewAccountSnapshot> = snapshot.accounts
 
     internal fun updateAccount(
         accountId: Long?,
         trackSync: Boolean = true,
         decision: Pair<QuickReviewMedia, Long>? = null,
         reset: QuickReviewResetScope? = null,
+        resetWork: Pair<QuickReviewMedia, Long>? = null,
         transform: (QuickReviewAccountSnapshot) -> QuickReviewAccountSnapshot
     ) {
         val key = quickReviewAccountKey(accountId)
-        val old = account(accountId)
-        val next = transform(old)
-        if (next == old) return
+        val old = persistedAccount(accountId)
+        val session = workspaceSession
+        val edited = transform(session?.overlay(accountId, old) ?: old)
+        val next = session?.accountChanges(accountId, old, edited) ?: edited
+        if (next == old) {
+            session?.commit(accountId, edited)
+            return
+        }
         val tracked = if (trackSync && accountId != null) {
-            next.trackLocalReadingChange(old, decision, reset, now, newId)
+            next.trackLocalReadingChange(old, decision, reset, resetWork, now, newId)
         } else {
             next
         }
         snapshot = snapshot.copy(accounts = snapshot.accounts + (key to tracked))
         persist()
+        session?.commit(accountId, edited)
         if (trackSync && accountId != null) syncDirtyAccount = accountId
     }
 

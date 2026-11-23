@@ -33,6 +33,7 @@ import org.nsh07.pomodoro.ui.PtiloRecommendedArtistsContent
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.nsh07.pomodoro.ui.activeDockProfile
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession
 import org.nsh07.pomodoro.ui.resolveDetailLayout
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -58,7 +59,7 @@ internal fun PtiloSpecialPanelHost(
     pixivUseCases: PixivUseCases,
     isPhone: Boolean,
     windowTier: PtiloWindowTier,
-    selectedIllustId: Long?,
+    reviewSession: QuickReviewWorkspaceSession?,
     bottomPadding: Dp,
     specialPanelSlots: SpecialPanelContentSlots? = null,
     onSettingsSubPageActiveChange: (Boolean) -> Unit = {},
@@ -74,6 +75,9 @@ internal fun PtiloSpecialPanelHost(
     val panelNovel = workspace.specialPanelNovel
     val hasDetail = workspace.hasOpenLocalDetail
     val novelNavigation = LocalNovelNavigation.current
+    val localNavigation = novelNavigation?.withSelection { novel ->
+        manager.openSpecialPanelNovel(workspace.workspaceId, novel)
+    }
     if (workspace.specialPanelKind != SpecialPanelKind.SEARCH) {
         LaunchedEffect(workspace.workspaceId, workspace.recommendedSeedUsers.size, hasDetail) {
             manager.reportWorkspaceUsage(
@@ -202,7 +206,7 @@ internal fun PtiloSpecialPanelHost(
                                     settings = settings,
                                     seedUsers = workspace.recommendedSeedUsers,
                                     seedCursor = workspace.recommendedSeedCursor,
-                                    selectedId = panelWork?.id ?: selectedIllustId,
+                                    selectedId = panelWork?.id,
                                     onSelectIllust = { illust ->
                                         manager.openSpecialPanelWork(workspace.workspaceId, illust)
                                     },
@@ -218,34 +222,34 @@ internal fun PtiloSpecialPanelHost(
                             SpecialPanelKind.QUICK_REVIEW -> {
                                 val showTopBarBubble = manager.workspaces.isNotEmpty() &&
                                     (isPhone || settings.activeDockProfile.workspaceBubblesInBottomDock)
-                                PtiloQuickReviewRoute(
-                                    accountId = accountId,
-                                    settings = settings,
-                                    windowTier = windowTier,
-                                    selectedIllustId = panelWork?.id ?: selectedIllustId,
-                                    bottomPadding = 0.dp,
-                                    pixiv = pixivUseCases,
-                                    onOpenWork = { work ->
-                                        // 详情在本气泡内以本地侧栏打开，关闭后回到当前批次。
-                                        manager.openSpecialPanelWork(workspace.workspaceId, work)
-                                    },
-                                    onQuickDownload = onQuickDownload,
-                                    onShowMessage = { onShowMessage(it) },
-                                    onUpdateSettings = onUpdateSettings,
-                                    onMinimize = { manager.collapseToFeed() },
-                                    onClose = { manager.dismissWorkspace(workspace.workspaceId) },
-                                    topBarTrailingSlot = if (showTopBarBubble) {
-                                        { PtiloBottomBarWorkspaceChip(manager = manager, settings = settings) }
-                                    } else {
-                                        null
-                                    }
-                                )
+                                CompositionLocalProvider(LocalNovelNavigation provides localNavigation) {
+                                    PtiloQuickReviewRoute(
+                                        accountId = accountId,
+                                        workspaceSession = reviewSession,
+                                        settings = settings,
+                                        windowTier = windowTier,
+                                        selectedIllustId = panelWork?.id,
+                                        bottomPadding = 0.dp,
+                                        pixiv = pixivUseCases,
+                                        onOpenWork = { work ->
+                                            // 详情在本气泡内以本地侧栏打开，关闭后回到当前批次。
+                                            manager.openSpecialPanelWork(workspace.workspaceId, work)
+                                        },
+                                        onQuickDownload = onQuickDownload,
+                                        onShowMessage = { onShowMessage(it) },
+                                        onUpdateSettings = onUpdateSettings,
+                                        onMinimize = { manager.collapseToFeed() },
+                                        onClose = { manager.dismissWorkspace(workspace.workspaceId) },
+                                        topBarTrailingSlot = if (showTopBarBubble) {
+                                            { PtiloBottomBarWorkspaceChip(manager = manager, settings = settings) }
+                                        } else {
+                                            null
+                                        }
+                                    )
+                                }
                             }
 
                             SpecialPanelKind.SEARCH -> {
-                                val localNavigation = novelNavigation?.withSelection { novel ->
-                                    manager.openSpecialPanelNovel(workspace.workspaceId, novel)
-                                }
                                 CompositionLocalProvider(LocalNovelNavigation provides localNavigation) {
                                     specialPanelSlots?.searchPanelContent?.invoke(
                                         workspace,

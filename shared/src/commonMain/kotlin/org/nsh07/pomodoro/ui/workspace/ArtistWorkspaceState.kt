@@ -123,6 +123,7 @@ class WorkspaceManager(
 
     private var seq = 1L
     private var tick = 1L
+    internal val reviewSessions = mutableMapOf<String, org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession>()
     private val usageById = mutableMapOf<String, WorkspaceResourceUsage>()
 
     // 只记录本次前台导航路径；后台保留的气泡不等于返回目标。
@@ -416,6 +417,7 @@ class WorkspaceManager(
         if (index < 0) return
         workspaces.removeAt(index)
         usageById.remove(workspaceId)
+        reviewSessions.remove(workspaceId)
         workspaceBackStack.removeAll { id -> workspaces.none { it.workspaceId == id } }
         if (selectedWorkspaceId == workspaceId) {
             val returnId = workspaceBackStack.lastOrNull().takeIf { isWorkspaceFocused }
