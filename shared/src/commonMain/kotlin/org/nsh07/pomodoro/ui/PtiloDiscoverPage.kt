@@ -146,8 +146,10 @@ fun DiscoverPage(
     )
 
     PtiloScrollAwayHeader(
-        enabled = windowTier != PtiloWindowTier.DESKTOP,
-        resetKey = Triple(channel, period, isLoading),
+        // 桌面档同样让页头随内容滚走：固定页头会把瀑布流锁在自己的区域里滚动。
+        enabled = true,
+        // 加载与分页不改变当前内容流，不应把已经滚走的页头弹回来。
+        resetKey = channel to period,
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
         Column(
