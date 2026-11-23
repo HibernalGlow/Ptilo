@@ -117,6 +117,18 @@ internal fun PtiloTagCollection(
         }
     }
 
+    val actionChips: @Composable () -> Unit = {
+        selectionToggle()
+        if (!selectionMode && canExpand) expandToggle()
+    }
+    val scrollingTags: @Composable (Modifier) -> Unit = { rowModifier ->
+        Row(
+            modifier = rowModifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) { tagChips() }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -133,8 +145,7 @@ internal fun PtiloTagCollection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        selectionToggle()
-                        if (!selectionMode && canExpand) expandToggle()
+                        actionChips()
                     }
                 }
             )
@@ -144,8 +155,7 @@ internal fun PtiloTagCollection(
                 horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                selectionToggle()
-                if (!selectionMode && canExpand) expandToggle()
+                actionChips()
             }
         }
 
@@ -157,18 +167,17 @@ internal fun PtiloTagCollection(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) { tagChips() }
-        } else {
+        } else if (!showTitle && maxExpandedHeight == null) {
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                tagChips()
-                if (!showTitle && maxExpandedHeight == null) {
-                    selectionToggle()
-                    if (!selectionMode && canExpand) expandToggle()
-                }
+                scrollingTags(Modifier.weight(1f))
+                actionChips()
             }
+        } else {
+            scrollingTags(Modifier.fillMaxWidth())
         }
 
         AnimatedVisibility(
