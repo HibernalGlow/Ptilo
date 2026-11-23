@@ -71,7 +71,9 @@ compose.desktop {
             packageName = "Ptilo"
             packageVersion = libs.versions.app.versionName.get()
             description = "Ptilo — Material 3 Expressive Pixiv Desktop & CLI Client"
-            copyright = "Copyright (c) 2025-2026 Ptilo & Tomato Contributors"
+            // jpackage 会把该字段原样写进 macOS Info.plist，裸 `&` 会让 plist 不是合法 XML，
+            // 导致 app image 缺 identifier、DMG 打包被跳过，因此这里只用纯文本连接词。
+            copyright = "Copyright (c) 2025-2026 Ptilo and Tomato Contributors"
             vendor = "Ptilo"
             licenseFile.set(project.file("../LICENSE"))
 
