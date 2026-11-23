@@ -81,7 +81,15 @@ internal fun IllustInspectorPane(
     val scope = rememberCoroutineScope()
     val externalOpener = rememberPtiloExternalOpener()
     val motion = motionScheme
-    var pageUrls by remember(illust.id) { mutableStateOf(illust.pageUrls.ifEmpty { listOf(illust.previewUrl) }) }
+    var pageUrls by remember(illust.id) {
+        mutableStateOf(
+            when {
+                illust.pageUrls.isNotEmpty() -> illust.pageUrls
+                illust.pageCount > 1 -> List(illust.pageCount) { if (it == 0) illust.previewUrl else "" }
+                else -> listOf(illust.previewUrl)
+            }
+        )
+    }
     var activePageIndex by remember(illust.id) {
         mutableIntStateOf(PtiloIllustPageMemory.consume(illust.id) ?: 0)
     }
@@ -230,7 +238,8 @@ internal fun IllustInspectorPane(
             bottomStart = 0.dp,
             bottomEnd = 0.dp
         )
-        DetailPresentationStyle.FLOATING_CENTER, DetailPresentationStyle.SIDE_PANEL -> shapes.extraLargeIncreased
+        DetailPresentationStyle.FLOATING_CENTER -> if (isPhone) RoundedCornerShape(0.dp) else shapes.extraLargeIncreased
+        DetailPresentationStyle.SIDE_PANEL -> shapes.extraLargeIncreased
     }
     CompositionLocalProvider(LocalPtiloTranslateAction provides translateAction) {
         val spotlightProgress = animateSpotlightProgress(spotlightState)
@@ -654,10 +663,12 @@ internal fun IllustInspectorPane(
                             }
                         }
                     ) {
+                        val isFusedDetail = (isPhone || spotlightProfile.seamlessExit) &&
+                            presentationStyle == DetailPresentationStyle.FLOATING_CENTER
                         ProvideDetailSpotlightToolbar(
                             visible = !showFullComments &&
                                 spotlightProfile.showToolbar &&
-                                spotlightProgress > 0.35f,
+                                (isFusedDetail || spotlightProgress > 0.35f),
                             illust = displayIllust,
                             pageUrls = pageUrls,
                             activePageIndex = activePageIndex,
