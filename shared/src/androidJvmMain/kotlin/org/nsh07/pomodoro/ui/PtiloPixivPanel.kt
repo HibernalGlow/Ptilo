@@ -414,7 +414,15 @@ fun PtiloMainScreen(
         updateFeedLayout = { destination, mode -> settings = destination.update(settings, mode); settingsRepository.save(settings) },
         updateTabOrder = { groupKey, newOrder -> settings = updateTabOrder(settings, groupKey, newOrder); settingsRepository.save(settings) },
         updateSettings = { updated -> settings = updated; settingsRepository.save(updated) }) {
-    CompositionLocalProvider(LocalOpenRecommendedArtistsBubble provides { u, c -> openSpecialPanelWs(SpecialPanelKind.RECOMMENDED_ARTISTS, u, c) }) {
+    CompositionLocalProvider(
+        LocalOpenRecommendedArtistsBubble provides { u, c -> openSpecialPanelWs(SpecialPanelKind.RECOMMENDED_ARTISTS, u, c) },
+        LocalOpenManagedBookmark provides { work ->
+            openArtistWs(work.authorId, work.authorName)
+            workspaceManager.activeWorkspace?.takeIf { it.artistId == work.authorId }?.let {
+                workspaceManager.openArtworkInWorkspace(it.workspaceId, work)
+            }
+        }
+    ) {
     ProvideExpressiveShapes(settings = settings) {
     val shapeProvider = LocalExpressiveShapeProvider.current
     var tabSwitchInitialized by remember { mutableStateOf(false) }

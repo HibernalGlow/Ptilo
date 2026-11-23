@@ -418,7 +418,7 @@ class PixivAppApiClient(
     ) = withContext(Dispatchers.IO) {
         val url = cursor ?: buildString {
             append("$apiHost/v1/user/bookmarks/illust?user_id=$userId&restrict=$restrict")
-            append("&tag=${java.net.URLEncoder.encode(tag, "UTF-8")}")
+            if (tag.isNotBlank()) append("&tag=${java.net.URLEncoder.encode(tag, "UTF-8")}")
         }
         parseIllustList(getJson(settings, url))
     }
@@ -432,7 +432,7 @@ class PixivAppApiClient(
     ) = withContext(Dispatchers.IO) {
         val url = cursor ?: buildString {
             append("$apiHost/v1/user/bookmarks/novel?user_id=$userId&restrict=$restrict")
-            append("&tag=${java.net.URLEncoder.encode(tag, "UTF-8")}")
+            if (tag.isNotBlank()) append("&tag=${java.net.URLEncoder.encode(tag, "UTF-8")}")
         }
         parseNovelList(getJson(settings, url))
     }
