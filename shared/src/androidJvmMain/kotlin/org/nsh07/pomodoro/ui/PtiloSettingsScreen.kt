@@ -53,7 +53,7 @@ import tomato.shared.generated.resources.view_day
 import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
 
-private enum class PtiloSettingSection(
+internal enum class PtiloSettingSection(
     val icon: DrawableResource
 ) {
     NETWORK(Res.drawable.globe),
@@ -190,13 +190,7 @@ fun PtiloSettingsScreen(
     val strings = LocalPtiloStrings.current
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val isTablet = windowTier == PtiloWindowTier.TABLET
-    val orderedSections = remember(settings.tabOrders) {
-        val resolved = resolveTabOrder(settings, PtiloTabGroups.SETTINGS_SECTION)
-            .mapNotNull { key -> PtiloSettingSection.entries.find { it.name == key } }
-        val missing = PtiloSettingSection.entries.filterNot { it in resolved }
-        resolved + missing
-    }
-    var selectedSection by remember { mutableStateOf(orderedSections.firstOrNull() ?: PtiloSettingSection.NETWORK) }
+    var selectedSection by remember { mutableStateOf(PtiloSettingSection.CARDS) }
     var pendingJumpIndex by remember { mutableStateOf<Int?>(null) }
     var showDetailOnCompact by remember { mutableStateOf(false) }
     var nestedSubPageActive by remember { mutableStateOf(false) }
@@ -320,17 +314,17 @@ fun PtiloSettingsScreen(
                     }
                 }
 
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    contentPadding = PaddingValues(
-                        top = 6.dp,
-                        bottom = bottomPadding,
-                        start = 16.dp,
-                        end = 16.dp
-                    ),
-                    modifier = Modifier.weight(1f).fillMaxSize()
-                ) {
-                    if (settingSearchQuery.isNotBlank()) {
+                if (settingSearchQuery.isNotBlank()) {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        contentPadding = PaddingValues(
+                            top = 6.dp,
+                            bottom = bottomPadding,
+                            start = 16.dp,
+                            end = 16.dp
+                        ),
+                        modifier = Modifier.weight(1f).fillMaxSize()
+                    ) {
                         if (searchMatches.isEmpty()) {
                             item {
                                 PtiloSelectionContainer {
@@ -374,30 +368,23 @@ fun PtiloSettingsScreen(
                                 }
                             }
                         }
-                    } else {
-                        itemsIndexed(orderedSections) { index, section ->
-                            SegmentedListItem(
-                                leadingContent = {
-                                    PtiloDisableSelection {
-                                        Icon(painterResource(section.icon), contentDescription = null)
-                                    }
-                                },
-                                supportingContent = {
-                                    Text(section.subtitle(strings), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                shapes = segmentedListItemShapes(index, orderedSections.size),
-                                colors = listItemColors,
-                                selected = !isCompact && selectedSection == section,
-                                onClick = {
-                                    selectedSection = section
-                                    pendingJumpIndex = null
-                                    if (isCompact) showDetailOnCompact = true
-                                }
-                            ) {
-                                Text(section.title(strings))
-                            }
-                        }
                     }
+                } else {
+                    PtiloSettingsBentoHome(
+                        settings = settings,
+                        appTheme = appTheme,
+                        blackTheme = blackTheme,
+                        appLanguage = appLanguage,
+                        selectedSection = selectedSection,
+                        showSelectionHighlight = !isCompact,
+                        bottomPadding = bottomPadding,
+                        onSelectSection = { section ->
+                            selectedSection = section
+                            pendingJumpIndex = null
+                            if (isCompact) showDetailOnCompact = true
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -547,7 +534,7 @@ fun PtiloSettingsScreen(
         }
     } else {
         Row(modifier = Modifier.fillMaxSize().background(topBarColors.containerColor)) {
-            categoryPane(Modifier.width(if (isTablet) 270.dp else 330.dp).fillMaxHeight())
+            categoryPane(Modifier.width(if (isTablet) 316.dp else 372.dp).fillMaxHeight())
             detailPane(Modifier.weight(1f).fillMaxHeight())
         }
     }
