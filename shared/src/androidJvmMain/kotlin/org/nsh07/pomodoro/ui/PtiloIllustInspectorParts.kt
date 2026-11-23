@@ -304,12 +304,16 @@ internal fun DetailExpressiveTagChip(
     copyText: String = tag,
     modifier: Modifier = Modifier,
     selectable: Boolean = false,
-    selected: Boolean = false
+    selected: Boolean = false,
+    translatedName: String? = null,
+    onSearchTag: ((String) -> Unit)? = null,
+    onToggleCombo: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     val clipboard = LocalClipboardManager.current
     var justCopied by remember { mutableStateOf(false) }
+    var showActionMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(justCopied) {
         if (justCopied) {
@@ -348,87 +352,102 @@ internal fun DetailExpressiveTagChip(
         else -> null
     }
     val semanticsText = if (selectable) {
-        "标签 $tag，${if (selected) "已选中" else "未选中"}，点击${if (selected) "取消选择" else "加入组合搜索"}"
+        "标签 $tag，${if (selected) "已选中" else "未选中"}，点击${if (selected) "取消选择" else "加入组合搜索"}，长按打开快捷菜单"
     } else {
-        "标签 $tag，长按复制，点击搜索"
+        "标签 $tag，长按打开操作菜单，点击搜索"
     }
 
-    Surface(
-        modifier = modifier
-            .clip(CircleShape)
-            .combinedClickable(
-                interactionSource = interactionSource,
-                onClick = onClick,
-                onLongClick = { copyTag() }
-            )
-            .semantics { contentDescription = semanticsText },
-        shape = CircleShape,
-        color = bgColor,
-        contentColor = fgColor,
-        border = border
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+    Box(modifier = modifier) {
+        Surface(
+            modifier = Modifier
+                .clip(CircleShape)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    onClick = onClick,
+                    onLongClick = { showActionMenu = true }
+                )
+                .semantics { contentDescription = semanticsText },
+            shape = CircleShape,
+            color = bgColor,
+            contentColor = fgColor,
+            border = border
         ) {
-            AnimatedContent(
-                targetState = selectable && selected,
-                transitionSpec = {
-                    (fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec(), initialScale = 0.75f))
-                        .togetherWith(fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec(), targetScale = 0.75f))
-                },
-                label = "detail_tag_prefix"
-            ) { isChecked ->
-                if (isChecked) {
-                    Icon(
-                        painter = painterResource(Res.drawable.check),
-                        contentDescription = null,
-                        tint = colorScheme.primary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                } else {
-                    Text(
-                        text = "#",
-                        style = typography.labelSmall,
-                        color = if (isHovered) fgColor else colorScheme.primary
-                    )
-                }
-            }
-            Text(
-                text = tag,
-                modifier = Modifier.widthIn(max = 160.dp),
-                style = typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            AnimatedVisibility(
-                visible = (!selectable && isHovered) || justCopied,
-                enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
-                exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec())
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
             ) {
-                val feedbackColor = if (justCopied) colorScheme.primary else fgColor
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .clickable { copyTag() }
-                        .semantics { contentDescription = "复制标签 $tag" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (justCopied) {
+                AnimatedContent(
+                    targetState = selectable && selected,
+                    transitionSpec = {
+                        (fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec(), initialScale = 0.75f))
+                            .togetherWith(fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec(), targetScale = 0.75f))
+                    },
+                    label = "detail_tag_prefix"
+                ) { isChecked ->
+                    if (isChecked) {
                         Icon(
                             painter = painterResource(Res.drawable.check),
                             contentDescription = null,
-                            tint = feedbackColor,
+                            tint = colorScheme.primary,
                             modifier = Modifier.size(13.dp)
                         )
                     } else {
-                        DetailCopyIcon(color = feedbackColor, modifier = Modifier.size(13.dp))
+                        Text(
+                            text = "#",
+                            style = typography.labelSmall,
+                            color = if (isHovered) fgColor else colorScheme.primary
+                        )
+                    }
+                }
+                Text(
+                    text = tag,
+                    modifier = Modifier.widthIn(max = 160.dp),
+                    style = typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                AnimatedVisibility(
+                    visible = (!selectable && isHovered) || justCopied,
+                    enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
+                    exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec())
+                ) {
+                    val feedbackColor = if (justCopied) colorScheme.primary else fgColor
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .clickable { copyTag() }
+                            .semantics { contentDescription = "复制标签 $tag" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (justCopied) {
+                            Icon(
+                                painter = painterResource(Res.drawable.check),
+                                contentDescription = null,
+                                tint = feedbackColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        } else {
+                            DetailCopyIcon(color = feedbackColor, modifier = Modifier.size(13.dp))
+                        }
                     }
                 }
             }
         }
+
+        PtiloTagActionMenu(
+            expanded = showActionMenu,
+            onDismissRequest = { showActionMenu = false },
+            tag = copyText.ifBlank { tag },
+            translatedName = translatedName,
+            onSearchTag = onSearchTag ?: { onClick() },
+            isComboActive = selectable && selected,
+            onToggleCombo = onToggleCombo,
+            onCopiedFeedback = {
+                justCopied = true
+            }
+        )
     }
 }
 

@@ -3,6 +3,7 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -368,12 +369,15 @@ internal fun PtiloExpressiveCardTags(
 }
 
 @Composable
-private fun PtiloTagPill(
+internal fun PtiloTagPill(
     tag: ClassifiedCardTag,
     overlay: Boolean,
     maxChipWidth: Dp,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    enableContextMenu: Boolean = true
 ) {
+    var showMenu by remember { mutableStateOf(false) }
+
     val shape: Shape = when (tag.kind) {
         TagHighlightKind.BLOCKED -> RoundedCornerShape(5.dp)
         TagHighlightKind.FAVORITE -> CircleShape
@@ -395,44 +399,58 @@ private fun PtiloTagPill(
         TagHighlightKind.NORMAL -> null
     }
 
-    Surface(
-        shape = shape,
-        color = containerColor,
-        border = border,
-        modifier = Modifier
-            .widthIn(max = maxChipWidth)
-            .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+    Box {
+        Surface(
+            shape = shape,
+            color = containerColor,
+            border = border,
+            modifier = Modifier
+                .widthIn(max = maxChipWidth)
+                .clip(shape)
+                .combinedClickable(
+                    onClick = { onClick?.invoke() },
+                    onLongClick = if (enableContextMenu) { { showMenu = true } } else null
+                )
         ) {
-            when (tag.kind) {
-                TagHighlightKind.BLOCKED -> Icon(
-                    painter = painterResource(Res.drawable.dnd),
-                    contentDescription = "已屏蔽标签",
-                    tint = contentColor,
-                    modifier = Modifier.size(10.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                when (tag.kind) {
+                    TagHighlightKind.BLOCKED -> Icon(
+                        painter = painterResource(Res.drawable.dnd),
+                        contentDescription = "已屏蔽标签",
+                        tint = contentColor,
+                        modifier = Modifier.size(10.dp)
+                    )
+                    TagHighlightKind.FAVORITE -> Icon(
+                        painter = painterResource(Res.drawable.favorite),
+                        contentDescription = "收藏标签",
+                        tint = contentColor,
+                        modifier = Modifier.size(10.dp)
+                    )
+                    TagHighlightKind.NORMAL -> Unit
+                }
+                Text(
+                    text = "#${tag.name}",
+                    style = typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = if (tag.kind == TagHighlightKind.NORMAL) FontWeight.Normal else FontWeight.Medium
+                    ),
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                TagHighlightKind.FAVORITE -> Icon(
-                    painter = painterResource(Res.drawable.favorite),
-                    contentDescription = "收藏标签",
-                    tint = contentColor,
-                    modifier = Modifier.size(10.dp)
-                )
-                TagHighlightKind.NORMAL -> Unit
             }
-            Text(
-                text = "#${tag.name}",
-                style = typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    fontWeight = if (tag.kind == TagHighlightKind.NORMAL) FontWeight.Normal else FontWeight.Medium
-                ),
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        }
+
+        if (enableContextMenu) {
+            PtiloTagActionMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false },
+                tag = tag.name,
+                onSearchTag = onClick?.let { search -> { search() } }
             )
         }
     }
