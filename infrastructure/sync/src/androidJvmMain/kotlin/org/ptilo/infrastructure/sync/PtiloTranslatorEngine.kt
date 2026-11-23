@@ -24,16 +24,26 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.TranslateEngineType
+import org.ptilo.mediaai.comic.MangaPageTranslatePipeline
+import org.ptilo.mediaai.comic.PageTranslationResult
+import org.ptilo.mediaai.core.comic.MangaBubbleTranslation
+import org.ptilo.mediaai.core.image.MediaImageBuffer
+import org.ptilo.mediaai.core.task.TaskProgress
+import org.ptilo.mediaai.models.RembgModel
+import org.ptilo.mediaai.models.RifeModel
+import org.ptilo.mediaai.models.UpscaleModel
+import org.ptilo.mediaai.runtime.onnx.ComicTextDetectorRunner
+import org.ptilo.mediaai.runtime.onnx.MangaOcrRunner
+import org.ptilo.mediaai.vision.MattingTask
+import org.ptilo.mediaai.vision.RifeInterpolateTask
+import org.ptilo.mediaai.vision.UpscaleTask
+import java.io.File
 import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
-data class MangaBubbleTranslation(
-    val index: Int,
-    val original: String,
-    val translated: String
-)
+typealias MangaBubbleTranslation = org.ptilo.mediaai.core.comic.MangaBubbleTranslation
 
 /**
  * 跨平台统一翻译引擎：
@@ -258,4 +268,95 @@ class PtiloTranslatorEngine(
                 ?: throw IOException("AI 翻译未返回有效文本")
         }
     }
+
+    /**
+     * 调用 MediaAI 视觉引擎执行动漫超分（Real-ESRGAN / Real-CUGAN）
+     */
+    suspend fun performUpscale(
+        inputFile: File,
+        outputFile: File,
+        model: UpscaleModel = UpscaleModel.REAL_ESRGAN,
+        modelDir: File,
+        binDir: File? = null,
+        onProgress: (TaskProgress) -> Unit = {}
+    ): Result<File> {
+        val task = UpscaleTask(
+            id = "upscale_${System.currentTimeMillis()}",
+            inputFile = inputFile,
+            outputFile = outputFile,
+            model = model,
+            modelDir = modelDir,
+            binDir = binDir
+        )
+        return task.execute(onProgress)
+    }
+
+    /**
+     * 调用 MediaAI 视觉引擎执行发丝级背景去除（U2NetP / ISNet-Anime）
+     */
+    suspend fun performMatting(
+        inputFile: File,
+        outputFile: File,
+        model: RembgModel = RembgModel.U2NETP,
+        modelDir: File,
+        binDir: File? = null,
+        onProgress: (TaskProgress) -> Unit = {}
+    ): Result<File> {
+        val task = MattingTask(
+            id = "matting_${System.currentTimeMillis()}",
+            inputFile = inputFile,
+            outputFile = outputFile,
+            model = model,
+            modelDir = modelDir,
+            binDir = binDir
+        )
+        return task.execute(onProgress)
+    }
+
+    /**
+     * 调用 MediaAI 视觉引擎执行 Ugoira 动图补帧（RIFE v4.6）
+     */
+    suspend fun performRife(
+        framesDir: File,
+        outputFramesDir: File,
+        multiplier: Int = 2,
+        model: RifeModel = RifeModel.RIFE_V4_6,
+        modelDir: File,
+        binDir: File? = null,
+        onProgress: (TaskProgress) -> Unit = {}
+    ): Result<File> {
+        val task = RifeInterpolateTask(
+            id = "rife_${System.currentTimeMillis()}",
+            framesDir = framesDir,
+            outputFramesDir = outputFramesDir,
+            multiplier = multiplier,
+            model = model,
+            modelDir = modelDir,
+            binDir = binDir
+        )
+        return task.execute(onProgress)
+    }
+
+    /**
+     * 调用 MediaAI 漫画流水线执行全自动离线/云端翻译与排版嵌字
+     */
+    suspend fun translateMangaPageWithMediaAI(
+        image: MediaImageBuffer,
+        ctdRunner: ComicTextDetectorRunner,
+        ocrRunner: MangaOcrRunner? = null,
+        settings: PtiloSettings,
+        apiKey: String = "",
+        onProgress: (TaskProgress) -> Unit = {}
+    ): Result<PageTranslationResult> {
+        return MangaPageTranslatePipeline.translatePage(
+            image = image,
+            ctdRunner = ctdRunner,
+            ocrRunner = ocrRunner,
+            translateBatch = { texts ->
+                translateParagraphs(texts, settings, apiKey).getOrDefault(texts)
+            },
+            onProgress = onProgress
+        )
+    }
 }
+

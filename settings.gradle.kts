@@ -75,3 +75,7 @@ include(":plugins:ptilo-host")
 // Ptilo Agent-First CLI & Optional MCP Boundary
 include(":cli")
 include(":mcp")
+
+// Standalone MediaAI subproject (Composite Build)
+includeBuild("MediaAI")
+
