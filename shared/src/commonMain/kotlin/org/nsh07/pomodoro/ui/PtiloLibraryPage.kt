@@ -20,9 +20,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.runtime.saveable.rememberSaveable
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
@@ -45,9 +48,17 @@ import org.ptilo.core.domain.FeedProgressStreamKey
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.archive_filled
+import tomato.shared.generated.resources.bookmark
 import tomato.shared.generated.resources.check
+import tomato.shared.generated.resources.clocks
 import tomato.shared.generated.resources.delete
+import tomato.shared.generated.resources.favorite
+import tomato.shared.generated.resources.label
+import tomato.shared.generated.resources.pfp
+import tomato.shared.generated.resources.recommend
 import tomato.shared.generated.resources.refresh
+import tomato.shared.generated.resources.restore
 
 enum class LibrarySubTab(val label: String) {
     BOOKMARKS("我的收藏"),
@@ -55,6 +66,14 @@ enum class LibrarySubTab(val label: String) {
     WATCH_LATER("稍后再看"),
     HISTORY("浏览历史"),
     RECOMMENDATION_HISTORY("推荐历史")
+}
+
+fun librarySubTabIcon(tab: LibrarySubTab): DrawableResource = when (tab) {
+    LibrarySubTab.BOOKMARKS -> Res.drawable.bookmark
+    LibrarySubTab.KEEP -> Res.drawable.archive_filled
+    LibrarySubTab.WATCH_LATER -> Res.drawable.clocks
+    LibrarySubTab.HISTORY -> Res.drawable.restore
+    LibrarySubTab.RECOMMENDATION_HISTORY -> Res.drawable.recommend
 }
 
 /**
@@ -156,7 +175,7 @@ fun PtiloLibraryPage(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
 
-        // Expressive Connected Button Group 分段顶栏 + 计数徽章 + 独立刷新/清空操作（支持自定义顺序）
+        // Expressive Connected Button Group 分段顶栏 + 计数徽章 + 空间自适应图标化 + 独立刷新/操作（支持自定义顺序）
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -171,12 +190,12 @@ fun PtiloLibraryPage(
                     items(orderedLibraryTabs.size) { index ->
                         val tab = orderedLibraryTabs[index]
                         PtiloMobileTabChip(
-                            // 手机上省略计数，保证子标签能在一屏内完整显示
                             label = tab.label,
                             selected = subTab == tab,
                             onClick = { onSelectSubTab(tab) },
                             index = index,
-                            count = orderedLibraryTabs.size
+                            count = orderedLibraryTabs.size,
+                            icon = librarySubTabIcon(tab)
                         )
                     }
                 }
@@ -190,9 +209,10 @@ fun PtiloLibraryPage(
                     },
                     onSelect = onSelectSubTab,
                     scrollable = true,
-                    modifier = Modifier.weight(1f, fill = false)
+                    adaptiveLabels = true,
+                    leadingIcon = { tab -> librarySubTabIcon(tab) },
+                    modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.weight(1f))
             }
 
             PtiloExpressiveActionGroup {
@@ -210,7 +230,7 @@ fun PtiloLibraryPage(
                         onSelect = selectLens
                     )
                 }
-                if (subTab == LibrarySubTab.HISTORY && (historyItems.isNotEmpty() || novelSnapshot.items.isNotEmpty()) && isPhone) {
+                if (subTab == LibrarySubTab.HISTORY && (historyItems.isNotEmpty() || novelSnapshot.items.isNotEmpty())) {
                     PtiloExpressiveIconAction(
                         icon = Res.drawable.delete,
                         contentDescription = "清空历史",
@@ -236,34 +256,37 @@ fun PtiloLibraryPage(
                         if (lens != PtiloMediaLens.PICTURES) novelFeedState?.refresh()
                     }
                 )
-            }
-            if (isLoggedIn && subTab == LibrarySubTab.BOOKMARKS) {
-                FilledTonalButton(
-                    onClick = { showBookmarkTagManager = true },
-                    shape = CircleShape,
-                    modifier = Modifier.heightIn(min = 44.dp)
-                ) { Text(if (isPhone) "标签" else "管理标签") }
-            }
-            if (isLoggedIn && !isPhone) {
-                FilledTonalButton(onClick = onOpenFollowingUsers, shape = shapes.medium) {
-                    Text("关注画师")
-                }
-                FilledTonalButton(onClick = onOpenPersonalProfile, shape = shapes.medium) {
-                    Text("个人主页")
-                }
-            }
-            if (subTab == LibrarySubTab.HISTORY && (historyItems.isNotEmpty() || novelSnapshot.items.isNotEmpty()) && !isPhone) {
-                FilledTonalButton(
-                    onClick = onClearHistory,
-                    shape = shapes.medium,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colorScheme.errorContainer,
-                        contentColor = colorScheme.onErrorContainer
+                if (isLoggedIn && subTab == LibrarySubTab.BOOKMARKS) {
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.label,
+                        contentDescription = "管理标签",
+                        tooltipText = "管理标签",
+                        selected = showBookmarkTagManager,
+                        size = 44.dp,
+                        morphGroupKey = "library_actions",
+                        morphIndex = 2,
+                        onClick = { showBookmarkTagManager = true }
                     )
-                ) {
-                    Icon(painterResource(Res.drawable.delete), contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("清空历史")
+                }
+                if (isLoggedIn && !isPhone) {
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.favorite,
+                        contentDescription = "关注画师",
+                        tooltipText = "关注画师",
+                        size = 44.dp,
+                        morphGroupKey = "library_actions",
+                        morphIndex = 3,
+                        onClick = onOpenFollowingUsers
+                    )
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.pfp,
+                        contentDescription = "个人主页",
+                        tooltipText = "个人主页",
+                        size = 44.dp,
+                        morphGroupKey = "library_actions",
+                        morphIndex = 4,
+                        onClick = onOpenPersonalProfile
+                    )
                 }
             }
         }
@@ -527,6 +550,115 @@ fun ExpressiveEmptyCard(
                     Button(onClick = onAction, shape = CircleShape) {
                         Text(actionLabel)
                     }
+                }
+            }
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun PtiloLibraryTopBarDesktopPreview() {
+    TomatoTheme(darkTheme = false) {
+        Surface {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PtiloConnectedTabGroup(
+                    items = LibrarySubTab.entries,
+                    selectedItem = LibrarySubTab.BOOKMARKS,
+                    label = { tab ->
+                        when (tab) {
+                            LibrarySubTab.BOOKMARKS -> "我的收藏 (30)"
+                            LibrarySubTab.HISTORY -> "浏览历史 (60)"
+                            LibrarySubTab.KEEP -> "留存"
+                            LibrarySubTab.WATCH_LATER -> "稍后再看"
+                            LibrarySubTab.RECOMMENDATION_HISTORY -> "推荐历史"
+                        }
+                    },
+                    onSelect = {},
+                    scrollable = true,
+                    adaptiveLabels = true,
+                    leadingIcon = { tab -> librarySubTabIcon(tab) },
+                    modifier = Modifier.weight(1f)
+                )
+
+                PtiloExpressiveActionGroup {
+                    PtiloFeedLayoutSwitch(FeedLayoutDestination.BOOKMARKS, PtiloSettings())
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.refresh,
+                        contentDescription = "刷新",
+                        tooltipText = "刷新收藏库",
+                        onClick = {}
+                    )
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.label,
+                        contentDescription = "管理标签",
+                        tooltipText = "管理标签",
+                        onClick = {}
+                    )
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.favorite,
+                        contentDescription = "关注画师",
+                        tooltipText = "关注画师",
+                        onClick = {}
+                    )
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.pfp,
+                        contentDescription = "个人主页",
+                        tooltipText = "个人主页",
+                        onClick = {}
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun PtiloLibraryTopBarPhonePreview() {
+    TomatoTheme(darkTheme = true) {
+        Surface {
+            Row(
+                modifier = Modifier.width(360.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PtiloMobileTabStrip(
+                    selectedIndex = 0,
+                    itemCount = LibrarySubTab.entries.size,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(LibrarySubTab.entries.size) { index ->
+                        val tab = LibrarySubTab.entries[index]
+                        PtiloMobileTabChip(
+                            label = tab.label,
+                            selected = index == 0,
+                            onClick = {},
+                            index = index,
+                            count = LibrarySubTab.entries.size,
+                            icon = librarySubTabIcon(tab)
+                        )
+                    }
+                }
+
+                PtiloExpressiveActionGroup {
+                    PtiloFeedLayoutSwitch(FeedLayoutDestination.BOOKMARKS, PtiloSettings())
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.refresh,
+                        contentDescription = "刷新",
+                        tooltipText = "刷新收藏库",
+                        onClick = {}
+                    )
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.label,
+                        contentDescription = "管理标签",
+                        tooltipText = "管理标签",
+                        onClick = {}
+                    )
                 }
             }
         }

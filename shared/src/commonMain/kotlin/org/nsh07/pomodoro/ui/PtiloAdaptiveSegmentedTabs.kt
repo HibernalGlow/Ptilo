@@ -21,12 +21,18 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -163,9 +169,10 @@ fun PtiloAdaptiveSegmentedTabs(
 /**
  * 通用 Material 3 Expressive Connected Button Group Tab 行：
  * - 取代旧版 `SingleChoiceSegmentedButtonRow` 与 `PrimaryTabRow`，无外层椭圆容器；
- * - 支持首尾半椭圆朝向与选中态完整椭圆形变，可选 `fillWidth` 等宽或 `scrollable` 横向滚动。
+ * - 支持首尾半椭圆朝向与选中态完整椭圆形变，可选 `fillWidth` 等宽或 `scrollable` 横向滚动；
+ * - 支持 `adaptiveLabels`：当提供 `leadingIcon` 且横向空间不足时，自动自适应退化为「纯图标」带 Tooltip，避免文字截断遮挡。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> PtiloConnectedTabGroup(
     items: List<T>,
@@ -177,9 +184,82 @@ fun <T> PtiloConnectedTabGroup(
     scrollable: Boolean = false,
     checkedContainerColor: Color = colorScheme.primaryContainer,
     checkedContentColor: Color = colorScheme.onPrimaryContainer,
-    leadingIcon: ((T) -> DrawableResource?)? = null
+    leadingIcon: ((T) -> DrawableResource?)? = null,
+    adaptiveLabels: Boolean = false
 ) {
     if (items.isEmpty()) return
+
+    if (adaptiveLabels && leadingIcon != null) {
+        val textMeasurer = rememberTextMeasurer()
+        val textStyle = typography.labelLarge
+        val density = LocalDensity.current
+        val iconSize = 16.dp
+        val gap = 6.dp
+        val horizontalPadding = 28.dp
+
+        BoxWithConstraints(modifier) {
+            val availablePx = with(density) { maxWidth.toPx() }
+            val maxLabelWidthPx = remember(items, label, textStyle) {
+                items.maxOfOrNull { item ->
+                    textMeasurer.measure(label(item), textStyle).size.width.toFloat()
+                } ?: 0f
+            }
+            val showLabels = ptiloShowTabLabels(
+                availableWidthPx = availablePx,
+                tabCount = items.size,
+                maxLabelWidthPx = maxLabelWidthPx,
+                iconWidthPx = with(density) { iconSize.toPx() },
+                gapPx = with(density) { gap.toPx() },
+                horizontalPaddingPx = with(density) { horizontalPadding.toPx() },
+                forceIconOnly = false
+            )
+
+            PtiloConnectedTabGroupContent(
+                items = items,
+                selectedItem = selectedItem,
+                label = label,
+                onSelect = onSelect,
+                modifier = Modifier,
+                fillWidth = fillWidth,
+                scrollable = scrollable,
+                checkedContainerColor = checkedContainerColor,
+                checkedContentColor = checkedContentColor,
+                leadingIcon = leadingIcon,
+                showLabels = showLabels
+            )
+        }
+    } else {
+        PtiloConnectedTabGroupContent(
+            items = items,
+            selectedItem = selectedItem,
+            label = label,
+            onSelect = onSelect,
+            modifier = modifier,
+            fillWidth = fillWidth,
+            scrollable = scrollable,
+            checkedContainerColor = checkedContainerColor,
+            checkedContentColor = checkedContentColor,
+            leadingIcon = leadingIcon,
+            showLabels = true
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun <T> PtiloConnectedTabGroupContent(
+    items: List<T>,
+    selectedItem: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier,
+    fillWidth: Boolean,
+    scrollable: Boolean,
+    checkedContainerColor: Color,
+    checkedContentColor: Color,
+    leadingIcon: ((T) -> DrawableResource?)?,
+    showLabels: Boolean
+) {
     val rowModifier = modifier
         .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
         .then(if (scrollable && !fillWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
@@ -193,38 +273,65 @@ fun <T> PtiloConnectedTabGroup(
         items.forEachIndexed { index, item ->
             val selected = item == selectedItem
             val iconRes = leadingIcon?.invoke(item)
-            ToggleButton(
-                checked = selected,
-                onCheckedChange = { onSelect(item) },
-                shapes = ptiloConnectedTabShapes(index, items.size),
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = colorScheme.surfaceContainerHigh,
-                    contentColor = colorScheme.onSurfaceVariant,
-                    checkedContainerColor = checkedContainerColor,
-                    checkedContentColor = checkedContentColor
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                modifier = (if (fillWidth) Modifier.weight(1f) else Modifier)
-                    .heightIn(min = 40.dp)
-                    .semantics { role = Role.Tab }
-            ) {
-                if (iconRes != null) {
-                    Icon(
-                        painter = painterResource(iconRes),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(
-                    text = label(item),
-                    style = typography.labelLarge.copy(
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            val itemLabel = label(item)
+            val tooltipState = rememberTooltipState()
+
+            val tabButton: @Composable () -> Unit = {
+                ToggleButton(
+                    checked = selected,
+                    onCheckedChange = { onSelect(item) },
+                    shapes = ptiloConnectedTabShapes(index, items.size),
+                    colors = ToggleButtonDefaults.colors(
+                        containerColor = colorScheme.surfaceContainerHigh,
+                        contentColor = colorScheme.onSurfaceVariant,
+                        checkedContainerColor = checkedContainerColor,
+                        checkedContentColor = checkedContentColor
                     ),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
+                    contentPadding = PaddingValues(
+                        horizontal = if (showLabels) 14.dp else 10.dp,
+                        vertical = 8.dp
+                    ),
+                    modifier = (if (fillWidth) Modifier.weight(1f) else Modifier)
+                        .heightIn(min = 40.dp)
+                        .semantics {
+                            role = Role.Tab
+                            contentDescription = itemLabel
+                        }
+                ) {
+                    if (iconRes != null) {
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = if (showLabels) null else itemLabel,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    if (showLabels) {
+                        if (iconRes != null) {
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = itemLabel,
+                            style = typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            if (!showLabels) {
+                TooltipBox(
+                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+                    tooltip = { PlainTooltip { Text(itemLabel) } },
+                    state = tooltipState
+                ) {
+                    tabButton()
+                }
+            } else {
+                tabButton()
             }
         }
     }
