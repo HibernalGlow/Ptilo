@@ -74,6 +74,8 @@ fun DownloadsPage(
     windowTier: PtiloWindowTier = PtiloWindowTier.DESKTOP,
     selectedIllustId: Long? = null,
     onRetry: (String?) -> Unit = {},
+    onPause: (String) -> Unit = {},
+    onResume: (String) -> Unit = {},
     onOpenIllust: (DownloadTaskDto) -> Unit = {},
     onOpenNovel: (DownloadTaskDto) -> Unit = {}
 ) {
@@ -163,16 +165,12 @@ fun DownloadsPage(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!isPhone && tasks.isNotEmpty()) {
-                    SingleChoiceSegmentedButtonRow {
-                        DownloadViewMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                selected = viewMode == mode,
-                                onClick = { viewMode = mode },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = DownloadViewMode.entries.size),
-                                label = { Text(mode.label, maxLines = 1) }
-                            )
-                        }
-                    }
+                    PtiloConnectedTabGroup(
+                        items = DownloadViewMode.entries,
+                        selectedItem = viewMode,
+                        label = { it.label },
+                        onSelect = { viewMode = it }
+                    )
                 }
                 PtiloExpressiveActionGroup {
                     if (isPhone && tasks.isNotEmpty()) {
@@ -281,31 +279,32 @@ fun DownloadsPage(
         // 状态与类型筛选行
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            orderedFilters.forEach { targetFilter ->
-                val label = when (targetFilter) {
-                    1 -> "进行中 ($runningCount)"
-                    2 -> "已完成 ($completedCount)"
-                    3 -> "失败 ($failedCount)"
-                    else -> "全部 (${tasks.size})"
-                }
-                PtiloMobileTabChip(
-                    label = label,
-                    selected = filterIndex == targetFilter,
-                    onClick = { filterIndex = targetFilter }
-                )
-            }
+            PtiloConnectedTabGroup(
+                items = orderedFilters,
+                selectedItem = filterIndex,
+                label = { targetFilter ->
+                    when (targetFilter) {
+                        1 -> "进行中 ($runningCount)"
+                        2 -> "已完成 ($completedCount)"
+                        3 -> "失败 ($failedCount)"
+                        else -> "全部 (${tasks.size})"
+                    }
+                },
+                onSelect = { filterIndex = it },
+                scrollable = true
+            )
             if (hasIllusts && hasNovels) {
-                DownloadTypeFilter.entries.forEach { tf ->
-                    FilterChip(
-                        selected = typeFilter == tf,
-                        onClick = { typeFilter = tf },
-                        label = { Text(tf.label) },
-                        shape = CircleShape
-                    )
-                }
+                PtiloConnectedTabGroup(
+                    items = DownloadTypeFilter.entries,
+                    selectedItem = typeFilter,
+                    label = { it.label },
+                    onSelect = { typeFilter = it },
+                    checkedContainerColor = colorScheme.secondaryContainer,
+                    checkedContentColor = colorScheme.onSecondaryContainer
+                )
             }
         }
 
@@ -357,7 +356,9 @@ fun DownloadsPage(
                                         if (task.isNovelTask()) onOpenNovel(task) else onOpenIllust(task)
                                     },
                                     onCancel = { onCancel(task.taskId) },
-                                    onRetry = { onRetry(task.taskId) }
+                                    onRetry = { onRetry(task.taskId) },
+                                    onPause = { onPause(task.taskId) },
+                                    onResume = { onResume(task.taskId) }
                                 )
                             }
                         }
@@ -440,7 +441,9 @@ private fun DownloadTaskExpressiveCard(
     selected: Boolean,
     onOpen: () -> Unit,
     onCancel: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onPause: () -> Unit = {},
+    onResume: () -> Unit = {}
 ) {
     val isNovel = task.isNovelTask()
     val isRunning = task.state == "RUNNING" || task.state == "QUEUED"
@@ -546,6 +549,16 @@ private fun DownloadTaskExpressiveCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
+                if (task.destFilePath.isNotBlank()) {
+                    Text(
+                        text = task.destFilePath,
+                        style = typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.StartEllipsis
+                    )
+                }
+
                 if (isRunning) {
                     LinearWavyProgressIndicator(
                         progress = { progress },
@@ -579,6 +592,14 @@ private fun DownloadTaskExpressiveCard(
                     }
                     when {
                         isRunning -> {
+                            OutlinedButton(
+                                onClick = onPause,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text("暂停", style = typography.labelMedium)
+                            }
                             FilledTonalButton(
                                 onClick = onCancel,
                                 shape = CircleShape,
@@ -590,6 +611,16 @@ private fun DownloadTaskExpressiveCard(
                                 modifier = Modifier.height(32.dp)
                             ) {
                                 Text("取消", style = typography.labelMedium)
+                            }
+                        }
+                        task.state == "PAUSED" -> {
+                            FilledTonalButton(
+                                onClick = onResume,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text("继续", style = typography.labelMedium)
                             }
                         }
                         isFailedOrCancelled -> {

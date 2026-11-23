@@ -63,6 +63,28 @@ internal fun PtiloFeedPresentationSettings(
         }
 
         Text("社交信息流媒体", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val socialWidth = settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("信息流列宽（密度）", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "${socialDensityTierLabel(socialWidth)} · $socialWidth dp",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Slider(
+                value = socialWidth.toFloat(),
+                onValueChange = {
+                    onUpdateSettings(
+                        settings.copy(
+                            feedPresentation = settings.feedPresentation.copy(socialFeedMinWidthDp = it.roundToInt())
+                        )
+                    )
+                },
+                valueRange = SOCIAL_MIN_WIDTH_MIN.toFloat()..SOCIAL_MIN_WIDTH_MAX.toFloat()
+            )
+        }
         EnumChoiceRow(
             label = "多图排列",
             selected = settings.multiImageLayoutMode,

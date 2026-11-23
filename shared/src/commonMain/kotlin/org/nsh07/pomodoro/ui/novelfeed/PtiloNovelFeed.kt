@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.clickable
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
+import org.nsh07.pomodoro.ui.ViewportChangeEffect
 import org.nsh07.pomodoro.ui.LocalPtiloOpenArtist
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
 import org.nsh07.pomodoro.ui.PtiloAuthorAvatar
@@ -244,7 +246,8 @@ fun PtiloNovelFeedList(
     onOpenAuthor: ((Long, String) -> Unit)? = null,
     onSearchTag: ((String) -> Unit)? = null,
     onOpenMarker: ((NovelFeedEntry) -> Unit)? = null,
-    onOpenRanking: (() -> Unit)? = null
+    onOpenRanking: (() -> Unit)? = null,
+    onViewportChange: ((Int, Int) -> Unit)? = null
 ) {
     val showRanking = onOpenRanking != null && snapshot.rankingPreview.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
@@ -261,11 +264,15 @@ fun PtiloNovelFeedList(
             snapshot.loaded && snapshot.items.isEmpty() && snapshot.nextCursor == null && !showRanking -> ExpressiveEmptyCard(
                 "暂无小说", "这里还没有可显示的小说，可以刷新或切换内容来源。", "刷新", onRefresh
             )
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            else -> {
+                val state = rememberLazyListState()
+                ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
+                LazyColumn(
+                    state = state,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 if (onOpenRanking != null && showRanking) {
                     item(key = "ranking-preview") {
                         NovelRankingPreview(snapshot.rankingPreview.map { it.novel }, onOpenNovel, onOpenRanking)
@@ -301,6 +308,7 @@ fun PtiloNovelFeedList(
                 }
                 if (snapshot.loading && (snapshot.items.isNotEmpty() || showRanking)) {
                     item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                }
                 }
             }
         }

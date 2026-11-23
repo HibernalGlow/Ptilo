@@ -32,6 +32,8 @@ internal fun PtiloSidebarOverlay(
     onTabSelect: (PtiloTab) -> Unit,
     onOpenDockCustomize: () -> Unit,
     activeDownloadCount: Int,
+    isSyncing: Boolean = false,
+    onTriggerSync: () -> Unit = {},
     onOpenQuickReview: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -58,6 +60,8 @@ internal fun PtiloSidebarOverlay(
             settings = settings,
             expanded = expanded,
             activeDownloadCount = activeDownloadCount,
+            isSyncing = isSyncing,
+            onTriggerSync = onTriggerSync,
             onOpenQuickReview = onOpenQuickReview,
             onOpenDownloads = onOpenDownloads,
             onOpenSettings = onOpenSettings,
@@ -98,3 +102,62 @@ internal fun PtiloSidebarOverlay(
         }
     }
 }
+
+/** Main top bar wrapper shared by fixed and collapsible mobile top bar hosts. */
+@Composable
+internal fun PtiloMainTopBarSlot(
+    activeTab: PtiloTab,
+    meSubDest: MeSubDestination,
+    isInMeSub: Boolean,
+    isInQuickTopBarPage: Boolean,
+    applyStatusBars: Boolean,
+    settings: PtiloSettings,
+    dockProfile: DockProfile,
+    windowTier: PtiloWindowTier,
+    effectiveSidebar: Boolean,
+    authStatus: org.ptilo.core.contracts.AuthStatusDto?,
+    snackbarMessage: String?,
+    searchQuery: String,
+    activeDownloadCount: Int,
+    quickSync: PtiloQuickSyncController,
+    workspaceManager: WorkspaceManager,
+    onBack: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSubmitSearch: (String) -> Unit,
+    onOpenSearchPage: () -> Unit,
+    onOpenQuickReview: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onAccountClick: () -> Unit,
+) {
+    val strings = LocalPtiloStrings.current
+    PtiloMainTopBar(
+        activeTab = activeTab,
+        settings = settings,
+        windowTier = windowTier,
+        effectiveSidebar = effectiveSidebar,
+        authStatus = authStatus,
+        snackbarMessage = snackbarMessage,
+        searchQuery = searchQuery,
+        activeDownloadCount = activeDownloadCount,
+        showBackButton = isInMeSub || isInQuickTopBarPage,
+        applyStatusBarsPadding = applyStatusBars,
+        subPageTitle = when {
+            isInMeSub -> meSubDest.title
+            isInQuickTopBarPage -> activeTab.label(strings)
+            else -> null
+        },
+        onBack = onBack,
+        onSearchQueryChange = onSearchQueryChange,
+        onSubmitSearch = onSubmitSearch,
+        onOpenSearchPage = onOpenSearchPage,
+        isSyncing = quickSync.isSyncing,
+        onTriggerSync = quickSync.triggerSync,
+        onOpenQuickReview = onOpenQuickReview,
+        onOpenDownloads = onOpenDownloads,
+        onOpenSettings = onOpenSettings,
+        onAccountClick = onAccountClick,
+        workspaceBubbleSlot = { PtiloTopBarWorkspaceBubble(workspaceManager, settings, dockProfile.mobileBubblePlacement) },
+    )
+}
+

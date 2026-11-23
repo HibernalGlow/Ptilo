@@ -47,6 +47,7 @@ import tomato.shared.generated.resources.refresh
 
 enum class LibrarySubTab(val label: String) {
     BOOKMARKS("我的收藏"),
+    KEEP("留存"),
     WATCH_LATER("稍后再看"),
     HISTORY("浏览历史"),
     RECOMMENDATION_HISTORY("推荐历史")
@@ -85,6 +86,7 @@ fun PtiloLibraryPage(
 ) {
     val motion = motionScheme
     val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
+    val keepIds by PtiloKeepStore.keptIds.collectAsState()
     val isPhone = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -130,6 +132,7 @@ fun PtiloLibraryPage(
     val countOf: (LibrarySubTab) -> Int = { tab ->
         when (tab) {
             LibrarySubTab.BOOKMARKS -> bookmarkItems.size
+            LibrarySubTab.KEEP -> keepIds.size
             LibrarySubTab.WATCH_LATER -> watchLaterItems.size
             LibrarySubTab.HISTORY -> historyItems.size
             LibrarySubTab.RECOMMENDATION_HISTORY -> 0
@@ -146,8 +149,7 @@ fun PtiloLibraryPage(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
 
-        // Expressive 分段顶栏：SegmentedButton + 计数徽章 + 刷新/清空操作（支持自定义顺序）
-        // 手机档改为可横向滚动的胶囊标签，避免「浏览历史」等长标签被裁切。
+        // Expressive Connected Button Group 分段顶栏 + 计数徽章 + 独立刷新/清空操作（支持自定义顺序）
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -165,24 +167,24 @@ fun PtiloLibraryPage(
                             // 手机上省略计数，保证子标签能在一屏内完整显示
                             label = tab.label,
                             selected = subTab == tab,
-                            onClick = { onSelectSubTab(tab) }
+                            onClick = { onSelectSubTab(tab) },
+                            index = index,
+                            count = orderedLibraryTabs.size
                         )
                     }
                 }
             } else {
-                SingleChoiceSegmentedButtonRow {
-                    orderedLibraryTabs.forEachIndexed { index, tab ->
+                PtiloConnectedTabGroup(
+                    items = orderedLibraryTabs,
+                    selectedItem = subTab,
+                    label = { tab ->
                         val count = countOf(tab)
-                        SegmentedButton(
-                            selected = subTab == tab,
-                            onClick = { onSelectSubTab(tab) },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = orderedLibraryTabs.size),
-                            label = {
-                                Text(if (count > 0) "${tab.label} ($count)" else tab.label, maxLines = 1)
-                            }
-                        )
-                    }
-                }
+                        if (count > 0) "${tab.label} ($count)" else tab.label
+                    },
+                    onSelect = onSelectSubTab,
+                    scrollable = true,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
                 Spacer(Modifier.weight(1f))
             }
 
@@ -195,7 +197,7 @@ fun PtiloLibraryPage(
                 if (layoutDestination != null && lens != PtiloMediaLens.NOVELS) {
                     PtiloFeedLayoutSwitch(layoutDestination, settings)
                 }
-                if (novelNavigation != null && subTab != LibrarySubTab.WATCH_LATER) {
+                if (novelNavigation != null && subTab != LibrarySubTab.WATCH_LATER && subTab != LibrarySubTab.KEEP) {
                     PtiloMediaLensMenuButton(
                         selected = lens,
                         onSelect = selectLens
@@ -305,6 +307,16 @@ fun PtiloLibraryPage(
         ) { currentTab ->
             val currentItems = if (currentTab == LibrarySubTab.BOOKMARKS) bookmarkItems else historyItems
             when {
+                currentTab == LibrarySubTab.KEEP -> {
+                    PtiloKeepPage(
+                        selectedId = selectedId,
+                        settings = settings,
+                        windowTier = windowTier,
+                        bottomPadding = bottomPadding,
+                        onSelectIllust = onSelectIllust,
+                        onQuickDownload = onQuickDownload
+                    )
+                }
                 currentTab == LibrarySubTab.WATCH_LATER -> {
                     PtiloWatchLaterPage(
                         selectedId = selectedId,

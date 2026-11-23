@@ -2,6 +2,7 @@ package org.nsh07.pomodoro.ui.novelfeed
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,9 +37,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.PtiloAdaptiveSocialFeed
 import org.nsh07.pomodoro.ui.PtiloIllustFeedLayout
+import org.nsh07.pomodoro.ui.ViewportChangeEffect
 import org.nsh07.pomodoro.ui.rememberSocialImagePage
 import org.nsh07.pomodoro.ui.PtiloIllustMasonryCard
 import org.nsh07.pomodoro.ui.PtiloSocialIllustPost
+import org.nsh07.pomodoro.ui.SOCIAL_MIN_WIDTH_MAX
+import org.nsh07.pomodoro.ui.SOCIAL_MIN_WIDTH_MIN
 import org.nsh07.pomodoro.ui.socialPostSpan
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
@@ -122,7 +126,8 @@ fun PtiloUnifiedFeedLayout(
     onRetryNovels: () -> Unit = {},
     onLoadMoreNovels: () -> Unit = {},
     header: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onViewportChange: ((Int, Int) -> Unit)? = null
 ) {
     when (lens) {
         PtiloMediaLens.PICTURES -> {
@@ -141,7 +146,8 @@ fun PtiloUnifiedFeedLayout(
                 onSelectIllust = onSelectIllust,
                 onQuickDownload = onQuickDownload,
                 header = header,
-                modifier = modifier
+                modifier = modifier,
+                onViewportChange = onViewportChange
             )
         }
         PtiloMediaLens.NOVELS -> {
@@ -154,7 +160,8 @@ fun PtiloUnifiedFeedLayout(
                 onOpenNovel = onOpenNovel,
                 onOpenAuthor = onOpenAuthor,
                 onSearchTag = onSearchTag,
-                onOpenMarker = onOpenMarker
+                onOpenMarker = onOpenMarker,
+                onViewportChange = onViewportChange
             )
         }
         PtiloMediaLens.ALL -> {
@@ -228,6 +235,7 @@ fun PtiloUnifiedFeedLayout(
             when {
                 layoutMode == FeedLayoutMode.MASONRY -> {
                     val state = rememberLazyStaggeredGridState()
+                    ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
                     UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
                         val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
                         last != null && last >= state.layoutInfo.totalItemsCount - 6
@@ -284,40 +292,50 @@ fun PtiloUnifiedFeedLayout(
                     }
                 }
                 settings.socialPostColumnMode == SocialPostColumnMode.DOUBLE -> {
-                    val state = rememberLazyGridState()
-                    UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
-                        val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
-                        last != null && last >= state.layoutInfo.totalItemsCount - 6
-                    }
-                    LazyVerticalGrid(
-                        state = state,
-                        columns = GridCells.Fixed(2),
-                        contentPadding = padding,
-                        horizontalArrangement = arrangement,
-                        verticalArrangement = arrangement,
-                        modifier = modifier.fillMaxSize()
-                    ) {
-                        if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
-                        items(
-                            items = merged,
-                            key = { it.stableKey },
-                            span = { item ->
+                    val socialMinWidth = settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX).dp
+                    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+                        val columns = if (maxWidth >= socialMinWidth * 2 + spacing) {
+                            GridCells.Adaptive(minSize = socialMinWidth)
+                        } else {
+                            GridCells.Fixed(2)
+                        }
+                        val state = rememberLazyGridState()
+                        ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
+                        UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
+                            val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
+                            last != null && last >= state.layoutInfo.totalItemsCount - 6
+                        }
+                        LazyVerticalGrid(
+                            state = state,
+                            columns = columns,
+                            contentPadding = padding,
+                            horizontalArrangement = arrangement,
+                            verticalArrangement = arrangement,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
+                            items(
+                                items = merged,
+                                key = { it.stableKey },
+                                span = { item ->
+                                    when (item) {
+                                        is PtiloUnifiedFeedItem.NovelItem -> GridItemSpan(maxLineSpan)
+                                        is PtiloUnifiedFeedItem.IllustItem -> GridItemSpan(socialPostSpan(item.illust, maxLineSpan))
+                                    }
+                                }
+                            ) { item ->
                                 when (item) {
-                                    is PtiloUnifiedFeedItem.NovelItem -> GridItemSpan(maxLineSpan)
-                                    is PtiloUnifiedFeedItem.IllustItem -> GridItemSpan(socialPostSpan(item.illust, maxLineSpan))
+                                    is PtiloUnifiedFeedItem.IllustItem -> renderIllustCard(item.illust)
+                                    is PtiloUnifiedFeedItem.NovelItem -> renderNovelCard(item.entry)
                                 }
                             }
-                        ) { item ->
-                            when (item) {
-                                is PtiloUnifiedFeedItem.IllustItem -> renderIllustCard(item.illust)
-                                is PtiloUnifiedFeedItem.NovelItem -> renderNovelCard(item.entry)
-                            }
+                            if (endFooter != null) item(span = { GridItemSpan(maxLineSpan) }) { endFooter() }
                         }
-                        if (endFooter != null) item(span = { GridItemSpan(maxLineSpan) }) { endFooter() }
                     }
                 }
                 else -> {
                     val state = rememberLazyListState()
+                    ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
                     UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
                         val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
                         last != null && last >= state.layoutInfo.totalItemsCount - 6

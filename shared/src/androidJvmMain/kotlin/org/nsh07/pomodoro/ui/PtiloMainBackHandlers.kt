@@ -22,6 +22,7 @@ internal fun PtiloMainBackHandlers(
     meSubDest: MeSubDestination,
     settings: PtiloSettings,
     hasModalOverlay: Boolean,
+    hasNestedSubPage: Boolean = false,
     showExitConfirmDialog: Boolean,
     onPopMeSub: () -> Unit,
     onPopQuickTopBarPage: () -> Unit,
@@ -35,12 +36,12 @@ internal fun PtiloMainBackHandlers(
         activeTab !in visibleTabs
 
     PtiloPlatformBackHandler(
-        enabled = isInTopBarPage,
+        enabled = isInTopBarPage && !hasNestedSubPage,
         predictiveEnabled = settings.predictiveBackEnabled,
         onBack = onPopQuickTopBarPage
     )
 
-    val hasActiveChild = showExitConfirmDialog || hasModalOverlay || isInMeSub || isInTopBarPage
+    val hasActiveChild = showExitConfirmDialog || hasModalOverlay || hasNestedSubPage || isInMeSub || isInTopBarPage
     PtiloPlatformBackHandler(
         enabled = !hasActiveChild && settings.confirmExitEnabled,
         predictiveEnabled = settings.predictiveBackEnabled,

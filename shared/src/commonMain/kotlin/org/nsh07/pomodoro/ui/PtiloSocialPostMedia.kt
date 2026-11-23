@@ -63,6 +63,9 @@ internal fun SocialPostMedia(
     val urls = remember(illust.pageUrls, illust.previewUrl, illust.pageCount) { resolveIllustMediaUrls(illust) }
     val shape = RoundedCornerShape(settings.cardCornerRadiusDp.coerceIn(8, 18).dp)
     val ratio = illustMediaAspectRatio(illust)
+    val socialDensityDp = settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX)
+    val singleImageMaxHeight = (socialDensityDp * 0.92f).dp
+    val tiledImageHeight = (socialDensityDp * 0.42f).coerceIn(136f, 280f).dp
     when {
         urls.isEmpty() -> Box(
             modifier = Modifier.fillMaxWidth().height(96.dp).clip(shape)
@@ -73,7 +76,7 @@ internal fun SocialPostMedia(
             SocialPostImageOverlayContent(illust, settings, compact = false, onDownload = onDownload, onOpenArtist = onOpenArtist)
         }
         urls.size == 1 -> BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val imageWidth = minOf(maxWidth, 460.dp * ratio)
+            val imageWidth = minOf(maxWidth, singleImageMaxHeight * ratio)
             SocialPostImage(
                 url = urls.single(),
                 settings = settings,
@@ -97,7 +100,7 @@ internal fun SocialPostMedia(
                     url = url,
                     settings = settings,
                     contentDescription = "第 ${index + 1} 张图片，共 ${urls.size} 张",
-                    modifier = Modifier.height(200.dp).width((200.dp * ratio).coerceIn(132.dp, 264.dp))
+                    modifier = Modifier.height(tiledImageHeight).width((tiledImageHeight * ratio).coerceIn(112.dp, 320.dp))
                         .clickable { onSelectPage(index) },
                     shape = shape,
                     overlayIllust = illust.takeIf { index == 0 },

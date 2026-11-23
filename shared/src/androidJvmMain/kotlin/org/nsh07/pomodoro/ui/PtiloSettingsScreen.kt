@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import org.nsh07.pomodoro.ui.theme.CustomColors.detailPaneTopBarColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.topBarColors
@@ -32,8 +34,6 @@ import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.domain.PtiloSettings
-import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
-import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.backup
@@ -173,7 +173,8 @@ fun PtiloSettingsScreen(
     onRunDiagnostics: () -> Unit,
     onExportJson: () -> String,
     onImportJson: (String) -> Boolean,
-    onAccountRestored: () -> Unit = {}
+    onAccountRestored: () -> Unit = {},
+    onSubPageActiveChange: (Boolean) -> Unit = {}
 ) {
     val strings = LocalPtiloStrings.current
     val isCompact = windowTier == PtiloWindowTier.PHONE
@@ -187,8 +188,19 @@ fun PtiloSettingsScreen(
     var selectedSection by remember { mutableStateOf(orderedSections.firstOrNull() ?: PtiloSettingSection.NETWORK) }
     var pendingJumpIndex by remember { mutableStateOf<Int?>(null) }
     var showDetailOnCompact by remember { mutableStateOf(false) }
+    var nestedSubPageActive by remember { mutableStateOf(false) }
     var settingSearchQuery by remember { mutableStateOf("") }
     val compactBack: (() -> Unit)? = if (isCompact) ({ showDetailOnCompact = false }) else null
+    val hasSubPage = (isCompact && showDetailOnCompact) || nestedSubPageActive
+    LaunchedEffect(hasSubPage) { onSubPageActiveChange(hasSubPage) }
+    DisposableEffect(Unit) { onDispose { onSubPageActiveChange(false) } }
+
+    // 紧凑/手机模式下进入设置二级子项后，拦截系统返回键/手势回到一级分类列表，避免直接退出整个设置页
+    PtiloPlatformBackHandler(
+        enabled = isCompact && showDetailOnCompact && !nestedSubPageActive,
+        predictiveEnabled = settings.predictiveBackEnabled,
+        onBack = { showDetailOnCompact = false }
+    )
 
     val searchMatches = remember(settingSearchQuery) {
         val q = settingSearchQuery.trim()
@@ -392,7 +404,8 @@ fun PtiloSettingsScreen(
                         onBack = compactBack,
                         initialJumpItemIndex = pendingJumpIndex,
                         onUpdateSettings = onUpdateSettings,
-                        onRunDiagnostics = onRunDiagnostics
+                        onRunDiagnostics = onRunDiagnostics,
+                        onSubPageActiveChange = { nestedSubPageActive = it }
                     )
 
                     PtiloSettingSection.THEME -> ThemeSettingsDetailPane(

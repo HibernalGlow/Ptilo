@@ -1,5 +1,8 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import org.ptilo.core.domain.PtiloSettings
 
 /** Remember the tapped page only when the user opted into page-accurate detail entry. */
@@ -16,12 +19,33 @@ internal fun PtiloSettings.rememberSocialImagePage(illustId: Long, pageIndex: In
  */
 internal object PtiloIllustPageMemory {
     private val requestedPages = mutableMapOf<Long, Int>()
+    private var latestTap: Pair<Long, Int>? = null
+    var tapSequence by mutableIntStateOf(0)
+        private set
 
     fun request(illustId: Long, pageIndex: Int) {
-        if (illustId > 0L && pageIndex > 0) requestedPages[illustId] = pageIndex
+        if (illustId <= 0L || pageIndex < 0) return
+        if (pageIndex > 0) requestedPages[illustId] = pageIndex
+        else requestedPages.remove(illustId)
+        latestTap = illustId to pageIndex
+        tapSequence++
     }
 
-    fun consume(illustId: Long): Int? = requestedPages.remove(illustId)
+    fun consume(illustId: Long): Int? {
+        if (latestTap?.first == illustId) latestTap = null
+        return requestedPages.remove(illustId)
+    }
 
-    fun clear() = requestedPages.clear()
+    fun consumeTap(illustId: Long): Int? {
+        val tap = latestTap ?: return null
+        if (tap.first != illustId) return null
+        latestTap = null
+        requestedPages.remove(illustId)
+        return tap.second
+    }
+
+    fun clear() {
+        requestedPages.clear()
+        latestTap = null
+    }
 }

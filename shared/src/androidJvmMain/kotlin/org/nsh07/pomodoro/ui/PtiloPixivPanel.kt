@@ -165,8 +165,11 @@ fun PtiloMainScreen(
     var viewerInitialPage by remember { mutableIntStateOf(0) }
     val workspaceManager = remember(activeAccountId) { WorkspaceManager() }
     var artistTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
-    fun openArtistWs(uid: Long, name: String) { if (uid > 0L) workspaceManager.openArtist(uid, name, defaultPresentation = WorkspacePresentationState(DetailPresentationStyle.SIDE_PANEL, settings.detailSidebarSide, true)) }
-    fun openNovelWs(id: Long?, title: String = "", cover: String = "", page: Int? = null) { workspaceManager.openNovel(novelId = id, novelTitle = title, coverUrl = cover, accountId = activeAccountId, markerPage = page) }
+    // 打开整屏工作区即离开详情/看图浮层：它们 zIndex(20/24) 高于工作区(18)，不清会把移动端全屏气泡盖住。
+    // 快速回顾等 SPECIAL_PANEL 不走此路径——在那种气泡上叠加详情是刻意设计。
+    fun dismissFeedOverlays() { selectedIllust = null; selectedNovel = null; viewerIllust = null }
+    fun openArtistWs(uid: Long, name: String) { if (uid > 0L) { dismissFeedOverlays(); workspaceManager.openArtist(uid, name, defaultPresentation = WorkspacePresentationState(DetailPresentationStyle.SIDE_PANEL, settings.detailSidebarSide, true)) } }
+    fun openNovelWs(id: Long?, title: String = "", cover: String = "", page: Int? = null) { dismissFeedOverlays(); workspaceManager.openNovel(novelId = id, novelTitle = title, coverUrl = cover, accountId = activeAccountId, markerPage = page) }
     fun openSpecialPanelWs(kind: SpecialPanelKind, seedUsers: List<UserSummaryDto> = emptyList(), seedCursor: String? = null) { workspaceManager.openSpecialPanel(kind, singleInstance = settings.navigation.specialBubbleSingleInstance, seedUsers = seedUsers, seedCursor = seedCursor) }
     var seriesTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var showCardCustomize by remember { mutableStateOf(false) }
@@ -175,7 +178,7 @@ fun PtiloMainScreen(
     var diagnostics by remember { mutableStateOf<DiagnosticReportDto?>(null) }
     var diagLoading by remember { mutableStateOf(false) }
     var snackbarMessage by remember { mutableStateOf<String?>(null) }
-    var showExitConfirmDialog by remember { mutableStateOf(false) }
+    var showExitConfirmDialog by remember { mutableStateOf(false) }; var settingsHasSubPage by remember { mutableStateOf(false) }
 
     LaunchedEffect(discoverState) {
         PtiloBookmarkStore.bookmarkedEvents.collect { bookmarkedIllust ->
@@ -498,19 +501,20 @@ fun PtiloMainScreen(
             val openTopBarDownloads = { if (activeTab != PtiloTab.DOWNLOADS) quickBackTab = activeTab; tasks = downloadUseCases.listTasks().data?.items.orEmpty(); activeTab = PtiloTab.DOWNLOADS }
             val openTopBarSettings = { if (activeTab != PtiloTab.SETTINGS) quickBackTab = activeTab; activeTab = PtiloTab.SETTINGS }
             val openTopBarAccount = { if (authStatus?.authenticated == true && authStatus?.activeAccount != null) showPersonalProfile = true else showAuthDialog = true }
-            val collapsedTopBarActions = if (useMobileCollapsibleTopBar) buildCollapsedTopBarActions(activeTab, settings, activeDownloadCount, authStatus, openTopBarSearch, openTopBarQuickReview, openTopBarDownloads, openTopBarSettings, openTopBarAccount) { mobileTopBarScrollState.expand() } else null
+            val quickSync = rememberPtiloQuickSyncController(activeAccountId, settings, { settings = it; settingsRepository.save(it) }, { snackbarMessage = it })
+            val collapsedTopBarActions = if (useMobileCollapsibleTopBar) buildCollapsedTopBarActions(activeTab, settings, activeDownloadCount, authStatus, openTopBarSearch, openTopBarQuickReview, openTopBarDownloads, openTopBarSettings, openTopBarAccount, quickSync.isSyncing, quickSync.triggerSync) { mobileTopBarScrollState.expand() } else null
             val renderMainTopBar: @Composable (Boolean) -> Unit = { applyStatusBars ->
-                PtiloMainTopBar(
-                    activeTab = activeTab, settings = settings, windowTier = windowTier, effectiveSidebar = effectiveSidebar,
-                    authStatus = authStatus, snackbarMessage = snackbarMessage, searchQuery = searchQuery, activeDownloadCount = activeDownloadCount,
-                    showBackButton = isInMeSub || isInQuickTopBarPage, applyStatusBarsPadding = applyStatusBars,
-                    subPageTitle = when { isInMeSub -> meSubDest.title; isInQuickTopBarPage -> activeTab.label(strings); else -> null },
+                PtiloMainTopBarSlot(
+                    activeTab = activeTab, meSubDest = meSubDest, isInMeSub = isInMeSub, isInQuickTopBarPage = isInQuickTopBarPage,
+                    applyStatusBars = applyStatusBars, settings = settings, dockProfile = dockProfile, windowTier = windowTier,
+                    effectiveSidebar = effectiveSidebar, authStatus = authStatus, snackbarMessage = snackbarMessage,
+                    searchQuery = searchQuery, activeDownloadCount = activeDownloadCount, quickSync = quickSync,
+                    workspaceManager = workspaceManager,
                     onBack = { if (isInMeSub) meSubDest = MeSubDestination.ROOT else if (isInQuickTopBarPage) activeTab = quickBackTab },
                     onSearchQueryChange = { searchQuery = it; activePresetId = null },
                     onSubmitSearch = { q -> openTopBarSearch(); executeSearch(q, append = false) },
-                    onOpenSearchPage = openTopBarSearch, onOpenQuickReview = openTopBarQuickReview, onOpenDownloads = openTopBarDownloads,
-                    onOpenSettings = openTopBarSettings, onAccountClick = openTopBarAccount,
-                    workspaceBubbleSlot = { PtiloTopBarWorkspaceBubble(workspaceManager, settings, dockProfile.mobileBubblePlacement) }
+                    onOpenSearchPage = openTopBarSearch, onOpenQuickReview = openTopBarQuickReview,
+                    onOpenDownloads = openTopBarDownloads, onOpenSettings = openTopBarSettings, onAccountClick = openTopBarAccount,
                 )
             }
             Box(modifier = Modifier.fillMaxSize()) {
@@ -596,7 +600,7 @@ fun PtiloMainScreen(
                                             }
                                             res.ok
                                         },
-                                        onAccountRestored = { refreshAuth() }
+                                        onAccountRestored = { refreshAuth() }, onSubPageActiveChange = { settingsHasSubPage = it }
                                     )
                                 }
 
@@ -689,63 +693,58 @@ fun PtiloMainScreen(
                                         onSearch = { executeSearch(it, append = false) },
                                         onTogglePinQuery = { q ->
                                             val nextPinned = if (q in settings.pinnedSearches) settings.pinnedSearches - q else (listOf(q) + settings.pinnedSearches).take(16)
-                                            val updated = settings.copy(search = settings.search.copy(pinnedSearches = nextPinned))
-                                            settings = updated
-                                            settingsRepository.save(updated)
+                                            settings = settings.copy(search = settings.search.copy(pinnedSearches = nextPinned)).also(settingsRepository::save)
                                         },
                                         onClearSearchHistory = {
-                                            val updated = settings.copy(search = settings.search.copy(searchHistory = emptyList()))
-                                            settings = updated
-                                            settingsRepository.save(updated)
+                                            settings = settings.copy(search = settings.search.copy(searchHistory = emptyList())).also(settingsRepository::save)
+                                        },
+                                        onRemoveSearchHistoryItem = { item ->
+                                            settings = settings.copy(search = settings.search.copy(searchHistory = settings.searchHistory.filterNot { it == item })).also(settingsRepository::save)
                                         },
                                         onLoadMore = { executeSearch(searchQuery, append = true) },
                                         onSortChange = { novelSort = it; executeSearch() },
                                         onSavePreset = { presetName, autoCheck ->
                                             val savedFilter = searchFilterV3.withKeywordBucketFrom(searchQuery)
-                                            val newPreset = buildNewSearchPreset(
-                                                presetName = presetName,
-                                                query = searchQuery,
-                                                filter = savedFilter,
-                                                currentItems = presetFirstPage?.itemsFor(activeAccountId, searchQuery, savedFilter),
-                                                autoCheck = autoCheck
+                                            val (updated, newPreset) = addSearchPresetToSettings(
+                                                settings, presetName, searchQuery, savedFilter,
+                                                presetFirstPage?.itemsFor(activeAccountId, searchQuery, savedFilter), autoCheck
                                             )
-                                            val updated = settings.copy(
-                                                search = settings.search.copy(
-                                                    searchPresets = listOf(newPreset) + settings.searchPresets.take(29),
-                                                ),
-                                            )
-                                            settings = updated
-                                            settingsRepository.save(updated)
-                                            activePresetId = newPreset.id
-                                            snackbarMessage = "已保存搜索预设「$presetName」"
+                                            settings = updated; settingsRepository.save(updated); PresetCollectionPlatform.settingsChanged()
+                                            activePresetId = newPreset.id; snackbarMessage = "已保存搜索预设「$presetName」"
+                                        },
+                                        onOverwritePresetWithCurrent = { target ->
+                                            val savedFilter = searchFilterV3.withKeywordBucketFrom(searchQuery)
+                                            updateSearchPresetInSettings(
+                                                settings, target.id, target.name, searchQuery, savedFilter, target.autoCheckEnabled,
+                                                presetFirstPage?.itemsFor(activeAccountId, searchQuery, savedFilter)
+                                            )?.let { (updated, updatedPreset) ->
+                                                settings = updated; settingsRepository.save(updated); PresetCollectionPlatform.settingsChanged()
+                                                activePresetId = updatedPreset.id; snackbarMessage = "已将当前条件更新到预设「${updatedPreset.name}」"
+                                            }
+                                        },
+                                        onUpdatePreset = { presetId, name, presetQuery, filter, autoCheck ->
+                                            val savedFilter = filter.withKeywordBucketFrom(presetQuery)
+                                            updateSearchPresetInSettings(
+                                                settings, presetId, name, presetQuery, savedFilter, autoCheck,
+                                                presetFirstPage?.itemsFor(activeAccountId, presetQuery, savedFilter)
+                                            )?.let { (updated, updatedPreset) ->
+                                                settings = updated; settingsRepository.save(updated); PresetCollectionPlatform.settingsChanged()
+                                                if (activePresetId == presetId) { searchQuery = updatedPreset.query; searchFilterV3 = savedFilter }
+                                                snackbarMessage = "已更新搜索预设「${updatedPreset.name}」"
+                                            }
                                         },
                                         onApplyPreset = { preset ->
-                                            val appliedFilter = filterFromSearchPreset(preset)
-                                            searchMode = 0
-                                            activePresetId = preset.id
-                                            executeSearch(
-                                                query = preset.query,
-                                                filterOverride = appliedFilter
-                                            )
+                                            searchMode = 0; activePresetId = preset.id
+                                            executeSearch(query = preset.query, filterOverride = filterFromSearchPreset(preset))
                                         },
                                         onDeletePreset = { presetId ->
-                                            val updated = settings.copy(
-                                                search = settings.search.copy(
-                                                    searchPresets = settings.searchPresets.filterNot { it.id == presetId },
-                                                ),
-                                            )
-                                            settings = updated
-                                            settingsRepository.save(updated)
+                                            settings = deleteSearchPresetFromSettings(settings, presetId).also(settingsRepository::save)
+                                            PresetCollectionPlatform.settingsChanged()
                                             if (activePresetId == presetId) activePresetId = null
                                             snackbarMessage = "已删除搜索预设"
                                         },
                                         onTogglePresetAutoCheck = { presetId ->
-                                            val updatedPresets = settings.searchPresets.map { p ->
-                                                if (p.id == presetId) p.copy(autoCheckEnabled = !p.autoCheckEnabled) else p
-                                            }
-                                            val updated = settings.copy(search = settings.search.copy(searchPresets = updatedPresets))
-                                            settings = updated
-                                            settingsRepository.save(updated)
+                                            settings = toggleSearchPresetAutoCheckInSettings(settings, presetId).also(settingsRepository::save)
                                         },
                                         onCheckPresetsNow = { presetChecks.run(true) },
                                         onOpenLogin = { showAuthDialog = true },
@@ -912,6 +911,8 @@ fun PtiloMainScreen(
                         onTabSelect = ::handleSelectTab,
                         onOpenDockCustomize = { showDockCustomize = true },
                         activeDownloadCount = activeDownloadCount,
+                        isSyncing = quickSync.isSyncing,
+                        onTriggerSync = quickSync.triggerSync,
                         onOpenQuickReview = openTopBarQuickReview,
                         onOpenDownloads = openTopBarDownloads,
                         onOpenSettings = openTopBarSettings,
@@ -981,7 +982,7 @@ fun PtiloMainScreen(
             settings = settings,
             hasModalOverlay = reader.target != null || viewerIllust != null || selectedIllust != null || selectedNovel != null || showAuthDialog || showPersonalProfile ||
                 showFollowingUsers || showCardCustomize || showDockCustomize || seriesTarget != null || artistTarget != null,
-            showExitConfirmDialog = showExitConfirmDialog,
+            hasNestedSubPage = settingsHasSubPage, showExitConfirmDialog = showExitConfirmDialog,
             onPopMeSub = { meSubDest = MeSubDestination.ROOT },
             onPopQuickTopBarPage = { activeTab = quickBackTab },
             onRequestExitConfirm = { showExitConfirmDialog = true },

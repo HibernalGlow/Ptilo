@@ -2,6 +2,7 @@ package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,24 +53,45 @@ internal fun PtiloIllustFeedLayout(
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
     modifier: Modifier = Modifier,
+    multiSelectMode: Boolean = false,
+    selectedIds: Set<Long> = emptySet(),
+    onLongClickIllust: ((IllustSummaryDto) -> Unit)? = null,
     itemKey: (Int, IllustSummaryDto) -> Any = { _, illust -> illust.id },
     loadMoreLabel: String = "加载更多作品",
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
-    itemContent: @Composable (IllustSummaryDto, @Composable () -> Unit) -> Unit = { _, card -> card() }
+    itemContent: @Composable (IllustSummaryDto, @Composable () -> Unit) -> Unit = { _, card -> card() },
+    onViewportChange: ((Int, Int) -> Unit)? = null
 ) {
     val card: @Composable (IllustSummaryDto) -> Unit = { illust ->
         itemContent(illust) {
-            val selected = illust.id == selectedId
+            val selected = if (multiSelectMode) illust.id in selectedIds else illust.id == selectedId
             val open = { onSelectIllust(illust) }
             val openPage = { index: Int ->
-                settings.rememberSocialImagePage(illust.id, index)
+                if (!multiSelectMode) settings.rememberSocialImagePage(illust.id, index)
                 open()
             }
             val download = { onQuickDownload(illust) }
+            val longClick = onLongClickIllust?.let { handler -> { handler(illust) } }
             when (layoutMode) {
-                FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(illust, settings, selected, open, download)
-                FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(illust, settings, selected, open, download, onSelectPage = openPage)
+                FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(
+                    illust = illust,
+                    settings = settings,
+                    selected = selected,
+                    multiSelectMode = multiSelectMode,
+                    onClick = open,
+                    onLongClick = longClick,
+                    onDownload = download
+                )
+                FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(
+                    illust = illust,
+                    settings = settings,
+                    selected = selected,
+                    onClick = open,
+                    onDownload = download,
+                    onSelectPage = openPage,
+                    onLongClick = longClick
+                )
             }
         }
     }
@@ -92,6 +114,7 @@ internal fun PtiloIllustFeedLayout(
     when {
         layoutMode == FeedLayoutMode.MASONRY -> {
             val state = rememberLazyStaggeredGridState()
+            ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
             FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
                 with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
             }
@@ -127,27 +150,37 @@ internal fun PtiloIllustFeedLayout(
             renderPost = card
         )
         settings.socialPostColumnMode == SocialPostColumnMode.DOUBLE -> {
-            val state = rememberLazyGridState()
-            FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
-                with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
-            }
-            LazyVerticalGrid(
-                state = state,
-                columns = GridCells.Fixed(2),
-                contentPadding = padding,
-                horizontalArrangement = arrangement,
-                verticalArrangement = arrangement,
-                modifier = modifier.fillMaxSize()
-            ) {
-                if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
-                itemsIndexed(items, key = itemKey, span = { _, illust ->
-                    GridItemSpan(socialPostSpan(illust, maxLineSpan))
-                }) { _, illust -> card(illust) }
-                if (endContent != null) item(span = { GridItemSpan(maxLineSpan) }) { endContent() }
+            val socialMinWidth = settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX).dp
+            BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+                val columns = if (maxWidth >= socialMinWidth * 2 + spacing) {
+                    GridCells.Adaptive(minSize = socialMinWidth)
+                } else {
+                    GridCells.Fixed(2)
+                }
+                val state = rememberLazyGridState()
+                ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
+                FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
+                    with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
+                }
+                LazyVerticalGrid(
+                    state = state,
+                    columns = columns,
+                    contentPadding = padding,
+                    horizontalArrangement = arrangement,
+                    verticalArrangement = arrangement,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
+                    itemsIndexed(items, key = itemKey, span = { _, illust ->
+                        GridItemSpan(socialPostSpan(illust, maxLineSpan))
+                    }) { _, illust -> card(illust) }
+                    if (endContent != null) item(span = { GridItemSpan(maxLineSpan) }) { endContent() }
+                }
             }
         }
         else -> {
             val state = rememberLazyListState()
+            ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
             FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
                 with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
             }

@@ -347,25 +347,19 @@ fun PtiloAiEnhanceDialogDesktop(
                         }
                     }
 
-                    // 核心模式切换选项卡
-                    PrimaryTabRow(
-                        selectedTabIndex = selectedType.ordinal,
-                        containerColor = colorScheme.surfaceContainerHigh,
-                        divider = {}
-                    ) {
-                        PtiloAiEnhanceType.entries.forEach { type ->
-                            Tab(
-                                selected = selectedType == type,
-                                onClick = {
-                                    if (!isProcessing) {
-                                        selectedType = type
-                                        enhanceResult = null
-                                    }
-                                },
-                                text = { Text(type.title, style = typography.titleSmall) }
-                            )
-                        }
-                    }
+                    // 核心模式切换选项卡（Material 3 Expressive Connected Button Group）
+                    PtiloConnectedTabGroup(
+                        items = PtiloAiEnhanceType.entries,
+                        selectedItem = selectedType,
+                        label = { it.title },
+                        onSelect = { type ->
+                            if (!isProcessing) {
+                                selectedType = type
+                                enhanceResult = null
+                            }
+                        },
+                        fillWidth = true
+                    )
 
                     // 中部交互视窗：对比滑动器 (Split-view Comparison View)
                     Box(

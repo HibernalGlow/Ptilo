@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
@@ -18,14 +19,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * 窄屏安全的 Tomato Expressive 分段 / 页签导航条：
+ * 窄屏安全的 Material 3 Expressive Connected Button Group 导航条：
  * - 手机端可横向滚动并自动滚动至选中项，避免文字裁切；
- * - 每个页签采用 M3E `ToggleButton` 状态形变（未选中方圆 `shapes.medium` → 按压 `shapes.small` → 选中胶囊 `CircleShape`）。
+ * - 相邻项以 `ConnectedSpaceBetween` 紧凑衔接，首尾呈半椭圆朝向，选中态平滑形变为完整椭圆。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PtiloMobileTabStrip(
     selectedIndex: Int,
@@ -44,7 +50,7 @@ fun PtiloMobileTabStrip(
     LazyRow(
         state = state,
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
@@ -56,8 +62,19 @@ fun PtiloMobileTabChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    index: Int = -1,
+    count: Int = 0
 ) {
+    val resolvedShapes = if (index in 0 until count) {
+        ptiloConnectedTabShapes(index, count)
+    } else {
+        ToggleButtonShapes(
+            shape = shapes.medium,
+            pressedShape = shapes.small,
+            checkedShape = CircleShape
+        )
+    }
     ToggleButton(
         checked = selected,
         onCheckedChange = { onClick() },
@@ -67,17 +84,15 @@ fun PtiloMobileTabChip(
             checkedContainerColor = colorScheme.primaryContainer,
             checkedContentColor = colorScheme.onPrimaryContainer
         ),
-        shapes = ToggleButtonShapes(
-            shape = shapes.medium,
-            pressedShape = shapes.small,
-            checkedShape = CircleShape
-        ),
+        shapes = resolvedShapes,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-        modifier = modifier
+        modifier = modifier.semantics { role = Role.Tab }
     ) {
         Text(
             text = label,
-            style = typography.labelLarge,
+            style = typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            ),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis

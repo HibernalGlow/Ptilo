@@ -35,6 +35,7 @@ import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.cardInformation
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.archive_filled
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.download
@@ -96,6 +97,8 @@ internal fun PtiloIllustMasonryCard(
     }
     val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
     val bookmarked = bookmarkOverrides[illust.id] ?: illust.isBookmarked
+    val keptIds by PtiloKeepStore.keptIds.collectAsState()
+    val isKept = keptIds.contains(illust.id)
     // 接口已明确说收藏着的条目，补进本地快照，供推荐历史等冷启动场景使用。
     if (!LocalInspectionMode.current) {
         LaunchedEffect(illust.id, illust.isBookmarked, bookmarked) {
@@ -179,6 +182,26 @@ internal fun PtiloIllustMasonryCard(
                             Surface(shape = RoundedCornerShape(8.dp), color = colorScheme.errorContainer) {
                                 Text("R-18", style = typography.labelSmall, color = colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
                             }
+                        }
+                    }
+                }
+                if (isKept && !multiSelectMode) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colorScheme.secondaryContainer.copy(alpha = 0.92f),
+                        contentColor = colorScheme.onSecondaryContainer,
+                        tonalElevation = 2.dp,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.archive_filled),
+                                contentDescription = "已留存",
+                                modifier = Modifier.size(13.dp)
+                            )
                         }
                     }
                 }

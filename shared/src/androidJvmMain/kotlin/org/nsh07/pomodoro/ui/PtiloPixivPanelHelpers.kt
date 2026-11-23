@@ -201,6 +201,76 @@ internal fun buildNewSearchPreset(
     filterV3 = filter,
 )
 
+/**
+ * 更新已有搜索预设：保留 `id` 与本地采集配置 `collectionConfig`。
+ * 若仅修改名称或自动检查开关，保留已有首屏快照与未读数；若检索词或筛选条件发生变化，
+ * 则优先用匹配的当前首屏结果重新建立基线，否则重置基线等待下次检查。
+ */
+internal fun updateSearchPreset(
+    existing: SearchPreset,
+    name: String,
+    query: String,
+    filter: ShaftSearchFilterV3,
+    autoCheck: Boolean,
+    currentItems: List<IllustSummaryDto>? = null
+): SearchPreset {
+    val trimmedQuery = query.trim()
+    val finalName = name.trim().ifBlank { trimmedQuery.ifBlank { existing.name } }
+    val normalizedFilter = filter.withKeywordBucketFrom(trimmedQuery)
+    val criteriaChanged = shaftSearchKeyword(existing.query) != shaftSearchKeyword(trimmedQuery) ||
+        filterFromSearchPreset(existing) != normalizedFilter
+    val legacy = normalizedFilter.toLegacySearchState()
+    return existing.copy(
+        name = finalName,
+        query = trimmedQuery,
+        sort = legacy.sort,
+        searchTarget = legacy.searchTarget,
+        aiFilter = legacy.ai,
+        r18Filter = legacy.r18,
+        sizeFilter = legacy.size,
+        minBookmarks = legacy.minBookmarks,
+        dateRangeLabel = legacy.dateRangeLabel,
+        startDate = legacy.startDate,
+        endDate = legacy.endDate,
+        autoCheckEnabled = autoCheck,
+        filterV3 = normalizedFilter,
+        lastKnownCount = when {
+            !criteriaChanged -> existing.lastKnownCount
+            currentItems != null -> currentItems.size
+            else -> 0
+        },
+        lastTopIllustId = when {
+            !criteriaChanged -> existing.lastTopIllustId
+            currentItems != null -> currentItems.firstOrNull()?.id
+            else -> null
+        },
+        lastWorkIds = when {
+            !criteriaChanged -> existing.lastWorkIds
+            currentItems != null -> currentItems.presetPageIds()
+            else -> null
+        },
+        lastCheckedAt = when {
+            !criteriaChanged -> existing.lastCheckedAt
+            currentItems != null -> System.currentTimeMillis()
+            else -> 0L
+        },
+        unreadNewCount = if (criteriaChanged) 0 else existing.unreadNewCount,
+        countDelta = if (criteriaChanged) 0 else existing.countDelta,
+    )
+}
+
+/** 决定常驻「本地热度榜」当前展示的预设：显式选中 > 当前激活预设 > 首个已采集预设 > 首个预设。 */
+internal fun resolveRankingPreset(
+    presets: List<SearchPreset>,
+    selectedId: String?,
+    activeId: String?,
+    summaries: Map<String, PresetRankTotals>
+): SearchPreset? =
+    selectedId?.let { id -> presets.firstOrNull { it.id == id } }
+        ?: activeId?.let { id -> presets.firstOrNull { it.id == id } }
+        ?: presets.firstOrNull { it.id in summaries }
+        ?: presets.firstOrNull()
+
 /** Only a successful matching first page is a valid baseline (never appended or stale results). */
 internal data class SearchPresetFirstPage(
     val accountId: Long?,
@@ -235,3 +305,50 @@ internal fun syncPresetOnSearchSuccess(
         if (it.id == presetId) acknowledged else it
     }))
 }
+
+internal fun addSearchPresetToSettings(
+    settings: PtiloSettings,
+    presetName: String,
+    query: String,
+    filter: ShaftSearchFilterV3,
+    currentItems: List<IllustSummaryDto>?,
+    autoCheck: Boolean
+): Pair<PtiloSettings, SearchPreset> {
+    val savedFilter = filter.withKeywordBucketFrom(query)
+    val newPreset = buildNewSearchPreset(presetName, query, savedFilter, currentItems, autoCheck)
+    val updated = settings.copy(
+        search = settings.search.copy(searchPresets = listOf(newPreset) + settings.searchPresets.take(29))
+    )
+    return updated to newPreset
+}
+
+internal fun updateSearchPresetInSettings(
+    settings: PtiloSettings,
+    presetId: String,
+    name: String,
+    query: String,
+    filter: ShaftSearchFilterV3,
+    autoCheck: Boolean,
+    currentItems: List<IllustSummaryDto>?
+): Pair<PtiloSettings, SearchPreset>? {
+    val existing = settings.searchPresets.firstOrNull { it.id == presetId } ?: return null
+    val updatedPreset = updateSearchPreset(existing, name, query, filter, autoCheck, currentItems)
+    val updated = settings.copy(
+        search = settings.search.copy(
+            searchPresets = settings.searchPresets.map { if (it.id == presetId) updatedPreset else it }
+        )
+    )
+    return updated to updatedPreset
+}
+
+internal fun deleteSearchPresetFromSettings(settings: PtiloSettings, presetId: String): PtiloSettings =
+    settings.copy(search = settings.search.copy(searchPresets = settings.searchPresets.filterNot { it.id == presetId }))
+
+internal fun toggleSearchPresetAutoCheckInSettings(settings: PtiloSettings, presetId: String): PtiloSettings =
+    settings.copy(
+        search = settings.search.copy(
+            searchPresets = settings.searchPresets.map { p ->
+                if (p.id == presetId) p.copy(autoCheckEnabled = !p.autoCheckEnabled) else p
+            }
+        )
+    )

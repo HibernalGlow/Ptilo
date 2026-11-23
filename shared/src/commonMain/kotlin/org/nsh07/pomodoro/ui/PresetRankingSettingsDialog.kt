@@ -56,6 +56,12 @@ internal fun PresetRankingSettingsDialog(
                     ConfigToggle("联网恢复时检查", config.onNetworkRestored) { config = config.copy(onNetworkRestored = it) }
                 }
                 ConfigToggle("保存历史快照", config.captureSnapshots) { config = config.copy(captureSnapshots = it) }
+                ConfigToggle("采集不限时间范围", config.unrestrictedTimeRange) { config = config.copy(unrestrictedTimeRange = it) }
+                Text(
+                    "开启后点击「立即更新 / 补采」将忽略预设日期限制，直接按最新全量采集。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 labels.forEachIndexed { i, label ->
                     OutlinedTextField(
                         values[i],

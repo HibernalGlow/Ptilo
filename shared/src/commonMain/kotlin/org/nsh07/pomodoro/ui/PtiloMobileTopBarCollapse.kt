@@ -1,6 +1,6 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +13,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.ptilo.core.contracts.AuthStatusDto
@@ -45,17 +47,20 @@ data class PtiloCollapsedTopBarActions(
     val showDownloads: Boolean,
     val showSettings: Boolean,
     val showAccount: Boolean,
+    val showSync: Boolean = false,
+    val isSyncing: Boolean = false,
     val activeDownloadCount: Int = 0,
     val authStatus: AuthStatusDto? = null,
     val onOpenSearch: () -> Unit = {},
     val onOpenQuickReview: () -> Unit = {},
+    val onTriggerSync: () -> Unit = {},
     val onOpenDownloads: () -> Unit = {},
     val onOpenSettings: () -> Unit = {},
     val onAccountClick: () -> Unit = {},
     val onRestoreTopBar: () -> Unit = {}
 ) {
     val enabledToolCount: Int
-        get() = listOf(showSearch, showQuickReview, showDownloads, showSettings, showAccount).count { it }
+        get() = listOf(showSearch, showQuickReview, showSync, showDownloads, showSettings, showAccount).count { it }
 
     val hasAnyTool: Boolean
         get() = enabledToolCount > 0
@@ -71,6 +76,8 @@ fun buildCollapsedTopBarActions(
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     onAccountClick: () -> Unit,
+    isSyncing: Boolean = false,
+    onTriggerSync: () -> Unit = {},
     onRestoreTopBar: () -> Unit
 ): PtiloCollapsedTopBarActions {
     val showTopSearch = settings.topBarShowSearch &&
@@ -83,10 +90,13 @@ fun buildCollapsedTopBarActions(
         showDownloads = settings.topBarShowDownloads,
         showSettings = settings.topBarShowSettings,
         showAccount = settings.topBarShowAccount,
+        showSync = settings.navigation.topBarShowSync,
+        isSyncing = isSyncing,
         activeDownloadCount = activeDownloadCount,
         authStatus = authStatus,
         onOpenSearch = onOpenSearch,
         onOpenQuickReview = onOpenQuickReview,
+        onTriggerSync = onTriggerSync,
         onOpenDownloads = onOpenDownloads,
         onOpenSettings = onOpenSettings,
         onAccountClick = onAccountClick,
@@ -96,9 +106,12 @@ fun buildCollapsedTopBarActions(
 
 /**
  * 手机端标题栏嵌套滚动状态机：
- * - 仅响应用户主动滚动（NestedScrollSource.UserInput），过滤布局调整与回弹惯性；
- * - 向上滑动超过阈值（30dp）后收起顶栏，向下滑动超过阈值（18dp）后恢复顶栏；
- * - 内置 260ms 切换冷却窗口，防止临界点来回抖动。
+ * - 测量到真实顶栏高度（[topBarHeightPx] > 0）时，采用连续 1:1 跟手收起/展开模式：
+ *   1. 上滑隐藏（`onPreScroll`）：顶栏优先消费位移并带动下方 `PtiloScrollAwayHeader` 与内容区整体上移，
+ *      顶栏完全移出后同一帧把剩余位移无缝交给子级头部继续上滑，消除「先藏子组件、再藏标题栏」的割裂感；
+ *   2. 下拉恢复（`onPostScroll`）：滑回顶部时先由子级头部展开、随后顶栏无缝接力展开；列表中段下拉时顶栏亦 1:1 顺滑回现；
+ *   3. 松手惯性结束（`onPostFling`）：若停在半收起状态，自动触发弹簧吸附到完全展开或完全收起。
+ * - 未测量高度时保留原有阈值 + 冷却回退路径以兼容纯状态机单测。
  */
 @Stable
 class PtiloMobileTopBarScrollState(
@@ -110,20 +123,85 @@ class PtiloMobileTopBarScrollState(
     var isCollapsed: Boolean by mutableStateOf(false)
         private set
 
+    var topBarHeightPx: Float by mutableFloatStateOf(0f)
+        private set
+
+    var collapsePx: Float by mutableFloatStateOf(0f)
+        internal set
+
+    internal var settleTargetPx: Float? by mutableStateOf(null)
+        private set
+
+    internal var settleRequestId: Int by mutableIntStateOf(0)
+        private set
+
     private var accumulatedDelta: Float = 0f
     private var lastToggleTimeMs: Long = 0L
+
+    fun updateTopBarHeight(heightPx: Float) {
+        val safe = heightPx.coerceAtLeast(0f)
+        if (safe == topBarHeightPx) return
+        val wasZero = topBarHeightPx <= 0f
+        topBarHeightPx = safe
+        collapsePx = when {
+            safe <= 0f -> 0f
+            wasZero && isCollapsed -> safe
+            else -> collapsePx.coerceIn(0f, safe)
+        }
+        syncCollapsedFlag()
+    }
+
+    internal fun applyCollapsePx(px: Float) {
+        val maxH = topBarHeightPx.coerceAtLeast(0f)
+        collapsePx = px.coerceIn(0f, maxH)
+        syncCollapsedFlag()
+    }
+
+    internal fun clearSettle() {
+        settleTargetPx = null
+    }
+
+    private fun requestSettle(targetPx: Float) {
+        settleTargetPx = targetPx.coerceIn(0f, topBarHeightPx.coerceAtLeast(0f))
+        settleRequestId += 1
+    }
+
+    private fun cancelActiveSettle() {
+        if (settleTargetPx != null) {
+            settleTargetPx = null
+            settleRequestId += 1
+        }
+    }
+
+    private fun syncCollapsedFlag() {
+        val maxH = topBarHeightPx
+        if (maxH <= 0f) return
+        // 带迟滞回差（65% 收起 / 35% 展开），防止工具胶囊在中点附近来回闪动
+        isCollapsed = when {
+            collapsePx >= maxH * 0.65f -> true
+            collapsePx <= maxH * 0.35f -> false
+            else -> isCollapsed
+        }
+    }
 
     fun expand() {
         isCollapsed = false
         accumulatedDelta = 0f
         lastToggleTimeMs = clockMillis()
+        if (topBarHeightPx > 0f) {
+            requestSettle(0f)
+        } else {
+            collapsePx = 0f
+        }
     }
 
     fun collapse() {
-        if (enabled) {
-            isCollapsed = true
-            accumulatedDelta = 0f
-            lastToggleTimeMs = clockMillis()
+        if (!enabled) return
+        isCollapsed = true
+        accumulatedDelta = 0f
+        lastToggleTimeMs = clockMillis()
+        if (topBarHeightPx > 0f) {
+            requestSettle(topBarHeightPx)
         }
     }
 
@@ -131,15 +209,60 @@ class PtiloMobileTopBarScrollState(
         isCollapsed = false
         accumulatedDelta = 0f
         lastToggleTimeMs = 0L
+        collapsePx = 0f
+        cancelActiveSettle()
     }
 
     val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (!enabled) return Offset.Zero
+            val maxH = topBarHeightPx
+            if (maxH <= 0f) return Offset.Zero
+            // 仅在向上推（available.y < 0）时由顶栏先消费：顶栏与下方子头部作为一整块刚体一同上滑，
+            // 顶栏完全移出后同一帧剩余位移无缝交接给子级 PtiloScrollAwayHeader。
+            if (available.y >= 0f) return Offset.Zero
+            cancelActiveSettle()
+            val next = (collapsePx - available.y).coerceIn(0f, maxH)
+            val consumed = next - collapsePx
+            if (consumed == 0f) return Offset.Zero
+            collapsePx = next
+            syncCollapsedFlag()
+            return Offset(0f, -consumed)
+        }
+
         override fun onPostScroll(
             consumed: Offset,
             available: Offset,
             source: NestedScrollSource
         ): Offset {
-            if (!enabled || source != NestedScrollSource.UserInput) return Offset.Zero
+            if (!enabled) return Offset.Zero
+            val maxH = topBarHeightPx
+            if (maxH > 0f) {
+                // 1) 列表滚回顶部且子级头部已展开后，剩余下拉位移（available.y > 0）无缝接力拉出顶栏
+                if (available.y > 0f && collapsePx > 0f) {
+                    cancelActiveSettle()
+                    val next = (collapsePx - available.y).coerceIn(0f, maxH)
+                    val delta = collapsePx - next
+                    if (delta > 0f) {
+                        collapsePx = next
+                        syncCollapsedFlag()
+                        return Offset(0f, delta)
+                    }
+                }
+                // 2) 列表中段主动下拉（consumed.y > 0）时，顶栏同步 1:1 顺滑回现，无阈值突变感
+                if (source == NestedScrollSource.UserInput && consumed.y > 0f && collapsePx > 0f) {
+                    cancelActiveSettle()
+                    val next = (collapsePx - consumed.y).coerceIn(0f, maxH)
+                    if (next != collapsePx) {
+                        collapsePx = next
+                        syncCollapsedFlag()
+                    }
+                }
+                return Offset.Zero
+            }
+
+            // 未测量高度时的阈值回退模式（供无布局单测验证）
+            if (source != NestedScrollSource.UserInput) return Offset.Zero
             val dy = consumed.y
             if (dy == 0f) return Offset.Zero
             val now = clockMillis()
@@ -165,6 +288,22 @@ class PtiloMobileTopBarScrollState(
             }
             return Offset.Zero
         }
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            val maxH = topBarHeightPx
+            if (!enabled || maxH <= 0f) return Velocity.Zero
+            // 松手停在半收起状态时，按速度方向或中线弹簧吸附至完全展开/收起，避免顶栏半截悬停
+            if (collapsePx > 0.5f && collapsePx < maxH - 0.5f) {
+                val target = when {
+                    consumed.y < -300f -> maxH
+                    consumed.y > 300f -> 0f
+                    collapsePx >= maxH * 0.5f -> maxH
+                    else -> 0f
+                }
+                requestSettle(target)
+            }
+            return Velocity.Zero
+        }
     }
 }
 
@@ -186,8 +325,8 @@ fun rememberPtiloMobileTopBarScrollState(enabled: Boolean): PtiloMobileTopBarScr
 /**
  * 手机端零重排可收起顶栏容器：
  * - 不通过 Scaffold topBar 逐帧改动子容器高度（避免 LazyVerticalStaggeredGrid 与 SubcomposeLayout 每帧重排卡死）；
- * - 顶栏与内容区均通过 GPU `graphicsLayer { translationY }` + `alpha` 配合 `motionScheme.defaultSpatialSpec()` 弹簧联动；
- * - 仅在本组件内部读取 `scrollState.isCollapsed`，避免触发外层主界面重组。
+ * - 拖拽期间顶栏与内容区通过 GPU `graphicsLayer { translationY }` 直接 1:1 读取 `scrollState.collapsePx`，零重组、零延迟；
+ * - 松手或手动展开/收起时，由 `motionScheme.defaultSpatialSpec()` 弹簧丝滑吸附至目标位置。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -200,11 +339,24 @@ fun PtiloMobileCollapsibleTopBarContainer(
 ) {
     val motion = motionScheme
     var topBarHeightPx by remember { mutableIntStateOf(0) }
-    val collapseProgress by animateFloatAsState(
-        targetValue = if (scrollState.isCollapsed) 1f else 0f,
-        animationSpec = motion.defaultSpatialSpec(),
-        label = "mobile_topbar_collapse_progress"
-    )
+
+    LaunchedEffect(scrollState.settleRequestId) {
+        val target = scrollState.settleTargetPx ?: return@LaunchedEffect
+        val start = scrollState.collapsePx
+        if (kotlin.math.abs(start - target) <= 0.5f) {
+            scrollState.applyCollapsePx(target)
+            scrollState.clearSettle()
+            return@LaunchedEffect
+        }
+        animate(
+            initialValue = start,
+            targetValue = target,
+            animationSpec = motion.defaultSpatialSpec()
+        ) { value, _ ->
+            scrollState.applyCollapsePx(value)
+        }
+        scrollState.clearSettle()
+    }
 
     Box(
         modifier = modifier
@@ -216,8 +368,9 @@ fun PtiloMobileCollapsibleTopBarContainer(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val shift = (1f - collapseProgress).coerceAtLeast(0f) * topBarHeightPx
-                    translationY = shift
+                    val h = topBarHeightPx.toFloat()
+                    val c = scrollState.collapsePx.coerceIn(0f, h)
+                    translationY = (h - c).coerceAtLeast(0f)
                 }
         ) {
             content()
@@ -231,12 +384,16 @@ fun PtiloMobileCollapsibleTopBarContainer(
                 .onSizeChanged { size ->
                     if (size.height > 0 && size.height != topBarHeightPx) {
                         topBarHeightPx = size.height
+                        scrollState.updateTopBarHeight(size.height.toFloat())
                     }
                 }
                 .graphicsLayer {
-                    val progress = collapseProgress.coerceIn(0f, 1.15f)
-                    translationY = -progress * topBarHeightPx
-                    alpha = (1f - progress * 1.15f).coerceIn(0f, 1f)
+                    val h = topBarHeightPx.toFloat()
+                    val c = scrollState.collapsePx.coerceIn(0f, h)
+                    translationY = -c
+                    val progress = if (h > 0f) (c / h).coerceIn(0f, 1f) else 0f
+                    // 前 72% 保持实体随手指整体滑出，仅在末尾柔和淡出，避免视觉割裂
+                    alpha = if (progress <= 0.72f) 1f else (1f - (progress - 0.72f) / 0.28f).coerceIn(0f, 1f)
                 }
                 .background(containerColor)
         ) {

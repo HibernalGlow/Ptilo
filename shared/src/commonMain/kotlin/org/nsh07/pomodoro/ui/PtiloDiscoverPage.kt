@@ -127,7 +127,7 @@ fun DiscoverPage(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
 
-        // 一级 Expressive 分段导航（支持自定义顺序；手机档改为可横向滚动的胶囊标签，避免文字被裁切）
+        // 一级 Expressive Connected Button Group 分段导航（支持自定义顺序）
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -144,21 +144,21 @@ fun DiscoverPage(
                         PtiloMobileTabChip(
                             label = ch.label,
                             selected = channel == ch,
-                            onClick = { onSelectChannel(ch) }
+                            onClick = { onSelectChannel(ch) },
+                            index = index,
+                            count = orderedChannels.size
                         )
                     }
                 }
             } else {
-                SingleChoiceSegmentedButtonRow {
-                    orderedChannels.forEachIndexed { index, ch ->
-                        SegmentedButton(
-                            selected = channel == ch,
-                            onClick = { onSelectChannel(ch) },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = orderedChannels.size),
-                            label = { Text(ch.label, maxLines = 1) }
-                        )
-                    }
-                }
+                PtiloConnectedTabGroup(
+                    items = orderedChannels,
+                    selectedItem = channel,
+                    label = { it.label },
+                    onSelect = onSelectChannel,
+                    scrollable = true,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
                 Spacer(Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -167,56 +167,35 @@ fun DiscoverPage(
                 if (!isLoggedIn && !isCompact) {
                     FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) { Text("登录解锁完整排行") }
                 }
-                FilledTonalIconButton(onClick = onRefresh, enabled = !isLoading, shapes = IconButtonDefaults.shapes()) {
-                    Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
-                }
+                PtiloExpressiveIconAction(
+                    icon = Res.drawable.refresh,
+                    contentDescription = "刷新",
+                    onClick = onRefresh,
+                    enabled = !isLoading,
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                    morphGroupKey = "discover_refresh",
+                    morphIndex = 0
+                )
             }
         }
 
-        val periodChip: @Composable (RankingPeriod) -> Unit = { p ->
-            ToggleButton(
-                checked = p == period,
-                onCheckedChange = { if (it) onSelectPeriod(p) },
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = colorScheme.surfaceContainerHigh,
-                    contentColor = colorScheme.onSurfaceVariant,
-                    checkedContainerColor = colorScheme.secondaryContainer,
-                    checkedContentColor = colorScheme.onSecondaryContainer
-                ),
-                shapes = ToggleButtonShapes(
-                    shape = shapes.medium,
-                    pressedShape = shapes.small,
-                    checkedShape = CircleShape
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
-            ) {
-                Text("${p.label}榜", style = typography.labelLarge, maxLines = 1, softWrap = false)
-            }
-        }
-
-        // 二级榜单周期条：仅在「排行榜」频道下以弹簧动效展开，选中胶囊形变（支持自定义顺序）
+        // 二级榜单周期条：仅在「排行榜」频道下以弹簧动效展开，采用 Connected Button Group 半椭圆朝向形变
         AnimatedVisibility(
             visible = channel == DiscoverChannel.RANKING,
             enter = fadeIn(motion.fastEffectsSpec()) + expandVertically(motion.defaultSpatialSpec()),
             exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())
         ) {
-            if (isCompact) {
-                // 手机档自动换行，五个周期全部可见，不再有被裁掉一半的胶囊
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    orderedPeriods.forEach { periodChip(it) }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    orderedPeriods.forEach { periodChip(it) }
-                }
-            }
+            PtiloConnectedTabGroup(
+                items = orderedPeriods,
+                selectedItem = period,
+                label = { "${it.label}榜" },
+                onSelect = onSelectPeriod,
+                scrollable = true,
+                checkedContainerColor = colorScheme.secondaryContainer,
+                checkedContentColor = colorScheme.onSecondaryContainer,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         if (error != null && items.isNotEmpty()) {

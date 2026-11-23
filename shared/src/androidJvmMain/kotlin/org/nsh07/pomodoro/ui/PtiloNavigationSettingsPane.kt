@@ -20,6 +20,7 @@ import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.withDockProfile
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
+import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.download
@@ -45,12 +46,12 @@ internal fun NavigationSettingsDetailPane(
     fun updateDockVisibility(tab: PtiloTab, visible: Boolean) {
         onUpdateSettings(settings.withDockProfile(ptiloDockPlatform, dockProfile.withTabVisibility(tab, visible)))
     }
-    val gestureIndex = if (settings.navigation.specialPanelBubblesEnabled) 23 else 20
+    val gestureIndex = if (settings.navigation.specialPanelBubblesEnabled) 24 else 21
     val jumpSections = remember(gestureIndex) {
         listOf(
             SettingJumpSection("Dock 与快捷入口", 0, Res.drawable.menu),
             SettingJumpSection("顶部标题栏", 7, Res.drawable.view_day),
-            SettingJumpSection("第三种气泡", 17, Res.drawable.bolt),
+            SettingJumpSection("第三种气泡", 18, Res.drawable.bolt),
             SettingJumpSection("系统手势与返回", gestureIndex, Res.drawable.arrow_back)
         )
     }
@@ -154,7 +155,7 @@ internal fun NavigationSettingsDetailPane(
                 title = "允许标题栏跟随上滑",
                 description = "手机端上滑浏览时自动收起顶部标题栏，并将已开启的工具收进底栏右上角（存在工作区气泡时自动融合）",
                 index = 0,
-                count = 8,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarHideOnScroll = it))) }
             )
         }
@@ -166,7 +167,7 @@ internal fun NavigationSettingsDetailPane(
                 title = "顶栏显示应用图标与名称",
                 description = "在顶部标题栏左侧展示 Ptilo Expressive 徽标",
                 index = 1,
-                count = 8,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowLogo = it))) }
             )
         }
@@ -178,7 +179,7 @@ internal fun NavigationSettingsDetailPane(
                 title = "顶栏显示搜索框",
                 description = "搜索未作为独立 Tab 时，直接在顶部标题栏提供搜索输入",
                 index = 2,
-                count = 8,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowSearch = it))) }
             )
         }
@@ -190,55 +191,67 @@ internal fun NavigationSettingsDetailPane(
                 title = "顶栏显示「快速回顾」小图标",
                 description = "在顶栏右侧展示快速回顾快捷按钮（按特殊气泡设置自动以气泡或独立页打开）",
                 index = 3,
-                count = 8,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowQuickReview = it))) }
             )
         }
         // 12
         item {
             ExpressiveSwitchItem(
+                checked = settings.navigation.topBarShowSync,
+                icon = Res.drawable.backup,
+                title = "固定「同步」快捷按钮",
+                description = "在移动端顶部标题栏与桌面端下侧栏固定显示同步按钮，点击即可触发一次云端/阅读同步",
+                index = 4,
+                count = 9,
+                onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowSync = it))) }
+            )
+        }
+        // 13
+        item {
+            ExpressiveSwitchItem(
                 checked = settings.topBarShowDownloads,
                 icon = Res.drawable.download,
                 title = "顶栏显示「下载」小图标",
                 description = "在顶栏右侧展示 Expressive 风格下载快捷图标与任务角标",
-                index = 4,
-                count = 8,
+                index = 5,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowDownloads = it))) }
             )
         }
-        // 13
+        // 14
         item {
             ExpressiveSwitchItem(
                 checked = settings.topBarShowSettings,
                 icon = Res.drawable.settings,
                 title = "顶栏显示「设置」小图标",
                 description = "在顶栏右侧展示 Expressive 风格设置快捷图标",
-                index = 5,
-                count = 8,
+                index = 6,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowSettings = it))) }
             )
         }
-        // 14
+        // 15
         item {
             ExpressiveSwitchItem(
                 checked = settings.topBarShowAccount,
                 icon = Res.drawable.bolt,
                 title = "顶栏显示账号入口",
                 description = "默认收起在「我的」页面中，开启后在顶栏右侧展示快捷账号按钮",
-                index = 6,
-                count = 8,
+                index = 7,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowAccount = it))) }
             )
         }
-        // 15
+        // 16
         item {
             ExpressiveSwitchItem(
                 checked = settings.topBarShowHostBadge,
                 icon = Res.drawable.globe,
                 title = "顶栏显示图床状态徽章",
                 description = "在平板/桌面端顶栏展示当前窗口档位与图床镜像状态",
-                index = 7,
-                count = 8,
+                index = 8,
+                count = 9,
                 onCheckedChange = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowHostBadge = it))) }
             )
         }

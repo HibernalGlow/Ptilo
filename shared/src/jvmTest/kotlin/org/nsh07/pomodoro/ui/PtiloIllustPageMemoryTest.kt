@@ -31,4 +31,19 @@ class PtiloIllustPageMemoryTest {
         disabled.rememberSocialImagePage(2L, 4)
         assertNull(PtiloIllustPageMemory.consume(2L))
     }
+
+    @Test
+    fun tapSequenceTracksRepeatedTapsIncludingFirstPage() {
+        val settings = PtiloSettings()
+        val initialSeq = PtiloIllustPageMemory.tapSequence
+
+        settings.rememberSocialImagePage(99L, 2)
+        assertEquals(initialSeq + 1, PtiloIllustPageMemory.tapSequence)
+        assertEquals(2, PtiloIllustPageMemory.consumeTap(99L))
+        assertNull(PtiloIllustPageMemory.consumeTap(99L))
+
+        settings.rememberSocialImagePage(99L, 0)
+        assertEquals(initialSeq + 2, PtiloIllustPageMemory.tapSequence)
+        assertEquals(0, PtiloIllustPageMemory.consumeTap(99L))
+    }
 }

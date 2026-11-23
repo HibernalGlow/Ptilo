@@ -115,6 +115,7 @@ internal fun CompactIllustInspector(
     spotlightState: DetailMediaSpotlightState? = null,
     hoverToRestore: Boolean = false,
     hoverRestoreDelayMs: Int = 450,
+    seamlessExit: Boolean = true,
     isPhone: Boolean = false,
     media: @Composable (MediaLetterboxOverlay) -> Unit,
     information: @Composable (MediaLetterboxOverlay) -> Unit
@@ -183,7 +184,8 @@ internal fun CompactIllustInspector(
                                     hoverToRestore = hoverToRestore,
                                     hoverRestoreDelayMs = hoverRestoreDelayMs,
                                     isPhone = isPhone,
-                                    suppressHover = spotlightState.anyHovered
+                                    suppressHover = spotlightState.anyHovered,
+                                    seamlessExit = seamlessExit
                                 )
                             }
                         }
@@ -255,7 +257,8 @@ internal fun CompactIllustInspector(
                                 hoverToRestore = hoverToRestore,
                                 hoverRestoreDelayMs = hoverRestoreDelayMs,
                                 isPhone = isPhone,
-                                suppressHover = spotlightState.anyHovered
+                                suppressHover = spotlightState.anyHovered,
+                                seamlessExit = seamlessExit
                             )
                         }
                     }

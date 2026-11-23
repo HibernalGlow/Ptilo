@@ -5,9 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.items
+
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -204,23 +202,34 @@ fun PtiloArtistDialog(
                     )
                 }
 
-                PtiloMobileTabStrip(
-                    selectedIndex = orderedArtistTabs.indexOf(tab),
-                    itemCount = orderedArtistTabs.size,
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(orderedArtistTabs.size) { idx ->
-                        val targetTab = orderedArtistTabs[idx]
-                        val label = when (targetTab) {
-                            0 -> "插画 / 漫画 (${works.size})"
-                            2 -> "小说"
-                            else -> "画师收藏 (${bookmarks.size})"
+                    PtiloMobileTabStrip(
+                        selectedIndex = orderedArtistTabs.indexOf(tab),
+                        itemCount = orderedArtistTabs.size,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        items(orderedArtistTabs.size) { idx ->
+                            val targetTab = orderedArtistTabs[idx]
+                            val label = when (targetTab) {
+                                0 -> "插画 / 漫画 (${works.size})"
+                                2 -> "小说"
+                                else -> "画师收藏 (${bookmarks.size})"
+                            }
+                            PtiloMobileTabChip(
+                                label = label,
+                                selected = tab == targetTab,
+                                onClick = { tab = targetTab },
+                                index = idx,
+                                count = orderedArtistTabs.size
+                            )
                         }
-                        PtiloMobileTabChip(
-                            label = label,
-                            selected = tab == targetTab,
-                            onClick = { tab = targetTab }
-                        )
+                    }
+                    if (tab != 2) {
+                        PtiloFeedLayoutSwitch(FeedLayoutDestination.ARTIST, settings, showLabel = false)
                     }
                 }
 
@@ -253,36 +262,33 @@ fun PtiloArtistDialog(
                             )
                         }
                         else -> {
-                            LazyVerticalStaggeredGrid(
-                                columns = StaggeredGridCells.Adaptive(minSize = 185.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalItemSpacing = 12.dp,
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                items(currentItems, key = { "${currentTab}_${it.id}" }) { illust ->
-                                    val effectiveCardSettings = if (currentTab == 0) {
-                                        settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = false))
-                                    } else {
-                                        settings
-                                    }
-                                    PtiloIllustMasonryCard(
-                                        illust = illust,
-                                        settings = effectiveCardSettings,
-                                        selected = false,
-                                        onClick = {
-                                            onSelectIllust(illust)
-                                            onDismiss()
-                                        },
-                                        onDownload = {
-                                            scope.launch {
-                                                onShowMessage("开始下载 #${illust.id}...")
-                                                val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
-                                                onShowMessage(if (res.ok) "已下载 #${illust.id}" else (res.error?.message ?: "下载失败"))
-                                            }
-                                        }
-                                    )
-                                }
+                            val effectiveCardSettings = if (currentTab == 0) {
+                                settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = false))
+                            } else {
+                                settings
                             }
+                            PtiloIllustFeedLayout(
+                                items = currentItems,
+                                settings = effectiveCardSettings,
+                                layoutMode = settings.artistFeedLayout,
+                                selectedId = null,
+                                bottomPadding = 8.dp,
+                                minCardWidth = settings.cardMinWidthDp.coerceIn(140, 320).dp,
+                                spacing = settings.cardGridSpacingDp.coerceIn(4, 24).dp,
+                                itemKey = { _, illust -> "${currentTab}_${illust.id}" },
+                                onSelectIllust = { illust ->
+                                    onSelectIllust(illust)
+                                    onDismiss()
+                                },
+                                onQuickDownload = { illust ->
+                                    scope.launch {
+                                        onShowMessage("开始下载 #${illust.id}...")
+                                        val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                                        onShowMessage(if (res.ok) "已下载 #${illust.id}" else (res.error?.message ?: "下载失败"))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
                 }
