@@ -59,6 +59,8 @@ internal fun SearchFilterSheet(
     onDismiss: () -> Unit,
     onFilterChange: (ShaftSearchFilterV3) -> Unit,
     onSearch: (String) -> Unit,
+    confirmLabel: String = "应用并搜索",
+    onConfirm: (() -> Unit)? = null,
 ) {
     val isPhone = windowTier == PtiloWindowTier.PHONE
     val isDesktop = windowTier == PtiloWindowTier.DESKTOP
@@ -276,13 +278,17 @@ internal fun SearchFilterSheet(
                     }
                     Button(
                         onClick = {
-                            onDismiss()
-                            if (query.isNotBlank()) onSearch(query)
+                            if (onConfirm != null) {
+                                onConfirm()
+                            } else {
+                                onDismiss()
+                                if (query.isNotBlank()) onSearch(query)
+                            }
                         },
                         shape = CircleShape,
                         modifier = if (isPhone) Modifier.weight(1.4f).height(40.dp) else Modifier.height(38.dp)
                     ) {
-                        Text("应用并搜索")
+                        Text(confirmLabel)
                     }
                 }
             }
@@ -369,10 +375,7 @@ private fun RetrievalAndHeatColumn(
     var maxText by remember(filter.bookmarkRange) { mutableStateOf(filter.bookmarkRange?.max?.toString().orEmpty()) }
 
     val hasCustomDate = filter.durationBucket == null && (filter.startDate != null || filter.endDate != null)
-    var showCustomDate by remember(hasCustomDate) { mutableStateOf(hasCustomDate) }
-    var startDateInput by remember(filter.startDate, filter.durationBucket) { mutableStateOf(filter.startDate.orEmpty()) }
-    var endDateInput by remember(filter.endDate, filter.durationBucket) { mutableStateOf(filter.endDate.orEmpty()) }
-    val todayIso = remember { LocalDate.now().toString() }
+    var showCustomDatePicker by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -548,49 +551,35 @@ private fun RetrievalAndHeatColumn(
                 DurationTimelineTrack(
                     selectedBucket = filter.durationBucket,
                     hasCustomDate = hasCustomDate,
-                    showCustomDate = showCustomDate,
+                    showCustomDate = showCustomDatePicker || hasCustomDate,
                     onSelectBucket = { next ->
-                        showCustomDate = false
+                        showCustomDatePicker = false
                         onFilterChange(filter.copy(durationBucket = next, startDate = null, endDate = null))
                     },
-                    onToggleCustomDate = { showCustomDate = !showCustomDate }
+                    onToggleCustomDate = { showCustomDatePicker = true }
                 )
-                AnimatedVisibility(
-                    visible = showCustomDate,
-                    enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
-                    exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        InlineCapsuleInput(
-                            value = startDateInput,
-                            placeholder = "起 YYYY-MM-DD",
-                            onValueChange = { startDateInput = it.filter { c -> c.isDigit() || c == '-' }.take(10) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text("~", style = typography.labelSmall, color = colorScheme.onSurfaceVariant)
-                        InlineCapsuleInput(
-                            value = endDateInput,
-                            placeholder = "止 $todayIso",
-                            onValueChange = { endDateInput = it.filter { c -> c.isDigit() || c == '-' }.take(10) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        FilledTonalButton(
-                            onClick = {
-                                val s = startDateInput.trim().takeIf { ISO_DATE_PATTERN.matches(it) }
-                                val e = endDateInput.trim().takeIf { ISO_DATE_PATTERN.matches(it) }
-                                onFilterChange(filter.copy(durationBucket = null, startDate = s, endDate = e))
-                            },
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text("应用", style = typography.labelSmall)
+                if (showCustomDatePicker) {
+                    PtiloExpressiveDateTimeRangeDialog(
+                        title = "自定义投稿日期范围",
+                        subtitle = "支持年/月/日网格切换与直接键盘输入",
+                        includeTime = false,
+                        allowUnrestricted = true,
+                        initialUnrestricted = !hasCustomDate,
+                        initialStart = filter.startDate?.let { ExpressiveDateTime.parseFlexible(it) },
+                        initialEnd = filter.endDate?.let { ExpressiveDateTime.parseFlexible(it, 23, 59) },
+                        confirmLabel = "应用日期",
+                        onDismiss = { showCustomDatePicker = false },
+                        onConfirm = { result ->
+                            showCustomDatePicker = false
+                            onFilterChange(
+                                filter.copy(
+                                    durationBucket = null,
+                                    startDate = if (result.unrestricted) null else result.start?.toIsoDate(),
+                                    endDate = if (result.unrestricted) null else result.end?.toIsoDate()
+                                )
+                            )
                         }
-                    }
+                    )
                 }
             }
         }
