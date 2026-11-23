@@ -120,9 +120,15 @@ fun PtiloFollowingPage(
         settings = settings
     )
 
+    val hasFeedItems = when (lens) {
+        PtiloMediaLens.ALL -> items.isNotEmpty() || novelSnapshot.items.isNotEmpty()
+        PtiloMediaLens.PICTURES -> items.isNotEmpty()
+        PtiloMediaLens.NOVELS -> isLoggedIn && novelSnapshot.items.isNotEmpty()
+    }
     PtiloScrollAwayHeader(
-        enabled = true,
-        // 加载和分页不改变当前动态流，不应把已经滚走的页头弹回来。
+        // 没有可滚内容时恢复页头，避免空态或错误页无法通过滚动重新显示筛选。
+        enabled = hasFeedItems,
+        // 分页不改变当前动态流，不应把已经滚走的页头弹回来。
         resetKey = lens to restrict,
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
