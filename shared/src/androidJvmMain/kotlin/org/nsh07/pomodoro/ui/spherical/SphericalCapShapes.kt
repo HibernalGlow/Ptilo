@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sign
 import kotlin.math.sin
@@ -59,24 +60,69 @@ internal fun SuperellipseSquircleShape(exponent: Float = 4.2f): Shape = GenericS
 }
 
 /**
- * Wear OS Edge-Hugging 底部贴边弧形按钮轮廓：顶部微平、底部大弧度贴合球冠底缘。
+ * 液态形变有机卡片轮廓：
+ * 支持四角独立自适应边缘圆角，以及四条边独立的「内凹 (<0) / 外凸 (>0)」贝塞尔畸变，
+ * 模拟组件在主图矩形与视口外缘之间被挤压产生的液态包裹形变。
  */
-internal val WearEdgeHuggingBottomShape: Shape = GenericShape { size, _ ->
-    val w = size.width
-    val h = size.height
-    val topR = (h * 0.36f).coerceAtMost(w * 0.2f)
-    moveTo(topR, 0f)
-    lineTo(w - topR, 0f)
-    quadraticTo(w, 0f, w, topR)
-    cubicTo(w, h * 0.76f, w * 0.78f, h, w * 0.5f, h)
-    cubicTo(w * 0.22f, h, 0f, h * 0.76f, 0f, topR)
-    quadraticTo(0f, 0f, topR, 0f)
-    close()
+internal class LiquidDeformedCardShape(
+    private val radii: CornerRadiiDp,
+    private val deformation: LiquidDeformationDp
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val w = size.width
+        val h = size.height
+        if (w <= 4f || h <= 4f) {
+            return Outline.Rectangle(Rect(0f, 0f, w, h))
+        }
+        val maxR = min(w, h) * 0.46f
+        val tl = with(density) { radii.topStart.dp.toPx() }.coerceIn(4f, maxR)
+        val tr = with(density) { radii.topEnd.dp.toPx() }.coerceIn(4f, maxR)
+        val br = with(density) { radii.bottomEnd.dp.toPx() }.coerceIn(4f, maxR)
+        val bl = with(density) { radii.bottomStart.dp.toPx() }.coerceIn(4f, maxR)
+
+        // 外凸 (>0) 需要略微内缩基线以便弧顶刚好贴齐边界；内凹 (<0) 则直接向内弯曲
+        val topBow = with(density) { deformation.topBow.dp.toPx() }.coerceIn(-h * 0.18f, h * 0.12f)
+        val rightBow = with(density) { deformation.rightBow.dp.toPx() }.coerceIn(-w * 0.18f, w * 0.12f)
+        val bottomBow = with(density) { deformation.bottomBow.dp.toPx() }.coerceIn(-h * 0.18f, h * 0.12f)
+        val leftBow = with(density) { deformation.leftBow.dp.toPx() }.coerceIn(-w * 0.18f, w * 0.12f)
+
+        val insetT = if (topBow > 0f) topBow * 0.55f else 0f
+        val insetR = if (rightBow > 0f) rightBow * 0.55f else 0f
+        val insetB = if (bottomBow > 0f) bottomBow * 0.55f else 0f
+        val insetL = if (leftBow > 0f) leftBow * 0.55f else 0f
+
+        val l = insetL
+        val t = insetT
+        val r = (w - insetR).coerceAtLeast(l + 4f)
+        val b = (h - insetB).coerceAtLeast(t + 4f)
+
+        val path = Path().apply {
+            // 起点：左上角右端
+            moveTo(l + tl, t)
+            // 顶边：负值内凹 (y 增大)，正值外凸 (y 减小)
+            quadraticTo((l + r) * 0.5f, t - topBow, r - tr, t)
+            // 右上角
+            quadraticTo(r, t, r, t + tr)
+            // 右边：负值内凹 (x 减小)，正值外凸 (x 增大)
+            quadraticTo(r + rightBow, (t + b) * 0.5f, r, b - br)
+            // 右下角
+            quadraticTo(r, b, r - br, b)
+            // 底边：负值内凹 (y 减小)，正值外凸 (y 增大)
+            quadraticTo((l + r) * 0.5f, b + bottomBow, l + bl, b)
+            // 左下角
+            quadraticTo(l, b, l, b - bl)
+            // 左边：负值内凹 (x 增大)，正值外凸 (x 减小)
+            quadraticTo(l - leftBow, (t + b) * 0.5f, l, t + tl)
+            // 左上角
+            quadraticTo(l, t, l + tl, t)
+            close()
+        }
+        return Outline.Generic(path)
+    }
 }
 
 /**
- * 独立于 M3E 卡片圆角的球冠地平线圆润裁切形状：
- * 在组件局部坐标系内施加圆润 inset 裁切，防止边缘露出组件出现生硬矩形截断。
+ * 独立于 M3E 卡片圆角的球冠地平线圆润裁切形状。
  */
 internal class SphericalEdgeClipShape(
     private val clip: SphericalEdgeClipDp

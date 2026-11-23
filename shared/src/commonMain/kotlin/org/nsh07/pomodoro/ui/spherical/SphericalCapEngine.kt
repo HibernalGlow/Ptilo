@@ -33,6 +33,27 @@ internal enum class SphericalNodeId(val label: String) {
     COMMENTS("评论")
 }
 
+/**
+ * 围绕主图上下左右分布的液态槽位（支持长按拖拽互换自定义）。
+ */
+internal enum class SphericalOrbitSlot {
+    TOP,
+    LEFT,
+    RIGHT,
+    BOTTOM_LEFT,
+    BOTTOM_RIGHT,
+    TOP_AUX
+}
+
+internal fun defaultSphericalSlotAssignment(): Map<SphericalOrbitSlot, SphericalNodeId> = mapOf(
+    SphericalOrbitSlot.TOP to SphericalNodeId.ARTIST,
+    SphericalOrbitSlot.LEFT to SphericalNodeId.RELATED,
+    SphericalOrbitSlot.RIGHT to SphericalNodeId.TAGS,
+    SphericalOrbitSlot.BOTTOM_LEFT to SphericalNodeId.INFO,
+    SphericalOrbitSlot.BOTTOM_RIGHT to SphericalNodeId.COMMENTS,
+    SphericalOrbitSlot.TOP_AUX to SphericalNodeId.THUMBNAILS
+)
+
 internal data class SphericalCoord(
     val lonRad: Float,
     val latRad: Float
@@ -49,6 +70,18 @@ internal data class CornerRadiiDp(
     val innerMediaRadius: Float
 )
 
+/**
+ * 液态形变参数（单位 dp）：
+ * - 负值 (< 0f) 表示向卡片内部「内凹」（被主图矩形挤压贴合）；
+ * - 正值 (> 0f) 表示向外「外凸」（被挤到外缘时沿球冠弧度鼓出）。
+ */
+internal data class LiquidDeformationDp(
+    val topBow: Float = 0f,
+    val rightBow: Float = 0f,
+    val bottomBow: Float = 0f,
+    val leftBow: Float = 0f
+)
+
 internal data class SphericalEdgeClipDp(
     val left: Float = 0f,
     val top: Float = 0f,
@@ -63,13 +96,14 @@ internal data class SphericalNodeSpec(
     val widthDp: Float,
     val heightDp: Float,
     val paddingDp: Float,
-    val centerRadii: FloatArray, // [tl, tr, br, bl]
+    val centerRadii: FloatArray,
     val edgeRadii: FloatArray,
     val minScale: Float
 )
 
 internal data class ProjectedSphericalNode(
     val spec: SphericalNodeSpec,
+    val slot: SphericalOrbitSlot?,
     val coord: SphericalCoord,
     val widthDp: Float,
     val heightDp: Float,
@@ -82,54 +116,55 @@ internal data class ProjectedSphericalNode(
     val alpha: Float,
     val zIndex: Float,
     val radii: CornerRadiiDp,
+    val deformation: LiquidDeformationDp,
     val edgeClip: SphericalEdgeClipDp
 )
 
 internal val DefaultSphericalNodeSpecs: List<SphericalNodeSpec> = listOf(
-    SphericalNodeSpec(SphericalNodeId.ARTWORK, 368f, 446f, 0f, floatArrayOf(30f, 30f, 30f, 30f), floatArrayOf(40f, 40f, 40f, 40f), 0.84f),
-    SphericalNodeSpec(SphericalNodeId.THUMBNAILS, 332f, 72f, 8f, floatArrayOf(36f, 36f, 36f, 36f), floatArrayOf(24f, 24f, 24f, 24f), 0.88f),
-    SphericalNodeSpec(SphericalNodeId.ARTIST, 310f, 68f, 10f, floatArrayOf(34f, 34f, 34f, 34f), floatArrayOf(34f, 34f, 34f, 34f), 0.88f),
-    SphericalNodeSpec(SphericalNodeId.INFO, 304f, 160f, 12f, floatArrayOf(28f, 18f, 28f, 22f), floatArrayOf(36f, 26f, 36f, 28f), 0.86f),
-    SphericalNodeSpec(SphericalNodeId.TAGS, 296f, 140f, 12f, floatArrayOf(20f, 32f, 20f, 32f), floatArrayOf(28f, 38f, 28f, 38f), 0.86f),
-    SphericalNodeSpec(SphericalNodeId.RELATED, 302f, 148f, 12f, floatArrayOf(28f, 28f, 18f, 28f), floatArrayOf(36f, 36f, 26f, 36f), 0.86f),
-    SphericalNodeSpec(SphericalNodeId.COMMENTS, 308f, 156f, 12f, floatArrayOf(26f, 26f, 20f, 32f), floatArrayOf(34f, 34f, 28f, 38f), 0.86f)
+    SphericalNodeSpec(SphericalNodeId.ARTWORK, 368f, 446f, 0f, floatArrayOf(26f, 26f, 26f, 26f), floatArrayOf(32f, 32f, 32f, 32f), 0.80f),
+    SphericalNodeSpec(SphericalNodeId.THUMBNAILS, 332f, 64f, 6f, floatArrayOf(28f, 28f, 28f, 28f), floatArrayOf(34f, 34f, 34f, 34f), 0.85f),
+    SphericalNodeSpec(SphericalNodeId.ARTIST, 310f, 68f, 8f, floatArrayOf(32f, 32f, 32f, 32f), floatArrayOf(38f, 38f, 38f, 38f), 0.85f),
+    SphericalNodeSpec(SphericalNodeId.INFO, 304f, 160f, 10f, floatArrayOf(26f, 20f, 26f, 22f), floatArrayOf(36f, 26f, 36f, 28f), 0.85f),
+    SphericalNodeSpec(SphericalNodeId.TAGS, 296f, 140f, 10f, floatArrayOf(22f, 28f, 22f, 28f), floatArrayOf(30f, 38f, 30f, 38f), 0.85f),
+    SphericalNodeSpec(SphericalNodeId.RELATED, 302f, 148f, 10f, floatArrayOf(28f, 22f, 22f, 28f), floatArrayOf(38f, 28f, 28f, 38f), 0.85f),
+    SphericalNodeSpec(SphericalNodeId.COMMENTS, 308f, 156f, 10f, floatArrayOf(24f, 24f, 28f, 24f), floatArrayOf(34f, 34f, 38f, 34f), 0.85f)
 )
 
 internal fun presetCamera(preset: SphericalCapPreset): SphericalCoord = when (preset) {
     SphericalCapPreset.ARTWORK_FIRST -> SphericalCoord(0f, 0f)
-    SphericalCapPreset.INFO_EXPLORE -> SphericalCoord(18f * SPHERICAL_DEG_TO_RAD, 8f * SPHERICAL_DEG_TO_RAD)
-    SphericalCapPreset.ORBITAL_STUDIO -> SphericalCoord(-14f * SPHERICAL_DEG_TO_RAD, 6f * SPHERICAL_DEG_TO_RAD)
+    SphericalCapPreset.INFO_EXPLORE -> SphericalCoord(20f * SPHERICAL_DEG_TO_RAD, 12f * SPHERICAL_DEG_TO_RAD)
+    SphericalCapPreset.ORBITAL_STUDIO -> SphericalCoord(-18f * SPHERICAL_DEG_TO_RAD, 0f)
 }
 
 internal fun presetNodeCoords(preset: SphericalCapPreset): Map<SphericalNodeId, SphericalCoord> {
     fun c(lonDeg: Float, latDeg: Float) = SphericalCoord(lonDeg * SPHERICAL_DEG_TO_RAD, latDeg * SPHERICAL_DEG_TO_RAD)
     return when (preset) {
         SphericalCapPreset.ARTWORK_FIRST -> mapOf(
-            SphericalNodeId.ARTWORK to c(0f, -12f),
-            SphericalNodeId.THUMBNAILS to c(0f, -36f),
-            SphericalNodeId.ARTIST to c(0f, 8f),
-            SphericalNodeId.INFO to c(-24f, 20f),
-            SphericalNodeId.TAGS to c(24f, 20f),
-            SphericalNodeId.RELATED to c(-24f, 36f),
-            SphericalNodeId.COMMENTS to c(24f, 36f)
+            SphericalNodeId.ARTWORK to c(0f, 0f),
+            SphericalNodeId.THUMBNAILS to c(0f, -38f),
+            SphericalNodeId.ARTIST to c(0f, -32f),
+            SphericalNodeId.RELATED to c(-36f, 0f),
+            SphericalNodeId.TAGS to c(36f, 0f),
+            SphericalNodeId.INFO to c(-22f, 34f),
+            SphericalNodeId.COMMENTS to c(22f, 34f)
         )
         SphericalCapPreset.INFO_EXPLORE -> mapOf(
-            SphericalNodeId.ARTWORK to c(-6f, -8f),
-            SphericalNodeId.THUMBNAILS to c(-6f, -34f),
-            SphericalNodeId.ARTIST to c(22f, -18f),
-            SphericalNodeId.INFO to c(22f, 2f),
-            SphericalNodeId.TAGS to c(22f, 22f),
-            SphericalNodeId.RELATED to c(-28f, 18f),
-            SphericalNodeId.COMMENTS to c(22f, 38f)
+            SphericalNodeId.ARTWORK to c(-8f, -6f),
+            SphericalNodeId.THUMBNAILS to c(-8f, -36f),
+            SphericalNodeId.ARTIST to c(24f, -30f),
+            SphericalNodeId.RELATED to c(-38f, 4f),
+            SphericalNodeId.TAGS to c(34f, 0f),
+            SphericalNodeId.INFO to c(18f, 32f),
+            SphericalNodeId.COMMENTS to c(36f, 34f)
         )
         SphericalCapPreset.ORBITAL_STUDIO -> mapOf(
             SphericalNodeId.ARTWORK to c(0f, 0f),
-            SphericalNodeId.THUMBNAILS to c(28f, -26f),
-            SphericalNodeId.ARTIST to c(-28f, -24f),
-            SphericalNodeId.INFO to c(-28f, 2f),
-            SphericalNodeId.TAGS to c(28f, 0f),
-            SphericalNodeId.RELATED to c(-28f, 28f),
-            SphericalNodeId.COMMENTS to c(28f, 28f)
+            SphericalNodeId.THUMBNAILS to c(0f, -38f),
+            SphericalNodeId.ARTIST to c(0f, -32f),
+            SphericalNodeId.RELATED to c(-36f, 0f),
+            SphericalNodeId.TAGS to c(36f, 0f),
+            SphericalNodeId.INFO to c(-24f, 34f),
+            SphericalNodeId.COMMENTS to c(24f, 34f)
         )
     }
 }
@@ -141,22 +176,24 @@ internal fun sphericalSmoothstep(t: Float): Float {
     return x * x * (3f - 2f * x)
 }
 
-private data class LiquidRect(
+private data class PlacedLiquidBox(
     val spec: SphericalNodeSpec,
-    var x: Float,
-    var y: Float,
-    var w: Float,
-    var h: Float
+    val slot: SphericalOrbitSlot?,
+    val x: Float,
+    val y: Float,
+    val w: Float,
+    val h: Float
 ) {
     val cx: Float get() = x + w * 0.5f
     val cy: Float get() = y + h * 0.5f
 }
 
 /**
- * 液态球冠空间布局引擎：
- * 1. 基于视口与画作真实纵横比自适应铺满全部空间（~6dp 液态接缝，零大面积黑边、零卡片遮挡）；
- * 2. 结合 2.5D 球冠旋转视角（拖动产生 3D 倾角、焦点液态膨胀与邻接分离松弛）；
- * 3. 保持 M3E 邻接圆角耦合与球冠边缘贴合圆角。
+ * 四向环绕弹性液态球冠布局引擎：
+ * - 上、下、左、右全方向围绕主图无缝填满（仅 ~6dp 液态接缝），支持自定义槽位映射；
+ * - 主图严格贴合真实纵横比（零黑边），四周组件按剩余间隙液态填充；
+ * - 拖动球冠视角 (viewLonRad, viewLatRad) 时，朝向侧液态膨胀展开、对侧挤压贴边；
+ * - 组件靠近主图矩形的边产生「内凹」包裹形变，贴近视口外缘的边产生「外凸」与大圆角贴边畸变。
  */
 internal fun projectSphericalCapLayout(
     specs: List<SphericalNodeSpec>,
@@ -166,299 +203,210 @@ internal fun projectSphericalCapLayout(
     viewportWidthDp: Float,
     viewportHeightDp: Float,
     isPhone: Boolean,
-    illustAspectRatio: Float = 0.78f,
-    hasMultiPage: Boolean = true
+    illustAspectRatio: Float = 0.75f,
+    hasMultiPage: Boolean = false,
+    slotAssignment: Map<SphericalOrbitSlot, SphericalNodeId> = defaultSphericalSlotAssignment()
 ): List<ProjectedSphericalNode> {
     val vw = viewportWidthDp.coerceAtLeast(280f)
     val vh = viewportHeightDp.coerceAtLeast(360f)
-    val isCompact = isPhone || vw < 560f
     val pad = 6f
     val gap = 6f
     val usableW = (vw - pad * 2f).coerceAtLeast(240f)
     val usableH = (vh - pad * 2f).coerceAtLeast(300f)
-    val aspect = illustAspectRatio.coerceIn(0.55f, 1.75f)
+    val aspect = illustAspectRatio.coerceIn(0.48f, 1.85f)
+    val isCompact = isPhone || vw < 620f
 
     val specById = specs.associateBy { it.id }
-    val activeSpecs = specs.filter { it.id != SphericalNodeId.THUMBNAILS || hasMultiPage }
+    val heroSpec = specById[SphericalNodeId.ARTWORK] ?: return emptyList()
 
-    // 1. 构造零间隙液态基础拼图（按横/竖屏分别优化主图面积与四周信息密度）
-    val baseRects = mutableListOf<LiquidRect>()
-    if (isCompact) {
-        val thumbH = if (hasMultiPage) 58f else 0f
-        val thumbGap = if (hasMultiPage) gap else 0f
-        val maxHeroH = (usableH - thumbH - thumbGap) * 0.56f
-        val idealHeroH = usableW / aspect
-        val heroH = idealHeroH.coerceIn(usableH * 0.34f, maxHeroH)
-        val heroW = usableW
+    // 归一化球冠旋转视角 [-1, 1]
+    val nx = (viewLonRad / SPHERICAL_MAX_LON_RAD).coerceIn(-1f, 1f)
+    val ny = (viewLatRad / SPHERICAL_MAX_LAT_RAD).coerceIn(-1f, 1f)
 
-        var cursorY = pad
-        if (hasMultiPage) {
-            specById[SphericalNodeId.THUMBNAILS]?.let {
-                baseRects += LiquidRect(it, pad, cursorY, usableW, thumbH)
-            }
-            cursorY += thumbH + gap
-        }
+    // 1. 弹性计算上/中/下三层高度（TOP, MIDDLE[LEFT|HERO|RIGHT], BOTTOM）
+    val baseTopFrac = if (isCompact) 0.11f else 0.13f
+    val baseBotFrac = if (isCompact) 0.28f else 0.25f
+    val topShift = (-ny * 0.16f).coerceIn(-0.06f, 0.20f)
+    val botShift = (ny * 0.18f).coerceIn(-0.14f, 0.22f)
 
-        specById[SphericalNodeId.ARTWORK]?.let {
-            baseRects += LiquidRect(it, pad, cursorY, heroW, heroH)
-        }
-        cursorY += heroH + gap
+    val minTopH = 52f
+    val minBotH = 88f
+    var topH = ((usableH * (baseTopFrac + topShift))).coerceIn(minTopH, usableH * 0.34f)
+    var botH = ((usableH * (baseBotFrac + botShift))).coerceIn(minBotH, usableH * 0.48f)
+    val availMidH = (usableH - topH - botH - gap * 2f).coerceAtLeast(180f)
 
-        val belowH = (vh - pad - cursorY).coerceAtLeast(180f)
-        val artistH = (belowH * 0.22f).coerceIn(58f, 70f)
-        specById[SphericalNodeId.ARTIST]?.let {
-            baseRects += LiquidRect(it, pad, cursorY, usableW, artistH)
-        }
-        cursorY += artistH + gap
+    // 2. 弹性计算左/中/右三列宽度，使主图严格贴合真实比例且四周无黑边
+    val minSideW = if (isCompact) 42f else 96f
+    val maxHeroWBySide = (usableW - minSideW * 2f - gap * 2f).coerceAtLeast(usableW * 0.42f)
+    val idealHeroW = (availMidH * aspect).coerceIn(usableW * 0.46f, maxHeroWBySide)
 
-        val remH = (vh - pad - cursorY).coerceAtLeast(110f)
-        val row2H = ((remH - gap) * 0.48f).coerceAtLeast(52f)
-        val row3H = (remH - gap - row2H).coerceAtLeast(52f)
-        val colLeftW = ((usableW - gap) * 0.52f)
-        val colRightW = usableW - gap - colLeftW
+    // 拖动球冠左右查看时：聚焦侧大幅膨胀，主图微缩让位，对侧被挤成弯月贴边条
+    val sideFocusStrength = abs(nx)
+    val heroW = (idealHeroW * (1f - sideFocusStrength * 0.22f)).coerceIn(usableW * 0.36f, maxHeroWBySide)
+    val totalSideW = (usableW - heroW - gap * 2f).coerceAtLeast(minSideW * 2f)
 
-        specById[SphericalNodeId.INFO]?.let {
-            baseRects += LiquidRect(it, pad, cursorY, colLeftW, row2H)
-        }
-        specById[SphericalNodeId.TAGS]?.let {
-            baseRects += LiquidRect(it, pad + colLeftW + gap, cursorY, colRightW, row2H)
-        }
-        cursorY += row2H + gap
+    val leftShare = (0.5f - nx * 0.36f).coerceIn(0.18f, 0.82f)
+    val leftW = (totalSideW * leftShare).coerceIn(minSideW, totalSideW - minSideW)
+    val rightW = (totalSideW - leftW).coerceAtLeast(minSideW)
 
-        val col3LeftW = ((usableW - gap) * 0.48f)
-        val col3RightW = usableW - gap - col3LeftW
-        specById[SphericalNodeId.RELATED]?.let {
-            baseRects += LiquidRect(it, pad, cursorY, col3LeftW, row3H)
-        }
-        specById[SphericalNodeId.COMMENTS]?.let {
-            baseRects += LiquidRect(it, pad + col3LeftW + gap, cursorY, col3RightW, row3H)
-        }
+    // 根据主图宽度与真实比例微调中层高度，消除主图内部上下黑边
+    val idealHeroH = (heroW / aspect).coerceIn(usableH * 0.32f, usableH - minTopH - minBotH - gap * 2f)
+    val midH = sphericalLerp(availMidH, idealHeroH, 0.85f).coerceIn(170f, usableH - minTopH - minBotH - gap * 2f)
+    val remVert = (usableH - midH - gap * 2f).coerceAtLeast(minTopH + minBotH)
+    val topBotRatio = (topH / (topH + botH)).coerceIn(0.18f, 0.52f)
+    topH = (remVert * topBotRatio).coerceIn(minTopH, remVert - minBotH)
+    botH = (remVert - topH).coerceAtLeast(minBotH)
+
+    val heroX = pad + leftW + gap
+    val heroY = pad + topH + gap
+    val rightX = heroX + heroW + gap
+    val botY = heroY + midH + gap
+
+    // 3. 按槽位放置所有组件（全部 4 个方向：TOP、LEFT、RIGHT、BOTTOM）
+    val placed = mutableListOf<PlacedLiquidBox>()
+    placed += PlacedLiquidBox(heroSpec, null, heroX, heroY, heroW, midH)
+
+    val topId = slotAssignment[SphericalOrbitSlot.TOP] ?: SphericalNodeId.ARTIST
+    val auxId = slotAssignment[SphericalOrbitSlot.TOP_AUX] ?: SphericalNodeId.THUMBNAILS
+    if (hasMultiPage && auxId != topId) {
+        val auxW = (usableW * 0.36f).coerceIn(112f, 220f)
+        val mainTopW = (usableW - auxW - gap).coerceAtLeast(120f)
+        specById[topId]?.let { placed += PlacedLiquidBox(it, SphericalOrbitSlot.TOP, pad, pad, mainTopW, topH) }
+        specById[auxId]?.let { placed += PlacedLiquidBox(it, SphericalOrbitSlot.TOP_AUX, pad + mainTopW + gap, pad, auxW, topH) }
     } else {
-        // 宽屏（Floating Center / 侧栏较宽时）：左翼 + 中央主图列 + 右翼 100% 液态填满
-        val sideMinW = 210f
-        val maxHeroW = (usableW - sideMinW * 2f - gap * 2f).coerceAtLeast(usableW * 0.36f)
-        val heroW = (usableH * aspect).coerceIn(usableW * 0.34f, maxHeroW)
-        val leftW = ((usableW - heroW - gap * 2f) * 0.49f).coerceAtLeast(160f)
-        val rightW = (usableW - heroW - gap * 2f - leftW).coerceAtLeast(160f)
-        val centerX = pad + leftW + gap
-        val rightX = centerX + heroW + gap
-
-        // 中央列：若横图导致 heroH 矮于 usableH，则在下方补齐 THUMBNAILS（如有），避免垂直空洞
-        val centerThumbH = if (hasMultiPage && heroW / aspect < usableH - 76f) 66f else 0f
-        val heroH = if (centerThumbH > 0f) usableH - centerThumbH - gap else usableH
-        specById[SphericalNodeId.ARTWORK]?.let {
-            baseRects += LiquidRect(it, centerX, pad, heroW, heroH)
-        }
-        if (centerThumbH > 0f) {
-            specById[SphericalNodeId.THUMBNAILS]?.let {
-                baseRects += LiquidRect(it, centerX, pad + heroH + gap, heroW, centerThumbH)
-            }
-        }
-
-        // 左翼列：画师 + 信息 + 相关推荐
-        val artistH = 72f
-        val leftRem = (usableH - artistH - gap * 2f).coerceAtLeast(140f)
-        val infoH = leftRem * 0.48f
-        val relatedH = leftRem - infoH
-        specById[SphericalNodeId.ARTIST]?.let {
-            baseRects += LiquidRect(it, pad, pad, leftW, artistH)
-        }
-        specById[SphericalNodeId.INFO]?.let {
-            baseRects += LiquidRect(it, pad, pad + artistH + gap, leftW, infoH)
-        }
-        specById[SphericalNodeId.RELATED]?.let {
-            baseRects += LiquidRect(it, pad, pad + artistH + gap + infoH + gap, leftW, relatedH)
-        }
-
-        // 右翼列：多图（若未放中央）+ 标签 + 评论
-        var rY = pad
-        if (hasMultiPage && centerThumbH == 0f) {
-            val rThumbH = 68f
-            specById[SphericalNodeId.THUMBNAILS]?.let {
-                baseRects += LiquidRect(it, rightX, rY, rightW, rThumbH)
-            }
-            rY += rThumbH + gap
-        }
-        val rightRem = (vh - pad - rY - gap).coerceAtLeast(120f)
-        val tagsH = rightRem * 0.44f
-        val commentsH = rightRem - tagsH
-        specById[SphericalNodeId.TAGS]?.let {
-            baseRects += LiquidRect(it, rightX, rY, rightW, tagsH)
-        }
-        specById[SphericalNodeId.COMMENTS]?.let {
-            baseRects += LiquidRect(it, rightX, rY + tagsH + gap, rightW, commentsH)
-        }
+        specById[topId]?.let { placed += PlacedLiquidBox(it, SphericalOrbitSlot.TOP, pad, pad, usableW, topH) }
     }
 
-    // 2. 结合球冠相机旋转 (viewLonRad, viewLatRad) 施加液态焦点形变与 3D 球面倾角
-    val camMag = hypot(viewLonRad.toDouble(), viewLatRad.toDouble()).toFloat()
-    val camActive = (camMag / 0.18f).coerceIn(0f, 1f)
+    val leftId = slotAssignment[SphericalOrbitSlot.LEFT] ?: SphericalNodeId.RELATED
+    specById[leftId]?.let {
+        placed += PlacedLiquidBox(it, SphericalOrbitSlot.LEFT, pad, heroY, leftW, midH)
+    }
+
+    val rightId = slotAssignment[SphericalOrbitSlot.RIGHT] ?: SphericalNodeId.TAGS
+    specById[rightId]?.let {
+        placed += PlacedLiquidBox(it, SphericalOrbitSlot.RIGHT, rightX, heroY, rightW, midH)
+    }
+
+    val botLeftId = slotAssignment[SphericalOrbitSlot.BOTTOM_LEFT] ?: SphericalNodeId.INFO
+    val botRightId = slotAssignment[SphericalOrbitSlot.BOTTOM_RIGHT] ?: SphericalNodeId.COMMENTS
+    val botSplit = (0.50f - nx * 0.16f).coerceIn(0.32f, 0.68f)
+    val botLeftW = ((usableW - gap) * botSplit).coerceAtLeast(96f)
+    val botRightW = (usableW - gap - botLeftW).coerceAtLeast(96f)
+    specById[botLeftId]?.let {
+        placed += PlacedLiquidBox(it, SphericalOrbitSlot.BOTTOM_LEFT, pad, botY, botLeftW, botH)
+    }
+    specById[botRightId]?.let {
+        placed += PlacedLiquidBox(it, SphericalOrbitSlot.BOTTOM_RIGHT, pad + botLeftW + gap, botY, botRightW, botH)
+    }
+
+    // 4. 计算球冠 3D 倾角、边缘贴合大圆角、以及被主图矩形挤压产生的「内凹 / 外凸」液态畸变
     val cx = vw * 0.5f
     val cy = vh * 0.5f
+    val heroLeft = heroX
+    val heroRight = heroX + heroW
+    val heroTop = heroY
+    val heroBottom = heroY + midH
 
-    data class LiquidNodeState(
-        val rect: LiquidRect,
-        val coord: SphericalCoord,
-        val focus: Float,
-        val rotX: Float,
-        val rotY: Float,
-        val alpha: Float,
-        val zIndex: Float
-    )
-
-    val states = activeSpecs.mapNotNull { spec ->
-        val base = baseRects.firstOrNull { it.spec.id == spec.id } ?: return@mapNotNull null
-        val normLon = ((base.cx - cx) / (vw * 0.5f)).coerceIn(-1f, 1f) * SPHERICAL_MAX_LON_RAD
-        val normLat = ((base.cy - cy) / (vh * 0.5f)).coerceIn(-1f, 1f) * SPHERICAL_MAX_LAT_RAD
-        val coord = coords[spec.id] ?: SphericalCoord(normLon, normLat)
+    return placed.map { box ->
+        val normLon = ((box.cx - cx) / (vw * 0.5f)).coerceIn(-1f, 1f) * SPHERICAL_MAX_LON_RAD
+        val normLat = ((box.cy - cy) / (vh * 0.5f)).coerceIn(-1f, 1f) * SPHERICAL_MAX_LAT_RAD
+        val coord = coords[box.spec.id] ?: SphericalCoord(normLon, normLat)
 
         val rlon = normLon - viewLonRad
         val rlat = normLat - viewLatRad
         val cosLat = cos(rlat.toDouble()).toFloat()
         val z3 = (cos(rlon.toDouble()).toFloat() * cosLat).coerceIn(-1f, 1f)
         val angDist = acos(z3).toFloat()
-        val rawFocus = (1f - angDist / 1.05f).coerceIn(0f, 1f)
-        val focus = if (spec.id == SphericalNodeId.ARTWORK && camActive < 0.15f) {
+        val rawFocus = (1f - angDist / 1.08f).coerceIn(0f, 1f)
+        val focus = if (box.spec.id == SphericalNodeId.ARTWORK && abs(nx) < 0.18f && abs(ny) < 0.18f) {
             max(rawFocus, 0.94f)
         } else {
             rawFocus
         }
 
-        // 拖动球冠时：向视角方向平滑偏移，焦点块轻微膨胀、边缘块柔和让位
-        val shiftX = -viewLonRad * vw * 0.14f
-        val shiftY = -viewLatRad * vh * 0.14f
-        val swell = 1f + (focus - 0.65f) * 0.16f * camActive
-        val newW = (base.w * swell).coerceIn(84f, usableW)
-        val newH = (base.h * swell).coerceIn(48f, usableH)
-        val newCx = (base.cx + shiftX).coerceIn(pad + newW * 0.5f, vw - pad - newW * 0.5f)
-        val newCy = (base.cy + shiftY).coerceIn(pad + newH * 0.5f, vh - pad - newH * 0.5f)
-        val movedRect = LiquidRect(spec, newCx - newW * 0.5f, newCy - newH * 0.5f, newW, newH)
+        val squeeze = (1f - focus).coerceIn(0f, 1f)
+        val isHero = box.spec.id == SphericalNodeId.ARTWORK
 
-        val rotY = ((rlon / SPHERICAL_DEG_TO_RAD) * 0.16f * (0.35f + 0.65f * camActive)).coerceIn(-12f, 12f)
-        val rotX = (-(rlat / SPHERICAL_DEG_TO_RAD) * 0.14f * (0.35f + 0.65f * camActive)).coerceIn(-10f, 10f)
-        val alpha = (0.76f + focus * 0.24f).coerceIn(0.72f, 1f)
-        val zIndex = focus * 100f + if (spec.id == SphericalNodeId.ARTWORK) 12f else 0f
+        // 判断该卡片的 4 条边是否贴靠外缘（外凸 + 大圆角）或紧贴主图矩形（内凹包裹）
+        val touchesOuterL = box.x <= pad + 2f
+        val touchesOuterR = (box.x + box.w) >= vw - pad - 2f
+        val touchesOuterT = box.y <= pad + 2f
+        val touchesOuterB = (box.y + box.h) >= vh - pad - 2f
 
-        LiquidNodeState(movedRect, coord, focus, rotX, rotY, alpha, zIndex)
-    }
+        val facesHeroR = !isHero && abs((box.x + box.w) - heroLeft) <= gap + 8f && box.y < heroBottom && (box.y + box.h) > heroTop
+        val facesHeroL = !isHero && abs(box.x - heroRight) <= gap + 8f && box.y < heroBottom && (box.y + box.h) > heroTop
+        val facesHeroB = !isHero && abs((box.y + box.h) - heroTop) <= gap + 8f && box.x < heroRight && (box.x + box.w) > heroLeft
+        val facesHeroT = !isHero && abs(box.y - heroBottom) <= gap + 8f && box.x < heroRight && (box.x + box.w) > heroLeft
 
-    // 3. 轻量液态防重叠松弛（保证任何视角下卡片互不遮挡、紧贴 ~6dp 接缝）
-    if (camActive > 0.01f) {
-        repeat(6) {
-            for (i in states.indices) {
-                for (j in i + 1 until states.size) {
-                    val a = states[i].rect
-                    val b = states[j].rect
-                    val dx = b.cx - a.cx
-                    val dy = b.cy - a.cy
-                    val reqX = (a.w + b.w) * 0.5f + gap
-                    val reqY = (a.h + b.h) * 0.5f + gap
-                    val overlapX = reqX - abs(dx)
-                    val overlapY = reqY - abs(dy)
-                    if (overlapX > 0f && overlapY > 0f) {
-                        if (overlapX < overlapY) {
-                            val push = overlapX * 0.5f * if (dx >= 0f) 1f else -1f
-                            a.x -= push
-                            b.x += push
-                        } else {
-                            val push = overlapY * 0.5f * if (dy >= 0f) 1f else -1f
-                            a.y -= push
-                            b.y += push
-                        }
-                    }
-                }
-            }
-            for (s in states) {
-                val r = s.rect
-                r.x = r.x.coerceIn(pad, (vw - pad - r.w).coerceAtLeast(pad))
-                r.y = r.y.coerceIn(pad, (vh - pad - r.h).coerceAtLeast(pad))
-            }
-        }
-    }
+        // 自适应边缘圆角：贴外缘的角更大更圆润（模拟贴合设备/球冠弧边），贴主图或内缝的角更紧致
+        val rimCorner = sphericalLerp(28f, 40f, squeeze)
+        val innerCorner = sphericalLerp(16f, 12f, squeeze)
+        val tl = if (isHero) 26f else if (touchesOuterL && touchesOuterT) rimCorner + 4f else if (touchesOuterL || touchesOuterT) rimCorner else innerCorner
+        val tr = if (isHero) 26f else if (touchesOuterR && touchesOuterT) rimCorner + 4f else if (touchesOuterR || touchesOuterT) rimCorner else innerCorner
+        val br = if (isHero) 26f else if (touchesOuterR && touchesOuterB) rimCorner + 4f else if (touchesOuterR || touchesOuterB) rimCorner else innerCorner
+        val bl = if (isHero) 26f else if (touchesOuterL && touchesOuterB) rimCorner + 4f else if (touchesOuterL || touchesOuterB) rimCorner else innerCorner
 
-    // 4. M3E 邻接圆角耦合 + 球冠边缘贴合圆角
-    val rx = (vw * 0.48f).coerceAtLeast(1f)
-    val ry = (vh * 0.45f).coerceAtLeast(1f)
-    return states.map { s ->
-        val r = s.rect
-        val t = sphericalSmoothstep(s.focus)
-        val radii = FloatArray(4) { i ->
-            sphericalLerp(s.rect.spec.edgeRadii[i], s.rect.spec.centerRadii[i], t)
-        }
-        val halfW = r.w * 0.5f
-        val halfH = r.h * 0.5f
-        for (other in states) {
-            if (other.rect.spec.id == s.rect.spec.id) continue
-            val o = other.rect
-            val dx = o.cx - r.cx
-            val dy = o.cy - r.cy
-            val gapX = abs(dx) - (halfW + o.w * 0.5f)
-            val gapY = abs(dy) - (halfH + o.h * 0.5f)
-            if (gapX < 28f && gapY < 28f) {
-                val proximity = (1f - max(gapX, gapY) / 28f).coerceIn(0f, 1f) * 0.45f
-                if (abs(dx) > abs(dy)) {
-                    if (dx > 0f) {
-                        radii[1] = sphericalLerp(radii[1], 14f, proximity)
-                        radii[2] = sphericalLerp(radii[2], 14f, proximity)
-                    } else {
-                        radii[0] = sphericalLerp(radii[0], 14f, proximity)
-                        radii[3] = sphericalLerp(radii[3], 14f, proximity)
-                    }
-                } else {
-                    if (dy > 0f) {
-                        radii[2] = sphericalLerp(radii[2], 14f, proximity)
-                        radii[3] = sphericalLerp(radii[3], 14f, proximity)
-                    } else {
-                        radii[0] = sphericalLerp(radii[0], 14f, proximity)
-                        radii[1] = sphericalLerp(radii[1], 14f, proximity)
-                    }
-                }
-            }
-        }
-        val avgR = (radii[0] + radii[1] + radii[2] + radii[3]) * 0.25f
-        val expressiveRadii = CornerRadiiDp(
-            topStart = radii[0],
-            topEnd = radii[1],
-            bottomEnd = radii[2],
-            bottomStart = radii[3],
-            innerMediaRadius = max(14f, avgR - s.rect.spec.paddingDp)
+        val radii = CornerRadiiDp(
+            topStart = min(tl, min(box.w, box.h) * 0.46f),
+            topEnd = min(tr, min(box.w, box.h) * 0.46f),
+            bottomEnd = min(br, min(box.w, box.h) * 0.46f),
+            bottomStart = min(bl, min(box.w, box.h) * 0.46f),
+            innerMediaRadius = if (isHero) 24f else 14f
         )
 
-        val clipL = max(0f, pad - r.x)
-        val clipR = max(0f, (r.x + r.w) - (vw - pad))
-        val clipT = max(0f, pad - r.y)
-        val clipB = max(0f, (r.y + r.h) - (vh - pad))
-        val rNorm = hypot(((r.cx - cx) / rx).toDouble(), ((r.cy - cy) / ry).toDouble()).toFloat()
-        val hasClip = clipL > 0.5f || clipR > 0.5f || clipT > 0.5f || clipB > 0.5f || rNorm > 0.92f
-        val edgeClip = if (hasClip) {
-            val maxOver = max(max(clipL, clipR), max(clipT, clipB))
-            SphericalEdgeClipDp(
-                left = min(clipL, r.w * 0.72f),
-                top = min(clipT, r.h * 0.72f),
-                right = min(clipR, r.w * 0.72f),
-                bottom = min(clipB, r.h * 0.72f),
-                cornerRadius = (28f + maxOver * 0.18f + max(0f, rNorm - 0.88f) * 24f).coerceIn(26f, 52f),
-                active = true
-            )
+        // 液态形变畸变：靠近主图矩形的边内凹 (<0)，贴外缘被挤压时外凸 (>0)
+        val maxBowX = min(box.w * 0.16f, 14f)
+        val maxBowY = min(box.h * 0.16f, 13f)
+        val squeezeBoost = 0.55f + squeeze * 0.45f
+        val deformation = if (isHero) {
+            LiquidDeformationDp()
         } else {
-            SphericalEdgeClipDp()
+            LiquidDeformationDp(
+                topBow = when {
+                    facesHeroT -> -(maxBowY * 0.78f * squeezeBoost)
+                    touchesOuterT -> (maxBowY * 0.42f * squeezeBoost)
+                    else -> 0f
+                },
+                rightBow = when {
+                    facesHeroR -> -(maxBowX * 0.85f * squeezeBoost)
+                    touchesOuterR -> (maxBowX * 0.45f * squeezeBoost)
+                    else -> 0f
+                },
+                bottomBow = when {
+                    facesHeroB -> -(maxBowY * 0.78f * squeezeBoost)
+                    touchesOuterB -> (maxBowY * 0.42f * squeezeBoost)
+                    else -> 0f
+                },
+                leftBow = when {
+                    facesHeroL -> -(maxBowX * 0.85f * squeezeBoost)
+                    touchesOuterL -> (maxBowX * 0.45f * squeezeBoost)
+                    else -> 0f
+                }
+            )
         }
 
+        val rotY = ((rlon / SPHERICAL_DEG_TO_RAD) * (if (isHero) 0.12f else 0.24f)).coerceIn(-14f, 14f)
+        val rotX = (-(rlat / SPHERICAL_DEG_TO_RAD) * (if (isHero) 0.10f else 0.22f)).coerceIn(-12f, 12f)
+        val alpha = (0.80f + focus * 0.20f).coerceIn(0.76f, 1f)
+        val zIndex = if (isHero) 120f else focus * 100f
+
         ProjectedSphericalNode(
-            spec = s.rect.spec,
-            coord = s.coord,
-            widthDp = r.w,
-            heightDp = r.h,
-            centerX = r.cx,
-            centerY = r.cy,
+            spec = box.spec,
+            slot = box.slot,
+            coord = coord,
+            widthDp = box.w,
+            heightDp = box.h,
+            centerX = box.cx,
+            centerY = box.cy,
             scale = 1f,
-            focus = s.focus,
-            rotationXDeg = s.rotX,
-            rotationYDeg = s.rotY,
-            alpha = s.alpha,
-            zIndex = s.zIndex,
-            radii = expressiveRadii,
-            edgeClip = edgeClip
+            focus = focus,
+            rotationXDeg = rotX,
+            rotationYDeg = rotY,
+            alpha = alpha,
+            zIndex = zIndex,
+            radii = radii,
+            deformation = deformation,
+            edgeClip = SphericalEdgeClipDp()
         )
     }
 }
