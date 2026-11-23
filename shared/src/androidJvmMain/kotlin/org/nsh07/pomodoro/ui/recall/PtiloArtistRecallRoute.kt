@@ -107,7 +107,15 @@ internal fun PtiloArtistRecallRoute(
                 }
                 onOpenArtist(artist)
             },
-            onMinimize = onMinimize, onClose = onClose, onTogglePresentation = onTogglePresentation?.takeUnless { busy },
+            onMinimize = onMinimize, onClose = onClose,
+            onTogglePresentation = onTogglePresentation?.takeUnless { busy }?.let { toggle ->
+                {
+                    if (batchKey != null) {
+                        workspace.artistViewports[batchKey] = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+                    }
+                    toggle()
+                }
+            },
             topBarTrailingSlot = topBarTrailingSlot
         )
     }

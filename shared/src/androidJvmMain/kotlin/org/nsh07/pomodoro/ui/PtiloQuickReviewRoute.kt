@@ -297,7 +297,36 @@ internal fun PtiloQuickReviewRoute(
         onMinimize = onMinimize,
         onClose = onClose,
         isBubble = isBubble,
-        onTogglePresentation = togglePresentation?.takeUnless { state.busy },
+        onTogglePresentation = togglePresentation?.takeUnless { state.busy }?.let { toggle ->
+            { viewport ->
+                val current = state.batch
+                if (viewport == null || current == null || viewport == (current.scrollIndex to current.scrollOffset)) {
+                    toggle()
+                } else if (!actionInFlight) {
+                    actionInFlight = true
+                    state = state.copy(busy = true)
+                    scope.launch {
+                        try {
+                            val saved = recoverQuickReviewOperation(
+                                previous = state, fallback = "无法保存回顾位置，请重试。", onFailure = { state = it; false }
+                            ) {
+                                quickReviewTransaction { store ->
+                                    val stored = store.currentBatch(accountId)
+                                    if (stored?.id == current.id) {
+                                        store.saveViewport(accountId, stored.currentIndex, viewport.first, viewport.second)
+                                    }
+                                }
+                                true
+                            }
+                            if (saved) toggle()
+                        } finally {
+                            state = state.copy(busy = false)
+                            actionInFlight = false
+                        }
+                    }
+                }
+            }
+        },
         topBarTrailingSlot = topBarTrailingSlot,
         bottomBarTrailingSlot = bottomBarTrailingSlot,
         onUpdateSettings = onUpdateSettings
