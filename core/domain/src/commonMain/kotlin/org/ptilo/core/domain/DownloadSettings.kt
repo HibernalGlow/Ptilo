@@ -2,6 +2,18 @@ package org.ptilo.core.domain
 
 import org.ptilo.core.domain.download.OverwritePolicy
 
+enum class DateGroupingMode(val displayName: String, val pattern: String) {
+    NONE("不按日期", ""),
+    YEAR("按年份", "{date:yyyy}"),
+    YEAR_MONTH("按年月（推荐）", "{date:yyyy}/{date:MM}"),
+    YEAR_MONTH_DAY("按年月日", "{date:yyyy}/{date:MM}/{date:dd}"),
+}
+
+enum class DateGroupingSource(val displayName: String, val variableName: String) {
+    DOWNLOADED("下载日期", "downloaded"),
+    CREATED("投稿日期", "created"),
+}
+
 data class DownloadSettings(
     val directDownloadAllImage: Boolean = true,
     val writeTagsToImageExif: Boolean = false,
@@ -36,6 +48,10 @@ data class DownloadSettings(
     val maxConcurrentDownloads: Int = 3,
     val downloadConcurrentTasks: Int = 3,
     val fileNameTemplate: String = "{id}_{title}_p{page}",
+    val directoryTemplate: String = "",
+    val dateGroupingMode: DateGroupingMode = DateGroupingMode.NONE,
+    val dateGroupingSource: DateGroupingSource = DateGroupingSource.DOWNLOADED,
+    val createIllustSubfolder: Boolean = false,
     val downloadOverwritePolicy: OverwritePolicy = OverwritePolicy.Replace,
     val downloadPageIndexFrom1: Boolean = true,
     val downloadPadPageNumber: Boolean = false,

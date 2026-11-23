@@ -324,6 +324,22 @@ class DownloadAndTaskUseCases(
         return PtiloResponse.success(updated.toDto(), PtiloMeta(command = "tasks.cancel"))
     }
 
+    fun pauseTask(taskId: String): PtiloResponse<DownloadTaskDto> {
+        val task = taskRepository.getTask(taskId)
+            ?: return PtiloResponse.failure(ErrorCode.NOT_FOUND, "未找到任务: $taskId")
+        val updated = task.copy(state = DownloadTaskState.PAUSED)
+        taskRepository.saveTask(updated)
+        return PtiloResponse.success(updated.toDto(), PtiloMeta(command = "tasks.pause"))
+    }
+
+    suspend fun resumeTask(taskId: String): PtiloResponse<DownloadTaskDto> {
+        val task = taskRepository.getTask(taskId)
+            ?: return PtiloResponse.failure(ErrorCode.NOT_FOUND, "未找到任务: $taskId")
+        val reset = task.copy(state = DownloadTaskState.QUEUED, errorMessage = null)
+        taskRepository.saveTask(reset)
+        return downloadIllustration(task.workId, executeNow = true)
+    }
+
     suspend fun retryTask(taskId: String? = null): PtiloResponse<List<DownloadTaskDto>> {
         val tasksToRetry = if (!taskId.isNullOrBlank()) {
             val task = taskRepository.getTask(taskId)
@@ -350,20 +366,7 @@ class DownloadAndTaskUseCases(
         illust: PixivIllust? = null
     ): String {
         val base = illustrationDownloadRoot(settings, overrideDir, fileSystem)
-        if (illust == null) return fileSystem.ensureDirectory(base)
-
-        var dir = base
-        if (settings.r18DivideSave && illust.isR18) {
-            dir = fileSystem.joinPath(dir, "R-18")
-        }
-        if (settings.AIDivideSave && illust.isAi) {
-            dir = fileSystem.joinPath(dir, "AI")
-        }
-        if (settings.saveForSeparateAuthorStatus != 0) {
-            val safeAuthor = illust.user.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifBlank { "author" }
-            dir = fileSystem.joinPath(dir, "${safeAuthor}_${illust.user.id}")
-        }
-        return fileSystem.ensureDirectory(dir)
+        return fileSystem.ensureDirectory(base)
     }
 
     private fun DownloadTask.toDto(files: List<FileOutputInfo> = emptyList()): DownloadTaskDto {
