@@ -238,11 +238,10 @@ internal fun resolveDetailSpotlightContext(
     activeTab: PtiloTab,
     discoverChannel: DiscoverChannel,
     isQuickReviewTab: Boolean,
-    isQuickReviewBubbleFocused: Boolean,
     isMeLibrary: Boolean,
     isDownloadsTab: Boolean
 ): DetailSpotlightContext = when {
-    isQuickReviewTab || isQuickReviewBubbleFocused -> DetailSpotlightContext.QUICK_REVIEW
+    isQuickReviewTab -> DetailSpotlightContext.QUICK_REVIEW
     activeTab == PtiloTab.FOLLOWING || (activeTab == PtiloTab.DISCOVER && discoverChannel == DiscoverChannel.FOLLOWING) -> DetailSpotlightContext.FOLLOWING
     activeTab == PtiloTab.SEARCH -> DetailSpotlightContext.SEARCH
     activeTab == PtiloTab.LIBRARY || isMeLibrary || isDownloadsTab -> DetailSpotlightContext.LIBRARY
