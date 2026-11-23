@@ -605,7 +605,7 @@ fun PtiloMainScreen(
                 hasReader = reader.target != null, onCloseReader = reader::close,
                 hasViewer = viewerIllust != null, onCloseViewer = { viewerIllust = null },
                 showIllustDetail = showIllustDetail, selectedNovel = selectedNovel,
-                onClearSelectedIllust = onClearSelectedIllust, onClearSelectedNovel = { selectedNovel = null },
+                onClearSelectedIllust = { selectedIllust = null; selectedNovel = null }, onClearSelectedNovel = { selectedNovel = null },
                 modalOverlays = modalOverlaysState,
                 topBarToolsExpanded = topBarToolsExpanded, onCollapseTopBarTools = { topBarToolsExpanded = false },
                 onRequestExitConfirm = { showExitConfirmDialog = true },

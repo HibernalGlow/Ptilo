@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.novelfeed.NOVEL_SEARCH_MODE
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
 

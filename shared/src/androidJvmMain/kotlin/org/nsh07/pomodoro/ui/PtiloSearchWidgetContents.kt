@@ -34,7 +34,7 @@ import tomato.shared.generated.resources.*
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun SearchBarWidgetContent(
+internal fun ColumnScope.SearchBarWidgetContent(
     widgetScope: PtiloWidgetScope,
     mode: Int,
     query: String,
@@ -253,7 +253,7 @@ internal fun SearchBarWidgetContent(
 }
 
 @Composable
-internal fun PresetBarWidgetContent(
+internal fun ColumnScope.PresetBarWidgetContent(
     scope: PtiloWidgetScope,
     presets: List<SearchPreset>,
     activePresetId: String?,
@@ -315,7 +315,7 @@ internal fun PresetBarWidgetContent(
 }
 
 @Composable
-internal fun HistoryPinnedWidgetContent(
+internal fun ColumnScope.HistoryPinnedWidgetContent(
     scope: PtiloWidgetScope,
     query: String,
     pinnedSearches: List<String>,
@@ -354,7 +354,7 @@ internal fun HistoryPinnedWidgetContent(
 }
 
 @Composable
-internal fun TrendingTagsWidgetContent(
+internal fun ColumnScope.TrendingTagsWidgetContent(
     scope: PtiloWidgetScope,
     trendingTags: List<TrendingTagDto>,
     settings: PtiloSettings,
@@ -385,7 +385,7 @@ internal fun TrendingTagsWidgetContent(
             ) {
                 items(trendingTags.take(12), key = { it.tag }) { tag ->
                     WidgetSelectablePill(
-                        label = "#${tag.tag}",
+                        text = "#${tag.tag}",
                         selected = false,
                         onClick = { if (!scope.isEditing) onSearchTag(tag.tag) }
                     )
@@ -447,7 +447,7 @@ internal fun TrendingTagsWidgetContent(
 }
 
 @Composable
-internal fun LocalRankingStripWidgetContent(
+internal fun ColumnScope.LocalRankingStripWidgetContent(
     scope: PtiloWidgetScope,
     presets: List<SearchPreset>,
     selectedPreset: SearchPreset?,
@@ -491,7 +491,7 @@ internal fun LocalRankingStripWidgetContent(
 }
 
 @Composable
-internal fun RankingFeedWidgetContent(
+internal fun ColumnScope.RankingFeedWidgetContent(
     scope: PtiloWidgetScope,
     selectedPreset: SearchPreset?,
     accountId: Long?,
