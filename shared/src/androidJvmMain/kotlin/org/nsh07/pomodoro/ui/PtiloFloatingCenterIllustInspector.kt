@@ -608,6 +608,7 @@ internal fun FloatingCenterIllustInspector(
             val scrollState = rememberScrollState()
             val isScrolled by remember { derivedStateOf { scrollState.value > 110 } }
             val isUltraTallComic = urls.size == 1 && imageRatio < 0.56f
+            val isFusedLayout = isPhone || spotlightProfile.seamlessExit
             val mediaMaxHeight: Dp = when {
                 isUltraTallComic -> (maxHeight * 0.50f).coerceIn(240.dp, 410.dp)
                 imageRatio >= 1.15f -> (maxHeight * 0.45f).coerceIn(190.dp, 340.dp)
@@ -621,7 +622,17 @@ internal fun FloatingCenterIllustInspector(
                 edge = DetailSpotlightEdge.BOTTOM,
                 gapDp = 0f
             )
-            val animatedMediaHeight = lerpFloat(mediaMaxHeight.value, bottomMetrics.expandedMediaSizeDp, spotlightProgress).dp
+            val fusedMediaHeight: Dp = if (isUltraTallComic) {
+                (maxHeight * 0.68f).coerceIn(300.dp, 560.dp)
+            } else {
+                val capH = (maxHeight.value * 0.82f).coerceAtLeast(280f)
+                (maxWidth.value / imageRatio).coerceIn(200f.coerceAtMost(capH), capH).dp
+            }
+            val animatedMediaHeight = if (isFusedLayout) {
+                fusedMediaHeight
+            } else {
+                lerpFloat(mediaMaxHeight.value, bottomMetrics.expandedMediaSizeDp, spotlightProgress).dp
+            }
             val bottomPeekHeight = (maxHeight - animatedMediaHeight).coerceAtLeast(bottomMetrics.edgePeekDp.dp)
 
             Column(modifier = Modifier.fillMaxSize()) {
@@ -702,7 +713,7 @@ internal fun FloatingCenterIllustInspector(
                                         onCurrentPageChange = onSelectPage,
                                         modifier = Modifier.fillMaxWidth(),
                                         activePageIndex = activePageIndex,
-                                        spotlightExpanded = spotlightProgress > 0.25f
+                                        spotlightExpanded = isFusedLayout || spotlightProgress > 0.25f
                                     )
                                 }
                             }
@@ -713,12 +724,12 @@ internal fun FloatingCenterIllustInspector(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .then(if (spotlightProgress > 0.08f && !spotlightProfile.seamlessExit) Modifier.height(bottomPeekHeight).clipToBounds() else Modifier)
+                                .then(if (!isFusedLayout && spotlightProgress > 0.08f) Modifier.height(bottomPeekHeight).clipToBounds() else Modifier)
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .alpha(if (spotlightProfile.seamlessExit) 1f else lerpFloat(1f, 0.55f, spotlightProgress))
+                                    .alpha(if (isFusedLayout) 1f else lerpFloat(1f, 0.55f, spotlightProgress))
                                     .padding(horizontal = 14.dp, vertical = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
@@ -726,16 +737,18 @@ internal fun FloatingCenterIllustInspector(
                                 Tier2TagsAndRelated()
                                 Tier3CommentsAndMetadata()
                             }
-                            DetailSpotlightEdgeOverlay(
-                                progress = spotlightProgress,
-                                edge = DetailSpotlightEdge.BOTTOM,
-                                onCollapse = { spotlightState.collapseFromEdge() },
-                                hoverToRestore = spotlightProfile.hoverToRestore,
-                                hoverRestoreDelayMs = spotlightProfile.hoverRestoreDelayMs,
-                                isPhone = isPhone,
-                                suppressHover = spotlightState.anyHovered,
-                                seamlessExit = spotlightProfile.seamlessExit
-                            )
+                            if (!isFusedLayout) {
+                                DetailSpotlightEdgeOverlay(
+                                    progress = spotlightProgress,
+                                    edge = DetailSpotlightEdge.BOTTOM,
+                                    onCollapse = { spotlightState.collapseFromEdge() },
+                                    hoverToRestore = spotlightProfile.hoverToRestore,
+                                    hoverRestoreDelayMs = spotlightProfile.hoverRestoreDelayMs,
+                                    isPhone = isPhone,
+                                    suppressHover = spotlightState.anyHovered,
+                                    seamlessExit = false
+                                )
+                            }
                         }
                     }
 
@@ -794,13 +807,15 @@ internal fun FloatingCenterIllustInspector(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                DetailSpotlightDefaultToggleButton(
-                                    defaultExpanded = defaultSpotlightForContext,
-                                    onToggleDefault = onToggleDefaultSpotlight,
-                                    contextLabel = spotlightContext.displayName,
-                                    onDarkOverlay = !isScrolled,
-                                    compactIconOnly = true
-                                )
+                                if (!isFusedLayout) {
+                                    DetailSpotlightDefaultToggleButton(
+                                        defaultExpanded = defaultSpotlightForContext,
+                                        onToggleDefault = onToggleDefaultSpotlight,
+                                        contextLabel = spotlightContext.displayName,
+                                        onDarkOverlay = !isScrolled,
+                                        compactIconOnly = true
+                                    )
+                                }
 
                                 if (!isPhone) {
                                     DetailStyleSwitcher(

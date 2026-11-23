@@ -165,7 +165,7 @@ internal fun PtiloMainOverlays(
                 .background(Color.Black.copy(alpha = 0.62f))
                 .clickable { onClearSelectedIllust() }
                 .windowInsetsPadding(modalSafeInsets)
-                .padding(if (isPhone) 8.dp else 14.dp),
+                .padding(if (isPhone) 0.dp else 14.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(modifier = Modifier.fillMaxSize().clickable(enabled = false) {}) {
