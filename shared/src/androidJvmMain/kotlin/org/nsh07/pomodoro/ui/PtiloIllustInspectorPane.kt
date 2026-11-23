@@ -101,14 +101,14 @@ internal fun IllustInspectorPane(
     var relatedRefresh by remember(illust.id) { mutableIntStateOf(0) }
     var commentsRefresh by remember(illust.id) { mutableIntStateOf(0) }
     var bookmarked by remember(illust.id) { mutableStateOf(illust.isBookmarked) }
-    var isWatchLater by remember(illust.id) { mutableStateOf(PtiloWatchLaterStore.contains(illust.id)) }
+    var isWatchLater by remember(illust.id) { mutableStateOf(PtiloWatchLaterStore.isSaved(illust.id)) }
     var showFullComments by remember(illust.id) { mutableStateOf(false) }
     var commentDraft by remember(illust.id) { mutableStateOf("") }
     var postingComment by remember(illust.id) { mutableStateOf(false) }
     var initialCommentId by remember(illust.id) { mutableStateOf<Long?>(null) }
     var liveSidebarWidthDp by remember(illust.id, sidebarWidthDp) { mutableFloatStateOf(sidebarWidthDp.toFloat()) }
-    val openComments: () -> Unit = {
-        initialCommentId = null
+    val openComments: (Long?) -> Unit = { commentId ->
+        initialCommentId = commentId
         showFullComments = true
     }
     var userTopHeightRatio by remember(illust.id) { mutableStateOf<Float?>(null) }
@@ -165,58 +165,52 @@ internal fun IllustInspectorPane(
     }
 
     LaunchedEffect(illust.id) {
-        val detail = pixivUseCases.getIllustDetail(illust.id)
-        if (detail != null) {
-            val fetchedUrls = detail.pageUrls.ifEmpty { listOf(detail.previewUrl) }
-            pageUrls = fetchedUrls
-            activePageIndex = activePageIndex.coerceIn(0, (fetchedUrls.size - 1).coerceAtLeast(0))
-            resolvedSeries = detail.seriesId?.let { it to (detail.seriesTitle ?: "插画系列 #$it") }
-            detailTags = detail.tagDetails.ifEmpty { detail.tags.map { WorkTagDto(it) } }
+        pixivUseCases.getIllustrationDetail(illust.id).data?.let { detail ->
+            PtiloBookmarkStore.seedServerState(detail.summary.id, detail.summary.isBookmarked)
+            bookmarked = detail.summary.isBookmarked
+            detailTags = detail.summary.tagDetails
             detailCaption = detail.caption
-            bookmarked = detail.isBookmarked
+            if (detail.pageUrls.isNotEmpty()) {
+                pageUrls = detail.pageUrls
+                activePageIndex = activePageIndex.coerceIn(0, (detail.pageUrls.size - 1).coerceAtLeast(0))
+            }
+            detail.summary.seriesId?.let { sid ->
+                resolvedSeries = sid to (detail.summary.seriesTitle ?: "插画系列 #$sid")
+            }
         }
     }
 
     LaunchedEffect(illust.id, relatedRefresh) {
         relatedStatus = InspectorLoadStatus.Loading
-        val related = pixivUseCases.getRelatedIllusts(illust.id)
-        if (related.isNotEmpty()) {
-            relatedItems = related
-            relatedStatus = InspectorLoadStatus.Success
-        } else {
-            relatedStatus = InspectorLoadStatus.Empty
-        }
+        val result = pixivUseCases.getRelatedIllustrations(illust.id, limit = 12)
+        if (result.ok) relatedItems = result.data?.items.orEmpty()
+        relatedStatus = if (result.ok) InspectorLoadStatus.Ready else InspectorLoadStatus.Failed
     }
 
     LaunchedEffect(illust.id, commentsRefresh) {
         commentsStatus = InspectorLoadStatus.Loading
-        val fetchedComments = pixivUseCases.getIllustComments(illust.id)
-        comments = fetchedComments
-        commentsStatus = if (fetchedComments.isNotEmpty()) InspectorLoadStatus.Success else InspectorLoadStatus.Empty
+        val result = pixivUseCases.getIllustComments(illust.id)
+        if (result.ok) comments = result.data.orEmpty().distinctBy { it.id }
+        commentsStatus = if (result.ok) InspectorLoadStatus.Ready else InspectorLoadStatus.Failed
     }
 
-    val displayIllust = remember(illust, translation.state, translation.title, translation.author) {
-        applyTranslatedIllust(illust, translation)
+    // Comments and tags load asynchronously; translate them too if translation is already on.
+    LaunchedEffect(detailTags, comments, detailCaption) {
+        if (translation.state == TranslationDisplayState.Translated) runTranslation()
     }
-    val displayTags = remember(detailTags, translation.state, translation.tags) {
-        applyTranslatedTags(detailTags, translation)
-    }
-    val displayComments = remember(comments, translation.state, translation.comments) {
-        applyTranslatedComments(comments, translation)
-    }
-    val displayCaption = remember(detailCaption, translation.state, translation.caption) {
-        applyTranslatedCaption(detailCaption, translation)
-    }
+    val displayIllust = illust.withTranslatedText(translation)
+    val displayTags = detailTags.map { it.withTranslatedText(translation) }
+    val displayComments = comments.map { it.withTranslatedText(translation) }
+    val displayCaption = translation.translated(fieldKeyCaption(illust.id), detailCaption)
 
-    CompositionLocalProvider(
-        LocalPtiloTranslateActionSlot provides {
-            PtiloTranslateButton(
-                state = translation.state,
-                targetLang = settings.translateTargetLang,
-                onClick = ::onTranslateClick
-            )
-        }
-    ) {
+    val translateAction: @Composable () -> Unit = {
+        PtiloTranslateToggleButton(
+            state = translation.state,
+            onToggle = { onTranslateClick() },
+            onRetry = { scope.launch { runTranslation() } },
+        )
+    }
+    CompositionLocalProvider(LocalPtiloTranslateAction provides translateAction) {
         val spotlightProgress = animateSpotlightProgress(spotlightState)
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -226,17 +220,17 @@ internal fun IllustInspectorPane(
                     }
                 } else if (!isPhone && presentationStyle != DetailPresentationStyle.FLOATING_CENTER) {
                     PtiloDisableSelection {
-                        InspectorTopBar(
-                            isWideOverlay = isWideOverlay,
-                            sidebarPinned = sidebarPinned,
+                        IllustInspectorHeader(
                             presentationStyle = presentationStyle,
                             sidebarSide = sidebarSide,
-                            spotlightContextLabel = spotlightContext.displayName,
-                            defaultSpotlightExpanded = defaultSpotlightForContext,
-                            onToggleDefaultSpotlight = onToggleDefaultSpotlight,
-                            onTogglePinned = onToggleSidebarPinned,
+                            sidebarPinned = sidebarPinned,
+                            isPhone = isPhone,
                             onChangeStyle = onChangeStyle,
-                            onClose = onClose
+                            onToggleSidebarPinned = onToggleSidebarPinned,
+                            onClose = onClose,
+                            defaultSpotlightExpanded = defaultSpotlightForContext,
+                            spotlightContextLabel = spotlightContext.displayName,
+                            onToggleDefaultSpotlight = onToggleDefaultSpotlight
                         )
                     }
                 }
@@ -889,7 +883,6 @@ internal fun IllustInspectorPane(
                         }
                     }
                 }
-            }
         }
         // 侧栏模式（无论固定还是悬浮）均支持内侧边缘拖拽实时调宽，轻点握把收起
         if (!showFullComments && presentationStyle == DetailPresentationStyle.SIDE_PANEL) {
