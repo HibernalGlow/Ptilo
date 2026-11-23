@@ -39,8 +39,17 @@ class PtiloWidgetGridHeaderLayoutTest {
     @Test
     fun editingHeaderKeepsDoneAndResetButtonsOnScreenAtVeryNarrowWidth() = assertHeaderActionsOnScreen(320.dp)
 
+    // 其余三个接入点（数据中心 / 我的 / 发现页）用的标题更长，分别锁一遍
+    @Test
+    fun statsHeaderWithLongestTitleStillFits() =
+        assertHeaderActionsOnScreen(width = 400.dp, title = "数据中心小组件")
+
+    @Test
+    fun defaultEditingTitleStillFits() =
+        assertHeaderActionsOnScreen(width = 400.dp, title = null)
+
     @OptIn(ExperimentalTestApi::class)
-    private fun assertHeaderActionsOnScreen(width: Dp) = runComposeUiTest {
+    private fun assertHeaderActionsOnScreen(width: Dp, title: String? = "推荐画师模块") = runComposeUiTest {
         setContent {
             MaterialExpressiveTheme {
                 Box(Modifier.size(width = width, height = 720.dp)) {
@@ -54,7 +63,7 @@ class PtiloWidgetGridHeaderLayoutTest {
                         onResetDefault = {},
                         cellHeight = 130.dp,
                         spacing = 10.dp,
-                        headerTitle = "推荐画师模块"
+                        headerTitle = title
                     )
                 }
             }
