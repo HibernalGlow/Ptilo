@@ -11,6 +11,7 @@ object PtiloWidgetBoardIds {
     const val DISCOVER = "discover"
     const val STATS = "stats"
     const val FOLLOWING_RECOMMENDED_ARTISTS = "following_recommended_artists"
+    const val SEARCH = "search"
 }
 
 /**

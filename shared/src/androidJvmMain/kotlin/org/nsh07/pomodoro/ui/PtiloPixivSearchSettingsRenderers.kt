@@ -170,7 +170,8 @@ internal data class PtiloPixivSearchDelegate(
             filterV3 = filterV3,
             searchOptions = searchOptions,
             isPremium = isPremium,
-            onFilterV3Change = onFilterV3Change
+            onFilterV3Change = onFilterV3Change,
+            onUpdateSettings = onUpdateSettings
         )
     }
 }
