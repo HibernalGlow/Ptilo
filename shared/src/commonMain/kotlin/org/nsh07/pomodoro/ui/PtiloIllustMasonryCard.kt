@@ -273,40 +273,87 @@ internal fun PtiloIllustMasonryCard(
                 }
             }
 
-            // 卡片下方独立信息栏模式（BELOW）
+            // 卡片下方独立信息栏模式（BELOW）：窄卡自动切换上下紧凑排版，避免收藏按钮挤压文字区
             if (settings.cardInfoStyle == CardInfoStyle.BELOW) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PtiloCardTitle(illust, information)
-                        if (information.showTags) PtiloCardTags(illust, overlay = false)
-                        if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
-                            PtiloArtistIdentityRow(
-                                authorId = illust.authorId,
-                                authorName = illust.authorName,
-                                authorAvatarUrl = illust.authorAvatarUrl,
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val cardWidth = this.maxWidth
+                    val isNarrowCard = cardWidth < 132.dp
+                    if (isNarrowCard) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            PtiloCardTitle(illust, information)
+                            if (information.showTags && cardWidth >= 112.dp) {
+                                PtiloCardTags(illust, overlay = false)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Box(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
+                                    if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
+                                        PtiloArtistIdentityRow(
+                                            authorId = illust.authorId,
+                                            authorName = illust.authorName,
+                                            authorAvatarUrl = illust.authorAvatarUrl,
+                                            settings = settings,
+                                            showAvatar = settings.cardShowAuthorAvatar && cardWidth >= 104.dp,
+                                            displayText = subtitleText,
+                                            avatarSize = 18.dp,
+                                            overlay = false,
+                                            textStyle = typography.labelSmall,
+                                            onClick = resolvedOpenArtist
+                                        )
+                                    }
+                                }
+                                PtiloCardQuickActions(
+                                    illust = illust,
+                                    settings = settings,
+                                    bookmarked = bookmarked,
+                                    onToggleBookmark = { PtiloBookmarkStore.toggle(illust) },
+                                    onDownload = onDownload,
+                                    onOpenArtist = resolvedOpenArtist,
+                                    overlay = false
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                PtiloCardTitle(illust, information)
+                                if (information.showTags) PtiloCardTags(illust, overlay = false)
+                                if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
+                                    PtiloArtistIdentityRow(
+                                        authorId = illust.authorId,
+                                        authorName = illust.authorName,
+                                        authorAvatarUrl = illust.authorAvatarUrl,
+                                        settings = settings,
+                                        showAvatar = settings.cardShowAuthorAvatar,
+                                        displayText = subtitleText,
+                                        avatarSize = 22.dp,
+                                        overlay = false,
+                                        textStyle = typography.bodySmall,
+                                        onClick = resolvedOpenArtist
+                                    )
+                                }
+                            }
+                            PtiloCardQuickActions(
+                                illust = illust,
                                 settings = settings,
-                                showAvatar = settings.cardShowAuthorAvatar,
-                                displayText = subtitleText,
-                                avatarSize = 22.dp,
-                                overlay = false,
-                                textStyle = typography.bodySmall,
-                                onClick = resolvedOpenArtist
+                                bookmarked = bookmarked,
+                                onToggleBookmark = { PtiloBookmarkStore.toggle(illust) },
+                                onDownload = onDownload,
+                                onOpenArtist = resolvedOpenArtist,
+                                overlay = false
                             )
                         }
                     }
-                    PtiloCardQuickActions(
-                        illust = illust,
-                        settings = settings,
-                        bookmarked = bookmarked,
-                        onToggleBookmark = { PtiloBookmarkStore.toggle(illust) },
-                        onDownload = onDownload,
-                        onOpenArtist = resolvedOpenArtist,
-                        overlay = false
-                    )
                 }
             }
         }
