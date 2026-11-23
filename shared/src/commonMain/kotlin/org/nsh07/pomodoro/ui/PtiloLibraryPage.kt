@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
 import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
@@ -37,7 +38,10 @@ import org.ptilo.core.application.getAllIllustBookmarkTags
 import org.ptilo.core.application.getAllNovelBookmarkTags
 import org.ptilo.core.application.migrateBookmarkTag
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.FeedMediaSurface
+import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressStreamKey
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource
 import tomato.shared.generated.resources.Res
@@ -85,6 +89,9 @@ fun PtiloLibraryPage(
     onQuickDownload: (IllustSummaryDto) -> Unit
 ) {
     val motion = motionScheme
+    val accountRepository: AccountRepository = koinInject()
+    val feedProgressRepository: FeedProgressRepository = koinInject()
+    val effectiveAccountId = accountId ?: (accountRepository.getActiveAccount()?.userId ?: 0L)
     val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
     val keepIds by PtiloKeepStore.keptIds.collectAsState()
     val isPhone = windowTier == PtiloWindowTier.PHONE
@@ -400,26 +407,43 @@ fun PtiloLibraryPage(
                         onAction = {}
                     )
                 }
-                else -> PtiloUnifiedFeedLayout(
-                    lens = if (novelNavigation == null) PtiloMediaLens.PICTURES else lens,
-                    illustItems = currentItems,
-                    novelSnapshot = novelSnapshot,
-                    settings = settings,
-                    layoutMode = if (currentTab == LibrarySubTab.HISTORY) settings.historyFeedLayout else settings.libraryFeedLayout,
-                    selectedIllustId = selectedId,
-                    bottomPadding = bottomPadding,
-                    minCardWidth = gridMinDp,
-                    spacing = spacing,
-                    onSelectIllust = onSelectIllust,
-                    onQuickDownload = onQuickDownload,
-                    onOpenNovel = { novel -> novelNavigation?.selectNovel?.invoke(novel) },
-                    onOpenAuthor = novelNavigation?.author,
-                    onSearchTag = novelNavigation?.search,
-                    onOpenMarker = { entry -> novelNavigation?.open(entry.novel.id, entry.markerPage) },
-                    onRefreshNovels = { novelFeedState?.refresh() },
-                    onRetryNovels = { novelFeedState?.retry() },
-                    onLoadMoreNovels = { novelFeedState?.loadMore() }
-                )
+                else -> {
+                    val effectiveLens = if (novelNavigation == null) PtiloMediaLens.PICTURES else lens
+                    val streamKey = remember(currentTab, effectiveLens, novelMarkersOnly) {
+                        FeedProgressStreamKey.library(
+                            tab = currentTab.name.lowercase(),
+                            filter = if (currentTab == LibrarySubTab.BOOKMARKS && novelMarkersOnly) "markers" else effectiveLens.name.lowercase()
+                        )
+                    }
+                    val progressController = rememberPtiloFeedProgressController(
+                        streamKey = streamKey,
+                        items = currentItems,
+                        repository = feedProgressRepository,
+                        accountId = effectiveAccountId,
+                        settings = settings
+                    )
+                    PtiloUnifiedFeedLayout(
+                        lens = effectiveLens,
+                        illustItems = currentItems,
+                        novelSnapshot = novelSnapshot,
+                        settings = settings,
+                        layoutMode = if (currentTab == LibrarySubTab.HISTORY) settings.historyFeedLayout else settings.libraryFeedLayout,
+                        selectedIllustId = selectedId,
+                        bottomPadding = bottomPadding,
+                        minCardWidth = gridMinDp,
+                        spacing = spacing,
+                        onSelectIllust = onSelectIllust,
+                        onQuickDownload = onQuickDownload,
+                        onOpenNovel = { novel -> novelNavigation?.selectNovel?.invoke(novel) },
+                        onOpenAuthor = novelNavigation?.author,
+                        onSearchTag = novelNavigation?.search,
+                        onOpenMarker = { entry -> novelNavigation?.open(entry.novel.id, entry.markerPage) },
+                        onRefreshNovels = { novelFeedState?.refresh() },
+                        onRetryNovels = { novelFeedState?.retry() },
+                        onLoadMoreNovels = { novelFeedState?.loadMore() },
+                        progressController = progressController
+                    )
+                }
             }
         }
         } // end content slot

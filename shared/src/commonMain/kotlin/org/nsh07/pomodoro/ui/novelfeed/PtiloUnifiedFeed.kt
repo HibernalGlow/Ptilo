@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.PtiloAdaptiveSocialFeed
+import org.nsh07.pomodoro.ui.PtiloFeedProgressController
 import org.nsh07.pomodoro.ui.PtiloIllustFeedLayout
 import org.nsh07.pomodoro.ui.ViewportChangeEffect
 import org.nsh07.pomodoro.ui.rememberSocialImagePage
@@ -127,7 +128,8 @@ fun PtiloUnifiedFeedLayout(
     onLoadMoreNovels: () -> Unit = {},
     header: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
-    onViewportChange: ((Int, Int) -> Unit)? = null
+    onViewportChange: ((Int, Int) -> Unit)? = null,
+    progressController: PtiloFeedProgressController? = null
 ) {
     when (lens) {
         PtiloMediaLens.PICTURES -> {
@@ -147,7 +149,8 @@ fun PtiloUnifiedFeedLayout(
                 onQuickDownload = onQuickDownload,
                 header = header,
                 modifier = modifier,
-                onViewportChange = onViewportChange
+                onViewportChange = onViewportChange,
+                progressController = progressController
             )
         }
         PtiloMediaLens.NOVELS -> {

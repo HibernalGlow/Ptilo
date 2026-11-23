@@ -19,7 +19,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.AccountRepository
+import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressStreamKey
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
@@ -52,6 +56,9 @@ fun PtiloWatchLaterPage(
     onOpenReverseSearch: ((IllustSummaryDto) -> Unit)? = null
 ) {
     val allItems by PtiloWatchLaterStore.items.collectAsState()
+    val accountRepository: AccountRepository = koinInject()
+    val feedProgressRepository: FeedProgressRepository = koinInject()
+    val accountId = accountRepository.getActiveAccount()?.userId ?: 0L
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedTag by remember { mutableStateOf<String?>(null) }
@@ -78,6 +85,15 @@ fun PtiloWatchLaterPage(
             WatchLaterSort.TITLE -> list.sortedBy { it.title }
         }
     }
+
+    val streamKey = remember(sortBy) { FeedProgressStreamKey.watchLater(sortBy.name.lowercase()) }
+    val progressController = rememberPtiloFeedProgressController(
+        streamKey = streamKey,
+        items = filteredItems,
+        repository = feedProgressRepository,
+        accountId = accountId,
+        settings = settings
+    )
 
     // 聚合当前所有项目的可用热门标签
     val topTags = remember(allItems) {
@@ -262,6 +278,7 @@ fun PtiloWatchLaterPage(
                 spacing = spacing,
                 onSelectIllust = onSelectIllust,
                 onQuickDownload = onQuickDownload,
+                progressController = progressController,
                 itemContent = { illust, card ->
                     Column {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
