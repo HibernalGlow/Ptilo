@@ -18,6 +18,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -390,21 +392,14 @@ internal fun PtiloTagPill(
         TagHighlightKind.FAVORITE -> CircleShape
         TagHighlightKind.NORMAL -> RoundedCornerShape(6.dp)
     }
+    val palette = colorScheme.tagStatusColors(tag.kind)
     val containerColor = when (tag.kind) {
-        TagHighlightKind.BLOCKED -> colorScheme.errorContainer.copy(alpha = if (overlay) 0.94f else 0.88f)
-        TagHighlightKind.FAVORITE -> colorScheme.tertiaryContainer.copy(alpha = if (overlay) 0.94f else 0.92f)
-        TagHighlightKind.NORMAL -> if (overlay) Color.Black.copy(alpha = 0.48f) else colorScheme.surfaceContainerHigh
+        TagHighlightKind.BLOCKED -> palette.container.copy(alpha = if (overlay) 0.94f else 0.88f)
+        TagHighlightKind.FAVORITE -> palette.container.copy(alpha = if (overlay) 0.94f else 0.92f)
+        TagHighlightKind.NORMAL -> if (overlay) Color.Black.copy(alpha = 0.48f) else palette.container
     }
-    val contentColor = when (tag.kind) {
-        TagHighlightKind.BLOCKED -> colorScheme.onErrorContainer
-        TagHighlightKind.FAVORITE -> colorScheme.onTertiaryContainer
-        TagHighlightKind.NORMAL -> if (overlay) Color.White.copy(alpha = 0.90f) else colorScheme.onSurfaceVariant
-    }
-    val border = when (tag.kind) {
-        TagHighlightKind.BLOCKED -> BorderStroke(1.dp, colorScheme.error)
-        TagHighlightKind.FAVORITE -> null
-        TagHighlightKind.NORMAL -> null
-    }
+    val contentColor = if (overlay && tag.kind == TagHighlightKind.NORMAL) Color.White.copy(alpha = 0.90f) else palette.content
+    val border = if (tag.kind == TagHighlightKind.BLOCKED) BorderStroke(1.dp, palette.accent) else null
 
     Box {
         Surface(
@@ -418,27 +413,14 @@ internal fun PtiloTagPill(
                     onClick = { onClick?.invoke() },
                     onOpenMenu = if (enableContextMenu) { { showMenu = true } } else null
                 )
+                .semantics { stateDescription = tag.kind.statusLabel }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
-                when (tag.kind) {
-                    TagHighlightKind.BLOCKED -> Icon(
-                        painter = painterResource(Res.drawable.dnd),
-                        contentDescription = "已屏蔽标签",
-                        tint = contentColor,
-                        modifier = Modifier.size(10.dp)
-                    )
-                    TagHighlightKind.FAVORITE -> Icon(
-                        painter = painterResource(Res.drawable.favorite),
-                        contentDescription = "收藏标签",
-                        tint = contentColor,
-                        modifier = Modifier.size(10.dp)
-                    )
-                    TagHighlightKind.NORMAL -> Unit
-                }
+                TagStatusMark(tag.kind, contentColor, 10.dp, showHash = false)
                 Text(
                     text = "#${tag.name}",
                     style = typography.labelSmall.copy(

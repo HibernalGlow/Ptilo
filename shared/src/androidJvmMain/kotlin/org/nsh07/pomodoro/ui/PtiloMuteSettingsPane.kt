@@ -179,20 +179,15 @@ fun MuteSettingsDetailPane(
                             ) {
                                 PRESET_MUTE_TAGS.forEach { preset ->
                                     val isMuted = mutedTags.any { it.tag.equals(preset, ignoreCase = true) }
-                                    FilterChip(
-                                        selected = isMuted,
-                                        onClick = {
-                                            if (isMuted) {
-                                                PtiloMuteStore.unmuteTag(preset)
-                                                feedbackMessage = "已移出标签「$preset」"
-                                            } else {
-                                                PtiloMuteStore.muteTag(preset)
-                                                feedbackMessage = "已屏蔽标签「$preset」"
-                                            }
-                                        },
-                                        label = { Text(preset) },
-                                        shape = CircleShape
-                                    )
+                                    MuteTagPreset(preset, isMuted) {
+                                        if (isMuted) {
+                                            PtiloMuteStore.unmuteTag(preset)
+                                            feedbackMessage = "已移出标签「$preset」"
+                                        } else {
+                                            PtiloMuteStore.muteTag(preset)
+                                            feedbackMessage = "已屏蔽标签「$preset」"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -252,9 +247,10 @@ fun MuteSettingsDetailPane(
                             shapes = segmentedListItemShapes(index, filteredTags.size),
                             colors = listItemColors,
                             leadingContent = {
-                                Surface(shape = CircleShape, color = colorScheme.errorContainer.copy(alpha = 0.6f), modifier = Modifier.size(32.dp)) {
+                                val palette = colorScheme.tagStatusColors(TagHighlightKind.BLOCKED)
+                                Surface(shape = shapes.extraSmall, color = palette.container, modifier = Modifier.size(32.dp)) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(painterResource(Res.drawable.gavel), contentDescription = null, tint = colorScheme.error, modifier = Modifier.size(16.dp))
+                                        TagStatusMark(TagHighlightKind.BLOCKED, palette.content, 16.dp)
                                     }
                                 }
                             },
@@ -263,14 +259,14 @@ fun MuteSettingsDetailPane(
                                     PtiloMuteStore.unmuteTag(item.tag)
                                     feedbackMessage = "已解除标签「${item.tag}」屏蔽"
                                 }) {
-                                    Icon(painterResource(Res.drawable.delete), contentDescription = "删除", tint = colorScheme.error)
+                                    Icon(painterResource(Res.drawable.delete), contentDescription = "解除屏蔽 ${item.tag}", tint = colorScheme.error)
                                 }
                             },
                             supportingContent = {
                                 Text("添加时间: ${dateFormatter.format(Date(item.createdAt))}", style = typography.bodySmall)
                             }
                         ) {
-                            Text("#${item.tag}", fontWeight = FontWeight.SemiBold)
+                            Text(item.tag, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.ptilo.core.contracts.WorkTagDto
@@ -61,6 +62,11 @@ internal fun PtiloTagCollection(
 ) {
     if (tags.isEmpty()) return
 
+    val actions = batchActions ?: if (LocalInspectionMode.current) {
+        remember { PtiloTagBatchActions(emptySet(), emptySet()) { _, _ -> } }
+    } else {
+        rememberTagBatchActions()
+    }
     var expanded by remember(resetKey) { mutableStateOf(initialExpanded) }
     var selectionMode by remember(resetKey) { mutableStateOf(initialSelectionMode) }
     var selection by remember(resetKey) { mutableStateOf(initialSelectedTags) }
@@ -100,6 +106,7 @@ internal fun PtiloTagCollection(
                     translatedName = tag.translatedName,
                     selectable = selectionMode,
                     selected = isSelected,
+                    highlight = tagHighlightKind(normalizeTagKey(tag.name), actions.mutedKeys, actions.favoriteKeys),
                     onClick = {
                         if (selectionMode) {
                             selection = toggleComboSearchTag(selectedTagNames, tag.name)
@@ -193,11 +200,7 @@ internal fun PtiloTagCollection(
                     onTagClick(query)
                 }
             }
-            if (batchActions == null) {
-                PtiloTagSelectionActions(selectedTagNames, { selection = emptyList() }, onSearchSelected)
-            } else {
-                PtiloTagSelectionActions(selectedTagNames, { selection = emptyList() }, onSearchSelected, batchActions)
-            }
+            PtiloTagSelectionActions(selectedTagNames, { selection = emptyList() }, onSearchSelected, actions)
         }
     }
 }

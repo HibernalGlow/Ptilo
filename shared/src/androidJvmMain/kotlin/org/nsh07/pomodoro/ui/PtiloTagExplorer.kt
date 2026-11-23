@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -24,6 +25,7 @@ internal fun rememberTagExplorer(
     val pixiv = navigation?.pixiv
     val scope = rememberCoroutineScope()
     val local by PtiloFavoriteTagStore.tags.collectAsState()
+    val muted by PtiloMuteStore.mutedTags.collectAsState()
     var official by remember(account, novel, restrict) { mutableStateOf(emptyList<ExplorerTag>()) }
     var refresh by remember { mutableIntStateOf(0) }
     var fetching by remember { mutableStateOf(false) }
@@ -36,7 +38,10 @@ internal fun rememberTagExplorer(
     var selection by remember(account, novel, restrict, enabled) { mutableStateOf(setOf<String>()) }
     var edit by remember(account, novel, restrict, enabled) { mutableStateOf<Boolean?>(null) }
     var inspect by remember(account, novel, restrict, enabled) { mutableStateOf<ExplorerTag?>(null) }
-    val all = remember(local, official) { local.values.map { ExplorerTag(it) } + official }
+    val all = remember(local, muted, official) {
+        val mutedKeys = muted.mapTo(hashSetOf()) { normalizeTagKey(it.tag) }
+        local.map { (key, name) -> ExplorerTag(name, isMuted = key in mutedKeys) } + official
+    }
     val visible = remember(all, query) { filterExplorerTags(all, query) }
     val selected = remember(all, selection) { all.filter { it.key in selection } }
     val currentAccount by rememberUpdatedState(account)
@@ -143,8 +148,11 @@ internal fun LazyListScope.tagExplorer(session: TagExplorerSession) {
     item(key = "explorer-search") {
         ExplorerSearchBar(session.query, session.onQuery, session.index, session.onIndex)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${session.visible.size} / ${session.total} 个 · # 原始标签 / Pixiv 分类", modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "${session.visible.size} / ${session.total} 个 · 原始标签与 Pixiv 收藏分类",
+                modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
             if (session.index && session.visible.isNotEmpty()) ExplorerIndexMenu(
                 session.visible.map { explorerIndexKey(it.name) }.distinct().sorted(), session.letter, session.onLetter)
         }

@@ -70,6 +70,23 @@ private fun PreviewTagsNoTitleCollapsed() {
     PreviewTagsState(width = 320.dp, dark = true, expanded = false, showTitle = false)
 }
 
+@Preview(name = "作品标签 · 三态阅读", widthDp = 360)
+@Composable
+private fun PreviewTagStatusReading() {
+    TomatoTheme(darkTheme = false, dynamicColor = false) {
+        Surface {
+            Column(Modifier.padding(10.dp)) {
+                PtiloTagCollection(
+                    tags = previewWorks.first().tags.map { org.ptilo.core.contracts.WorkTagDto(it) },
+                    onTagClick = {},
+                    initialExpanded = true,
+                    batchActions = PtiloTagBatchActions(setOf("原创插画"), setOf("夜空")) { _, _ -> }
+                )
+            }
+        }
+    }
+}
+
 @Preview
 @Composable
 private fun PreviewTagsMultiSelectSearchDark() {
@@ -93,8 +110,8 @@ private fun PreviewTagsMultiSelectState(width: Dp, dark: Boolean) {
                     resetKey = "preview_tag_selection",
                     initialExpanded = true,
                     initialSelectionMode = true,
-                    initialSelectedTags = listOf("原创插画", "夜空"),
-                    batchActions = PtiloTagBatchActions(setOf("原创插画"), emptySet()) { _, _ -> }
+                    initialSelectedTags = listOf("原创插画", "夜空", "星光"),
+                    batchActions = PtiloTagBatchActions(setOf("原创插画", "夜空"), setOf("夜空")) { _, _ -> }
                 )
             }
         }

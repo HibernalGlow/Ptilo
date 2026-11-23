@@ -6,7 +6,8 @@ import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 
 private val sampleTags = listOf(
-    ExplorerTag("夜色"), ExplorerTag("海辺の風景", 89), ExplorerTag("Archive", 35), ExplorerTag("暖光", 17),
+    ExplorerTag("夜色"), ExplorerTag("Archive", isMuted = true), ExplorerTag("Archive", 35),
+    ExplorerTag("海辺の風景", 89), ExplorerTag("暖光", 17),
     ExplorerTag("构图参考", 42), ExplorerTag("オリジナル"), ExplorerTag("Blue Hours", 3), ExplorerTag("2026", 6),
     ExplorerTag("待整理的长标签：灯塔和浪花之间的晚霞", 1), ExplorerTag("海岸线"), ExplorerTag("壁纸", 121),
     ExplorerTag("旅途"), ExplorerTag("Waves", 9), ExplorerTag("風景", 7), ExplorerTag("街角的咖啡店", 12)
@@ -20,6 +21,10 @@ private fun TagExplorerCloudPreview() = TagExplorerPreview(dark = false, index =
 @Composable
 private fun TagExplorerIndexPreview() = TagExplorerPreview(dark = true, index = true, editing = true)
 
+@Preview(name = "标签探索器 · 窄屏深色云与多选", widthDp = 360, heightDp = 780)
+@Composable
+private fun TagExplorerCloudSelectionPreview() = TagExplorerPreview(dark = true, index = false, editing = true)
+
 @Preview(name = "标签探索器 · 触屏 400 × 890", widthDp = 400, heightDp = 890)
 @Composable
 private fun TagExplorerPhonePreview() = TagExplorerPreview(dark = true, index = false, editing = true)
@@ -30,7 +35,7 @@ private fun TagExplorerWidePreview() = TagExplorerPreview(dark = false, index = 
 
 @Composable
 private fun TagExplorerPreview(dark: Boolean, index: Boolean, editing: Boolean) {
-    val selected = if (editing) sampleTags.take(2) else emptyList()
+    val selected = if (editing) sampleTags.take(3) else emptyList()
     val session = TagExplorerSession(
         sampleTags, "", index, null, selected.map { it.key }.toSet(), selected, sampleTags.size, 121,
         false, null, null, {}, {}, {}, {}, {}, {}, {}
