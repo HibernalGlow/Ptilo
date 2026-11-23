@@ -31,7 +31,9 @@ enum class DiscoverySource(val displayName: String) {
     WATCH_LATER("稍后再看"),
     LIBRARY("收藏库"),
     DIRECT("直达"),
-    UNKNOWN("其他")
+    UNKNOWN("其他"),
+    QUICK_REVIEW("快速回顾"),
+    ARTIST_RANKING("画师排行榜")
 }
 
 @Serializable
@@ -71,7 +73,9 @@ data class BehaviorEvent(
     val isR18: Boolean = false,
     val isAi: Boolean = false,
     val sessionId: String = "",
-    val occurredAt: Long = currentTimeMillis()
+    val occurredAt: Long = currentTimeMillis(),
+    val sourceId: String = "",
+    val recallSessionId: String = ""
 )
 
 @Serializable
@@ -195,6 +199,17 @@ data class LibraryStats(
 )
 
 @Serializable
+data class SourceIdConversionStat(
+    val sourceId: String,
+    val impressions: Int,
+    val opens: Int,
+    val bookmarks: Int,
+    val downloads: Int,
+    val openRate: Double,
+    val bookmarkRate: Double
+)
+
+@Serializable
 data class StatisticsSnapshot(
     val accountId: Long,
     val range: StatisticsRange,
@@ -212,5 +227,6 @@ data class StatisticsSnapshot(
     val topArtistsByBookmarks: List<ArtistPreferenceStat>,
     val sourceConversions: List<SourceConversionStat>,
     val topSearches: List<SearchQueryStat>,
-    val libraryStats: LibraryStats
+    val libraryStats: LibraryStats,
+    val sourceIdConversions: List<SourceIdConversionStat> = emptyList()
 )

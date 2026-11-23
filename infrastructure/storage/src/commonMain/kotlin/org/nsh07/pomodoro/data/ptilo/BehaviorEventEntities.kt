@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.data.ptilo
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
@@ -35,12 +36,44 @@ data class PtiloBehaviorEventEntity(
     val isR18: Boolean,
     val isAi: Boolean,
     val sessionId: String,
-    val occurredAt: Long
+    val occurredAt: Long,
+    @ColumnInfo(defaultValue = "''") val sourceId: String = "",
+    @ColumnInfo(defaultValue = "''") val recallSessionId: String = ""
 )
 
 val PTILO_MIGRATION_3_4 = object : Migration(3, 4) {
     override suspend fun migrate(connection: SQLiteConnection) {
         BehaviorEventsSchema.roomStatements.forEach { connection.execSQL(it) }
+    }
+}
+
+val PTILO_MIGRATION_9_10 = object : Migration(9, 10) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `ptilo_behavior_events` ADD COLUMN `sourceId` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `ptilo_behavior_events` ADD COLUMN `recallSessionId` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `ptilo_browse_history_v10` (
+                `workId` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                `authorId` INTEGER NOT NULL,
+                `authorName` TEXT NOT NULL,
+                `coverUrl` TEXT NOT NULL,
+                `workType` TEXT NOT NULL,
+                `visitedAt` INTEGER NOT NULL,
+                `previewPagesJson` TEXT NOT NULL DEFAULT '{}',
+                PRIMARY KEY(`workId`, `workType`)
+            )
+            """.trimIndent()
+        )
+        connection.execSQL(
+            """
+            INSERT OR REPLACE INTO `ptilo_browse_history_v10` (`workId`, `title`, `authorId`, `authorName`, `coverUrl`, `workType`, `visitedAt`, `previewPagesJson`)
+            SELECT `workId`, `title`, `authorId`, `authorName`, `coverUrl`, `workType`, `visitedAt`, `previewPagesJson` FROM `ptilo_browse_history`
+            """.trimIndent()
+        )
+        connection.execSQL("DROP TABLE `ptilo_browse_history`")
+        connection.execSQL("ALTER TABLE `ptilo_browse_history_v10` RENAME TO `ptilo_browse_history`")
     }
 }
 
@@ -64,7 +97,9 @@ internal fun BehaviorEvent.toEntity(): PtiloBehaviorEventEntity = PtiloBehaviorE
     isR18 = isR18,
     isAi = isAi,
     sessionId = sessionId,
-    occurredAt = occurredAt
+    occurredAt = occurredAt,
+    sourceId = sourceId,
+    recallSessionId = recallSessionId
 )
 
 internal fun PtiloBehaviorEventEntity.toDomain(): BehaviorEvent {
@@ -87,6 +122,8 @@ internal fun PtiloBehaviorEventEntity.toDomain(): BehaviorEvent {
         isR18 = isR18,
         isAi = isAi,
         sessionId = sessionId,
-        occurredAt = occurredAt
+        occurredAt = occurredAt,
+        sourceId = sourceId,
+        recallSessionId = recallSessionId
     )
 }

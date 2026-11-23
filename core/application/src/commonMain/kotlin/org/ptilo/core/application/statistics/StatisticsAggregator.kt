@@ -23,6 +23,7 @@ import org.ptilo.core.domain.statistics.OverviewStats
 import org.ptilo.core.domain.statistics.SearchQueryStat
 import org.ptilo.core.domain.statistics.SessionStats
 import org.ptilo.core.domain.statistics.SourceConversionStat
+import org.ptilo.core.domain.statistics.SourceIdConversionStat
 import org.ptilo.core.domain.statistics.StatisticsRange
 import org.ptilo.core.domain.statistics.StatisticsSnapshot
 import org.ptilo.core.domain.statistics.TagPreferenceStat
@@ -57,6 +58,7 @@ object StatisticsAggregator {
         val (byViews, byBookmarks, byRate, rising, unbookmarked) = buildTagPreferences(allEvents, scopedEvents, nowMs)
         val (artistsByViews, artistsByBookmarks) = buildArtistPreferences(scopedEvents)
         val sourceConversions = buildSourceConversions(scopedEvents)
+        val sourceIdConversions = buildSourceIdConversions(scopedEvents)
         val topSearches = buildTopSearches(scopedEvents)
         val libraryStats = buildLibraryStats(scopedEvents, downloadTasks, timeZone)
 
@@ -77,7 +79,8 @@ object StatisticsAggregator {
             topArtistsByBookmarks = artistsByBookmarks,
             sourceConversions = sourceConversions,
             topSearches = topSearches,
-            libraryStats = libraryStats
+            libraryStats = libraryStats,
+            sourceIdConversions = sourceIdConversions
         )
     }
 
@@ -439,6 +442,34 @@ object StatisticsAggregator {
             val denomOpen = if (acc.impressions > 0) acc.impressions else acc.opens
             SourceConversionStat(
                 source = source,
+                impressions = acc.impressions,
+                opens = acc.opens,
+                bookmarks = acc.bookmarks,
+                downloads = acc.downloads,
+                openRate = if (denomOpen > 0 && acc.impressions > 0) acc.opens.toDouble() / acc.impressions else 0.0,
+                bookmarkRate = if (acc.opens > 0) acc.bookmarks.toDouble() / acc.opens else 0.0
+            )
+        }.sortedByDescending { it.opens + it.impressions }
+    }
+
+    private fun buildSourceIdConversions(scopedEvents: List<BehaviorEvent>): List<SourceIdConversionStat> {
+        val map = HashMap<String, MutableSourceCount>()
+        for (ev in scopedEvents) {
+            val sid = ev.sourceId.trim()
+            if (sid.isEmpty()) continue
+            val acc = map.getOrPut(sid) { MutableSourceCount() }
+            when (ev.eventType) {
+                BehaviorEventType.RECOMMEND_IMPRESSION -> acc.impressions++
+                BehaviorEventType.WORK_VIEW, BehaviorEventType.ARTIST_PROFILE_VISIT -> acc.opens++
+                BehaviorEventType.BOOKMARK_ADD -> acc.bookmarks++
+                BehaviorEventType.DOWNLOAD_COMPLETED -> acc.downloads++
+                else -> Unit
+            }
+        }
+        return map.entries.map { (sourceId, acc) ->
+            val denomOpen = if (acc.impressions > 0) acc.impressions else acc.opens
+            SourceIdConversionStat(
+                sourceId = sourceId,
                 impressions = acc.impressions,
                 opens = acc.opens,
                 bookmarks = acc.bookmarks,

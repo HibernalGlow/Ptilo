@@ -155,4 +155,43 @@ class StatisticsUseCasesTest {
         val pruned = useCases.pruneOldEvents(retentionDays = 1, accountId = 42L, nowMs = now)
         assertTrue(pruned >= 2)
     }
+
+    @Test
+    fun `aggregates sourceId conversions while preserving recallSessionId`() {
+        val repo = InMemoryStatisticsRepository()
+        val accounts = FakeAccountRepo(7L)
+        val useCases = StatisticsUseCases(repo, accounts)
+        val now = 1_760_000_000_000L
+
+        val work = IllustSummaryDto(
+            id = 501L,
+            title = "City Night",
+            authorId = 9L,
+            authorName = "Carol",
+            width = 1000,
+            height = 1400,
+            pageCount = 1,
+            totalBookmarks = 200,
+            totalViews = 1000,
+            isBookmarked = false,
+            isAi = false,
+            isR18 = false,
+            tags = listOf("city"),
+            previewUrl = "u501"
+        )
+
+        useCases.recordRecommendImpressions(listOf(work), DiscoverySource.QUICK_REVIEW, sourceId = "search.artworks", recallSessionId = "rs-1")
+        useCases.recordWorkView(work, source = DiscoverySource.QUICK_REVIEW, queryText = "city", sourceId = "search.artworks", recallSessionId = "rs-1")
+        useCases.recordBookmarkChange(work.id, bookmarked = true, source = DiscoverySource.QUICK_REVIEW, sourceId = "search.artworks", recallSessionId = "rs-1")
+        useCases.recordArtistProfileVisit(authorId = 9L, authorName = "Carol", source = DiscoverySource.ARTIST_RANKING, sourceId = "ranking.artists", recallSessionId = "rs-2")
+
+        val snap = useCases.getSnapshot(range = StatisticsRange.ALL_TIME, accountId = 7L, nowMs = now + 60_000L)
+        val searchStat = snap.sourceIdConversions.first { it.sourceId == "search.artworks" }
+        assertEquals(1, searchStat.impressions)
+        assertEquals(1, searchStat.opens)
+        assertEquals(1, searchStat.bookmarks)
+        val artistStat = snap.sourceIdConversions.first { it.sourceId == "ranking.artists" }
+        assertEquals(1, artistStat.opens)
+        assertTrue(repo.events.any { it.recallSessionId == "rs-1" && it.sourceId == "search.artworks" })
+    }
 }
