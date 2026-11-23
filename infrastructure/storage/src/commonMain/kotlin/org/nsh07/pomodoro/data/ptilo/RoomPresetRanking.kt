@@ -8,7 +8,8 @@ internal class RoomPresetRanking(private val db: RoomDatabase) {
     suspend fun rank(account: Long, revision: String, q: PresetRankQuery, now: Long): List<PresetRankRow> = db.useReaderConnection { r ->
         val growth = q.sort == PresetRankSort.BOOKMARK_GROWTH || q.sort == PresetRankSort.VIEW_GROWTH
         val window = q.periodMs.coerceIn(3_600_000, 2_592_000_000)
-        val args = mutableListOf<Any?>(account, revision, q.fromDay, q.fromDay, q.toDay, q.toDay)
+        val args = mutableListOf<Any?>(account, revision, q.fromDay, q.fromDay, q.toDay, q.toDay, q.fromEpochMs, q.fromEpochMs, q.toEpochMs, q.toEpochMs)
+        val baseArgCount = args.size
         val from = if (growth) {
             args.addAll(listOf(now, window, now, now, window * 2, now, window))
             """rank_base b JOIN work_popularity_snapshots latest ON latest.source=b.source AND latest.workId=b.workId
@@ -29,7 +30,7 @@ internal class RoomPresetRanking(private val db: RoomDatabase) {
             PresetRankSort.VIEW_GROWTH -> "latest.views-earlier.views"
             PresetRankSort.FORMULA -> "b.bookmarks * ? + b.views * ? + COALESCE(100.0 * b.bookmarks / NULLIF(b.views,0),0) * ?"
         }
-        if (q.sort == PresetRankSort.FORMULA) args.addAll(6, listOf(q.weights.bookmarks, q.weights.views, q.weights.rate))
+        if (q.sort == PresetRankSort.FORMULA) args.addAll(baseArgCount, listOf(q.weights.bookmarks, q.weights.views, q.weights.rate))
         val where = if (q.sort == PresetRankSort.RATE) {
             args.add(q.minimumViews.coerceAtLeast(1)); "WHERE b.views>=? AND b.bookmarks IS NOT NULL"
         } else ""
@@ -48,7 +49,7 @@ internal class RoomPresetRanking(private val db: RoomDatabase) {
           SELECT COUNT(*),COUNT(CASE WHEN bookmarks IS NOT NULL AND views IS NOT NULL THEN 1 END),
             (SELECT AVG(bookmarks) FROM sorted WHERE rowNumber IN ((sampleCount+1)/2,(sampleCount+2)/2)),
             COALESCE(SUM(views),0),MAX(observedAt),COUNT(CASE WHEN archivedAt IS NULL AND linkedAt>seenAt THEN 1 END)
-            FROM rank_base""", account, revision, q.fromDay, q.fromDay, q.toDay, q.toDay) {
+            FROM rank_base""", account, revision, q.fromDay, q.fromDay, q.toDay, q.toDay, q.fromEpochMs, q.fromEpochMs, q.toEpochMs, q.toEpochMs) {
             PresetRankTotals(it.getLong(0), it.getLong(1), it.nullDouble(2), it.getLong(3), it.nullLong(4), it.getLong(5))
         }.single()
     }
@@ -62,7 +63,7 @@ internal class RoomPresetRanking(private val db: RoomDatabase) {
     }
 
     suspend fun insights(account: Long, revision: String) = db.useReaderConnection { r ->
-        suspend fun buckets(sql: String) = r.rows("$base $sql", account, revision, null, null, null, null) {
+        suspend fun buckets(sql: String) = r.rows("$base $sql", account, revision, null, null, null, null, null, null, null, null) {
             PresetRankBucket(it.getText(0), it.getLong(1))
         }
         PresetRankInsights(
@@ -97,4 +98,4 @@ private const val base = """WITH members AS (
       CASE WHEN v.archivedAt IS NULL THEN w.observedAt ELSE l.frozenObservedAt END AS observedAt
     FROM preset_work_links l JOIN preset_collection_versions v ON v.id=l.revisionId JOIN collected_works w USING(source,workId)
     WHERE v.accountId=? AND v.id=?),
-    rank_base AS (SELECT * FROM members WHERE (? IS NULL OR publishedDay>=?) AND (? IS NULL OR publishedDay<=?))"""
+    rank_base AS (SELECT * FROM members WHERE (? IS NULL OR publishedDay>=?) AND (? IS NULL OR publishedDay<=?) AND (? IS NULL OR publishedAt>=?) AND (? IS NULL OR publishedAt<=?))"""

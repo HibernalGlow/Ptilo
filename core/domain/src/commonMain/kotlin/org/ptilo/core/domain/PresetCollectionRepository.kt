@@ -7,6 +7,8 @@ data class PresetRankWeights(val bookmarks: Double = 1.0, val views: Double = 0.
 data class PresetRankQuery(
     val fromDay: String? = null,
     val toDay: String? = null,
+    val fromEpochMs: Long? = null,
+    val toEpochMs: Long? = null,
     val sort: PresetRankSort = PresetRankSort.BOOKMARKS,
     val periodMs: Long = 86_400_000,
     val minimumViews: Long = 200,
@@ -31,7 +33,7 @@ data class PresetRankInsights(val publications: List<PresetRankBucket>, val dist
 interface PresetCollectionRepository {
     suspend fun activate(accountId: Long, presetId: String, fingerprint: String, now: Long): PresetCollectionRevision
     suspend fun versions(accountId: Long, presetId: String): List<PresetCollectionRevision>
-    suspend fun deleteMissing(accountId: Long, presetIds: Set<String>)
+    suspend fun deleteMissing(accountId: Long, presetIds: Set<String>, now: Long)
     suspend fun markSeen(accountId: Long, revisionId: String, now: Long)
     suspend fun start(run: PresetCollectionRun): PresetCollectionRun
     suspend fun lastRun(accountId: Long, revisionId: String, mode: PresetCollectionMode? = null): PresetCollectionRun?

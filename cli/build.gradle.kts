@@ -19,6 +19,7 @@ dependencies {
     implementation(project(":core:application"))
     implementation(project(":infrastructure:config"))
     implementation(project(":infrastructure:storage"))
+    implementation(project(":infrastructure:sync"))
     implementation(project(":infrastructure:pixiv-network"))
     implementation(project(":plugins:ptilo-host"))
     implementation(project(":mcp"))

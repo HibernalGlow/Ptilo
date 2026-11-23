@@ -12,6 +12,7 @@ import org.ptilo.core.contracts.PtiloJson
 import org.ptilo.core.contracts.PtiloResponse
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.AccountSession
+import org.ptilo.infrastructure.storage.PtiloStorageProvider
 import org.ptilo.mcp.PtiloMcpToolRegistry
 import org.ptilo.plugins.host.PtiloPluginHost
 
@@ -25,6 +26,7 @@ data class CliRuntime(
     val download: DownloadAndTaskUseCases,
     val settings: SettingsUseCases,
     val mcp: PtiloMcpToolRegistry,
+    val storage: PtiloStorageProvider? = null,
     val pluginHostProvider: () -> PtiloPluginHost = { error("PluginHost 未配置") },
     val presetCollection: CliPresetCollection? = null,
     val startedAtNanos: Long = System.nanoTime(),
