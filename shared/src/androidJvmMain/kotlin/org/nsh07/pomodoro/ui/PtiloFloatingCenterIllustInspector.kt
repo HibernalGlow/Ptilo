@@ -483,16 +483,16 @@ internal fun FloatingCenterIllustInspector(
 
         if (useSplitLayout) {
             val sideWidth = (maxWidth * 0.42f).coerceIn(320.dp, 440.dp)
+            val mediaPad = lerpFloat(14f, 4f, spotlightProgress).dp
             val endMetrics = computeDetailSpotlightMetrics(
                 containerWidthDp = maxWidth.value,
-                containerHeightDp = maxHeight.value,
+                containerHeightDp = (maxHeight - mediaPad * 2f).coerceAtLeast(1.dp).value,
                 imageAspectRatio = imageRatio,
                 normalMediaSizeDp = (maxWidth - sideWidth).value,
                 edge = DetailSpotlightEdge.END,
                 gapDp = 0f
             )
             val animatedSideWidth = lerpFloat(sideWidth.value, endMetrics.edgePeekDp, spotlightProgress).dp
-            val mediaPad = lerpFloat(14f, 4f, spotlightProgress).dp
             val showcaseHeightDp = (maxHeight - mediaPad * 2).coerceAtLeast(240.dp)
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(
@@ -633,12 +633,15 @@ internal fun FloatingCenterIllustInspector(
                 edge = DetailSpotlightEdge.BOTTOM,
                 gapDp = 0f
             )
-            val fusedMediaHeight: Dp = if (isUltraTallComic) {
-                (maxHeight * 0.68f).coerceIn(300.dp, 560.dp)
-            } else {
-                val capH = (maxHeight.value * 0.82f).coerceAtLeast(280f)
-                (maxWidth.value / imageRatio).coerceIn(200f.coerceAtMost(capH), capH).dp
-            }
+            val fusedHeightCap = (maxHeight.value * 0.82f)
+                .coerceAtMost(maxHeight.value)
+                .coerceAtLeast(1f)
+            // 先按原图比例计算自然高度，再只用可视区域上限截断“容器尺寸”。
+            // 图片本身使用 ContentScale.Fit，因此超长图也会完整显示，不会被固定高度裁掉。
+            val fusedMediaHeight: Dp = (maxWidth.value / imageRatio)
+                .coerceAtMost(fusedHeightCap)
+                .coerceAtLeast(1f)
+                .dp
             val animatedMediaHeight = if (isFusedLayout) {
                 fusedMediaHeight
             } else {
@@ -677,7 +680,7 @@ internal fun FloatingCenterIllustInspector(
                                         url = urls.first(),
                                         settings = settings,
                                         contentDescription = illust.title,
-                                        contentScale = ContentScale.FillWidth,
+                                        contentScale = ContentScale.Fit,
                                         placeholderUrl = illust.previewUrl,
                                         backgroundColor = Color.Transparent,
                                         modifier = Modifier.fillMaxSize()
