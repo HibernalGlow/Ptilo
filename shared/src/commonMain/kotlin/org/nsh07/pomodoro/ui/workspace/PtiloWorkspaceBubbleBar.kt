@@ -236,8 +236,13 @@ fun PtiloWorkspaceBubbleBarOverlay(
                                             WorkspaceKind.NOVEL -> "小说 · ${(ws.novelProgress * 100).toInt().coerceIn(0, 100)}%"
                                             WorkspaceKind.ARTIST -> "${ws.artworkTabs.size} 个作品"
                                         }
+                                        val statusSuffix = when {
+                                            ws.dormant -> " · 休眠"
+                                            ws.backgroundLoading -> " · 加载中"
+                                            else -> ""
+                                        }
                                         Text(
-                                            text = "$overflowSub${if (ws.dormant) " · 休眠" else ""}",
+                                            text = "$overflowSub$statusSuffix",
                                             style = typography.labelSmall,
                                             color = colorScheme.onSurfaceVariant
                                         )
@@ -365,14 +370,8 @@ fun PtiloWorkspaceBubbleBarOverlay(
                             val visible = manager.visibleCollapsedBubbles()
                             val extra = (manager.workspaces.size - visible.size).coerceAtLeast(0)
                             val returnDirectly = manager.workspaces.size == 1 && !hasCollapsedTools
-                            Surface(
-                                shape = CircleShape,
-                                color = colorScheme.surfaceContainer,
-                                tonalElevation = 6.dp,
-                                shadowElevation = 8.dp,
-                                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                            Row(
                                 modifier = Modifier
-                                    .clip(CircleShape)
                                     .clickable {
                                         if (returnDirectly) onSelectWorkspace(visible.first().workspaceId)
                                         else manager.setBarState(BubbleBarVisualState.EXPANDED)
@@ -382,31 +381,28 @@ fun PtiloWorkspaceBubbleBarOverlay(
                                             "点击返回 ${visible.first().displayTitle}"
                                         } else "展开画师工作区列表，当前共 ${manager.workspaces.size} 个"
                                     }
+                                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 6.dp, end = if (extra > 0) 10.dp else 6.dp, top = 5.dp, bottom = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    visible.forEachIndexed { idx, ws ->
-                                        Box(modifier = Modifier.offset(x = (-10 * idx).dp)) {
-                                            BubbleAvatarImage(
-                                                workspace = ws,
-                                                settings = settings,
-                                                selected = manager.isWorkspaceFocused && ws.workspaceId == manager.selectedWorkspaceId,
-                                                sizeDp = 38.dp
-                                            )
-                                        }
+                                visible.forEachIndexed { idx, ws ->
+                                    Box(modifier = Modifier.offset(x = (-10 * idx).dp)) {
+                                        BubbleAvatarImage(
+                                            workspace = ws,
+                                            settings = settings,
+                                            selected = manager.isWorkspaceFocused && ws.workspaceId == manager.selectedWorkspaceId,
+                                            sizeDp = 42.dp
+                                        )
                                     }
-                                    if (extra > 0) {
-                                        Spacer(Modifier.width((2 - visible.size * 4).coerceAtLeast(2).dp))
-                                        Surface(shape = CircleShape, color = colorScheme.primaryContainer, contentColor = colorScheme.onPrimaryContainer) {
-                                            Text(
-                                                text = "+$extra",
-                                                style = typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                        }
+                                }
+                                if (extra > 0) {
+                                    Spacer(Modifier.width((2 - visible.size * 4).coerceAtLeast(2).dp))
+                                    Surface(shape = CircleShape, color = colorScheme.primaryContainer, contentColor = colorScheme.onPrimaryContainer) {
+                                        Text(
+                                            text = "+$extra",
+                                            style = typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
                                     }
                                 }
                             }

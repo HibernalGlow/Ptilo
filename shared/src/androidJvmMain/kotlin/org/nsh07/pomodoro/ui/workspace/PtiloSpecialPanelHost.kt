@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +76,17 @@ internal fun PtiloSpecialPanelHost(
     onRequireAuth: () -> Unit = {}
 ) {
     val panelWork = workspace.specialPanelWork
+    LaunchedEffect(workspace.workspaceId, workspace.recommendedSeedUsers.size, panelWork?.id) {
+        manager.reportWorkspaceUsage(
+            workspaceId = workspace.workspaceId,
+            estimatedBytes = estimateSpecialPanelBytes(
+                itemCount = workspace.recommendedSeedUsers.size,
+                hasDetailOpen = panelWork != null
+            ),
+            itemCount = workspace.recommendedSeedUsers.size,
+            isLoading = false
+        )
+    }
     val presentation = workspace.presentationState
     val effectiveStyle = when {
         panelWork == null -> presentation.style
@@ -209,7 +221,7 @@ internal fun PtiloSpecialPanelHost(
                             }
 
                             SpecialPanelKind.QUICK_REVIEW -> {
-                                val showBottomBarBubble = manager.workspaces.isNotEmpty() &&
+                                val showTopBarBubble = manager.workspaces.isNotEmpty() &&
                                     (isPhone || settings.activeDockProfile.workspaceBubblesInBottomDock)
                                 PtiloQuickReviewRoute(
                                     accountId = accountId,
@@ -227,7 +239,7 @@ internal fun PtiloSpecialPanelHost(
                                     onUpdateSettings = onUpdateSettings,
                                     onMinimize = { manager.collapseToFeed() },
                                     onClose = { manager.dismissWorkspace(workspace.workspaceId) },
-                                    bottomBarTrailingSlot = if (showBottomBarBubble) {
+                                    topBarTrailingSlot = if (showTopBarBubble) {
                                         { PtiloBottomBarWorkspaceChip(manager = manager, settings = settings) }
                                     } else {
                                         null

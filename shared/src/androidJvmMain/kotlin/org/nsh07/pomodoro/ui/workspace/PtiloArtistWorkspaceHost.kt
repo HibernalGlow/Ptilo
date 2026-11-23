@@ -29,10 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import org.nsh07.pomodoro.ui.PtiloIllustFeedLayout
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -71,7 +68,6 @@ import org.nsh07.pomodoro.ui.DetailInspectorHost
 import org.nsh07.pomodoro.ui.DetailStyleSwitcher
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
 import org.nsh07.pomodoro.ui.PtiloDesktopImageCache
-import org.nsh07.pomodoro.ui.PtiloIllustMasonryCard
 import org.nsh07.pomodoro.ui.PtiloTabGroups
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
@@ -130,8 +126,6 @@ internal fun PtiloArtistWorkspaceHost(
     var showRangeSelectPanel by remember(workspace.workspaceId) { mutableStateOf(false) }
     var selectedWorkIds by remember(workspace.workspaceId) { mutableStateOf<Set<Long>>(emptySet()) }
     var batchConfirmState by remember(workspace.workspaceId) { mutableStateOf<BatchDownloadConfirmState?>(null) }
-    val worksGridState = rememberLazyStaggeredGridState()
-    val bookmarksGridState = rememberLazyStaggeredGridState()
 
     val orderedArtistTabs = remember(workspace.workspaceId, settings.tabOrders, novelNavigation != null) {
         resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB).map { key ->
@@ -410,50 +404,51 @@ internal fun PtiloArtistWorkspaceHost(
                                         )
                                     }
                                     else -> {
-                                        LazyVerticalStaggeredGrid(
-                                            state = if (tabIndex == 0) worksGridState else bookmarksGridState,
-                                            columns = StaggeredGridCells.Adaptive(minSize = 175.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            verticalItemSpacing = 12.dp,
-                                            contentPadding = PaddingValues(bottom = bottomPadding + 88.dp),
-                                            modifier = Modifier.fillMaxSize()
-                                        ) {
-                                            items(currentItems, key = { "${workspace.workspaceId}_${tabIndex}_${it.id}" }) { illust ->
-                                                val isChecked = if (multiSelectMode) illust.id in selectedWorkIds else workspace.activeWorkId == illust.id
-                                                val effectiveCardSettings = if (tabIndex == 0) {
-                                                    settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = false))
-                                                } else {
-                                                    settings
-                                                }
-                                                PtiloIllustMasonryCard(
-                                                    illust = illust,
-                                                    settings = effectiveCardSettings,
-                                                    selected = isChecked,
-                                                    multiSelectMode = multiSelectMode,
-                                                    onClick = {
-                                                        if (multiSelectMode) {
-                                                            selectedWorkIds = if (illust.id in selectedWorkIds) selectedWorkIds - illust.id else selectedWorkIds + illust.id
-                                                        } else {
-                                                            manager.openArtworkInWorkspace(workspace.workspaceId, illust)
-                                                        }
-                                                    },
-                                                    onLongClick = {
-                                                        if (!multiSelectMode) {
-                                                            multiSelectMode = true
-                                                            showRangeSelectPanel = true
-                                                            selectedWorkIds = selectedWorkIds + illust.id
-                                                        }
-                                                    },
-                                                    onDownload = {
-                                                        scope.launch {
-                                                            onShowMessage("开始下载 #${illust.id}...")
-                                                            val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
-                                                            onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
-                                                        }
-                                                    }
-                                                )
-                                            }
+                                        val minCardWidth = if (isPhone) {
+                                            settings.cardMinWidthDp.coerceIn(135, 165).dp
+                                        } else {
+                                            settings.cardMinWidthDp.coerceIn(140, 320).dp
                                         }
+                                        val gridSpacing = settings.cardGridSpacingDp.coerceIn(4, 24).dp
+                                        val effectiveCardSettings = if (tabIndex == 0) {
+                                            settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = false))
+                                        } else {
+                                            settings
+                                        }
+                                        PtiloIllustFeedLayout(
+                                            items = currentItems,
+                                            settings = effectiveCardSettings,
+                                            layoutMode = settings.artistFeedLayout,
+                                            selectedId = workspace.activeWorkId,
+                                            bottomPadding = bottomPadding + 88.dp,
+                                            minCardWidth = minCardWidth,
+                                            spacing = gridSpacing,
+                                            multiSelectMode = multiSelectMode,
+                                            selectedIds = selectedWorkIds,
+                                            itemKey = { _, illust -> "${workspace.workspaceId}_${tabIndex}_${illust.id}" },
+                                            onSelectIllust = { illust ->
+                                                if (multiSelectMode) {
+                                                    selectedWorkIds = if (illust.id in selectedWorkIds) selectedWorkIds - illust.id else selectedWorkIds + illust.id
+                                                } else {
+                                                    manager.openArtworkInWorkspace(workspace.workspaceId, illust)
+                                                }
+                                            },
+                                            onLongClickIllust = { illust ->
+                                                if (!multiSelectMode) {
+                                                    multiSelectMode = true
+                                                    showRangeSelectPanel = true
+                                                    selectedWorkIds = selectedWorkIds + illust.id
+                                                }
+                                            },
+                                            onQuickDownload = { illust ->
+                                                scope.launch {
+                                                    onShowMessage("开始下载 #${illust.id}...")
+                                                    val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                                                    onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxSize()
+                                        )
                                     }
                                 }
                             }

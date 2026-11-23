@@ -73,6 +73,7 @@ import org.nsh07.pomodoro.ui.rememberInteractiveRoleMorphShape
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.pfp
@@ -86,6 +87,7 @@ private fun primaryCollapsedToolIcon(actions: PtiloCollapsedTopBarActions): Draw
         return when {
             actions.showSearch -> Res.drawable.search
             actions.showQuickReview -> Res.drawable.play
+            actions.showSync -> Res.drawable.backup
             actions.showDownloads -> Res.drawable.download
             actions.showSettings -> Res.drawable.settings
             else -> Res.drawable.pfp
@@ -123,7 +125,16 @@ fun PtiloFloatingToolsBubble(
         animationSpec = motion.fastSpatialSpec(),
         label = "floating_tools_corner"
     )
-    val bubbleShape: Shape = RoundedCornerShape(cornerDp)
+    val bubbleShape: Shape = if (provider.isRoleEnabled(ExpressiveShapeRole.FEATURE_BADGE)) {
+        rememberInteractiveRoleMorphShape(
+            role = ExpressiveShapeRole.FEATURE_BADGE,
+            interactionSource = interaction,
+            groupKey = "floating_tools_bubble",
+            index = 0
+        )
+    } else {
+        RoundedCornerShape(cornerDp)
+    }
 
     val badgeCount = if (actions.showDownloads) actions.activeDownloadCount else 0
 
@@ -236,6 +247,67 @@ fun PtiloFusedCornerCapsule(
 
     val downloadBadge = if (collapsedTopBarActions?.showDownloads == true) collapsedTopBarActions.activeDownloadCount else 0
 
+    val clickSemanticsModifier = modifier
+        .testTag("workspace_fused_capsule")
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .semantics(mergeDescendants = true) {
+            role = Role.Button
+            contentDescription = if (returnDirectly) {
+                "点击返回 ${current.displayTitle}"
+            } else if (showFusedTools) {
+                "已融合标题栏工具与 ${manager.workspaces.size} 个工作区气泡，点击展开"
+            } else {
+                "画师工作区气泡，当前 ${manager.workspaces.size} 个，点击展开"
+            }
+        }
+
+    if (!showFusedTools) {
+        // 独立气泡形态：不套外层椭圆边框，直接展现工作区气泡自身的 Expressive 头像形状
+        Box(
+            modifier = clickSemanticsModifier
+                .size(52.dp)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(bounded = false, radius = 28.dp),
+                    role = Role.Button
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (returnDirectly) onSelectWorkspace(current.workspaceId) else onExpand()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(modifier = Modifier.clearAndSetSemantics {}) {
+                BubbleAvatarImage(
+                    workspace = current,
+                    settings = settings,
+                    selected = focused,
+                    sizeDp = 46.dp
+                )
+            }
+            if (manager.workspaces.size > 1) {
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.primary,
+                    contentColor = colorScheme.onPrimary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .clearAndSetSemantics {}
+                ) {
+                    Text(
+                        text = "${manager.workspaces.size}",
+                        style = typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+            }
+        }
+        return
+    }
+
     Surface(
         shape = CircleShape,
         color = container,
@@ -243,13 +315,8 @@ fun PtiloFusedCornerCapsule(
         tonalElevation = 6.dp,
         shadowElevation = 10.dp,
         border = BorderStroke(1.dp, border),
-        modifier = modifier
+        modifier = clickSemanticsModifier
             .height(56.dp)
-            .testTag("workspace_fused_capsule")
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .clip(CircleShape)
             .clickable(
                 interactionSource = interaction,
@@ -257,27 +324,17 @@ fun PtiloFusedCornerCapsule(
                 role = Role.Button
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                if (returnDirectly) onSelectWorkspace(current.workspaceId) else onExpand()
-            }
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                contentDescription = if (returnDirectly) {
-                    "点击返回 ${current.displayTitle}"
-                } else if (showFusedTools) {
-                    "已融合标题栏工具与 ${manager.workspaces.size} 个工作区气泡，点击展开"
-                } else {
-                    "画师工作区气泡，当前 ${manager.workspaces.size} 个，点击展开"
-                }
+                onExpand()
             }
     ) {
         Row(
             modifier = Modifier
-                .padding(horizontal = if (showFusedTools) 6.dp else 8.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (showFusedTools) 6.dp else 0.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AnimatedVisibility(
-                visible = showFusedTools,
+                visible = true,
                 enter = expandHorizontally(motion.defaultSpatialSpec(), expandFrom = Alignment.End) +
                     fadeIn(motion.fastEffectsSpec()) +
                     scaleIn(motion.fastSpatialSpec(), initialScale = 0.78f),
@@ -402,6 +459,18 @@ fun PtiloExpandedTopBarToolsStrip(
                     onClick = {
                         onDismiss()
                         actions.onOpenQuickReview()
+                    }
+                )
+            }
+            if (actions.showSync) {
+                ExpressiveCollapsedToolTile(
+                    icon = Res.drawable.backup,
+                    label = if (actions.isSyncing) "同步中…" else "同步",
+                    selected = actions.isSyncing,
+                    badgeCount = 0,
+                    onClick = {
+                        onDismiss()
+                        actions.onTriggerSync()
                     }
                 )
             }
