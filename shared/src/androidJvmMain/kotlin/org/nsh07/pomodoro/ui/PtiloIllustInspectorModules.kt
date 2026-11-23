@@ -48,10 +48,13 @@ internal fun InspectorMediaShowcaseModule(
     val isMultiPage = illust.pageCount > 1 || urls.size > 1
     val totalCount = maxOf(illust.pageCount, urls.size, 1)
     val effectiveUrls = remember(illust.id, urls, totalCount) {
-        if (urls.isNotEmpty()) {
+        if (urls.size >= totalCount) {
             urls
         } else {
-            List(totalCount) { index -> if (index == 0) illust.previewUrl else "" }
+            List(totalCount) { index ->
+                urls.getOrNull(index)?.takeIf(String::isNotBlank)
+                    ?: if (index == 0) illust.previewUrl else illust.pageUrls.getOrNull(index)?.takeIf(String::isNotBlank) ?: illust.previewUrl
+            }
         }
     }
 
