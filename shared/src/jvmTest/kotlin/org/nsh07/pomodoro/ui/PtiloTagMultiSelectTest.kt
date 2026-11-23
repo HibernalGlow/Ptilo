@@ -15,8 +15,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.widgets.PtiloWidgetScope
+import org.nsh07.pomodoro.ui.widgets.PtiloWidgetSizeClass
 import org.nsh07.pomodoro.ui.contextmenu.ptiloTagMenuClickable
 import org.ptilo.core.contracts.WorkTagDto
+import org.ptilo.core.domain.WidgetSpan
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -71,6 +74,39 @@ class PtiloTagMultiSelectTest {
         runOnIdle { assertEquals(listOf(PtiloTagBatchAction.FAVORITE to listOf("夜空", "星光")), applied) }
         onNodeWithText("搜索所选").performClick()
         runOnIdle { assertEquals(listOf("夜空", "夜空 星光"), searches) }
+    }
+
+    @Test
+    fun favoriteTagsWidgetSearchesSelectedTagsAt400By890Dp() = runComposeUiTest {
+        val searches = mutableListOf<String>()
+        setContent {
+            MaterialExpressiveTheme {
+                ProvideExpressiveShapes(settings = org.ptilo.core.domain.PtiloSettings()) {
+                    Box(Modifier.size(width = 400.dp, height = 890.dp)) {
+                        FavoriteTagsWidget(
+                            scope = PtiloWidgetScope(
+                                id = SearchWidgetIds.FAVORITE_TAGS,
+                                effectiveSpan = WidgetSpan.WIDE_2X1,
+                                declaredSpan = WidgetSpan.BANNER_4X1,
+                                sizeClass = PtiloWidgetSizeClass.WIDE,
+                                widthDp = 400.dp,
+                                heightDp = 132.dp,
+                                isEditing = false,
+                                flexibleHeight = true
+                            ),
+                            tags = listOf("Blue Sky", "夜空"),
+                            onSearch = { searches += it },
+                            batchActions = PtiloTagBatchActions(setOf("blue sky", "夜空"), emptySet()) { _, _ -> }
+                        )
+                    }
+                }
+            }
+        }
+        onNodeWithText("多选").performClick()
+        onNodeWithText("Blue Sky").performClick()
+        onNodeWithText("夜空").performClick()
+        onNodeWithText("搜索所选").assertIsDisplayed().performClick()
+        runOnIdle { assertEquals(listOf("Blue Sky 夜空"), searches) }
     }
 
     @Test
