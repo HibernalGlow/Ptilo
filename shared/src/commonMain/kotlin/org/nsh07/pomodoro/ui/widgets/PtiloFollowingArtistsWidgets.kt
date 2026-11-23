@@ -10,7 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -67,7 +69,8 @@ internal fun buildFollowingArtistsWidgetDescriptors(
     onOpenMore: () -> Unit,
     onRetry: () -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
-    onUpdateSettings: (PtiloSettings) -> Unit
+    onUpdateSettings: (PtiloSettings) -> Unit,
+    onEnsureArtistWorks: (artistId: Long, force: Boolean) -> Unit = { _, _ -> }
 ): Map<String, PtiloWidgetDescriptor> {
     val users = state.users
     val previewCount = settings.ptiloExtensions.recommendedArtistPreviewCount.coerceIn(2, 12)
@@ -81,7 +84,8 @@ internal fun buildFollowingArtistsWidgetDescriptors(
             subtitle = "发现可能感兴趣的创作者",
             defaultSpan = WidgetSpan.WIDE_3X1,
             supportedSpans = ARTISTS_STRIP_SPANS,
-            accentRole = PtiloWidgetAccentRole.SECONDARY
+            accentRole = PtiloWidgetAccentRole.SECONDARY,
+            flexibleHeight = true
         ) {
             PtiloWidgetCardShell(
                 scope = this,
@@ -116,61 +120,72 @@ internal fun buildFollowingArtistsWidgetDescriptors(
                     }
 
                     isWide -> {
-                        Spacer(Modifier.weight(1f))
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            itemsIndexed(users, key = { _, u -> u.id }) { index, user ->
-                                Column(
-                                    modifier = Modifier
-                                        .width(64.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable(role = Role.Button, onClickLabel = "查看画师 ${user.name}") {
-                                            if (!isEditing) onOpenArtist(user.id, user.name)
-                                        }
-                                        .padding(vertical = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    PtiloAuthorAvatar(
-                                        avatarUrl = user.avatarUrl,
-                                        authorName = user.name,
-                                        settings = settings,
-                                        size = 46.dp,
-                                        borderColor = when (index % 3) {
-                                            0 -> colorScheme.primary.copy(alpha = 0.45f)
-                                            1 -> colorScheme.secondary.copy(alpha = 0.45f)
-                                            else -> colorScheme.tertiary.copy(alpha = 0.45f)
-                                        },
-                                        groupKey = "following_recommended_artists",
-                                        shapeIndex = index
-                                    )
-                                    Text(
-                                        text = user.name,
-                                        style = typography.labelSmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                itemsIndexed(users, key = { _, u -> u.id }) { index, user ->
+                                    Column(
+                                        modifier = Modifier
+                                            .width(62.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable(role = Role.Button, onClickLabel = "查看画师 ${user.name}") {
+                                                if (!isEditing) onOpenArtist(user.id, user.name)
+                                            },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        PtiloAuthorAvatar(
+                                            avatarUrl = user.avatarUrl,
+                                            authorName = user.name,
+                                            settings = settings,
+                                            size = 38.dp,
+                                            borderColor = when (index % 3) {
+                                                0 -> colorScheme.primary.copy(alpha = 0.45f)
+                                                1 -> colorScheme.secondary.copy(alpha = 0.45f)
+                                                else -> colorScheme.tertiary.copy(alpha = 0.45f)
+                                            },
+                                            groupKey = "following_recommended_artists",
+                                            shapeIndex = index
+                                        )
+                                        Text(
+                                            text = user.name,
+                                            style = typography.labelSmall,
+                                            color = colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
                     else -> {
-                        // 2×2 / 4×2：展示画师头像 + 该画师代表作预览缩略图
+                        // 2×2 / 4×2：展示画师头像 + 自动拉取该画师代表作预览缩略图
+                        val thumbSlots = if (isExpanded) previewCount.coerceIn(3, 4) else previewCount.coerceIn(2, 3)
+                        val cardWidth = if (isExpanded) 264.dp else 224.dp
+                        val cardHeight = if (isExpanded) 216.dp else 198.dp
                         LazyRow(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            modifier = Modifier.fillMaxWidth().height(cardHeight),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            itemsIndexed(users.take(if (isExpanded) 12 else 6), key = { _, u -> u.id }) { index, user ->
-                                val works = state.works[user.id].orEmpty().take(3)
+                            itemsIndexed(users.take(if (isExpanded) 16 else 10), key = { _, u -> u.id }) { index, user ->
+                                LaunchedEffect(user.id, previewCount) {
+                                    onEnsureArtistWorks(user.id, false)
+                                }
+                                val works = state.works[user.id].orEmpty().take(thumbSlots)
+                                val isLoadingWorks = user.id in state.inFlightArtists
+                                val isFailed = user.id in state.failedArtists && works.isEmpty()
                                 Surface(
                                     onClick = { if (!isEditing) onOpenArtist(user.id, user.name) },
                                     shape = RoundedCornerShape(16.dp),
                                     color = colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier.width(if (isExpanded) 210.dp else 176.dp).fillMaxHeight()
+                                    modifier = Modifier.width(cardWidth).fillMaxHeight()
                                 ) {
                                     Column(
                                         modifier = Modifier.fillMaxSize().padding(10.dp),
@@ -198,23 +213,78 @@ internal fun buildFollowingArtistsWidgetDescriptors(
                                         }
                                         Row(
                                             modifier = Modifier.fillMaxWidth().weight(1f),
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            if (works.isEmpty()) {
-                                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                                                    Text("点击进入主页或点右上角展开作品", style = typography.labelSmall, color = colorScheme.onSurfaceVariant, maxLines = 2)
-                                                }
-                                            } else {
-                                                works.forEach { work ->
-                                                    Surface(
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        color = colorScheme.surfaceContainerHighest,
-                                                        modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).clickable {
-                                                            if (!isEditing) onSelectIllust(work)
+                                            when {
+                                                works.isNotEmpty() -> {
+                                                    works.forEach { work ->
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .fillMaxHeight()
+                                                                .clip(RoundedCornerShape(10.dp))
+                                                                .clickable { if (!isEditing) onSelectIllust(work) }
+                                                        ) {
+                                                            Surface(
+                                                                shape = RoundedCornerShape(10.dp),
+                                                                color = colorScheme.surfaceContainerHighest,
+                                                                modifier = Modifier.fillMaxSize()
+                                                            ) {
+                                                                if (work.previewUrl.isNotBlank()) {
+                                                                    PtiloAsyncImage(
+                                                                        url = work.previewUrl,
+                                                                        settings = settings,
+                                                                        contentDescription = work.title,
+                                                                        contentScale = ContentScale.Crop,
+                                                                        modifier = Modifier.fillMaxSize()
+                                                                    )
+                                                                }
+                                                            }
+                                                            if (work.pageCount > 1) {
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(6.dp),
+                                                                    color = Color.Black.copy(alpha = 0.62f),
+                                                                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = "${work.pageCount}P",
+                                                                        style = typography.labelSmall,
+                                                                        color = Color.White,
+                                                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                                    )
+                                                                }
+                                                            }
                                                         }
+                                                    }
+                                                }
+                                                isFailed -> {
+                                                    Surface(
+                                                        onClick = { if (!isEditing) onEnsureArtistWorks(user.id, true) },
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = colorScheme.surfaceContainerHighest,
+                                                        modifier = Modifier.fillMaxSize()
                                                     ) {
-                                                        if (work.previewUrl.isNotBlank()) {
-                                                            PtiloAsyncImage(url = work.previewUrl, settings = settings, contentDescription = work.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                            Text(
+                                                                text = "作品加载失败 · 点此重试",
+                                                                style = typography.labelSmall,
+                                                                color = colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                else -> {
+                                                    repeat(thumbSlots) { slotIdx ->
+                                                        Surface(
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            color = colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                                                            modifier = Modifier.weight(1f).fillMaxHeight()
+                                                        ) {
+                                                            if (isLoadingWorks && slotIdx == thumbSlots / 2) {
+                                                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }

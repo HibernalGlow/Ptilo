@@ -1,10 +1,12 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.novelfeed.NovelNavigation
 import org.nsh07.pomodoro.ui.widgets.DEFAULT_FOLLOWING_ARTISTS_WIDGET_PLACEMENTS
 import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
@@ -33,9 +35,11 @@ internal fun PtiloFollowingUserRail(
 ) {
     val accountId = navigation.accountId ?: return
     val state = rememberRecommendedArtistsState(accountId)
+    val scope = rememberCoroutineScope()
     var retry by remember(accountId) { mutableStateOf(0) }
     var expanded by remember(accountId) { mutableStateOf(false) }
     var isEditing by remember(accountId) { mutableStateOf(false) }
+    val previewCount = settings.ptiloExtensions.recommendedArtistPreviewCount.coerceIn(2, 12)
 
     val refreshOnEnter = settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter || retry > 0
     LaunchedEffect(accountId, retry, settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter) {
@@ -65,7 +69,7 @@ internal fun PtiloFollowingUserRail(
             mutableStateOf(resolveWidgetBoard(savedBoard, DEFAULT_FOLLOWING_ARTISTS_WIDGET_PLACEMENTS))
         }
 
-        val descriptors = remember(state, users, error, settings) {
+        val descriptors = remember(state, users, error, settings, previewCount) {
             buildFollowingArtistsWidgetDescriptors(
                 state = state,
                 settings = settings,
@@ -73,7 +77,18 @@ internal fun PtiloFollowingUserRail(
                 onOpenMore = ::openMoreView,
                 onRetry = { if (!state.loading) retry++ },
                 onSelectIllust = onSelectIllust,
-                onUpdateSettings = { updated -> updateSettings?.invoke(updated) }
+                onUpdateSettings = { updated -> updateSettings?.invoke(updated) },
+                onEnsureArtistWorks = { artistId, force ->
+                    scope.launch {
+                        PtiloRecommendedArtistsStore.ensureWorks(
+                            accountId = accountId,
+                            pixiv = navigation.pixiv,
+                            artistId = artistId,
+                            count = previewCount,
+                            force = force
+                        )
+                    }
+                }
             )
         }
 
@@ -104,7 +119,7 @@ internal fun PtiloFollowingUserRail(
                         updateSettings(settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(widgetBoards = nextBoards)))
                     }
                 },
-                cellHeight = if (cols == 2) 130.dp else 142.dp,
+                cellHeight = if (cols == 2) 140.dp else 144.dp,
                 spacing = 10.dp,
                 headerTitle = "推荐画师模块"
             )
