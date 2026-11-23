@@ -7,7 +7,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.ui.novelfeed.CursorFeedState
+import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
+import org.nsh07.pomodoro.ui.workspace.ArtistWorkspace
 import org.nsh07.pomodoro.ui.workspace.SpecialPanelContentSlots
 import org.ptilo.core.application.SettingsUseCases
 import org.ptilo.core.contracts.DiagnosticReportDto
@@ -30,6 +33,7 @@ internal data class PtiloPixivSearchDelegate(
     val presetCollection: PresetSearchBinding?,
     val mode: Int,
     val novelSearch: NovelFeedSource.Search?,
+    val novelSearchFeed: CursorFeedState<NovelFeedSource, NovelFeedEntry>,
     val query: String,
     val sort: SearchSortType,
     val items: List<IllustSummaryDto>,
@@ -76,6 +80,7 @@ internal data class PtiloPixivSearchDelegate(
             presetCollection = presetCollection,
             mode = mode,
             novelSearch = novelSearch,
+            novelSearchFeed = novelSearchFeed,
             query = query,
             sort = sort,
             items = items,
@@ -245,11 +250,11 @@ internal data class PtiloPixivSettingsDelegate(
  * 构造特殊界面气泡内容插槽，绑定搜索与设置委托。
  */
 internal fun createSpecialPanelSlots(
-    searchDelegate: PtiloPixivSearchDelegate,
+    searchDelegate: @Composable (ArtistWorkspace) -> PtiloPixivSearchDelegate,
     settingsDelegate: PtiloPixivSettingsDelegate
 ): SpecialPanelContentSlots = SpecialPanelContentSlots(
-    searchPanelContent = { selectedIllustId, onSelectIllust, onMinimize, onClose ->
-        searchDelegate.Content(
+    searchPanelContent = { workspace, selectedIllustId, onSelectIllust, onMinimize, onClose ->
+        searchDelegate(workspace).Content(
             selectedId = selectedIllustId,
             bottomPadding = 16.dp,
             onPopOutToBubble = null,
@@ -348,108 +353,74 @@ internal fun rememberPixivSettingsDelegate(
     }
 }
 
-/**
- * 记忆化构建 PtiloPixivSearchDelegate，集中收敛搜索状态传递与委托。
- */
+/** The Tab and bubbles render the same UI with their own search controller. */
 @Composable
-internal fun rememberPixivSearchDelegate(
-    presetCollection: PresetSearchBinding?,
-    mode: Int,
-    novelSearch: NovelFeedSource.Search?,
-    query: String,
-    sort: SearchSortType,
-    items: List<IllustSummaryDto>,
-    userItems: List<UserSummaryDto>,
+internal fun pixivSearchDelegate(
+    session: PtiloSearchSession,
+    presetCollection: PresetSearchBinding,
     trendingTags: List<TrendingTagDto>,
-    hasMore: Boolean,
     settings: PtiloSettings,
     windowTier: PtiloWindowTier,
-    isLoading: Boolean,
     checkingPresets: Boolean,
-    error: String?,
-    filterV3: ShaftSearchFilterV3,
     searchOptions: ShaftSearchOptionsResponse?,
     isPremium: Boolean,
-    activeAccountId: Long?,
-    presetFirstPage: SearchPresetFirstPage?,
-    activePresetId: String?,
-    onExecuteSearch: (query: String, append: Boolean) -> Unit,
-    onExecuteSearchCurrent: () -> Unit,
-    onExecuteSearchFilterOverride: (ShaftSearchFilterV3) -> Unit,
-    onExecutePresetSearch: (query: String, filter: ShaftSearchFilterV3) -> Unit,
-    onUpdateMode: (Int) -> Unit,
-    onUpdateQuery: (String) -> Unit,
-    onSortChange: (SearchSortType) -> Unit,
     onOpenArtist: (Long, String) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
     onOpenLogin: () -> Unit,
     onCheckPresetsNow: () -> Unit,
     onUpdateSettings: (PtiloSettings) -> Unit,
-    onActivePresetIdChange: (String?) -> Unit,
-    onResetNovelSearch: () -> Unit,
     onShowMessage: (String) -> Unit
-): PtiloPixivSearchDelegate {
-    return remember(
-        presetCollection, mode, novelSearch, query, sort, items, userItems, trendingTags,
-        hasMore, settings, windowTier, isLoading, checkingPresets, error, filterV3, searchOptions,
-        isPremium, activeAccountId, presetFirstPage, activePresetId
-    ) {
-        PtiloPixivSearchDelegate(
-            presetCollection = presetCollection,
-            mode = mode,
-            novelSearch = novelSearch,
-            query = query,
-            sort = sort,
-            items = items,
-            userItems = userItems,
-            trendingTags = trendingTags,
-            hasMore = hasMore,
-            settings = settings,
-            windowTier = windowTier,
-            isLoading = isLoading,
-            checkingPresets = checkingPresets,
-            error = error,
-            filterV3 = filterV3,
-            searchOptions = searchOptions,
-            isPremium = isPremium,
-            onModeChange = { next ->
-                onUpdateMode(next)
-                if (query.isNotBlank()) onExecuteSearch(query, false)
-            },
-            onQueryChange = {
-                onUpdateQuery(it)
-                onActivePresetIdChange(null)
-                if (it.isBlank()) onResetNovelSearch()
-            },
-            onSearch = { onExecuteSearch(it, false) },
-            onSearchFavoriteTags = { tags ->
-                if (mode == 1) onUpdateMode(0) // Tags search artworks, not artist names.
-                onActivePresetIdChange(null)
-                onExecuteSearch(tags, false)
-            },
-            onLoadMore = { onExecuteSearch(query, true) },
-            onSortChange = {
-                onSortChange(it)
-                onExecuteSearchCurrent()
-            },
-            onFilterV3Change = { next ->
-                onActivePresetIdChange(null)
-                onExecuteSearchFilterOverride(next)
-            },
-            onOpenArtist = onOpenArtist,
-            onQuickDownload = onQuickDownload,
-            onOpenLogin = onOpenLogin,
-            onCheckPresetsNow = onCheckPresetsNow,
-            onUpdateSettings = onUpdateSettings,
-            activeAccountId = activeAccountId,
-            presetFirstPage = presetFirstPage,
-            activePresetId = activePresetId,
-            onActivePresetIdChange = onActivePresetIdChange,
-            onExecutePresetSearch = { presetQuery, filter ->
-                onUpdateMode(0)
-                onExecutePresetSearch(presetQuery, filter)
-            },
-            onShowMessage = onShowMessage
-        )
-    }
-}
+): PtiloPixivSearchDelegate = PtiloPixivSearchDelegate(
+    presetCollection = presetCollection.forSession(settings, session.activePresetId),
+    mode = session.mode,
+    novelSearch = session.novelSearch,
+    novelSearchFeed = session.novelFeed,
+    query = session.query,
+    sort = session.novelSort,
+    items = session.items,
+    userItems = session.userItems,
+    trendingTags = trendingTags,
+    hasMore = session.hasMore,
+    settings = settings,
+    windowTier = windowTier,
+    isLoading = session.loading,
+    checkingPresets = checkingPresets,
+    error = session.error,
+    filterV3 = session.filter,
+    searchOptions = searchOptions,
+    isPremium = isPremium,
+    onModeChange = { next ->
+        session.mode = next
+        if (session.query.isNotBlank()) session.submit()
+    },
+    onQueryChange = session::updateQuery,
+    onSearch = { session.submit(it) },
+    onSearchFavoriteTags = { tags ->
+        if (session.mode == 1) session.mode = 0 // Tags search artworks, not artist names.
+        session.activePresetId = null
+        session.submit(tags)
+    },
+    onLoadMore = session::loadMore,
+    onSortChange = {
+        session.novelSort = it
+        session.submit()
+    },
+    onFilterV3Change = { next ->
+        session.activePresetId = null
+        session.submit(filterOverride = next)
+    },
+    onOpenArtist = onOpenArtist,
+    onQuickDownload = onQuickDownload,
+    onOpenLogin = onOpenLogin,
+    onCheckPresetsNow = onCheckPresetsNow,
+    onUpdateSettings = onUpdateSettings,
+    activeAccountId = presetCollection.accountId,
+    presetFirstPage = session.presetFirstPage,
+    activePresetId = session.activePresetId,
+    onActivePresetIdChange = { session.activePresetId = it },
+    onExecutePresetSearch = { presetQuery, filter ->
+        session.mode = 0
+        session.submit(presetQuery, filterOverride = filter)
+    },
+    onShowMessage = onShowMessage
+)

@@ -11,6 +11,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
  */
 data class SpecialPanelContentSlots(
     val searchPanelContent: (@Composable (
+        workspace: ArtistWorkspace,
         selectedIllustId: Long?,
         onSelectIllust: (IllustSummaryDto) -> Unit,
         onMinimize: () -> Unit,

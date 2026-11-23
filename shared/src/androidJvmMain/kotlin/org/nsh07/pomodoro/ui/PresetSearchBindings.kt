@@ -16,12 +16,10 @@ internal data class PresetSearchBinding(
 )
 
 @Composable
-internal fun rememberPresetSearchBinding(settings: PtiloSettings, accountId: Long?, activeId: String?,
+internal fun rememberPresetSearchBinding(settings: PtiloSettings, accountId: Long?,
                                          commit: (PtiloSettings) -> Unit,
-                                         repository: PresetCollectionRepository = koinInject(),
-                                         scheduler: PresetCollectionScheduler = koinInject()): PresetSearchBinding {
+                                         repository: PresetCollectionRepository = koinInject()): PresetSearchBinding {
     val presets = settings.searchPresets
-    val preset = presets.firstOrNull { it.id == activeId }
     var summaries by remember(accountId) { mutableStateOf(emptyMap<String, PresetRankTotals>()) }
     LaunchedEffect(accountId, presets) {
         val id = accountId ?: return@LaunchedEffect
@@ -37,16 +35,26 @@ internal fun rememberPresetSearchBinding(settings: PtiloSettings, accountId: Lon
             delay(2_500)
         }
     }
-    LaunchedEffect(accountId, preset?.id) {
-        if (accountId != null && preset?.collectionConfig?.onOpen == true) withContext(Dispatchers.IO) {
-            if (PresetCollectionPlatform.foregroundAutomaticAllowed()) scheduler.runDue(PresetCollectionTrigger.PRESET_OPEN, preset.id)
-        }
-    }
-    return PresetSearchBinding(accountId, preset, summaries) { targetId, config, conditions ->
+    return PresetSearchBinding(accountId, null, summaries) { targetId, config, conditions ->
         commit(settings.copy(search = settings.search.copy(collectionConditions = conditions,
             searchPresets = presets.map { if (it.id == targetId) it.copy(collectionConfig = config) else it })))
         PresetCollectionPlatform.settingsChanged()
     }
+}
+
+@Composable
+internal fun PresetSearchBinding.forSession(
+    settings: PtiloSettings,
+    activeId: String?,
+    scheduler: PresetCollectionScheduler = koinInject()
+): PresetSearchBinding {
+    val preset = settings.searchPresets.firstOrNull { it.id == activeId }
+    LaunchedEffect(accountId, preset?.id, preset?.collectionConfig?.onOpen) {
+        if (accountId != null && preset?.collectionConfig?.onOpen == true) withContext(Dispatchers.IO) {
+            if (PresetCollectionPlatform.foregroundAutomaticAllowed()) scheduler.runDue(PresetCollectionTrigger.PRESET_OPEN, preset.id)
+        }
+    }
+    return copy(active = preset)
 }
 
 /** Platform hosts install policy without making the shared Compose UI own a background scheduler. */

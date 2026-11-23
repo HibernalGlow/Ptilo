@@ -74,16 +74,18 @@ internal fun PtiloSpecialPanelHost(
     val panelNovel = workspace.specialPanelNovel
     val hasDetail = workspace.hasOpenLocalDetail
     val novelNavigation = LocalNovelNavigation.current
-    LaunchedEffect(workspace.workspaceId, workspace.recommendedSeedUsers.size, hasDetail) {
-        manager.reportWorkspaceUsage(
-            workspaceId = workspace.workspaceId,
-            estimatedBytes = estimateSpecialPanelBytes(
+    if (workspace.specialPanelKind != SpecialPanelKind.SEARCH) {
+        LaunchedEffect(workspace.workspaceId, workspace.recommendedSeedUsers.size, hasDetail) {
+            manager.reportWorkspaceUsage(
+                workspaceId = workspace.workspaceId,
+                estimatedBytes = estimateSpecialPanelBytes(
+                    itemCount = workspace.recommendedSeedUsers.size,
+                    hasDetailOpen = hasDetail
+                ),
                 itemCount = workspace.recommendedSeedUsers.size,
-                hasDetailOpen = hasDetail
-            ),
-            itemCount = workspace.recommendedSeedUsers.size,
-            isLoading = false
-        )
+                isLoading = false
+            )
+        }
     }
     val usesSearchSettings = workspace.specialPanelKind == SpecialPanelKind.SEARCH
     val artworkDetail = workspace.detailSettings(settings.artworkDetail)
@@ -161,7 +163,7 @@ internal fun PtiloSpecialPanelHost(
             },
             onNovelBookmarkUpdated = { novel ->
                 manager.openSpecialPanelNovel(workspace.workspaceId, novel)
-                novelNavigation?.feedStore?.updateBookmark(novel.id, novel.isBookmarked)
+                novelNavigation?.updateBookmark(novel)
             },
             onBookmarkUpdated = { toggled -> manager.openSpecialPanelWork(workspace.workspaceId, toggled) },
             onDownloadRequested = onQuickDownload,
@@ -267,6 +269,7 @@ internal fun PtiloSpecialPanelHost(
                                 }
                                 CompositionLocalProvider(LocalNovelNavigation provides localNavigation) {
                                     specialPanelSlots?.searchPanelContent?.invoke(
+                                        workspace,
                                         panelWork?.id,
                                         { illust -> manager.openSpecialPanelWork(workspace.workspaceId, illust) },
                                         { manager.collapseToFeed() },
