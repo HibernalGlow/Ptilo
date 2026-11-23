@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.PtiloSettings
 
 internal data class BentoCell(
@@ -28,7 +29,7 @@ internal data class BentoRow(
 
 /**
  * 两端对齐（justified）bento 排布：同一行的图片等高，格子宽度按作品真实宽高比分配，
- * 整行恰好铺满可用宽度。相比固定宽度卡片，同一行里不再出现「矮卡下方大片留白」。
+ * 整行恰好铺满可用宽度。同时受最小卡片宽度与单行最大列数约束，避免底部信息栏模式下窄卡被挤压变形。
  *
  * 末行保持自然比例不做拉伸，避免结尾出现不成比例的大卡片。
  */
@@ -38,15 +39,20 @@ internal fun buildBentoRows(
     maxWidth: Dp,
     targetImageHeight: Dp,
     gap: Dp,
-    maxRows: Int
+    maxRows: Int,
+    minCardWidth: Dp = 0.dp
 ): List<BentoRow> {
     if (illusts.isEmpty() || maxRows <= 0 || maxWidth <= 0.dp || targetImageHeight <= 0.dp) return emptyList()
 
     val rows = ArrayList<BentoRow>(maxRows)
     val pending = ArrayList<Pair<IllustSummaryDto, Float>>()
     var pendingRawWidth = 0f
+    val maxItemsPerRow = if (minCardWidth > 0.dp) {
+        ((maxWidth.value + gap.value) / (minCardWidth.value + gap.value)).toInt().coerceAtLeast(2)
+    } else Int.MAX_VALUE
 
     fun commitRow(scale: Float) {
+        if (pending.isEmpty()) return
         rows += BentoRow(
             cells = pending.map { (illust, ratio) ->
                 BentoCell(illust, (targetImageHeight.value * ratio * scale).dp)
@@ -57,16 +63,32 @@ internal fun buildBentoRows(
         pendingRawWidth = 0f
     }
 
+    fun scaleFor(rawWidth: Float, count: Int): Float {
+        val available = (maxWidth - gap * (count - 1)).value
+        return if (rawWidth > 0f && available > 0f) available / rawWidth else 1f
+    }
+
     for (illust in illusts) {
         val ratio = ptiloIllustAspectRatio(illust, settings.cardAspectMode)
+        val itemRawWidth = targetImageHeight.value * ratio
+
+        if (pending.isNotEmpty() && minCardWidth > 0.dp) {
+            val nextCount = pending.size + 1
+            val nextRawWidth = pendingRawWidth + itemRawWidth
+            val nextScale = scaleFor(nextRawWidth, nextCount).coerceAtMost(1f)
+            val minResultWidth = (pending.minOf { targetImageHeight.value * it.second }.coerceAtMost(itemRawWidth)) * nextScale
+            if (nextCount > maxItemsPerRow || (nextRawWidth + gap.value * (nextCount - 1) >= maxWidth.value && minResultWidth < minCardWidth.value)) {
+                commitRow(scaleFor(pendingRawWidth, pending.size))
+                if (rows.size >= maxRows) break
+            }
+        }
+
         pending += illust to ratio
-        pendingRawWidth += targetImageHeight.value * ratio
+        pendingRawWidth += itemRawWidth
 
         val projected = pendingRawWidth + gap.value * (pending.size - 1)
-        if (projected >= maxWidth.value) {
-            val available = (maxWidth - gap * (pending.size - 1)).value
-            val scale = if (pendingRawWidth > 0f && available > 0f) available / pendingRawWidth else 1f
-            commitRow(scale)
+        if (projected >= maxWidth.value || pending.size >= maxItemsPerRow) {
+            commitRow(scaleFor(pendingRawWidth, pending.size))
             if (rows.size >= maxRows) break
         }
     }
@@ -88,10 +110,16 @@ internal fun PtiloDiscoverBentoGrid(
     onQuickDownload: (IllustSummaryDto) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isBelowInfo = settings.cardInfoStyle == CardInfoStyle.BELOW
     val targetImageHeight = when (windowTier) {
-        PtiloWindowTier.PHONE -> 132.dp
-        PtiloWindowTier.TABLET -> 150.dp
-        PtiloWindowTier.DESKTOP -> 168.dp
+        PtiloWindowTier.PHONE -> if (isBelowInfo) 164.dp else 136.dp
+        PtiloWindowTier.TABLET -> if (isBelowInfo) 168.dp else 150.dp
+        PtiloWindowTier.DESKTOP -> if (isBelowInfo) 180.dp else 168.dp
+    }
+    val minCardWidth = when (windowTier) {
+        PtiloWindowTier.PHONE -> if (isBelowInfo) 136.dp else 104.dp
+        PtiloWindowTier.TABLET -> if (isBelowInfo) 154.dp else 124.dp
+        PtiloWindowTier.DESKTOP -> if (isBelowInfo) 164.dp else 132.dp
     }
     val gap = when (windowTier) {
         PtiloWindowTier.PHONE -> 8.dp
@@ -103,8 +131,8 @@ internal fun PtiloDiscoverBentoGrid(
     }
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val rows = remember(maxWidth, illusts, settings.cardAspectMode, targetImageHeight, gap, maxRows) {
-            buildBentoRows(illusts, settings, maxWidth, targetImageHeight, gap, maxRows)
+        val rows = remember(maxWidth, illusts, settings.cardAspectMode, settings.cardInfoStyle, targetImageHeight, minCardWidth, gap, maxRows) {
+            buildBentoRows(illusts, settings, maxWidth, targetImageHeight, gap, maxRows, minCardWidth)
         }
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             rows.forEach { row ->
