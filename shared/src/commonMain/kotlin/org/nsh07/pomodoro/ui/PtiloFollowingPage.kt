@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
@@ -29,6 +31,8 @@ import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.FeedMediaSurface
+import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressStreamKey
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.check
@@ -97,6 +101,24 @@ fun PtiloFollowingPage(
             PtiloArtistStatusStore.seedFollowedUsers(items.map { it.authorId })
         }
     }
+
+    val feedProgressRepo: FeedProgressRepository = koinInject()
+    val media = when (lens) {
+        PtiloMediaLens.ALL -> "all"
+        PtiloMediaLens.PICTURES -> "illust"
+        PtiloMediaLens.NOVELS -> "novel"
+    }
+    val streamKey = remember(restrict, media) {
+        FeedProgressStreamKey.following(restrict, media)
+    }
+    val progressController = rememberPtiloFeedProgressController(
+        streamKey = streamKey,
+        items = items,
+        onRequestMore = onLoadMore.takeIf { hasMore },
+        repository = feedProgressRepo,
+        accountId = navigation?.accountId,
+        settings = settings
+    )
 
     PtiloScrollAwayHeader(
         enabled = windowTier != PtiloWindowTier.DESKTOP,
@@ -239,7 +261,8 @@ fun PtiloFollowingPage(
                     onSearchTag = navigation?.search,
                     onRefreshNovels = { novelFeedState?.refresh() },
                     onRetryNovels = { novelFeedState?.retry() },
-                    onLoadMoreNovels = { novelFeedState?.loadMore() }
+                    onLoadMoreNovels = { novelFeedState?.loadMore() },
+                    progressController = progressController
                 )
             }
         }
