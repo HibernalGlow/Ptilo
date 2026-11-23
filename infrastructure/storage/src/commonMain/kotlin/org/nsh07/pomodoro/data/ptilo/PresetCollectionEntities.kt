@@ -30,6 +30,11 @@ data class PresetRunEntity(@PrimaryKey val id: String, val revisionId: String, v
 @Entity(tableName = "preset_collection_lease")
 data class PresetLeaseEntity(@PrimaryKey val id: Int, val runId: String, val token: String, val expiresAt: Long)
 
+/** Removal tombstone: a blank [source] with [workId] -1 removes the whole revision. */
+@Entity(tableName = "preset_collection_removals", primaryKeys = ["accountId", "revisionId", "source", "workId"])
+data class PresetRemovalEntity(val accountId: Long, val revisionId: String, val source: String, val workId: Long,
+                               val presetId: String, val removedAt: Long)
+
 val PTILO_MIGRATION_5_6 = object : Migration(5, 6) {
     override suspend fun migrate(connection: SQLiteConnection) {
         listOf(
@@ -51,5 +56,15 @@ val PTILO_MIGRATION_5_6 = object : Migration(5, 6) {
             """CREATE TABLE preset_collection_lease (id INTEGER NOT NULL PRIMARY KEY, runId TEXT NOT NULL,
                 token TEXT NOT NULL, expiresAt INTEGER NOT NULL)"""
         ).forEach { connection.execSQL(it) }
+    }
+}
+
+val PTILO_MIGRATION_7_8 = object : Migration(7, 8) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            """CREATE TABLE preset_collection_removals (accountId INTEGER NOT NULL, revisionId TEXT NOT NULL,
+                source TEXT NOT NULL, workId INTEGER NOT NULL, presetId TEXT NOT NULL, removedAt INTEGER NOT NULL,
+                PRIMARY KEY(accountId,revisionId,source,workId))"""
+        )
     }
 }

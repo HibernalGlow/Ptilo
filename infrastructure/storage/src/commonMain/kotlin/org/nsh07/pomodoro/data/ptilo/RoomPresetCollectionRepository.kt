@@ -4,11 +4,16 @@ import androidx.room3.PooledConnection
 import androidx.room3.immediateTransaction
 import androidx.room3.useReaderConnection
 import androidx.room3.useWriterConnection
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.ptilo.core.domain.*
 import kotlin.uuid.Uuid
 
-internal class RoomPresetCollectionRepository(private val db: PtiloRoomDatabase) : PresetCollectionRepository {
+internal class RoomPresetCollectionRepository(private val db: PtiloRoomDatabase) : PresetCollectionRepository, PresetCollectionSyncRepository {
     private val ranks = RoomPresetRanking(db)
+    private val changes = MutableSharedFlow<Long>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val presetCollectionSyncChanges: Flow<Long> = changes
 
     private suspend fun <T> write(block: suspend PooledConnection.() -> T): T = db.useWriterConnection { writer ->
         writer.immediateTransaction { block(this) }
@@ -28,6 +33,7 @@ internal class RoomPresetCollectionRepository(private val db: PtiloRoomDatabase)
         }
         val id = Uuid.random().toString()
         exec("INSERT INTO preset_collection_versions VALUES(?,?,?,?,?,NULL,?,NULL,NULL)", id, accountId, presetId, fingerprint, now, now)
+        changes.tryEmit(accountId)
         PresetCollectionRevision(id, accountId, presetId, fingerprint, now, null, now, null)
     }
 
@@ -35,14 +41,20 @@ internal class RoomPresetCollectionRepository(private val db: PtiloRoomDatabase)
         it.rows("SELECT * FROM preset_collection_versions WHERE accountId=? AND presetId=? ORDER BY createdAt DESC,rowid DESC", accountId, presetId) { row -> row.revision() }
     }
 
-    override suspend fun deleteMissing(accountId: Long, presetIds: Set<String>) = write {
+    override suspend fun deleteMissing(accountId: Long, presetIds: Set<String>, now: Long) = write {
         val removed = rows("SELECT id,presetId FROM preset_collection_versions WHERE accountId=?", accountId) { it.getText(0) to it.getText(1) }
             .filter { it.second !in presetIds }
-        for ((revision, _) in removed) {
+        for ((revision, presetId) in removed) {
+            // Tombstone first: a pure union merge would otherwise resurrect the preset from another device.
+            exec(
+                "INSERT OR REPLACE INTO preset_collection_removals VALUES(?,?,?,?,?,?)",
+                accountId, revision, "", -1L, presetId, now
+            )
             exec("DELETE FROM preset_work_links WHERE revisionId=?", revision)
             exec("DELETE FROM preset_collection_runs WHERE revisionId=?", revision)
             exec("DELETE FROM preset_collection_versions WHERE id=?", revision)
         }
+        if (removed.isNotEmpty()) changes.tryEmit(accountId)
     }
 
     override suspend fun markSeen(accountId: Long, revisionId: String, now: Long) = write {
@@ -116,6 +128,7 @@ internal class RoomPresetCollectionRepository(private val db: PtiloRoomDatabase)
                 exec("INSERT INTO preset_work_links(revisionId,source,workId,linkedAt) VALUES(?,?,?,?)", run.revisionId, work.source, work.id, run.updatedAt)
             }
         }
+        if (added > 0 || updated > 0) changes.tryEmit(run.accountId)
         run.copy(newWorks = run.newWorks + added, updatedWorks = run.updatedWorks + updated).also { saveRun(it) }
     }
 
@@ -129,7 +142,34 @@ internal class RoomPresetCollectionRepository(private val db: PtiloRoomDatabase)
         if (watermark != null) exec("""UPDATE preset_collection_versions SET waterTime=?,waterId=? WHERE id=?
           AND (waterTime IS NULL OR waterTime<? OR (waterTime=? AND waterId<?))""", watermark.publishedAt, watermark.workId,
             run.revisionId, watermark.publishedAt, watermark.publishedAt, watermark.workId)
+        changes.tryEmit(run.accountId)
         true
+    }
+
+    override suspend fun captureCollectionArchive(accountId: Long, now: Long): PresetCollectionSyncArchive =
+        db.useReaderConnection { it.capturePresetCollectionArchive(accountId, now) }
+
+    override suspend fun mergeCollectionArchive(accountId: Long, remote: PresetCollectionSyncArchive, now: Long): PresetCollectionSyncArchive = write {
+        val local = capturePresetCollectionArchive(accountId, now)
+        val merged = local.merge(remote, now)
+        if (merged != local) {
+            applyPresetCollectionArchive(accountId, merged)
+        }
+        merged
+    }
+
+    override suspend fun mergeCollectionArchiveWithDelta(
+        accountId: Long,
+        remote: PresetCollectionSyncArchive,
+        now: Long
+    ): PresetCollectionMerge = write {
+        val local = capturePresetCollectionArchive(accountId, now)
+        val merged = local.merge(remote, now)
+        if (merged != local) {
+            applyPresetCollectionArchive(accountId, merged)
+        }
+        val delta = local.deltaAgainst(remote)
+        PresetCollectionMerge(merged, delta)
     }
 
     override suspend fun pendingWorks(run: PresetCollectionRun, limit: Int, afterId: Long) = db.useReaderConnection {

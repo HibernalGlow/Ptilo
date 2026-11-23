@@ -15,7 +15,8 @@ data class PresetCollectionConfig(
     val newestMinutes: Int = 360,
     val recentMinutes: Int = 2_880,
     val olderMinutes: Int = 43_200,
-    val maxDetailsPerRun: Int = 220
+    val maxDetailsPerRun: Int = 220,
+    val unrestrictedTimeRange: Boolean = false
 )
 
 @Serializable
@@ -36,7 +37,9 @@ enum class PresetCollectionTrigger { MANUAL, PERIODIC, STARTUP, PRESET_OPEN, NET
 enum class PresetRunStatus { QUEUED, DISCOVERING, UPDATING, PAUSED, PARTIAL, COMPLETED, FAILED, CANCELLED }
 
 @Serializable
-data class PresetDateWindow(val from: String, val to: String)
+data class PresetDateWindow(val from: String? = null, val to: String? = null) {
+    val isUnrestricted: Boolean get() = from == null && to == null
+}
 
 @Serializable
 data class PresetWatermark(val publishedAt: Long, val workId: Long)

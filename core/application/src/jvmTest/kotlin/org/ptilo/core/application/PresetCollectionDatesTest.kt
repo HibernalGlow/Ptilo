@@ -11,7 +11,38 @@ class PresetCollectionDatesTest {
         assertEquals(listOf(PresetDateWindow("2026-11-14", "2026-11-20"), PresetDateWindow("2026-11-07", "2026-11-13"),
             PresetDateWindow("2026-11-03", "2026-11-06")), presetCollectionWindows(filter, PresetCollectionMode.BACKFILL,
             LocalDate.parse("2026-11-21"), PresetDateWindow("2026-11-03", "2026-11-21"), null))
-        assertFails { presetCollectionWindows(ShaftSearchFilterV3(), PresetCollectionMode.BACKFILL, LocalDate.parse("2026-11-21"), null, null) }
+        assertEquals(
+            listOf(PresetDateWindow(null, null)),
+            presetCollectionWindows(ShaftSearchFilterV3(), PresetCollectionMode.BACKFILL, LocalDate.parse("2026-11-21"), null, null)
+        )
+        assertEquals(
+            listOf(PresetDateWindow(null, null)),
+            presetCollectionWindows(filter, PresetCollectionMode.BACKFILL, LocalDate.parse("2026-11-21"), PresetDateWindow(null, null), null)
+        )
+    }
+
+    @Test fun `unrestricted mode ignores preset date limits on initial incremental and backfill`() {
+        val filter = ShaftSearchFilterV3(startDate = "2026-11-01", endDate = "2026-11-10")
+        val today = LocalDate.parse("2026-11-21")
+        assertEquals(
+            listOf(PresetDateWindow(null, null)),
+            presetCollectionWindows(filter, PresetCollectionMode.INCREMENTAL, today, null, null, unrestricted = true)
+        )
+        assertEquals(
+            listOf(PresetDateWindow(null, null)),
+            presetCollectionWindows(filter, PresetCollectionMode.BACKFILL, today, null, null, unrestricted = true)
+        )
+        assertEquals(
+            listOf(PresetDateWindow("2026-11-15", "2026-11-21")),
+            presetCollectionWindows(
+                filter,
+                PresetCollectionMode.INCREMENTAL,
+                today,
+                null,
+                PresetWatermark(1_795_219_200_000L, 1L),
+                unrestricted = true
+            )
+        )
     }
 
     @Test fun `an empty filtered page still advances and a repeated single day is incomplete`() {

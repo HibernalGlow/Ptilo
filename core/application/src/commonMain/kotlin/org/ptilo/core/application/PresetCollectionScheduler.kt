@@ -14,8 +14,8 @@ class PresetCollectionScheduler(
                        mode: PresetCollectionMode? = null, allowed: () -> Boolean = { true }): List<PresetCollectionRun> {
         val accountId = accounts.getActiveAccount()?.userId ?: return emptyList()
         val presets = settings.load().searchPresets
-        collector.repository.deleteMissing(accountId, presets.mapTo(mutableSetOf()) { it.id })
         val now = clock()
+        collector.repository.deleteMissing(accountId, presets.mapTo(mutableSetOf()) { it.id }, now)
         val today = pixivPublicationDay(now).toString()
         return buildList {
             for (preset in presets) {
@@ -26,7 +26,7 @@ class PresetCollectionScheduler(
                     trigger == PresetCollectionTrigger.PRESET_OPEN && !config.onOpen ||
                     trigger == PresetCollectionTrigger.NETWORK_RESTORED && !config.onNetworkRestored) continue
                 val filter = filterFromSearchPreset(preset)
-                val historical = filter.durationBucket == null && filter.endDate?.let { it < today } == true
+                val historical = !config.unrestrictedTimeRange && filter.durationBucket == null && filter.endDate?.let { it < today } == true
                 val modes = if (mode != null) listOf(mode) else listOf(PresetCollectionMode.INCREMENTAL, PresetCollectionMode.SNAPSHOT_REFRESH)
                 val version = collector.activeRevision(preset) ?: continue
                 for (candidate in modes) {

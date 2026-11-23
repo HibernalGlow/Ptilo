@@ -58,6 +58,7 @@ class PtiloRootCommand(private val storage: () -> PtiloStorageProvider) : CliktC
         val historyRepo = provider.historyRepository
         val muteRepo = provider.muteRepository
         val watchLaterRepo = provider.watchLaterRepository
+        val keepRepo = provider.keepRepository
 
         val authGateway = OkHttpPixivAuthGateway()
         val apiGateway = PixivAppApiClient(accountRepo, authGateway)
@@ -72,6 +73,7 @@ class PtiloRootCommand(private val storage: () -> PtiloStorageProvider) : CliktC
             historyRepository = historyRepo,
             muteRepository = muteRepo,
             watchLaterRepository = watchLaterRepo,
+            keepRepository = keepRepo,
             downloadGateway = downloadGateway,
             recommendationHistory = org.ptilo.core.application.RecommendationHistoryUseCase(
                 provider.recommendationHistoryRepository,
@@ -101,6 +103,7 @@ class PtiloRootCommand(private val storage: () -> PtiloStorageProvider) : CliktC
                 download = downloadUseCases,
                 settings = settingsUseCases,
                 mcp = mcpRegistry,
+                storage = provider,
                 presetCollection = CliPresetCollection(collector, scheduler, accountRepo, settingsRepo),
                 pluginHostProvider = { pluginHostLazy.value },
                 echo = { message, isError -> echo(message, err = isError) }
@@ -110,7 +113,7 @@ class PtiloRootCommand(private val storage: () -> PtiloStorageProvider) : CliktC
 }
 
 fun buildPtiloCli(storage: () -> PtiloStorageProvider = { JvmPtiloStorageProvider() }): CliktCommand = PtiloRootCommand(storage).subcommands(
-    PresetCommand().subcommands(PresetCollectCommand()),
+    PresetCommand().subcommands(PresetListCommand(), PresetCollectCommand(), PresetRankCommand()),
     AuthCommand().subcommands(AuthStatusCommand(), AuthLoginCommand(), AuthListCommand(), AuthSwitchCommand(), AuthRemoveCommand(), AuthCopyTokenCommand()),
     FeedCommand().subcommands(
         FeedHomeCommand(),
@@ -156,6 +159,8 @@ fun buildPtiloCli(storage: () -> PtiloStorageProvider = { JvmPtiloStorageProvide
     UgoiraCommand().subcommands(UgoiraExportCommand()),
     MuteCommand().subcommands(MuteListCommand(), MuteAddCommand(), MuteRemoveCommand()),
     WatchLaterCommand().subcommands(WatchLaterListCommand(), WatchLaterAddCommand(), WatchLaterRemoveCommand()),
+    KeepCommand().subcommands(KeepListCommand(), KeepAddCommand(), KeepRemoveCommand(), KeepToggleCommand(), KeepStatusCommand()),
+    SyncCommand(),
     McpCommand().subcommands(McpToolsCommand()),
     PluginCommand().subcommands(
         PluginListCommand(),

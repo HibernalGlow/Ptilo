@@ -28,6 +28,10 @@ class PresetCollectorUseCases(
         val now = clock()
         val day = pixivPublicationDay(now)
         val filter = filterFromSearchPreset(preset)
+        val config = preset.collectionConfig
+        val effectiveFilter = if (config.unrestrictedTimeRange) {
+            filter.copy(durationBucket = null, startDate = null, endDate = null)
+        } else filter
         require(preset.query.isNotBlank()) { "搜索关键词不能为空" }
         if (resume) {
             repository.lastRun(revision.accountId, revision.id, mode)?.let { old ->
@@ -38,7 +42,7 @@ class PresetCollectorUseCases(
         }
         val old = repository.lastRun(revision.accountId, revision.id, mode)
         val windows = if (old?.status in resumable && old?.reason != "coverage_incomplete" && old != null) old.checkpoint.windows
-        else presetCollectionWindows(filter, mode, day, window, revision.watermark)
+        else presetCollectionWindows(effectiveFilter, mode, day, window, revision.watermark, unrestricted = config.unrestrictedTimeRange)
         var run = repository.start(PresetCollectionRun(
             Uuid.random().toString(), revision.id, revision.accountId, mode, trigger, PresetRunStatus.QUEUED,
             PresetCollectionCheckpoint(day.toString(), windows), now, now
@@ -46,7 +50,6 @@ class PresetCollectorUseCases(
         val token = Uuid.random().toString()
         if (!allowed() || !repository.claim(run, token, now, now + LEASE_MS)) return run
         if (run.status == PresetRunStatus.PAUSED) run = run.copy(status = PresetRunStatus.QUEUED)
-        val config = preset.collectionConfig
         try {
             repeat(config.maxPages.coerceIn(1, 200)) {
                 val piece = run.checkpoint.windows.firstOrNull() ?: return@repeat
@@ -54,10 +57,16 @@ class PresetCollectorUseCases(
                 if (!allowed() || shouldYield(run)) return finish(run, token, PresetRunStatus.PARTIAL, "yielded")
                 val accountSettings = settings.load()
                 if (!samePreset(preset, accountSettings)) return pause(run, token, "preset_changed", null)
-                val actual = filter.copy(sort = ShaftSortType.DATE_DESC, durationBucket = null, startDate = piece.from, endDate = piece.to)
+                val actual = effectiveFilter.copy(sort = ShaftSortType.DATE_DESC, durationBucket = null, startDate = piece.from, endDate = piece.to)
                 val page = gateway.searchCollectionPage(run.accountId, accountSettings, preset.query, actual, run.checkpoint.anchorDay, run.checkpoint.cursor)
-                val works = page.works.filter { it.id > 0 && (it.publishedDay?.let { date -> date in piece.from..piece.to } != false) }
-                    .let { if (accountSettings.filterMutedInFeeds) filterMuted(it) else it }
+                val works = page.works.filter { work ->
+                    val publishedDay = work.publishedDay
+                    val from = piece.from
+                    val to = piece.to
+                    work.id > 0 &&
+                        (from == null || publishedDay == null || publishedDay >= from) &&
+                        (to == null || publishedDay == null || publishedDay <= to)
+                }.let { if (accountSettings.filterMutedInFeeds) filterMuted(it) else it }
                 val linked = repository.linkedIds(run, works.mapTo(mutableSetOf()) { it.id })
                 val checkpoint = run.checkpoint.advanceDiscovery(mode, works, linked, revision.watermark, page.nextCursor)
                 run = repository.savePage(

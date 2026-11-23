@@ -17,35 +17,60 @@ internal fun presetCollectionWindows(
     mode: PresetCollectionMode,
     today: LocalDate,
     requested: PresetDateWindow?,
-    watermark: PresetWatermark?
+    watermark: PresetWatermark?,
+    unrestricted: Boolean = false
 ): List<PresetDateWindow> {
-    val (start, end) = filter.resolvedDateRange(today.toString())
+    val (start, end) = if (unrestricted) null to null else filter.resolvedDateRange(today.toString())
+    val filterStart = start?.let(LocalDate::parse)
+    val filterEnd = end?.let(LocalDate::parse)
+    if (mode == PresetCollectionMode.BACKFILL && requested != null) {
+        if (requested.isUnrestricted) {
+            return listOf(PresetDateWindow(from = null, to = null))
+        }
+        val reqFrom = requested.from?.let(LocalDate::parse)
+        val reqTo = requested.to?.let(LocalDate::parse)
+        val from = listOfNotNull(reqFrom, filterStart).maxOrNull()
+        val to = listOfNotNull(today, filterEnd, reqTo).minOrNull() ?: today
+        if (from == null) {
+            val boundTo = listOfNotNull(today, filterEnd, reqTo).minOrNull()
+            return listOf(PresetDateWindow(from = null, to = boundTo?.toString()))
+        }
+        if (to < from) return emptyList()
+        return sliceSevenDayWindows(from, to)
+    }
+    if (unrestricted && mode == PresetCollectionMode.INCREMENTAL && watermark == null) {
+        return listOf(PresetDateWindow(from = null, to = null))
+    }
     val first = when (mode) {
-        PresetCollectionMode.BACKFILL -> requested?.from?.let(LocalDate::parse) ?: start?.let(LocalDate::parse)
-            ?: throw IllegalArgumentException("请选择补采的发布日期范围")
+        PresetCollectionMode.BACKFILL -> filterStart
+            ?: return listOf(PresetDateWindow(from = null, to = filterEnd?.let { minOf(today, it).toString() }))
         PresetCollectionMode.INCREMENTAL -> watermark?.let { pixivPublicationDay(it.publishedAt).shift(-6) } ?: today.shift(-6)
         PresetCollectionMode.SNAPSHOT_REFRESH -> today.shift(-6)
     }
-    val from = maxOf(first, start?.let(LocalDate::parse) ?: first)
-    val to = minOf(today, end?.let(LocalDate::parse) ?: today, requested?.to?.let(LocalDate::parse) ?: today)
+    val from = maxOf(first, filterStart ?: first)
+    val to = minOf(today, filterEnd ?: today)
     if (to < from) return emptyList()
     if (mode == PresetCollectionMode.INCREMENTAL) return listOf(PresetDateWindow(from.toString(), to.toString()))
-    return buildList {
-        var last = to
-        while (last >= from) {
-            val piece = maxOf(from, last.shift(-6))
-            add(PresetDateWindow(piece.toString(), last.toString()))
-            last = piece.shift(-1)
-        }
+    return sliceSevenDayWindows(from, to)
+}
+
+private fun sliceSevenDayWindows(from: LocalDate, to: LocalDate): List<PresetDateWindow> = buildList {
+    var last = to
+    while (last >= from) {
+        val piece = maxOf(from, last.shift(-6))
+        add(PresetDateWindow(piece.toString(), last.toString()))
+        last = piece.shift(-1)
     }
 }
 
 internal fun PresetDateWindow.splitMostRecentFirst(): List<PresetDateWindow> {
-    val start = LocalDate.parse(from)
-    val end = LocalDate.parse(to)
+    val startRaw = from ?: return emptyList()
+    val endRaw = to ?: return emptyList()
+    val start = LocalDate.parse(startRaw)
+    val end = LocalDate.parse(endRaw)
     if (start == end) return emptyList()
     val mid = start.shift(((end.toEpochDays() - start.toEpochDays()) / 2).toInt())
-    return listOf(PresetDateWindow(mid.shift(1).toString(), to), PresetDateWindow(from, mid.toString()))
+    return listOf(PresetDateWindow(mid.shift(1).toString(), endRaw), PresetDateWindow(startRaw, mid.toString()))
 }
 
 internal fun SearchPreset.collectionFingerprint(settings: PtiloSettings): String {
