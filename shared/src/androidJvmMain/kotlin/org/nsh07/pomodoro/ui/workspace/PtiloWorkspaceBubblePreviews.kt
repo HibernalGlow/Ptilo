@@ -143,3 +143,28 @@ private fun PhoneDockWithFloatingBubblePreview() {
         }
     }
 }
+
+/** 手机端展开态气泡条：验证底栏居中弹出及工具条上方关闭区域留白，覆盖 360dp 窄屏极限场景。 */
+@Preview(widthDp = 360, heightDp = 400, showBackground = true)
+@Composable
+private fun BubbleBarPhoneExpandedNarrowPreview() {
+    TomatoTheme(darkTheme = false) {
+        val manager = remember {
+            WorkspaceManager(sampleWorkspaces(), initialSelectedId = "ws-1").apply {
+                setBarState(BubbleBarVisualState.EXPANDED)
+            }
+        }
+        Surface(color = colorScheme.surface, modifier = Modifier.width(360.dp).height(400.dp)) {
+            Box(Modifier.fillMaxSize()) {
+                PtiloWorkspaceBubbleBarOverlay(
+                    manager = manager,
+                    settings = PtiloSettings(),
+                    windowTier = PtiloWindowTier.PHONE,
+                    onSelectWorkspace = {},
+                    onDismissWorkspace = {},
+                    onOpenDiscoverFeed = {}
+                )
+            }
+        }
+    }
+}

@@ -3,6 +3,7 @@ package org.nsh07.pomodoro.ui.workspace
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -54,8 +55,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -118,10 +126,26 @@ fun PtiloWorkspaceBubbleBarOverlay(
     val showBubbleHost = hasCollapsedTools || showCollapsedPhoneBubble || isBarExpanded || (!hasSideRail && !mergeInBottomBar && !inTopBarMode)
     if (!showBubbleHost) return
 
+    val density = LocalDensity.current
     var draggingBubbleId by remember { mutableStateOf<String?>(null) }
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var dropHot by remember { mutableStateOf(false) }
+    var barHeightDp by remember { mutableStateOf(58.dp) }
+    var closeZoneCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    // 定位策略：
+    // 1. 手机收起态：独立按钮固定在底栏右上方（BottomEnd），不占用底栏槽位；
+    // 2. 手机展开态：面板底部居中弹出；
+    // 3. 桌面/平板：悬浮在左侧栏右侧旁边或底部左侧（BottomStart）。
+    val isPhoneCollapsed = isPhone && !isBarExpanded
+    val bubbleAlignment = when {
+        !hasWorkspaces && isToolsOnlyExpanded -> Alignment.BottomEnd
+        isPhoneCollapsed -> Alignment.BottomEnd
+        isPhone -> Alignment.BottomCenter
+        else -> Alignment.BottomStart
+    }
+    val barBottomPadding = if (isPhoneCollapsed) 80.dp else if (isPhone) 16.dp else 18.dp
 
     // Keep above the detail overlay (20) and foreground workspace (22), but below viewer (24).
     BoxWithConstraints(modifier = modifier.fillMaxSize().zIndex(23f)) {
@@ -145,25 +169,41 @@ fun PtiloWorkspaceBubbleBarOverlay(
             )
         }
 
-        // 拖拽关闭目标区域（底部居中红色胶囊）
+        // 拖拽关闭目标区域：悬浮在工具条的正上方（外部），留出清晰舒适的间距，绝不叠在工具条内部，且避免手指遮挡
+        val closeZoneBottomPadding = barBottomPadding + barHeightDp + 14.dp
         AnimatedVisibility(
             visible = draggingBubbleId != null,
             enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.85f),
             exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.85f),
             modifier = Modifier
-                .align(Alignment.BottomCenter)
+                .align(bubbleAlignment)
                 .navigationBarsPadding()
-                .padding(bottom = 24.dp)
-                .zIndex(30f)
+                .padding(
+                    start = if (hasSideRail && !isPhone) sideRailInset else 14.dp,
+                    end = 14.dp,
+                    bottom = closeZoneBottomPadding
+                )
+                .zIndex(50f)
         ) {
             val zoneContainer by animateColorAsState(if (dropHot) colorScheme.error else colorScheme.errorContainer)
             val zoneContent by animateColorAsState(if (dropHot) colorScheme.onError else colorScheme.onErrorContainer)
+            val zoneScale by animateFloatAsState(if (dropHot) 1.06f else 1f)
             Surface(
                 shape = CircleShape,
                 color = zoneContainer,
                 contentColor = zoneContent,
                 tonalElevation = 6.dp,
-                shadowElevation = 8.dp
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = zoneScale
+                        scaleY = zoneScale
+                    }
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) {
+                            closeZoneCoordinates = coords
+                        }
+                    }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -259,18 +299,6 @@ fun PtiloWorkspaceBubbleBarOverlay(
                     }
                 }
             }
-        }
-
-        // 定位策略：
-        // 1. 手机收起态：独立按钮固定在底栏右上方（BottomEnd），不占用底栏槽位；
-        // 2. 手机展开态：面板底部居中弹出；
-        // 3. 桌面/平板：悬浮在左侧栏右侧旁边或底部左侧（BottomStart）。
-        val isPhoneCollapsed = isPhone && !isBarExpanded
-        val bubbleAlignment = when {
-            !hasWorkspaces && isToolsOnlyExpanded -> Alignment.BottomEnd
-            isPhoneCollapsed -> Alignment.BottomEnd
-            isPhone -> Alignment.BottomCenter
-            else -> Alignment.BottomStart
         }
 
         Box(
@@ -420,7 +448,15 @@ fun PtiloWorkspaceBubbleBarOverlay(
                             color = colorScheme.surfaceContainer,
                             tonalElevation = 8.dp,
                             shadowElevation = 12.dp,
-                            border = BorderStroke(1.dp, colorScheme.outlineVariant)
+                            border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                            modifier = Modifier.onGloballyPositioned { coords ->
+                                if (coords.isAttached) {
+                                    val measuredDp = with(density) { coords.size.height.toDp() }
+                                    if (measuredDp > 20.dp && measuredDp != barHeightDp) {
+                                        barHeightDp = measuredDp
+                                    }
+                                }
+                            }
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 if (hasCollapsedTools && collapsedTopBarActions != null) {
@@ -444,17 +480,28 @@ fun PtiloWorkspaceBubbleBarOverlay(
                                     val isSelected = manager.isWorkspaceFocused && ws.workspaceId == manager.selectedWorkspaceId
                                     val isBeingDragged = draggingBubbleId == ws.workspaceId
                                     val sameArtistCount = manager.workspaces.count { it.artistId == ws.artistId }
+                                    var bubbleBoxCoords by remember(ws.workspaceId) { mutableStateOf<LayoutCoordinates?>(null) }
                                     Box(
                                         modifier = Modifier
                                             .then(
                                                 if (isBeingDragged) {
                                                     Modifier
                                                         .offset { IntOffset(dragOffsetX.roundToInt(), dragOffsetY.roundToInt()) }
-                                                        .zIndex(40f)
+                                                        .graphicsLayer {
+                                                            scaleX = if (dropHot) 0.90f else 1.08f
+                                                            scaleY = if (dropHot) 0.90f else 1.08f
+                                                            alpha = if (dropHot) 0.65f else 0.95f
+                                                        }
+                                                        .zIndex(60f)
                                                 } else {
                                                     Modifier
                                                 }
                                             )
+                                            .onGloballyPositioned { coords ->
+                                                if (coords.isAttached && draggingBubbleId != ws.workspaceId) {
+                                                    bubbleBoxCoords = coords
+                                                }
+                                            }
                                             .pointerInput(ws.workspaceId) {
                                                 detectDragGestures(
                                                     onDragStart = {
@@ -465,11 +512,12 @@ fun PtiloWorkspaceBubbleBarOverlay(
                                                     },
                                                     onDragEnd = {
                                                         val shouldDismiss = dropHot
+                                                        val targetId = ws.workspaceId
                                                         draggingBubbleId = null
                                                         dragOffsetX = 0f
                                                         dragOffsetY = 0f
                                                         dropHot = false
-                                                        if (shouldDismiss) onDismissWorkspace(ws.workspaceId)
+                                                        if (shouldDismiss) onDismissWorkspace(targetId)
                                                     },
                                                     onDragCancel = {
                                                         draggingBubbleId = null
@@ -481,7 +529,29 @@ fun PtiloWorkspaceBubbleBarOverlay(
                                                         change.consume()
                                                         dragOffsetX += dragAmount.x
                                                         dragOffsetY += dragAmount.y
-                                                        dropHot = dragOffsetY > 42f || dragOffsetY < -110f
+
+                                                        val closeCoords = closeZoneCoordinates
+                                                        val bubbleCoords = bubbleBoxCoords
+                                                        val isHit = if (closeCoords != null && closeCoords.isAttached && bubbleCoords != null && bubbleCoords.isAttached) {
+                                                            val closeRect = closeCoords.boundsInRoot()
+                                                            val bubbleInitialRect = bubbleCoords.boundsInRoot()
+                                                            val currentBubbleRect = bubbleInitialRect.translate(Offset(dragOffsetX, dragOffsetY))
+                                                            val expandedCloseRect = Rect(
+                                                                left = closeRect.left - with(density) { 16.dp.toPx() },
+                                                                top = closeRect.top - with(density) { 32.dp.toPx() },
+                                                                right = closeRect.right + with(density) { 16.dp.toPx() },
+                                                                bottom = closeRect.bottom + with(density) { 14.dp.toPx() }
+                                                            )
+                                                            expandedCloseRect.overlaps(currentBubbleRect) || (
+                                                                currentBubbleRect.center.y <= closeRect.bottom &&
+                                                                currentBubbleRect.center.x in expandedCloseRect.left..expandedCloseRect.right
+                                                            )
+                                                        } else {
+                                                            val upThreshold = with(density) { 42.dp.toPx() }
+                                                            val maxHorizontalShift = with(density) { 160.dp.toPx() }
+                                                            dragOffsetY <= -upThreshold && kotlin.math.abs(dragOffsetX) <= maxHorizontalShift
+                                                        }
+                                                        dropHot = isHit
                                                     }
                                                 )
                                             }
