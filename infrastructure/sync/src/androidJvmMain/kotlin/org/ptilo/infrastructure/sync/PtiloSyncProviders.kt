@@ -21,6 +21,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -56,8 +57,8 @@ class WebDavSyncClient(
         .writeTimeout(25, TimeUnit.SECONDS)
         .build()
 ) {
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private val json = SyncCompression.compactJson
+    private val gzipMediaType = "application/gzip".toMediaType()
 
     private fun resolveTargetUrl(baseUrl: String, remotePath: String): String {
         val cleanBase = baseUrl.trim().trimEnd('/')
@@ -147,8 +148,12 @@ class WebDavSyncClient(
                         RemoteSyncPayload(envelope = null, revision = null, exists = false)
                     }
                     in 200..299 -> {
-                        val body = resp.body?.string().orEmpty()
-                        val env = if (body.isBlank()) null else json.decodeFromString(PtiloSyncEnvelope.serializer(), body)
+                        val rawBytes = resp.body?.bytes() ?: ByteArray(0)
+                        val env = if (rawBytes.isEmpty()) null else SyncCompression.decodeJsonMaybeGzip(
+                            PtiloSyncEnvelope.serializer(),
+                            rawBytes,
+                            SyncCompression.MAX_ENVELOPE_CLEAR_BYTES
+                        )
                         RemoteSyncPayload(
                             envelope = env,
                             revision = resp.header("ETag"),
@@ -173,12 +178,16 @@ class WebDavSyncClient(
             val targetUrl = resolveTargetUrl(baseUrl, remotePath)
             val rawWithoutFingerprint = json.encodeToString(PtiloSyncEnvelope.serializer(), envelope.copy(contentFingerprint = ""))
             val finalEnvelope = envelope.copy(contentFingerprint = SyncCryptoUtil.sha256Hex(rawWithoutFingerprint))
-            val payload = json.encodeToString(PtiloSyncEnvelope.serializer(), finalEnvelope)
+            val payload = SyncCompression.encodeJsonGzip(
+                PtiloSyncEnvelope.serializer(),
+                finalEnvelope,
+                SyncCompression.MAX_ENVELOPE_CLEAR_BYTES
+            )
 
             val isNutstore = baseUrl.contains("jianguoyun.com", ignoreCase = true)
             val req = Request.Builder()
                 .url(targetUrl)
-                .put(payload.toRequestBody(jsonMediaType))
+                .put(payload.toRequestBody(gzipMediaType))
                 .apply {
                     authHeader(credentials)?.let { header("Authorization", it) }
                     if (!isNutstore && SyncCryptoUtil.isStrongEtag(expectedEtag)) {
@@ -211,7 +220,7 @@ class GitHubRepoSyncClient(
         .writeTimeout(25, TimeUnit.SECONDS)
         .build()
 ) {
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
+    private val json = SyncCompression.compactJson
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val apiRoot = "https://api.github.com"
 
@@ -289,8 +298,12 @@ class GitHubRepoSyncClient(
                         val root = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
                         val sha = root["sha"]?.jsonPrimitive?.content
                         val encoded = root["content"]?.jsonPrimitive?.content.orEmpty().replace("\n", "").replace("\r", "")
-                        val decoded = String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
-                        val env = json.decodeFromString(PtiloSyncEnvelope.serializer(), decoded)
+                        val decodedBytes = Base64.getDecoder().decode(encoded)
+                        val env = SyncCompression.decodeJsonMaybeGzip(
+                            PtiloSyncEnvelope.serializer(),
+                            decodedBytes,
+                            SyncCompression.MAX_ENVELOPE_CLEAR_BYTES
+                        )
                         RemoteSyncPayload(envelope = env, revision = sha, exists = true)
                     }
                     else -> throw IOException("GitHub 拉取失败 HTTP ${resp.code}: ${resp.message}")
@@ -313,8 +326,12 @@ class GitHubRepoSyncClient(
             val cleanBranch = branch.trim().ifBlank { "main" }
             val rawWithoutFingerprint = json.encodeToString(PtiloSyncEnvelope.serializer(), envelope.copy(contentFingerprint = ""))
             val finalEnvelope = envelope.copy(contentFingerprint = SyncCryptoUtil.sha256Hex(rawWithoutFingerprint))
-            val contentJson = json.encodeToString(PtiloSyncEnvelope.serializer(), finalEnvelope)
-            val b64 = Base64.getEncoder().encodeToString(contentJson.toByteArray(Charsets.UTF_8))
+            val compressed = SyncCompression.encodeJsonGzip(
+                PtiloSyncEnvelope.serializer(),
+                finalEnvelope,
+                SyncCompression.MAX_ENVELOPE_CLEAR_BYTES
+            )
+            val b64 = Base64.getEncoder().encodeToString(compressed)
 
             val bodyJson = buildJsonObject {
                 put("message", "chore(ptilo-sync): update metadata snapshot")
@@ -345,7 +362,7 @@ class GitHubRepoSyncClient(
  * 本地 ZIP 打包导出与恢复引擎（对齐参考图「导出数据为 zip / 从 zip 文件恢复数据」）。
  */
 object PtiloZipBackupEngine {
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
+    private val json = SyncCompression.compactJson
 
     fun exportToZip(
         destZip: File,
@@ -354,6 +371,7 @@ object PtiloZipBackupEngine {
     ): Result<File> = runCatching {
         destZip.parentFile?.mkdirs()
         ZipOutputStream(destZip.outputStream().buffered()).use { zos ->
+            zos.setLevel(Deflater.BEST_COMPRESSION)
             val manifestBytes = json.encodeToString(PtiloSyncEnvelope.serializer(), envelope).toByteArray(Charsets.UTF_8)
             zos.putNextEntry(ZipEntry("ptilo-sync.json"))
             zos.write(manifestBytes)

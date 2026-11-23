@@ -9,6 +9,8 @@ import androidx.room3.OnConflictStrategy.Companion.REPLACE
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.RoomDatabase
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.AccountSession
@@ -18,6 +20,8 @@ import org.ptilo.infrastructure.storage.IllustPreviewPagesJson
 import org.ptilo.core.domain.DownloadTask
 import org.ptilo.core.domain.DownloadTaskState
 import org.ptilo.core.domain.HistoryRepository
+import org.ptilo.core.domain.KeepEntry
+import org.ptilo.core.domain.KeepRepository
 import org.ptilo.core.domain.MuteRepository
 import org.ptilo.core.domain.MutedTag
 import org.ptilo.core.domain.MutedUser
@@ -234,6 +238,31 @@ interface PtiloRoomDao {
     @Query("DELETE FROM ptilo_watch_later")
     suspend fun clearWatchLater()
 
+    // Keep
+    @Insert(onConflict = androidx.room3.OnConflictStrategy.IGNORE)
+    suspend fun insertKeepIgnore(entity: PtiloKeepEntity): Long
+
+    @Query("DELETE FROM ptilo_keeps WHERE artworkId = :artworkId")
+    suspend fun deleteKeep(artworkId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM ptilo_keeps WHERE artworkId = :artworkId")
+    suspend fun countKeep(artworkId: Long): Int
+
+    @Query("SELECT artworkId FROM ptilo_keeps WHERE artworkId IN (:artworkIds)")
+    suspend fun findKeptIds(artworkIds: List<Long>): List<Long>
+
+    @Query("SELECT * FROM ptilo_keeps ORDER BY createdAt DESC, artworkId DESC LIMIT :limit OFFSET :offset")
+    suspend fun listKeepsDesc(limit: Int, offset: Int): List<PtiloKeepEntity>
+
+    @Query("SELECT * FROM ptilo_keeps ORDER BY createdAt ASC, artworkId ASC LIMIT :limit OFFSET :offset")
+    suspend fun listKeepsAsc(limit: Int, offset: Int): List<PtiloKeepEntity>
+
+    @Query("SELECT COUNT(*) FROM ptilo_keeps")
+    suspend fun countAllKeeps(): Int
+
+    @Query("SELECT artworkId FROM ptilo_keeps ORDER BY createdAt DESC, artworkId DESC")
+    fun observeKeptArtworkIds(): Flow<List<Long>>
+
     // Bookmark states
     @Query("SELECT * FROM ptilo_bookmark_states WHERE accountId = :accountId")
     suspend fun listBookmarkStates(accountId: Long): List<PtiloBookmarkStateEntity>
@@ -280,6 +309,7 @@ interface PtiloRoomDao {
         PtiloMutedUserEntity::class,
         PtiloMutedWorkEntity::class,
         PtiloWatchLaterEntity::class,
+        PtiloKeepEntity::class,
         PtiloBookmarkStateEntity::class,
         PtiloBehaviorEventEntity::class,
         RecommendationBatchEntity::class,
@@ -291,9 +321,10 @@ interface PtiloRoomDao {
         PresetWorkLinkEntity::class,
         PresetSnapshotEntity::class,
         PresetRunEntity::class,
-        PresetLeaseEntity::class
+        PresetLeaseEntity::class,
+        PresetRemovalEntity::class
     ],
-    version = 6,
+    version = 8,
     exportSchema = false
 )
 abstract class PtiloRoomDatabase : RoomDatabase() {
@@ -432,6 +463,55 @@ class RoomPtiloStorageProvider(
         override fun clearAll() = runBlocking { dao.clearWatchLater() }
     }
 
+    override val keepRepository: KeepRepository = object : KeepRepository {
+        override fun addKeep(artworkId: Long, createdAt: Long): Boolean {
+            if (artworkId <= 0L) return false
+            return runBlocking { dao.insertKeepIgnore(PtiloKeepEntity(artworkId = artworkId, createdAt = createdAt)) != -1L }
+        }
+
+        override fun removeKeep(artworkId: Long): Boolean = runBlocking {
+            dao.deleteKeep(artworkId) > 0
+        }
+
+        override fun toggleKeep(artworkId: Long, createdAt: Long): Boolean {
+            if (artworkId <= 0L) return false
+            return runBlocking {
+                if (dao.countKeep(artworkId) > 0) {
+                    dao.deleteKeep(artworkId)
+                    false
+                } else {
+                    dao.insertKeepIgnore(PtiloKeepEntity(artworkId = artworkId, createdAt = createdAt))
+                    true
+                }
+            }
+        }
+
+        override fun isKept(artworkId: Long): Boolean = runBlocking {
+            dao.countKeep(artworkId) > 0
+        }
+
+        override fun getKeptArtworkIds(artworkIds: Collection<Long>): Set<Long> {
+            if (artworkIds.isEmpty()) return emptySet()
+            val unique = artworkIds.distinct()
+            return runBlocking {
+                if (unique.size <= 900) {
+                    dao.findKeptIds(unique).toSet()
+                } else {
+                    unique.chunked(900).flatMap { dao.findKeptIds(it) }.toSet()
+                }
+            }
+        }
+
+        override fun listKeeps(limit: Int, offset: Int, ascending: Boolean): List<KeepEntry> = runBlocking {
+            val rows = if (ascending) dao.listKeepsAsc(limit, offset) else dao.listKeepsDesc(limit, offset)
+            rows.map { KeepEntry(artworkId = it.artworkId, createdAt = it.createdAt) }
+        }
+
+        override fun countKeeps(): Int = runBlocking { dao.countAllKeeps() }
+
+        override fun observeKeptArtworkIds(): Flow<Set<Long>> = dao.observeKeptArtworkIds().map { it.toSet() }
+    }
+
     override val bookmarkStateRepository: BookmarkStateRepository = object : BookmarkStateRepository {
         override fun get(accountId: Long, illustId: Long): Boolean? = runBlocking {
             dao.getBookmarkState(accountId, illustId)
@@ -477,12 +557,27 @@ class RoomPtiloStorageProvider(
             dao.countBehaviorEvents(accountId)
         }
 
+        private suspend fun raiseClear(accountId: Long, value: Long) {
+            val key = "statistics_cleared_through_$accountId"
+            val old = dao.getPreference(key)?.toLongOrNull() ?: 0L
+            if (value > old) dao.upsertPreference(PtiloPreferenceEntity(key, value.toString(), currentTimeMillis()))
+        }
+
         override fun deleteEventsOlderThan(accountId: Long, cutoffEpochMs: Long): Int = runBlocking {
-            dao.deleteBehaviorEventsOlderThan(accountId, cutoffEpochMs)
+            val deleted = dao.deleteBehaviorEventsOlderThan(accountId, cutoffEpochMs)
+            // Record the tombstone even when nothing was deleted locally (a peer may still hold old rows).
+            raiseClear(accountId, cutoffEpochMs)
+            deleted
         }
 
         override fun clearEvents(accountId: Long): Int = runBlocking {
-            dao.clearBehaviorEvents(accountId)
+            val deleted = dao.clearBehaviorEvents(accountId)
+            raiseClear(accountId, currentTimeMillis())
+            deleted
+        }
+
+        override fun statisticsClearedThrough(accountId: Long): Long = runBlocking {
+            dao.getPreference("statistics_cleared_through_$accountId")?.toLongOrNull() ?: 0L
         }
     }
 }

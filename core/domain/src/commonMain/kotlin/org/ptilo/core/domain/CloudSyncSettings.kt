@@ -17,6 +17,8 @@ data class CloudSyncSettings(
     val syncIncludeHistory: Boolean = true,
     val syncIncludeWatchLater: Boolean = true,
     val syncIncludeMutes: Boolean = true,
+    val syncIncludeWidgetLayouts: Boolean = true,
+    val syncIncludeCollections: Boolean = true,
     val syncLastTimestamp: Long = 0L,
     val syncLastSummary: String = "",
 )

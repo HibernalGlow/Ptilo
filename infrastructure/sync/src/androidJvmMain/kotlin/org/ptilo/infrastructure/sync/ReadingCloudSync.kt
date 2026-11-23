@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import org.ptilo.core.domain.PresetCollectionSyncArchive
 import org.ptilo.core.domain.RecommendationSyncArchive
 import java.security.MessageDigest
 
@@ -12,9 +13,14 @@ interface ReadingSyncLocal {
     suspend fun mergeReview(accountId: Long, remote: ReadingReviewState): ReadingReviewState
     suspend fun mergeRecommendations(accountId: Long, remote: RecommendationSyncArchive): RecommendationSyncArchive
     suspend fun mergeReader(accountId: Long, remote: ReaderSyncArchive): ReaderSyncArchive
+    suspend fun mergeStatistics(accountId: Long, remote: StatisticsSyncArchive): StatisticsSyncArchive
+    suspend fun mergeCollections(accountId: Long, remote: PresetCollectionSyncArchive): PresetCollectionSyncArchive = remote
+
+    /** Items each side contributed since the previous call; zero when unsupported. */
+    fun takeMergeDelta(): MergeDelta = MergeDelta()
 }
 
-/** Three independently merged resources keep recommendation traffic separate from page turns. */
+/** Independently merged resources keep recommendation, reader, statistics and collection traffic separate from page turns. */
 class ReadingCloudSync internal constructor(
     private val codec: ReadingSyncCodec,
     private val transport: ReadingWebDavClient,
@@ -26,8 +32,14 @@ class ReadingCloudSync internal constructor(
         local
     )
 
-    suspend fun sync(accountId: Long, recommendations: Boolean, stillActive: () -> Boolean): Unit = withContext(Dispatchers.IO) {
+    suspend fun sync(
+        accountId: Long,
+        recommendations: Boolean,
+        collections: Boolean = true,
+        stillActive: () -> Boolean
+    ): MergeDelta = withContext(Dispatchers.IO) {
         require(accountId > 0)
+        var delta = MergeDelta()
         val namespace = MessageDigest.getInstance("SHA-256").digest("ptilo-reading-v1/$accountId".encodeToByteArray())
             .take(16).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         suspend fun <T> syncResource(kind: String, serializer: KSerializer<T>, empty: T, merge: suspend (Long, T) -> T) {
@@ -40,6 +52,7 @@ class ReadingCloudSync internal constructor(
                 ensureActive()
                 check(stillActive()) { "同步账号或设置已变更，请重新同步" }
                 val result = merge(accountId, before)
+                delta += local.takeMergeDelta()
                 if (result == before) return
                 val bytes = codec.encode(serializer, result, accountId, kind)
                 ensureActive()
@@ -51,6 +64,9 @@ class ReadingCloudSync internal constructor(
         syncResource("marks", ReadingMarks.serializer(), ReadingMarks(), local::mergeMarks)
         syncResource("review", ReadingReviewState.serializer(), ReadingReviewState(), local::mergeReview)
         syncResource("reader", ReaderSyncArchive.serializer(), ReaderSyncArchive(), local::mergeReader)
+        syncResource("statistics", StatisticsSyncArchive.serializer(), StatisticsSyncArchive(), local::mergeStatistics)
         if (recommendations) syncResource("recommendations", RecommendationSyncArchive.serializer(), RecommendationSyncArchive(), local::mergeRecommendations)
+        if (collections) syncResource("collections", PresetCollectionSyncArchive.serializer(), PresetCollectionSyncArchive(), local::mergeCollections)
+        delta
     }
 }
