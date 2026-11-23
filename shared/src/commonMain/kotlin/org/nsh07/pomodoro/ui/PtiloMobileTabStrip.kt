@@ -2,12 +2,16 @@ package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
@@ -25,6 +29,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 
 /**
  * 窄屏安全的 Material 3 Expressive Connected Button Group 导航条：
@@ -64,7 +70,8 @@ fun PtiloMobileTabChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     index: Int = -1,
-    count: Int = 0
+    count: Int = 0,
+    icon: DrawableResource? = null
 ) {
     val resolvedShapes = if (index in 0 until count) {
         ptiloConnectedTabShapes(index, count)
@@ -85,9 +92,20 @@ fun PtiloMobileTabChip(
             checkedContentColor = colorScheme.onPrimaryContainer
         ),
         shapes = resolvedShapes,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(
+            horizontal = if (icon != null) 10.dp else 14.dp,
+            vertical = 6.dp
+        ),
         modifier = modifier.semantics { role = Role.Tab }
     ) {
+        if (icon != null) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+        }
         Text(
             text = label,
             style = typography.labelLarge.copy(

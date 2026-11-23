@@ -49,6 +49,13 @@ class PtiloAdaptiveTabsTest {
     }
 
     @Test
+    fun fiveLibraryTabsDropLabelsWhenSqueezed() {
+        // 收藏库 5 个 tab：在窄屏被右侧操作区挤压时自动退化为纯图标，宽屏保留文字
+        assertFalse(show(width = 250f, count = 5))
+        assertTrue(show(width = 800f, count = 5))
+    }
+
+    @Test
     fun emptyOrZeroWidthNeverShowsLabels() {
         assertFalse(show(width = 360f, count = 0))
         assertFalse(show(width = 0f, count = 2))
