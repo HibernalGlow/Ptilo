@@ -197,8 +197,9 @@ internal fun ColumnScope.SearchBarWidgetContent(
             }
         }
 
-        // 行数 >= 2 时渲染分类 Tab 与筛选按钮
-        if (widgetScope.effectiveSpan.rows >= 2 || widgetScope.effectiveSpan.cols >= 4) {
+        // 只有分到 2 行及以上高度才追加分类 Tab 与筛选按钮；
+        // 单行（含 4×1 横幅）只保留搜索条，避免内容被卡片高度裁切。
+        if (widgetScope.effectiveSpan.rows >= 2) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -216,11 +217,11 @@ internal fun ColumnScope.SearchBarWidgetContent(
                             }
                         )
                     },
+                    compact = true,
                     modifier = Modifier.weight(1f),
                     fillWidth = true
                 )
                 if (mode == 0) {
-                    PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings)
                     FilledTonalButton(
                         onClick = onOpenFilter,
                         shape = CircleShape,
@@ -230,16 +231,19 @@ internal fun ColumnScope.SearchBarWidgetContent(
                                 contentColor = colorScheme.onPrimaryContainer
                             )
                         } else {
-                            ButtonDefaults.filledTonalButtonColors()
+                            ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colorScheme.surfaceContainerHigh,
+                                contentColor = colorScheme.onSurfaceVariant
+                            )
                         },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(38.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp)
                     ) {
                         Icon(painterResource(Res.drawable.menu), contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = if (activeFilterCount > 0) "筛选 ($activeFilterCount)" else "筛选",
-                            style = typography.labelLarge,
+                            style = typography.labelMedium,
                             maxLines = 1
                         )
                     }
@@ -471,7 +475,7 @@ internal fun ColumnScope.LocalRankingStripWidgetContent(
             contentAlignment = Alignment.CenterStart
         ) {
             Text(
-                text = "暂无搜索预设。请先在在线搜索中保存预设，即可在此切换并生成本地热度榜。",
+                text = "暂无搜索预设。请先在「搜索」中保存预设，即可在此切换并生成本地热度榜。",
                 style = typography.bodySmall,
                 color = colorScheme.onSurfaceVariant
             )

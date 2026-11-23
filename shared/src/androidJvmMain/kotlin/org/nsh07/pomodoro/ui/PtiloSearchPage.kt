@@ -27,6 +27,7 @@ import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
 import org.nsh07.pomodoro.ui.widgets.defaultWidgetColumnsForTier
 import org.nsh07.pomodoro.ui.widgets.resolveWidgetBoard
+import org.nsh07.pomodoro.ui.workspace.PtiloKeepAliveTabSlot
 import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
 import org.koin.compose.koinInject
 import org.ptilo.core.application.PixivUseCases
@@ -35,9 +36,11 @@ import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.*
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.query_stats
+import tomato.shared.generated.resources.view_day
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -269,6 +272,16 @@ internal fun SearchPage(
     var showSearchResults by rememberSaveable(hasActiveOnlineResults) {
         mutableStateOf(hasActiveOnlineResults)
     }
+    // 顶部两个大 Tab：「搜索」在线检索与小组件看板 / 「本地」离线热度采集榜单
+    var isLocalTab by rememberSaveable { mutableStateOf(false) }
+    // 首次进入「本地」后保持挂载，切回「搜索」时保留榜单滚动位置与列表状态。
+    var localMounted by rememberSaveable { mutableStateOf(isLocalTab) }
+    if (isLocalTab && !localMounted) localMounted = true
+
+    PtiloPlatformBackHandler(
+        enabled = !isLocalTab && showSearchResults && hasActiveOnlineResults,
+        onBack = { showSearchResults = false }
+    )
 
     val descriptors = remember(
         mode, query, searchDraft, searchChips, isLoading,
@@ -276,7 +289,7 @@ internal fun SearchPage(
         searchOptions, isPremium, autocompleteState, windowTier,
         settings.searchPresets, presetCollection?.active?.id, presetCollection?.summaries,
         presetsWithUpdates, checkingPresets, settings.pinnedSearches, settings.searchHistory,
-        trendingTags, selectedRankingPreset, selectedId
+        trendingTags, selectedRankingPreset, selectedId, presetCollection?.accountId
     ) {
         buildSearchWidgetDescriptors(
             mode = mode,
@@ -286,10 +299,12 @@ internal fun SearchPage(
             searchChips = searchChips,
             onQueryChange = onQueryChange,
             onSearch = { q ->
+                isLocalTab = false
                 showSearchResults = true
                 searchWith(q)
             },
             commitSearchDraft = {
+                isLocalTab = false
                 showSearchResults = true
                 commitSearchDraft()
             },
@@ -314,6 +329,7 @@ internal fun SearchPage(
             presetsWithUpdates = presetsWithUpdates,
             checkingPresets = checkingPresets,
             onApplyPreset = { preset ->
+                isLocalTab = false
                 searchDraft = ""
                 showSearchResults = true
                 onApplyPreset(preset)
@@ -331,19 +347,9 @@ internal fun SearchPage(
             onClearSearchHistory = onClearSearchHistory,
             trendingTags = trendingTags,
             onSearchTag = { tag ->
+                isLocalTab = false
                 showSearchResults = true
                 searchWith(tag)
-            },
-            selectedRankingPreset = selectedRankingPreset,
-            onSelectRankingPreset = { rankingPresetId = it.id },
-            accountId = presetCollection?.accountId,
-            selectedIllustId = selectedId,
-            onSelectIllust = onSelectIllust,
-            onQuickDownload = onQuickDownload,
-            onConfigureRanking = { config, conditions ->
-                selectedRankingPreset?.id?.let { pid ->
-                    presetCollection?.configure?.invoke(pid, config, conditions)
-                }
             }
         )
     }
@@ -466,7 +472,7 @@ internal fun SearchPage(
 
     PtiloScrollAwayHeader(
         enabled = windowTier != PtiloWindowTier.DESKTOP,
-        resetKey = Triple(mode, query, showSearchResults),
+        resetKey = listOf(mode, query, showSearchResults, isLocalTab),
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
             Column(
@@ -478,25 +484,34 @@ internal fun SearchPage(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (hasActiveOnlineResults) {
-                        PtiloConnectedTabGroup(
-                            items = listOf(false, true),
-                            selectedItem = showSearchResults,
-                            label = { if (it) "搜索结果" else "小组件看板" },
-                            onSelect = {
-                                showSearchResults = it
+                    PtiloConnectedTabGroup(
+                        items = listOf(false, true),
+                        selectedItem = isLocalTab,
+                        label = { if (it) "本地" else "搜索" },
+                        leadingIcon = { if (it) Res.drawable.view_day else Res.drawable.query_stats },
+                        onSelect = { local ->
+                            isLocalTab = local
+                            isEditing = false
+                            autocompleteState.clear()
+                        },
+                        fillWidth = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    // 有搜索结果时在搜索 Tab 下提供「结果 ↔ 看板」一键切换，不再占用一整行 Tab。
+                    if (!isLocalTab && hasActiveOnlineResults) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                showSearchResults = !showSearchResults
                                 autocompleteState.clear()
                             },
-                            fillWidth = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
-                        Text(
-                            text = "搜索与本地榜单",
-                            style = typography.titleMedium,
-                            color = colorScheme.onSurface,
-                            modifier = Modifier.weight(1f).padding(start = 4.dp)
-                        )
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                painterResource(if (showSearchResults) Res.drawable.arrow_back else Res.drawable.query_stats),
+                                contentDescription = if (showSearchResults) "返回小组件看板" else "查看搜索结果"
+                            )
+                        }
                     }
                     PtiloSpecialPanelBubbleActions(
                         onPopOutToBubble = onPopOutToBubble,
@@ -506,7 +521,7 @@ internal fun SearchPage(
                 }
 
                 // 在搜索结果视图下展示常驻搜索条与筛选入口
-                if (showSearchResults && hasActiveOnlineResults) {
+                if (!isLocalTab && showSearchResults && hasActiveOnlineResults) {
                     if (isCompact) {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -618,119 +633,173 @@ internal fun SearchPage(
             }
         },
         content = {
-            if (!showSearchResults || !hasActiveOnlineResults) {
-                // 小组件看板态：由 PtiloWidgetGrid 驱动
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = bottomPadding + 24.dp)
+            Box(Modifier.fillMaxSize()) {
+                // Tab 1: 搜索（在线小组件看板 / 搜索结果流）
+                PtiloKeepAliveTabSlot(
+                    visible = !isLocalTab,
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    PtiloWidgetGrid(
-                        placements = placements,
-                        descriptors = descriptors,
-                        columns = defaultWidgetColumnsForTier(windowTier),
-                        isEditing = isEditing,
-                        onEditingChange = { isEditing = it },
-                        onPlacementsChange = { next, persist ->
-                            placements = next
-                            if (persist) persistBoard(next)
-                        },
-                        onResetDefault = {
-                            placements = DEFAULT_SEARCH_WIDGET_PLACEMENTS
-                            persistBoard(DEFAULT_SEARCH_WIDGET_PLACEMENTS)
-                        },
-                        cellHeight = if (isCompact) 132.dp else 144.dp,
-                        spacing = if (isCompact) 10.dp else 12.dp,
-                        headerTitle = "搜索小组件看板"
-                    )
-                }
-            } else {
-                // 搜索结果流视图
-                Box(Modifier.fillMaxSize()) {
-                    when {
-                        mode == NOVEL_SEARCH_MODE -> PeerNovelSearch(novelSearch, sort, bottomPadding, onSortChange, onSearch)
-                        isLoading && (if (mode == 0) items.isEmpty() else userItems.isEmpty()) ->
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在搜索" })
-                            }
-                        error != null -> ExpressiveEmptyCard(
-                            title = "搜索失败",
-                            subtitle = error,
-                            actionLabel = "登录 Pixiv 账号",
-                            onAction = onOpenLogin
-                        )
-                        mode == 1 -> {
-                            if (userItems.isEmpty()) {
-                                ExpressiveEmptyCard(
-                                    title = "搜索画师",
-                                    subtitle = "输入画师名称或账号，点击结果卡片可直接进入画师主页与作品集。",
-                                    actionLabel = "返回小组件看板",
-                                    onAction = { showSearchResults = false }
-                                )
-                            } else {
-                                LazyColumn(
-                                    contentPadding = PaddingValues(bottom = bottomPadding),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    modifier = Modifier.fillMaxSize()
-                                ) {
-                                    itemsIndexed(userItems, key = { _, u -> u.id }) { index, user ->
-                                        SegmentedListItem(
-                                            onClick = { onOpenArtist(user) },
-                                            leadingContent = {
-                                                PtiloAuthorAvatar(
-                                                    avatarUrl = user.avatarUrl,
-                                                    authorName = user.name,
-                                                    settings = settings,
-                                                    size = 46.dp,
-                                                    groupKey = "search_user_results",
-                                                    shapeIndex = index
-                                                )
-                                            },
-                                            content = { Text(user.name) },
-                                            supportingContent = { Text("@${user.account} • UID ${user.id}") },
-                                            trailingContent = { Text(if (user.isFollowed) "已关注" else "查看主页 >", color = colorScheme.primary, style = typography.labelMedium) },
-                                            colors = listItemColors,
-                                            shapes = segmentedListItemShapes(index, userItems.size)
-                                        )
+                    if (!showSearchResults || !hasActiveOnlineResults) {
+                        // 小组件看板态：由 PtiloWidgetGrid 驱动
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(bottom = bottomPadding + 24.dp)
+                        ) {
+                            PtiloWidgetGrid(
+                                placements = placements,
+                                descriptors = descriptors,
+                                columns = defaultWidgetColumnsForTier(windowTier),
+                                isEditing = isEditing,
+                                onEditingChange = { isEditing = it },
+                                onPlacementsChange = { next, persist ->
+                                    placements = next
+                                    if (persist) persistBoard(next)
+                                },
+                                onResetDefault = {
+                                    placements = DEFAULT_SEARCH_WIDGET_PLACEMENTS
+                                    persistBoard(DEFAULT_SEARCH_WIDGET_PLACEMENTS)
+                                },
+                                cellHeight = if (isCompact) 132.dp else 144.dp,
+                                spacing = if (isCompact) 10.dp else 12.dp,
+                                headerTitle = "搜索小组件看板"
+                            )
+                        }
+                    } else {
+                        // 搜索结果流视图
+                        Box(Modifier.fillMaxSize()) {
+                            when {
+                                mode == NOVEL_SEARCH_MODE -> PeerNovelSearch(novelSearch, sort, bottomPadding, onSortChange, onSearch)
+                                isLoading && (if (mode == 0) items.isEmpty() else userItems.isEmpty()) ->
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在搜索" })
                                     }
+                                error != null -> ExpressiveEmptyCard(
+                                    title = "搜索失败",
+                                    subtitle = error,
+                                    actionLabel = "登录 Pixiv 账号",
+                                    onAction = onOpenLogin
+                                )
+                                mode == 1 -> {
+                                    if (userItems.isEmpty()) {
+                                        ExpressiveEmptyCard(
+                                            title = "搜索画师",
+                                            subtitle = "输入画师名称或账号，点击结果卡片可直接进入画师主页与作品集。",
+                                            actionLabel = "返回小组件看板",
+                                            onAction = { showSearchResults = false }
+                                        )
+                                    } else {
+                                        LazyColumn(
+                                            contentPadding = PaddingValues(bottom = bottomPadding),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            modifier = Modifier.fillMaxSize()
+                                        ) {
+                                            itemsIndexed(userItems, key = { _, u -> u.id }) { index, user ->
+                                                SegmentedListItem(
+                                                    onClick = { onOpenArtist(user) },
+                                                    leadingContent = {
+                                                        PtiloAuthorAvatar(
+                                                            avatarUrl = user.avatarUrl,
+                                                            authorName = user.name,
+                                                            settings = settings,
+                                                            size = 46.dp,
+                                                            groupKey = "search_user_results",
+                                                            shapeIndex = index
+                                                        )
+                                                    },
+                                                    content = { Text(user.name) },
+                                                    supportingContent = { Text("@${user.account} • UID ${user.id}") },
+                                                    trailingContent = { Text(if (user.isFollowed) "已关注" else "查看主页 >", color = colorScheme.primary, style = typography.labelMedium) },
+                                                    colors = listItemColors,
+                                                    shapes = segmentedListItemShapes(index, userItems.size)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                items.isEmpty() && hasMore -> {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text("这一页没有符合条件的作品", style = typography.bodyMedium)
+                                        FilledTonalButton(onClick = onLoadMore, enabled = !isLoading) { Text("继续加载") }
+                                    }
+                                }
+                                items.isEmpty() -> {
+                                    ExpressiveEmptyCard(
+                                        title = "无搜索结果",
+                                        subtitle = "尝试减少筛选限制或更换关键词，也可以返回小组件看板浏览热门趋势。",
+                                        actionLabel = "返回小组件看板",
+                                        onAction = { showSearchResults = false }
+                                    )
+                                }
+                                else -> PtiloIllustFeedLayout(
+                                    items = items,
+                                    settings = settings,
+                                    layoutMode = settings.searchFeedLayout,
+                                    selectedId = selectedId,
+                                    bottomPadding = bottomPadding,
+                                    minCardWidth = gridMinDp,
+                                    spacing = spacing,
+                                    onSelectIllust = onSelectIllust,
+                                    onQuickDownload = onQuickDownload,
+                                    hasMore = hasMore,
+                                    isLoading = isLoading,
+                                    onLoadMore = onLoadMore,
+                                    loadMoreLabel = "加载更多搜索结果",
+                                    progressController = progressController,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Tab 2: 本地（本地热度榜专属视图）
+                if (localMounted) {
+                    PtiloKeepAliveTabSlot(
+                        visible = isLocalTab,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (selectedRankingPreset == null) {
+                            ExpressiveEmptyCard(
+                                title = "还没有搜索预设",
+                                subtitle = "在「搜索」中输入关键词并保存为预设，即可在此持续采集并查看本地热度榜。",
+                                actionLabel = "前往搜索",
+                                onAction = { isLocalTab = false }
+                            )
+                        } else {
+                            Column(Modifier.fillMaxSize()) {
+                                LocalRankingPresetStrip(
+                                    presets = settings.searchPresets,
+                                    selectedPreset = selectedRankingPreset,
+                                    summaries = presetCollection?.summaries.orEmpty(),
+                                    canOverwriteWithCurrent = query.isNotBlank() || searchDraft.isNotBlank(),
+                                    onSelectPreset = { rankingPresetId = it.id },
+                                    onEditPreset = { editingPreset = it },
+                                    onOverwritePreset = onOverwritePresetWithCurrent,
+                                    windowTier = windowTier
+                                )
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    PresetRankingHost(
+                                        preset = selectedRankingPreset,
+                                        accountId = presetCollection?.accountId,
+                                        settings = settings,
+                                        windowTier = windowTier,
+                                        selectedId = selectedId,
+                                        bottomPadding = bottomPadding,
+                                        conditions = settings.search.collectionConditions,
+                                        onSelectIllust = onSelectIllust,
+                                        onQuickDownload = onQuickDownload,
+                                        onConfigure = { config, conditions ->
+                                            presetCollection?.configure?.invoke(selectedRankingPreset.id, config, conditions)
+                                        }
+                                    )
                                 }
                             }
                         }
-                        items.isEmpty() && hasMore -> {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text("这一页没有符合条件的作品", style = typography.bodyMedium)
-                                FilledTonalButton(onClick = onLoadMore, enabled = !isLoading) { Text("继续加载") }
-                            }
-                        }
-                        items.isEmpty() -> {
-                            ExpressiveEmptyCard(
-                                title = "无搜索结果",
-                                subtitle = "尝试减少筛选限制或更换关键词，也可以返回小组件看板浏览热门趋势。",
-                                actionLabel = "返回小组件看板",
-                                onAction = { showSearchResults = false }
-                            )
-                        }
-                        else -> PtiloIllustFeedLayout(
-                            items = items,
-                            settings = settings,
-                            layoutMode = settings.searchFeedLayout,
-                            selectedId = selectedId,
-                            bottomPadding = bottomPadding,
-                            minCardWidth = gridMinDp,
-                            spacing = spacing,
-                            onSelectIllust = onSelectIllust,
-                            onQuickDownload = onQuickDownload,
-                            hasMore = hasMore,
-                            isLoading = isLoading,
-                            onLoadMore = onLoadMore,
-                            loadMoreLabel = "加载更多搜索结果",
-                            progressController = progressController,
-                        )
                     }
                 }
             }

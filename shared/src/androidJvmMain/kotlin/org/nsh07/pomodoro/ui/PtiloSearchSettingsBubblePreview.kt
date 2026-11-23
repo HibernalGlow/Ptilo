@@ -45,6 +45,7 @@ import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.query_stats
+import tomato.shared.generated.resources.view_day
 
 /**
  * 确定性离线 Compose Preview：
@@ -271,7 +272,8 @@ private fun SearchHeaderActionMock(
         PtiloConnectedTabGroup(
             items = listOf(false, true),
             selectedItem = localRanking,
-            label = { if (it) "本地热度榜" else "在线搜索" },
+            label = { if (it) "本地" else "搜索" },
+            leadingIcon = { if (it) Res.drawable.view_day else Res.drawable.query_stats },
             onSelect = { localRanking = it },
             fillWidth = true,
             modifier = Modifier.weight(1f)

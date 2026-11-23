@@ -22,16 +22,15 @@ object SearchWidgetIds {
 
 /**
  * 搜索页默认小组件编排：
- * - 4 列（平板/桌面）：搜索条 4×1 + 预设 2×1 + 历史 2×1 + 热门趋势 4×2 + 本地榜条 4×1 + 本地热度榜 4×2
- * - 2 列（手机）：自动折行，紧密无缝拼接。
+ * - 4 列（平板/桌面）：搜索与筛选 4×2 + 预设 2×1 + 历史 2×1 + 热门趋势 4×2
+ * - 2 列（手机）：自动折行，紧密对称无缝拼接。
+ * 注：本地热度榜已恢复在顶部独立「本地」大 Tab 专属展示，组件库仍保留本地榜小组件供用户定制选配。
  */
 val DEFAULT_SEARCH_WIDGET_PLACEMENTS: List<WidgetPlacement> = listOf(
-    WidgetPlacement(id = SearchWidgetIds.SEARCH_BAR, cols = 4, rows = 1, visible = true),
+    WidgetPlacement(id = SearchWidgetIds.SEARCH_BAR, cols = 4, rows = 2, visible = true),
     WidgetPlacement(id = SearchWidgetIds.PRESET_BAR, cols = 2, rows = 1, visible = true),
     WidgetPlacement(id = SearchWidgetIds.HISTORY_PINNED, cols = 2, rows = 1, visible = true),
-    WidgetPlacement(id = SearchWidgetIds.TRENDING_TAGS, cols = 4, rows = 2, visible = true),
-    WidgetPlacement(id = SearchWidgetIds.LOCAL_RANKING_STRIP, cols = 4, rows = 1, visible = true),
-    WidgetPlacement(id = SearchWidgetIds.RANKING_FEED, cols = 4, rows = 2, visible = true)
+    WidgetPlacement(id = SearchWidgetIds.TRENDING_TAGS, cols = 4, rows = 2, visible = true)
 )
 
 internal val SEARCH_BAR_SPANS = listOf(
@@ -39,7 +38,8 @@ internal val SEARCH_BAR_SPANS = listOf(
     WidgetSpan.WIDE_2X1,
     WidgetSpan.WIDE_3X1,
     WidgetSpan.BANNER_4X1,
-    WidgetSpan.SQUARE_2X2
+    WidgetSpan.SQUARE_2X2,
+    WidgetSpan.EXPANDED_4X2
 )
 
 internal val SEARCH_FEED_SPANS = listOf(
@@ -103,22 +103,15 @@ internal fun buildSearchWidgetDescriptors(
     onClearSearchHistory: () -> Unit,
     // 热门趋势
     trendingTags: List<TrendingTagDto>,
-    onSearchTag: (String) -> Unit,
-    // 本地榜单
-    selectedRankingPreset: SearchPreset?,
-    onSelectRankingPreset: (SearchPreset) -> Unit,
-    accountId: Long?,
-    selectedIllustId: Long?,
-    onSelectIllust: (IllustSummaryDto) -> Unit,
-    onQuickDownload: (IllustSummaryDto) -> Unit,
-    onConfigureRanking: (PresetCollectionConfig, PresetCollectionConditions) -> Unit
+    onSearchTag: (String) -> Unit
 ): Map<String, PtiloWidgetDescriptor> = mapOf(
     SearchWidgetIds.SEARCH_BAR to PtiloWidgetDescriptor(
         id = SearchWidgetIds.SEARCH_BAR,
         title = "搜索与筛选",
         subtitle = "关键词、分类与筛选条件",
-        defaultSpan = WidgetSpan.BANNER_4X1,
+        defaultSpan = WidgetSpan.EXPANDED_4X2,
         supportedSpans = SEARCH_BAR_SPANS,
+        flexibleHeight = true,
         accentRole = PtiloWidgetAccentRole.PRIMARY
     ) {
         val widgetScope = this
@@ -126,8 +119,7 @@ internal fun buildSearchWidgetDescriptors(
             scope = widgetScope,
             icon = Res.drawable.query_stats,
             title = "搜索与筛选",
-            subtitle = if (!widgetScope.isCompact) "关键词检索、画师/小说分类与全维度筛选" else null,
-            badgeText = if (activeFilterCount > 0) "筛选 $activeFilterCount" else null,
+            subtitle = if (!widgetScope.isCompact && widgetScope.effectiveSpan.rows >= 2) "关键词、分类与筛选条件" else null,
             accentRole = PtiloWidgetAccentRole.PRIMARY,
             index = 0
         ) {
@@ -253,71 +245,6 @@ internal fun buildSearchWidgetDescriptors(
                 trendingTags = trendingTags,
                 settings = settings,
                 onSearchTag = onSearchTag
-            )
-        }
-    },
-
-    SearchWidgetIds.LOCAL_RANKING_STRIP to PtiloWidgetDescriptor(
-        id = SearchWidgetIds.LOCAL_RANKING_STRIP,
-        title = "本地榜预设选择",
-        subtitle = "切换离线热度采集预设",
-        defaultSpan = WidgetSpan.BANNER_4X1,
-        supportedSpans = SEARCH_BAR_SPANS,
-        accentRole = PtiloWidgetAccentRole.SECONDARY
-    ) {
-        val widgetScope = this
-        PtiloWidgetCardShell(
-            scope = widgetScope,
-            icon = Res.drawable.menu,
-            title = "本地榜预设选择",
-            subtitle = if (!widgetScope.isCompact && selectedRankingPreset != null) "当前预设：「${selectedRankingPreset.name}」" else null,
-            badgeText = selectedRankingPreset?.name,
-            accentRole = PtiloWidgetAccentRole.SECONDARY,
-            index = 4
-        ) {
-            LocalRankingStripWidgetContent(
-                scope = widgetScope,
-                presets = presets,
-                selectedPreset = selectedRankingPreset,
-                summaries = summaries,
-                canOverwrite = query.isNotBlank() || searchDraft.isNotBlank(),
-                onSelectPreset = onSelectRankingPreset,
-                onEditPreset = onEditPreset,
-                onOverwritePreset = onOverwritePreset,
-                windowTier = windowTier
-            )
-        }
-    },
-
-    SearchWidgetIds.RANKING_FEED to PtiloWidgetDescriptor(
-        id = SearchWidgetIds.RANKING_FEED,
-        title = "本地热度榜",
-        subtitle = "预设离线采集作品与热度排行",
-        defaultSpan = WidgetSpan.EXPANDED_4X2,
-        supportedSpans = SEARCH_FEED_SPANS,
-        accentRole = PtiloWidgetAccentRole.TERTIARY,
-        flexibleHeight = true
-    ) {
-        val widgetScope = this
-        PtiloWidgetCardShell(
-            scope = widgetScope,
-            icon = Res.drawable.view_day,
-            title = "本地热度榜",
-            subtitle = if (!widgetScope.isCompact && selectedRankingPreset != null) "预设「${selectedRankingPreset.name}」作品列表" else null,
-            badgeText = if (selectedRankingPreset != null) "榜单就绪" else null,
-            accentRole = PtiloWidgetAccentRole.TERTIARY,
-            index = 5
-        ) {
-            RankingFeedWidgetContent(
-                scope = widgetScope,
-                selectedPreset = selectedRankingPreset,
-                accountId = accountId,
-                settings = settings,
-                windowTier = windowTier,
-                selectedIllustId = selectedIllustId,
-                onSelectIllust = onSelectIllust,
-                onQuickDownload = onQuickDownload,
-                onConfigure = onConfigureRanking
             )
         }
     }
