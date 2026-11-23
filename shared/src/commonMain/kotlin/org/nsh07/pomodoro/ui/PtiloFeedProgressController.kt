@@ -15,9 +15,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import org.nsh07.pomodoro.utils.OS
 import org.nsh07.pomodoro.utils.currentOS
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.FeedProgressCheckpoint
 import org.ptilo.core.domain.FeedProgressRepository
 import org.ptilo.core.domain.PtiloSettings
@@ -45,6 +47,9 @@ class PtiloFeedProgressController(
     val currentDeviceId: String = defaultFeedDeviceId(),
     val currentDeviceLabel: String = defaultFeedDeviceLabel()
 ) {
+    val effectiveAccountId: Long
+        get() = accountId ?: 0L
+
     var shouldShowBanner by mutableStateOf(false)
         private set
 
@@ -73,8 +78,9 @@ class PtiloFeedProgressController(
     private var isUserDismissed = false
 
     fun loadInitialCheckpoint() {
+        if (!settings.rememberFeedProgress) return
         val repo = repository ?: return
-        val accId = accountId ?: return
+        val accId = effectiveAccountId
         coroutineScope.launch {
             try {
                 val cp = repo.getCheckpoint(accId, streamKey)
@@ -97,7 +103,7 @@ class PtiloFeedProgressController(
         }
 
         // 当阅读位置有效且 approxIndex >= 4 时启动防抖保存
-        if (firstVisibleItemIndex >= 4) {
+        if (settings.rememberFeedProgress && firstVisibleItemIndex >= 4) {
             val anchor = items.getOrNull(firstVisibleItemIndex) ?: return
             val anchorWorkId = anchor.id
             val beforeNeighbors = (maxOf(0, firstVisibleItemIndex - 3) until firstVisibleItemIndex)
@@ -128,9 +134,10 @@ class PtiloFeedProgressController(
     }
 
     suspend fun flushCheckpoint() {
+        if (!settings.rememberFeedProgress) return
         val cp = pendingCheckpoint ?: return
         val repo = repository ?: return
-        val accId = accountId ?: return
+        val accId = effectiveAccountId
         try {
             repo.saveCheckpoint(accId, cp)
         } catch (_: Throwable) {
@@ -139,9 +146,10 @@ class PtiloFeedProgressController(
     }
 
     fun flushImmediately() {
+        if (!settings.rememberFeedProgress) return
         val cp = pendingCheckpoint ?: return
         val repo = repository ?: return
-        val accId = accountId ?: return
+        val accId = effectiveAccountId
         saveJob?.cancel()
         coroutineScope.launch {
             try {
@@ -294,14 +302,17 @@ fun rememberPtiloFeedProgressController(
     settings: PtiloSettings
 ): PtiloFeedProgressController {
     val scope = rememberCoroutineScope()
-    val controller = remember(streamKey, accountId) {
+    val repo = repository ?: koinInject<FeedProgressRepository>()
+    val accountRepo = koinInject<AccountRepository>()
+    val resolvedAccountId = accountId ?: remember(accountRepo) { accountRepo.getActiveAccount()?.userId } ?: 0L
+    val controller = remember(streamKey, resolvedAccountId) {
         PtiloFeedProgressController(
             streamKey = streamKey,
             items = items,
             onRequestMore = onRequestMore,
             scrollToIndex = scrollToIndex,
-            repository = repository,
-            accountId = accountId,
+            repository = repo,
+            accountId = resolvedAccountId,
             settings = settings,
             coroutineScope = scope
         )
@@ -311,7 +322,7 @@ fun rememberPtiloFeedProgressController(
     controller.onRequestMore = onRequestMore
     controller.scrollToIndex = scrollToIndex
 
-    LaunchedEffect(streamKey, accountId) {
+    LaunchedEffect(streamKey, resolvedAccountId) {
         controller.loadInitialCheckpoint()
     }
 

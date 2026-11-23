@@ -46,6 +46,7 @@ data class ArtworkDetailSettings(
     val detailPanelCollapsedByDefault: Boolean = false,
     val reverseDialogNeverShowAgain: Boolean = false,
     val detailPresentationStyle: DetailPresentationStyle = DetailPresentationStyle.SIDE_PANEL,
+    val detailContentLayout: DetailContentLayout = DetailContentLayout.CLASSIC,
     val detailSidebarSide: DetailSidebarSide = DetailSidebarSide.RIGHT,
     val detailSidebarPinned: Boolean = true,
     val detailSidebarWidthDp: Int = 360,

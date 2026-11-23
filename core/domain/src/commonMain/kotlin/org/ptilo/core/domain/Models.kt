@@ -173,6 +173,12 @@ enum class DetailPresentationStyle(val displayName: String) {
 }
 
 @Serializable
+enum class DetailContentLayout(val displayName: String) {
+    CLASSIC("经典布局"),
+    SPHERICAL_CAP("球冠空间")
+}
+
+@Serializable
 enum class DetailSidebarSide(val displayName: String) {
     RIGHT("右侧栏"),
     LEFT("左侧栏")
