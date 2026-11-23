@@ -13,10 +13,17 @@ import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.DiscoverChannel
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
 import org.nsh07.pomodoro.ui.RankingPeriod
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SearchSortType
+import org.ptilo.core.domain.recall.RecallSessionRequest
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession
+import org.nsh07.pomodoro.ui.workspace.SpecialPanelKind
+import org.nsh07.pomodoro.ui.workspace.WorkspaceManager
 
 internal class NovelNavigation(
     val pixiv: PixivUseCases,
@@ -28,15 +35,52 @@ internal class NovelNavigation(
     val author: (Long, String) -> Unit,
     val search: (String) -> Unit,
     val login: () -> Unit,
-    val updateSearchBookmark: (Long, Boolean) -> Unit = { _, _ -> }
+    val openQuickReviewBubble: (RecallSessionRequest?) -> Unit = {},
+    val openQuickReviewLocally: (RecallSessionRequest?) -> Unit = {},
+    val updateSearchBookmark: (Long, Boolean) -> Unit = { _, _ -> },
+    val moveQuickReview: ((Boolean, QuickReviewWorkspaceSession) -> Unit)? = null
 ) {
     fun withSelection(selectNovel: (NovelSummaryDto) -> Unit): NovelNavigation =
-        NovelNavigation(pixiv, accountId, settings, feedStore, selectNovel, open, author, search, login, updateSearchBookmark)
+        NovelNavigation(pixiv, accountId, settings, feedStore, selectNovel, open, author, search, login, openQuickReviewBubble, openQuickReviewLocally, updateSearchBookmark, moveQuickReview)
 
     fun updateBookmark(novel: NovelSummaryDto) {
         feedStore.updateBookmark(novel.id, novel.isBookmarked)
         updateSearchBookmark(novel.id, novel.isBookmarked)
     }
+
+    fun openRecall(request: RecallSessionRequest) {
+        if (settings.navigation.quickReviewInBubble && settings.navigation.specialPanelBubblesEnabled) {
+            openQuickReviewBubble(request)
+        } else {
+            openQuickReviewLocally(request)
+        }
+    }
+}
+
+internal fun WorkspaceManager.openQuickReviewBubble(
+    request: RecallSessionRequest? = null,
+    singleInstance: Boolean = true,
+    session: QuickReviewWorkspaceSession? = null
+) {
+    val existing = if (singleInstance || session != null) workspaces.firstOrNull {
+        it.specialPanelKind == SpecialPanelKind.QUICK_REVIEW && it.recallSessionRequest == request
+    } else null
+    val workspace = existing ?: openSpecialPanel(
+        SpecialPanelKind.QUICK_REVIEW, singleInstance = false, recallSessionRequest = request
+    )
+    if (session != null) reviewSessions[workspace.workspaceId] = session
+    if (existing != null) selectWorkspace(existing.workspaceId, collapseBar = true)
+}
+
+internal fun WorkspaceManager.openQuickReviewLocally(
+    request: RecallSessionRequest? = null,
+    openLocalPage: (RecallSessionRequest?) -> Unit
+) {
+    activeWorkspace
+        ?.takeIf { it.specialPanelKind == SpecialPanelKind.QUICK_REVIEW }
+        ?.let { dismissWorkspace(it.workspaceId) }
+    collapseToFeed()
+    openLocalPage(request)
 }
 
 internal val LocalNovelNavigation = staticCompositionLocalOf<NovelNavigation?> { null }
@@ -77,7 +121,31 @@ internal fun PeerNovelDiscovery(
         return
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        NovelDiscoveryControls(currentChannel, { currentChannel = it }, currentPeriod, { currentPeriod = it }, restrict, { restrict = it })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                NovelDiscoveryControls(currentChannel, { currentChannel = it }, currentPeriod, { currentPeriod = it }, restrict, { restrict = it })
+            }
+            if (currentChannel != DiscoverChannel.MYPIXIV) {
+                val sourceId = when (currentChannel) {
+                    DiscoverChannel.FOLLOWING -> PtiloRecallSourceIds.FOLLOWING_WORKS
+                    DiscoverChannel.RANKING -> PtiloRecallSourceIds.RANKING_ILLUSTRATIONS
+                    else -> PtiloRecallSourceIds.DISCOVER_WORKS
+                }
+                PtiloRecallEntryAction(
+                    request = ptiloRecallRequest(
+                        sourceId,
+                        navigation.accountId,
+                        "contentType" to "novel",
+                        "restrict" to restrict, "period" to currentPeriod.apiMode, "channel" to currentChannel.name
+                    ),
+                    onOpen = navigation::openRecall,
+                    contentDescription = "回顾小说${novelChannelLabels.getValue(currentChannel)}",
+                    size = 40.dp,
+                    morphGroupKey = "novel_discovery_actions",
+                    morphIndex = 0
+                )
+            }
+        }
         val source = novelDiscoverSource(currentChannel, currentPeriod, restrict) ?: return@Column
         PtiloNovelFeed(source, navigation.pixiv, navigation.accountId, bottomPadding,
             onOpenNovel = navigation.selectNovel, onOpenAuthor = navigation.author, onSearchTag = navigation.search)
@@ -140,7 +208,26 @@ internal fun PeerNovelSearch(
         LaunchedEffect(feed, source) { if (source != null) feed.loadIfNeeded(source) }
     }
     Column(Modifier.fillMaxSize()) {
-        PtiloNovelSearchSort(sort, onSortChange)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { PtiloNovelSearchSort(sort, onSortChange) }
+            if (!source?.query.isNullOrBlank()) {
+                PtiloRecallEntryAction(
+                    request = ptiloRecallRequest(
+                        PtiloRecallSourceIds.SEARCH_WORKS,
+                        navigation.accountId,
+                        "query" to source?.query.orEmpty(),
+                        "contentType" to "novel",
+                        "sort" to compatibleNovelSort(sort).name
+                    ),
+                    onOpen = navigation::openRecall,
+                    contentDescription = "回顾当前小说搜索结果",
+                    tooltipText = "回顾当前小说搜索结果",
+                    size = 40.dp,
+                    morphGroupKey = "novel_search_actions",
+                    morphIndex = 0
+                )
+            }
+        }
         PtiloNovelSearchResults(source?.query.orEmpty(), feed, navigation.pixiv, navigation.accountId, bottomPadding,
             onSearch, navigation.selectNovel, navigation.author)
     }

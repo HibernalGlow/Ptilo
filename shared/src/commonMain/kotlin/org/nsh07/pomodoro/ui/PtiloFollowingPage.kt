@@ -29,7 +29,11 @@ import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensSelector
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.FeedMediaSurface
 import org.ptilo.core.domain.FeedProgressRepository
 import org.ptilo.core.domain.FeedProgressStreamKey
@@ -103,6 +107,8 @@ fun PtiloFollowingPage(
     }
 
     val feedProgressRepo: FeedProgressRepository = koinInject()
+    val accountRepo: AccountRepository = koinInject()
+    val effectiveAccountId = navigation?.accountId ?: remember(accountRepo) { accountRepo.getActiveAccount()?.userId } ?: 0L
     val media = when (lens) {
         PtiloMediaLens.ALL -> "all"
         PtiloMediaLens.PICTURES -> "illust"
@@ -116,7 +122,7 @@ fun PtiloFollowingPage(
         items = items,
         onRequestMore = onLoadMore.takeIf { hasMore },
         repository = feedProgressRepo,
-        accountId = navigation?.accountId,
+        accountId = effectiveAccountId,
         settings = settings
     )
 
@@ -161,6 +167,22 @@ fun PtiloFollowingPage(
                             PtiloMediaLens.PICTURES to items.size,
                             PtiloMediaLens.NOVELS to novelSnapshot.items.size
                         )
+                    )
+                }
+                if (navigation?.accountId != null) {
+                    PtiloRecallEntryAction(
+                        request = ptiloRecallRequest(
+                            PtiloRecallSourceIds.FOLLOWING_WORKS,
+                            navigation.accountId,
+                            "contentType" to if (lens == PtiloMediaLens.NOVELS) "novel" else "artwork",
+                            "restrict" to restrict
+                        ),
+                        onOpen = navigation::openRecall,
+                        contentDescription = "回顾当前关注动态",
+                        tooltipText = "回顾当前关注动态",
+                        size = 40.dp,
+                        morphGroupKey = "following_actions",
+                        morphIndex = 0
                     )
                 }
                 if (!isLoggedIn && !isPhone) {

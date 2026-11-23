@@ -11,10 +11,11 @@ import org.nsh07.pomodoro.ui.recall.sources.RecallSourceIds
 import org.nsh07.pomodoro.ui.recall.sources.createRecallRuntime
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.application.recall.RecallEngine
+import org.ptilo.core.application.recall.RecallSessionPager
 import org.ptilo.core.application.statistics.StatisticsUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
-import org.ptilo.core.domain.recall.RecallBatch
+import org.ptilo.core.domain.recall.RecallItem
 import org.ptilo.core.domain.recall.RecallContentTypes
 import org.ptilo.core.domain.recall.RecallReadScope
 import org.ptilo.core.domain.recall.RecallSessionRequest
@@ -144,22 +145,24 @@ private suspend fun loadIllustsViaRecall(
     }
 
     if (preferences.source == QuickReviewSource.FOLLOWING) {
-        val batch = fetchSourceBatch(engine, RecallSourceIds.FOLLOWING_WORKS, RecallContentTypes.ARTWORK, accountId, preferences.limit, excludeKeys)
-        return batch.items.mapNotNull(IllustContentResolver::resolve)
-            .filter { acceptIllust(it, false) }
-            .take(preferences.limit)
+        val batch = fetchSourceItems(engine, RecallSourceIds.FOLLOWING_WORKS, RecallContentTypes.ARTWORK, accountId, preferences.limit, excludeKeys) {
+            IllustContentResolver.resolve(it)?.let { work -> acceptIllust(work, false) } == true
+        }
+        return batch.mapNotNull(IllustContentResolver::resolve)
     }
 
     val history = if (preferences.source != QuickReviewSource.BOOKMARKS) {
-        val batch = fetchSourceBatch(engine, RecallSourceIds.HISTORY_WORKS, RecallContentTypes.ARTWORK, accountId, Int.MAX_VALUE, excludeKeys)
-        batch.items.mapNotNull(IllustContentResolver::resolve).filterNot { it.id in excludeIds }
+        val batch = fetchSourceItems(engine, RecallSourceIds.HISTORY_WORKS, RecallContentTypes.ARTWORK, accountId, Int.MAX_VALUE, excludeKeys)
+        batch.mapNotNull(IllustContentResolver::resolve).filterNot { it.id in excludeIds }
     } else emptyList()
 
     val bookmarks = if (preferences.source != QuickReviewSource.HISTORY &&
         (!preferences.filterRead || preferences.includePartialImages || marks.values.any { it.ignoreBookmarkRead })
     ) {
-        val batch = fetchSourceBatch(engine, RecallSourceIds.BOOKMARKS_WORKS, RecallContentTypes.ARTWORK, accountId, preferences.limit, excludeKeys)
-        batch.items.mapNotNull(IllustContentResolver::resolve)
+        val batch = fetchSourceItems(engine, RecallSourceIds.BOOKMARKS_WORKS, RecallContentTypes.ARTWORK, accountId, preferences.limit, excludeKeys) {
+            IllustContentResolver.resolve(it)?.let { work -> acceptIllust(work, true) } == true
+        }
+        batch.mapNotNull(IllustContentResolver::resolve)
             .map { it.copy(isBookmarked = true) }
             .filter { acceptIllust(it, true) }
     } else emptyList()
@@ -178,21 +181,23 @@ private suspend fun loadNovelsViaRecall(
     val source = preferences.source
 
     if (source == QuickReviewSource.FOLLOWING) {
-        val batch = fetchSourceBatch(engine, RecallSourceIds.FOLLOWING_WORKS, RecallContentTypes.NOVEL, accountId, preferences.limit, excludeKeys)
-        return batch.items.mapNotNull(NovelContentResolver::resolve)
-            .filter { it.id !in excludeIds && preferences.acceptsNovel(it, marks[it.id]) }
-            .take(preferences.limit)
+        val batch = fetchSourceItems(engine, RecallSourceIds.FOLLOWING_WORKS, RecallContentTypes.NOVEL, accountId, preferences.limit, excludeKeys) {
+            NovelContentResolver.resolve(it)?.let { novel -> preferences.acceptsNovel(novel, marks[novel.id]) } == true
+        }
+        return batch.mapNotNull(NovelContentResolver::resolve)
     }
 
     val remote = if (source != QuickReviewSource.HISTORY && (!preferences.filterRead || marks.values.any { it.ignoreBookmarkRead })) {
-        val batch = fetchSourceBatch(engine, RecallSourceIds.BOOKMARKS_WORKS, RecallContentTypes.NOVEL, accountId, preferences.limit, excludeKeys)
-        batch.items.mapNotNull(NovelContentResolver::resolve)
+        val batch = fetchSourceItems(engine, RecallSourceIds.BOOKMARKS_WORKS, RecallContentTypes.NOVEL, accountId, preferences.limit, excludeKeys) {
+            NovelContentResolver.resolve(it)?.let { novel -> preferences.acceptsNovel(novel, marks[novel.id], bookmarked = true) } == true
+        }
+        batch.mapNotNull(NovelContentResolver::resolve)
             .map { it.copy(isBookmarked = true) }
     } else emptyList()
 
     val history = if (source != QuickReviewSource.BOOKMARKS) {
-        val batch = fetchSourceBatch(engine, RecallSourceIds.HISTORY_WORKS, RecallContentTypes.NOVEL, accountId, Int.MAX_VALUE, excludeKeys)
-        batch.items.mapNotNull(NovelContentResolver::resolve).filterNot { it.id in excludeIds }
+        val batch = fetchSourceItems(engine, RecallSourceIds.HISTORY_WORKS, RecallContentTypes.NOVEL, accountId, Int.MAX_VALUE, excludeKeys)
+        batch.mapNotNull(NovelContentResolver::resolve).filterNot { it.id in excludeIds }
     } else emptyList()
 
     return preferences.candidates(remote, history, NovelSummaryDto::id)
@@ -201,15 +206,16 @@ private suspend fun loadNovelsViaRecall(
         .toList()
 }
 
-private suspend fun fetchSourceBatch(
+private suspend fun fetchSourceItems(
     engine: RecallEngine,
     sourceId: String,
     contentType: String,
     accountId: Long?,
     limit: Int,
-    excludeKeys: Set<String>
-): RecallBatch {
-    val session = engine.createOrRestoreSession(
+    excludeKeys: Set<String>,
+    accepts: (RecallItem) -> Boolean = { true }
+): List<RecallItem> {
+    val pager = RecallSessionPager(
         RecallSessionRequest(
             sourceId = sourceId,
             accountId = accountId,
@@ -217,13 +223,7 @@ private suspend fun fetchSourceBatch(
             readScope = RecallReadScope.GLOBAL
         )
     )
-    // 保留外层按 QuickReviewPreferences 的精细筛选（部分已读页/忽略收藏），因此这里先拉取未读过滤或由外层筛选。
-    val (_, batch) = engine.buildFilteredBatch(
-        session = session,
-        limit = limit,
-        filterRead = false,
-        excludeKeys = excludeKeys,
-        maxPages = 16
-    )
-    return batch
+    return pager.nextBatch(engine, limit, maxPages = 16) { items ->
+        items.filter { it.key.compositeId !in excludeKeys && accepts(it) }.mapTo(mutableSetOf()) { it.key }
+    }
 }

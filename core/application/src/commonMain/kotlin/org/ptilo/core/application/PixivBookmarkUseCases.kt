@@ -51,10 +51,10 @@ internal suspend fun PixivUseCases.removeWorkBookmark(illustId: Long): PtiloResp
     }
 }
 
-internal suspend fun PixivUseCases.loadUserBookmarks(userId: Long, limit: Int): PtiloResponse<PagedResult<IllustSummaryDto>> {
+internal suspend fun PixivUseCases.loadUserBookmarks(userId: Long, limit: Int, maxBookmarkId: Long?): PtiloResponse<PagedResult<IllustSummaryDto>> {
     val settings = settingsRepository.load()
     return runCatching {
-        val paged = pixivGateway.getUserBookmarkIllusts(settings, userId)
+        val paged = pixivGateway.getUserBookmarkIllusts(settings, userId, maxBookmarkId)
         PtiloResponse.success(
             data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
             meta = PtiloMeta(command = "user.bookmarks", activeUserId = accountRepository.getActiveAccount()?.userId)

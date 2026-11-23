@@ -36,6 +36,9 @@ import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
 import org.nsh07.pomodoro.ui.pages.BookmarkTagItem
 import org.nsh07.pomodoro.ui.pages.PtiloBookmarkTagManagerSheet
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.application.getAllIllustBookmarkTags
 import org.ptilo.core.application.getAllNovelBookmarkTags
@@ -216,6 +219,25 @@ fun PtiloLibraryPage(
             }
 
             PtiloExpressiveActionGroup {
+                val recallSource = when (subTab) {
+                    LibrarySubTab.BOOKMARKS -> PtiloRecallSourceIds.BOOKMARKS_WORKS
+                    LibrarySubTab.HISTORY -> PtiloRecallSourceIds.HISTORY_WORKS
+                    else -> null
+                }
+                if (recallSource != null && novelNavigation?.accountId != null) {
+                    PtiloRecallEntryAction(
+                        request = ptiloRecallRequest(
+                            recallSource,
+                            novelNavigation.accountId,
+                            "contentType" to if (lens == PtiloMediaLens.NOVELS) "novel" else "artwork"
+                        ),
+                        onOpen = novelNavigation::openRecall,
+                        contentDescription = "回顾当前${subTab.label}",
+                        tooltipText = "回顾当前${subTab.label}",
+                        morphGroupKey = "library_recall",
+                        morphIndex = 0
+                    )
+                }
                 val layoutDestination = when (subTab) {
                     LibrarySubTab.BOOKMARKS -> FeedLayoutDestination.BOOKMARKS
                     LibrarySubTab.HISTORY -> FeedLayoutDestination.HISTORY

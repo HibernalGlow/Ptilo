@@ -13,7 +13,8 @@ internal suspend fun editQuickReview(
     pixiv: PixivUseCases,
     statistics: StatisticsUseCases,
     accountId: Long?,
-    command: QuickReviewCommand
+    command: QuickReviewCommand,
+    loadBatch: suspend () -> QuickReviewPageState = { startReview(pixiv, statistics, accountId) }
 ): QuickReviewPageState {
     val clean = quickReviewTransaction { store ->
         when (command) {
@@ -24,7 +25,7 @@ internal suspend fun editQuickReview(
         store.pageState(accountId)
     }
     invalidateReviewMarks()
-    return refillEditedQuickReview(clean) { startReview(pixiv, statistics, accountId) }
+    return refillEditedQuickReview(clean, loadBatch)
 }
 
 internal suspend fun refillEditedQuickReview(

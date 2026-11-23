@@ -87,6 +87,8 @@ class QuickReviewLayoutTest {
                         onOpenNovel = {},
                         onMinimize = { actions += "MINIMIZE" },
                         onClose = { actions += "CLOSE" },
+                        isBubble = true,
+                        onTogglePresentation = { actions += "TOGGLE_PRESENTATION" },
                         topBarTrailingSlot = {
                             Text("B", modifier = Modifier.testTag("quick_review_bubble_slot"))
                         }
@@ -103,16 +105,18 @@ class QuickReviewLayoutTest {
 
         onNodeWithTag("quick_review_bottom_bar").assertIsDisplayed()
         onNodeWithTag("quick_review_settings").assertIsDisplayed()
+        onNodeWithTag("quick_review_presentation_toggle").assertIsDisplayed()
         onNodeWithTag("quick_review_bubble_slot").assertIsDisplayed()
         val settingsBounds = onNodeWithTag("quick_review_settings").getBoundsInRoot()
+        val presentationBounds = onNodeWithTag("quick_review_presentation_toggle").getBoundsInRoot()
         val bubbleBounds = onNodeWithTag("quick_review_bubble_slot").getBoundsInRoot()
         assertTrue(
             settingsBounds.top >= initialHeaderBounds.top && settingsBounds.bottom <= initialHeaderBounds.bottom,
             "Quick Review settings action should live inside the header"
         )
         assertTrue(
-            bubbleBounds.left >= settingsBounds.right,
-            "Workspace bubble should sit to the right of settings at the top-right corner"
+            presentationBounds.left >= settingsBounds.right && bubbleBounds.left >= presentationBounds.right,
+            "Presentation toggle should sit beside settings, before the workspace bubble"
         )
 
         onNodeWithTag("quick_review_prev_batch").performClick()
@@ -120,8 +124,9 @@ class QuickReviewLayoutTest {
         onNodeWithTag("quick_review_complete_batch").performClick()
         onNodeWithTag("quick_review_minimize").performClick()
         onNodeWithTag("quick_review_close").performClick()
+        onNodeWithTag("quick_review_presentation_toggle").performClick()
         assertEquals(
-            listOf("PreviousBatch", "NextBatch", "CompleteBatch", "MINIMIZE", "CLOSE"),
+            listOf("PreviousBatch", "NextBatch", "CompleteBatch", "MINIMIZE", "CLOSE", "TOGGLE_PRESENTATION"),
             actions.toList()
         )
 

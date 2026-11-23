@@ -248,7 +248,8 @@ fun PtiloNovelFeedList(
     onSearchTag: ((String) -> Unit)? = null,
     onOpenMarker: ((NovelFeedEntry) -> Unit)? = null,
     onOpenRanking: (() -> Unit)? = null,
-    onViewportChange: ((Int, Int) -> Unit)? = null
+    onViewportChange: ((Int, Int) -> Unit)? = null,
+    initialViewport: Pair<Int, Int> = 0 to 0
 ) {
     val showRanking = onOpenRanking != null && snapshot.rankingPreview.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
@@ -266,7 +267,7 @@ fun PtiloNovelFeedList(
                 "暂无小说", "这里还没有可显示的小说，可以刷新或切换内容来源。", "刷新", onRefresh
             )
             else -> {
-                val state = rememberLazyListState()
+                val state = rememberLazyListState(initialViewport.first, initialViewport.second)
                 ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
                 LazyColumn(
                     state = state,

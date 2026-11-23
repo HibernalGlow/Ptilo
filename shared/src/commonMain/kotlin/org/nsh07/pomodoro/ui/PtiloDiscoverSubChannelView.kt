@@ -22,6 +22,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.SpotlightArticleDto
 import org.ptilo.core.domain.PtiloSettings
@@ -44,6 +48,7 @@ fun DiscoverSubChannelView(
     onArticleClick: (SpotlightArticleDto) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val navigation = LocalNovelNavigation.current
     val openArtistFromLocal = LocalPtiloOpenArtist.current
     val isEmpty = shelfState.subChannelItems.value.isEmpty() &&
         shelfState.subChannelArticles.value.isEmpty() &&
@@ -86,6 +91,17 @@ fun DiscoverSubChannelView(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+            if (channel.isUser && navigation != null && shelfState.subChannelUsers.value.isNotEmpty()) {
+                PtiloRecallEntryAction(
+                    request = ptiloRecallRequest(
+                        PtiloRecallSourceIds.RANKING_ARTISTS, navigation.accountId,
+                        "contentType" to "artist",
+                        "sort" to if (channel == ShaftDiscoverSubChannel.ARTIST_AVG_RANK) "avg" else "total"
+                    ),
+                    onOpen = navigation::openRecall,
+                    contentDescription = "回顾${channel.title}"
+                )
             }
             if (!channel.isArticle && !channel.isUser) {
                 PtiloFeedLayoutSwitch(FeedLayoutDestination.DISCOVER, settings)

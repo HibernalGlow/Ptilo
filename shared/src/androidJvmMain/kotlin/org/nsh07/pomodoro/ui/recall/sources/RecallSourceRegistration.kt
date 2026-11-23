@@ -1,0 +1,53 @@
+package org.nsh07.pomodoro.ui.recall.sources
+
+import org.nsh07.pomodoro.ui.quickreview.LegacyQuickReviewActivityStoreAdapter
+import org.nsh07.pomodoro.ui.quickreview.LegacyQuickReviewSessionStoreAdapter
+import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.application.recall.RecallActivityUseCases
+import org.ptilo.core.application.recall.RecallEngine
+import org.ptilo.core.application.recall.RecallRegistry
+import org.ptilo.core.application.statistics.StatisticsUseCases
+
+internal typealias RecallSourceIds = org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+
+internal class RecallRuntime(
+    val registry: RecallRegistry,
+    val activityStore: LegacyQuickReviewActivityStoreAdapter,
+    val sessionStore: LegacyQuickReviewSessionStoreAdapter,
+    val activityUseCases: RecallActivityUseCases,
+    val engine: RecallEngine
+)
+
+internal fun createDefaultRecallRegistry(pixiv: PixivUseCases): RecallRegistry = RecallRegistry().apply {
+    registerAll(
+        listOf(
+            FollowingRecallSource(pixiv),
+            BookmarkRecallSource(pixiv),
+            HistoryRecallSource(pixiv),
+            SearchRecallSource(pixiv),
+            RankingRecallSource(pixiv),
+            ArtistRankingRecallSource(pixiv),
+            ArtistRankingRecallSource(pixiv, recommendation = true),
+            DiscoverRecallSource(pixiv),
+            ArtistWorksRecallSource(pixiv)
+        )
+    )
+}
+
+internal fun createRecallRuntime(
+    pixiv: PixivUseCases,
+    statistics: StatisticsUseCases? = null
+): RecallRuntime {
+    val registry = createDefaultRecallRegistry(pixiv)
+    val activityStore = LegacyQuickReviewActivityStoreAdapter()
+    val sessionStore = LegacyQuickReviewSessionStoreAdapter()
+    val activityUseCases = RecallActivityUseCases(activityStore, statistics)
+    val engine = RecallEngine(registry, sessionStore, activityUseCases)
+    return RecallRuntime(
+        registry = registry,
+        activityStore = activityStore,
+        sessionStore = sessionStore,
+        activityUseCases = activityUseCases,
+        engine = engine
+    )
+}

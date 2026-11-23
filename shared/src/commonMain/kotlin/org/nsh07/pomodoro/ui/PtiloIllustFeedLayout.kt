@@ -76,7 +76,8 @@ internal fun PtiloIllustFeedLayout(
     footer: (@Composable () -> Unit)? = null,
     itemContent: @Composable (IllustSummaryDto, @Composable () -> Unit) -> Unit = { _, card -> card() },
     onViewportChange: ((Int, Int) -> Unit)? = null,
-    progressController: PtiloFeedProgressController? = null
+    progressController: PtiloFeedProgressController? = null,
+    initialViewport: Pair<Int, Int> = 0 to 0
 ) {
     val card: @Composable (IllustSummaryDto) -> Unit = { illust ->
         val isHighlighted = progressController?.highlightWorkId == illust.id
@@ -142,7 +143,7 @@ internal fun PtiloIllustFeedLayout(
     Box(modifier = modifier.fillMaxSize()) {
         when {
             layoutMode == FeedLayoutMode.MASONRY -> {
-                val state = rememberLazyStaggeredGridState()
+                val state = rememberLazyStaggeredGridState(initialViewport.first, initialViewport.second)
                 LaunchedEffect(state, progressController) {
                     if (progressController != null) {
                         progressController.scrollToIndex = { index, offsetRatio ->
@@ -197,7 +198,7 @@ internal fun PtiloIllustFeedLayout(
                     } else {
                         GridCells.Fixed(2)
                     }
-                    val state = rememberLazyGridState()
+                    val state = rememberLazyGridState(initialViewport.first, initialViewport.second)
                     LaunchedEffect(state, progressController) {
                         if (progressController != null) {
                             progressController.scrollToIndex = { index, offsetRatio ->
@@ -230,7 +231,7 @@ internal fun PtiloIllustFeedLayout(
                 }
             }
             else -> {
-                val state = rememberLazyListState()
+                val state = rememberLazyListState(initialViewport.first, initialViewport.second)
                 LaunchedEffect(state, progressController) {
                     if (progressController != null) {
                         progressController.scrollToIndex = { index, offsetRatio ->

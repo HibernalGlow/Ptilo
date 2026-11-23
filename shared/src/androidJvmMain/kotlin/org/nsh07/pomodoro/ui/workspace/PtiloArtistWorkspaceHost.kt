@@ -60,6 +60,8 @@ import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
 import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelFeed
 import org.nsh07.pomodoro.ui.novelfeed.rememberNovelFeedState
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.nsh07.pomodoro.ui.resolveTabOrder
 import org.nsh07.pomodoro.ui.showArtworkTabPicker
 import org.ptilo.core.application.DownloadAndTaskUseCases
@@ -120,6 +122,13 @@ internal fun PtiloArtistWorkspaceHost(
         }.filter { it != 2 || novelNavigation != null }
     }
     val currentTab = workspace.activeArtistTab.takeIf { it in orderedArtistTabs } ?: (orderedArtistTabs.firstOrNull() ?: 0)
+
+    if (profile != null && workspace.artistId > 0L) {
+        org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit(
+            org.ptilo.core.domain.recall.RecallItemKey.artist(workspace.artistId),
+            accountId = novelNavigation?.accountId
+        )
+    }
 
     LaunchedEffect(workspace.workspaceId, workspace.artistId) {
         loading = true
@@ -317,6 +326,14 @@ internal fun PtiloArtistWorkspaceHost(
                                 bookmarkCount = bookmarks.size,
                                 followed = profile?.isFollowed == true,
                                 followEnabled = profile != null && !followBusy,
+                                recallRequest = novelNavigation?.let { nav ->
+                                    if (currentTab == 2) null else ptiloRecallRequest(
+                                        PtiloRecallSourceIds.ARTIST_WORKS, nav.accountId,
+                                        "artistId" to workspace.artistId.toString(), "contentType" to "artwork",
+                                        "tab" to if (currentTab == 1) "bookmarks" else "works"
+                                    )
+                                },
+                                onOpenRecall = novelNavigation?.let { nav -> nav::openRecall },
                                 onSelectTab = { manager.setActiveArtistSubTab(workspace.workspaceId, it) },
                                 onChangeFollow = { follow ->
                                     if (!followBusy) {
@@ -356,20 +373,42 @@ internal fun PtiloArtistWorkspaceHost(
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             ) { tabIndex ->
                                 if (tabIndex == 2 && novelNavigation != null) {
-                                    PtiloNovelFeed(
-                                        source = NovelFeedSource.Author(workspace.artistId),
-                                        pixiv = pixivUseCases,
-                                        accountId = novelNavigation.accountId,
-                                        bottomPadding = bottomPadding + 84.dp,
-                                        onOpenNovel = { novel ->
-                                            manager.openNovel(novel.id, novel.title, novel.coverUrl, novelNavigation.accountId)
-                                        },
-                                        feedState = novelFeed,
-                                        onSearchTag = {
-                                            manager.collapseToFeed()
-                                            novelNavigation.search(it)
+                                    Column(Modifier.fillMaxSize()) {
+                                        if (novelNavigation.accountId != null) {
+                                            androidx.compose.foundation.layout.Row(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.End
+                                            ) {
+                                                org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction(
+                                                    request = ptiloRecallRequest(
+                                                        PtiloRecallSourceIds.ARTIST_WORKS,
+                                                        novelNavigation.accountId,
+                                                        "artistId" to workspace.artistId.toString(),
+                                                        "contentType" to "novel"
+                                                    ),
+                                                    onOpen = novelNavigation::openRecall,
+                                                    contentDescription = "回顾该画师小说",
+                                                    tooltipText = "回顾该画师小说",
+                                                    size = 40.dp,
+                                                    morphGroupKey = "artist_workspace_novel_actions"
+                                                )
+                                            }
                                         }
-                                    )
+                                        PtiloNovelFeed(
+                                            source = NovelFeedSource.Author(workspace.artistId),
+                                            pixiv = pixivUseCases,
+                                            accountId = novelNavigation.accountId,
+                                            bottomPadding = bottomPadding + 84.dp,
+                                            onOpenNovel = { novel ->
+                                                manager.openNovel(novel.id, novel.title, novel.coverUrl, novelNavigation.accountId)
+                                            },
+                                            feedState = novelFeed,
+                                            onSearchTag = {
+                                                manager.collapseToFeed()
+                                                novelNavigation.search(it)
+                                            }
+                                        )
+                                    }
                                     return@AnimatedContent
                                 }
                                 val currentItems = if (tabIndex == 0) works else bookmarks

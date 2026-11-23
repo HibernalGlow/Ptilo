@@ -552,8 +552,8 @@ class PixivUseCases(
         }
     }
 
-    suspend fun getUserBookmarks(userId: Long, limit: Int = 30): PtiloResponse<PagedResult<IllustSummaryDto>> =
-        loadUserBookmarks(userId, limit)
+    suspend fun getUserBookmarks(userId: Long, limit: Int = 30, maxBookmarkId: Long? = null): PtiloResponse<PagedResult<IllustSummaryDto>> =
+        loadUserBookmarks(userId, limit, maxBookmarkId)
 
     suspend fun followUser(userId: Long, restrict: String = "public"): PtiloResponse<Map<String, String>> {
         val active = accountRepository.getActiveAccount()

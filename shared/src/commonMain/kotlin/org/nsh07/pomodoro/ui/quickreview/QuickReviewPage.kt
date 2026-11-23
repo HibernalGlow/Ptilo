@@ -73,6 +73,8 @@ import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.play
 import tomato.shared.generated.resources.settings
+import tomato.shared.generated.resources.detail_dock_bottom
+import tomato.shared.generated.resources.detail_dock_center
 
 internal const val QUICK_REVIEW_RESTART_MESSAGE = "应用组件版本不一致。请完全退出 Ptilo，再重新启动。"
 
@@ -89,7 +91,8 @@ internal data class QuickReviewPageState(
     val canGoPreviousBatch: Boolean = false,
     val canGoNextSavedBatch: Boolean = false,
     val batchIndex: Int = 0,
-    val batchHistoryCount: Int = 0
+    val batchHistoryCount: Int = 0,
+    val sourceLabel: String? = null
 )
 
 internal sealed interface QuickReviewCommand {
@@ -128,6 +131,8 @@ internal fun QuickReviewPage(
     onSearchTag: ((String) -> Unit)? = null,
     onMinimize: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
+    isBubble: Boolean = false,
+    onTogglePresentation: (() -> Unit)? = null,
     topBarTrailingSlot: (@Composable () -> Unit)? = null,
     bottomBarTrailingSlot: (@Composable () -> Unit)? = null,
     onUpdateSettings: (PtiloSettings) -> Unit = {}
@@ -143,6 +148,7 @@ internal fun QuickReviewPage(
             feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
             onFeedLayoutChange = { mode -> updateFeedLayout?.invoke(FeedLayoutDestination.QUICK_REVIEW, mode) },
             autoAdvance = settings.ptiloExtensions.completeBatchAdvances,
+            fixedSourceLabel = state.sourceLabel,
             onAutoAdvanceChange = { enabled ->
                 onUpdateSettings(
                     settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(completeBatchAdvances = enabled))
@@ -196,12 +202,14 @@ internal fun QuickReviewPage(
                     isPhone = isPhone,
                     enabled = enabled,
                     onOpenSettings = { showOptions = true },
+                    isBubble = isBubble,
+                    onTogglePresentation = onTogglePresentation,
                     topBarTrailingSlot = topBarTrailingSlot
                 )
             },
             content = {
                 if (activeBatch != null) {
-                    FollowingImageMarks(accountId, activeBatch.works) {
+                    androidx.compose.runtime.key(activeBatch.id) { FollowingImageMarks(accountId, activeBatch.works) {
                         PtiloUnifiedFeedLayout(
                             lens = reviewLens,
                             illustItems = activeBatch.works,
@@ -217,10 +225,11 @@ internal fun QuickReviewPage(
                             onOpenNovel = onOpenNovel,
                             onOpenAuthor = onOpenAuthor,
                             onSearchTag = onSearchTag,
+                            initialViewport = activeBatch.scrollIndex to activeBatch.scrollOffset,
                             onViewportChange = { index, offset -> onAction(QuickReviewCommand.SaveViewport(index, offset)) },
                             modifier = Modifier.fillMaxSize().testTag("quick_review_feed")
                         )
-                    }
+                    } }
                 } else {
                     QuickReviewStart(
                         state = state,
@@ -276,14 +285,16 @@ internal fun QuickReviewPage(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun QuickReviewExpressiveHeader(
+internal fun QuickReviewExpressiveHeader(
     state: QuickReviewPageState,
     activeBatch: QuickReviewBatchSnapshot?,
     settings: PtiloSettings,
     hasAccount: Boolean,
     isPhone: Boolean,
     enabled: Boolean,
-    onOpenSettings: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
+    isBubble: Boolean,
+    onTogglePresentation: (() -> Unit)?,
     topBarTrailingSlot: (@Composable () -> Unit)?
 ) {
     val provider = LocalExpressiveShapeProvider.current
@@ -303,13 +314,13 @@ private fun QuickReviewExpressiveHeader(
     val batchTag = if (activeBatch != null && state.batchHistoryCount > 1 && state.batchIndex > 0) {
         "批次 ${state.batchIndex}/${state.batchHistoryCount}"
     } else null
-    val subtitle = if (activeBatch != null) {
+    val subtitle = state.sourceLabel ?: if (activeBatch != null) {
         listOfNotNull(batchTag, activeBatch.source?.label)
             .joinToString(" · ")
             .ifBlank { activeBatch.media.label }
     } else {
         val source = if (hasAccount) state.preferences.source else QuickReviewSource.HISTORY
-        "${state.preferences.media.label} · ${source.label}"
+        "${state.preferences.media.label} · ${state.sourceLabel ?: source.label}"
     }
 
     Column(
@@ -404,19 +415,37 @@ private fun QuickReviewExpressiveHeader(
             if (activeBatch != null && activeBatch.media != QuickReviewMedia.NOVELS) {
                 PtiloFeedLayoutSwitch(FeedLayoutDestination.QUICK_REVIEW, settings, showLabel = false)
             }
-            PtiloExpressiveIconAction(
-                icon = Res.drawable.settings,
-                contentDescription = "回顾设置",
-                tooltipText = "回顾设置",
-                onClick = onOpenSettings,
-                enabled = enabled,
-                size = 38.dp,
-                iconSize = 18.dp,
-                containerColor = colorScheme.surfaceContainerHigh,
-                contentColor = colorScheme.onSurfaceVariant,
-                morphGroupKey = "quick_review_header_settings",
-                modifier = Modifier.testTag("quick_review_settings")
-            )
+            if (onOpenSettings != null) {
+                PtiloExpressiveIconAction(
+                    icon = Res.drawable.settings,
+                    contentDescription = "回顾设置",
+                    tooltipText = "回顾设置",
+                    onClick = onOpenSettings,
+                    enabled = enabled,
+                    size = 48.dp,
+                    iconSize = 18.dp,
+                    containerColor = colorScheme.surfaceContainerHigh,
+                    contentColor = colorScheme.onSurfaceVariant,
+                    morphGroupKey = "quick_review_header_settings",
+                    modifier = Modifier.testTag("quick_review_settings")
+                )
+            }
+            if (onTogglePresentation != null) {
+                val actionLabel = if (isBubble) "原地打开回顾" else "在气泡打开回顾"
+                PtiloExpressiveIconAction(
+                    icon = if (isBubble) Res.drawable.detail_dock_center else Res.drawable.detail_dock_bottom,
+                    contentDescription = actionLabel,
+                    tooltipText = actionLabel,
+                    onClick = onTogglePresentation,
+                    enabled = true,
+                    size = 48.dp,
+                    iconSize = 20.dp,
+                    containerColor = colorScheme.surfaceContainerHigh,
+                    contentColor = colorScheme.onSurfaceVariant,
+                    morphGroupKey = "quick_review_header_presentation",
+                    modifier = Modifier.testTag("quick_review_presentation_toggle")
+                )
+            }
             topBarTrailingSlot?.invoke()
         }
 
@@ -449,12 +478,13 @@ private fun QuickReviewStart(
             ) {
                 Text("开始一批快速回顾", Modifier.semantics { heading() }, style = typography.headlineSmallEmphasized)
                 Text(
-                    "${state.preferences.media.label} · ${source.label} · ${state.preferences.batchSize.takeIf { it > 0 }?.let { "最多 $it 件" } ?: "不限数量"}",
+                    "${state.preferences.media.label} · ${state.sourceLabel ?: source.label} · ${state.preferences.batchSize.takeIf { it > 0 }?.let { "最多 $it 件" } ?: "不限数量"}",
                     style = typography.bodyLarge,
                     color = colorScheme.onSurface
                 )
                 Text(
-                    "作品直接以瀑布流/信息流呈现，点开即复用全站详情页；点「回顾设置」即可调整内容类型、来源与每批作品数。",
+                    if (state.sourceLabel == null) "点「回顾设置」可调整内容类型、来源与每批作品数。"
+                    else "此回顾沿用当前浏览来源；可在「回顾设置」调整每批数量和已读过滤。",
                     style = typography.bodyMedium,
                     color = colorScheme.onSurfaceVariant
                 )
