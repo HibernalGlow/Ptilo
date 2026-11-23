@@ -14,6 +14,8 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.ptilo.core.domain.HistoryRepository
 import org.ptilo.core.domain.MuteRepository
+import org.ptilo.core.domain.PresetCollectionRepository
+import org.ptilo.core.domain.PresetCollectionSyncRepository
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.WatchLaterRepository
 import org.ptilo.infrastructure.sync.PtiloSyncCoordinator
@@ -33,6 +35,9 @@ class PtiloSyncWorker(
     private val historyRepository: HistoryRepository by inject()
     private val watchLaterRepository: WatchLaterRepository? by lazy { runCatching { getKoin().get<WatchLaterRepository>() }.getOrNull() }
     private val muteRepository: MuteRepository? by lazy { runCatching { getKoin().get<MuteRepository>() }.getOrNull() }
+    private val presetCollectionRepository: PresetCollectionSyncRepository? by lazy {
+        runCatching { getKoin().get<PresetCollectionRepository>() as? PresetCollectionSyncRepository }.getOrNull()
+    }
 
     override suspend fun doWork(): Result {
         val settings = settingsRepository.load()
@@ -41,7 +46,8 @@ class PtiloSyncWorker(
             settingsRepository = settingsRepository,
             historyRepository = historyRepository,
             watchLaterRepository = watchLaterRepository,
-            muteRepository = muteRepository
+            muteRepository = muteRepository,
+            presetCollectionRepository = presetCollectionRepository
         )
         val (res, _) = coordinator.syncNow(settings)
         return if (res.ok) Result.success() else Result.retry()

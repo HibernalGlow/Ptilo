@@ -1,13 +1,8 @@
 package org.ptilo.infrastructure.sync
 
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.json.Json
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.security.SecureRandom
 import java.util.Base64
-import java.util.zip.GZIPInputStream
-import java.util.zip.GZIPOutputStream
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -39,8 +34,6 @@ object ReadingSyncKey {
 internal class ReadingSyncCodec(recoveryKey: String) {
     private val key = ReadingSyncKey.decode(recoveryKey)
     private val random = SecureRandom()
-    // Tolerate fields added by newer clients. FORMAT/namespace stay unchanged so existing cloud files remain readable.
-    private val json = Json { ignoreUnknownKeys = true }
 
     private fun cipher(mode: Int, nonce: ByteArray, account: Long, resource: String) = Cipher.getInstance("AES/GCM/NoPadding").apply {
         init(mode, key, GCMParameterSpec(TAG_BYTES * 8, nonce))
@@ -48,9 +41,7 @@ internal class ReadingSyncCodec(recoveryKey: String) {
     }
 
     fun <T> encode(serializer: KSerializer<T>, value: T, account: Long, resource: String): ByteArray {
-        val plain = json.encodeToString(serializer, value).encodeToByteArray()
-        require(plain.size <= MAX_CLEAR_BYTES) { "阅读同步数据超出容量上限，本机记录未删除" }
-        val packed = ByteArrayOutputStream().apply { GZIPOutputStream(this).use { it.write(plain) } }.toByteArray()
+        val packed = SyncCompression.encodeJsonGzip(serializer, value, MAX_CLEAR_BYTES)
         val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
         val bytes = byteArrayOf(FORMAT) + nonce + cipher(Cipher.ENCRYPT_MODE, nonce, account, resource).doFinal(packed)
         require(bytes.size <= MAX_READING_SYNC_BYTES) { "阅读同步数据超出容量上限，本机记录未删除" }
@@ -67,16 +58,7 @@ internal class ReadingSyncCodec(recoveryKey: String) {
         } catch (_: javax.crypto.AEADBadTagException) {
             throw ReadingSyncFailure("无法解密云端记录，请核对恢复密钥；云端文件未被覆盖")
         }
-        val output = ByteArrayOutputStream()
-        GZIPInputStream(ByteArrayInputStream(packed)).use { input ->
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = input.read(buffer)
-                if (count == -1) break
-                require(output.size() + count <= MAX_CLEAR_BYTES) { "阅读同步数据超出容量上限" }
-                output.write(buffer, 0, count)
-            }
-        }
-        return json.decodeFromString(serializer, output.toByteArray().decodeToString(throwOnInvalidSequence = true))
+        val clear = SyncCompression.gunzip(packed, MAX_CLEAR_BYTES)
+        return SyncCompression.compactJson.decodeFromString(serializer, clear.decodeToString(throwOnInvalidSequence = true))
     }
 }

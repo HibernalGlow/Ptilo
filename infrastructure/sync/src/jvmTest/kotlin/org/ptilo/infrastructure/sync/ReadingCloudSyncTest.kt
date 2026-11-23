@@ -51,6 +51,15 @@ class ReadingCloudSyncTest {
         assertTrue(server.objects.keys.single().endsWith("-marks.bin"))
     }
 
+    @Test fun `statistics resource round trips even when recommendations are off`() = runBlocking {
+        val server = FakeDav()
+        val event = SyncedBehaviorEvent("e1", "WORK_VIEW", System.currentTimeMillis() - 1_000)
+        val local = Memory(ReadingMarks(), StatisticsSyncArchive(listOf(event)))
+        ReadingCloudSync(codec, server.client(), local).sync(42, recommendations = false) { true }
+        assertTrue(server.objects.keys.any { it.endsWith("-statistics.bin") })
+        assertEquals(listOf(event), local.statistics.events)
+    }
+
     @Test fun `reject servers that ignore preconditions and never touch user data`() = runBlocking {
         val server = FakeDav(ignoreCondition = true)
         val local = Memory(ReadingMarks(listOf(SeenWork(ReadingWorkRef(ReadingWorkKind.NOVEL, 1), setOf(0)))))
@@ -61,11 +70,16 @@ class ReadingCloudSyncTest {
         assertTrue(server.objects.isEmpty())
     }
 
-    private class Memory(var marks: ReadingMarks) : ReadingSyncLocal {
+    private class Memory(
+        var marks: ReadingMarks,
+        var statistics: StatisticsSyncArchive = StatisticsSyncArchive()
+    ) : ReadingSyncLocal {
         override suspend fun mergeMarks(accountId: Long, remote: ReadingMarks) = marks.merge(remote).also { marks = it }
         override suspend fun mergeReview(accountId: Long, remote: ReadingReviewState) = remote
         override suspend fun mergeRecommendations(accountId: Long, remote: RecommendationSyncArchive) = remote
         override suspend fun mergeReader(accountId: Long, remote: ReaderSyncArchive) = remote
+        override suspend fun mergeStatistics(accountId: Long, remote: StatisticsSyncArchive) =
+            statistics.merge(remote, System.currentTimeMillis()).also { statistics = it }
     }
 
     private class FakeDav(private val ignoreCondition: Boolean = false) : Interceptor {

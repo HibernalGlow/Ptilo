@@ -3,9 +3,57 @@ package org.ptilo.infrastructure.sync
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/**
+ * Hybrid logical clock stamp: [tick] carries the physical wall clock, [counter] orders edits made
+ * inside the same millisecond, and [device] is only the final tie-break.
+ */
 @Serializable
-data class ReadingStamp(val tick: Long = 0, val device: String = "") : Comparable<ReadingStamp> {
-    override fun compareTo(other: ReadingStamp) = compareValuesBy(this, other, ReadingStamp::tick, ReadingStamp::device)
+data class ReadingStamp(
+    val tick: Long = 0,
+    val device: String = "",
+    @SerialName("c") val counter: Int = 0
+) : Comparable<ReadingStamp> {
+    override fun compareTo(other: ReadingStamp) =
+        compareValuesBy(this, other, ReadingStamp::tick, ReadingStamp::counter, ReadingStamp::device)
+
+    /** Next local stamp: never behind the wall clock, and strictly after this one inside the same tick. */
+    fun advance(now: Long, device: String = this.device): ReadingStamp =
+        if (now > tick) ReadingStamp(now, device) else ReadingStamp(tick, device, counter + 1)
+
+    /** Move this clock past a remote stamp without adopting the remote device id. */
+    fun observe(seen: ReadingStamp): ReadingStamp =
+        if (seen > this) ReadingStamp(seen.tick, device, seen.counter) else this
+}
+
+/** How many items each side contributed to a merge, for the sync status line. */
+@Serializable
+data class MergeDelta(val localWins: Int = 0, val remoteWins: Int = 0) {
+    val isEmpty: Boolean get() = localWins == 0 && remoteWins == 0
+
+    operator fun plus(other: MergeDelta) = MergeDelta(localWins + other.localWins, remoteWins + other.remoteWins)
+}
+
+/** Counts per-work winners between a local and a remote marks snapshot. */
+fun readingMergeDelta(local: ReadingMarks, remote: ReadingMarks): MergeDelta {
+    val localRows = local.works.associateBy { it.work }
+    val remoteRows = remote.works.associateBy { it.work }
+    var localWins = 0
+    var remoteWins = 0
+    for (work in localRows.keys + remoteRows.keys) {
+        val mine = localRows[work]
+        val theirs = remoteRows[work]
+        when {
+            theirs == null -> localWins++
+            mine == null -> remoteWins++
+            mine.version > theirs.version -> localWins++
+            theirs.version > mine.version -> remoteWins++
+        }
+    }
+    when {
+        remote.clearedThrough > local.clearedThrough -> remoteWins++
+        local.clearedThrough > remote.clearedThrough -> localWins++
+    }
+    return MergeDelta(localWins, remoteWins)
 }
 
 @Serializable
@@ -38,9 +86,11 @@ data class SeenWork(
     @SerialName("p") val pages: Set<Int> = emptySet(),
     @SerialName("d") val decision: ReadingDecisionVersion? = null,
     /** Logical last-change generation for this row; zero means "legacy / undated". */
-    @SerialName("v") val version: ReadingStamp = ReadingStamp()
+    @SerialName("v") val version: ReadingStamp = ReadingStamp(),
+    /** Last page opened for this work outside a batch. */
+    @SerialName("l") val lastPage: Int = 0
 ) {
-    init { require(pages.all { it >= 0 }) }
+    init { require(pages.all { it >= 0 } && lastPage >= 0) }
 }
 
 @Serializable
@@ -70,7 +120,8 @@ data class ReadingMarks(
                 pages = rows.flatMap { it.pages }.distinct().sorted().toSet(),
                 decision = rows.mapNotNull { it.decision }
                     .maxWithOrNull(compareBy({ it.version }, { it.decision.ordinal })),
-                version = rows.maxOf { it.version }
+                version = rows.maxOf { it.version },
+                lastPage = rows.maxByOrNull { it.version }?.lastPage ?: 0
             )
         }.sortedWith(compareBy({ it.work.kind }, { it.work.id }))
         return ReadingMarks(mergedWorks, tombstones, watermark)
@@ -99,9 +150,16 @@ data class ReadingReviewBatch(
     val source: String? = null,
     val order: List<ReadingWorkRef>,
     val current: Int = 0,
-    val pages: Map<Int, Int> = emptyMap()
+    val pages: Map<Int, Int> = emptyMap(),
+    /** Separate generation so a scroll-only edit cannot win the whole batch via positionVersion. */
+    @SerialName("sv") val viewportVersion: ReadingStamp = started,
+    @SerialName("si") val scrollIndex: Int = 0,
+    @SerialName("so") val scrollOffset: Int = 0
 ) {
-    init { require(id.isNotBlank() && order.isNotEmpty() && current in order.indices && pages.all { it.key in order.indices && it.value >= 0 }) }
+    init {
+        require(id.isNotBlank() && order.isNotEmpty() && current in order.indices &&
+            pages.all { it.key in order.indices && it.value >= 0 } && scrollIndex >= 0 && scrollOffset >= 0)
+    }
 }
 
 @Serializable
@@ -121,8 +179,17 @@ data class ReadingReviewState(
     fun merge(other: ReadingReviewState): ReadingReviewState {
         val closedIds = (closed + other.closed).sorted().toSet()
         val newest = listOfNotNull(latestStarted, other.latestStarted, batch?.origin, other.batch?.origin).maxOrNull()
-        val next = listOfNotNull(batch, other.batch).filter { it.origin == newest && it.id !in closedIds }
-            .maxByOrNull { it.positionVersion }
+        val candidates = listOfNotNull(batch, other.batch).filter { it.origin == newest && it.id !in closedIds }
+        val winner = candidates.maxByOrNull { it.positionVersion }
+        // Position and viewport merge independently; scroll never leaks between batch ids.
+        val next = winner?.let { w ->
+            val scroll = candidates.filter { it.id == w.id }.maxByOrNull { it.viewportVersion } ?: w
+            w.copy(
+                viewportVersion = maxOf(w.viewportVersion, scroll.viewportVersion),
+                scrollIndex = scroll.scrollIndex,
+                scrollOffset = scroll.scrollOffset
+            )
+        }
         val prefs = listOfNotNull(preferences, other.preferences).maxByOrNull { it.version }
         return ReadingReviewState(next, closedIds, prefs, newest)
     }

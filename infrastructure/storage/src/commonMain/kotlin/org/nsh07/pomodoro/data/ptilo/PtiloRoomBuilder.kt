@@ -13,5 +13,5 @@ fun buildPtiloRoomDatabase(
     .setDriver(driver)
     .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
     .setQueryCoroutineContext(Dispatchers.IO)
-    .addMigrations(PTILO_MIGRATION_1_2, PTILO_MIGRATION_2_3, PTILO_MIGRATION_3_4, PTILO_MIGRATION_4_5, PTILO_MIGRATION_5_6)
+    .addMigrations(PTILO_MIGRATION_1_2, PTILO_MIGRATION_2_3, PTILO_MIGRATION_3_4, PTILO_MIGRATION_4_5, PTILO_MIGRATION_5_6, PTILO_MIGRATION_6_7, PTILO_MIGRATION_7_8)
     .build()

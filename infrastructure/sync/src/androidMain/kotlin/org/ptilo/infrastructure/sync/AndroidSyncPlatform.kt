@@ -52,6 +52,7 @@ class AndroidSyncCredentialStore(
             readingSyncUrl = prefs.getString("reading_sync_url", "").orEmpty(),
             readingSyncPath = prefs.getString("reading_sync_path", "").orEmpty(),
             readingSyncRecommendations = prefs.getBoolean("reading_sync_recommendations", true),
+            readingSyncCollections = prefs.getBoolean("reading_sync_collections", true),
             githubToken = prefs.getString("github_token", "").orEmpty(),
             aiTranslateApiKey = prefs.getString("ai_translate_api_key", "").orEmpty()
         )
@@ -67,6 +68,7 @@ class AndroidSyncCredentialStore(
             .putString("reading_sync_url", credentials.readingSyncUrl)
             .putString("reading_sync_path", credentials.readingSyncPath)
             .putBoolean("reading_sync_recommendations", credentials.readingSyncRecommendations)
+            .putBoolean("reading_sync_collections", credentials.readingSyncCollections)
             .putString("github_token", credentials.githubToken.trim())
             .putString("ai_translate_api_key", credentials.aiTranslateApiKey.trim())
             .apply()

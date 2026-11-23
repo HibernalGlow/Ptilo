@@ -24,10 +24,13 @@ import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.HistoryRepository
+import org.ptilo.core.domain.PresetCollectionRepository
+import org.ptilo.core.domain.PresetCollectionSyncRepository
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.SyncConflictPolicy
 import org.ptilo.core.domain.SyncProviderType
+import org.ptilo.infrastructure.config.WidgetBoardJsonCodec
 import org.ptilo.infrastructure.sync.PtiloSyncCoordinator
 import org.ptilo.infrastructure.sync.createDefaultSyncCredentialStore
 import tomato.shared.generated.resources.Res
@@ -37,6 +40,7 @@ import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.github
 import tomato.shared.generated.resources.globe
+import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.info
 import tomato.shared.generated.resources.pfp
 import tomato.shared.generated.resources.refresh
@@ -68,16 +72,18 @@ internal fun PtiloSyncSettingsPane(
     onAccountRestored: () -> Unit = {},
     settingsRepository: SettingsRepository = koinInject(),
     historyRepository: HistoryRepository = koinInject(),
-    accountRepository: AccountRepository = koinInject()
+    accountRepository: AccountRepository = koinInject(),
+    presetCollectionRepository: PresetCollectionSyncRepository? = koinInject<PresetCollectionRepository>() as? PresetCollectionSyncRepository
 ) {
     val s = LocalPtiloStrings.current
     val scope = rememberCoroutineScope()
     val credentialStore = remember { createDefaultSyncCredentialStore() }
-    val coordinator = remember(settingsRepository, historyRepository, credentialStore, accountRepository) {
+    val coordinator = remember(settingsRepository, historyRepository, credentialStore, accountRepository, presetCollectionRepository) {
         PtiloSyncCoordinator(
             settingsRepository = settingsRepository,
             historyRepository = historyRepository,
             accountRepository = accountRepository,
+            presetCollectionRepository = presetCollectionRepository,
             credentialStore = credentialStore
         )
     }
@@ -124,9 +130,9 @@ internal fun PtiloSyncSettingsPane(
     val jumpSections = remember {
         listOf(
             SettingJumpSection("导出", 0, Res.drawable.backup),
-            SettingJumpSection("导入", 5, Res.drawable.restore),
-            SettingJumpSection("同步配置", 8, Res.drawable.globe),
-            SettingJumpSection("JSON 互导", 16, Res.drawable.info)
+            SettingJumpSection("导入", 7, Res.drawable.restore),
+            SettingJumpSection("同步配置", 11, Res.drawable.globe),
+            SettingJumpSection("JSON 互导", 19, Res.drawable.info)
         )
     }
 
@@ -156,7 +162,7 @@ internal fun PtiloSyncSettingsPane(
                 title = "包含下载的作品文件",
                 description = "导出时一并打包已下载的插画与漫画文件",
                 index = 0,
-                count = 3,
+                count = 5,
                 onCheckedChange = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncIncludeDownloadsInZip = it))) }
             )
         }
@@ -167,8 +173,19 @@ internal fun PtiloSyncSettingsPane(
                 title = "包含当前 Pixiv 账号",
                 description = "将当前账号的 Token 写入备份，换设备导入后可免登录恢复；备份文件请妥善保管",
                 index = 1,
-                count = 3,
+                count = 5,
                 onCheckedChange = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncIncludeAccount = it))) }
+            )
+        }
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.syncIncludeWidgetLayouts,
+                icon = Res.drawable.grid_view,
+                title = "包含小组件布局",
+                description = "同步与导出时包含「我的 / 发现 / 数据中心 / 推荐画师」小组件排布；关闭时自动保护本机布局不被覆盖",
+                index = 2,
+                count = 5,
+                onCheckedChange = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncIncludeWidgetLayouts = it))) }
             )
         }
         item {
@@ -184,7 +201,12 @@ internal fun PtiloSyncSettingsPane(
                         val dest = File(outDir, "ptilo-backup-$stamp.zip")
                         val res = coordinator.exportZip(dest, settings)
                         res.onSuccess { f ->
-                            statusMessage = "已导出 ZIP 备份：${f.absolutePath}"
+                            val widgetHint = if (settings.syncIncludeWidgetLayouts) {
+                                "（含 ${settings.ptiloExtensions.widgetBoards.size} 个小组件面板）"
+                            } else {
+                                "（不含小组件布局）"
+                            }
+                            statusMessage = "已导出 ZIP 备份$widgetHint：${f.absolutePath}"
                             statusIsError = false
                         }.onFailure { err ->
                             statusMessage = "导出失败：${err.message}"
@@ -195,15 +217,47 @@ internal fun PtiloSyncSettingsPane(
                 },
                 leadingContent = { Icon(painterResource(Res.drawable.backup), contentDescription = null) },
                 content = { Text("导出数据") },
-                supportingContent = { Text("将设置、预设、历史与数据打包为 zip") },
+                supportingContent = { Text("将设置、小组件布局、预设、历史与数据打包为 zip") },
                 trailingContent = { Text(">", style = typography.titleMedium, color = colorScheme.onSurfaceVariant) },
                 colors = listItemColors,
-                shapes = segmentedListItemShapes(2, 3)
+                shapes = segmentedListItemShapes(3, 5)
+            )
+        }
+        item {
+            SegmentedListItem(
+                onClick = {
+                    if (busy) return@SegmentedListItem
+                    busy = true
+                    statusMessage = "正在导出小组件布局 JSON..."
+                    statusIsError = false
+                    scope.launch {
+                        runCatching {
+                            val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+                            val outDir = File(System.getProperty("user.home"), "Downloads").also { it.mkdirs() }
+                            val dest = File(outDir, "ptilo-widget-boards-$stamp.json")
+                            dest.writeText(WidgetBoardJsonCodec.exportToJson(settings.ptiloExtensions.widgetBoards))
+                            dest
+                        }.onSuccess { f ->
+                            statusMessage = "已导出 ${settings.ptiloExtensions.widgetBoards.size} 个小组件面板布局：${f.absolutePath}"
+                            statusIsError = false
+                        }.onFailure { err ->
+                            statusMessage = "导出小组件布局失败：${err.message}"
+                            statusIsError = true
+                        }
+                        busy = false
+                    }
+                },
+                leadingContent = { Icon(painterResource(Res.drawable.grid_view), contentDescription = null) },
+                content = { Text("单独导出小组件布局") },
+                supportingContent = { Text("仅导出我的 / 发现 / 数据中心 / 推荐画师的排布配置（JSON）") },
+                trailingContent = { Text(">", style = typography.titleMedium, color = colorScheme.onSurfaceVariant) },
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(4, 5)
             )
         }
         item { Spacer(Modifier.height(14.dp)) }
 
-        // 4: 导入分区
+        // 7: 导入分区
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -223,7 +277,7 @@ internal fun PtiloSyncSettingsPane(
                 supportingContent = { Text("从 zip 文件恢复设置与同步数据") },
                 trailingContent = { Text(">", style = typography.titleMedium, color = colorScheme.onSurfaceVariant) },
                 colors = listItemColors,
-                shapes = segmentedListItemShapes(0, 1)
+                shapes = segmentedListItemShapes(0, 2)
             )
             if (showZipPathDialog) {
                 var zipPath by remember { mutableStateOf(File(System.getProperty("user.home"), "Downloads").absolutePath) }
@@ -251,7 +305,12 @@ internal fun PtiloSyncSettingsPane(
                                         res.onSuccess { restored ->
                                             onUpdateSettings(restored)
                                             onAccountRestored()
-                                            statusMessage = "已成功从 ZIP 恢复设置与元数据"
+                                            val widgetHint = if (settings.syncIncludeWidgetLayouts) {
+                                                " · 小组件面板 ${restored.ptiloExtensions.widgetBoards.size}"
+                                            } else {
+                                                "（已保留本机小组件布局）"
+                                            }
+                                            statusMessage = "已成功从 ZIP 恢复设置与元数据$widgetHint"
                                             statusIsError = false
                                         }.onFailure { err ->
                                             statusMessage = "ZIP 恢复失败：${err.message}"
@@ -267,6 +326,71 @@ internal fun PtiloSyncSettingsPane(
                     dismissButton = {
                         PtiloDisableSelection {
                             TextButton(onClick = { showZipPathDialog = false }) { Text("取消") }
+                        }
+                    }
+                )
+            }
+        }
+        item {
+            var showWidgetJsonDialog by remember { mutableStateOf(false) }
+            SegmentedListItem(
+                onClick = { showWidgetJsonDialog = true },
+                leadingContent = { Icon(painterResource(Res.drawable.grid_view), contentDescription = null) },
+                content = { Text("单独恢复小组件布局") },
+                supportingContent = { Text("从独立小组件 JSON 或完整 Ptilo 设置 JSON 中提取并恢复排布") },
+                trailingContent = { Text(">", style = typography.titleMedium, color = colorScheme.onSurfaceVariant) },
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(1, 2)
+            )
+            if (showWidgetJsonDialog) {
+                var widgetJsonPath by remember { mutableStateOf(File(System.getProperty("user.home"), "Downloads").absolutePath) }
+                AlertDialog(
+                    onDismissRequest = { showWidgetJsonDialog = false },
+                    shape = shapes.extraLargeIncreased,
+                    title = { Text("恢复小组件布局 JSON", style = typography.titleLargeEmphasized) },
+                    text = {
+                        OutlinedTextField(
+                            value = widgetJsonPath,
+                            onValueChange = { widgetJsonPath = it },
+                            label = { Text("小组件布局或完整设置 JSON 文件路径") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
+                    confirmButton = {
+                        PtiloDisableSelection {
+                            Button(
+                                onClick = {
+                                    showWidgetJsonDialog = false
+                                    busy = true
+                                    scope.launch {
+                                        runCatching {
+                                            val file = File(widgetJsonPath.trim())
+                                            require(file.exists() && file.isFile) { "文件不存在：${file.absolutePath}" }
+                                            val parsed = WidgetBoardJsonCodec.importFromJson(file.readText())
+                                                ?: error("JSON 中未找到有效的小组件布局 (widgetBoards)")
+                                            parsed
+                                        }.onSuccess { boards ->
+                                            val updated = settings.copy(
+                                                ptiloExtensions = settings.ptiloExtensions.copy(widgetBoards = boards)
+                                            )
+                                            onUpdateSettings(updated)
+                                            statusMessage = "已恢复 ${boards.size} 个小组件面板布局"
+                                            statusIsError = false
+                                        }.onFailure { err ->
+                                            statusMessage = "小组件布局恢复失败：${err.message}"
+                                            statusIsError = true
+                                        }
+                                        busy = false
+                                    }
+                                },
+                                shape = CircleShape
+                            ) { Text("开始恢复") }
+                        }
+                    },
+                    dismissButton = {
+                        PtiloDisableSelection {
+                            TextButton(onClick = { showWidgetJsonDialog = false }) { Text("取消") }
                         }
                     }
                 )
@@ -651,6 +775,23 @@ internal fun PtiloSyncSettingsPane(
                                     onClick = { jsonText = onExportJson() },
                                     shape = CircleShape
                                 ) { Text(s.exportJsonBtn) }
+                                OutlinedButton(
+                                    onClick = {
+                                        val boards = WidgetBoardJsonCodec.importFromJson(jsonText)
+                                        if (boards != null) {
+                                            onUpdateSettings(
+                                                settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(widgetBoards = boards))
+                                            )
+                                            statusMessage = "已仅恢复 ${boards.size} 个小组件面板布局"
+                                            statusIsError = false
+                                        } else {
+                                            statusMessage = "未在 JSON 中找到有效的小组件布局 (widgetBoards)"
+                                            statusIsError = true
+                                        }
+                                    },
+                                    enabled = jsonText.isNotBlank(),
+                                    shape = CircleShape
+                                ) { Text("仅恢复小组件") }
                             }
                         }
                     }

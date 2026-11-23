@@ -62,6 +62,45 @@ class ReadingMarksTombstoneTest {
         assertEquals(ab, ab.merge(ab))
     }
 
+    @Test fun `lastPage comes from the highest version row and is cleared by a tombstone`() {
+        val old = ReadingMarks(listOf(row(image, setOf(0), 5).copy(lastPage = 2)))
+        val newer = ReadingMarks(listOf(row(image, setOf(0), 9).copy(lastPage = 4)))
+        assertEquals(4, old.merge(newer).works.single().lastPage)
+        assertEquals(4, newer.merge(old).works.single().lastPage)
+
+        val reset = ReadingMarks(cleared = listOf(ReadingTombstone(image, ReadingStamp(20, "a"))))
+        assertTrue(reset.merge(ReadingMarks(listOf(row(image, setOf(0), 9).copy(lastPage = 4)))).works.isEmpty())
+    }
+
+    @Test fun `same millisecond edits are ordered by the logical counter`() {
+        val first = ReadingStamp(100, "a").advance(100)
+        val second = first.advance(100)
+        val otherDevice = ReadingStamp(100, "b")
+        assertTrue(second > first)
+        // The counter outranks the device tie-break, so a second edit beats any same-tick first edit.
+        assertTrue(second > otherDevice)
+        assertEquals(100L, second.tick)
+        assertEquals(1, first.counter)
+        assertEquals(2, second.counter)
+    }
+
+    @Test fun `observing a remote stamp advances the local clock past it`() {
+        val remote = ReadingStamp(500, "b", 3)
+        val clock = ReadingStamp(100, "a").observe(remote).advance(120)
+        assertTrue(clock > remote)
+        assertEquals("a", clock.device)
+        assertEquals(500L, clock.tick)
+        assertEquals(4, clock.counter)
+    }
+
+    @Test fun `merge delta counts each winning side once per work`() {
+        val local = ReadingMarks(listOf(row(image, setOf(0), 5), row(other, setOf(0), 3)))
+        val remote = ReadingMarks(listOf(row(image, setOf(0), 4), row(novel, setOf(0), 7)))
+        val delta = readingMergeDelta(local, remote)
+        assertEquals(2, delta.localWins)
+        assertEquals(1, delta.remoteWins)
+    }
+
     @Test fun `missing new fields decode as defaults so old cloud files remain readable`() {
         val json = Json { ignoreUnknownKeys = true }
         val old = """{"works":[{"w":{"k":"i","i":1},"p":[0]}]}"""

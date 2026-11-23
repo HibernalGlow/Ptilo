@@ -2,6 +2,9 @@ package org.nsh07.pomodoro.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -29,18 +32,25 @@ import org.nsh07.pomodoro.ui.reader.ReaderStore
 import org.nsh07.pomodoro.ui.reader.importedReaderRevision
 import org.nsh07.pomodoro.ui.reader.readerSyncRevision
 import org.nsh07.pomodoro.ui.stats.PtiloStatsTracker
+import org.nsh07.pomodoro.ui.stats.StatisticsSyncAdapter
+import org.nsh07.pomodoro.ui.stats.importedStatisticsRevision
 import org.ptilo.core.application.statistics.StatisticsUseCases
 import org.ptilo.core.domain.AccountRepository
+import org.ptilo.core.domain.PresetCollectionRepository
+import org.ptilo.core.domain.PresetCollectionSyncArchive
+import org.ptilo.core.domain.PresetCollectionSyncRepository
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.RecommendationHistoryRepository
 import org.ptilo.core.domain.RecommendationSyncArchive
 import org.ptilo.core.domain.RecommendationSyncRepository
 import org.ptilo.core.domain.currentTimeMillis
+import org.ptilo.core.domain.statistics.StatisticsRepository
 import org.ptilo.infrastructure.sync.ReadingCloudSync
 import org.ptilo.infrastructure.sync.ReadingMarks
 import org.ptilo.infrastructure.sync.ReadingReviewState
 import org.ptilo.infrastructure.sync.ReadingSyncLocal
 import org.ptilo.infrastructure.sync.ReaderSyncArchive
+import org.ptilo.infrastructure.sync.StatisticsSyncArchive
 import org.ptilo.infrastructure.sync.createDefaultSyncCredentialStore
 
 internal object PtiloReadingSyncRuntime {
@@ -51,6 +61,84 @@ internal object PtiloReadingSyncRuntime {
 
     fun refreshCredentials() { credentialsChanged.update { it + 1 } }
     fun request(accountId: Long) { requests.trySend(accountId) }
+}
+
+internal data class PtiloQuickSyncController(
+    val isSyncing: Boolean,
+    val triggerSync: () -> Unit
+)
+
+@Composable
+internal fun rememberPtiloQuickSyncController(
+    accountId: Long?,
+    settings: PtiloSettings,
+    onSettingsUpdated: (PtiloSettings) -> Unit,
+    onShowMessage: (String) -> Unit
+): PtiloQuickSyncController {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val settingsRepository = koinInject<org.ptilo.core.domain.SettingsRepository>()
+    val historyRepository = koinInject<org.ptilo.core.domain.HistoryRepository>()
+    val accountRepository = koinInject<AccountRepository>()
+    val collectionRepository = koinInject<org.ptilo.core.domain.PresetCollectionRepository>()
+        as? org.ptilo.core.domain.PresetCollectionSyncRepository
+    val credentialStore = androidx.compose.runtime.remember { createDefaultSyncCredentialStore() }
+    val coordinator = androidx.compose.runtime.remember(
+        settingsRepository, historyRepository, credentialStore, accountRepository, collectionRepository
+    ) {
+        org.ptilo.infrastructure.sync.PtiloSyncCoordinator(
+            settingsRepository = settingsRepository,
+            historyRepository = historyRepository,
+            accountRepository = accountRepository,
+            presetCollectionRepository = collectionRepository,
+            credentialStore = credentialStore
+        )
+    }
+    var cloudBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val readingStatus by PtiloReadingSyncRuntime.status.collectAsState()
+    val readingBusy = readingStatus.busy && readingStatus.accountId == accountId
+    val isSyncing = cloudBusy || readingBusy
+    val latestSettings by androidx.compose.runtime.rememberUpdatedState(settings)
+    val latestAccountId by androidx.compose.runtime.rememberUpdatedState(accountId)
+
+    return PtiloQuickSyncController(
+        isSyncing = isSyncing,
+        triggerSync = {
+            if (isSyncing) {
+                onShowMessage("正在同步中…")
+            } else {
+                val curSettings = latestSettings
+                val curAccountId = latestAccountId
+                val hasCloudSync = curSettings.syncProvider != org.ptilo.core.domain.SyncProviderType.NONE
+                val hasReadingSync = curAccountId != null && credentialStore.load().readingSyncAccountId == curAccountId
+                if (!hasCloudSync && !hasReadingSync) {
+                    onShowMessage("请先在「设置 → 同步」中配置同步服务")
+                } else {
+                    if (hasReadingSync && curAccountId != null) {
+                        PtiloReadingSyncRuntime.request(curAccountId)
+                    }
+                    if (hasCloudSync) {
+                        cloudBusy = true
+                        onShowMessage("正在同步云端数据…")
+                        scope.launch {
+                            try {
+                                val (res, updated) = coordinator.syncNow(curSettings)
+                                onSettingsUpdated(updated)
+                                onShowMessage(res.message)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                onShowMessage("同步失败：${e.message ?: "请检查网络或配置"}")
+                            } finally {
+                                cloudBusy = false
+                            }
+                        }
+                    } else {
+                        onShowMessage("已触发阅读与采集同步…")
+                    }
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -65,8 +153,10 @@ internal fun PtiloPanelServices(accountId: Long?, settings: PtiloSettings, stati
 private fun PtiloReadingSyncHost(accountId: Long?, url: String, path: String) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val repository = koinInject<RecommendationHistoryRepository>() as? RecommendationSyncRepository
+    val collectionRepository = koinInject<PresetCollectionRepository>() as? PresetCollectionSyncRepository
     val accounts = koinInject<AccountRepository>()
-    LaunchedEffect(lifecycle, accountId, url, path, repository, accounts) {
+    val statisticsRepository = koinInject<StatisticsRepository>()
+    LaunchedEffect(lifecycle, accountId, url, path, repository, collectionRepository, accounts, statisticsRepository) {
         PtiloReadingSyncRuntime.status.value = PtiloReadingSyncRuntime.Status()
         if (accountId == null) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -81,7 +171,7 @@ private fun PtiloReadingSyncHost(accountId: Long?, url: String, path: String) {
                         "WebDAV 地址或路径已变更，请关闭后重新开启阅读同步", error = true)
                     return@collectLatest
                 }
-                val cloud = try { ReadingCloudSync(url, path, credentials, ReadingSyncLocalState(repository)) }
+                val cloud = try { ReadingCloudSync(url, path, credentials, ReadingSyncLocalState(repository, collectionRepository, statisticsRepository)) }
                 catch (_: IllegalArgumentException) {
                     PtiloReadingSyncRuntime.status.value = PtiloReadingSyncRuntime.Status(accountId, "请检查 HTTPS WebDAV 地址和恢复密钥", error = true)
                     return@collectLatest
@@ -93,17 +183,18 @@ private fun PtiloReadingSyncHost(accountId: Long?, url: String, path: String) {
                     launch { for (requested in PtiloReadingSyncRuntime.requests) if (requested == accountId) signals.trySend(Unit) }
                     launch {
                         val historyChanges = if (credentials.readingSyncRecommendations) repository?.recommendationSyncChanges else null
-                        merge(localReadingRevision, historyChanges ?: emptyFlow(), readerSyncRevision).filter { it == accountId }
+                        val collectionChanges = if (credentials.readingSyncCollections) collectionRepository?.presetCollectionSyncChanges else null
+                        merge(localReadingRevision, historyChanges ?: emptyFlow(), collectionChanges ?: emptyFlow(), readerSyncRevision).filter { it == accountId }
                             .debounce(5_000L).collect { signals.trySend(Unit) }
                     }
                     for (signal in signals) {
-                        PtiloReadingSyncRuntime.status.value = PtiloReadingSyncRuntime.Status(accountId, "正在同步阅读记录…", busy = true)
+                        PtiloReadingSyncRuntime.status.value = PtiloReadingSyncRuntime.Status(accountId, "正在同步阅读与采集记录…", busy = true)
                         try {
-                            cloud.sync(accountId, credentials.readingSyncRecommendations) {
+                            val delta = cloud.sync(accountId, credentials.readingSyncRecommendations, credentials.readingSyncCollections) {
                                 this@session.isActive && PtiloReadingSyncRuntime.credentialsChanged.value == revision &&
                                     accounts.getActiveAccount()?.userId == accountId
                             }
-                            PtiloReadingSyncRuntime.status.value = PtiloReadingSyncRuntime.Status(accountId, "阅读记录已同步")
+                            PtiloReadingSyncRuntime.status.value = PtiloReadingSyncRuntime.Status(accountId, delta.statusText())
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -121,12 +212,30 @@ private fun Exception.readingSyncMessage(): String = when (this) {
     else -> "阅读同步未完成，请检查 WebDAV 连接或文件；本机记录仍保留"
 }
 
-private class ReadingSyncLocalState(private val repository: RecommendationSyncRepository?) : ReadingSyncLocal {
+private fun org.ptilo.infrastructure.sync.MergeDelta.statusText(): String = when {
+    isEmpty -> "阅读记录已同步"
+    remoteWins == 0 -> "阅读记录已同步 · 本机覆盖 $localWins 项"
+    localWins == 0 -> "阅读记录已同步 · 云端并入 $remoteWins 项"
+    else -> "阅读记录已同步 · 本机覆盖 $localWins 项 · 云端并入 $remoteWins 项"
+}
+
+private class ReadingSyncLocalState(
+    private val repository: RecommendationSyncRepository?,
+    private val collectionRepository: PresetCollectionSyncRepository?,
+    statisticsRepository: StatisticsRepository
+) : ReadingSyncLocal {
     private var lastRecommendations: RecommendationSyncArchive? = null
+    private var lastCollections: PresetCollectionSyncArchive? = null
     private val readerStore = ReaderStore()
     private var lastReader: ReaderSyncArchive? = null
+    private val statisticsAdapter = StatisticsSyncAdapter(statisticsRepository)
+    private var lastStatistics: StatisticsSyncArchive? = null
+    private var pendingDelta = org.ptilo.infrastructure.sync.MergeDelta()
+
     override suspend fun mergeMarks(accountId: Long, remote: ReadingMarks): ReadingMarks =
-        quickReviewTransaction { it.mergeCloudMarks(accountId, remote) }.also { invalidateReviewMarks() }
+        quickReviewTransaction { store ->
+            store.mergeCloudMarks(accountId, remote) { pendingDelta += it }
+        }.also { invalidateReviewMarks() }
 
     override suspend fun mergeReview(accountId: Long, remote: ReadingReviewState): ReadingReviewState =
         quickReviewTransaction { store ->
@@ -148,5 +257,32 @@ private class ReadingSyncLocalState(private val repository: RecommendationSyncRe
         if (remote != ReaderSyncArchive() && lastReader != result) importedReaderRevision.update { it + 1 }
         lastReader = result
         return result
+    }
+
+    override suspend fun mergeStatistics(accountId: Long, remote: StatisticsSyncArchive): StatisticsSyncArchive {
+        val result = statisticsAdapter.mergeArchive(accountId, remote, currentTimeMillis())
+        if (remote != StatisticsSyncArchive() && lastStatistics != result) importedStatisticsRevision.update { it + 1 }
+        lastStatistics = result
+        return result
+    }
+
+    override suspend fun mergeCollections(accountId: Long, remote: PresetCollectionSyncArchive): PresetCollectionSyncArchive {
+        val merge = collectionRepository?.mergeCollectionArchiveWithDelta(accountId, remote, currentTimeMillis())
+            ?: return remote
+        pendingDelta += org.ptilo.infrastructure.sync.MergeDelta(
+            localWins = merge.delta.localWins,
+            remoteWins = merge.delta.remoteWins
+        )
+        if (remote != PresetCollectionSyncArchive() && lastCollections != merge.archive) {
+            importedCollectionsRevision.update { version -> version + 1 }
+        }
+        lastCollections = merge.archive
+        return merge.archive
+    }
+
+    override fun takeMergeDelta(): org.ptilo.infrastructure.sync.MergeDelta {
+        val delta = pendingDelta
+        pendingDelta = org.ptilo.infrastructure.sync.MergeDelta()
+        return delta
     }
 }

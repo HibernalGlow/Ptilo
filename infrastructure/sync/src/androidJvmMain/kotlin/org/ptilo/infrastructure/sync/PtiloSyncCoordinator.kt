@@ -6,11 +6,14 @@ import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.HistoryRepository
 import org.ptilo.core.domain.MuteRepository
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.PresetCollectionSyncArchive
+import org.ptilo.core.domain.PresetCollectionSyncRepository
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.SyncConflictPolicy
 import org.ptilo.core.domain.SyncProviderType
 import org.ptilo.core.domain.WatchLaterRepository
 import org.ptilo.infrastructure.config.ShaftSettingsCompat
+import org.ptilo.infrastructure.config.WidgetBoardJsonCodec
 import java.io.File
 
 /**
@@ -24,6 +27,7 @@ class PtiloSyncCoordinator(
     private val watchLaterRepository: WatchLaterRepository? = null,
     private val muteRepository: MuteRepository? = null,
     private val accountRepository: AccountRepository? = null,
+    private val presetCollectionRepository: PresetCollectionSyncRepository? = null,
     val credentialStore: PtiloSyncCredentialStore = createDefaultSyncCredentialStore(),
     private val webDavClient: WebDavSyncClient = WebDavSyncClient(),
     private val githubClient: GitHubRepoSyncClient = GitHubRepoSyncClient()
@@ -31,12 +35,19 @@ class PtiloSyncCoordinator(
 
     fun buildLocalEnvelope(
         settings: PtiloSettings = settingsRepository.load(),
-        includeAccount: Boolean = false
+        includeAccount: Boolean = false,
+        presetCollections: PresetCollectionSyncArchive? = null
     ): PtiloSyncEnvelope {
         val now = System.currentTimeMillis()
         val account = if (includeAccount) accountRepository?.getActiveAccount() else null
+        // 当关闭「包含小组件布局」时，避免通用设置 JSON 附带本机 widgetBoards
+        val settingsForExport = if (settings.syncIncludeWidgetLayouts) {
+            settings
+        } else {
+            settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(widgetBoards = emptyMap()))
+        }
         val settingsJson = if (settings.syncIncludeSettings || account != null) {
-            ShaftSettingsCompat.exportToJson(settings, includeDesktopSection = true, account = account)
+            ShaftSettingsCompat.exportToJson(settingsForExport, includeDesktopSection = true, account = account)
         } else null
 
         return PtiloSyncEnvelope(
@@ -45,13 +56,15 @@ class PtiloSyncCoordinator(
             deviceId = "${System.getProperty("os.name").orEmpty()}-${System.getProperty("user.name").orEmpty()}".ifBlank { "ptilo" },
             exportedAt = now,
             settingsJson = settingsJson,
+            widgetBoards = if (settings.syncIncludeWidgetLayouts) settings.ptiloExtensions.widgetBoards else emptyMap(),
             searchPresets = if (settings.syncIncludeSearchPresets) settings.searchPresets else emptyList(),
             browseHistory = if (settings.syncIncludeHistory) historyRepository?.listRecent(200).orEmpty() else emptyList(),
             watchLater = if (settings.syncIncludeWatchLater) watchLaterRepository?.listWatchLater(300, 0).orEmpty() else emptyList(),
             mutedTags = if (settings.syncIncludeMutes) muteRepository?.getMutedTags().orEmpty() else emptyList(),
             mutedUsers = if (settings.syncIncludeMutes) muteRepository?.getMutedUsers().orEmpty() else emptyList(),
             mutedWorks = if (settings.syncIncludeMutes) muteRepository?.getMutedWorks().orEmpty() else emptyList(),
-            pinnedAuthors = settings.pinnedAuthors
+            pinnedAuthors = settings.pinnedAuthors,
+            presetCollections = presetCollections?.takeIf { settings.syncIncludeCollections }
         )
     }
 
@@ -61,6 +74,7 @@ class PtiloSyncCoordinator(
         restoreAccount: Boolean = false
     ): PtiloSettings {
         var nextSettings = currentSettings
+        val preservedLocalWidgetBoards = currentSettings.ptiloExtensions.widgetBoards
         val imported = envelope.settingsJson
             ?.takeIf { it.isNotBlank() }
             ?.let { ShaftSettingsCompat.importFromJson(it) }
@@ -68,7 +82,7 @@ class PtiloSyncCoordinator(
             imported?.account?.let { accountRepository?.saveAndActivate(it) }
         }
         if (currentSettings.syncIncludeSettings && imported != null) {
-            // 保留本机同步配置字段避免被旧配置覆盖掉当前同步通道
+            // 保留本机同步配置字段避免被旧配置覆盖掉当前同步通道与小组件开关
             nextSettings = imported.settings.let { current ->
                 current.copy(
                     sync = current.sync.copy(
@@ -81,15 +95,29 @@ class PtiloSyncCoordinator(
                         syncGithubRepo = currentSettings.syncGithubRepo,
                         syncGithubBranch = currentSettings.syncGithubBranch,
                         syncGithubFilePath = currentSettings.syncGithubFilePath,
+                        syncIncludeWidgetLayouts = currentSettings.syncIncludeWidgetLayouts,
                     ),
                 )
             }
         }
+        if (currentSettings.syncIncludeWidgetLayouts) {
+            // 优先使用独立 widgetBoards 字段，并向后兼容旧版仅存于 settingsJson 内的布局
+            val incomingBoards = envelope.widgetBoards.ifEmpty {
+                imported?.settings?.ptiloExtensions?.widgetBoards.orEmpty()
+            }
+            if (incomingBoards.isNotEmpty()) {
+                nextSettings = nextSettings.copy(
+                    ptiloExtensions = nextSettings.ptiloExtensions.copy(widgetBoards = incomingBoards)
+                )
+            }
+        } else {
+            // 关闭「包含小组件布局」时自动保护本机排布不被通用设置覆盖
+            nextSettings = nextSettings.copy(
+                ptiloExtensions = nextSettings.ptiloExtensions.copy(widgetBoards = preservedLocalWidgetBoards)
+            )
+        }
         if (currentSettings.syncIncludeSearchPresets && envelope.searchPresets.isNotEmpty()) {
             nextSettings = nextSettings.copy(search = nextSettings.search.copy(searchPresets = envelope.searchPresets))
-        }
-        if (envelope.pinnedAuthors.isNotEmpty()) {
-            nextSettings = nextSettings.copy(bookmarks = nextSettings.bookmarks.copy(pinnedAuthors = envelope.pinnedAuthors))
         }
         if (envelope.pinnedAuthors.isNotEmpty()) {
             nextSettings = nextSettings.copy(bookmarks = nextSettings.bookmarks.copy(pinnedAuthors = envelope.pinnedAuthors))
@@ -136,7 +164,12 @@ class PtiloSyncCoordinator(
             return@withContext PtiloSyncResult(false, SyncDirection.NO_OP, "尚未启用云同步服务", timestamp = now) to settings
         }
 
-        val local = buildLocalEnvelope(settings)
+        val accountId = accountRepository?.getActiveAccount()?.userId
+        val collectionsEnabled = settings.syncIncludeCollections && presetCollectionRepository != null && accountId != null
+        var local = buildLocalEnvelope(settings)
+        if (collectionsEnabled) {
+            local = local.copy(presetCollections = presetCollectionRepository!!.captureCollectionArchive(accountId!!, now))
+        }
 
         val pullResult = when (settings.syncProvider) {
             SyncProviderType.WEBDAV -> webDavClient.pull(settings.syncWebDavUrl, settings.syncWebDavRemotePath, creds)
@@ -148,16 +181,40 @@ class PtiloSyncCoordinator(
             return@withContext PtiloSyncResult(false, SyncDirection.NO_OP, "拉取远端失败：${err.message}", timestamp = now) to settings
         }
 
+        var delta: PtiloSyncDelta? = null
         val (merged, direction) = if (!remotePayload.exists || remotePayload.envelope == null) {
             local to SyncDirection.PUSH
         } else {
-            val m = PtiloSyncMergeEngine.merge(local, remotePayload.envelope, policy, now)
+            // 兼容旧版仅存于 settingsJson 的远端信封
+            val remoteNormalized = if (remotePayload.envelope.widgetBoards.isEmpty() && !remotePayload.envelope.settingsJson.isNullOrBlank()) {
+                val legacyBoards = WidgetBoardJsonCodec.importFromJson(remotePayload.envelope.settingsJson).orEmpty()
+                if (legacyBoards.isNotEmpty()) remotePayload.envelope.copy(widgetBoards = legacyBoards) else remotePayload.envelope
+            } else {
+                remotePayload.envelope
+            }
+            // 采集归档由仓储做条目级合并（含删除墓碑），引擎只负责搬运。
+            val mergedCollections = if (collectionsEnabled) {
+                presetCollectionRepository!!.mergeCollectionArchive(
+                    accountId!!,
+                    remoteNormalized.presetCollections ?: PresetCollectionSyncArchive(),
+                    now
+                )
+            } else null
+            val baseMerged = PtiloSyncMergeEngine.merge(local, remoteNormalized, policy, now)
+            // 本机关闭「包含小组件布局」时，避免以空列表覆盖远端其他设备已保存的小组件排布
+            val m = if (!settings.syncIncludeWidgetLayouts && remoteNormalized.widgetBoards.isNotEmpty()) {
+                baseMerged.copy(widgetBoards = remoteNormalized.widgetBoards)
+            } else {
+                baseMerged
+            }
+            val withCollections = if (mergedCollections != null) m.copy(presetCollections = mergedCollections) else m
             val dir = when (policy) {
                 SyncConflictPolicy.PREFER_LOCAL -> SyncDirection.PUSH
                 SyncConflictPolicy.PREFER_REMOTE -> SyncDirection.PULL
                 SyncConflictPolicy.MERGE_THREE_WAY -> SyncDirection.MERGE
             }
-            m to dir
+            if (dir == SyncDirection.MERGE) delta = PtiloSyncMergeEngine.diff(local, remoteNormalized)
+            withCollections to dir
         }
 
         val pushResult = when (settings.syncProvider) {
@@ -184,7 +241,19 @@ class PtiloSyncCoordinator(
         }
 
         val applied = applyEnvelopeToLocal(merged, settings)
-        val summary = "${direction.label}成功 · 预设 ${merged.searchPresets.size} · 历史 ${merged.browseHistory.size} · 稍后再看 ${merged.watchLater.size}"
+        val widgetSummary = if (settings.syncIncludeWidgetLayouts) {
+            " · 小组件面板 ${merged.widgetBoards.size}"
+        } else {
+            ""
+        }
+        val collectionsSummary = merged.presetCollections
+            ?.takeIf { collectionsEnabled }
+            ?.let { " · 采集 ${it.works.size}" }
+            .orEmpty()
+        val deltaSummary = delta?.takeUnless { it.isEmpty }?.let {
+            " · 本机覆盖 ${it.localWins} 项 · 云端并入 ${it.remoteWins} 项"
+        }.orEmpty()
+        val summary = "${direction.label}成功 · 预设 ${merged.searchPresets.size} · 历史 ${merged.browseHistory.size} · 稍后再看 ${merged.watchLater.size}$widgetSummary$collectionsSummary$deltaSummary"
         val finalSettings = applied.copy(
             sync = applied.sync.copy(syncLastTimestamp = now, syncLastSummary = summary),
         )
@@ -202,7 +271,12 @@ class PtiloSyncCoordinator(
 
     suspend fun exportZip(destZip: File, settings: PtiloSettings = settingsRepository.load()): Result<File> =
         withContext(Dispatchers.IO) {
-            val env = buildLocalEnvelope(settings, includeAccount = settings.syncIncludeAccount)
+            val now = System.currentTimeMillis()
+            val accountId = accountRepository?.getActiveAccount()?.userId
+            val collections = if (settings.syncIncludeCollections && presetCollectionRepository != null && accountId != null) {
+                presetCollectionRepository.captureCollectionArchive(accountId, now)
+            } else null
+            val env = buildLocalEnvelope(settings, includeAccount = settings.syncIncludeAccount, presetCollections = collections)
             val downloadsDir = if (settings.syncIncludeDownloadsInZip) {
                 if (settings.desktopDownloadDir.isNotBlank()) File(settings.desktopDownloadDir)
                 else File(System.getProperty("user.home"), "Downloads/PtiloDownloads")
@@ -215,7 +289,13 @@ class PtiloSyncCoordinator(
             val restoreDir = if (settings.desktopDownloadDir.isNotBlank()) File(settings.desktopDownloadDir)
             else File(System.getProperty("user.home"), "Downloads/PtiloDownloads")
             PtiloZipBackupEngine.importFromZip(sourceZip, restoreDir).map { env ->
-                applyEnvelopeToLocal(env, settings, restoreAccount = true)
+                val applied = applyEnvelopeToLocal(env, settings, restoreAccount = true)
+                val accountId = accountRepository?.getActiveAccount()?.userId
+                val collections = env.presetCollections
+                if (collections != null && presetCollectionRepository != null && accountId != null) {
+                    presetCollectionRepository.mergeCollectionArchive(accountId, collections, System.currentTimeMillis())
+                }
+                applied
             }
         }
 }

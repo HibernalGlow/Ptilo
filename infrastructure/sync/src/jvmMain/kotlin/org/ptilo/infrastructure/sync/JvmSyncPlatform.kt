@@ -34,6 +34,7 @@ class DesktopSyncCredentialStore(
                 readingSyncUrl = props.getProperty("reading.url", ""),
                 readingSyncPath = props.getProperty("reading.path", ""),
                 readingSyncRecommendations = props.getProperty("reading.recommendations", "true").toBoolean(),
+                readingSyncCollections = props.getProperty("reading.collections", "true").toBoolean(),
                 githubToken = props.getProperty("github.token", ""),
                 aiTranslateApiKey = props.getProperty("ai.translate.api_key", "")
             )
@@ -51,6 +52,7 @@ class DesktopSyncCredentialStore(
             setProperty("reading.url", credentials.readingSyncUrl)
             setProperty("reading.path", credentials.readingSyncPath)
             setProperty("reading.recommendations", credentials.readingSyncRecommendations.toString())
+            setProperty("reading.collections", credentials.readingSyncCollections.toString())
             setProperty("github.token", credentials.githubToken.trim())
             setProperty("ai.translate.api_key", credentials.aiTranslateApiKey.trim())
         }

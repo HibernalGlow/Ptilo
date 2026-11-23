@@ -4,6 +4,7 @@ import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.BookmarkStateRepository
 import org.ptilo.core.domain.FeedMediaFilterRepository
 import org.ptilo.core.domain.HistoryRepository
+import org.ptilo.core.domain.KeepRepository
 import org.ptilo.core.domain.MuteRepository
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.TaskRepository
@@ -21,6 +22,7 @@ interface PtiloStorageProvider {
     val historyRepository: HistoryRepository
     val muteRepository: MuteRepository
     val watchLaterRepository: WatchLaterRepository
+    val keepRepository: KeepRepository
     val bookmarkStateRepository: BookmarkStateRepository
     val recommendationHistoryRepository: org.ptilo.core.domain.RecommendationHistoryRepository
     val presetCollectionRepository: org.ptilo.core.domain.PresetCollectionRepository
