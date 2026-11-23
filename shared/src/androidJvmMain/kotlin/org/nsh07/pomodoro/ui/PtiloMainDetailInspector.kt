@@ -71,6 +71,7 @@ internal fun PtiloMainDetailLayer(
     onRefreshAuth: () -> Unit,
     onReloadDiscover: () -> Unit,
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
+    isWorkspaceFocused: Boolean = false,
 ) {
     @Composable
     fun renderInspector(
@@ -108,7 +109,7 @@ internal fun PtiloMainDetailLayer(
             onSelectRelated = onSelectRelated,
             onOpenViewer = onOpenViewer,
             onTagClick = { tag ->
-                if (presentationStyle != DetailPresentationStyle.SIDE_PANEL || !settings.detailSidebarPinned) {
+                if (!settings.navigation.specialPanelBubblesEnabled && (presentationStyle != DetailPresentationStyle.SIDE_PANEL || !settings.detailSidebarPinned)) {
                     onClearSelectedIllust()
                 }
                 onSearchTag(tag)
@@ -118,7 +119,9 @@ internal fun PtiloMainDetailLayer(
             onStartReadingNovel = onStartReadingNovel,
             onOpenNovelAuthor = onOpenNovelAuthor,
             onNovelTagClick = { tag ->
-                if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) onClearSelectedIllust()
+                if (!settings.navigation.specialPanelBubblesEnabled && presentationStyle != DetailPresentationStyle.SIDE_PANEL) {
+                    onClearSelectedIllust()
+                }
                 onNovelTagClick(tag)
             },
             onNovelBookmarkUpdated = onNovelBookmarkUpdated,
@@ -149,6 +152,7 @@ internal fun PtiloMainDetailLayer(
         pixivUseCases = pixivUseCases,
         downloadUseCases = downloadUseCases,
         authUseCases = authUseCases,
+        isWorkspaceFocused = isWorkspaceFocused,
         renderInspector = { style, wide, padding -> renderInspector(style, wide, padding) },
         onSelectIllust = onSelectIllust,
         onClearSelectedIllust = onClearSelectedIllust,

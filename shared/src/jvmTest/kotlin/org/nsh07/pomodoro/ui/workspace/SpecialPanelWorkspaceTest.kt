@@ -141,4 +141,23 @@ class SpecialPanelWorkspaceTest {
         assertTrue(manager.isWorkspaceFocused)
         assertEquals(search.workspaceId, manager.selectedWorkspaceId)
     }
+
+    @Test
+    fun openingSearchPanelAndClearingWorkDetailAvoidsDetailCoveringNewSearch() {
+        val manager = WorkspaceManager()
+        val search = manager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
+        val dummyWork = work(101L)
+        manager.openSpecialPanelWork(search.workspaceId, dummyWork)
+
+        assertTrue(manager.activeWorkspace?.hasOpenLocalDetail == true)
+        assertEquals(101L, manager.activeWorkspace?.specialPanelWork?.id)
+
+        // When tag search opens search bubble, closing local work ensures search content is visible
+        val reopened = manager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
+        manager.closeSpecialPanelWork(reopened.workspaceId)
+
+        assertTrue(manager.isWorkspaceFocused)
+        assertFalse(manager.activeWorkspace?.hasOpenLocalDetail == true)
+        assertNull(manager.activeWorkspace?.specialPanelWork)
+    }
 }

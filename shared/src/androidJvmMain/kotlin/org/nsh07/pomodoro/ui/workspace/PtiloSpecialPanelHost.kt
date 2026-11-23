@@ -147,7 +147,10 @@ internal fun PtiloSpecialPanelHost(
             onOpenSeries = onOpenSeries,
             onSelectRelated = { related -> manager.openSpecialPanelWork(workspace.workspaceId, related) },
             onOpenViewer = onOpenViewer,
-            onTagClick = onSearchTag,
+            onTagClick = { tag ->
+                manager.closeSpecialPanelWork(workspace.workspaceId)
+                onSearchTag(tag)
+            },
             onBookmarkUpdated = { toggled -> manager.openSpecialPanelWork(workspace.workspaceId, toggled) },
             onDownloadRequested = onQuickDownload,
             onMessage = onShowMessage,
@@ -293,7 +296,11 @@ internal fun PtiloSpecialPanelHost(
                                 ) { manager.closeSpecialPanelWork(workspace.workspaceId) },
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(Modifier.fillMaxSize().padding(if (isPhone) 8.dp else 14.dp)) {
+                            Box(
+                                Modifier.fillMaxSize()
+                                    .then(if (isPhone) Modifier.statusBarsPadding() else Modifier)
+                                    .padding(if (isPhone) 8.dp else 14.dp)
+                            ) {
                                 renderPanelDetail(DetailPresentationStyle.FLOATING_CENTER, isWideOverlay = !isPhone)
                             }
                         }
@@ -312,7 +319,10 @@ internal fun PtiloSpecialPanelHost(
                                 ) { manager.closeSpecialPanelWork(workspace.workspaceId) },
                             contentAlignment = Alignment.BottomCenter
                         ) {
-                            Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
+                            Box(
+                                Modifier.fillMaxWidth().fillMaxHeight(0.92f)
+                                    .then(if (isPhone) Modifier.statusBarsPadding() else Modifier)
+                            ) {
                                 renderPanelDetail(DetailPresentationStyle.DOME_SHEET, isWideOverlay = !isPhone)
                             }
                         }
