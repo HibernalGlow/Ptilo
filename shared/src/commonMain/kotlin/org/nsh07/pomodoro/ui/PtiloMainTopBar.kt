@@ -72,7 +72,8 @@ fun PtiloMainTopBar(
     onOpenDownloads: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onAccountClick: () -> Unit,
-    workspaceBubbleSlot: (@Composable () -> Unit)? = null
+    workspaceBubbleSlot: (@Composable () -> Unit)? = null,
+    hasActiveWorkspaceBubble: Boolean = workspaceBubbleSlot != null
 ) {
     val strings = LocalPtiloStrings.current
     val appFonts = LocalAppFonts.current
@@ -88,90 +89,128 @@ fun PtiloMainTopBar(
     val endPadding = if (isPhone) 12.dp else 20.dp
     val showTopSearch = settings.topBarShowSearch && !settings.activeDockProfile.showsTab(PtiloTab.SEARCH) && activeTab != PtiloTab.SEARCH
 
-    Row(
+    val hasGroupedActions = !effectiveSidebar &&
+        (settings.navigation.topBarShowQuickReview || settings.navigation.topBarShowSync || settings.topBarShowDownloads || settings.topBarShowSettings)
+    val actionCount = if (hasGroupedActions) {
+        listOf(
+            settings.navigation.topBarShowQuickReview,
+            settings.navigation.topBarShowSync,
+            settings.topBarShowDownloads,
+            settings.topBarShowSettings
+        ).count { it }
+    } else 0
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
-            .padding(start = startPadding, end = endPadding, top = 8.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        val motion = motionScheme
-        AnimatedVisibility(
-            visible = showBackButton,
-            enter = expandHorizontally(motion.fastSpatialSpec()) +
-                fadeIn(motion.fastEffectsSpec()) +
-                scaleIn(motion.fastSpatialSpec(), initialScale = 0.82f),
-            exit = shrinkHorizontally(motion.fastSpatialSpec()) +
-                fadeOut(motion.fastEffectsSpec()) +
-                scaleOut(motion.fastSpatialSpec(), targetScale = 0.82f)
-        ) {
-            PtiloExpressiveIconAction(
-                icon = Res.drawable.arrow_back,
-                contentDescription = "返回",
-                tooltipText = "返回",
-                onClick = onBack,
-                size = 40.dp,
-                containerColor = colorScheme.surfaceContainerHigh,
-                contentColor = colorScheme.onSurface,
-                morphGroupKey = "topbar_back"
-            )
-        }
+        val brandVisibility = computeMobileTopBarBrandVisibility(
+            totalWidth = maxWidth,
+            isPhone = isPhone,
+            effectiveSidebar = effectiveSidebar,
+            showBackButton = showBackButton,
+            subPageTitle = subPageTitle,
+            showTopSearch = showTopSearch,
+            showAccount = settings.topBarShowAccount,
+            actionCount = actionCount,
+            hasWorkspaceBubble = hasActiveWorkspaceBubble
+        )
 
-        if (settings.topBarShowLogo) {
-            // 侧栏已有品牌区；根页面隐藏顶栏品牌避免重复，子页面仍显示子页标题。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = startPadding, end = endPadding, top = 8.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val motion = motionScheme
             AnimatedVisibility(
-                visible = !effectiveSidebar || subPageTitle != null,
-                enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
-                exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
+                visible = showBackButton,
+                enter = expandHorizontally(motion.fastSpatialSpec()) +
+                    fadeIn(motion.fastEffectsSpec()) +
+                    scaleIn(motion.fastSpatialSpec(), initialScale = 0.82f),
+                exit = shrinkHorizontally(motion.fastSpatialSpec()) +
+                    fadeOut(motion.fastEffectsSpec()) +
+                    scaleOut(motion.fastSpatialSpec(), targetScale = 0.82f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AnimatedVisibility(
-                        visible = !effectiveSidebar && !showBackButton,
-                        enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
-                        exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
-                    ) {
-                        PtiloExpressiveLogo(size = if (isPhone) 30.dp else 32.dp)
-                    }
-                    AnimatedContent(
-                        targetState = subPageTitle ?: "Ptilo",
-                        transitionSpec = {
-                            val enteringSub = targetState != "Ptilo"
-                            val dir = if (enteringSub) 1 else -1
-                            (fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { it / 3 * dir })
-                                .togetherWith(fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { -it / 3 * dir })
-                        },
-                        label = "topbar_title_transition"
-                    ) { titleText ->
-                        Text(
-                            text = titleText,
-                            style = (if (isPhone) typography.titleLargeEmphasized else typography.headlineSmallEmphasized)
-                                .copy(fontFamily = appFonts.topBarTitle),
-                            color = colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        } else {
-            AnimatedVisibility(
-                visible = subPageTitle != null,
-                enter = fadeIn(motion.fastEffectsSpec()) + expandHorizontally(motion.fastSpatialSpec()),
-                exit = fadeOut(motion.fastEffectsSpec()) + shrinkHorizontally(motion.fastSpatialSpec())
-            ) {
-                Text(
-                    text = subPageTitle.orEmpty(),
-                    style = typography.titleLargeEmphasized.copy(fontFamily = appFonts.topBarTitle),
-                    color = colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                PtiloExpressiveIconAction(
+                    icon = Res.drawable.arrow_back,
+                    contentDescription = "返回",
+                    tooltipText = "返回",
+                    onClick = onBack,
+                    size = 40.dp,
+                    containerColor = colorScheme.surfaceContainerHigh,
+                    contentColor = colorScheme.onSurface,
+                    morphGroupKey = "topbar_back"
                 )
             }
-        }
+
+            if (settings.topBarShowLogo) {
+                // 侧栏已有品牌区；根页面隐藏顶栏品牌避免重复，子页面仍显示子页标题。
+                // 移动端应用标题在空间紧张时优先让位，若空间仍不足最左侧 Logo 也隐藏让位。
+                val showBrandRow = (!effectiveSidebar || subPageTitle != null) &&
+                    (subPageTitle != null || brandVisibility.showLogo || brandVisibility.showTitle)
+                AnimatedVisibility(
+                    visible = showBrandRow,
+                    enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                    exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AnimatedVisibility(
+                            visible = !effectiveSidebar && !showBackButton && (!isPhone || brandVisibility.showLogo),
+                            enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                            exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
+                        ) {
+                            PtiloExpressiveLogo(size = if (isPhone) 30.dp else 32.dp)
+                        }
+                        AnimatedVisibility(
+                            visible = subPageTitle != null || (!isPhone || brandVisibility.showTitle),
+                            enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                            exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
+                        ) {
+                            AnimatedContent(
+                                targetState = subPageTitle ?: "Ptilo",
+                                transitionSpec = {
+                                    val enteringSub = targetState != "Ptilo"
+                                    val dir = if (enteringSub) 1 else -1
+                                    (fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { it / 3 * dir })
+                                        .togetherWith(fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { -it / 3 * dir })
+                                },
+                                label = "topbar_title_transition"
+                            ) { titleText ->
+                                Text(
+                                    text = titleText,
+                                    style = (if (isPhone) typography.titleLargeEmphasized else typography.headlineSmallEmphasized)
+                                        .copy(fontFamily = appFonts.topBarTitle),
+                                    color = colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = if (subPageTitle != null && isPhone) Modifier.widthIn(max = 160.dp) else Modifier
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                AnimatedVisibility(
+                    visible = subPageTitle != null,
+                    enter = fadeIn(motion.fastEffectsSpec()) + expandHorizontally(motion.fastSpatialSpec()),
+                    exit = fadeOut(motion.fastEffectsSpec()) + shrinkHorizontally(motion.fastSpatialSpec())
+                ) {
+                    Text(
+                        text = subPageTitle.orEmpty(),
+                        style = typography.titleLargeEmphasized.copy(fontFamily = appFonts.topBarTitle),
+                        color = colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (isPhone) Modifier.widthIn(max = 160.dp) else Modifier
+                    )
+                }
+            }
 
         if (settings.topBarShowHostBadge && !isPhone) {
             Surface(
@@ -348,6 +387,7 @@ fun PtiloMainTopBar(
             }
         }
     }
+}
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
