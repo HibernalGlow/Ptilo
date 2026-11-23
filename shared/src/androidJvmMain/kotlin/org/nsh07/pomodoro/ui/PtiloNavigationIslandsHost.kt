@@ -122,6 +122,8 @@ internal fun PtiloMainTopBarSlot(
     activeDownloadCount: Int,
     quickSync: PtiloQuickSyncController,
     workspaceManager: WorkspaceManager,
+    showBackButtonOverride: Boolean? = null,
+    subPageTitleOverride: String? = null,
     onBack: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSubmitSearch: (String) -> Unit,
@@ -141,9 +143,9 @@ internal fun PtiloMainTopBarSlot(
         snackbarMessage = snackbarMessage,
         searchQuery = searchQuery,
         activeDownloadCount = activeDownloadCount,
-        showBackButton = isInMeSub || isInQuickTopBarPage,
+        showBackButton = showBackButtonOverride ?: (isInMeSub || isInQuickTopBarPage),
         applyStatusBarsPadding = applyStatusBars,
-        subPageTitle = when {
+        subPageTitle = subPageTitleOverride ?: when {
             isInMeSub -> meSubDest.title
             isInQuickTopBarPage -> activeTab.label(strings)
             else -> null

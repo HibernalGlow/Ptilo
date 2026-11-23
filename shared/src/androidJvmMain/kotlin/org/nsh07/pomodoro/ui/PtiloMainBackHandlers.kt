@@ -21,7 +21,7 @@ internal fun PtiloMainBackHandlers(
     visibleTabs: List<PtiloTab>,
     meSubDest: MeSubDestination,
     settings: PtiloSettings,
-    hasModalOverlay: Boolean,
+    hasModalOverlay: Boolean = false,
     hasNestedSubPage: Boolean = false,
     showExitConfirmDialog: Boolean,
     onPopMeSub: () -> Unit,

@@ -412,15 +412,8 @@ fun PtiloMainScreen(
         search = { tag -> navigateToSearch(targetMode = NOVEL_SEARCH_MODE, query = tag) },
         login = { showAuthDialog = true })
 
-    fun openDownloadedWork(task: org.ptilo.core.contracts.DownloadTaskDto) {
-        if (task.workType.equals("novel", ignoreCase = true)) {
-            novelNavigation.selectNovel(task.toNovelFeedEntry().novel)
-            scope.launch { pixivUseCases.getNovelDetail(task.workId).data?.let { novelNavigation.selectNovel(it) } }
-        } else {
-            selectedIllust = task.toIllustSummary()
-            scope.launch { pixivUseCases.getIllustrationInfo(task.workId).data?.let { selectedIllust = it } }
-        }
-    }
+    fun openDownloadedWork(task: org.ptilo.core.contracts.DownloadTaskDto) =
+        openDownloadedWorkTask(task, novelNavigation, pixivUseCases, scope) { selectedIllust = it }
 
     val feedMediaFilters = koinInject<PtiloStorageProvider>().feedMediaFilterRepository
     ProvidePtiloFeedLocals(novelNavigation, ::openArtistWs, feedMediaFilters = feedMediaFilters,
@@ -550,31 +543,18 @@ fun PtiloMainScreen(
         val showPinnedRight = showDockedSidebar && effectiveDetailStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarSide == DetailSidebarSide.RIGHT
         val detailSpotlightContext = resolveDetailSpotlightContext(activeTab, discoverChannel, isQuickReviewTab, isQuickReviewBubbleFocused, isMeLibrary, isDownloadsTab)
 
-        fun persistDetailSidebarWidth(widthDp: Int) {
-            val updated = settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarWidthDp = widthDp))
-            settings = updated; settingsRepository.save(updated)
-        }
-
-        @Composable
-        fun renderInspector(presentationStyle: DetailPresentationStyle, isWideOverlay: Boolean, inspectorPadding: Dp = 16.dp) {
-            DetailInspectorHost(
-                illust = selectedIllust, novel = selectedNovel, settings = settings, pixivUseCases = pixivUseCases,
-                presentationStyle = presentationStyle, isPhone = isPhone, isWideOverlay = isWideOverlay, bottomPadding = inspectorPadding,
-                onChangeStyle = { style, side -> val u = settings.copy(artworkDetail = settings.artworkDetail.copy(detailPresentationStyle = style, detailSidebarSide = side)); settings = u; settingsRepository.save(u) },
-                onToggleSidebarPinned = { pinned -> val u = settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarPinned = pinned)); settings = u; settingsRepository.save(u) },
-                onChangeSidebarWidth = ::persistDetailSidebarWidth,
-                onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
+        val renderSideInspector: @Composable (Dp) -> Unit = { padding ->
+            PtiloSidePanelInspector(
+                selectedIllust = selectedIllust, selectedNovel = selectedNovel, settings = settings, pixivUseCases = pixivUseCases,
+                isPhone = isPhone, inspectorPadding = padding, onUpdateSettings = { settings = it; settingsRepository.save(it) },
                 onClose = { selectedIllust = null; selectedNovel = null },
-                onOpenArtist = { illust -> openArtistWs(illust.authorId, illust.authorName) },
-                onOpenSeries = { sid, title -> seriesTarget = sid to title },
-                onSelectRelated = { selectedIllust = it },
-                onOpenViewer = { illust, pages, initial -> settings.rememberSocialImagePage(illust.id, initial); viewerPageUrls = pages.ifEmpty { listOf(illust.previewUrl) }; viewerInitialPage = initial; viewerIllust = illust },
-                onTagClick = { tag -> if (!settings.navigation.specialPanelBubblesEnabled && presentationStyle != DetailPresentationStyle.SIDE_PANEL) { selectedIllust = null; selectedNovel = null }; navigateToSearch(targetMode = 0, query = tag, forceBubble = true) },
+                onOpenArtist = { illust -> openArtistWs(illust.authorId, illust.authorName) }, onOpenSeries = { sid, title -> seriesTarget = sid to title },
+                onSelectRelated = { selectedIllust = it }, onOpenViewer = { illust, pages, initial -> settings.rememberSocialImagePage(illust.id, initial); viewerPageUrls = pages.ifEmpty { listOf(illust.previewUrl) }; viewerInitialPage = initial; viewerIllust = illust },
+                onTagClick = { tag -> if (!settings.navigation.specialPanelBubblesEnabled) { selectedIllust = null; selectedNovel = null }; navigateToSearch(targetMode = 0, query = tag, forceBubble = true) },
                 onBookmarkUpdated = { toggled -> selectedIllust = toggled; discoverItems = discoverItems.map { if (it.id == toggled.id) toggled else it }; searchItems = searchItems.map { if (it.id == toggled.id) toggled else it } },
-                onDownloadRequested = ::quickDownloadIllust,
-                onStartReadingNovel = { novel -> openNovelWs(novel.id, novel.title, novel.coverUrl) },
+                onDownloadRequested = ::quickDownloadIllust, onStartReadingNovel = { novel -> openNovelWs(novel.id, novel.title, novel.coverUrl) },
                 onOpenNovelAuthor = { uid, name -> openArtistWs(uid, name) },
-                onNovelTagClick = { tag -> if (!settings.navigation.specialPanelBubblesEnabled && presentationStyle != DetailPresentationStyle.SIDE_PANEL) { selectedIllust = null; selectedNovel = null }; navigateToSearch(targetMode = NOVEL_SEARCH_MODE, query = tag, forceBubble = true) },
+                onNovelTagClick = { tag -> if (!settings.navigation.specialPanelBubblesEnabled) { selectedIllust = null; selectedNovel = null }; navigateToSearch(targetMode = NOVEL_SEARCH_MODE, query = tag, forceBubble = true) },
                 onNovelBookmarkUpdated = { toggled -> selectedNovel = toggled; novelFeedStore.updateBookmark(toggled.id, toggled.isBookmarked) },
                 onMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true },
                 spotlightContext = detailSpotlightContext
@@ -597,22 +577,41 @@ fun PtiloMainScreen(
                 if (shouldOpenSettingsInBubble(settings, visibleTabs)) workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
                 else { workspaceManager.collapseToFeed(); if (activeTab != PtiloTab.SETTINGS) quickBackTab = activeTab; activeTab = PtiloTab.SETTINGS }
             }
-            val popOutSearchToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) {
-                {
-                    workspaceManager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
-                    if (activeTab == PtiloTab.SEARCH && PtiloTab.SEARCH !in visibleTabs && quickBackTab != PtiloTab.SEARCH) activeTab = quickBackTab
+            val popOutSearchToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) ({
+                popOutTabToBubble(workspaceManager, SpecialPanelKind.SEARCH, activeTab, visibleTabs, quickBackTab) { activeTab = quickBackTab }
+            }) else null
+            val popOutSettingsToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) ({
+                popOutTabToBubble(workspaceManager, SpecialPanelKind.SETTINGS, activeTab, visibleTabs, quickBackTab) {
+                    if (activeTab == PtiloTab.ME) meSubDest = MeSubDestination.ROOT else activeTab = quickBackTab
                 }
-            } else null
-            val popOutSettingsToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) {
-                {
-                    workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
-                    if (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS) meSubDest = MeSubDestination.ROOT
-                    else if (activeTab == PtiloTab.SETTINGS && PtiloTab.SETTINGS !in visibleTabs && quickBackTab != PtiloTab.SETTINGS) activeTab = quickBackTab
-                }
-            } else null
+            }) else null
             val openTopBarAccount = { if (authStatus?.authenticated == true && authStatus?.activeAccount != null) showPersonalProfile = true else showAuthDialog = true }
             val quickSync = rememberPtiloQuickSyncController(activeAccountId, settings, { settings = it; settingsRepository.save(it) }, { snackbarMessage = it })
             val collapsedTopBarActions = if (useMobileCollapsibleTopBar) buildCollapsedTopBarActions(activeTab, settings, activeDownloadCount, authStatus, openTopBarSearch, openTopBarQuickReview, openTopBarDownloads, openTopBarSettings, openTopBarAccount, quickSync.isSyncing, quickSync.triggerSync) { mobileTopBarScrollState.expand(); Unit } else null
+            val modalOverlaysState = remember(showAuthDialog, showPersonalProfile, showFollowingUsers, showCardCustomize, showDockCustomize, seriesTarget, artistTarget) {
+                PtiloModalOverlaysState(
+                    authDialog = showAuthDialog, dismissAuthDialog = { showAuthDialog = false },
+                    personalProfile = showPersonalProfile, dismissPersonalProfile = { showPersonalProfile = false },
+                    followingUsers = showFollowingUsers, dismissFollowingUsers = { showFollowingUsers = false },
+                    cardCustomize = showCardCustomize, dismissCardCustomize = { showCardCustomize = false },
+                    dockCustomize = showDockCustomize, dismissDockCustomize = { showDockCustomize = false },
+                    seriesTarget = seriesTarget, dismissSeriesTarget = { seriesTarget = null },
+                    artistTarget = artistTarget, dismissArtistTarget = { artistTarget = null }
+                )
+            }
+            val topBarNavState = resolvePtiloTopBarNavigationState(
+                strings = strings, activeTab = activeTab, visibleTabs = visibleTabs, meSubDest = meSubDest, quickBackTab = quickBackTab,
+                settings = settings, settingsHasSubPage = settingsHasSubPage, workspaceManager = workspaceManager,
+                hasReader = reader.target != null, onCloseReader = reader::close,
+                hasViewer = viewerIllust != null, onCloseViewer = { viewerIllust = null },
+                showIllustDetail = showIllustDetail, selectedNovel = selectedNovel,
+                onClearSelectedIllust = onClearSelectedIllust, onClearSelectedNovel = { selectedNovel = null },
+                modalOverlays = modalOverlaysState,
+                topBarToolsExpanded = topBarToolsExpanded, onCollapseTopBarTools = { topBarToolsExpanded = false },
+                onRequestExitConfirm = { showExitConfirmDialog = true },
+                onPopMeSub = { meSubDest = MeSubDestination.ROOT },
+                onPopQuickTopBarPage = { activeTab = quickBackTab }
+            )
             val renderMainTopBar: @Composable (Boolean) -> Unit = { applyStatusBars ->
                 PtiloMainTopBarSlot(
                     activeTab = activeTab, meSubDest = meSubDest, isInMeSub = isInMeSub, isInQuickTopBarPage = isInQuickTopBarPage,
@@ -620,7 +619,9 @@ fun PtiloMainScreen(
                     effectiveSidebar = effectiveSidebar, authStatus = authStatus, snackbarMessage = snackbarMessage,
                     searchQuery = searchQuery, activeDownloadCount = activeDownloadCount, quickSync = quickSync,
                     workspaceManager = workspaceManager,
-                    onBack = { if (isInMeSub) meSubDest = MeSubDestination.ROOT else if (isInQuickTopBarPage) activeTab = quickBackTab },
+                    showBackButtonOverride = topBarNavState.showBackButton,
+                    subPageTitleOverride = topBarNavState.subPageTitle,
+                    onBack = topBarNavState.onBack,
                     onSearchQueryChange = { searchQuery = it; activePresetId = null },
                     onSubmitSearch = { q -> navigateToSearch(targetMode = searchMode, query = q) },
                     onOpenSearchPage = openTopBarSearch, onOpenQuickReview = openTopBarQuickReview,
@@ -658,7 +659,7 @@ fun PtiloMainScreen(
                                 enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { -it },
                                 exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { -it }
                             ) {
-                                renderInspector(DetailPresentationStyle.SIDE_PANEL, isWideOverlay = false, inspectorPadding = contentPadding.calculateBottomPadding() + 16.dp)
+                                renderSideInspector(contentPadding.calculateBottomPadding() + 16.dp)
                             }
                         }
 
@@ -884,7 +885,7 @@ fun PtiloMainScreen(
                                 enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { it },
                                 exit = fadeOut(motion.fastEffectsSpec()) + slideOutHorizontally(motion.defaultSpatialSpec()) { it }
                             ) {
-                                renderInspector(DetailPresentationStyle.SIDE_PANEL, isWideOverlay = false, inspectorPadding = contentPadding.calculateBottomPadding() + 16.dp)
+                                renderSideInspector(contentPadding.calculateBottomPadding() + 16.dp)
                             }
                         }
                     }
@@ -928,16 +929,13 @@ fun PtiloMainScreen(
                     onStartReadingNovel = { novel -> openNovelWs(novel.id, novel.title, novel.coverUrl) }, onOpenNovelAuthor = { uid, name -> openArtistWs(uid, name) },
                     onNovelTagClick = { tag -> navigateToSearch(targetMode = NOVEL_SEARCH_MODE, query = tag, forceBubble = true) }, onNovelBookmarkUpdated = { toggled -> selectedNovel = toggled; novelFeedStore.updateBookmark(toggled.id, toggled.isBookmarked) },
                     onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true },
-                    onClearArtistTarget = { artistTarget = null }, onClearSeriesTarget = { seriesTarget = null },
-                    onDismissCardCustomize = { showCardCustomize = false }, onDismissDockCustomize = { showDockCustomize = false },
-                    onDismissPersonalProfile = { showPersonalProfile = false }, onOpenFollowingUsers = { showFollowingUsers = true }, onDismissFollowingUsers = { showFollowingUsers = false },
-                    onSelectFollowingUser = { uid, name -> showFollowingUsers = false; openArtistWs(uid, name) },
-                    onDismissAuthDialog = { showAuthDialog = false },
-                    onOpenAccountManage = { showAuthDialog = true },
-                    onRefreshAuth = { refreshAuth(); Unit },
-                    onReloadDiscover = { loadDiscover(discoverChannel, rankingPeriod) },
-                    spotlightContext = detailSpotlightContext,
-                    isWorkspaceFocused = workspaceManager.isWorkspaceFocused
+                    onClearArtistTarget = modalOverlaysState.dismissArtistTarget, onClearSeriesTarget = modalOverlaysState.dismissSeriesTarget,
+                    onDismissCardCustomize = modalOverlaysState.dismissCardCustomize, onDismissDockCustomize = modalOverlaysState.dismissDockCustomize,
+                    onDismissPersonalProfile = modalOverlaysState.dismissPersonalProfile, onOpenFollowingUsers = { showFollowingUsers = true },
+                    onDismissFollowingUsers = modalOverlaysState.dismissFollowingUsers, onSelectFollowingUser = { uid, name -> showFollowingUsers = false; openArtistWs(uid, name) },
+                    onDismissAuthDialog = modalOverlaysState.dismissAuthDialog, onOpenAccountManage = { showAuthDialog = true },
+                    onRefreshAuth = { refreshAuth(); Unit }, onReloadDiscover = { loadDiscover(discoverChannel, rankingPeriod) },
+                    spotlightContext = detailSpotlightContext, isWorkspaceFocused = workspaceManager.isWorkspaceFocused
                 )
                 PtiloMainWorkspaceLayer(
                     manager = workspaceManager, accountId = activeAccountId, selectedIllustId = selectedIllust?.id,
@@ -965,17 +963,20 @@ fun PtiloMainScreen(
                 )
             }
             }
-        PtiloPlatformBackHandler(enabled = !showModalDetail && !workspaceManager.isWorkspaceFocused && (workspaceManager.barState == BubbleBarVisualState.EXPANDED || topBarToolsExpanded), predictiveEnabled = settings.predictiveBackEnabled) {
-            workspaceManager.setBarState(BubbleBarVisualState.COLLAPSED); topBarToolsExpanded = false
+        PtiloPlatformBackHandler(
+            enabled = (workspaceManager.barState == BubbleBarVisualState.EXPANDED || topBarToolsExpanded),
+            predictiveEnabled = settings.predictiveBackEnabled
+        ) {
+            workspaceManager.setBarState(BubbleBarVisualState.COLLAPSED)
+            topBarToolsExpanded = false
         }
         PtiloMainBackHandlers(
             activeTab = activeTab,
             visibleTabs = visibleTabs,
             meSubDest = meSubDest,
             settings = settings,
-            hasModalOverlay = reader.target != null || viewerIllust != null || selectedIllust != null || selectedNovel != null || showAuthDialog || showPersonalProfile ||
-                showFollowingUsers || showCardCustomize || showDockCustomize || seriesTarget != null || artistTarget != null,
-            hasNestedSubPage = settingsHasSubPage, showExitConfirmDialog = showExitConfirmDialog,
+            hasNestedSubPage = settingsHasSubPage,
+            showExitConfirmDialog = showExitConfirmDialog,
             onPopMeSub = { meSubDest = MeSubDestination.ROOT },
             onPopQuickTopBarPage = { activeTab = quickBackTab },
             onRequestExitConfirm = { showExitConfirmDialog = true },
