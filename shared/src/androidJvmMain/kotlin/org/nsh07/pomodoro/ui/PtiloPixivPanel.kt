@@ -594,23 +594,22 @@ fun PtiloMainScreen(
             val openTopBarQuickReview: () -> Unit = { if (settings.navigation.specialPanelBubblesEnabled && settings.navigation.quickReviewInBubble) { workspaceManager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW) } else { if (activeTab != PtiloTab.QUICK_REVIEW) quickBackTab = activeTab; activeTab = PtiloTab.QUICK_REVIEW } }
             val openTopBarDownloads: () -> Unit = { if (activeTab != PtiloTab.DOWNLOADS) quickBackTab = activeTab; tasks = downloadUseCases.listTasks().data?.items.orEmpty(); activeTab = PtiloTab.DOWNLOADS }
             val openTopBarSettings: () -> Unit = {
-                if (shouldOpenSettingsInBubble(settings, visibleTabs)) {
-                    workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
-                } else {
-                    workspaceManager.collapseToFeed()
-                    if (activeTab != PtiloTab.SETTINGS) quickBackTab = activeTab
-                    activeTab = PtiloTab.SETTINGS
-                }
+                if (shouldOpenSettingsInBubble(settings, visibleTabs)) workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
+                else { workspaceManager.collapseToFeed(); if (activeTab != PtiloTab.SETTINGS) quickBackTab = activeTab; activeTab = PtiloTab.SETTINGS }
             }
-            val popOutSearchToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) ({
-                workspaceManager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
-                if (activeTab == PtiloTab.SEARCH && PtiloTab.SEARCH !in visibleTabs && quickBackTab != PtiloTab.SEARCH) activeTab = quickBackTab
-            }) else null
-            val popOutSettingsToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) ({
-                workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
-                if (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS) meSubDest = MeSubDestination.ROOT
-                else if (activeTab == PtiloTab.SETTINGS && PtiloTab.SETTINGS !in visibleTabs && quickBackTab != PtiloTab.SETTINGS) activeTab = quickBackTab
-            }) else null
+            val popOutSearchToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) {
+                {
+                    workspaceManager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
+                    if (activeTab == PtiloTab.SEARCH && PtiloTab.SEARCH !in visibleTabs && quickBackTab != PtiloTab.SEARCH) activeTab = quickBackTab
+                }
+            } else null
+            val popOutSettingsToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) {
+                {
+                    workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
+                    if (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS) meSubDest = MeSubDestination.ROOT
+                    else if (activeTab == PtiloTab.SETTINGS && PtiloTab.SETTINGS !in visibleTabs && quickBackTab != PtiloTab.SETTINGS) activeTab = quickBackTab
+                }
+            } else null
             val openTopBarAccount = { if (authStatus?.authenticated == true && authStatus?.activeAccount != null) showPersonalProfile = true else showAuthDialog = true }
             val quickSync = rememberPtiloQuickSyncController(activeAccountId, settings, { settings = it; settingsRepository.save(it) }, { snackbarMessage = it })
             val collapsedTopBarActions = if (useMobileCollapsibleTopBar) buildCollapsedTopBarActions(activeTab, settings, activeDownloadCount, authStatus, openTopBarSearch, openTopBarQuickReview, openTopBarDownloads, openTopBarSettings, openTopBarAccount, quickSync.isSyncing, quickSync.triggerSync) { mobileTopBarScrollState.expand(); Unit } else null
@@ -638,7 +637,7 @@ fun PtiloMainScreen(
                     .then(if (useMobileCollapsibleTopBar) Modifier.nestedScroll(mobileTopBarScrollState.nestedScrollConnection) else Modifier),
                 topBar = { if (!hideTopBar && !useMobileCollapsibleTopBar) renderMainTopBar(true) },
                 bottomBar = {
-                    val hideDockForBubbleBar = workspaceManager.workspaces.isNotEmpty() && workspaceManager.barState == BubbleBarVisualState.EXPANDED
+                    val hideDockForBubbleBar = shouldHideDockForExpandedBubbles(workspaceManager.workspaces.isNotEmpty(), workspaceManager.barState, dockProfile, isPhone)
                     if (!effectiveSidebar && !hideDockForBubbleBar && !showModalDetail) {
                         PtiloBottomDockBar(
                             visibleTabs = visibleTabs, activeTab = activeTab, settings = settings, windowTier = windowTier, onTabSelect = ::handleSelectTab,
