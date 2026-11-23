@@ -290,6 +290,10 @@ internal fun PtiloExpressiveCardTags(
     }
     if (classified.isEmpty()) return
 
+    val accountId = org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation.current?.accountId
+    val favoriteSource = remember(illust.id, illust.title, illust.previewUrl, accountId) {
+        TagFavoriteSource(accountId, illust.tagRepresentative(TagRepresentative.Origin.SAVED_FROM))
+    }
     var showAllPopover by remember(illust.id) { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -309,6 +313,7 @@ internal fun PtiloExpressiveCardTags(
                         tag = tag,
                         overlay = overlay,
                         maxChipWidth = chipMaxWidth,
+                        favoriteSource = favoriteSource,
                         onClick = onSearchTag?.let { search -> { search(tag.name) } }
                     )
                 }
@@ -355,6 +360,7 @@ internal fun PtiloExpressiveCardTags(
                                 tag = tag,
                                 overlay = false,
                                 maxChipWidth = 240.dp,
+                                favoriteSource = favoriteSource,
                                 onClick = {
                                     showAllPopover = false
                                     onSearchTag?.invoke(tag.name)
@@ -374,7 +380,8 @@ internal fun PtiloTagPill(
     overlay: Boolean,
     maxChipWidth: Dp,
     onClick: (() -> Unit)? = null,
-    enableContextMenu: Boolean = true
+    enableContextMenu: Boolean = true,
+    favoriteSource: TagFavoriteSource? = null
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
@@ -445,13 +452,15 @@ internal fun PtiloTagPill(
             }
         }
 
-        if (enableContextMenu) {
-            PtiloTagActionMenu(
-                expanded = showMenu,
-                onDismissRequest = { showMenu = false },
-                tag = tag.name,
-                onSearchTag = onClick?.let { search -> { search() } }
-            )
+        if (enableContextMenu && showMenu) {
+            CompositionLocalProvider(LocalTagFavoriteSource provides (favoriteSource ?: LocalTagFavoriteSource.current)) {
+                PtiloTagActionMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    tag = tag.name,
+                    onSearchTag = onClick?.let { search -> { search() } }
+                )
+            }
         }
     }
 }

@@ -48,7 +48,7 @@ internal fun ExplorerNavigation(labels: List<String>, selected: Int, onSelect: (
         labels.forEachIndexed { index, label ->
             val active = selected == index
             Column(
-                Modifier.heightIn(min = 48.dp).selectable(active, role = Role.Tab) { onSelect(index) }
+                Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).selectable(active, role = Role.Tab) { onSelect(index) }
                     .padding(horizontal = 8.dp),
                 verticalArrangement = Arrangement.Center
             ) {
@@ -103,7 +103,7 @@ private fun ExplorerCloudWord(tag: ExplorerTag, maxCount: Int, selected: Boolean
     val ink = if (selected) colors.onPrimaryContainer else if (tag.official) colors.onSurface else colors.onTertiaryContainer
     val weight = if (tag.count == null || maxCount <= 1) 0.0 else ln(tag.count.coerceAtLeast(1).toDouble()) / ln(maxCount.toDouble())
     Row(
-        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(corner)).background(fill)
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(corner)).background(fill)
             .selectable(selected, role = Role.Checkbox, onClick = onClick)
             .semantics { stateDescription = tag.count?.let { "${tag.kind}，$it 件收藏" } ?: tag.kind }
             .padding(horizontal = 10.dp, vertical = 6.dp),
