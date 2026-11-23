@@ -17,6 +17,8 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import org.nsh07.pomodoro.ui.workspace.PtiloKeepAliveWorkspaceSlot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,9 +51,11 @@ import org.ptilo.core.domain.ShaftSearchFilterV3
 import org.ptilo.core.domain.ShaftSearchOptionsResponse
 import org.ptilo.core.domain.ShaftSortType
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.mobile_text
+import tomato.shared.generated.resources.open_in_browser
 import tomato.shared.generated.resources.palette
 import tomato.shared.generated.resources.pfp
 import tomato.shared.generated.resources.query_stats
@@ -86,6 +90,9 @@ internal fun SearchPage(
     checkingPresets: Boolean,
     error: String?,
     bottomPadding: Dp,
+    onPopOutToBubble: (() -> Unit)? = null,
+    onMinimizeBubble: (() -> Unit)? = null,
+    onCloseBubble: (() -> Unit)? = null,
     onModeChange: (Int) -> Unit,
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
@@ -166,8 +173,8 @@ internal fun SearchPage(
         startDate = startDate,
         endDate = endDate
     )
-    var localRanking by remember { mutableStateOf(false) }
-    var rankingPresetId by remember { mutableStateOf<String?>(null) }
+    var localRanking by rememberSaveable { mutableStateOf(false) }
+    var rankingPresetId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(presetCollection?.active?.id) {
         presetCollection?.active?.id?.let { rankingPresetId = it }
     }
@@ -214,13 +221,48 @@ internal fun SearchPage(
             modifier = Modifier.fillMaxWidth().padding(bottom = if (isCompact) 8.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
         ) {
-            PtiloConnectedTabGroup(
-                items = listOf(false, true),
-                selectedItem = localRanking,
-                label = { if (it) "本地热度榜" else "在线搜索" },
-                onSelect = { localRanking = it },
-                fillWidth = true
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                PtiloConnectedTabGroup(
+                    items = listOf(false, true),
+                    selectedItem = localRanking,
+                    label = { if (it) "本地热度榜" else "在线搜索" },
+                    onSelect = { localRanking = it },
+                    fillWidth = true,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onMinimizeBubble != null || onCloseBubble != null) {
+                    if (onMinimizeBubble != null) {
+                        FilledTonalIconButton(
+                            onClick = onMinimizeBubble,
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.arrow_down), contentDescription = "收起为气泡")
+                        }
+                    }
+                    if (onCloseBubble != null) {
+                        FilledTonalIconButton(
+                            onClick = onCloseBubble,
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
+                        }
+                    }
+                } else if (onPopOutToBubble != null) {
+                    FilledTonalIconButton(
+                        onClick = onPopOutToBubble,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(painterResource(Res.drawable.open_in_browser), contentDescription = "转为悬浮气泡")
+                    }
+                }
+            }
             if (!showRanking) {
         // 紧凑型 Expressive 胶囊搜索框：空格切分的标签 + 草稿输入框，至少 44dp 高
         val searchBarContent: @Composable (Modifier) -> Unit = { barModifier ->
@@ -453,7 +495,10 @@ internal fun SearchPage(
         }, // end header slot
         content = {
             Box(Modifier.fillMaxSize()) {
-                if (showRanking) {
+                PtiloKeepAliveWorkspaceSlot(
+                    visible = showRanking,
+                    modifier = Modifier.fillMaxSize()
+                ) {
                     if (selectedRankingPreset == null) {
                         ExpressiveEmptyCard(
                             title = "还没有搜索预设",
@@ -491,142 +536,147 @@ internal fun SearchPage(
                             }
                         }
                     }
-                } else {
-        when {
-            mode == NOVEL_SEARCH_MODE -> PeerNovelSearch(novelSearch, sort, bottomPadding, onSortChange, onSearch)
-            isLoading && (if (mode == 0) items.isEmpty() else userItems.isEmpty()) ->
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在搜索" })
                 }
-            error != null -> ExpressiveEmptyCard(
-                title = "搜索失败",
-                subtitle = error,
-                actionLabel = "登录 Pixiv 账号",
-                onAction = onOpenLogin
-            )
-            mode == 1 -> {
-                if (userItems.isEmpty()) {
-                    ExpressiveEmptyCard(
-                        title = "搜索画师",
-                        subtitle = "输入画师名称或账号，点击结果卡片可直接进入画师主页与作品集。",
-                        actionLabel = null,
-                        onAction = {}
-                    )
-                } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        itemsIndexed(userItems, key = { _, u -> u.id }) { index, user ->
-                            SegmentedListItem(
-                                onClick = { onOpenArtist(user) },
-                                leadingContent = {
-                                    PtiloAuthorAvatar(
-                                        avatarUrl = user.avatarUrl,
-                                        authorName = user.name,
-                                        settings = settings,
-                                        size = 46.dp,
-                                        groupKey = "search_user_results",
-                                        shapeIndex = index
-                                    )
-                                },
-                                content = { Text(user.name) },
-                                supportingContent = { Text("@${user.account} • UID ${user.id}") },
-                                trailingContent = { Text(if (user.isFollowed) "已关注" else "查看主页 >", color = colorScheme.primary, style = typography.labelMedium) },
-                                colors = listItemColors,
-                                shapes = segmentedListItemShapes(index, userItems.size)
-                            )
-                        }
-                    }
-                }
-            }
-            items.isEmpty() && hasMore -> {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+
+                PtiloKeepAliveWorkspaceSlot(
+                    visible = !showRanking,
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    Text("这一页没有符合条件的作品", style = typography.bodyMedium)
-                    FilledTonalButton(onClick = onLoadMore, enabled = !isLoading) { Text("继续加载") }
-                }
-            }
-            items.isEmpty() -> {
-                if (trendingTags.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-                        Text("热门标签趋势 · Pixiv Trending", style = typography.titleMediumEmphasized, color = colorScheme.primary)
-                        LazyVerticalStaggeredGrid(
-                            columns = StaggeredGridCells.Adaptive(minSize = if (isCompact) 145.dp else 168.dp),
-                            contentPadding = PaddingValues(bottom = bottomPadding),
-                            horizontalArrangement = Arrangement.spacedBy(spacing),
-                            verticalItemSpacing = spacing,
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(trendingTags.take(24), key = { it.tag }) { tag ->
-                                Surface(
-                                    shape = TomatoShapeDefaults.cardShape,
-                                    color = colorScheme.surfaceBright,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(1.1f)
-                                        .clip(TomatoShapeDefaults.cardShape)
-                                        .clickable { searchWith(tag.tag) }
+                    when {
+                        mode == NOVEL_SEARCH_MODE -> PeerNovelSearch(novelSearch, sort, bottomPadding, onSortChange, onSearch)
+                        isLoading && (if (mode == 0) items.isEmpty() else userItems.isEmpty()) ->
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在搜索" })
+                            }
+                        error != null -> ExpressiveEmptyCard(
+                            title = "搜索失败",
+                            subtitle = error,
+                            actionLabel = "登录 Pixiv 账号",
+                            onAction = onOpenLogin
+                        )
+                        mode == 1 -> {
+                            if (userItems.isEmpty()) {
+                                ExpressiveEmptyCard(
+                                    title = "搜索画师",
+                                    subtitle = "输入画师名称或账号，点击结果卡片可直接进入画师主页与作品集。",
+                                    actionLabel = null,
+                                    onAction = {}
+                                )
+                            } else {
+                                LazyColumn(
+                                    contentPadding = PaddingValues(bottom = bottomPadding),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.fillMaxSize()
                                 ) {
-                                    Box(modifier = Modifier.fillMaxSize()) {
-                                        PtiloAsyncImage(
-                                            url = tag.previewUrl,
-                                            settings = settings,
-                                            contentDescription = tag.tag,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
+                                    itemsIndexed(userItems, key = { _, u -> u.id }) { index, user ->
+                                        SegmentedListItem(
+                                            onClick = { onOpenArtist(user) },
+                                            leadingContent = {
+                                                PtiloAuthorAvatar(
+                                                    avatarUrl = user.avatarUrl,
+                                                    authorName = user.name,
+                                                    settings = settings,
+                                                    size = 46.dp,
+                                                    groupKey = "search_user_results",
+                                                    shapeIndex = index
+                                                )
+                                            },
+                                            content = { Text(user.name) },
+                                            supportingContent = { Text("@${user.account} • UID ${user.id}") },
+                                            trailingContent = { Text(if (user.isFollowed) "已关注" else "查看主页 >", color = colorScheme.primary, style = typography.labelMedium) },
+                                            colors = listItemColors,
+                                            shapes = segmentedListItemShapes(index, userItems.size)
                                         )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .align(Alignment.BottomStart)
-                                                .background(Color.Black.copy(alpha = 0.56f))
-                                                .padding(horizontal = 10.dp, vertical = 7.dp)
-                                        ) {
-                                            Column {
-                                                Text("#${tag.tag}", style = typography.labelLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                tag.translatedName?.let { tr ->
-                                                    Text(tr, style = typography.labelSmall, color = Color.White.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                        items.isEmpty() && hasMore -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text("这一页没有符合条件的作品", style = typography.bodyMedium)
+                                FilledTonalButton(onClick = onLoadMore, enabled = !isLoading) { Text("继续加载") }
+                            }
+                        }
+                        items.isEmpty() -> {
+                            if (trendingTags.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+                                    Text("热门标签趋势 · Pixiv Trending", style = typography.titleMediumEmphasized, color = colorScheme.primary)
+                                    LazyVerticalStaggeredGrid(
+                                        columns = StaggeredGridCells.Adaptive(minSize = if (isCompact) 145.dp else 168.dp),
+                                        contentPadding = PaddingValues(bottom = bottomPadding),
+                                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                                        verticalItemSpacing = spacing,
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
+                                        items(trendingTags.take(24), key = { it.tag }) { tag ->
+                                            Surface(
+                                                shape = TomatoShapeDefaults.cardShape,
+                                                color = colorScheme.surfaceBright,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(1.1f)
+                                                    .clip(TomatoShapeDefaults.cardShape)
+                                                    .clickable { searchWith(tag.tag) }
+                                            ) {
+                                                Box(modifier = Modifier.fillMaxSize()) {
+                                                    PtiloAsyncImage(
+                                                        url = tag.previewUrl,
+                                                        settings = settings,
+                                                        contentDescription = tag.tag,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .align(Alignment.BottomStart)
+                                                            .background(Color.Black.copy(alpha = 0.56f))
+                                                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                                                    ) {
+                                                        Column {
+                                                            Text("#${tag.tag}", style = typography.labelLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            tag.translatedName?.let { tr ->
+                                                                Text(tr, style = typography.labelSmall, color = Color.White.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
+                            } else {
+                                ExpressiveEmptyCard(
+                                    title = "发现灵感",
+                                    subtitle = "输入关键词搜索 Pixiv 插画，或从发现页点击任意作品标签跳转。",
+                                    actionLabel = null,
+                                    onAction = {}
+                                )
                             }
                         }
+                        else -> PtiloIllustFeedLayout(
+                            items = items,
+                            settings = settings,
+                            layoutMode = settings.searchFeedLayout,
+                            selectedId = selectedId,
+                            bottomPadding = bottomPadding,
+                            minCardWidth = gridMinDp,
+                            spacing = spacing,
+                            onSelectIllust = onSelectIllust,
+                            onQuickDownload = onQuickDownload,
+                            hasMore = hasMore,
+                            isLoading = isLoading,
+                            onLoadMore = onLoadMore,
+                            loadMoreLabel = "加载更多搜索结果",
+                        )
                     }
-                } else {
-                    ExpressiveEmptyCard(
-                        title = "发现灵感",
-                        subtitle = "输入关键词搜索 Pixiv 插画，或从发现页点击任意作品标签跳转。",
-                        actionLabel = null,
-                        onAction = {}
-                    )
                 }
             }
-            else -> PtiloIllustFeedLayout(
-                items = items,
-                settings = settings,
-                layoutMode = settings.searchFeedLayout,
-                selectedId = selectedId,
-                bottomPadding = bottomPadding,
-                minCardWidth = gridMinDp,
-                spacing = spacing,
-                onSelectIllust = onSelectIllust,
-                onQuickDownload = onQuickDownload,
-                hasMore = hasMore,
-                isLoading = isLoading,
-                onLoadMore = onLoadMore,
-                loadMoreLabel = "加载更多搜索结果",
-            )
         }
-                } // end else
-            } // end content Box
-        } // end content slot
     ) // end PtiloScrollAwayHeader
 
     // 完整 Expressive 搜索筛选面板（手机端底部抽屉 ModalBottomSheet / 桌面平板端圆角 Dialog）
