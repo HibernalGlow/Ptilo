@@ -110,6 +110,7 @@ internal fun SearchPage(
     onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
     onSearchFavoriteTags: ((String) -> Unit)? = null
 ) {
+    val isForeground = LocalWorkspaceActive.current
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -146,7 +147,7 @@ internal fun SearchPage(
     }
 
     PtiloPlatformBackHandler(
-        enabled = autocompleteState.isVisible && autocompleteState.candidates.isNotEmpty(),
+        enabled = isForeground && autocompleteState.isVisible && autocompleteState.candidates.isNotEmpty(),
         onBack = { autocompleteState.dismiss() }
     )
 
@@ -282,7 +283,7 @@ internal fun SearchPage(
     if (isLocalTab && !localMounted) localMounted = true
 
     PtiloPlatformBackHandler(
-        enabled = LocalWorkspaceActive.current && !isLocalTab && showSearchResults && hasActiveOnlineResults,
+        enabled = isForeground && !isLocalTab && showSearchResults && hasActiveOnlineResults,
         onBack = { showSearchResults = false }
     )
 

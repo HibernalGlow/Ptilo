@@ -590,7 +590,7 @@ internal fun PtiloArtistWorkspaceHost(
             }
         }
     }
-    batchConfirmState?.let { confirm ->
+    batchConfirmState?.takeIf { LocalWorkspaceActive.current }?.let { confirm ->
         PtiloBatchDownloadConfirmDialog(
             state = confirm,
             onConfirm = {

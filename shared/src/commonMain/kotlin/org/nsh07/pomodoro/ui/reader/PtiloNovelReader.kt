@@ -253,10 +253,13 @@ private fun ReaderBook(
             lastLightTheme = preferences.theme
         }
     }
-    LaunchedEffect(speech.offset, speech.status) {
-        if (speech.status == "playing") speech.offset?.let(session::seek)
+    LaunchedEffect(isWorkspaceActive, speech.offset, speech.status) {
+        if (speech.status == "playing" || speech.status == "preparing") {
+            if (!isWorkspaceActive) platform.pause()
+            else if (speech.status == "playing") speech.offset?.let(session::seek)
+        }
     }
-    LaunchedEffect(speech.error) { speech.error?.let(onMessage) }
+    LaunchedEffect(speech.error) { if (isWorkspaceActive) speech.error?.let(onMessage) }
     if (isWorkspaceActive && preferences.eyeBreakMinutes > 0) {
         LaunchedEffect(preferences.eyeBreakMinutes) {
             while (true) {
@@ -290,7 +293,7 @@ private fun ReaderBook(
                     session = session,
                     preferences = preferences,
                     settings = settings,
-                    autoScroll = autoScroll && preferences.mode == "scroll",
+                    autoScroll = isWorkspaceActive && autoScroll && preferences.mode == "scroll",
                     speech = speech,
                     onToggleChrome = { chrome = !chrome },
                     onMessage = onMessage
@@ -469,7 +472,7 @@ private fun ReaderBook(
         }
 
         val activePanel = panel
-        if (activePanel != null && document != null && content != null) {
+        if (isWorkspaceActive && activePanel != null && document != null && content != null) {
             val close = { panel = null }
             if (activePanel == ReaderPanel.NOTE) {
                 ReaderNoteDialog(editing, close) { note, color ->

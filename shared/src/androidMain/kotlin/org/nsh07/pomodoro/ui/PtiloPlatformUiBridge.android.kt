@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -92,7 +93,7 @@ actual fun PtiloPlatformBackHandler(
     onCancel: () -> Unit,
     onBack: () -> Unit
 ) {
-    if (!enabled) return
+    if (!LocalWorkspaceActive.current || !enabled) return
 
     if (predictiveEnabled) {
         PredictiveBackHandler(enabled = true) { progressFlow ->
