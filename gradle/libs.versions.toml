@@ -42,6 +42,10 @@ sqliteJdbc = "3.47.1.0"
 junit4 = "4.13.2"
 zipline = "1.28.0"
 okio = "3.16.0"
+onnxRuntimeShaft = "1.24.3-shaft-+"
+ncnnShaft = "20241226-shaft-+"
+onnxRuntimeDesktop = "1.20.0"
+llamatik = "2.4.0"
 
 [libraries]
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
@@ -102,6 +106,12 @@ junit4 = { module = "junit:junit", version.ref = "junit4" }
 zipline = { module = "app.cash.zipline:zipline", version.ref = "zipline" }
 zipline-loader = { module = "app.cash.zipline:zipline-loader", version.ref = "zipline" }
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
+onnxruntime-android-shaft = { module = "io.github.wangwang-code:onnxruntime-android-shaft", version.ref = "onnxRuntimeShaft" }
+ncnn-android-shaft = { module = "io.github.wangwang-code:ncnn-android-shaft", version.ref = "ncnnShaft" }
+onnxruntime-desktop = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxRuntimeDesktop" }
+onnxruntime-desktop-gpu = { module = "com.microsoft.onnxruntime:onnxruntime_gpu", version.ref = "onnxRuntimeDesktop" }
+llamatik-core = { module = "com.llamatik:core", version.ref = "llamatik" }
+llamatik-sdk = { module = "com.llamatik:sdk", version.ref = "llamatik" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

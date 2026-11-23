@@ -33,6 +33,11 @@ kotlin {
                 api(project(":core:domain"))
                 api(project(":infrastructure:config"))
                 api(libs.kotlinx.serialization.json)
+                api("org.ptilo.mediaai:mediaai-core")
+                api("org.ptilo.mediaai:mediaai-models")
+                api("org.ptilo.mediaai:mediaai-runtime-cloud")
+                api("org.ptilo.mediaai:mediaai-vision")
+                api("org.ptilo.mediaai:mediaai-comic")
             }
         }
 
