@@ -1,5 +1,12 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,14 +29,16 @@ import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -61,37 +70,41 @@ internal fun PtiloIllustFeedLayout(
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     itemContent: @Composable (IllustSummaryDto, @Composable () -> Unit) -> Unit = { _, card -> card() },
-    onViewportChange: ((Int, Int) -> Unit)? = null
+    onViewportChange: ((Int, Int) -> Unit)? = null,
+    progressController: PtiloFeedProgressController? = null
 ) {
     val card: @Composable (IllustSummaryDto) -> Unit = { illust ->
-        itemContent(illust) {
-            val selected = if (multiSelectMode) illust.id in selectedIds else illust.id == selectedId
-            val open = { onSelectIllust(illust) }
-            val openPage = { index: Int ->
-                if (!multiSelectMode) settings.rememberSocialImagePage(illust.id, index)
-                open()
-            }
-            val download = { onQuickDownload(illust) }
-            val longClick = onLongClickIllust?.let { handler -> { handler(illust) } }
-            when (layoutMode) {
-                FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(
-                    illust = illust,
-                    settings = settings,
-                    selected = selected,
-                    multiSelectMode = multiSelectMode,
-                    onClick = open,
-                    onLongClick = longClick,
-                    onDownload = download
-                )
-                FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(
-                    illust = illust,
-                    settings = settings,
-                    selected = selected,
-                    onClick = open,
-                    onDownload = download,
-                    onSelectPage = openPage,
-                    onLongClick = longClick
-                )
+        val isHighlighted = progressController?.highlightWorkId == illust.id
+        HighlightPulseCardContainer(isHighlighted = isHighlighted) {
+            itemContent(illust) {
+                val selected = if (multiSelectMode) illust.id in selectedIds else illust.id == selectedId
+                val open = { onSelectIllust(illust) }
+                val openPage = { index: Int ->
+                    if (!multiSelectMode) settings.rememberSocialImagePage(illust.id, index)
+                    open()
+                }
+                val download = { onQuickDownload(illust) }
+                val longClick = onLongClickIllust?.let { handler -> { handler(illust) } }
+                when (layoutMode) {
+                    FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(
+                        illust = illust,
+                        settings = settings,
+                        selected = selected,
+                        multiSelectMode = multiSelectMode,
+                        onClick = open,
+                        onLongClick = longClick,
+                        onDownload = download
+                    )
+                    FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(
+                        illust = illust,
+                        settings = settings,
+                        selected = selected,
+                        onClick = open,
+                        onDownload = download,
+                        onSelectPage = openPage,
+                        onLongClick = longClick
+                    )
+                }
             }
         }
     }
@@ -111,90 +124,176 @@ internal fun PtiloIllustFeedLayout(
     val padding = PaddingValues(bottom = bottomPadding)
     val arrangement = Arrangement.spacedBy(spacing)
 
-    when {
-        layoutMode == FeedLayoutMode.MASONRY -> {
-            val state = rememberLazyStaggeredGridState()
-            ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
-            FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
-                with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
-            }
-            LazyVerticalStaggeredGrid(
-                state = state,
-                columns = StaggeredGridCells.Adaptive(minCardWidth),
-                contentPadding = padding,
-                horizontalArrangement = arrangement,
-                verticalItemSpacing = spacing,
-                modifier = modifier.fillMaxSize()
-            ) {
-                if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
-                itemsIndexed(items, key = itemKey) { _, illust -> card(illust) }
-                if (endContent != null) item(span = StaggeredGridItemSpan.FullLine) { endContent() }
-            }
+    val effectiveViewportChange: ((Int, Int) -> Unit)? = if (progressController != null || onViewportChange != null) {
+        { index, offset ->
+            progressController?.onViewportChanged(index, offset)
+            onViewportChange?.invoke(index, offset)
         }
-        settings.mergeSingleImagePosts -> PtiloAdaptiveSocialFeed(
-            items = items,
-            illustOf = { it },
-            itemKey = itemKey,
-            settings = settings,
-            selectedId = selectedId,
-            padding = padding,
-            spacing = spacing,
-            autoLoad = shouldAutoLoad,
-            onLoadMore = onLoadMore,
-            onSelectIllust = onSelectIllust,
-            onQuickDownload = onQuickDownload,
-            modifier = modifier,
-            header = header,
-            footer = endContent,
-            itemContent = itemContent,
-            renderPost = card
-        )
-        settings.socialPostColumnMode == SocialPostColumnMode.DOUBLE -> {
-            val socialMinWidth = settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX).dp
-            BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-                val columns = if (maxWidth >= socialMinWidth * 2 + spacing) {
-                    GridCells.Adaptive(minSize = socialMinWidth)
-                } else {
-                    GridCells.Fixed(2)
+    } else null
+
+    Box(modifier = modifier.fillMaxSize()) {
+        when {
+            layoutMode == FeedLayoutMode.MASONRY -> {
+                val state = rememberLazyStaggeredGridState()
+                LaunchedEffect(state, progressController) {
+                    if (progressController != null) {
+                        progressController.scrollToIndex = { index, offsetRatio ->
+                            state.animateScrollToItem(index, (offsetRatio * 500).toInt())
+                        }
+                    }
                 }
-                val state = rememberLazyGridState()
-                ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
+                ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, effectiveViewportChange)
                 FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
                     with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
                 }
-                LazyVerticalGrid(
+                LazyVerticalStaggeredGrid(
                     state = state,
-                    columns = columns,
+                    columns = StaggeredGridCells.Adaptive(minCardWidth),
                     contentPadding = padding,
                     horizontalArrangement = arrangement,
+                    verticalItemSpacing = spacing,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
+                    itemsIndexed(items, key = itemKey) { _, illust -> card(illust) }
+                    if (endContent != null) item(span = StaggeredGridItemSpan.FullLine) { endContent() }
+                }
+            }
+            settings.mergeSingleImagePosts -> PtiloAdaptiveSocialFeed(
+                items = items,
+                illustOf = { it },
+                itemKey = itemKey,
+                settings = settings,
+                selectedId = selectedId,
+                padding = padding,
+                spacing = spacing,
+                autoLoad = shouldAutoLoad,
+                onLoadMore = onLoadMore,
+                onSelectIllust = onSelectIllust,
+                onQuickDownload = onQuickDownload,
+                modifier = Modifier.fillMaxSize(),
+                header = header,
+                footer = endContent,
+                itemContent = itemContent,
+                renderPost = card
+            )
+            settings.socialPostColumnMode == SocialPostColumnMode.DOUBLE -> {
+                val socialMinWidth = settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX).dp
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val columns = if (maxWidth >= socialMinWidth * 2 + spacing) {
+                        GridCells.Adaptive(minSize = socialMinWidth)
+                    } else {
+                        GridCells.Fixed(2)
+                    }
+                    val state = rememberLazyGridState()
+                    LaunchedEffect(state, progressController) {
+                        if (progressController != null) {
+                            progressController.scrollToIndex = { index, offsetRatio ->
+                                state.animateScrollToItem(index, (offsetRatio * 500).toInt())
+                            }
+                        }
+                    }
+                    ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, effectiveViewportChange)
+                    FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
+                        with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
+                    }
+                    LazyVerticalGrid(
+                        state = state,
+                        columns = columns,
+                        contentPadding = padding,
+                        horizontalArrangement = arrangement,
+                        verticalArrangement = arrangement,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
+                        itemsIndexed(items, key = itemKey, span = { _, illust ->
+                            GridItemSpan(socialPostSpan(illust, maxLineSpan))
+                        }) { _, illust -> card(illust) }
+                        if (endContent != null) item(span = { GridItemSpan(maxLineSpan) }) { endContent() }
+                    }
+                }
+            }
+            else -> {
+                val state = rememberLazyListState()
+                LaunchedEffect(state, progressController) {
+                    if (progressController != null) {
+                        progressController.scrollToIndex = { index, offsetRatio ->
+                            state.animateScrollToItem(index, (offsetRatio * 500).toInt())
+                        }
+                    }
+                }
+                ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, effectiveViewportChange)
+                FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
+                    with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
+                }
+                LazyColumn(
+                    state = state,
+                    contentPadding = padding,
                     verticalArrangement = arrangement,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
-                    itemsIndexed(items, key = itemKey, span = { _, illust ->
-                        GridItemSpan(socialPostSpan(illust, maxLineSpan))
-                    }) { _, illust -> card(illust) }
-                    if (endContent != null) item(span = { GridItemSpan(maxLineSpan) }) { endContent() }
+                    if (header != null) item { header() }
+                    itemsIndexed(items, key = itemKey) { _, illust -> card(illust) }
+                    if (endContent != null) item { endContent() }
                 }
             }
         }
-        else -> {
-            val state = rememberLazyListState()
-            ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
-            FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
-                with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
-            }
-            LazyColumn(
-                state = state,
-                contentPadding = padding,
-                verticalArrangement = arrangement,
-                modifier = modifier.fillMaxSize()
-            ) {
-                if (header != null) item { header() }
-                itemsIndexed(items, key = itemKey) { _, illust -> card(illust) }
-                if (endContent != null) item { endContent() }
-            }
+
+        if (progressController != null) {
+            PtiloResumeProgressBanner(
+                controller = progressController,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp)
+            )
         }
+    }
+}
+
+@Composable
+private fun HighlightPulseCardContainer(
+    isHighlighted: Boolean,
+    content: @Composable () -> Unit
+) {
+    if (!isHighlighted) {
+        content()
+        return
+    }
+
+    val transition = rememberInfiniteTransition(label = "highlight_pulse")
+    val alpha by transition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse_alpha"
+    )
+    val scale by transition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.025f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse_scale"
+    )
+
+    Box(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .border(
+                width = 2.5.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+                shape = MaterialTheme.shapes.medium
+            )
+            .padding(2.dp)
+    ) {
+        content()
     }
 }
 

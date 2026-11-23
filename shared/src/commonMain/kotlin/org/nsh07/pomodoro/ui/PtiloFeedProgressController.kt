@@ -1,0 +1,325 @@
+package org.nsh07.pomodoro.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.utils.OS
+import org.nsh07.pomodoro.utils.currentOS
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.FeedProgressCheckpoint
+import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.currentTimeMillis
+
+/**
+ * 管理信息流阅读进度记录与恢复状态控制器。
+ *
+ * 核心能力：
+ * 1. 视口监听：debounced 1500ms 记录断点（仅当 approxIndex >= 4 时保存）；在 dispose/pause 时立即 flush。
+ * 2. 识别主锚点 (anchorWorkId) 与周边候选邻居 (neighborWorkIds)。
+ * 3. 维护顶部浮动恢复胶囊条 (PtiloResumeProgressBanner) 的展示、定位中及撤销回到顶部状态。
+ * 4. resume() 恢复：就地命中 -> 分页跨越（至多 5 页） -> 邻居降级容错 -> 触发 1.2s 高亮脉冲与 3s 撤销。
+ */
+@Stable
+class PtiloFeedProgressController(
+    val streamKey: String,
+    var items: List<IllustSummaryDto>,
+    var onRequestMore: (() -> Unit)?,
+    var scrollToIndex: suspend (index: Int, offsetRatio: Float) -> Unit,
+    val repository: FeedProgressRepository?,
+    val accountId: Long?,
+    val settings: PtiloSettings,
+    private val coroutineScope: CoroutineScope,
+    val currentDeviceId: String = defaultFeedDeviceId(),
+    val currentDeviceLabel: String = defaultFeedDeviceLabel()
+) {
+    var shouldShowBanner by mutableStateOf(false)
+        private set
+
+    var isLocating by mutableStateOf(false)
+        private set
+
+    var locatingPage by mutableIntStateOf(1)
+        private set
+
+    var targetCheckpoint by mutableStateOf<FeedProgressCheckpoint?>(null)
+        private set
+
+    var highlightWorkId by mutableStateOf<Long?>(null)
+        private set
+
+    var showUndoTop by mutableStateOf(false)
+        private set
+
+    private var locatingJob: Job? = null
+    private var highlightJob: Job? = null
+    private var undoJob: Job? = null
+    private var saveJob: Job? = null
+
+    private var pendingCheckpoint: FeedProgressCheckpoint? = null
+    private var lastRecordedIndex = 0
+    private var isUserDismissed = false
+
+    fun loadInitialCheckpoint() {
+        val repo = repository ?: return
+        val accId = accountId ?: return
+        coroutineScope.launch {
+            try {
+                val cp = repo.getCheckpoint(accId, streamKey)
+                targetCheckpoint = cp
+                if (cp != null && cp.approxIndex >= 4 && !isUserDismissed && lastRecordedIndex == 0) {
+                    shouldShowBanner = true
+                }
+            } catch (_: Throwable) {
+                // 读取失败静默降级，不阻断正常浏览
+            }
+        }
+    }
+
+    fun onViewportChanged(firstVisibleItemIndex: Int, firstVisibleItemScrollOffset: Int) {
+        lastRecordedIndex = firstVisibleItemIndex
+
+        // 用户向下滚动离开顶部时自动收起恢复胶囊
+        if (firstVisibleItemIndex > 0 && shouldShowBanner) {
+            shouldShowBanner = false
+        }
+
+        // 当阅读位置有效且 approxIndex >= 4 时启动防抖保存
+        if (firstVisibleItemIndex >= 4) {
+            val anchor = items.getOrNull(firstVisibleItemIndex) ?: return
+            val anchorWorkId = anchor.id
+            val beforeNeighbors = (maxOf(0, firstVisibleItemIndex - 3) until firstVisibleItemIndex)
+                .mapNotNull { items.getOrNull(it)?.id }
+            val afterNeighbors = ((firstVisibleItemIndex + 1)..minOf(items.lastIndex, firstVisibleItemIndex + 3))
+                .mapNotNull { items.getOrNull(it)?.id }
+            val neighborWorkIds = beforeNeighbors + afterNeighbors
+
+            val offsetRatio = (firstVisibleItemScrollOffset.toFloat() / 1000f).coerceIn(0f, 1f)
+
+            pendingCheckpoint = FeedProgressCheckpoint(
+                streamKey = streamKey,
+                anchorWorkId = anchorWorkId,
+                neighborWorkIds = neighborWorkIds,
+                approxIndex = firstVisibleItemIndex,
+                scrollOffsetRatio = offsetRatio,
+                updatedAt = currentTimeMillis(),
+                deviceId = currentDeviceId,
+                deviceLabel = currentDeviceLabel
+            )
+
+            saveJob?.cancel()
+            saveJob = coroutineScope.launch {
+                delay(1500)
+                flushCheckpoint()
+            }
+        }
+    }
+
+    suspend fun flushCheckpoint() {
+        val cp = pendingCheckpoint ?: return
+        val repo = repository ?: return
+        val accId = accountId ?: return
+        try {
+            repo.saveCheckpoint(accId, cp)
+        } catch (_: Throwable) {
+            // 保存失败降级
+        }
+    }
+
+    fun flushImmediately() {
+        val cp = pendingCheckpoint ?: return
+        val repo = repository ?: return
+        val accId = accountId ?: return
+        saveJob?.cancel()
+        coroutineScope.launch {
+            try {
+                repo.saveCheckpoint(accId, cp)
+            } catch (_: Throwable) {
+                // 保存失败降级
+            }
+        }
+    }
+
+    fun resume() {
+        val cp = targetCheckpoint ?: return
+        shouldShowBanner = false
+
+        locatingJob?.cancel()
+        locatingJob = coroutineScope.launch {
+            try {
+                var targetIndex = items.indexOfFirst { it.id == cp.anchorWorkId }
+                var matchedWorkId = cp.anchorWorkId
+
+                // 若当前列表中未包含主锚点，且有分页加载回调，至多翻页 5 次寻找
+                if (targetIndex == -1 && onRequestMore != null) {
+                    isLocating = true
+                    for (page in 1..5) {
+                        locatingPage = page
+                        val prevSize = items.size
+                        onRequestMore?.invoke()
+
+                        var waited = 0
+                        while (items.size <= prevSize && waited < 2000) {
+                            delay(100)
+                            waited += 100
+                        }
+
+                        targetIndex = items.indexOfFirst { it.id == cp.anchorWorkId }
+                        if (targetIndex != -1) break
+                        if (items.size <= prevSize) break
+                    }
+                }
+
+                // 若仍未命中主锚点，按顺序回退到邻居列表中最近的一项
+                if (targetIndex == -1 && cp.neighborWorkIds.isNotEmpty()) {
+                    for (neighborId in cp.neighborWorkIds) {
+                        val nIdx = items.indexOfFirst { it.id == neighborId }
+                        if (nIdx != -1) {
+                            targetIndex = nIdx
+                            matchedWorkId = neighborId
+                            break
+                        }
+                    }
+                }
+
+                // 仍未命中时，按保存的大致索引兜底
+                if (targetIndex == -1) {
+                    targetIndex = cp.approxIndex.coerceAtMost(items.lastIndex.coerceAtLeast(0))
+                    matchedWorkId = items.getOrNull(targetIndex)?.id ?: cp.anchorWorkId
+                }
+
+                isLocating = false
+
+                // 滚动至目标位置
+                if (targetIndex in items.indices) {
+                    scrollToIndex(targetIndex, cp.scrollOffsetRatio)
+                }
+
+                // 触发 1.2 秒高亮脉冲
+                highlightWorkId = matchedWorkId
+                highlightJob?.cancel()
+                highlightJob = coroutineScope.launch {
+                    delay(1200)
+                    if (highlightWorkId == matchedWorkId) {
+                        highlightWorkId = null
+                    }
+                }
+
+                // 提供 3 秒回到顶部撤销入口
+                showUndoTop = true
+                undoJob?.cancel()
+                undoJob = coroutineScope.launch {
+                    delay(3000)
+                    showUndoTop = false
+                }
+            } catch (e: CancellationException) {
+                isLocating = false
+                throw e
+            } catch (_: Throwable) {
+                isLocating = false
+            }
+        }
+    }
+
+    fun cancelLocating() {
+        locatingJob?.cancel()
+        isLocating = false
+    }
+
+    fun undoToTop() {
+        showUndoTop = false
+        undoJob?.cancel()
+        coroutineScope.launch {
+            try {
+                scrollToIndex(0, 0f)
+            } catch (_: Throwable) {
+                // 忽略
+            }
+        }
+    }
+
+    fun dismissBanner() {
+        isUserDismissed = true
+        shouldShowBanner = false
+    }
+
+    fun dismissUndo() {
+        showUndoTop = false
+        undoJob?.cancel()
+    }
+}
+
+internal fun defaultFeedDeviceLabel(): String = when (currentOS) {
+    OS.ANDROID -> "Android"
+    OS.MACOS -> "Mac"
+    OS.WINDOWS -> "Windows"
+    OS.LINUX -> "Linux"
+}
+
+internal fun defaultFeedDeviceId(): String = "${currentOS.name.lowercase()}-client"
+
+internal fun formatFeedRelativeTime(updatedAt: Long, now: Long = currentTimeMillis()): String {
+    val diff = maxOf(0L, now - updatedAt)
+    val minutes = diff / (60 * 1000L)
+    val hours = diff / (60 * 60 * 1000L)
+    val days = diff / (24 * 60 * 60 * 1000L)
+    return when {
+        minutes < 1 -> "刚刚"
+        minutes < 60 -> "$minutes 分钟前"
+        hours < 24 -> "$hours 小时前"
+        else -> "$days 天前"
+    }
+}
+
+@Composable
+fun rememberPtiloFeedProgressController(
+    streamKey: String,
+    items: List<IllustSummaryDto>,
+    onRequestMore: (() -> Unit)? = null,
+    scrollToIndex: suspend (index: Int, offsetRatio: Float) -> Unit = { _, _ -> },
+    repository: FeedProgressRepository? = null,
+    accountId: Long? = null,
+    settings: PtiloSettings
+): PtiloFeedProgressController {
+    val scope = rememberCoroutineScope()
+    val controller = remember(streamKey, accountId) {
+        PtiloFeedProgressController(
+            streamKey = streamKey,
+            items = items,
+            onRequestMore = onRequestMore,
+            scrollToIndex = scrollToIndex,
+            repository = repository,
+            accountId = accountId,
+            settings = settings,
+            coroutineScope = scope
+        )
+    }
+
+    controller.items = items
+    controller.onRequestMore = onRequestMore
+    controller.scrollToIndex = scrollToIndex
+
+    LaunchedEffect(streamKey, accountId) {
+        controller.loadInitialCheckpoint()
+    }
+
+    DisposableEffect(controller) {
+        onDispose {
+            controller.flushImmediately()
+        }
+    }
+
+    return controller
+}
