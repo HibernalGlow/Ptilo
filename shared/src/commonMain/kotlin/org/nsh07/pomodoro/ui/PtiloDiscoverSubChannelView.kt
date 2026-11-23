@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
@@ -26,6 +27,9 @@ import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
 import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
 import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
+import org.ptilo.core.domain.recall.RecallContentTypes
+import org.ptilo.core.domain.recall.RecallSessionRequest
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.SpotlightArticleDto
 import org.ptilo.core.domain.PtiloSettings
@@ -58,55 +62,27 @@ fun DiscoverSubChannelView(
         modifier = modifier.fillMaxSize().padding(horizontal = horizontalPad),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Expressive SubChannel Header Bar
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            FilledTonalIconButton(
-                onClick = onBack,
-                shape = CircleShape,
-                modifier = Modifier.size(48.dp).semantics {
-                    role = Role.Button
-                    contentDescription = "返回发现页"
-                }
-            ) {
-                Icon(painterResource(Res.drawable.arrow_back), contentDescription = null)
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = channel.title,
-                    style = typography.titleLargeEmphasized,
-                    color = colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (channel.subtitle.isNotBlank()) {
-                    Text(
-                        text = channel.subtitle,
-                        style = typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (channel.isUser && navigation != null && shelfState.subChannelUsers.value.isNotEmpty()) {
-                PtiloRecallEntryAction(
-                    request = ptiloRecallRequest(
-                        PtiloRecallSourceIds.RANKING_ARTISTS, navigation.accountId,
-                        "contentType" to "artist",
-                        "sort" to if (channel == ShaftDiscoverSubChannel.ARTIST_AVG_RANK) "avg" else "total"
-                    ),
-                    onOpen = navigation::openRecall,
-                    contentDescription = "回顾${channel.title}"
-                )
-            }
-            if (!channel.isArticle && !channel.isUser) {
-                PtiloFeedLayoutSwitch(FeedLayoutDestination.DISCOVER, settings)
-            }
+        val recallRequest = if (navigation == null) null else when {
+            channel.isUser && shelfState.subChannelUsers.value.isNotEmpty() -> ptiloRecallRequest(
+                PtiloRecallSourceIds.RANKING_ARTISTS, navigation.accountId,
+                "contentType" to RecallContentTypes.ARTIST,
+                "sort" to if (channel == ShaftDiscoverSubChannel.ARTIST_AVG_RANK) "avg" else "total"
+            )
+            shelfState.subChannelItems.value.isNotEmpty() && PtiloDiscoverWorkShelf.forChannel(channel) != null ->
+                discoverShelfRecallRequest(channel, navigation.accountId)
+            else -> null
         }
+        DiscoverSubChannelHeader(
+            channel = channel,
+            onBack = onBack,
+            recallRequest = recallRequest,
+            onRecall = { navigation?.openRecall(it) },
+            trailing = {
+                if (!channel.isArticle && !channel.isUser) {
+                    PtiloFeedLayoutSwitch(FeedLayoutDestination.DISCOVER, settings)
+                }
+            }
+        )
 
         when {
             shelfState.subChannelLoading.value && isEmpty -> {
@@ -210,6 +186,79 @@ fun DiscoverSubChannelView(
                         onQuickDownload = onQuickDownload
                     )
                 }
+            }
+        }
+    }
+}
+
+private fun discoverShelfRecallRequest(channel: ShaftDiscoverSubChannel, accountId: Long?) = ptiloRecallRequest(
+    PtiloRecallSourceIds.DISCOVER_WORKS, accountId,
+    "contentType" to RecallContentTypes.ARTWORK,
+    "shelf" to channel.name
+)
+
+@Composable
+private fun DiscoverSubChannelHeader(
+    channel: ShaftDiscoverSubChannel,
+    onBack: () -> Unit,
+    recallRequest: RecallSessionRequest?,
+    onRecall: (RecallSessionRequest) -> Unit,
+    trailing: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        FilledTonalIconButton(
+            onClick = onBack,
+            shape = CircleShape,
+            modifier = Modifier.size(48.dp).semantics {
+                role = Role.Button
+                contentDescription = "返回发现页"
+            }
+        ) {
+            Icon(painterResource(Res.drawable.arrow_back), contentDescription = null)
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = channel.title,
+                style = typography.titleLargeEmphasized,
+                color = colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (channel.subtitle.isNotBlank()) {
+                Text(
+                    text = channel.subtitle,
+                    style = typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (recallRequest != null) {
+            PtiloRecallEntryAction(recallRequest, onRecall, contentDescription = "回顾${channel.title}")
+        }
+        trailing()
+    }
+}
+
+@Preview(name = "发现子频道 · 回顾入口 · 360dp", widthDp = 360, heightDp = 112)
+@Composable
+private fun DiscoverSubChannelHeaderPreview() {
+    val channel = ShaftDiscoverSubChannel.BOOKMARK_RANK
+    TomatoTheme {
+        Surface(Modifier.fillMaxSize()) {
+            Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.TopCenter) {
+                DiscoverSubChannelHeader(
+                    channel = channel,
+                    onBack = {},
+                    recallRequest = discoverShelfRecallRequest(channel, 1L),
+                    onRecall = {},
+                    trailing = { PtiloFeedLayoutSwitch(FeedLayoutDestination.DISCOVER, PtiloSettings()) }
+                )
             }
         }
     }

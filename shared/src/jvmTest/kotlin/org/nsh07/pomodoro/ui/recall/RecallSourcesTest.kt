@@ -21,10 +21,12 @@ import org.ptilo.core.domain.SearchTargetType
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.contracts.UserDetailDto
 import org.ptilo.core.domain.recall.RecallContentTypes
+import org.ptilo.core.domain.recall.RecallCursor
 import org.ptilo.core.domain.recall.RecallReadScope
 import org.ptilo.core.domain.recall.RecallSessionRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 private class StubAccountRepo : AccountRepository {
     override fun getActiveAccount() = AccountSession(1L, "Tester", "tester", "", "a", "r", Long.MAX_VALUE, isActive = true)
@@ -47,6 +49,8 @@ private class StubHistoryRepo : HistoryRepository {
 }
 
 private class StubPixivGateway : PixivGateway {
+    val newWorkRequests = mutableListOf<Pair<String, String?>>()
+
     private fun illust(id: Long) = PixivIllust(
         id = id, title = "Art #$id", caption = "",
         user = PixivUser(10L + id, "Artist $id", "a$id", "avatar-$id"),
@@ -54,6 +58,12 @@ private class StubPixivGateway : PixivGateway {
         width = 800, height = 1000, pageCount = 1, totalBookmarks = 100, totalViews = 1000,
         isBookmarked = false, tags = emptyList()
     )
+    override suspend fun getNewIllusts(settings: PtiloSettings, contentType: String, cursor: String?): PagedItems<PixivIllust> {
+        newWorkRequests.add(contentType to cursor)
+        return if (cursor == null) PagedItems(listOf(illust(501L)), "https://app-api.pixiv.net/v1/illust/new?offset=1")
+        else PagedItems(listOf(illust(502L)), null)
+    }
+
     override suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String?) = PagedItems(emptyList<PixivIllust>(), null)
     override suspend fun getWalkthroughIllusts(settings: PtiloSettings) = PagedItems(emptyList<PixivIllust>(), null)
     override suspend fun getIllustRanking(settings: PtiloSettings, mode: String, date: String?, offset: Int, cursor: String?) =
@@ -90,6 +100,26 @@ private class StubPixivGateway : PixivGateway {
 }
 
 class RecallSourcesTest {
+    @Test
+    fun `discovery shelf keeps manga filtering across pages and rejects a mismatched cursor`() = runBlocking {
+        val gateway = StubPixivGateway()
+        val pixiv = PixivUseCases(gateway, StubAccountRepo(), StubSettingsRepo(), StubHistoryRepo())
+        val source = createDefaultRecallRegistry(pixiv).require(RecallSourceIds.DISCOVER_WORKS)
+        val session = source.createSession(RecallSessionRequest(
+            sourceId = RecallSourceIds.DISCOVER_WORKS,
+            accountId = 1L,
+            parameters = buildJsonObject { put("shelf", JsonPrimitive(ShaftDiscoverSubChannel.RECOMMENDED_MANGA.name)) }
+        ))
+        val first = source.loadPage(session, null)
+        val second = source.loadPage(session, first.nextCursor)
+        assertEquals(501L, IllustContentResolver.resolve(first.items.single())?.id)
+        assertEquals(502L, IllustContentResolver.resolve(second.items.single())?.id)
+        assertFailsWith<QuickReviewSourceException> {
+            source.loadPage(session, RecallCursor("https://app-api.pixiv.net/v1/illust/ranking?offset=1"))
+        }
+        assertEquals(listOf("manga" to null, "manga" to first.nextCursor?.value), gateway.newWorkRequests)
+    }
+
     @Test
     fun `registry integrates search ranking and artist ranking heterogeneous sources`() = runBlocking {
         val pixiv = PixivUseCases(StubPixivGateway(), StubAccountRepo(), StubSettingsRepo(), StubHistoryRepo())

@@ -169,6 +169,11 @@ class PtiloDiscoverShelfState(
 
         scope.launch {
             try {
+                val workShelf = PtiloDiscoverWorkShelf.forChannel(channel)
+                if (workShelf != null) {
+                    handleIllustResponse(workShelf.load(pixiv, limit = 30, cursor = cursor), append)
+                    return@launch
+                }
                 when (channel) {
                     ShaftDiscoverSubChannel.PIVISION -> {
                         val resp = pixiv.getSpotlightArticles(category = "illust", limit = 20, cursor = cursor)
@@ -193,74 +198,6 @@ class PtiloDiscoverShelfState(
                         subChannelUsers.value = if (append) subChannelUsers.value + users else users
                         subChannelNextCursor.value = null
                     }
-                    ShaftDiscoverSubChannel.LATEST -> {
-                        val resp = pixiv.getNewIllusts(limit = 30, cursor = cursor)
-                        handleIllustResponse(resp, append)
-                    }
-                    ShaftDiscoverSubChannel.RECOMMENDED_MANGA -> {
-                        val resp = pixiv.getNewIllusts(contentType = "manga", limit = 30, cursor = cursor)
-                        handleIllustResponse(resp, append)
-                    }
-                    ShaftDiscoverSubChannel.RECENT_HOT -> {
-                        val shaftItems = ShaftDiscoverClient.fetchRankings("api/v1/recent/works")
-                        if (shaftItems.isNotEmpty()) {
-                            subChannelItems.value = if (append) subChannelItems.value + shaftItems else shaftItems
-                            subChannelNextCursor.value = null
-                        } else {
-                            val resp = pixiv.getHomeFeed(mode = "day", limit = 30, cursor = cursor)
-                            handleIllustResponse(resp, append)
-                        }
-                    }
-                    ShaftDiscoverSubChannel.SITE_RECOMMEND -> {
-                        val shaftItems = ShaftDiscoverClient.fetchRankings("api/v1/trending/works?window=month")
-                        if (shaftItems.isNotEmpty()) {
-                            subChannelItems.value = if (append) subChannelItems.value + shaftItems else shaftItems
-                            subChannelNextCursor.value = null
-                        } else {
-                            val resp = pixiv.getRankingFeed(mode = "month", limit = 30, cursor = cursor)
-                            handleIllustResponse(resp, append)
-                        }
-                    }
-                    ShaftDiscoverSubChannel.VIEW_RANK -> {
-                        val items = ShaftDiscoverClient.fetchRankings("api/v1/discover/most-viewed")
-                        handleShaftOrFallback(items, "day", cursor, append)
-                    }
-                    ShaftDiscoverSubChannel.BOOKMARK_RANK -> {
-                        val items = ShaftDiscoverClient.fetchRankings("api/v1/discover/most-bookmarked")
-                        handleShaftOrFallback(items, "week", cursor, append)
-                    }
-                    ShaftDiscoverSubChannel.AI_RANK -> {
-                        val items = ShaftDiscoverClient.fetchRankings("api/v1/discover/most-bookmarked?ai=only")
-                        handleShaftOrFallback(items, "day", cursor, append)
-                    }
-                    ShaftDiscoverSubChannel.YEAR_RANK -> {
-                        val items = ShaftDiscoverClient.fetchRankings("api/v1/discover/most-bookmarked?year=2024")
-                        handleShaftOrFallback(items, "month", cursor, append)
-                    }
-                    ShaftDiscoverSubChannel.WALLPAPER_RANK -> {
-                        val items = ShaftDiscoverClient.fetchRankings("api/v1/trending/works?type=illust&window=month")
-                        handleShaftOrFallback(items, "week_original", cursor, append)
-                    }
-                    ShaftDiscoverSubChannel.SERIES_RANK -> {
-                        val items = ShaftDiscoverClient.fetchRankings("api/v1/discover/series")
-                        handleShaftOrFallback(items, "day", cursor, append)
-                    }
-                    ShaftDiscoverSubChannel.MONTH_RANK -> {
-                        val items = ShaftDiscoverClient.fetchRankings("api/v1/discover/most-bookmarked?window=month")
-                        handleShaftOrFallback(items, "month", cursor, append)
-                    }
-                    ShaftDiscoverSubChannel.SFW_RANK -> {
-                        val items = ShaftDiscoverClient.fetchRankings("api/v1/discover/most-bookmarked?r18=exclude")
-                        handleShaftOrFallback(items, "day", cursor, append)
-                    }
-                    ShaftDiscoverSubChannel.UGOIRA_RANK -> {
-                        val items = ShaftDiscoverClient.fetchRankings("api/v1/trending/works?type=ugoira")
-                        handleShaftOrFallback(items, "day", cursor, append)
-                    }
-                    ShaftDiscoverSubChannel.TAG_RANK -> {
-                        val items = ShaftDiscoverClient.fetchRankings("api/v1/discover/most-bookmarked")
-                        handleShaftOrFallback(items, "day", cursor, append)
-                    }
                     ShaftDiscoverSubChannel.WALKTHROUGH -> {
                         val resp = pixiv.getHomeFeed(mode = "walkthrough", limit = 30, cursor = cursor)
                         handleIllustResponse(resp, append)
@@ -272,10 +209,6 @@ class PtiloDiscoverShelfState(
                             cursor = cursor,
                             recommendationBatchId = subChannelRecommendationBatchId.takeIf { append }
                         )
-                        handleIllustResponse(resp, append)
-                    }
-                    ShaftDiscoverSubChannel.NICE_FRIENDS -> {
-                        val resp = pixiv.getNiceFriendIllusts(limit = 30, cursor = cursor)
                         handleIllustResponse(resp, append)
                     }
                     else -> {
@@ -295,22 +228,6 @@ class PtiloDiscoverShelfState(
             } finally {
                 subChannelLoading.value = false
             }
-        }
-    }
-
-    private suspend fun handleShaftOrFallback(
-        shaftItems: List<IllustSummaryDto>,
-        fallbackMode: String,
-        cursor: String?,
-        append: Boolean
-    ) {
-        if (shaftItems.isNotEmpty()) {
-            subChannelItems.value = if (append) subChannelItems.value + shaftItems else shaftItems
-            subChannelNextCursor.value = null
-            prefetch(shaftItems)
-        } else {
-            val resp = pixiv.getHomeFeed(mode = fallbackMode, limit = 30, cursor = cursor)
-            handleIllustResponse(resp, append)
         }
     }
 
