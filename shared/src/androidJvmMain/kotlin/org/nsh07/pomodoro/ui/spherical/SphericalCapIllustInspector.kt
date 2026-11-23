@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,7 +29,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -54,6 +52,7 @@ import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.download
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -63,11 +62,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * 球冠液态空间详情页：
- * - 球形边缘超椭圆畸变外轮廓 + 可开关/自定义的四角 Expressive Arrow 弧形角楔，呈现真正的球体椭圆观感；
- * - 收藏/稍后再看/全屏/下载拆散为独立液态水滴自然流进左右边缘余隙，推荐/标签窄边缘呈「藕断丝连」多水滴形态；
- * - 鼠标连续缓慢渐变流体场（替代按住拖拽，内部微动锁稳不影响点击）+ 灰白珍珠光/主题色液态包裹膜；
- * - 支持灵敏度、球形边缘 & 四角 Arrow 开关、四角按键位置与周边模块槽位自定义。
+ * 椭圆焦点驱动液态球冠详情页：
+ * - 四角以液态变形 Expressive 角楔 100% 填满极区两侧空隙（随顶部/底部展开自动拉长流动，零多余黑洞）；
+ * - 鼠标悬停时外缘浮现跟随主题色与灰白珍珠光流动的「液态套索包裹膜」，明确标识当前套住的组件；
+ * - 滑入新组件时以果冻流体弹簧拉向焦点放大，邻近组件产生物理排斥退让，内部移动零漂移不影响点击；
+ * - 支持套索/拖拽灵敏度自定义，以及四角按钮与周边槽位长按拖拽互换或面板一键自定义。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -110,15 +109,16 @@ internal fun SphericalCapIllustInspector(
     var targetCam by remember { mutableStateOf<SphericalCoord?>(null) }
     var draggingSpace by remember { mutableStateOf(false) }
 
-    // 灵敏度、球形边缘畸变 & 四角 Arrow 开关自定义
+    // 灵敏度自定义（0.45x ~ 1.75x，同时影响鼠标套索响应与拖拽转动速度）
     var sensitivity by remember { mutableFloatStateOf(1.0f) }
-    var sphericalRimEnabled by remember { mutableStateOf(true) }
-    var cornerArrowsEnabled by remember { mutableStateOf(true) }
     var showCustomizeSheet by remember { mutableStateOf(false) }
 
-    // 连续鼠标流体套索状态 + 液态包裹膜流动相位
+    // 鼠标流体套索状态 + 液态包裹膜流动相位
     var pointerActive by remember { mutableStateOf(false) }
     var pointerTargetDp by remember { mutableStateOf(Offset.Zero) }
+    var lassoPosDp by remember { mutableStateOf(Offset.Zero) }
+    var lassoVelX by remember { mutableFloatStateOf(0f) }
+    var lassoVelY by remember { mutableFloatStateOf(0f) }
     var hoveredNodeId by remember { mutableStateOf<SphericalNodeId?>(null) }
     var hoveredProximity by remember { mutableFloatStateOf(0f) }
     var liquidPhase by remember { mutableFloatStateOf(0f) }
@@ -154,6 +154,7 @@ internal fun SphericalCapIllustInspector(
         SphericalOrbitSlot.TOP, SphericalOrbitSlot.TOP_AUX -> SphericalCoord(0f, -SPHERICAL_MAX_LAT_RAD * strength)
         SphericalOrbitSlot.LEFT -> SphericalCoord(-SPHERICAL_MAX_LON_RAD * strength, 0f)
         SphericalOrbitSlot.RIGHT -> SphericalCoord(SPHERICAL_MAX_LON_RAD * strength, 0f)
+        SphericalOrbitSlot.ACTIONS_BAR -> SphericalCoord(0f, SPHERICAL_MAX_LAT_RAD * (strength * 0.45f))
         SphericalOrbitSlot.BOTTOM_LEFT -> SphericalCoord(-SPHERICAL_MAX_LON_RAD * 0.34f * strength, SPHERICAL_MAX_LAT_RAD * strength)
         SphericalOrbitSlot.BOTTOM_RIGHT -> SphericalCoord(SPHERICAL_MAX_LON_RAD * 0.34f * strength, SPHERICAL_MAX_LAT_RAD * strength)
         null -> SphericalCoord(0f, 0f)
@@ -166,6 +167,7 @@ internal fun SphericalCapIllustInspector(
 
     val currentSensitivity by rememberUpdatedState(sensitivity)
 
+    // 60fps 果冻流体弹簧 + 惯性边界回弹 + 液态包裹膜流动相位
     LaunchedEffect(Unit) {
         var lastNanos = withFrameNanos { it }
         while (true) {
@@ -179,6 +181,7 @@ internal fun SphericalCapIllustInspector(
             }
 
             val sens = currentSensitivity
+            // 粘滞缓慢渐变果冻流体弹簧（柔和阻尼，替代按住拖拽的连续流动手感）
             val stiffness = 42f * (0.55f + sens * 0.55f)
             val damping = 12.2f * (0.85f + sens * 0.15f)
 
@@ -202,6 +205,14 @@ internal fun SphericalCapIllustInspector(
                     velLat = stepped[3]
                 }
             }
+
+            if (pointerActive) {
+                val lx = stepSphericalJellySpring(lassoPosDp.x, pointerTargetDp.x, lassoVelX, dtSec, stiffness = 140f, damping = 17f)
+                val ly = stepSphericalJellySpring(lassoPosDp.y, pointerTargetDp.y, lassoVelY, dtSec, stiffness = 140f, damping = 17f)
+                lassoPosDp = Offset(lx[0], ly[0])
+                lassoVelX = lx[1]
+                lassoVelY = ly[1]
+            }
         }
     }
 
@@ -223,7 +234,6 @@ internal fun SphericalCapIllustInspector(
         val vhDp = maxHeight.value
         val density = LocalDensity.current
         val isOffCenter = hypot(viewLon.toDouble(), viewLat.toDouble()) > 0.14
-        val horizonShape = remember { SphericalCapHorizonShape(3.0f) }
 
         val projected = projectSphericalCapLayout(
             specs = DefaultSphericalNodeSpecs,
@@ -235,23 +245,18 @@ internal fun SphericalCapIllustInspector(
             isPhone = isPhone,
             illustAspectRatio = illustAspect,
             hasMultiPage = pageUrls.size > 1,
-            slotAssignment = slotAssignment.toMap(),
-            cornerArrowsEnabled = cornerArrowsEnabled
+            slotAssignment = slotAssignment.toMap()
         )
-        val dispersedActions = projectDispersedActionDroplets(projected)
-        val cornerWedges = if (cornerArrowsEnabled) {
-            projectSphericalCornerWedges(
-                projected = projected,
-                viewportWidthDp = vwDp,
-                viewportHeightDp = vhDp,
-                isPhone = isPhone
-            )
-        } else emptyList()
-
+        val cornerWedges = projectSphericalCornerWedges(
+            projected = projected,
+            viewportWidthDp = vwDp,
+            viewportHeightDp = vhDp,
+            isPhone = isPhone
+        )
         val latestProjected by rememberUpdatedState(projected)
         val hoveredNode = projected.firstOrNull { it.spec.id == hoveredNodeId }
 
-        // 1. 球冠经纬网格背景
+        // 1. 椭圆球冠经纬网格背景
         SphericalGraticuleBackdrop(
             viewLon = viewLon,
             viewLat = viewLat,
@@ -259,11 +264,10 @@ internal fun SphericalCapIllustInspector(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. 球冠主交互画布（开启球形边缘畸变时以超椭圆球冠轮廓裁切外缘，呈现鲜明球体弧感）
+        // 2. 连续渐变流体套索主视口（鼠标移动连续驱动流体焦点，内部缓动锁定不影响点击 + 保留原始拖拽）
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(if (sphericalRimEnabled) horizonShape else RectangleShape)
                 .pointerInput(vwDp, vhDp) {
                     awaitPointerEventScope {
                         while (true) {
@@ -279,6 +283,11 @@ internal fun SphericalCapIllustInspector(
                                     val change = event.changes.firstOrNull() ?: continue
                                     val posDp = Offset(change.position.x / density.density, change.position.y / density.density)
                                     val moveDeltaDp = if (pointerActive) hypot((posDp.x - pointerTargetDp.x).toDouble(), (posDp.y - pointerTargetDp.y).toDouble()).toFloat() else 0f
+                                    if (!pointerActive) {
+                                        lassoPosDp = posDp
+                                        lassoVelX = 0f
+                                        lassoVelY = 0f
+                                    }
                                     pointerActive = true
                                     pointerTargetDp = posDp
 
@@ -295,6 +304,8 @@ internal fun SphericalCapIllustInspector(
                                             val isNewNode = hit.spec.id != hoveredNodeId
                                             hoveredNodeId = hit.spec.id
 
+                                            // 连续渐变的 2D 流体场：指针距中心越远、聚焦越深，告别二元跳变；
+                                            // 在组件内部缓慢微动瞄准点击时保持锁定（零漂移）
                                             val nxPtr = ((posDp.x / vwDp.coerceAtLeast(1f)) * 2f - 1f).coerceIn(-1f, 1f)
                                             val nyPtr = ((posDp.y / vhDp.coerceAtLeast(1f)) * 2f - 1f).coerceIn(-1f, 1f)
                                             val radial = hypot(nxPtr.toDouble(), nyPtr.toDouble()).toFloat()
@@ -303,14 +314,16 @@ internal fun SphericalCapIllustInspector(
                                                 if (isNewNode || moveDeltaDp > 2.5f) {
                                                     focusOnCoord(nxPtr * SPHERICAL_MAX_LON_RAD * 0.14f, nyPtr * SPHERICAL_MAX_LAT_RAD * 0.14f)
                                                 }
-                                            } else if (isNewNode || moveDeltaDp > 3.2f) {
-                                                val fieldLon = (nxPtr * SPHERICAL_MAX_LON_RAD * gain).coerceIn(-SPHERICAL_MAX_LON_RAD, SPHERICAL_MAX_LON_RAD)
-                                                val fieldLat = (nyPtr * SPHERICAL_MAX_LAT_RAD * gain).coerceIn(-SPHERICAL_MAX_LAT_RAD, SPHERICAL_MAX_LAT_RAD)
-                                                val slotDest = slotTargetCoord(hit.slot, (0.58f + hoveredProximity * 0.34f).coerceAtMost(0.92f))
-                                                focusOnCoord(
-                                                    sphericalLerp(fieldLon, slotDest.lonRad, 0.45f),
-                                                    sphericalLerp(fieldLat, slotDest.latRad, 0.45f)
-                                                )
+                                            } else if (hit.spec.id != SphericalNodeId.ACTIONS) {
+                                                if (isNewNode || moveDeltaDp > 3.2f) {
+                                                    val fieldLon = (nxPtr * SPHERICAL_MAX_LON_RAD * gain).coerceIn(-SPHERICAL_MAX_LON_RAD, SPHERICAL_MAX_LON_RAD)
+                                                    val fieldLat = (nyPtr * SPHERICAL_MAX_LAT_RAD * gain).coerceIn(-SPHERICAL_MAX_LAT_RAD, SPHERICAL_MAX_LAT_RAD)
+                                                    val slotDest = slotTargetCoord(hit.slot, (0.58f + hoveredProximity * 0.34f).coerceAtMost(0.92f))
+                                                    focusOnCoord(
+                                                        sphericalLerp(fieldLon, slotDest.lonRad, 0.45f),
+                                                        sphericalLerp(fieldLat, slotDest.latRad, 0.45f)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -349,7 +362,6 @@ internal fun SphericalCapIllustInspector(
                     )
                 }
         ) {
-            // 2A. 渲染核心球冠液态节点
             projected.forEach { node ->
                 val isHero = node.spec.id == SphericalNodeId.ARTWORK
                 val nodeSlot = node.slot
@@ -403,6 +415,7 @@ internal fun SphericalCapIllustInspector(
                             cameraDistance = 18f * density.density
                             alpha = if (isBeingDragged) 0.94f else node.alpha
                         }
+                        // 悬停套索液态包裹膜：灰白珍珠光 + 主题色流光，紧贴组件变形轮廓流动包裹
                         .drawWithContent {
                             drawContent()
                             if (isHovered) {
@@ -428,14 +441,28 @@ internal fun SphericalCapIllustInspector(
                                     start = startOff,
                                     end = endOff
                                 )
-                                drawOutline(outline = outline, brush = liquidBrush, style = Stroke(width = (5.5f + hoveredProximity * 2.5f) * density.density), alpha = 0.28f)
-                                drawOutline(outline = outline, brush = liquidBrush, style = Stroke(width = (2.2f + hoveredProximity * 0.8f) * density.density), alpha = 0.92f)
+                                drawOutline(
+                                    outline = outline,
+                                    brush = liquidBrush,
+                                    style = Stroke(width = (5.5f + hoveredProximity * 2.5f) * density.density),
+                                    alpha = 0.28f
+                                )
+                                drawOutline(
+                                    outline = outline,
+                                    brush = liquidBrush,
+                                    style = Stroke(width = (2.2f + hoveredProximity * 0.8f) * density.density),
+                                    alpha = 0.92f
+                                )
                             }
                         }
                         .clip(cardShape)
                         .then(
                             if (isSwapTarget || isBeingDragged) {
-                                Modifier.border(width = 2.dp, color = if (isBeingDragged) palette.limeBright else palette.skyBright, shape = cardShape)
+                                Modifier.border(
+                                    width = 2.dp,
+                                    color = if (isBeingDragged) palette.limeBright else palette.skyBright,
+                                    shape = cardShape
+                                )
                             } else Modifier
                         )
                         .then(
@@ -498,6 +525,15 @@ internal fun SphericalCapIllustInspector(
                             onCenterSelf = { focusOnCoord(0f, 0f) },
                             onOpenViewer = { onOpenViewer(pageUrls, activePageIndex) }
                         )
+                        SphericalNodeId.ACTIONS -> SphericalActionsNode(
+                            bookmarked = bookmarked,
+                            isWatchLater = isWatchLater,
+                            palette = palette,
+                            onBookmark = onBookmark,
+                            onToggleWatchLater = { PtiloWatchLaterStore.toggle(illust) },
+                            onDownload = onDownload,
+                            onOpenViewer = { onOpenViewer(pageUrls, activePageIndex) }
+                        )
                         SphericalNodeId.THUMBNAILS -> SphericalThumbnailsNode(
                             pageUrls = pageUrls,
                             activePageIndex = activePageIndex,
@@ -547,100 +583,58 @@ internal fun SphericalCapIllustInspector(
                 }
             }
 
-            // 2B. 渲染分散流进左右边缘余隙的 4 颗独立液态操作水滴（收藏/稍看/全屏/下载）
-            dispersedActions.forEach { droplet ->
-                SphericalDispersedActionDroplet(
-                    kind = droplet.kind,
-                    bookmarked = bookmarked,
-                    isWatchLater = isWatchLater,
-                    palette = palette,
-                    onBookmark = onBookmark,
-                    onToggleWatchLater = { PtiloWatchLaterStore.toggle(illust) },
-                    onDownload = onDownload,
-                    onOpenViewer = { onOpenViewer(pageUrls, activePageIndex) },
+            // 3. 随极区高度液态伸展填充的 4 个 Expressive 角楔按钮（零空隙、支持功能自定义）
+            cornerWedges.forEach { wedge ->
+                val action = cornerAssignment[wedge.position] ?: SphericalCornerAction.CUSTOMIZE_MORE
+                val (bg, fg) = when (action) {
+                    SphericalCornerAction.BACK_OR_CENTER ->
+                        if (isOffCenter) palette.limeBright to palette.limeOn else palette.tealContainer to palette.tealBright
+                    SphericalCornerAction.FULLSCREEN -> palette.skyContainer to palette.skyBright
+                    SphericalCornerAction.DOWNLOAD -> palette.violetContainer to palette.violetBright
+                    SphericalCornerAction.CUSTOMIZE_MORE -> palette.roseContainer to palette.roseBright
+                }
+                val shape = ExpressiveCornerArrowShape(wedge.position, wedge.squeeze)
+                Box(
                     modifier = Modifier
-                        .offset(x = droplet.x.dp, y = droplet.y.dp)
-                        .size(width = droplet.widthDp.dp, height = droplet.heightDp.dp)
-                        .zIndex(200f)
-                )
-            }
-        }
-
-        // 3. 四角深内凹 Expressive Arrow 弧形角楔（位于球冠外缘四角，将整体雕琢出强烈球体轮廓，可开关和自定义）
-        cornerWedges.forEach { wedge ->
-            val action = cornerAssignment[wedge.position] ?: SphericalCornerAction.CUSTOMIZE_MORE
-            val (bg, fg) = when (action) {
-                SphericalCornerAction.BACK_OR_CENTER ->
-                    if (isOffCenter) palette.limeBright to palette.limeOn else palette.tealContainer to palette.tealBright
-                SphericalCornerAction.SWITCH_CLASSIC -> palette.skyContainer to palette.skyBright
-                SphericalCornerAction.OPEN_COMMENTS -> palette.violetContainer to palette.violetBright
-                SphericalCornerAction.CUSTOMIZE_MORE -> palette.roseContainer to palette.roseBright
-            }
-            val shape = ExpressiveCornerArrowShape(wedge.position, wedge.squeeze)
-            val innerAlign = when (wedge.position) {
-                CornerWedgePosition.TOP_LEFT -> Alignment.TopStart
-                CornerWedgePosition.TOP_RIGHT -> Alignment.TopEnd
-                CornerWedgePosition.BOTTOM_LEFT -> Alignment.BottomStart
-                CornerWedgePosition.BOTTOM_RIGHT -> Alignment.BottomEnd
-            }
-            Box(
-                modifier = Modifier
-                    .offset(x = wedge.x.dp, y = wedge.y.dp)
-                    .size(width = wedge.widthDp.dp, height = wedge.heightDp.dp)
-                    .zIndex(620f)
-                    .clip(shape)
-                    .background(bg)
-                    .clickable {
+                        .offset(x = wedge.x.dp, y = wedge.y.dp)
+                        .size(width = wedge.widthDp.dp, height = wedge.heightDp.dp)
+                        .zIndex(620f)
+                        .clip(shape)
+                        .background(bg)
+                        .clickable {
+                            when (action) {
+                                SphericalCornerAction.BACK_OR_CENTER -> if (isOffCenter) focusOnCoord(0f, 0f) else onClose()
+                                SphericalCornerAction.FULLSCREEN -> onOpenViewer(pageUrls, activePageIndex)
+                                SphericalCornerAction.DOWNLOAD -> onDownload()
+                                SphericalCornerAction.CUSTOMIZE_MORE -> showCustomizeSheet = !showCustomizeSheet
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) {
                         when (action) {
-                            SphericalCornerAction.BACK_OR_CENTER -> if (isOffCenter) focusOnCoord(0f, 0f) else onClose()
-                            SphericalCornerAction.SWITCH_CLASSIC -> onSwitchToClassic()
-                            SphericalCornerAction.OPEN_COMMENTS -> onOpenComments(null)
-                            SphericalCornerAction.CUSTOMIZE_MORE -> showCustomizeSheet = !showCustomizeSheet
+                            SphericalCornerAction.BACK_OR_CENTER -> Text(if (isOffCenter) "↺" else "←", fontSize = 15.sp, fontWeight = FontWeight.Black)
+                            SphericalCornerAction.FULLSCREEN -> Text("⤢", fontSize = 14.sp, fontWeight = FontWeight.Black)
+                            SphericalCornerAction.DOWNLOAD -> Icon(painterResource(Res.drawable.download), contentDescription = "下载原图", modifier = Modifier.size(16.dp))
+                            SphericalCornerAction.CUSTOMIZE_MORE -> Text("⋯", fontSize = 16.sp, fontWeight = FontWeight.Black)
                         }
-                    }
-                    .padding(7.dp),
-                contentAlignment = innerAlign
-            ) {
-                CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) {
-                    when (action) {
-                        SphericalCornerAction.BACK_OR_CENTER -> Text(if (isOffCenter) "↺" else "←", fontSize = 14.sp, fontWeight = FontWeight.Black)
-                        SphericalCornerAction.SWITCH_CLASSIC -> Text("⊞", fontSize = 14.sp, fontWeight = FontWeight.Black)
-                        SphericalCornerAction.OPEN_COMMENTS -> Text("💬", fontSize = 12.sp)
-                        SphericalCornerAction.CUSTOMIZE_MORE -> Text("⋯", fontSize = 15.sp, fontWeight = FontWeight.Black)
                     }
                 }
             }
         }
 
-        // 若用户关闭了四角 Arrow，仍在右下角保留极轻自定义入口以便随时重新打开
-        if (!cornerArrowsEnabled) {
-            Surface(
-                onClick = { showCustomizeSheet = !showCustomizeSheet },
-                shape = CircleShape,
-                color = palette.roseContainer.copy(alpha = 0.85f),
-                contentColor = palette.roseBright,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(30.dp).zIndex(620f)
-            ) {
-                Box(contentAlignment = Alignment.Center) { Text("⋯", fontSize = 14.sp, fontWeight = FontWeight.Black) }
-            }
-        }
-
-        // 4. 灵敏度 & 球形畸变 & 四角 Arrow 自定义浮层
+        // 4. 灵敏度 & 四角/槽位自定义轻浮层（点击「⋯」角楔展开）
         if (showCustomizeSheet) {
             SphericalCustomizeOverlay(
                 sensitivity = sensitivity,
-                sphericalRimEnabled = sphericalRimEnabled,
-                cornerArrowsEnabled = cornerArrowsEnabled,
                 cornerAssignment = cornerAssignment,
                 palette = palette,
                 onSensitivityChange = { sensitivity = it },
-                onToggleSphericalRim = { sphericalRimEnabled = it },
-                onToggleCornerArrows = { cornerArrowsEnabled = it },
                 onRotateCorners = {
                     val tl = cornerAssignment[CornerWedgePosition.TOP_LEFT] ?: SphericalCornerAction.BACK_OR_CENTER
-                    val tr = cornerAssignment[CornerWedgePosition.TOP_RIGHT] ?: SphericalCornerAction.SWITCH_CLASSIC
+                    val tr = cornerAssignment[CornerWedgePosition.TOP_RIGHT] ?: SphericalCornerAction.FULLSCREEN
                     val br = cornerAssignment[CornerWedgePosition.BOTTOM_RIGHT] ?: SphericalCornerAction.CUSTOMIZE_MORE
-                    val bl = cornerAssignment[CornerWedgePosition.BOTTOM_LEFT] ?: SphericalCornerAction.OPEN_COMMENTS
+                    val bl = cornerAssignment[CornerWedgePosition.BOTTOM_LEFT] ?: SphericalCornerAction.DOWNLOAD
                     cornerAssignment[CornerWedgePosition.TOP_LEFT] = bl
                     cornerAssignment[CornerWedgePosition.TOP_RIGHT] = tl
                     cornerAssignment[CornerWedgePosition.BOTTOM_RIGHT] = tr
@@ -648,13 +642,15 @@ internal fun SphericalCapIllustInspector(
                 },
                 onResetAll = {
                     sensitivity = 1.0f
-                    sphericalRimEnabled = true
-                    cornerArrowsEnabled = true
                     slotAssignment.clear()
                     slotAssignment.putAll(defaultSphericalSlotAssignment())
                     cornerAssignment.clear()
                     cornerAssignment.putAll(defaultSphericalCornerAssignment())
                     focusOnCoord(0f, 0f)
+                },
+                onOpenFullComments = {
+                    showCustomizeSheet = false
+                    onOpenComments(null)
                 },
                 onDismiss = { showCustomizeSheet = false },
                 modifier = Modifier.align(Alignment.Center).zIndex(850f)
@@ -663,7 +659,10 @@ internal fun SphericalCapIllustInspector(
 
         if (showContainerControls) {
             Row(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).zIndex(700f),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp)
+                    .zIndex(700f),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -689,15 +688,12 @@ internal fun SphericalCapIllustInspector(
 @Composable
 private fun SphericalCustomizeOverlay(
     sensitivity: Float,
-    sphericalRimEnabled: Boolean,
-    cornerArrowsEnabled: Boolean,
     cornerAssignment: Map<CornerWedgePosition, SphericalCornerAction>,
     palette: SphericalExpressivePalette,
     onSensitivityChange: (Float) -> Unit,
-    onToggleSphericalRim: (Boolean) -> Unit,
-    onToggleCornerArrows: (Boolean) -> Unit,
     onRotateCorners: () -> Unit,
     onResetAll: () -> Unit,
+    onOpenFullComments: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -706,54 +702,80 @@ private fun SphericalCustomizeOverlay(
         color = Color(0xF2151323),
         tonalElevation = 8.dp,
         modifier = modifier
-            .widthIn(max = 316.dp)
-            .fillMaxWidth(0.88f)
+            .widthIn(max = 310.dp)
+            .fillMaxWidth(0.86f)
             .border(1.5.dp, palette.violetContainer, RoundedCornerShape(28.dp))
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text("球冠空间自定义", style = typography.titleSmall.copy(fontWeight = FontWeight.Black), color = palette.violetText)
                 Surface(onClick = onDismiss, shape = CircleShape, color = palette.roseSurface, contentColor = palette.roseBright) {
                     Text("完成", style = typography.labelSmall.copy(fontWeight = FontWeight.Black), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("套索 / 拖拽灵敏度", style = typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = palette.skyText)
                     Text("${(sensitivity * 100).roundToInt()}%", style = typography.labelMedium.copy(fontWeight = FontWeight.Black), color = palette.skyBright)
                 }
-                Slider(value = sensitivity, onValueChange = onSensitivityChange, valueRange = 0.45f..1.75f)
+                Slider(
+                    value = sensitivity,
+                    onValueChange = onSensitivityChange,
+                    valueRange = 0.45f..1.75f
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("柔和" to 0.65f, "标准" to 1.0f, "灵敏" to 1.45f).forEach { (label, value) ->
                         val active = abs(sensitivity - value) < 0.08f
-                        Surface(onClick = { onSensitivityChange(value) }, shape = CircleShape, color = if (active) palette.skyBright else palette.skySurface, contentColor = if (active) palette.skyOn else palette.skyText) {
+                        Surface(
+                            onClick = { onSensitivityChange(value) },
+                            shape = CircleShape,
+                            color = if (active) palette.skyBright else palette.skySurface,
+                            contentColor = if (active) palette.skyOn else palette.skyText
+                        ) {
                             Text(label, style = typography.labelSmall.copy(fontWeight = FontWeight.Black), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                         }
                     }
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("球形边缘弧面畸变", style = typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = palette.tealText)
-                Switch(checked = sphericalRimEnabled, onCheckedChange = onToggleSphericalRim)
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("四角 Arrow 弧形角钮", style = typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = palette.tealText)
-                Switch(checked = cornerArrowsEnabled, onCheckedChange = onToggleCornerArrows)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "四角按键：左上 ${cornerAssignment[CornerWedgePosition.TOP_LEFT]?.label} · 右上 ${cornerAssignment[CornerWedgePosition.TOP_RIGHT]?.label}",
+                    style = typography.labelSmall,
+                    color = palette.tealText.copy(alpha = 0.85f)
+                )
+                Text(
+                    text = "长按任意周边模块可拖拽互换上下左右位置",
+                    style = typography.labelSmall,
+                    color = palette.violetText.copy(alpha = 0.72f)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(onClick = onRotateCorners, shape = CircleShape, color = palette.tealContainer, contentColor = palette.tealBright) {
+                        Text("顺时针轮换四角", style = typography.labelSmall.copy(fontWeight = FontWeight.Black), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                    Surface(onClick = onResetAll, shape = CircleShape, color = palette.cocoaContainer, contentColor = palette.cocoaBright) {
+                        Text("恢复默认", style = typography.labelSmall.copy(fontWeight = FontWeight.Black), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                }
             }
 
-            Text(
-                text = "四角：左上 ${cornerAssignment[CornerWedgePosition.TOP_LEFT]?.label} · 右上 ${cornerAssignment[CornerWedgePosition.TOP_RIGHT]?.label}",
-                style = typography.labelSmall,
-                color = palette.violetText.copy(alpha = 0.82f)
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(onClick = onRotateCorners, shape = CircleShape, color = palette.tealContainer, contentColor = palette.tealBright) {
-                    Text("轮换四角位置", style = typography.labelSmall.copy(fontWeight = FontWeight.Black), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                }
-                Surface(onClick = onResetAll, shape = CircleShape, color = palette.cocoaContainer, contentColor = palette.cocoaBright) {
-                    Text("恢复默认", style = typography.labelSmall.copy(fontWeight = FontWeight.Black), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+            Surface(
+                onClick = onOpenFullComments,
+                shape = CircleShape,
+                color = palette.violetContainer,
+                contentColor = palette.violetText,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text("打开全部评论面板 →", style = typography.labelMedium.copy(fontWeight = FontWeight.Black))
                 }
             }
         }
@@ -808,7 +830,7 @@ private fun SphericalGraticuleBackdrop(
         val rimW = size.width * 0.96f
         val rimH = size.height * 0.92f
         drawOval(
-            color = Color(0x26D6BAFF),
+            color = Color(0x22D6BAFF),
             topLeft = Offset((size.width - rimW) * 0.5f, (size.height - rimH) * 0.5f),
             size = Size(rimW, rimH),
             style = Stroke(width = 1.6f)

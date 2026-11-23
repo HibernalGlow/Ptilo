@@ -8,9 +8,7 @@ import org.nsh07.pomodoro.ui.spherical.SphericalNodeId
 import org.nsh07.pomodoro.ui.spherical.SphericalOrbitSlot
 import org.nsh07.pomodoro.ui.spherical.defaultSphericalSlotAssignment
 import org.nsh07.pomodoro.ui.spherical.presetNodeCoords
-import org.nsh07.pomodoro.ui.spherical.projectDispersedActionDroplets
 import org.nsh07.pomodoro.ui.spherical.projectSphericalCapLayout
-import org.nsh07.pomodoro.ui.spherical.projectSphericalCornerWedges
 import org.nsh07.pomodoro.ui.spherical.stepSphericalCameraInertia
 import org.ptilo.core.domain.ArtworkDetailSettings
 import org.ptilo.core.domain.DetailContentLayout
@@ -45,7 +43,7 @@ class SphericalCapEngineTest {
     }
 
     @Test
-    fun heroDominatesWithDispersedActionDropletsAndFourCornerArrows() {
+    fun heroDominatesAtRestWhileRimNodesCompressAndExpandWhenFocused() {
         val atRest = projectSphericalCapLayout(
             specs = DefaultSphericalNodeSpecs,
             coords = presetNodeCoords(SphericalCapPreset.ARTWORK_FIRST),
@@ -55,17 +53,22 @@ class SphericalCapEngineTest {
             viewportHeightDp = 820f,
             isPhone = false,
             illustAspectRatio = 1536f / 2184f,
-            hasMultiPage = false,
-            cornerArrowsEnabled = true
+            hasMultiPage = false
         )
         val heroRest = atRest.first { it.spec.id == SphericalNodeId.ARTWORK }
-        val droplets = projectDispersedActionDroplets(atRest)
-        val corners = projectSphericalCornerWedges(atRest, 440f, 820f, isPhone = false)
+        val leftRest = atRest.first { it.slot == SphericalOrbitSlot.LEFT }
+        val rightRest = atRest.first { it.slot == SphericalOrbitSlot.RIGHT }
+        val actionsRest = atRest.first { it.slot == SphericalOrbitSlot.ACTIONS_BAR }
+        val botRightRest = atRest.first { it.slot == SphericalOrbitSlot.BOTTOM_RIGHT }
 
-        assertTrue(heroRest.widthDp >= 320f && heroRest.heightDp >= 460f)
-        assertEquals(4, droplets.size, "4 dispersed action droplets should fill left/right top corridors")
-        assertEquals(4, corners.size, "4 corner arrows should carve the spherical cap silhouette")
+        // Hero gets huge area at rest (>78% of viewport width) and ACTIONS is an in-space node
+        assertTrue(heroRest.widthDp >= 340f, "Hero should occupy vast majority of width at rest")
+        assertTrue(heroRest.heightDp >= 480f, "Hero should occupy large vertical area at rest")
+        assertEquals(SphericalNodeId.ACTIONS, actionsRest.spec.id)
+        assertTrue(leftRest.widthDp <= 40f && rightRest.widthDp <= 40f, "Side edges compress tightly at rest")
+        assertTrue(leftRest.deformation.rightBow < 0f && rightRest.deformation.leftBow < 0f)
 
+        // Dragging right edge into focus expands Tags dramatically and shrinks Hero
         val focusedRight = projectSphericalCapLayout(
             specs = DefaultSphericalNodeSpecs,
             coords = presetNodeCoords(SphericalCapPreset.ARTWORK_FIRST),
@@ -74,11 +77,13 @@ class SphericalCapEngineTest {
             viewportWidthDp = 440f,
             viewportHeightDp = 820f,
             isPhone = false,
-            illustAspectRatio = 1536f / 2184f
+            illustAspectRatio = 1536f / 2184f,
+            hasMultiPage = false
         )
         val rightExpanded = focusedRight.first { it.slot == SphericalOrbitSlot.RIGHT }
-        assertTrue(rightExpanded.widthDp > 160f)
+        assertTrue(rightExpanded.widthDp > rightRest.widthDp * 4f, "Focused right edge must expand dramatically")
 
+        // Dragging bottom into focus expands Comments dramatically
         val focusedBottom = projectSphericalCapLayout(
             specs = DefaultSphericalNodeSpecs,
             coords = presetNodeCoords(SphericalCapPreset.ARTWORK_FIRST),
@@ -87,17 +92,18 @@ class SphericalCapEngineTest {
             viewportWidthDp = 440f,
             viewportHeightDp = 820f,
             isPhone = false,
-            illustAspectRatio = 1536f / 2184f
+            illustAspectRatio = 1536f / 2184f,
+            hasMultiPage = false
         )
         val botRightExpanded = focusedBottom.first { it.slot == SphericalOrbitSlot.BOTTOM_RIGHT }
-        assertTrue(botRightExpanded.heightDp > 200f)
+        assertTrue(botRightExpanded.heightDp > botRightRest.heightDp * 1.8f, "Focused bottom must expand for full comments")
     }
 
     @Test
-    fun customSlotSwapRepositionsSurroundingNodesCleanly() {
+    fun customSlotSwapSupportsInSpaceActionsNode() {
         val customSlots = defaultSphericalSlotAssignment().toMutableMap().apply {
-            put(SphericalOrbitSlot.RIGHT, SphericalNodeId.INFO)
-            put(SphericalOrbitSlot.BOTTOM_LEFT, SphericalNodeId.TAGS)
+            put(SphericalOrbitSlot.RIGHT, SphericalNodeId.ACTIONS)
+            put(SphericalOrbitSlot.ACTIONS_BAR, SphericalNodeId.TAGS)
         }
         val nodes = projectSphericalCapLayout(
             specs = DefaultSphericalNodeSpecs,
@@ -109,8 +115,8 @@ class SphericalCapEngineTest {
             isPhone = false,
             slotAssignment = customSlots
         )
-        assertEquals(SphericalOrbitSlot.RIGHT, nodes.first { it.spec.id == SphericalNodeId.INFO }.slot)
-        assertEquals(SphericalOrbitSlot.BOTTOM_LEFT, nodes.first { it.spec.id == SphericalNodeId.TAGS }.slot)
+        assertEquals(SphericalOrbitSlot.RIGHT, nodes.first { it.spec.id == SphericalNodeId.ACTIONS }.slot)
+        assertEquals(SphericalOrbitSlot.ACTIONS_BAR, nodes.first { it.spec.id == SphericalNodeId.TAGS }.slot)
     }
 
     @Test
