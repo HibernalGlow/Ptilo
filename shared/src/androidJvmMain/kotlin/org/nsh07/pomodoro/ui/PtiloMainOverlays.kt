@@ -81,6 +81,7 @@ internal fun PtiloMainOverlays(
     pixivUseCases: PixivUseCases,
     downloadUseCases: DownloadAndTaskUseCases,
     authUseCases: AuthUseCases,
+    isWorkspaceFocused: Boolean = false,
     renderInspector: @Composable (DetailPresentationStyle, Boolean, Dp) -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onClearSelectedIllust: () -> Unit,
@@ -100,9 +101,9 @@ internal fun PtiloMainOverlays(
     onReloadDiscover: () -> Unit
 ) {
     val isModalDetail = showIllustDetail && (effectiveDetailStyle != DetailPresentationStyle.SIDE_PANEL || !settings.detailSidebarPinned)
-    // 固定侧栏模式下仍保留系统返回拦截关闭详情
+    // 固定侧栏模式下仍保留系统返回拦截关闭详情；若工作区在前台聚焦，优先让前台工作区消费返回
     PtiloPlatformBackHandler(
-        enabled = showIllustDetail && !isModalDetail,
+        enabled = showIllustDetail && !isModalDetail && !isWorkspaceFocused,
         predictiveEnabled = settings.predictiveBackEnabled,
         onBack = onClearSelectedIllust
     )
@@ -111,7 +112,7 @@ internal fun PtiloMainOverlays(
     val modalSafeInsets = WindowInsets.safeDrawing
 
     PtiloPredictiveBackContainer(
-        enabled = isModalDetail,
+        enabled = isModalDetail && !isWorkspaceFocused,
         predictiveEnabled = settings.predictiveBackEnabled,
         onBack = onClearSelectedIllust,
         showDestinationScrim = false,

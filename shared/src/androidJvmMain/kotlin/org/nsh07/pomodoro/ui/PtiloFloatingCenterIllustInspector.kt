@@ -163,25 +163,25 @@ internal fun FloatingCenterIllustInspector(
 
             PtiloSelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = illust.title.ifBlank { "无题" },
-                        style = typography.titleLargeEmphasized,
-                        color = colorScheme.onSurface,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text(
+                            text = illust.title.ifBlank { "无题" },
+                            style = typography.titleLargeEmphasized,
+                            color = colorScheme.onSurface,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
                         Surface(
                             onClick = onOpenArtist,
                             interactionSource = authorInteraction,
                             shape = CircleShape,
-                            color = if (authorHovered) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainer,
-                            modifier = Modifier.weight(1f)
+                            color = if (authorHovered) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainer
                         ) {
                             val isArtistWorkspace = spotlightContext == DetailSpotlightContext.ARTIST_WORKSPACE
                             val showAuthorAvatar = !isArtistWorkspace && settings.cardShowAuthorAvatar
@@ -206,7 +206,7 @@ internal fun FloatingCenterIllustInspector(
                                         )
                                     }
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
                                     Text(
                                         text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
                                         style = typography.titleSmallEmphasized,
@@ -231,97 +231,98 @@ internal fun FloatingCenterIllustInspector(
                                 }
                             }
                         }
+                    }
 
-                        PtiloDisableSelection {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                    PtiloDisableSelection {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilledTonalIconButton(
+                                onClick = onDownload,
+                                shapes = IconButtonDefaults.shapes(),
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = colorScheme.primaryContainer,
+                                    contentColor = colorScheme.onPrimaryContainer
+                                ),
+                                modifier = Modifier.size(40.dp)
                             ) {
-                                FilledTonalIconButton(
-                                    onClick = onDownload,
-                                    shapes = IconButtonDefaults.shapes(),
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = colorScheme.primaryContainer,
-                                        contentColor = colorScheme.onPrimaryContainer
-                                    ),
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        painterResource(Res.drawable.download),
-                                        contentDescription = if (illust.isUgoira) "下载动图" else "下载原图",
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-
-                                PtiloBookmarkArtistAnchor(
-                                    illust = illust,
-                                    settings = settings,
-                                    bookmarked = bookmarked,
-                                    sourceKey = "floating_detail:${illust.id}",
-                                    onOpenArtist = onOpenArtist,
-                                    placement = BookmarkArtistCuePlacement.ABOVE_CENTER,
-                                    compact = true
-                                ) { notifyBookmarkTap, heartModifier ->
-                                    FilledTonalIconToggleButton(
-                                        checked = bookmarked,
-                                        onCheckedChange = {
-                                            notifyBookmarkTap()
-                                            onBookmark()
-                                        },
-                                        shapes = IconButtonDefaults.toggleableShapes(),
-                                        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                                            containerColor = colorScheme.secondaryContainer,
-                                            contentColor = colorScheme.onSecondaryContainer,
-                                            checkedContainerColor = colorScheme.tertiaryContainer,
-                                            checkedContentColor = colorScheme.onTertiaryContainer
-                                        ),
-                                        modifier = Modifier.size(40.dp)
-                                    ) {
-                                        Icon(
-                                            painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                                            contentDescription = if (bookmarked) "取消收藏" else "收藏",
-                                            modifier = heartModifier.size(18.dp)
-                                        )
-                                    }
-                                }
-
-                                FilledTonalIconToggleButton(
-                                    checked = isWatchLater,
-                                    onCheckedChange = { PtiloWatchLaterStore.toggle(illust) },
-                                    shapes = IconButtonDefaults.toggleableShapes(),
-                                    colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                                        containerColor = colorScheme.surfaceContainerHigh,
-                                        contentColor = colorScheme.onSurfaceVariant,
-                                        checkedContainerColor = colorScheme.primaryContainer,
-                                        checkedContentColor = colorScheme.onPrimaryContainer
-                                    ),
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border),
-                                        contentDescription = "稍后再看",
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-
-                                PtiloTranslateActionSlot()
-                                DetailExternalOpenMenuButton(
-                                    contentLabel = "图片",
-                                    pixivUrl = "https://www.pixiv.net/artworks/${illust.id}",
-                                    savedProgramPath = settings.ptiloExtensions.externalImageProgram,
-                                    onSaveProgramPath = { nextPath ->
-                                        onUpdateSettings(
-                                            settings.copy(
-                                                ptiloExtensions = settings.ptiloExtensions.copy(
-                                                    externalImageProgram = nextPath
-                                                )
-                                            )
-                                        )
-                                    },
-                                    onOpenFileWithProgram = onOpenFileWithProgram,
-                                    onMessage = onMessage
+                                Icon(
+                                    painterResource(Res.drawable.download),
+                                    contentDescription = if (illust.isUgoira) "下载动图" else "下载原图",
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
+
+                            PtiloBookmarkArtistAnchor(
+                                illust = illust,
+                                settings = settings,
+                                bookmarked = bookmarked,
+                                sourceKey = "floating_detail:${illust.id}",
+                                onOpenArtist = onOpenArtist,
+                                placement = BookmarkArtistCuePlacement.ABOVE_CENTER,
+                                compact = true
+                            ) { notifyBookmarkTap, heartModifier ->
+                                FilledTonalIconToggleButton(
+                                    checked = bookmarked,
+                                    onCheckedChange = {
+                                        notifyBookmarkTap()
+                                        onBookmark()
+                                    },
+                                    shapes = IconButtonDefaults.toggleableShapes(),
+                                    colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                                        containerColor = colorScheme.secondaryContainer,
+                                        contentColor = colorScheme.onSecondaryContainer,
+                                        checkedContainerColor = colorScheme.tertiaryContainer,
+                                        checkedContentColor = colorScheme.onTertiaryContainer
+                                    ),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                                        contentDescription = if (bookmarked) "取消收藏" else "收藏",
+                                        modifier = heartModifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            FilledTonalIconToggleButton(
+                                checked = isWatchLater,
+                                onCheckedChange = { PtiloWatchLaterStore.toggle(illust) },
+                                shapes = IconButtonDefaults.toggleableShapes(),
+                                colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                                    containerColor = colorScheme.surfaceContainerHigh,
+                                    contentColor = colorScheme.onSurfaceVariant,
+                                    checkedContainerColor = colorScheme.primaryContainer,
+                                    checkedContentColor = colorScheme.onPrimaryContainer
+                                ),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border),
+                                    contentDescription = "稍后再看",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            PtiloTranslateActionSlot()
+                            DetailExternalOpenMenuButton(
+                                contentLabel = "图片",
+                                pixivUrl = "https://www.pixiv.net/artworks/${illust.id}",
+                                savedProgramPath = settings.ptiloExtensions.externalImageProgram,
+                                onSaveProgramPath = { nextPath ->
+                                    onUpdateSettings(
+                                        settings.copy(
+                                            ptiloExtensions = settings.ptiloExtensions.copy(
+                                                externalImageProgram = nextPath
+                                            )
+                                        )
+                                    )
+                                },
+                                onOpenFileWithProgram = onOpenFileWithProgram,
+                                onMessage = onMessage
+                            )
                         }
                     }
 
