@@ -127,3 +127,16 @@ data class QuickReviewUndoToken(
 )
 
 internal fun quickReviewAccountKey(accountId: Long?): String = accountId?.toString() ?: "guest"
+
+/** 用新的批次快照替换当前批次，并同步历史栈中同 ID 的条目。 */
+internal fun QuickReviewAccountSnapshot.withUpdatedCurrentBatch(
+    batch: QuickReviewBatchSnapshot
+): QuickReviewAccountSnapshot {
+    val updatedHistory =
+        if (batchHistoryIndex in batchHistory.indices && batchHistory[batchHistoryIndex].id == batch.id) {
+            batchHistory.toMutableList().apply { set(batchHistoryIndex, batch) }
+        } else {
+            batchHistory
+        }
+    return copy(currentBatch = batch, batchHistory = updatedHistory)
+}
