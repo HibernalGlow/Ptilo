@@ -430,7 +430,7 @@ object ShaftSettingsCompat {
                 settingsAsTab = extObj["settingsAsTab"]?.jsonPrimitive?.booleanOrNull ?: false,
                 topBarShowLogo = extObj["topBarShowLogo"]?.jsonPrimitive?.booleanOrNull ?: true,
                 topBarShowSearch = extObj["topBarShowSearch"]?.jsonPrimitive?.booleanOrNull ?: true,
-                topBarShowQuickReview = extObj["topBarShowQuickReview"]?.jsonPrimitive?.booleanOrNull ?: false,
+                topBarShowQuickReview = extObj["topBarShowQuickReview"]?.jsonPrimitive?.booleanOrNull ?: NavigationSettings().topBarShowQuickReview,
                 topBarShowSync = extObj["topBarShowSync"]?.jsonPrimitive?.booleanOrNull ?: false,
                 topBarShowDownloads = extObj["topBarShowDownloads"]?.jsonPrimitive?.booleanOrNull ?: false,
                 topBarShowSettings = extObj["topBarShowSettings"]?.jsonPrimitive?.booleanOrNull ?: false,

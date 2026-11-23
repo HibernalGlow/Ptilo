@@ -18,7 +18,7 @@ private fun PtiloMainTopBarAmpleSpacePhonePreview() {
     val settings = PtiloSettings(
         navigation = NavigationSettings(
             topBarShowSearch = true,
-            topBarShowQuickReview = false,
+            topBarShowQuickReview = true,
             topBarShowSync = false,
             topBarShowDownloads = false,
             topBarShowSettings = true,

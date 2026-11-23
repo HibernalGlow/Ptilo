@@ -31,7 +31,7 @@ data class NavigationSettings(
     val settingsAsTab: Boolean = false,
     val topBarShowLogo: Boolean = true,
     val topBarShowSearch: Boolean = true,
-    val topBarShowQuickReview: Boolean = false,
+    val topBarShowQuickReview: Boolean = true,
     val topBarShowSync: Boolean = false,
     val topBarShowDownloads: Boolean = false,
     val topBarShowSettings: Boolean = false,
