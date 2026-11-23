@@ -193,10 +193,10 @@ internal fun SphericalActionsNode(
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(Color(0xFF131521)).padding(horizontal = 8.dp, vertical = 5.dp)
-    ) {
-        val isVertical = maxHeight > maxWidth * 1.2f
-        val compactIcons = maxWidth < 210.dp || maxHeight < 42.dp
-        val btnSize = if (isVertical) (maxWidth - 8.dp).coerceIn(22.dp, 38.dp) else (maxHeight - 6.dp).coerceIn(26.dp, 38.dp)
+    ) constraints@{
+        val isVertical = this@constraints.maxHeight > this@constraints.maxWidth * 1.2f
+        val compactIcons = this@constraints.maxWidth < 210.dp || this@constraints.maxHeight < 42.dp
+        val btnSize = if (isVertical) (this@constraints.maxWidth - 8.dp).coerceIn(22.dp, 38.dp) else (this@constraints.maxHeight - 6.dp).coerceIn(26.dp, 38.dp)
 
         if (isVertical) {
             Column(
@@ -274,9 +274,9 @@ internal fun SphericalThumbnailsNode(
 ) {
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(palette.skySurface).clickable(onClick = onFocusSelf).padding(6.dp)
-    ) {
-        val isVertical = maxHeight > maxWidth * 1.15f
-        val ultraSlim = minOf(maxWidth, maxHeight) < 42.dp
+    ) constraints@{
+        val isVertical = this@constraints.maxHeight > this@constraints.maxWidth * 1.15f
+        val ultraSlim = minOf(this@constraints.maxWidth, this@constraints.maxHeight) < 42.dp
         if (ultraSlim) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("${activePageIndex + 1}/${pageUrls.size.coerceAtLeast(1)}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), color = palette.skyBright)
@@ -286,7 +286,7 @@ internal fun SphericalThumbnailsNode(
                 pageUrls.take(5).forEachIndexed { idx, url ->
                     val selected = idx == activePageIndex
                     val corner by animateDpAsState(targetValue = if (selected) 8.dp else 18.dp, label = "v_thumb_r_$idx")
-                    Box(modifier = Modifier.size((maxWidth - 8.dp).coerceIn(22.dp, 46.dp)).clip(RoundedCornerShape(corner)).background(if (selected) palette.skyBright else palette.skyContainer).padding(if (selected) 2.dp else 0.dp).clip(RoundedCornerShape((corner - 2.dp).coerceAtLeast(5.dp))).clickable { onSelectPage(idx) }) {
+                    Box(modifier = Modifier.size((this@constraints.maxWidth - 8.dp).coerceIn(22.dp, 46.dp)).clip(RoundedCornerShape(corner)).background(if (selected) palette.skyBright else palette.skyContainer).padding(if (selected) 2.dp else 0.dp).clip(RoundedCornerShape((corner - 2.dp).coerceAtLeast(5.dp))).clickable { onSelectPage(idx) }) {
                         PtiloAsyncImage(url = url, settings = settings, contentDescription = "第 ${idx + 1} 页", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                 }
@@ -297,7 +297,7 @@ internal fun SphericalThumbnailsNode(
                 pageUrls.take(4).forEachIndexed { idx, url ->
                     val selected = idx == activePageIndex
                     val corner by animateDpAsState(targetValue = if (selected) 8.dp else 16.dp, label = "h_thumb_r_$idx")
-                    Box(modifier = Modifier.size((maxHeight - 8.dp).coerceIn(24.dp, 38.dp)).clip(RoundedCornerShape(corner)).background(if (selected) palette.skyBright else palette.skyContainer).padding(if (selected) 2.dp else 0.dp).clip(RoundedCornerShape((corner - 2.dp).coerceAtLeast(5.dp))).clickable { onSelectPage(idx) }) {
+                    Box(modifier = Modifier.size((this@constraints.maxHeight - 8.dp).coerceIn(24.dp, 38.dp)).clip(RoundedCornerShape(corner)).background(if (selected) palette.skyBright else palette.skyContainer).padding(if (selected) 2.dp else 0.dp).clip(RoundedCornerShape((corner - 2.dp).coerceAtLeast(5.dp))).clickable { onSelectPage(idx) }) {
                         PtiloAsyncImage(url = url, settings = settings, contentDescription = "第 ${idx + 1} 页", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                 }
@@ -331,12 +331,12 @@ internal fun SphericalArtistNode(
         relatedItems.any { it.authorId == illust.authorId && it.id != illust.id }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(palette.tealSurface)) {
-        val micro = maxWidth < 68.dp || maxHeight < 40.dp
-        val expanded = maxHeight >= 118.dp && maxWidth >= 190.dp
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(palette.tealSurface)) constraints@{
+        val micro = this@constraints.maxWidth < 68.dp || this@constraints.maxHeight < 40.dp
+        val expanded = this@constraints.maxHeight >= 118.dp && this@constraints.maxWidth >= 190.dp
         if (micro) {
             Box(modifier = Modifier.fillMaxSize().clickable(onClick = onFocusSelf), contentAlignment = Alignment.Center) {
-                val sz = (minOf(maxWidth, maxHeight) - 8.dp).coerceIn(20.dp, 34.dp)
+                val sz = (minOf(this@constraints.maxWidth, this@constraints.maxHeight) - 8.dp).coerceIn(20.dp, 34.dp)
                 Box(modifier = Modifier.size(sz).clip(cloverShape).background(palette.tealBright).padding(1.5.dp)) {
                     PtiloAuthorAvatar(avatarUrl = illust.authorAvatarUrl, authorName = illust.authorName, settings = settings, size = sz - 3.dp, shape = cloverShape)
                 }
@@ -385,22 +385,22 @@ internal fun SphericalArtistNode(
                     }
                 }
             }
-        } else if (maxWidth < 135.dp) {
+        } else if (this@constraints.maxWidth < 135.dp) {
             Column(modifier = Modifier.fillMaxSize().clickable(onClick = onOpenArtist).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
-                val sz = (maxWidth - 16.dp).coerceIn(32.dp, 48.dp)
+                val sz = (this@constraints.maxWidth - 16.dp).coerceIn(32.dp, 48.dp)
                 Box(modifier = Modifier.size(sz).clip(cloverShape).background(palette.tealBright).padding(2.dp)) {
                     PtiloAuthorAvatar(avatarUrl = illust.authorAvatarUrl, authorName = illust.authorName, settings = settings, size = sz - 4.dp, shape = cloverShape)
                 }
                 Text(illust.authorName.ifBlank { "画师" }, style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), color = palette.tealText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
-            val slimH = maxHeight < 58.dp
+            val slimH = this@constraints.maxHeight < 58.dp
             Row(
                 modifier = Modifier.fillMaxSize().clickable(onClick = if (slimH) onFocusSelf else onOpenArtist).padding(horizontal = 10.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val sz = (maxHeight - 10.dp).coerceIn(26.dp, 44.dp)
+                val sz = (this@constraints.maxHeight - 10.dp).coerceIn(26.dp, 44.dp)
                 Box(modifier = Modifier.size(sz).clip(cloverShape).background(palette.tealBright).padding(1.5.dp)) {
                     PtiloAuthorAvatar(avatarUrl = illust.authorAvatarUrl, authorName = illust.authorName, settings = settings, size = sz - 3.dp, shape = cloverShape)
                 }
@@ -438,9 +438,9 @@ internal fun SphericalInfoNode(
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(palette.cocoaSurface).clickable(onClick = onFocusSelf).padding(horizontal = 10.dp, vertical = 9.dp)
-    ) {
-        val micro = maxWidth < 74.dp || maxHeight < 58.dp
-        val compact = maxHeight < 120.dp
+    ) constraints@{
+        val micro = this@constraints.maxWidth < 74.dp || this@constraints.maxHeight < 58.dp
+        val compact = this@constraints.maxHeight < 120.dp
         if (micro) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Surface(shape = CircleShape, color = palette.cocoaBright, contentColor = palette.cocoaOn) {
@@ -525,9 +525,9 @@ internal fun SphericalTagsNode(
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(palette.roseSurface).padding(horizontal = 8.dp, vertical = 9.dp)
-    ) {
-        val micro = maxWidth < 68.dp || maxHeight < 58.dp
-        val expanded = maxWidth >= 165.dp && maxHeight >= 135.dp
+    ) constraints@{
+        val micro = this@constraints.maxWidth < 68.dp || this@constraints.maxHeight < 58.dp
+        val expanded = this@constraints.maxWidth >= 165.dp && this@constraints.maxHeight >= 135.dp
         if (micro) {
             Column(
                 modifier = Modifier.fillMaxSize().clickable(onClick = onFocusSelf),
@@ -537,13 +537,13 @@ internal fun SphericalTagsNode(
                 Surface(shape = CircleShape, color = palette.roseContainer, contentColor = palette.roseBright) {
                     Text("#${tagPairs.size}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                 }
-                if (maxHeight > 110.dp) {
+                if (this@constraints.maxHeight > 110.dp) {
                     tagPairs.take(3).forEachIndexed { idx, _ ->
                         Box(modifier = Modifier.width(10.dp).height(if (idx == 0) 18.dp else 10.dp).clip(CircleShape).background(if (idx == 0) palette.roseBright else palette.roseContainer))
                     }
                 }
             }
-        } else if (maxWidth < 140.dp) {
+        } else if (this@constraints.maxWidth < 140.dp) {
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -615,10 +615,10 @@ internal fun SphericalRelatedNode(
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(palette.violetSurface).padding(7.dp)
-    ) {
-        val micro = maxWidth < 68.dp || maxHeight < 58.dp
-        val expanded = maxWidth >= 165.dp && maxHeight >= 155.dp
-        val isVertical = maxHeight > maxWidth * 1.15f
+    ) constraints@{
+        val micro = this@constraints.maxWidth < 68.dp || this@constraints.maxHeight < 58.dp
+        val expanded = this@constraints.maxWidth >= 165.dp && this@constraints.maxHeight >= 155.dp
+        val isVertical = this@constraints.maxHeight > this@constraints.maxWidth * 1.15f
 
         if (relatedItems.isEmpty()) {
             Box(Modifier.fillMaxSize().clickable(onClick = onFocusSelf), contentAlignment = Alignment.Center) {
@@ -630,8 +630,8 @@ internal fun SphericalRelatedNode(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
             ) {
-                val dotSize = (minOf(maxWidth, maxHeight) - 10.dp).coerceIn(18.dp, 32.dp)
-                relatedItems.take(if (maxHeight > 120.dp) 4 else 1).forEachIndexed { idx, item ->
+                val dotSize = (minOf(this@constraints.maxWidth, this@constraints.maxHeight) - 10.dp).coerceIn(18.dp, 32.dp)
+                relatedItems.take(if (this@constraints.maxHeight > 120.dp) 4 else 1).forEachIndexed { idx, item ->
                     val shape = when (idx % 3) { 0 -> CircleShape; 1 -> cloverShape; else -> cookieShape }
                     Box(modifier = Modifier.size(dotSize).clip(shape).background(palette.violetContainer)) {
                         PtiloAsyncImage(url = item.previewUrl, settings = settings, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -671,8 +671,8 @@ internal fun SphericalRelatedNode(
             }
         } else if (isVertical) {
             Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically)) {
-                val itemSize = (maxWidth - 12.dp).coerceIn(40.dp, 76.dp)
-                val maxItems = ((maxHeight.value - 20f) / (itemSize.value + 10f)).toInt().coerceIn(2, 4)
+                val itemSize = (this@constraints.maxWidth - 12.dp).coerceIn(40.dp, 76.dp)
+                val maxItems = ((this@constraints.maxHeight.value - 20f) / (itemSize.value + 10f)).toInt().coerceIn(2, 4)
                 relatedItems.take(maxItems).forEachIndexed { idx, item ->
                     val shape = when (idx % 3) { 0 -> CircleShape; 1 -> cloverShape; else -> cookieShape }
                     Box(modifier = Modifier.size(itemSize).clip(shape).background(palette.violetContainer).clickable { onSelectRelated(item) }) {
@@ -709,9 +709,9 @@ internal fun SphericalCommentsNode(
 ) {
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(Color(0xFF1B1829)).padding(horizontal = 10.dp, vertical = 9.dp)
-    ) {
-        val micro = maxWidth < 74.dp || maxHeight < 58.dp
-        val compact = maxHeight < 118.dp
+    ) constraints@{
+        val micro = this@constraints.maxWidth < 74.dp || this@constraints.maxHeight < 58.dp
+        val compact = this@constraints.maxHeight < 118.dp
         if (micro) {
             Box(Modifier.fillMaxSize().clickable(onClick = onFocusSelf), contentAlignment = Alignment.Center) {
                 Surface(shape = CircleShape, color = palette.violetContainer, contentColor = palette.violetBright) {
