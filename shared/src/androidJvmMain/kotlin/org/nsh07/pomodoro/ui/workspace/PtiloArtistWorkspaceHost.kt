@@ -490,13 +490,17 @@ internal fun PtiloArtistWorkspaceHost(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FilledTonalIconButton(
-                            onClick = { manager.collapseToFeed() },
+                            onClick = { manager.navigateBackInWorkspace() },
                             shapes = IconButtonDefaults.shapes(),
                             modifier = Modifier.size(38.dp)
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.arrow_back),
-                                contentDescription = "返回发现流（保留工作区）",
+                                contentDescription = if (workspace.activeWork != null) {
+                                    "返回上一级"
+                                } else {
+                                    "返回发现流（保留工作区）"
+                                },
                                 modifier = Modifier.size(18.dp)
                             )
                         }

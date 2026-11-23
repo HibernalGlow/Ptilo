@@ -67,6 +67,14 @@ data class ArtistWorkspace(
     val activeWork: IllustSummaryDto?
         get() = artworkTabs.firstOrNull { it.id == activeWorkId } ?: artworkTabs.firstOrNull()
 
+    /** 当前气泡内是否叠着一层“作品详情”，返回键应先关掉它而不是直接离开气泡。 */
+    val hasOpenLocalDetail: Boolean
+        get() = when (kind) {
+            WorkspaceKind.SPECIAL_PANEL -> specialPanelWork != null
+            WorkspaceKind.ARTIST -> activeWork != null
+            WorkspaceKind.NOVEL -> false
+        }
+
     val displayTitle: String
         get() = when (kind) {
             WorkspaceKind.NOVEL -> novelTitle.ifBlank { if (novelId != null) "小说 #$novelId" else "本地小说" }
@@ -332,6 +340,32 @@ class WorkspaceManager(
         if (barState == BubbleBarVisualState.EXPANDED) {
             barState = BubbleBarVisualState.COLLAPSED
         }
+    }
+
+    /**
+     * 气泡内的逐级返回：作品详情 → 气泡页 → 主信息流。
+     *
+     * 详情是气泡内部的一层，不属于“打开气泡之前”的界面；因此返回时先关闭详情并保留当前工作区，
+     * 只有气泡本身没有可关闭的详情时才收起回 Feed。
+     */
+    fun navigateBackInWorkspace() {
+        val ws = activeWorkspace
+        if (ws != null && closeBalloonLocalDetail(ws)) return
+        collapseToFeed()
+    }
+
+    private fun closeBalloonLocalDetail(ws: ArtistWorkspace): Boolean = when (ws.kind) {
+        WorkspaceKind.SPECIAL_PANEL -> {
+            val hadDetail = ws.specialPanelWork != null
+            if (hadDetail) closeSpecialPanelWork(ws.workspaceId)
+            hadDetail
+        }
+        WorkspaceKind.ARTIST -> {
+            val workId = ws.activeWorkId ?: ws.activeWork?.id
+            if (workId != null) closeArtworkTab(ws.workspaceId, workId)
+            workId != null
+        }
+        WorkspaceKind.NOVEL -> false
     }
 
     fun dismissWorkspace(workspaceId: String) {
