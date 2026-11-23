@@ -84,6 +84,7 @@ fun PtiloMainScreen(
 
     var settings by remember { mutableStateOf(settingsRepository.load()) }
     val dockProfile = remember(settings) { settings.activeDockProfile }
+    val visibleTabs = remember(dockProfile) { dockProfile.visibleTabs() }
     var activeTab by remember { mutableStateOf(dockProfile.initialTab()) }
     var meSubDest by remember { mutableStateOf(MeSubDestination.ROOT) }
     var quickBackTab by remember { mutableStateOf(PtiloTab.DISCOVER) }
@@ -377,13 +378,30 @@ fun PtiloMainScreen(
         }
     }
 
+    fun navigateToSearch(targetMode: Int = 0, query: String? = null) {
+        searchMode = targetMode
+        if (shouldOpenSearchInBubble(settings, visibleTabs)) {
+            workspaceManager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
+            if (!query.isNullOrBlank()) {
+                executeSearch(query, append = false)
+            }
+        } else {
+            workspaceManager.collapseToFeed()
+            if (activeTab != PtiloTab.SEARCH) quickBackTab = activeTab
+            activeTab = PtiloTab.SEARCH
+            if (!query.isNullOrBlank()) {
+                executeSearch(query, append = false)
+            }
+        }
+    }
+
     val reader = remember(activeAccountId) { NovelReaderRouter() }
     val novelFeedStore = remember(pixivUseCases, activeAccountId) { NovelFeedStore(scope, pixivUseCases, activeAccountId) }
     val novelNavigation = NovelNavigation(pixivUseCases, activeAccountId, settings, novelFeedStore,
         selectNovel = { novel -> selectedIllust = null; selectedNovel = novel; detailSidebarClosed = false },
         open = { id, page -> val k = selectedNovel?.takeIf { it.id == id }; openNovelWs(id, k?.title.orEmpty(), k?.coverUrl.orEmpty(), page) },
         author = { id, name -> openArtistWs(id, name) },
-        search = { tag -> activeTab = PtiloTab.SEARCH; searchMode = NOVEL_SEARCH_MODE; executeSearch(tag) },
+        search = { tag -> navigateToSearch(targetMode = NOVEL_SEARCH_MODE, query = tag) },
         login = { showAuthDialog = true })
 
     fun openDownloadedWork(task: org.ptilo.core.contracts.DownloadTaskDto) {
@@ -419,8 +437,76 @@ fun PtiloMainScreen(
         val isTablet = windowTier == PtiloWindowTier.TABLET
         val isDesktop = windowTier == PtiloWindowTier.DESKTOP
 
+        val settingsDelegate = rememberPixivSettingsDelegate(
+            settings = settings,
+            diagnostics = diagnostics,
+            diagLoading = diagLoading,
+            appTheme = appTheme,
+            seedColor = seedColor,
+            blackTheme = blackTheme,
+            appLanguage = appLanguage,
+            windowTier = windowTier,
+            scope = scope,
+            strings = strings,
+            settingsUseCases = settingsUseCases,
+            settingsRepository = settingsRepository,
+            onThemeChange = onThemeChange,
+            onSeedColorChange = onSeedColorChange,
+            onBlackThemeChange = onBlackThemeChange,
+            onLanguageChange = onLanguageChange,
+            onSyncPersistedAppearance = onSyncPersistedAppearance,
+            onUpdateSettings = { settings = it },
+            onOpenDockCustomize = { showDockCustomize = true },
+            onOpenCardCustomize = { showCardCustomize = true },
+            onUpdateDiagnostics = { diagnostics = it },
+            onUpdateDiagLoading = { diagLoading = it },
+            onRefreshAuth = ::refreshAuth,
+            onShowMessage = { snackbarMessage = it }
+        )
+
+        val searchDelegate = rememberPixivSearchDelegate(
+            presetCollection = collectionBinding,
+            mode = searchMode,
+            novelSearch = novelSearch,
+            query = searchQuery,
+            sort = novelSort,
+            items = searchItems,
+            userItems = userSearchItems,
+            trendingTags = trendingTags,
+            hasMore = searchMode == 0 && searchNextCursor != null,
+            settings = settings,
+            windowTier = windowTier,
+            isLoading = searchLoading,
+            checkingPresets = presetChecks.running,
+            error = searchError,
+            filterV3 = searchFilterV3,
+            searchOptions = searchOptions,
+            isPremium = authStatus?.activeAccount?.isPremium == true,
+            activeAccountId = activeAccountId,
+            presetFirstPage = presetFirstPage,
+            activePresetId = activePresetId,
+            onExecuteSearch = { q, append -> executeSearch(q, append) },
+            onExecuteSearchCurrent = { executeSearch() },
+            onExecuteSearchFilterOverride = { executeSearch(filterOverride = it) },
+            onExecutePresetSearch = { presetQuery, filter -> executeSearch(query = presetQuery, filterOverride = filter) },
+            onUpdateMode = { searchMode = it },
+            onUpdateQuery = { searchQuery = it },
+            onSortChange = { novelSort = it },
+            onOpenArtist = ::openArtistWs,
+            onQuickDownload = ::quickDownloadIllust,
+            onOpenLogin = { showAuthDialog = true },
+            onCheckPresetsNow = { presetChecks.run(true) },
+            onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
+            onActivePresetIdChange = { activePresetId = it },
+            onResetNovelSearch = { novelSearch = null },
+            onShowMessage = { snackbarMessage = it }
+        )
+
+        val specialPanelSlots = remember(searchDelegate, settingsDelegate) {
+            createSpecialPanelSlots(searchDelegate, settingsDelegate)
+        }
+
         val effectiveSidebar = dockProfile.styleAt(windowTier) == DockStyle.SIDE_RAIL
-        val visibleTabs = remember(dockProfile) { dockProfile.visibleTabs() }
         val animatedNavInset = animateSidebarInset(effectiveSidebar, dockProfile.sidebarExpanded, isTablet, motion.defaultSpatialSpec())
 
         fun handleSelectTab(tab: PtiloTab) {
@@ -475,12 +561,12 @@ fun PtiloMainScreen(
                 onOpenSeries = { sid, title -> seriesTarget = sid to title },
                 onSelectRelated = { selectedIllust = it },
                 onOpenViewer = { illust, pages, initial -> settings.rememberSocialImagePage(illust.id, initial); viewerPageUrls = pages.ifEmpty { listOf(illust.previewUrl) }; viewerInitialPage = initial; viewerIllust = illust },
-                onTagClick = { tag -> if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) { selectedIllust = null; selectedNovel = null }; activeTab = PtiloTab.SEARCH; searchMode = 0; executeSearch(tag) },
+                onTagClick = { tag -> if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) { selectedIllust = null; selectedNovel = null }; navigateToSearch(targetMode = 0, query = tag) },
                 onBookmarkUpdated = { toggled -> selectedIllust = toggled; discoverItems = discoverItems.map { if (it.id == toggled.id) toggled else it }; searchItems = searchItems.map { if (it.id == toggled.id) toggled else it } },
                 onDownloadRequested = ::quickDownloadIllust,
                 onStartReadingNovel = { novel -> openNovelWs(novel.id, novel.title, novel.coverUrl) },
                 onOpenNovelAuthor = { uid, name -> openArtistWs(uid, name) },
-                onNovelTagClick = { tag -> if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) { selectedIllust = null; selectedNovel = null }; activeTab = PtiloTab.SEARCH; searchMode = NOVEL_SEARCH_MODE; executeSearch(tag) },
+                onNovelTagClick = { tag -> if (presentationStyle != DetailPresentationStyle.SIDE_PANEL) { selectedIllust = null; selectedNovel = null }; navigateToSearch(targetMode = NOVEL_SEARCH_MODE, query = tag) },
                 onNovelBookmarkUpdated = { toggled -> selectedNovel = toggled; novelFeedStore.updateBookmark(toggled.id, toggled.isBookmarked) },
                 onMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true },
                 spotlightContext = detailSpotlightContext
@@ -496,13 +582,35 @@ fun PtiloMainScreen(
             val useMobileCollapsibleTopBar = isPhone && settings.topBarHideOnScroll && !hideTopBar
             val mobileTopBarScrollState = rememberPtiloMobileTopBarScrollState(enabled = useMobileCollapsibleTopBar)
             LaunchedEffect(activeTab, meSubDest) { mobileTopBarScrollState.reset(); topBarToolsExpanded = false }
-            val openTopBarSearch = { if (activeTab != PtiloTab.SEARCH) quickBackTab = activeTab; activeTab = PtiloTab.SEARCH }
+            val openTopBarSearch = { navigateToSearch(targetMode = searchMode) }
             val openTopBarQuickReview: () -> Unit = { if (settings.navigation.specialPanelBubblesEnabled && settings.navigation.quickReviewInBubble) { workspaceManager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW) } else { if (activeTab != PtiloTab.QUICK_REVIEW) quickBackTab = activeTab; activeTab = PtiloTab.QUICK_REVIEW } }
-            val openTopBarDownloads = { if (activeTab != PtiloTab.DOWNLOADS) quickBackTab = activeTab; tasks = downloadUseCases.listTasks().data?.items.orEmpty(); activeTab = PtiloTab.DOWNLOADS }
-            val openTopBarSettings = { if (activeTab != PtiloTab.SETTINGS) quickBackTab = activeTab; activeTab = PtiloTab.SETTINGS }
+            val openTopBarDownloads: () -> Unit = { if (activeTab != PtiloTab.DOWNLOADS) quickBackTab = activeTab; tasks = downloadUseCases.listTasks().data?.items.orEmpty(); activeTab = PtiloTab.DOWNLOADS }
+            val openTopBarSettings: () -> Unit = {
+                if (shouldOpenSettingsInBubble(settings, visibleTabs)) {
+                    workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
+                } else {
+                    workspaceManager.collapseToFeed()
+                    if (activeTab != PtiloTab.SETTINGS) quickBackTab = activeTab
+                    activeTab = PtiloTab.SETTINGS
+                }
+            }
+            val popOutSearchToBubble: () -> Unit = {
+                workspaceManager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
+                if (activeTab == PtiloTab.SEARCH) {
+                    activeTab = quickBackTab
+                }
+            }
+            val popOutSettingsToBubble: () -> Unit = {
+                workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
+                if (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS) {
+                    meSubDest = MeSubDestination.ROOT
+                } else if (activeTab == PtiloTab.SETTINGS) {
+                    activeTab = quickBackTab
+                }
+            }
             val openTopBarAccount = { if (authStatus?.authenticated == true && authStatus?.activeAccount != null) showPersonalProfile = true else showAuthDialog = true }
             val quickSync = rememberPtiloQuickSyncController(activeAccountId, settings, { settings = it; settingsRepository.save(it) }, { snackbarMessage = it })
-            val collapsedTopBarActions = if (useMobileCollapsibleTopBar) buildCollapsedTopBarActions(activeTab, settings, activeDownloadCount, authStatus, openTopBarSearch, openTopBarQuickReview, openTopBarDownloads, openTopBarSettings, openTopBarAccount, quickSync.isSyncing, quickSync.triggerSync) { mobileTopBarScrollState.expand() } else null
+            val collapsedTopBarActions = if (useMobileCollapsibleTopBar) buildCollapsedTopBarActions(activeTab, settings, activeDownloadCount, authStatus, openTopBarSearch, openTopBarQuickReview, openTopBarDownloads, openTopBarSettings, openTopBarAccount, quickSync.isSyncing, quickSync.triggerSync) { mobileTopBarScrollState.expand(); Unit } else null
             val renderMainTopBar: @Composable (Boolean) -> Unit = { applyStatusBars ->
                 PtiloMainTopBarSlot(
                     activeTab = activeTab, meSubDest = meSubDest, isInMeSub = isInMeSub, isInQuickTopBarPage = isInQuickTopBarPage,
@@ -512,11 +620,12 @@ fun PtiloMainScreen(
                     workspaceManager = workspaceManager,
                     onBack = { if (isInMeSub) meSubDest = MeSubDestination.ROOT else if (isInQuickTopBarPage) activeTab = quickBackTab },
                     onSearchQueryChange = { searchQuery = it; activePresetId = null },
-                    onSubmitSearch = { q -> openTopBarSearch(); executeSearch(q, append = false) },
+                    onSubmitSearch = { q -> navigateToSearch(targetMode = searchMode, query = q) },
                     onOpenSearchPage = openTopBarSearch, onOpenQuickReview = openTopBarQuickReview,
                     onOpenDownloads = openTopBarDownloads, onOpenSettings = openTopBarSettings, onAccountClick = openTopBarAccount,
                 )
             }
+
             Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
                 containerColor = topBarColors.containerColor,
@@ -558,49 +667,11 @@ fun PtiloMainScreen(
                                         activeTab == PtiloTab.SETTINGS && PtiloTab.SETTINGS !in visibleTabs -> ({ activeTab = quickBackTab })
                                         else -> null
                                     }
-                                    PtiloSettingsScreen(
-                                        settings = settings,
-                                        diagnostics = diagnostics,
-                                        diagLoading = diagLoading,
-                                        appTheme = appTheme,
-                                        seedColor = seedColor,
-                                        blackTheme = blackTheme,
-                                        appLanguage = appLanguage,
-                                        windowTier = windowTier,
+                                    settingsDelegate.Content(
                                         bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
                                         onBack = settingsBack,
-                                        onThemeChange = onThemeChange,
-                                        onSeedColorChange = onSeedColorChange,
-                                        onBlackThemeChange = onBlackThemeChange,
-                                        onLanguageChange = onLanguageChange,
-                                        onUpdateSettings = { updated ->
-                                            settings = updated
-                                            settingsRepository.save(updated)
-                                            onSyncPersistedAppearance(updated)
-                                            snackbarMessage = strings.settingsSaved
-                                        },
-                                        onOpenDockCustomize = { showDockCustomize = true },
-                                        onOpenCardCustomize = { showCardCustomize = true },
-                                        onRunDiagnostics = {
-                                            diagLoading = true
-                                            scope.launch {
-                                                diagnostics = settingsUseCases.runDiagnostics().data
-                                                diagLoading = false
-                                            }
-                                        },
-                                        onExportJson = { settingsUseCases.exportJson(includeAccount = settings.syncIncludeAccount).data?.get("json").orEmpty() },
-                                        onImportJson = { raw ->
-                                            val res = settingsUseCases.importJson(raw)
-                                            if (res.ok) {
-                                                val reloaded = settingsRepository.load()
-                                                settings = reloaded
-                                                onSyncPersistedAppearance(reloaded)
-                                                snackbarMessage = strings.restoreFileSuccess
-                                                if ((res.data?.get("restoredAccount") ?: 0) > 0) refreshAuth()
-                                            }
-                                            res.ok
-                                        },
-                                        onAccountRestored = { refreshAuth() }, onSubPageActiveChange = { settingsHasSubPage = it }
+                                        onPopOutToBubble = popOutSettingsToBubble,
+                                        onSubPageActiveChange = { settingsHasSubPage = it }
                                     )
                                 }
 
@@ -633,11 +704,7 @@ fun PtiloMainScreen(
                                         },
                                         onSelectIllust = { selectedIllust = it },
                                         onQuickDownload = ::quickDownloadIllust,
-                                        onSelectTagSearch = { tag ->
-                                            activeTab = PtiloTab.SEARCH
-                                            searchMode = 0
-                                            executeSearch(tag)
-                                        }
+                                        onSelectTagSearch = { tag -> navigateToSearch(targetMode = 0, query = tag) }
                                     )
 
                                     PtiloTab.DISCOVER, PtiloTab.RANKING, PtiloTab.FOLLOWING -> DiscoverTabHost(
@@ -662,102 +729,17 @@ fun PtiloMainScreen(
                                         },
                                         onLoadMore = { loadDiscover(discoverChannel, rankingPeriod, append = true) },
                                         onOpenLogin = { showAuthDialog = true },
-                                        onOpenPictureSearch = { activeTab = PtiloTab.SEARCH; searchMode = 0 },
-                                        onSearchPictureTag = { tag -> activeTab = PtiloTab.SEARCH; searchMode = 0; executeSearch(tag) },
+                                        onOpenPictureSearch = { navigateToSearch(targetMode = 0) },
+                                        onSearchPictureTag = { tag -> navigateToSearch(targetMode = 0, query = tag) },
                                         onSelectIllust = { selectedIllust = it },
                                         onQuickDownload = ::quickDownloadIllust
                                     )
 
-                                    PtiloTab.SEARCH -> SearchPage(
-                                        presetCollection = collectionBinding,
-                                        mode = searchMode,
-                                        novelSearch = novelSearch,
-                                        query = searchQuery,
-                                        sort = novelSort,
-                                        items = searchItems,
-                                        userItems = userSearchItems,
-                                        trendingTags = trendingTags,
-                                        hasMore = searchMode == 0 && searchNextCursor != null,
+                                    PtiloTab.SEARCH -> searchDelegate.Content(
                                         selectedId = selectedIllust?.id,
-                                        settings = settings,
-                                        windowTier = windowTier,
-                                        isLoading = searchLoading,
-                                        checkingPresets = presetChecks.running,
-                                        error = searchError,
                                         bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
-                                        onModeChange = { next ->
-                                            searchMode = next
-                                            if (searchQuery.isNotBlank()) executeSearch(searchQuery, append = false)
-                                        },
-                                        onQueryChange = { searchQuery = it; activePresetId = null; if (it.isBlank()) novelSearch = null },
-                                        onSearch = { executeSearch(it, append = false) },
-                                        onTogglePinQuery = { q ->
-                                            val nextPinned = if (q in settings.pinnedSearches) settings.pinnedSearches - q else (listOf(q) + settings.pinnedSearches).take(16)
-                                            settings = settings.copy(search = settings.search.copy(pinnedSearches = nextPinned)).also(settingsRepository::save)
-                                        },
-                                        onClearSearchHistory = {
-                                            settings = settings.copy(search = settings.search.copy(searchHistory = emptyList())).also(settingsRepository::save)
-                                        },
-                                        onRemoveSearchHistoryItem = { item ->
-                                            settings = settings.copy(search = settings.search.copy(searchHistory = settings.searchHistory.filterNot { it == item })).also(settingsRepository::save)
-                                        },
-                                        onLoadMore = { executeSearch(searchQuery, append = true) },
-                                        onSortChange = { novelSort = it; executeSearch() },
-                                        onSavePreset = { presetName, autoCheck ->
-                                            val savedFilter = searchFilterV3.withKeywordBucketFrom(searchQuery)
-                                            val (updated, newPreset) = addSearchPresetToSettings(
-                                                settings, presetName, searchQuery, savedFilter,
-                                                presetFirstPage?.itemsFor(activeAccountId, searchQuery, savedFilter), autoCheck
-                                            )
-                                            settings = updated; settingsRepository.save(updated); PresetCollectionPlatform.settingsChanged()
-                                            activePresetId = newPreset.id; snackbarMessage = "已保存搜索预设「$presetName」"
-                                        },
-                                        onOverwritePresetWithCurrent = { target ->
-                                            val savedFilter = searchFilterV3.withKeywordBucketFrom(searchQuery)
-                                            updateSearchPresetInSettings(
-                                                settings, target.id, target.name, searchQuery, savedFilter, target.autoCheckEnabled,
-                                                presetFirstPage?.itemsFor(activeAccountId, searchQuery, savedFilter)
-                                            )?.let { (updated, updatedPreset) ->
-                                                settings = updated; settingsRepository.save(updated); PresetCollectionPlatform.settingsChanged()
-                                                activePresetId = updatedPreset.id; snackbarMessage = "已将当前条件更新到预设「${updatedPreset.name}」"
-                                            }
-                                        },
-                                        onUpdatePreset = { presetId, name, presetQuery, filter, autoCheck ->
-                                            val savedFilter = filter.withKeywordBucketFrom(presetQuery)
-                                            updateSearchPresetInSettings(
-                                                settings, presetId, name, presetQuery, savedFilter, autoCheck,
-                                                presetFirstPage?.itemsFor(activeAccountId, presetQuery, savedFilter)
-                                            )?.let { (updated, updatedPreset) ->
-                                                settings = updated; settingsRepository.save(updated); PresetCollectionPlatform.settingsChanged()
-                                                if (activePresetId == presetId) { searchQuery = updatedPreset.query; searchFilterV3 = savedFilter }
-                                                snackbarMessage = "已更新搜索预设「${updatedPreset.name}」"
-                                            }
-                                        },
-                                        onApplyPreset = { preset ->
-                                            searchMode = 0; activePresetId = preset.id
-                                            executeSearch(query = preset.query, filterOverride = filterFromSearchPreset(preset))
-                                        },
-                                        onDeletePreset = { presetId ->
-                                            settings = deleteSearchPresetFromSettings(settings, presetId).also(settingsRepository::save)
-                                            PresetCollectionPlatform.settingsChanged()
-                                            if (activePresetId == presetId) activePresetId = null
-                                            snackbarMessage = "已删除搜索预设"
-                                        },
-                                        onTogglePresetAutoCheck = { presetId ->
-                                            settings = toggleSearchPresetAutoCheckInSettings(settings, presetId).also(settingsRepository::save)
-                                        },
-                                        onCheckPresetsNow = { presetChecks.run(true) },
-                                        onOpenLogin = { showAuthDialog = true },
-                                        onSelectIllust = { selectedIllust = it },
-                                        onOpenArtist = { user -> openArtistWs(user.id, user.name) },
-                                        onQuickDownload = ::quickDownloadIllust,
-                                        filterV3 = searchFilterV3,
-                                        searchOptions = searchOptions,
-                                        isPremium = authStatus?.activeAccount?.isPremium == true,
-                                        onFilterV3Change = { next ->
-                                            activePresetId = null
-                                            executeSearch(filterOverride = next)
-                                        }
+                                        onPopOutToBubble = popOutSearchToBubble,
+                                        onSelectIllust = { selectedIllust = it }
                                     )
 
                                     PtiloTab.LIBRARY -> PtiloLibraryPage(
@@ -821,7 +803,7 @@ fun PtiloMainScreen(
                                         accountId = activeAccountId,
                                         windowTier = windowTier,
                                         bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
-                                        onSearchTag = { tag -> activeTab = PtiloTab.SEARCH; searchMode = 0; executeSearch(tag) },
+                                        onSearchTag = { tag -> navigateToSearch(targetMode = 0, query = tag) },
                                         onShowMessage = { snackbarMessage = it }
                                     )
 
@@ -844,8 +826,15 @@ fun PtiloMainScreen(
                                         onOpenPersonalProfile = { showPersonalProfile = true },
                                         onOpenFollowingUsers = { showFollowingUsers = true },
                                         onNavigateSub = { dest ->
-                                            if (dest == MeSubDestination.QUICK_REVIEW && settings.navigation.specialPanelBubblesEnabled && settings.navigation.quickReviewInBubble) workspaceManager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW)
-                                            else { meSubDest = dest; if (dest == MeSubDestination.LIBRARY) loadLibrary(librarySubTab) else if (dest == MeSubDestination.DOWNLOADS) tasks = downloadUseCases.listTasks().data?.items.orEmpty() }
+                                            if (dest == MeSubDestination.QUICK_REVIEW && settings.navigation.specialPanelBubblesEnabled && settings.navigation.quickReviewInBubble) {
+                                                workspaceManager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW)
+                                            } else if (dest == MeSubDestination.SETTINGS && shouldOpenSettingsInBubble(settings, visibleTabs)) {
+                                                workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
+                                            } else {
+                                                meSubDest = dest
+                                                if (dest == MeSubDestination.LIBRARY) loadLibrary(librarySubTab)
+                                                else if (dest == MeSubDestination.DOWNLOADS) tasks = downloadUseCases.listTasks().data?.items.orEmpty()
+                                            }
                                         },
                                         onOpenCardCustomize = { showCardCustomize = true },
                                         onOpenDockCustomize = { showDockCustomize = true },
@@ -931,11 +920,11 @@ fun PtiloMainScreen(
                     onShowMessage = { snackbarMessage = it },
                     onOpenArtist = { target -> openArtistWs(target.authorId, target.authorName) },
                     onOpenSeries = { sid, title -> seriesTarget = sid to title }, onSelectRelated = { selectedIllust = it },
-                    onOpenViewer = { target, pages, initial -> settings.rememberSocialImagePage(target.id, initial); viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target }, onSearchTag = { tag -> activeTab = PtiloTab.SEARCH; searchMode = 0; executeSearch(tag) },
+                    onOpenViewer = { target, pages, initial -> settings.rememberSocialImagePage(target.id, initial); viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target }, onSearchTag = { tag -> navigateToSearch(targetMode = 0, query = tag) },
                     onBookmarkUpdated = { toggled -> selectedIllust = toggled; discoverItems = discoverItems.map { if (it.id == toggled.id) toggled else it }; searchItems = searchItems.map { if (it.id == toggled.id) toggled else it } },
                     onDownloadRequested = ::quickDownloadIllust,
                     onStartReadingNovel = { novel -> openNovelWs(novel.id, novel.title, novel.coverUrl) }, onOpenNovelAuthor = { uid, name -> openArtistWs(uid, name) },
-                    onNovelTagClick = { tag -> activeTab = PtiloTab.SEARCH; searchMode = NOVEL_SEARCH_MODE; executeSearch(tag) }, onNovelBookmarkUpdated = { toggled -> selectedNovel = toggled; novelFeedStore.updateBookmark(toggled.id, toggled.isBookmarked) },
+                    onNovelTagClick = { tag -> navigateToSearch(targetMode = NOVEL_SEARCH_MODE, query = tag) }, onNovelBookmarkUpdated = { toggled -> selectedNovel = toggled; novelFeedStore.updateBookmark(toggled.id, toggled.isBookmarked) },
                     onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true },
                     onClearArtistTarget = { artistTarget = null }, onClearSeriesTarget = { seriesTarget = null },
                     onDismissCardCustomize = { showCardCustomize = false }, onDismissDockCustomize = { showDockCustomize = false },
@@ -943,7 +932,7 @@ fun PtiloMainScreen(
                     onSelectFollowingUser = { uid, name -> showFollowingUsers = false; openArtistWs(uid, name) },
                     onDismissAuthDialog = { showAuthDialog = false },
                     onOpenAccountManage = { showAuthDialog = true },
-                    onRefreshAuth = ::refreshAuth,
+                    onRefreshAuth = { refreshAuth(); Unit },
                     onReloadDiscover = { loadDiscover(discoverChannel, rankingPeriod) },
                     spotlightContext = detailSpotlightContext
                 )
@@ -954,11 +943,12 @@ fun PtiloMainScreen(
                     suppressPhoneFloatingBubble = dockProfile.suppressPhoneFloatingBubble(isPhone),
                     collapsedTopBarActions = collapsedTopBarActions, mobileTopBarScrollState = mobileTopBarScrollState, topBarToolsExpanded = topBarToolsExpanded, onTopBarToolsExpandedChange = { topBarToolsExpanded = it },
                     backHandlerEnabled = !showModalDetail,
+                    specialPanelSlots = specialPanelSlots,
                     onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
                     onSelectIllust = { selectedIllust = it }, onQuickDownload = ::quickDownloadIllust,
                     onOpenSeries = { sid, title -> seriesTarget = sid to title },
                     onOpenViewer = { target, pages, initial -> settings.rememberSocialImagePage(target.id, initial); viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target },
-                    onSearchTag = { tag -> activeTab = PtiloTab.SEARCH; searchMode = 0; executeSearch(tag) }, onShowMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }
+                    onSearchTag = { tag -> navigateToSearch(targetMode = 0, query = tag) }, onShowMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }
                 )
                 // 查看器必须位于画师工作区之上，否则从工作区详情打开的大图会被整层遮住。
                 PtiloImageViewerLayer(
