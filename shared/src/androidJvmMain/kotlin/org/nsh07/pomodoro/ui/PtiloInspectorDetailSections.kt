@@ -198,6 +198,7 @@ internal fun InspectorTagCollectionModule(
                 DetailExpressiveTagChip(
                     tag = tag.displayName,
                     copyText = tag.name,
+                    translatedName = tag.translatedName,
                     selectable = comboMode,
                     selected = isSelected,
                     onClick = {
@@ -206,7 +207,11 @@ internal fun InspectorTagCollectionModule(
                         } else {
                             onTagClick(tag.name)
                         }
-                    }
+                    },
+                    onSearchTag = onTagClick,
+                    onToggleCombo = if (canComboSearch) {
+                        { selectedTagNames = toggleComboSearchTag(selectedTagNames, tag.name) }
+                    } else null
                 )
             }
         }
