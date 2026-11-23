@@ -3,6 +3,8 @@ package org.nsh07.pomodoro.ui.recall.sources
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import org.nsh07.pomodoro.ui.ShaftDiscoverSubChannel
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewSourceException
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.application.recall.RecallRegistry
 import org.ptilo.core.contracts.UserSummaryDto
@@ -10,6 +12,8 @@ import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.AccountSession
 import org.ptilo.core.domain.BrowseHistoryEntry
 import org.ptilo.core.domain.HistoryRepository
+import org.ptilo.core.domain.MarkedNovel
+import org.ptilo.core.domain.NovelMarker
 import org.ptilo.core.domain.PagedItems
 import org.ptilo.core.domain.PixivGateway
 import org.ptilo.core.domain.PixivIllust
@@ -19,6 +23,8 @@ import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SearchSortType
 import org.ptilo.core.domain.SearchTargetType
 import org.ptilo.core.domain.SettingsRepository
+import org.ptilo.core.domain.WatchLaterEntry
+import org.ptilo.core.domain.WatchLaterRepository
 import org.ptilo.core.contracts.UserDetailDto
 import org.ptilo.core.domain.recall.RecallContentTypes
 import org.ptilo.core.domain.recall.RecallCursor
@@ -64,6 +70,13 @@ private class StubPixivGateway : PixivGateway {
         else PagedItems(listOf(illust(502L)), null)
     }
 
+    override suspend fun getNovelMarkers(settings: PtiloSettings, cursor: String?) = PagedItems(
+        listOf(
+            MarkedNovel(PixivNovel(id = 11L), NovelMarker(11L, page = 2)),
+            MarkedNovel(PixivNovel(id = 12L), NovelMarker(12L, page = 0, isCancelled = true))
+        )
+    )
+
     override suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String?) = PagedItems(emptyList<PixivIllust>(), null)
     override suspend fun getWalkthroughIllusts(settings: PtiloSettings) = PagedItems(emptyList<PixivIllust>(), null)
     override suspend fun getIllustRanking(settings: PtiloSettings, mode: String, date: String?, offset: Int, cursor: String?) =
@@ -100,6 +113,32 @@ private class StubPixivGateway : PixivGateway {
 }
 
 class RecallSourcesTest {
+    @Test
+    fun `library review selects active novel markers and saved artwork independently`() = runBlocking {
+        val saved = listOf(
+            WatchLaterEntry(21L, title = "Saved artwork", coverUrl = "art-cover"),
+            WatchLaterEntry(21L, workType = "novel", title = "Saved novel")
+        )
+        val watchLater = object : WatchLaterRepository {
+            override fun addWatchLater(entry: WatchLaterEntry) = error("read only")
+            override fun removeWatchLater(workId: Long, workType: String): Boolean = error("read only")
+            override fun listWatchLater(limit: Int, offset: Int) = saved.drop(offset).take(limit)
+            override fun isWatchLater(workId: Long, workType: String) = saved.any { it.workId == workId && it.workType == workType }
+            override fun clearAll() = error("read only")
+        }
+        val pixiv = PixivUseCases(
+            StubPixivGateway(), StubAccountRepo(), StubSettingsRepo(), StubHistoryRepo(), watchLaterRepository = watchLater
+        )
+        val registry = createDefaultRecallRegistry(pixiv)
+        suspend fun firstPage(sourceId: String) = registry.require(sourceId).let { source ->
+            source.loadPage(source.createSession(RecallSessionRequest(sourceId, 1L)), null)
+        }
+        val marks = firstPage(RecallSourceIds.NOVEL_MARKERS)
+        assertEquals(11L, NovelContentResolver.resolve(marks.items.single())?.id)
+        val deferred = firstPage(RecallSourceIds.WATCH_LATER_WORKS)
+        assertEquals("Saved artwork", IllustContentResolver.resolve(deferred.items.single())?.title)
+    }
+
     @Test
     fun `discovery shelf keeps manga filtering across pages and rejects a mismatched cursor`() = runBlocking {
         val gateway = StubPixivGateway()

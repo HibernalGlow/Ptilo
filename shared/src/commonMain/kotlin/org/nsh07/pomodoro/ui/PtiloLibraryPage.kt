@@ -219,21 +219,26 @@ fun PtiloLibraryPage(
             }
 
             PtiloExpressiveActionGroup {
+                val reviewingMarkers = subTab == LibrarySubTab.BOOKMARKS && novelMarkersOnly && lens != PtiloMediaLens.PICTURES
                 val recallSource = when (subTab) {
-                    LibrarySubTab.BOOKMARKS -> PtiloRecallSourceIds.BOOKMARKS_WORKS
+                    LibrarySubTab.BOOKMARKS -> if (reviewingMarkers) PtiloRecallSourceIds.NOVEL_MARKERS else PtiloRecallSourceIds.BOOKMARKS_WORKS
                     LibrarySubTab.HISTORY -> PtiloRecallSourceIds.HISTORY_WORKS
+                    LibrarySubTab.WATCH_LATER -> PtiloRecallSourceIds.WATCH_LATER_WORKS.takeIf { watchLaterItems.isNotEmpty() }
                     else -> null
                 }
-                if (recallSource != null && novelNavigation?.accountId != null) {
+                val recallLabel = if (reviewingMarkers) "回顾阅读书签" else "回顾当前${subTab.label}"
+                val recallNeedsAccount = subTab == LibrarySubTab.BOOKMARKS
+                if (recallSource != null && novelNavigation != null && (!recallNeedsAccount || novelNavigation.accountId != null)) {
                     PtiloRecallEntryAction(
                         request = ptiloRecallRequest(
                             recallSource,
                             novelNavigation.accountId,
-                            "contentType" to if (lens == PtiloMediaLens.NOVELS) "novel" else "artwork"
+                            "contentType" to if (reviewingMarkers || (subTab != LibrarySubTab.WATCH_LATER && lens == PtiloMediaLens.NOVELS)) {
+                                "novel"
+                            } else "artwork"
                         ),
                         onOpen = novelNavigation::openRecall,
-                        contentDescription = "回顾当前${subTab.label}",
-                        tooltipText = "回顾当前${subTab.label}",
+                        contentDescription = recallLabel,
                         morphGroupKey = "library_recall",
                         morphIndex = 0
                     )
@@ -668,6 +673,11 @@ private fun PtiloLibraryTopBarPhonePreview() {
                 }
 
                 PtiloExpressiveActionGroup {
+                    PtiloRecallEntryAction(
+                        ptiloRecallRequest(PtiloRecallSourceIds.NOVEL_MARKERS, 1L, "contentType" to "novel"),
+                        onOpen = {},
+                        contentDescription = "回顾阅读书签"
+                    )
                     PtiloFeedLayoutSwitch(FeedLayoutDestination.BOOKMARKS, PtiloSettings())
                     PtiloExpressiveIconAction(
                         icon = Res.drawable.refresh,
