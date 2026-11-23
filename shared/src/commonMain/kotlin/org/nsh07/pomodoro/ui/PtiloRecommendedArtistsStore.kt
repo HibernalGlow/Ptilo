@@ -35,14 +35,14 @@ internal data class RecommendedArtistsState(
 )
 
 /**
- * 推荐画师的静态缓存与请求中心：
- * - 「更多」弹窗和气泡复用同一份列表与作品，不再每次打开都重新请求；
- * - 只有切到「动态」页（头像栏重新进入组合）才刷新列表；
- * - 冷启动优先从推荐历史恢复上一批画师，再联网刷新，避免空列表闪烁；
- * - 所有状态按账号归属，切换账号立即隔离。
+ * 推荐画师的列表、游标与作品预览状态。
+ * 动态页持久化推荐历史；弹窗和气泡可以借用同账号缓存开场，之后各自分页。
  */
-internal object PtiloRecommendedArtistsStore {
-    private val _state = MutableStateFlow(RecommendedArtistsState())
+internal class RecommendedArtistsStore(
+    initial: RecommendedArtistsState = RecommendedArtistsState(),
+    private val persistHistory: Boolean = true
+) {
+    private val _state = MutableStateFlow(initial)
     val state: StateFlow<RecommendedArtistsState> = _state.asStateFlow()
 
     fun reset() {
@@ -80,7 +80,7 @@ internal object PtiloRecommendedArtistsStore {
         if (current.accountId != accountId || current.loading) return
         _state.update { if (it.accountId == accountId) it.copy(loading = true, error = null) else it }
         try {
-            val response = pixiv.getRecommendedArtistsPage()
+            val response = if (persistHistory) pixiv.getRecommendedArtistsPage() else pixiv.getRecommendedUsers()
             if (pixiv.accountRepository.getActiveAccount()?.userId != accountId) return
             val page = response.data
             if (!response.ok || page == null) {
@@ -125,7 +125,9 @@ internal object PtiloRecommendedArtistsStore {
         if (current.accountId != accountId || current.loadingMore) return
         _state.update { if (it.accountId == accountId) it.copy(loadingMore = true, error = null) else it }
         try {
-            val response = pixiv.getRecommendedArtistsPage(cursor = requestCursor, batchId = current.batchId)
+            val response = if (persistHistory) {
+                pixiv.getRecommendedArtistsPage(cursor = requestCursor, batchId = current.batchId)
+            } else pixiv.getRecommendedUsers(cursor = requestCursor, limit = 30)
             if (pixiv.accountRepository.getActiveAccount()?.userId != accountId) return
             val page = response.data
             if (!response.ok || page == null) {
@@ -262,10 +264,22 @@ internal object PtiloRecommendedArtistsStore {
     }
 }
 
+internal val PtiloRecommendedArtistsStore = RecommendedArtistsStore()
+
+internal fun RecommendedArtistsState.forWorkspace(accountId: Long?, users: List<UserSummaryDto>, cursor: String?): RecommendedArtistsState {
+    if (this.accountId == accountId && this.users.isNotEmpty() &&
+        (users.isEmpty() || (this.users == users && this.cursor == cursor))) {
+        return copy(loading = false, loadingMore = false, inFlightArtists = emptySet(), failedArtists = emptySet(), error = null)
+    }
+    return RecommendedArtistsState(accountId = accountId, users = users, cursor = cursor, restored = users.isNotEmpty())
+}
+
 /** 读取推荐画师静态缓存；不在「动态」页时也保持同一份数据。 */
 @Composable
-internal fun rememberRecommendedArtistsState(accountId: Long?): RecommendedArtistsState {
-    val state by PtiloRecommendedArtistsStore.state.collectAsState()
+internal fun rememberRecommendedArtistsState(
+    accountId: Long?, store: RecommendedArtistsStore = PtiloRecommendedArtistsStore
+): RecommendedArtistsState {
+    val state by store.state.collectAsState()
     return remember(state, accountId) {
         if (state.accountId == accountId) state else RecommendedArtistsState(accountId = accountId)
     }
