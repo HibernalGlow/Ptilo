@@ -27,6 +27,10 @@ internal fun getSettingsByKey(settings: PtiloSettings, key: String): String? {
         "download.dir" -> settings.desktopDownloadDir
         "download.concurrent", "maxconcurrentdownloads" -> settings.maxConcurrentDownloads.toString()
         "download.template" -> settings.fileNameTemplate
+        "download.dirtemplate" -> settings.download.directoryTemplate
+        "download.dategrouping" -> settings.download.dateGroupingMode.name
+        "download.datesource" -> settings.download.dateGroupingSource.name
+        "download.illustsubfolder" -> settings.download.createIllustSubfolder.toString()
         "download.overwrite" -> settings.downloadOverwritePolicy.name
         "download.pageindexfrom1" -> settings.downloadPageIndexFrom1.toString()
         "download.padpagenumber" -> settings.downloadPadPageNumber.toString()
@@ -90,6 +94,20 @@ internal fun setSettingsByKey(settings: PtiloSettings, key: String, value: Strin
             settings.copy(download = settings.download.copy(downloadConcurrentTasks = n, maxConcurrentDownloads = n))
         }
         "download.template" -> settings.copy(download = settings.download.copy(fileNameTemplate = value.trim()))
+        "download.dirtemplate" -> settings.copy(download = settings.download.copy(directoryTemplate = value.trim()))
+        "download.dategrouping" -> {
+            val mode = org.ptilo.core.domain.DateGroupingMode.entries.find { it.name.equals(value.trim(), ignoreCase = true) } ?: return null
+            settings.copy(download = settings.download.copy(dateGroupingMode = mode))
+        }
+        "download.datesource" -> {
+            val source = org.ptilo.core.domain.DateGroupingSource.entries.find { it.name.equals(value.trim(), ignoreCase = true) } ?: return null
+            settings.copy(download = settings.download.copy(dateGroupingSource = source))
+        }
+        "download.illustsubfolder" -> settings.copy(
+            download = settings.download.copy(
+                createIllustSubfolder = value.toBooleanStrictOrNull() ?: return null,
+            ),
+        )
         "download.overwrite" -> settings.copy(
             download = settings.download.copy(
                 downloadOverwritePolicy = downloadOverwritePolicy(value) ?: return null,

@@ -27,9 +27,11 @@ class FeedPresentationSettingsCompatTest {
                 historyFeedLayout = SOCIAL,
                 recommendationHistoryFeedLayout = SOCIAL,
                 r18FeedLayout = SOCIAL,
+                artistFeedLayout = SOCIAL,
                 multiImageLayoutMode = TILED,
                 socialPostColumnMode = DOUBLE,
                 mergeSingleImagePosts = true,
+                socialFeedMinWidthDp = 360,
             ),
             ptiloExtensions = PtiloExtensionSettings(
                 recommendedArtistsFeedLayout = SOCIAL,
@@ -46,7 +48,9 @@ class FeedPresentationSettingsCompatTest {
                 libraryFeedLayout = MASONRY,
                 historyFeedLayout = MASONRY,
                 r18FeedLayout = MASONRY,
+                artistFeedLayout = MASONRY,
                 mergeSingleImagePosts = false,
+                socialFeedMinWidthDp = 620,
             ),
             ptiloExtensions = allSocial.ptiloExtensions.copy(
                 recommendedArtistsFeedLayout = MASONRY,
@@ -68,9 +72,11 @@ class FeedPresentationSettingsCompatTest {
             assertEquals(settings.historyFeedLayout, restored.historyFeedLayout)
             assertEquals(settings.recommendationHistoryFeedLayout, restored.recommendationHistoryFeedLayout)
             assertEquals(settings.r18FeedLayout, restored.r18FeedLayout)
+            assertEquals(settings.artistFeedLayout, restored.artistFeedLayout)
             assertEquals(settings.multiImageLayoutMode, restored.multiImageLayoutMode)
             assertEquals(settings.socialPostColumnMode, restored.socialPostColumnMode)
             assertEquals(settings.mergeSingleImagePosts, restored.mergeSingleImagePosts)
+            assertEquals(settings.socialFeedMinWidthDp, restored.socialFeedMinWidthDp)
             assertEquals(settings.ptiloExtensions.recommendedArtistsFeedLayout, restored.ptiloExtensions.recommendedArtistsFeedLayout)
             assertEquals(settings.ptiloExtensions.recommendedArtistPreviewCount, restored.ptiloExtensions.recommendedArtistPreviewCount)
             assertEquals(
@@ -85,10 +91,12 @@ class FeedPresentationSettingsCompatTest {
     @Test
     fun olderAndUnknownSettingsUseDefaults() {
         val restored = ShaftSettingsCompat.importFromJson(
-            """{"ptiloDesktop":{"discoverFeedLayout":"future","followingFeedLayout":{},"multiImageLayoutMode":null,"mergeSingleImagePosts":{},"recommendedArtistsFeedLayout":"future","recommendedArtistPreviewCount":99}}"""
+            """{"ptiloDesktop":{"discoverFeedLayout":"future","followingFeedLayout":{},"artistFeedLayout":"future","socialFeedMinWidthDp":9999,"multiImageLayoutMode":null,"mergeSingleImagePosts":{},"recommendedArtistsFeedLayout":"future","recommendedArtistPreviewCount":99}}"""
         ).settings
         assertEquals(MASONRY, restored.discoverFeedLayout)
         assertEquals(MASONRY, restored.followingFeedLayout)
+        assertEquals(MASONRY, restored.artistFeedLayout)
+        assertEquals(760, restored.socialFeedMinWidthDp)
         assertEquals(GRID, restored.multiImageLayoutMode)
         assertEquals(SINGLE, restored.socialPostColumnMode)
         assertEquals(false, restored.mergeSingleImagePosts)

@@ -69,6 +69,17 @@ class AndroidPlatformFileSystem(
         return dst.length()
     }
 
+    override fun moveFile(sourcePath: String, destPath: String): Boolean {
+        if (sourcePath == destPath) return true
+        val src = File(sourcePath)
+        if (!src.exists()) return false
+        val dst = File(destPath)
+        dst.parentFile?.mkdirs()
+        if (src.renameTo(dst)) return true
+        src.copyTo(dst, overwrite = true)
+        return dst.exists() && src.delete()
+    }
+
     override fun deleteFile(path: String): Boolean = File(path).delete()
 
     override fun deleteRecursively(path: String): Boolean = File(path).deleteRecursively()

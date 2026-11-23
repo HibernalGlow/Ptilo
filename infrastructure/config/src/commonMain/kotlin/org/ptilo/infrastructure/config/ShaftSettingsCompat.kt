@@ -28,8 +28,11 @@ import org.ptilo.core.domain.BrowsingSettings
 import org.ptilo.core.domain.CardAspectMode
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.CloudSyncSettings
+import org.ptilo.core.domain.DateGroupingMode
+import org.ptilo.core.domain.DateGroupingSource
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DetailSpotlightProfile
 import org.ptilo.core.domain.DetailSpotlightToolbarDock
 import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockProfile
@@ -153,6 +156,10 @@ object ShaftSettingsCompat {
 
     private fun JsonElement?.dockProfileOrNull(): DockProfile? = (this as? JsonObject)?.let { profile ->
         runCatching { json.decodeFromJsonElement(DockProfile.serializer(), profile) }.getOrNull()
+    }
+
+    private fun JsonElement?.spotlightProfileOrNull(): DetailSpotlightProfile? = (this as? JsonObject)?.let { profile ->
+        runCatching { json.decodeFromJsonElement(DetailSpotlightProfile.serializer(), profile) }.getOrNull()
     }
 
     fun importFromJson(rawJson: String): SettingsImportResult {
@@ -334,6 +341,12 @@ object ShaftSettingsCompat {
                 downloadConcurrentTasks = maxConcurrent,
                 fileNameTemplate = extObj["fileNameTemplate"]?.jsonPrimitive?.content
                     ?: sanitized["fileNameTemplate"]?.jsonPrimitive?.content ?: "{id}_{title}_p{page}",
+                directoryTemplate = extObj["directoryTemplate"]?.jsonPrimitive?.content.orEmpty(),
+                dateGroupingMode = extObj["dateGroupingMode"]?.jsonPrimitive?.content
+                    ?.let { name -> DateGroupingMode.entries.find { it.name == name } } ?: DateGroupingMode.NONE,
+                dateGroupingSource = extObj["dateGroupingSource"]?.jsonPrimitive?.content
+                    ?.let { name -> DateGroupingSource.entries.find { it.name == name } } ?: DateGroupingSource.DOWNLOADED,
+                createIllustSubfolder = extObj["createIllustSubfolder"]?.jsonPrimitive?.booleanOrNull ?: false,
                 downloadOverwritePolicy = downloadOverwritePolicy(extObj["downloadOverwritePolicy"]?.jsonPrimitive?.content)
                     ?: OverwritePolicy.Replace,
                 downloadPageIndexFrom1 = extObj["downloadPageIndexFrom1"]?.jsonPrimitive?.booleanOrNull ?: true,
@@ -374,6 +387,9 @@ object ShaftSettingsCompat {
                     ?: DetailSpotlightToolbarDock.ABOVE_RESTORE,
                 detailMediaSpotlightHoverToRestore = extObj["detailMediaSpotlightHoverToRestore"]?.jsonPrimitive?.booleanOrNull ?: false,
                 detailMediaSpotlightHoverRestoreDelayMs = (extObj["detailMediaSpotlightHoverRestoreDelayMs"]?.jsonPrimitive?.intOrNull ?: 450).coerceIn(200, 1200),
+                detailMediaSpotlightSeamlessExit = extObj["detailMediaSpotlightSeamlessExit"]?.jsonPrimitive?.booleanOrNull ?: true,
+                mobileSpotlightProfile = extObj["mobileSpotlightProfile"].spotlightProfileOrNull(),
+                desktopSpotlightProfile = extObj["desktopSpotlightProfile"].spotlightProfileOrNull(),
             ),
             navigation = NavigationSettings(
                 bottomBarOrder = sanitized["bottomBarOrder"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -410,6 +426,7 @@ object ShaftSettingsCompat {
                 topBarShowLogo = extObj["topBarShowLogo"]?.jsonPrimitive?.booleanOrNull ?: true,
                 topBarShowSearch = extObj["topBarShowSearch"]?.jsonPrimitive?.booleanOrNull ?: true,
                 topBarShowQuickReview = extObj["topBarShowQuickReview"]?.jsonPrimitive?.booleanOrNull ?: false,
+                topBarShowSync = extObj["topBarShowSync"]?.jsonPrimitive?.booleanOrNull ?: false,
                 topBarShowDownloads = extObj["topBarShowDownloads"]?.jsonPrimitive?.booleanOrNull ?: false,
                 topBarShowSettings = extObj["topBarShowSettings"]?.jsonPrimitive?.booleanOrNull ?: false,
                 topBarShowAccount = extObj["topBarShowAccount"]?.jsonPrimitive?.booleanOrNull ?: false,
@@ -423,6 +440,8 @@ object ShaftSettingsCompat {
                 specialPanelBubblesEnabled = extObj["specialPanelBubblesEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
                 recommendedArtistsInBubble = extObj["recommendedArtistsInBubble"]?.jsonPrimitive?.booleanOrNull ?: true,
                 quickReviewInBubble = extObj["quickReviewInBubble"]?.jsonPrimitive?.booleanOrNull ?: true,
+                searchInBubble = extObj["searchInBubble"]?.jsonPrimitive?.booleanOrNull ?: true,
+                settingsInBubble = extObj["settingsInBubble"]?.jsonPrimitive?.booleanOrNull ?: true,
                 specialBubbleSingleInstance = extObj["specialBubbleSingleInstance"]?.jsonPrimitive?.booleanOrNull ?: true,
             ),
             appearance = AppearanceSettings(
@@ -571,6 +590,8 @@ object ShaftSettingsCompat {
                 syncIncludeHistory = extObj["syncIncludeHistory"]?.jsonPrimitive?.booleanOrNull ?: true,
                 syncIncludeWatchLater = extObj["syncIncludeWatchLater"]?.jsonPrimitive?.booleanOrNull ?: true,
                 syncIncludeMutes = extObj["syncIncludeMutes"]?.jsonPrimitive?.booleanOrNull ?: true,
+                syncIncludeWidgetLayouts = extObj["syncIncludeWidgetLayouts"]?.jsonPrimitive?.booleanOrNull ?: true,
+                syncIncludeCollections = extObj["syncIncludeCollections"]?.jsonPrimitive?.booleanOrNull ?: true,
                 syncLastTimestamp = extObj["syncLastTimestamp"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
                 syncLastSummary = extObj["syncLastSummary"]?.jsonPrimitive?.content.orEmpty(),
             ),
@@ -777,6 +798,10 @@ object ShaftSettingsCompat {
                     put("novelFontSize", settings.novelFontSize)
                     put("novelLineSpacing", settings.novelLineSpacing)
                     put("fileNameTemplate", settings.fileNameTemplate)
+                    put("directoryTemplate", settings.download.directoryTemplate)
+                    put("dateGroupingMode", settings.download.dateGroupingMode.name)
+                    put("dateGroupingSource", settings.download.dateGroupingSource.name)
+                    put("createIllustSubfolder", settings.download.createIllustSubfolder)
                     put("downloadOverwritePolicy", settings.downloadOverwritePolicy.name)
                     put("downloadPageIndexFrom1", settings.downloadPageIndexFrom1)
                     put("downloadPadPageNumber", settings.downloadPadPageNumber)
@@ -811,6 +836,7 @@ object ShaftSettingsCompat {
                     put("topBarShowLogo", settings.topBarShowLogo)
                     put("topBarShowSearch", settings.topBarShowSearch)
                     put("topBarShowQuickReview", settings.navigation.topBarShowQuickReview)
+                    put("topBarShowSync", settings.navigation.topBarShowSync)
                     put("topBarShowDownloads", settings.topBarShowDownloads)
                     put("topBarShowSettings", settings.topBarShowSettings)
                     put("topBarShowAccount", settings.topBarShowAccount)
@@ -835,6 +861,13 @@ object ShaftSettingsCompat {
                     put("detailMediaSpotlightToolbarDock", settings.artworkDetail.detailMediaSpotlightToolbarDock.name)
                     put("detailMediaSpotlightHoverToRestore", settings.artworkDetail.detailMediaSpotlightHoverToRestore)
                     put("detailMediaSpotlightHoverRestoreDelayMs", settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs)
+                    put("detailMediaSpotlightSeamlessExit", settings.artworkDetail.detailMediaSpotlightSeamlessExit)
+                    settings.artworkDetail.mobileSpotlightProfile?.let {
+                        put("mobileSpotlightProfile", json.encodeToJsonElement(DetailSpotlightProfile.serializer(), it))
+                    }
+                    settings.artworkDetail.desktopSpotlightProfile?.let {
+                        put("desktopSpotlightProfile", json.encodeToJsonElement(DetailSpotlightProfile.serializer(), it))
+                    }
                     putFeedPresentationSettings(settings)
                     put("cardAspectMode", settings.cardAspectMode.name)
                     put("cardInfoStyle", settings.cardInfoStyle.name)
@@ -872,6 +905,8 @@ object ShaftSettingsCompat {
                     put("syncIncludeHistory", settings.syncIncludeHistory)
                     put("syncIncludeWatchLater", settings.syncIncludeWatchLater)
                     put("syncIncludeMutes", settings.syncIncludeMutes)
+                    put("syncIncludeWidgetLayouts", settings.syncIncludeWidgetLayouts)
+                    put("syncIncludeCollections", settings.syncIncludeCollections)
                     put("syncLastTimestamp", settings.syncLastTimestamp.toString())
                     put("syncLastSummary", settings.syncLastSummary)
                     put("aiTagAssistEnabled", settings.aiTagAssistEnabled)
@@ -891,6 +926,8 @@ object ShaftSettingsCompat {
                     put("specialPanelBubblesEnabled", settings.navigation.specialPanelBubblesEnabled)
                     put("recommendedArtistsInBubble", settings.navigation.recommendedArtistsInBubble)
                     put("quickReviewInBubble", settings.navigation.quickReviewInBubble)
+                    put("searchInBubble", settings.navigation.searchInBubble)
+                    put("settingsInBubble", settings.navigation.settingsInBubble)
                     put("specialBubbleSingleInstance", settings.navigation.specialBubbleSingleInstance)
                 })
             }

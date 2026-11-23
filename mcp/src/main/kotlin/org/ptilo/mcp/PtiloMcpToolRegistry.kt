@@ -47,7 +47,11 @@ class PtiloMcpToolRegistry(
         McpToolSpec("get_following_users", "ptilo feed following-users", "获取当前登录账号关注的画师/创作者列表"),
         McpToolSpec("list_watch_later", "ptilo watchlater list", "列出本地稍后再看 (Watch Later) 队列中的全部作品"),
         McpToolSpec("add_watch_later", "ptilo watchlater add <work_id>", "将指定作品添加至本地稍后再看列表"),
-        McpToolSpec("remove_watch_later", "ptilo watchlater remove <work_id>", "从本地稍后再看列表中移除指定作品")
+        McpToolSpec("remove_watch_later", "ptilo watchlater remove <work_id>", "从本地稍后再看列表中移除指定作品"),
+        McpToolSpec("list_keeps", "ptilo keep list", "分页获取本地留存 (Keep) 作品 ID 与加入时间"),
+        McpToolSpec("add_keep", "ptilo keep add <artwork_id>", "将指定作品加入本地留存（幂等）"),
+        McpToolSpec("remove_keep", "ptilo keep remove <artwork_id>", "将指定作品从本地留存移除"),
+        McpToolSpec("check_keep", "ptilo keep status <artwork_id>", "查询指定作品的本地留存状态")
     )
 
     fun listToolSpecs(): List<McpToolSpec> {

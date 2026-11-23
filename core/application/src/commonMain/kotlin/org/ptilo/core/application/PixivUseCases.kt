@@ -23,6 +23,7 @@ import org.ptilo.core.domain.AiFilterMode
 import org.ptilo.core.domain.BrowseHistoryEntry
 import org.ptilo.core.domain.DownloadGateway
 import org.ptilo.core.domain.HistoryRepository
+import org.ptilo.core.domain.KeepRepository
 import org.ptilo.core.domain.MuteRepository
 import org.ptilo.core.domain.PixivGateway
 import org.ptilo.core.domain.PixivIllust
@@ -47,6 +48,7 @@ class PixivUseCases(
     val historyRepository: HistoryRepository,
     val muteRepository: MuteRepository? = null,
     val watchLaterRepository: WatchLaterRepository? = null,
+    val keepRepository: KeepRepository? = null,
     val downloadGateway: DownloadGateway? = null,
     val recommendationHistory: RecommendationHistoryUseCase? = null
 ) {

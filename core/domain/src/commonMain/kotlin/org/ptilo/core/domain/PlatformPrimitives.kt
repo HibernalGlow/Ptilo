@@ -31,6 +31,18 @@ interface PlatformFileSystem {
     fun readBytes(path: String): ByteArray
     fun writeBytes(path: String, bytes: ByteArray): Long
     fun copyFile(sourcePath: String, destPath: String): Long
+    fun moveFile(sourcePath: String, destPath: String): Boolean {
+        if (sourcePath == destPath) return true
+        if (!exists(sourcePath)) return false
+        parentPath(destPath)?.let(::ensureDirectory)
+        copyFile(sourcePath, destPath)
+        return if (exists(destPath)) {
+            deleteFile(sourcePath)
+            true
+        } else {
+            false
+        }
+    }
     fun deleteFile(path: String): Boolean
     fun deleteRecursively(path: String): Boolean
 
