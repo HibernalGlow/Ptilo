@@ -35,25 +35,8 @@ object PtiloWatchLaterStore {
         scope.launch {
             val r = repo() ?: return@launch
             runCatching {
-                _items.value = r.listWatchLater(limit = 200, offset = 0).map { entry ->
-                    IllustSummaryDto(
-                        id = entry.workId,
-                        title = entry.title,
-                        authorId = 0L,
-                        authorName = entry.authorName,
-                        width = 0,
-                        height = 0,
-                        pageCount = entry.previewPages.count,
-                        totalBookmarks = 0,
-                        totalViews = 0,
-                        isBookmarked = false,
-                        isAi = false,
-                        isR18 = false,
-                        tags = emptyList(),
-                        previewUrl = entry.coverUrl,
-                        pageUrls = entry.previewPages.urls
-                    )
-                }
+                _items.value = r.listWatchLater(limit = 200, offset = 0)
+                    .filter { it.workType == "illust" }.map(WatchLaterEntry::toWatchLaterArtwork)
             }
         }
     }
@@ -93,3 +76,21 @@ object PtiloWatchLaterStore {
         scope.launch { runCatching { repo()?.clearAll() } }
     }
 }
+
+internal fun WatchLaterEntry.toWatchLaterArtwork() = IllustSummaryDto(
+    id = workId,
+    title = title,
+    authorId = 0L,
+    authorName = authorName,
+    width = 0,
+    height = 0,
+    pageCount = previewPages.count,
+    totalBookmarks = 0,
+    totalViews = 0,
+    isBookmarked = false,
+    isAi = false,
+    isR18 = false,
+    tags = emptyList(),
+    previewUrl = coverUrl,
+    pageUrls = previewPages.urls
+)

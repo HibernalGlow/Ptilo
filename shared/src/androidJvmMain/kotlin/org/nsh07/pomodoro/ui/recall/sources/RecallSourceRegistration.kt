@@ -31,6 +31,8 @@ internal fun createDefaultRecallRegistry(
             FollowingRecallSource(pixiv),
             BookmarkRecallSource(pixiv),
             HistoryRecallSource(pixiv),
+            NovelMarkerRecallSource(pixiv),
+            WatchLaterRecallSource(pixiv),
             SearchRecallSource(pixiv),
             RankingRecallSource(pixiv),
             ArtistRankingRecallSource(pixiv, fetchRankings = fetchArtistRankings),

@@ -15,6 +15,8 @@ object PtiloRecallSourceIds {
     const val FOLLOWING_WORKS = "following.works"
     const val BOOKMARKS_WORKS = "bookmarks.works"
     const val HISTORY_WORKS = "history.works"
+    const val WATCH_LATER_WORKS = "watch-later.works"
+    const val NOVEL_MARKERS = "novel.markers"
     const val SEARCH_WORKS = "search.works"
     const val RANKING_ILLUSTRATIONS = "ranking.illustrations"
     const val DISCOVER_WORKS = "discover.works"
