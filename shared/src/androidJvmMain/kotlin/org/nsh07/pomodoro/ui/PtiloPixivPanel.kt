@@ -315,9 +315,9 @@ fun PtiloMainScreen(
         workspaceManager.openQuickReviewBubble(request, settings.navigation.specialBubbleSingleInstance, session)
     }
     fun showReviewLocally(request: RecallSessionRequest?, session: QuickReviewWorkspaceSession? = null) {
-        workspaceManager.openQuickReviewLocally(request) {
+        workspaceManager.openQuickReviewLocally(session) { moving ->
             if (activeTab != PtiloTab.QUICK_REVIEW) quickBackTab = activeTab
-            activeQuickReviewSession = session ?: request?.let {
+            activeQuickReviewSession = moving ?: request?.let {
                 activeQuickReviewSession?.takeIf { current -> current.belongsTo(activeAccountId, it) }
                     ?: QuickReviewWorkspaceSession(activeAccountId, it)
             }
