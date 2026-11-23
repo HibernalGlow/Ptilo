@@ -9,6 +9,7 @@ import androidx.compose.ui.zIndex
 import org.nsh07.pomodoro.ui.workspace.PtiloSidebarWorkspaceBubbles
 import org.nsh07.pomodoro.ui.workspace.WorkspaceManager
 import org.ptilo.core.domain.DockProfile
+import org.ptilo.core.domain.MobileBubblePlacement
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SidebarStyle
 import org.ptilo.core.domain.withDockProfile
@@ -157,6 +158,7 @@ internal fun PtiloMainTopBarSlot(
         onOpenDownloads = onOpenDownloads,
         onOpenSettings = onOpenSettings,
         onAccountClick = onAccountClick,
+        hasActiveWorkspaceBubble = dockProfile.mobileBubblePlacement == MobileBubblePlacement.IN_TOP_BAR && workspaceManager.workspaces.isNotEmpty(),
         workspaceBubbleSlot = { PtiloTopBarWorkspaceBubble(workspaceManager, settings, dockProfile.mobileBubblePlacement) },
     )
 }
