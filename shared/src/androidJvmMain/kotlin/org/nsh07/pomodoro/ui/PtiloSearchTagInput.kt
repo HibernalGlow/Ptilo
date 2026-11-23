@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -84,6 +85,7 @@ internal fun SearchTagInputField(
     placeholder: String,
     modifier: Modifier = Modifier,
     imeAction: ImeAction = ImeAction.Search,
+    enableChips: Boolean = true,
     onSearch: () -> Unit = {},
 ) {
     FlowRow(
@@ -100,9 +102,13 @@ internal fun SearchTagInputField(
         BasicTextField(
             value = draft,
             onValueChange = { input ->
-                val next = commitSearchTagDraft(SearchTagInputState(chips, draft), input)
-                if (next.draft != draft) onDraftChange(next.draft)
-                if (next.chips != chips) onChipsChange(next.chips)
+                if (enableChips) {
+                    val next = commitSearchTagDraft(SearchTagInputState(chips, draft), input)
+                    if (next.draft != draft) onDraftChange(next.draft)
+                    if (next.chips != chips) onChipsChange(next.chips)
+                } else {
+                    onDraftChange(input)
+                }
             },
             singleLine = true,
             textStyle = typography.bodyMedium.copy(color = colorScheme.onSurface),
@@ -110,11 +116,12 @@ internal fun SearchTagInputField(
             keyboardOptions = KeyboardOptions(imeAction = imeAction),
             keyboardActions = KeyboardActions(onSearch = { onSearch() }),
             modifier = Modifier
+                .heightIn(min = 32.dp)
                 .weight(1f, fill = true)
                 .widthIn(min = 72.dp),
             decorationBox = { innerTextField ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (draft.isEmpty()) {
+                    if (draft.isEmpty() && chips.isEmpty()) {
                         Text(
                             text = placeholder,
                             style = typography.bodyMedium,
