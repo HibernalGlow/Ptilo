@@ -359,33 +359,14 @@ internal fun FloatingCenterIllustInspector(
 
         @Composable
         fun Tier2TagsAndRelated() {
-            val tags = remember(detailTags, illust.tagDetails, illust.tags) {
-                detailTags.ifEmpty { illust.tagDetails }.ifEmpty { illust.tags.map { WorkTagDto(it) } }.distinctBy { it.name }
-            }
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (tags.isNotEmpty()) {
-                    PtiloSelectionContainer {
-                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            DetailSectionHeader(
-                                title = "作品标签",
-                                badgeText = "${tags.size}",
-                                accentColor = colorScheme.primary
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                tags.forEach { tag ->
-                                    key(tag.name) {
-                                        DetailExpressiveTagChip(
-                                            tag = tag.displayName,
-                                            onClick = { onTagClick(tag.name) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                PtiloSelectionContainer {
+                    InspectorTagsModule(
+                        illust = illust,
+                        detailTags = detailTags,
+                        onTagClick = onTagClick,
+                        initialExpanded = true
+                    )
                 }
 
                 PtiloDisableSelection {

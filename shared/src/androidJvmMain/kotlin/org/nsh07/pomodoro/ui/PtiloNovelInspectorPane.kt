@@ -463,19 +463,20 @@ internal fun NovelInspectorPane(
                             // 4. 标签
                             val searchableTags = active.tagDetails.distinctBy { it.name }
                             val legacyLabels = if (searchableTags.isEmpty()) active.tags.distinct() else emptyList()
-                            if (searchableTags.isNotEmpty() || legacyLabels.isNotEmpty()) {
-                                Text("标签 (${searchableTags.size + legacyLabels.size})", style = typography.titleSmallEmphasized, color = colorScheme.onSurface)
+                            if (searchableTags.isNotEmpty()) {
+                                InspectorTagCollectionModule(
+                                    tags = searchableTags,
+                                    onTagClick = onTagClick,
+                                    resetKey = active.id,
+                                    initialExpanded = true,
+                                    sectionTitle = "标签"
+                                )
+                            } else if (legacyLabels.isNotEmpty()) {
+                                Text("标签 (${legacyLabels.size})", style = typography.titleSmallEmphasized, color = colorScheme.onSurface)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    searchableTags.forEach { tag ->
-                                        AssistChip(
-                                            onClick = { onTagClick(tag.name) },
-                                            label = { Text("#${tag.displayName}", style = typography.labelSmall, maxLines = 1) },
-                                            shape = CircleShape
-                                        )
-                                    }
                                     legacyLabels.forEach { label ->
                                         Text("#$label", style = typography.labelSmall, color = colorScheme.primary)
                                     }
