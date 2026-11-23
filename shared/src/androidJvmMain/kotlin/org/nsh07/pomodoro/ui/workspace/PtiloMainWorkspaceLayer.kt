@@ -68,7 +68,8 @@ internal fun PtiloMainWorkspaceLayer(
         PtiloPredictiveBackContainer(
             enabled = backHandlerEnabled,
             predictiveEnabled = settings.predictiveBackEnabled,
-            onBack = { manager.collapseToFeed() },
+            // 详情是气泡内部的一层：先关详情回到气泡页，再按一次才收起回 Feed。
+            onBack = { manager.navigateBackInWorkspace() },
             showDestinationScrim = activeWs.kind != WorkspaceKind.NOVEL || isPhone,
             modifier = Modifier.fillMaxSize().zIndex(18f)
         ) {

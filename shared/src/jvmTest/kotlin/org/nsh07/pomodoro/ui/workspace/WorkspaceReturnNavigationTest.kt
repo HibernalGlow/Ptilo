@@ -182,6 +182,90 @@ class WorkspaceReturnNavigationTest {
     }
 
     @Test
+    fun backFromArtworkOpenedInArtistBubbleReturnsToArtistBubble() {
+        val manager = WorkspaceManager()
+        val origin = manager.openNovel(1L, "打开气泡前的界面")
+        manager.collapseToFeed()
+        val artist = manager.openArtist(2L, "画师")
+        manager.openArtworkInWorkspace(artist.workspaceId, work(101L))
+
+        manager.navigateBackInWorkspace()
+
+        assertFocused(manager, artist.workspaceId)
+        assertNull(manager.activeWorkspace?.activeWork)
+        assertTrue(manager.workspaces.any { it.workspaceId == origin.workspaceId })
+
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.isWorkspaceFocused)
+        assertEquals(artist.workspaceId, manager.selectedWorkspaceId)
+    }
+
+    @Test
+    fun backClosesEachOpenWorkBeforeLeavingArtistBubble() {
+        val manager = WorkspaceManager()
+        val artist = manager.openArtist(1L, "画师")
+        val first = work(201L)
+        val second = work(202L)
+        manager.openArtworkInWorkspace(artist.workspaceId, first)
+        manager.openArtworkInWorkspace(artist.workspaceId, second)
+
+        manager.navigateBackInWorkspace()
+        assertEquals(first.id, manager.activeWorkspace?.activeWork?.id)
+
+        manager.navigateBackInWorkspace()
+        assertFocused(manager, artist.workspaceId)
+        assertNull(manager.activeWorkspace?.activeWork)
+
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.isWorkspaceFocused)
+    }
+
+    @Test
+    fun backFromSpecialPanelWorkDetailKeepsItsBubbleOpen() {
+        val manager = WorkspaceManager()
+        val panel = manager.openSpecialPanel(SpecialPanelKind.RECOMMENDED_ARTISTS)
+        manager.openSpecialPanelWork(panel.workspaceId, work(301L))
+
+        manager.navigateBackInWorkspace()
+
+        assertFocused(manager, panel.workspaceId)
+        assertNull(manager.activeWorkspace?.specialPanelWork)
+    }
+
+    @Test
+    fun artistBubbleReportsWhenItsLocalDetailIsOpen() {
+        val manager = WorkspaceManager()
+        val artist = manager.openArtist(1L, "画师")
+        assertFalse(manager.activeWorkspace!!.hasOpenLocalDetail)
+
+        manager.openArtworkInWorkspace(artist.workspaceId, work(401L))
+        assertTrue(manager.activeWorkspace!!.hasOpenLocalDetail)
+
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.activeWorkspace!!.hasOpenLocalDetail)
+    }
+
+    @Test
+    fun specialPanelWorkIsKeptPerPanelAndCanBeClosedWithoutLeavingThePanel() {
+        val manager = WorkspaceManager()
+        val review = manager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW)
+        val artists = manager.openSpecialPanel(SpecialPanelKind.RECOMMENDED_ARTISTS)
+        val sample = work(7)
+
+        manager.openSpecialPanelWork(review.workspaceId, sample)
+        assertEquals(
+            sample.id,
+            manager.workspaces.first { it.workspaceId == review.workspaceId }.specialPanelWork?.id
+        )
+        assertNull(manager.workspaces.first { it.workspaceId == artists.workspaceId }.specialPanelWork)
+
+        manager.selectWorkspace(review.workspaceId)
+        manager.closeSpecialPanelWork(review.workspaceId)
+        assertNull(manager.activeWorkspace?.specialPanelWork)
+        assertEquals(review.workspaceId, manager.selectedWorkspaceId)
+    }
+
+    @Test
     fun reusedNovelUsesItsLatestOpeningOrigin() {
         val manager = WorkspaceManager()
         val novel = manager.openNovel(1L, accountId = 10L)
@@ -237,27 +321,6 @@ class WorkspaceReturnNavigationTest {
         assertAtFeed(manager)
     }
 
-    @Test
-    fun specialPanelWorkIsKeptPerPanelAndCanBeClosedWithoutLeavingThePanel() {
-        val manager = WorkspaceManager()
-        val review = manager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW)
-        val artists = manager.openSpecialPanel(SpecialPanelKind.RECOMMENDED_ARTISTS)
-        val work = IllustSummaryDto(
-            id = 7, title = "Work", authorId = 1, authorName = "Artist",
-            width = 800, height = 1200, pageCount = 1, totalBookmarks = 0, totalViews = 0,
-            isBookmarked = false, isAi = false, isR18 = false,
-            tags = emptyList(), previewUrl = "", pageUrls = emptyList()
-        )
-
-        manager.openSpecialPanelWork(review.workspaceId, work)
-        assertEquals(work.id, manager.activeWorkspace?.specialPanelWork?.id)
-        assertNull(manager.workspaces.first { it.workspaceId == artists.workspaceId }.specialPanelWork)
-
-        manager.closeSpecialPanelWork(review.workspaceId)
-        assertNull(manager.activeWorkspace?.specialPanelWork)
-        assertEquals(review.workspaceId, manager.selectedWorkspaceId)
-    }
-
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun singleBubbleTapReturnsDirectlyWithoutExpandingTheBar() = runComposeUiTest {
@@ -285,6 +348,13 @@ class WorkspaceReturnNavigationTest {
         assertEquals(listOf(only.workspaceId), selected)
         assertEquals(0, expanded)
     }
+
+    private fun work(id: Long) = IllustSummaryDto(
+        id = id, title = "Work $id", authorId = 1, authorName = "Artist",
+        width = 800, height = 1200, pageCount = 1, totalBookmarks = 0, totalViews = 0,
+        isBookmarked = false, isAi = false, isR18 = false,
+        tags = emptyList(), previewUrl = "", pageUrls = emptyList()
+    )
 
     private fun assertFocused(manager: WorkspaceManager, workspaceId: String) {
         assertTrue(manager.isWorkspaceFocused)
