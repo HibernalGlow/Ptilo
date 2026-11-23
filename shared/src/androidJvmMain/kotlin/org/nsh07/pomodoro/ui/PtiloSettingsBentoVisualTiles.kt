@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.data.TopicShape
+import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.ImageReaderMode
 import org.ptilo.core.domain.PtiloSettings
@@ -48,34 +50,41 @@ internal fun CardsHeroBentoTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val miniRadius = (settings.cardCornerRadiusDp * 0.65f).coerceIn(4f, 16f).dp
-    val miniGap = (settings.cardGridSpacingDp * 0.45f).coerceIn(4f, 10f).dp
+    val miniRadius = (settings.cardCornerRadiusDp * 0.72f).coerceIn(5f, 18f).dp
+    val miniGap = (settings.cardGridSpacingDp * 0.45f).coerceIn(5f, 10f).dp
     val miniBorderWidth = (settings.cardBorderWidthDp * 0.6f).coerceIn(0f, 2f).dp
     val miniShape = RoundedCornerShape(miniRadius)
     val frameBorder = if (miniBorderWidth > 0.dp) {
-        BorderStroke(miniBorderWidth, colorScheme.outline.copy(alpha = 0.55f))
+        BorderStroke(miniBorderWidth, colorScheme.onPrimaryContainer.copy(alpha = 0.28f))
     } else null
 
-    BentoTileSurface(selected = selected, onClick = onClick, modifier = modifier) {
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 32.dp,
+        pressedCornerRadius = 18.dp,
+        containerColor = colorScheme.primaryContainer,
+        modifier = modifier
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            colorScheme.primaryContainer.copy(alpha = 0.42f),
-                            colorScheme.surfaceContainerLow
+                            colorScheme.primaryContainer,
+                            colorScheme.secondaryContainer.copy(alpha = 0.88f)
                         )
                     )
                 )
-                .padding(12.dp)
+                .padding(14.dp)
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(miniGap),
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight()
-                    .padding(bottom = 44.dp)
+                    .padding(bottom = 48.dp)
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(miniGap),
@@ -84,16 +93,18 @@ internal fun CardsHeroBentoTile(
                     MiniArtworkCard(
                         shape = miniShape,
                         border = frameBorder,
-                        gradient = listOf(colorScheme.primary.copy(alpha = 0.72f), colorScheme.tertiaryContainer),
+                        gradient = listOf(colorScheme.primary, colorScheme.tertiary),
                         badgeText = "3P",
-                        modifier = Modifier.fillMaxWidth().weight(1.25f)
+                        decorShape = TopicShape.SUNNY,
+                        modifier = Modifier.fillMaxWidth().weight(1.26f)
                     )
                     MiniArtworkCard(
                         shape = miniShape,
                         border = frameBorder,
-                        gradient = listOf(colorScheme.secondaryContainer, colorScheme.primaryContainer),
+                        gradient = listOf(colorScheme.surfaceContainerLowest, colorScheme.tertiaryContainer),
                         badgeText = null,
-                        modifier = Modifier.fillMaxWidth().weight(0.75f)
+                        decorShape = TopicShape.CLOVER_4_LEAF,
+                        modifier = Modifier.fillMaxWidth().weight(0.74f)
                     )
                 }
                 Column(
@@ -103,16 +114,18 @@ internal fun CardsHeroBentoTile(
                     MiniArtworkCard(
                         shape = miniShape,
                         border = frameBorder,
-                        gradient = listOf(colorScheme.tertiary.copy(alpha = 0.65f), colorScheme.secondaryContainer),
+                        gradient = listOf(colorScheme.tertiaryContainer, colorScheme.primary.copy(alpha = 0.72f)),
                         badgeText = null,
-                        modifier = Modifier.fillMaxWidth().weight(0.85f)
+                        decorShape = TopicShape.FLOWER,
+                        modifier = Modifier.fillMaxWidth().weight(0.84f)
                     )
                     MiniArtworkCard(
                         shape = miniShape,
                         border = frameBorder,
-                        gradient = listOf(colorScheme.primaryContainer, colorScheme.secondary.copy(alpha = 0.58f)),
+                        gradient = listOf(colorScheme.secondary, colorScheme.primary.copy(alpha = 0.85f)),
                         badgeText = "AI",
-                        modifier = Modifier.fillMaxWidth().weight(1.15f)
+                        decorShape = TopicShape.COOKIE_7_SIDED,
+                        modifier = Modifier.fillMaxWidth().weight(1.16f)
                     )
                 }
             }
@@ -120,16 +133,15 @@ internal fun CardsHeroBentoTile(
             Column(modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
                 Text(
                     text = "画框与卡片",
-                    style = typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colorScheme.onSurface,
+                    style = typography.titleMediumEmphasized,
+                    color = colorScheme.onPrimaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "圆角 ${settings.cardCornerRadiusDp}dp · ${settings.cardAspectMode.displayName}",
                     style = typography.labelSmall,
-                    color = colorScheme.onSurfaceVariant,
+                    color = colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -144,6 +156,7 @@ private fun MiniArtworkCard(
     border: BorderStroke?,
     gradient: List<Color>,
     badgeText: String?,
+    decorShape: TopicShape,
     modifier: Modifier = Modifier
 ) {
     Surface(shape = shape, border = border, color = Color.Transparent, modifier = modifier) {
@@ -151,28 +164,28 @@ private fun MiniArtworkCard(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Brush.linearGradient(gradient))
-                .padding(5.dp)
+                .padding(6.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(12.dp)
+                    .size(16.dp)
                     .align(Alignment.TopStart)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.28f))
+                    .clip(decorShape.toShape())
+                    .background(Color.White.copy(alpha = 0.34f))
             )
             if (badgeText != null) {
                 Surface(
                     shape = CircleShape,
-                    color = colorScheme.surface.copy(alpha = 0.72f),
+                    color = colorScheme.surface.copy(alpha = 0.85f),
                     modifier = Modifier.align(Alignment.TopEnd)
                 ) {
                     Text(
                         text = badgeText,
                         fontSize = 8.sp,
                         lineHeight = 10.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }
             }
@@ -184,11 +197,11 @@ private fun MiniArtworkCard(
                 Box(
                     modifier = Modifier
                         .height(4.dp)
-                        .width(22.dp)
+                        .width(20.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.65f))
+                        .background(Color.White.copy(alpha = 0.78f))
                 )
-                Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(colorScheme.primary))
+                Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(colorScheme.onPrimary))
             }
         }
     }
@@ -209,63 +222,67 @@ internal fun ThemeBentoTile(
         appTheme == "light" -> "浅色"
         else -> "自动"
     }
-    BentoTileSurface(selected = selected, onClick = onClick, modifier = modifier) {
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 30.dp,
+        containerColor = colorScheme.tertiaryContainer,
+        modifier = modifier
+    ) {
         Column(
             verticalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxSize().padding(12.dp)
+            modifier = Modifier.fillMaxSize().padding(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(modifier = Modifier.width(64.dp).height(28.dp), contentAlignment = Alignment.CenterStart) {
+                // 3 枚交叠的真实 M3E 雕塑色块（曲奇 + 花朵 + 柔星爆）
+                Box(modifier = Modifier.width(74.dp).height(34.dp), contentAlignment = Alignment.CenterStart) {
                     Box(
                         modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
+                            .size(32.dp)
+                            .clip(TopicShape.COOKIE_9_SIDED.toShape())
                             .background(colorScheme.primary)
-                            .border(2.dp, colorScheme.surfaceContainerLow, CircleShape)
                     )
                     Box(
                         modifier = Modifier
-                            .offset(x = 18.dp)
-                            .size(26.dp)
-                            .clip(CircleShape)
+                            .offset(x = 21.dp)
+                            .size(32.dp)
+                            .clip(TopicShape.FLOWER.toShape())
                             .background(colorScheme.secondary)
-                            .border(2.dp, colorScheme.surfaceContainerLow, CircleShape)
                     )
                     Box(
                         modifier = Modifier
-                            .offset(x = 36.dp)
-                            .size(26.dp)
-                            .clip(CircleShape)
+                            .offset(x = 42.dp)
+                            .size(32.dp)
+                            .clip(TopicShape.SOFT_BURST.toShape())
                             .background(colorScheme.tertiary)
-                            .border(2.dp, colorScheme.surfaceContainerLow, CircleShape)
                     )
                 }
-                Surface(shape = CircleShape, color = colorScheme.secondaryContainer) {
+                Surface(shape = CircleShape, color = colorScheme.onTertiaryContainer.copy(alpha = 0.14f)) {
                     Text(
                         text = modeLabel,
                         style = typography.labelSmall,
-                        color = colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onTertiaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
             Column {
                 Text(
                     text = "主题配色",
-                    style = typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colorScheme.onSurface,
+                    style = typography.titleMediumEmphasized,
+                    color = colorScheme.onTertiaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = presetName,
                     style = typography.labelSmall,
-                    color = colorScheme.onSurfaceVariant,
+                    color = colorScheme.onTertiaryContainer.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -287,10 +304,16 @@ internal fun ReaderBentoTile(
         ImageReaderMode.ADAPTIVE -> "自适应"
         ImageReaderMode.ENGINE -> "引擎"
     }
-    BentoTileSurface(selected = selected, onClick = onClick, modifier = modifier) {
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 30.dp,
+        containerColor = colorScheme.surfaceContainerHigh,
+        modifier = modifier
+    ) {
         Column(
             verticalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxSize().padding(12.dp)
+            modifier = Modifier.fillMaxSize().padding(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -300,32 +323,38 @@ internal fun ReaderBentoTile(
                 Column {
                     Text(
                         text = "Aa",
-                        fontSize = (settings.novelFontSize.coerceIn(14, 24) * 0.92f).sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontFamily = LocalAppFonts.current.topBarTitle,
+                        fontSize = (settings.novelFontSize.coerceIn(14, 24) * 1.45f).sp,
+                        lineHeight = 30.sp,
+                        fontWeight = FontWeight.Black,
                         color = colorScheme.primary
                     )
-                    Text(
-                        text = "$modeLabel · $directionTag",
-                        style = typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
+                    Surface(shape = CircleShape, color = colorScheme.primaryContainer) {
+                        Text(
+                            text = "$modeLabel · $directionTag",
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // Expressive 3x3 九宫格点击区（中枢用花朵高亮）
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     repeat(3) { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             repeat(3) { col ->
                                 val isCenter = row == 1 && col == 1
                                 val isSideEdge = col == 0 || col == 2
                                 Box(
                                     modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(RoundedCornerShape(2.5.dp))
+                                        .size(10.dp)
+                                        .clip(if (isCenter) TopicShape.FLOWER.toShape() else RoundedCornerShape(3.5.dp))
                                         .background(
                                             when {
                                                 isCenter -> colorScheme.tertiary
-                                                isSideEdge -> colorScheme.primary.copy(alpha = 0.55f)
+                                                isSideEdge -> colorScheme.primary.copy(alpha = 0.72f)
                                                 else -> colorScheme.surfaceContainerHighest
                                             }
                                         )
@@ -338,8 +367,7 @@ internal fun ReaderBentoTile(
             Column {
                 Text(
                     text = "阅读器与操作",
-                    style = typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = typography.titleMediumEmphasized,
                     color = colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -365,26 +393,32 @@ internal fun NavigationBentoTile(
 ) {
     val dockProfile = settings.activeDockProfile
     val bubblesOn = settings.navigation.specialPanelBubblesEnabled
-    BentoTileSurface(selected = selected, onClick = onClick, modifier = modifier) {
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 28.dp,
+        containerColor = colorScheme.secondaryContainer.copy(alpha = 0.78f),
+        modifier = modifier
+    ) {
         Column(
             verticalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxSize().padding(12.dp)
+            modifier = Modifier.fillMaxSize().padding(14.dp)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colorScheme.surfaceContainerHigh)
-                    .padding(6.dp)
+                    .height(58.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colorScheme.surfaceContainerLow)
+                    .padding(7.dp)
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.align(Alignment.TopStart).fillMaxWidth()
                 ) {
                     if (settings.topBarShowLogo) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(colorScheme.primary))
+                        Box(Modifier.size(9.dp).clip(TopicShape.COOKIE_9_SIDED.toShape()).background(colorScheme.primary))
                     }
                     if (settings.topBarShowSearch) {
                         Box(
@@ -392,21 +426,20 @@ internal fun NavigationBentoTile(
                                 .weight(1f)
                                 .height(8.dp)
                                 .clip(CircleShape)
-                                .background(colorScheme.surfaceContainerLowest)
+                                .background(colorScheme.surfaceContainerHighest)
                         )
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(colorScheme.outlineVariant))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(colorScheme.secondary))
                 }
                 if (bubblesOn) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .size(14.dp)
-                            .clip(CircleShape)
+                            .size(18.dp)
+                            .clip(TopicShape.SUNNY.toShape())
                             .background(colorScheme.tertiary)
-                            .border(1.5.dp, colorScheme.surfaceContainerHigh, CircleShape)
                     )
                 }
                 Row(
@@ -414,29 +447,28 @@ internal fun NavigationBentoTile(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .height(14.dp)
+                        .height(16.dp)
                         .clip(CircleShape)
                         .background(colorScheme.primaryContainer)
-                        .padding(horizontal = 10.dp)
+                        .padding(horizontal = 11.dp)
                 ) {
-                    Box(Modifier.width(12.dp).height(5.dp).clip(CircleShape).background(colorScheme.primary))
-                    Box(Modifier.size(5.dp).clip(CircleShape).background(colorScheme.onPrimaryContainer.copy(alpha = 0.45f)))
-                    Box(Modifier.size(5.dp).clip(CircleShape).background(colorScheme.onPrimaryContainer.copy(alpha = 0.45f)))
+                    Box(Modifier.width(14.dp).height(6.dp).clip(CircleShape).background(colorScheme.primary))
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(colorScheme.onPrimaryContainer.copy(alpha = 0.45f)))
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(colorScheme.onPrimaryContainer.copy(alpha = 0.45f)))
                 }
             }
             Column {
                 Text(
                     text = "导航与气泡",
-                    style = typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colorScheme.onSurface,
+                    style = typography.titleMediumEmphasized,
+                    color = colorScheme.onSecondaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "${dockProfile.style.displayName}${if (bubblesOn) " · 气泡开" else ""}",
                     style = typography.labelSmall,
-                    color = colorScheme.onSurfaceVariant,
+                    color = colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -453,34 +485,41 @@ internal fun AppearanceBentoTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val heroDecorShape = rememberRoleMorphShape(ExpressiveShapeRole.HERO_DECOR, groupKey = "settings_bento", index = 0)
     val langTag = when {
         appLanguage.equals("en", ignoreCase = true) -> "EN"
         appLanguage.equals("ja", ignoreCase = true) -> "日本語"
         else -> "中文"
     }
-    BentoTileSurface(selected = selected, onClick = onClick, modifier = modifier) {
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 28.dp,
+        containerColor = colorScheme.surfaceContainerHigh,
+        modifier = modifier
+    ) {
         Column(
             verticalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxSize().padding(12.dp)
+            modifier = Modifier.fillMaxSize().padding(14.dp)
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().height(54.dp)
+                modifier = Modifier.fillMaxWidth().height(58.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colorScheme.surfaceContainerHigh)
-                        .padding(5.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colorScheme.surfaceContainerLow)
+                        .padding(6.dp)
                 ) {
                     when (settings.detailPresentationStyle) {
                         DetailPresentationStyle.SIDE_PANEL -> {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxSize()) {
-                                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(colorScheme.surfaceContainerLowest))
-                                Box(Modifier.weight(0.75f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(colorScheme.primary.copy(alpha = 0.65f)))
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxSize()) {
+                                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(colorScheme.surfaceContainerHighest))
+                                Box(Modifier.weight(0.78f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(colorScheme.primary))
                             }
                         }
                         DetailPresentationStyle.FLOATING_CENTER -> {
@@ -488,38 +527,32 @@ internal fun AppearanceBentoTile(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(4.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(colorScheme.primary.copy(alpha = 0.72f))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colorScheme.primary)
                             )
                         }
                         else -> {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .fillMaxHeight(0.68f)
+                                    .fillMaxHeight(0.70f)
                                     .align(Alignment.BottomCenter)
-                                    .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
-                                    .background(colorScheme.primary.copy(alpha = 0.72f))
+                                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 5.dp, bottomEnd = 5.dp))
+                                    .background(colorScheme.primary)
                             )
                         }
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(16.dp).clip(CircleShape).background(colorScheme.primaryContainer))
-                    Box(
-                        Modifier
-                            .size(16.dp)
-                            .clip(RoundedCornerShape(topStart = 8.dp, bottomEnd = 8.dp, topEnd = 3.dp, bottomStart = 3.dp))
-                            .background(colorScheme.tertiaryContainer)
-                    )
-                    Text(langTag, fontSize = 9.sp, lineHeight = 10.sp, color = colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    Box(Modifier.size(22.dp).clip(heroDecorShape).background(colorScheme.primaryContainer))
+                    Box(Modifier.size(20.dp).clip(TopicShape.CLOVER_4_LEAF.toShape()).background(colorScheme.tertiaryContainer))
+                    Text(langTag, fontSize = 9.sp, lineHeight = 10.sp, color = colorScheme.primary, fontWeight = FontWeight.ExtraBold)
                 }
             }
             Column {
                 Text(
                     text = "外观与详情",
-                    style = typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = typography.titleMediumEmphasized,
                     color = colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -544,58 +577,68 @@ internal fun QuickReviewBannerBentoTile(
     modifier: Modifier = Modifier
 ) {
     val autoText = if (settings.ptiloExtensions.completeBatchAdvances) "完成后自动下一批" else "手动切批"
-    BentoTileSurface(selected = selected, onClick = onClick, modifier = modifier) {
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 36.dp,
+        pressedCornerRadius = 20.dp,
+        containerColor = colorScheme.secondaryContainer,
+        modifier = modifier
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)
+            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = "快速回顾",
-                    style = typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colorScheme.onSurface,
+                    style = typography.titleMediumEmphasized,
+                    color = colorScheme.onSecondaryContainer,
                     maxLines = 1
                 )
                 Text(
                     text = "$autoText · 关注动态与未读积压清理",
                     style = typography.labelSmall,
-                    color = colorScheme.onSurfaceVariant,
+                    color = colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(Modifier.width(12.dp))
-            Box(modifier = Modifier.width(56.dp).height(46.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.width(66.dp).height(54.dp), contentAlignment = Alignment.Center) {
                 Box(
                     modifier = Modifier
-                        .size(width = 34.dp, height = 40.dp)
-                        .offset(x = (-8).dp, y = 2.dp)
-                        .rotate(-8f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colorScheme.secondaryContainer)
+                        .size(width = 38.dp, height = 46.dp)
+                        .offset(x = (-10).dp, y = 2.dp)
+                        .rotate(-10f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colorScheme.tertiaryContainer)
                 )
                 Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 42.dp)
-                        .offset(x = 6.dp)
-                        .rotate(6f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(colorScheme.primaryContainer, colorScheme.tertiaryContainer)
-                            )
-                        )
-                        .border(1.5.dp, colorScheme.surfaceContainerLow, RoundedCornerShape(9.dp)),
+                        .size(width = 40.dp, height = 48.dp)
+                        .offset(x = 8.dp)
+                        .rotate(7f)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(colorScheme.primary)
+                        .border(2.dp, colorScheme.secondaryContainer, RoundedCornerShape(13.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painterResource(Res.drawable.check),
-                        contentDescription = null,
-                        tint = colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(TopicShape.COOKIE_9_SIDED.toShape())
+                            .background(colorScheme.primaryContainer)
+                    ) {
+                        Icon(
+                            painterResource(Res.drawable.check),
+                            contentDescription = null,
+                            tint = colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
         }
