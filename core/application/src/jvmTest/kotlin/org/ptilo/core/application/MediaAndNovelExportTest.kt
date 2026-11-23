@@ -142,8 +142,10 @@ class MediaAndNovelExportTest {
     private class RecordingMediaGateway : UgoiraMediaGateway {
         var lastEncodedGifPath: String? = null
         var lastEncodedWebpPath: String? = null
+        var lastEncodedMp4Path: String? = null
         var encodedGifCount = 0
         var encodedWebpCount = 0
+        var encodedMp4Count = 0
 
         override suspend fun encodeGif(
             framesDirPath: String,
@@ -168,6 +170,19 @@ class MediaAndNovelExportTest {
             val file = File(destWebpPath)
             file.parentFile?.mkdirs()
             file.writeText("fake_webp_content")
+            return Result.success(file.length())
+        }
+
+        override suspend fun encodeMp4(
+            framesDirPath: String,
+            frames: List<UgoiraFrame>,
+            destMp4Path: String
+        ): Result<Long> {
+            lastEncodedMp4Path = destMp4Path
+            encodedMp4Count++
+            val file = File(destMp4Path)
+            file.parentFile?.mkdirs()
+            file.writeText("fake_mp4_content")
             return Result.success(file.length())
         }
     }
@@ -453,13 +468,35 @@ class MediaAndNovelExportTest {
         assertTrue(File(resp2.data!!.path).name.endsWith(".webp"))
         assertEquals(1, mediaGateway.encodedWebpCount)
 
-        // 4. 显式传参 "zip" 覆盖 settings.ugoiraSaveFormat = 1
+        // 4. settings.ugoiraSaveFormat = 3 -> 解析为 mp4
+        val settingsRepo3 = MemorySettingsRepo(
+            PtiloSettings(download = DownloadSettings(ugoiraSaveFormat = 3, desktopDownloadDir = outDir.absolutePath))
+        )
+        val useCases3 = PixivUseCases(
+            pixivGateway = gateway,
+            accountRepository = MemoryAccountRepo(),
+            settingsRepository = settingsRepo3,
+            historyRepository = MemoryHistoryRepo(),
+            downloadGateway = dlGateway
+        )
+        val resp3 = useCases3.exportUgoira(40031L, mediaGateway = mediaGateway)
+        assertTrue(resp3.ok)
+        assertEquals("mp4", resp3.data!!.format)
+        assertTrue(File(resp3.data!!.path).name.endsWith(".mp4"))
+        assertEquals(1, mediaGateway.encodedMp4Count)
+
+        // 5. 显式传参 "zip" 覆盖 settings.ugoiraSaveFormat = 1
         val respExplicitZip = useCases1.exportUgoira(4004L, format = "zip", mediaGateway = mediaGateway)
         assertTrue(respExplicitZip.ok)
         assertEquals("zip", respExplicitZip.data!!.format)
 
-        // 5. 非法格式返回 INVALID_ARGUMENT
-        val respInvalid = useCases1.exportUgoira(4005L, format = "mp4", mediaGateway = mediaGateway)
+        // 6. 显式传参 "mp4" 支持直接导出
+        val respExplicitMp4 = useCases1.exportUgoira(40041L, format = "mp4", mediaGateway = mediaGateway)
+        assertTrue(respExplicitMp4.ok)
+        assertEquals("mp4", respExplicitMp4.data!!.format)
+
+        // 7. 非法格式返回 INVALID_ARGUMENT
+        val respInvalid = useCases1.exportUgoira(4005L, format = "unknown_format", mediaGateway = mediaGateway)
         assertFalse(respInvalid.ok)
         assertEquals(ErrorCode.INVALID_ARGUMENT, respInvalid.error?.code)
     }
