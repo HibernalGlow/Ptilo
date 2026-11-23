@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -55,7 +56,9 @@ internal fun PtiloHomeTabContent(
             targetState = activeTab,
             transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec()) }
         ) { tab ->
-            tabStateHolder.SaveableStateProvider(key = tab.name) { content(tab) }
+            CompositionLocalProvider(LocalPtiloSharedVisibilityScope provides this@AnimatedContent) {
+                tabStateHolder.SaveableStateProvider(key = tab.name) { content(tab) }
+            }
         }
     }
 }

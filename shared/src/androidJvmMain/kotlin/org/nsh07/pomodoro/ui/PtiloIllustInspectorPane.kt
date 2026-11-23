@@ -709,6 +709,7 @@ internal fun IllustInspectorPane(
                             label = "detail_illust_content_switch",
                             modifier = Modifier.fillMaxSize()
                         ) { activeIllust ->
+                            CompositionLocalProvider(LocalPtiloSharedVisibilityScope provides this@AnimatedContent) {
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                 val imageRatio = if (activeIllust.width > 0 && activeIllust.height > 0) {
                                     activeIllust.width.toFloat() / activeIllust.height.toFloat()
@@ -836,7 +837,8 @@ internal fun IllustInspectorPane(
                                                     illust = displayIllust,
                                                     settings = settings,
                                                     modifier = modifier,
-                                                    placeholderUrl = if (pageIndex == 0) activeIllust.previewUrl else null
+                                                    placeholderUrl = if (pageIndex == 0) activeIllust.previewUrl else null,
+                                                    pageIndex = pageIndex
                                                 )
                                             }
                                         },
@@ -936,6 +938,7 @@ internal fun IllustInspectorPane(
                                     )
                                 }
                                 }
+                            }
                             }
                         }
                         }

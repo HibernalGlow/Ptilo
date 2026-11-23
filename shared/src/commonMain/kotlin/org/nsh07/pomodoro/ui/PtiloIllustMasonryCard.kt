@@ -156,7 +156,8 @@ internal fun PtiloIllustMasonryCard(
                     settings = settings,
                     contentDescription = illust.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    // 与详情页首图共享同一组键，点开后画面连续放大到悬浮居中详情。
+                    modifier = Modifier.fillMaxSize().ptiloSharedArtwork(illust.id)
                 )
                 if (settings.cardShowBadges) {
                     Row(

@@ -630,6 +630,7 @@ fun PtiloMainScreen(
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
+            PtiloSharedTransitionHost {
             Scaffold(
                 containerColor = topBarColors.containerColor,
                 modifier = Modifier
@@ -961,6 +962,7 @@ fun PtiloMainScreen(
                     onShowMessage = { snackbarMessage = it },
                     onSelectFollowingUser = { uid, name -> showFollowingUsers = false; openArtistWs(uid, name) }
                 )
+            }
             }
             }
         PtiloPlatformBackHandler(
