@@ -121,8 +121,9 @@ fun PtiloFollowingPage(
     )
 
     PtiloScrollAwayHeader(
-        enabled = windowTier != PtiloWindowTier.DESKTOP,
-        resetKey = Triple(lens, restrict, isLoading),
+        enabled = true,
+        // 加载和分页不改变当前动态流，不应把已经滚走的页头弹回来。
+        resetKey = lens to restrict,
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
         Column(
