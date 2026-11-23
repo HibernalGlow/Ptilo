@@ -21,14 +21,10 @@ import org.ptilo.core.domain.SearchTargetType
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.contracts.UserDetailDto
 import org.ptilo.core.domain.recall.RecallContentTypes
-import org.ptilo.core.domain.recall.RecallCursor
 import org.ptilo.core.domain.recall.RecallReadScope
 import org.ptilo.core.domain.recall.RecallSessionRequest
-import org.ptilo.core.domain.statistics.StatisticsRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 
 private class StubAccountRepo : AccountRepository {
     override fun getActiveAccount() = AccountSession(1L, "Tester", "tester", "", "a", "r", Long.MAX_VALUE, isActive = true)
@@ -97,7 +93,11 @@ class RecallSourcesTest {
     @Test
     fun `registry integrates search ranking and artist ranking heterogeneous sources`() = runBlocking {
         val pixiv = PixivUseCases(StubPixivGateway(), StubAccountRepo(), StubSettingsRepo(), StubHistoryRepo())
-        val registry: RecallRegistry = createDefaultRecallRegistry(pixiv)
+        val requestedSorts = mutableListOf<String>()
+        val registry: RecallRegistry = createDefaultRecallRegistry(pixiv) { sort ->
+            requestedSorts.add(sort)
+            listOf(UserSummaryDto(901L, "Ranked Artist", "ranked", "avatar", false))
+        }
 
         val searchSource = registry.require(RecallSourceIds.SEARCH_WORKS)
         val searchSession = searchSource.createSession(
@@ -127,12 +127,21 @@ class RecallSourcesTest {
 
         val artistRankSource = registry.require(RecallSourceIds.RANKING_ARTISTS)
         val artistSession = artistRankSource.createSession(
-            RecallSessionRequest(sourceId = RecallSourceIds.RANKING_ARTISTS, accountId = 1L)
+            RecallSessionRequest(
+                sourceId = RecallSourceIds.RANKING_ARTISTS,
+                accountId = 1L,
+                parameters = buildJsonObject { put("sort", JsonPrimitive("avg")) }
+            )
         )
         val artistPage = artistRankSource.loadPage(artistSession, null)
-        val resolvedArtist: UserSummaryDto? = ArtistContentResolver.resolve(artistPage.items.single())
-        assertNotNull(resolvedArtist)
-        assertEquals(801L, resolvedArtist.id)
-        assertTrue(registry.all().size >= 7)
+        assertEquals(901L, ArtistContentResolver.resolve(artistPage.items.single())?.id)
+
+        val recommendations = registry.require(RecallSourceIds.RECOMMENDED_ARTISTS)
+        val recommendationSession = recommendations.createSession(
+            RecallSessionRequest(sourceId = RecallSourceIds.RECOMMENDED_ARTISTS, accountId = 1L)
+        )
+        val recommendationPage = recommendations.loadPage(recommendationSession, null)
+        assertEquals(801L, ArtistContentResolver.resolve(recommendationPage.items.single())?.id)
+        assertEquals(listOf("avg"), requestedSorts)
     }
 }
