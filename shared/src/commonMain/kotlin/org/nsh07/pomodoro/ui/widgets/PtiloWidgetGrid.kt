@@ -164,23 +164,50 @@ fun PtiloWidgetGrid(
 
             val measuredHeights = remember { mutableStateMapOf<String, Float>() }
             val totalRows = packResult.totalRows.coerceAtLeast(1)
-            val rowHeightsPx = FloatArray(totalRows) { cellHeightPx }
+            val rowHasFixed = BooleanArray(totalRows)
+            val rowHasMeasuredFlexible = BooleanArray(totalRows)
+            packResult.rects.forEach { rect ->
+                val desc = descriptors[rect.id] ?: return@forEach
+                val endRow = (rect.row + rect.rowSpan).coerceAtMost(totalRows)
+                if (desc.flexibleHeight && rect.rowSpan >= 2) {
+                    val mKey = "${rect.id}_${rect.colSpan}x${rect.rowSpan}_${safeCols}_${isEditing}"
+                    if (measuredHeights[mKey] != null) {
+                        for (r in rect.row until endRow) rowHasMeasuredFlexible[r] = true
+                    }
+                } else {
+                    for (r in rect.row until endRow) rowHasFixed[r] = true
+                }
+            }
+            val rowHeightsPx = FloatArray(totalRows) { r ->
+                if (!rowHasFixed[r] && rowHasMeasuredFlexible[r]) 0f else cellHeightPx
+            }
             packResult.rects.forEach { rect ->
                 val desc = descriptors[rect.id] ?: return@forEach
                 if (desc.flexibleHeight && rect.rowSpan >= 2) {
                     val mKey = "${rect.id}_${rect.colSpan}x${rect.rowSpan}_${safeCols}_${isEditing}"
-                    val measured = measuredHeights[mKey]
+                    val measured = measuredHeights[mKey]?.coerceAtLeast(cellHeightPx)
                     if (measured != null) {
-                        var currentSpanH = (rect.rowSpan - 1) * spacingPx
                         val endRow = (rect.row + rect.rowSpan).coerceAtMost(totalRows)
+                        val spanRows = (endRow - rect.row).coerceAtLeast(1)
+                        var currentSpanH = (spanRows - 1) * spacingPx
                         for (r in rect.row until endRow) {
                             currentSpanH += rowHeightsPx[r]
                         }
                         if (measured > currentSpanH && endRow > rect.row) {
-                            rowHeightsPx[endRow - 1] += (measured - currentSpanH)
+                            val extra = measured - currentSpanH
+                            val zeroRows = (rect.row until endRow).filter { rowHeightsPx[it] == 0f }
+                            if (zeroRows.isNotEmpty()) {
+                                val share = extra / zeroRows.size
+                                zeroRows.forEach { rowHeightsPx[it] += share }
+                            } else {
+                                rowHeightsPx[endRow - 1] += extra
+                            }
                         }
                     }
                 }
+            }
+            for (r in 0 until totalRows) {
+                if (rowHeightsPx[r] <= 0f) rowHeightsPx[r] = cellHeightPx
             }
             val rowTopsPx = FloatArray(totalRows)
             for (r in 1 until totalRows) {
@@ -483,7 +510,7 @@ fun PtiloWidgetGrid(
                     val boxSizeModifier = if (isFlexible && !isDraggingThis) {
                         Modifier
                             .width(drawW)
-                            .heightIn(min = minSpanH)
+                            .heightIn(min = cellHeight)
                             .onSizeChanged { sz ->
                                 val hPx = sz.height.toFloat()
                                 val prev = measuredHeights[measureKey]
