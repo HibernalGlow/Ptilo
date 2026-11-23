@@ -30,6 +30,7 @@ vico = "3.3.1"
 composeMultiplatform = "1.13.0-beta02"
 composeMaterial3 = "1.13.0-beta02"
 composeHotReload = "1.2.0"
+hotswan = "2.2.0"
 koinBom = "4.2.2"
 koinCompilerPlugin = "1.2.1"
 kotlinxSerializationJson = "1.8.0"
@@ -107,6 +108,7 @@ android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose-hot-reload = { id = "org.jetbrains.compose.hot-reload", version.ref = "composeHotReload" }
+hotswan-compiler = { id = "com.github.skydoves.compose.hotswan.compiler", version.ref = "hotswan" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
