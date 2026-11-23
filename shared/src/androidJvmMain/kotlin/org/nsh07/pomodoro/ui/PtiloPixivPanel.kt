@@ -141,7 +141,7 @@ fun PtiloMainScreen(
     val mainSearch = searchSessions.main
     var artistTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
     // 打开整屏工作区即离开详情/看图浮层：它们 zIndex(20/24) 高于工作区(18)，不清会把移动端全屏气泡盖住。
-    // 快速回顾等 SPECIAL_PANEL 不走此路径——在那种气泡上叠加详情是刻意设计。
+    // 特殊气泡保留主页面的选择，聚焦期间隐藏主页面详情。
     fun dismissFeedOverlays() { selectedIllust = null; selectedNovel = null; viewerIllust = null }
     fun openArtistWs(uid: Long, name: String) { if (uid > 0L) { dismissFeedOverlays(); workspaceManager.openArtist(uid, name, defaultPresentation = WorkspacePresentationState(DetailPresentationStyle.SIDE_PANEL, settings.detailSidebarSide, true)) } }
     fun openNovelWs(id: Long?, title: String = "", cover: String = "", page: Int? = null) { dismissFeedOverlays(); workspaceManager.openNovel(novelId = id, novelTitle = title, coverUrl = cover, accountId = activeAccountId, markerPage = page) }
@@ -432,16 +432,16 @@ fun PtiloMainScreen(
         val isMeLibrary = activeTab == PtiloTab.ME && meSubDest == MeSubDestination.LIBRARY
         val isQuickReviewTab = activeTab == PtiloTab.QUICK_REVIEW || (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.QUICK_REVIEW)
         val isDownloadsTab = activeTab == PtiloTab.DOWNLOADS || (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.DOWNLOADS)
-        val isQuickReviewBubbleFocused = workspaceManager.isWorkspaceFocused &&
-            workspaceManager.activeWorkspace?.specialPanelKind == SpecialPanelKind.QUICK_REVIEW
-        val detailTabActive = isFeedTab || activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.LIBRARY || isMeLibrary || isQuickReviewTab || isDownloadsTab || isQuickReviewBubbleFocused
+        val detailTabActive = !workspaceManager.isWorkspaceFocused && (
+            isFeedTab || activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.LIBRARY || isMeLibrary || isQuickReviewTab || isDownloadsTab
+        )
         val showIllustDetail = (selectedIllust != null || selectedNovel != null) && detailTabActive
         val configuredDetailLayout = settings.artworkDetail.resolveDetailLayout(isPhone)
         val detailLayout = configuredDetailLayout.takeIf { showIllustDetail }
         val showModalDetail = detailLayout?.isDocked == false
         val showDetailPlaceholder = detailTabActive && selectedIllust == null && selectedNovel == null && !detailSidebarClosed &&
             settings.detailSidebarPlaceholderEnabled && configuredDetailLayout.isDocked
-        val detailSpotlightContext = resolveDetailSpotlightContext(activeTab, discoverChannel, isQuickReviewTab, isQuickReviewBubbleFocused, isMeLibrary, isDownloadsTab)
+        val detailSpotlightContext = resolveDetailSpotlightContext(activeTab, discoverChannel, isQuickReviewTab, isMeLibrary, isDownloadsTab)
 
         val renderSideInspector: @Composable (Dp) -> Unit = { padding ->
             PtiloSidePanelInspector(
