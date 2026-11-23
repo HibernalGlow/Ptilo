@@ -3,6 +3,7 @@ package org.nsh07.pomodoro.ui.spherical
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -30,8 +31,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.DetailStyleSwitcher
@@ -45,19 +46,20 @@ import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.download
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.pow
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * 真实 Ptilo 作品详情页的「液态球冠空间（Spherical Cap Interface）」实现：
- * - 上下左右全方向环绕主图无缝液态填充，主图按真实比例大面积呈现（零黑边）；
- * - 周边组件贴近主图矩形时自动「内凹」包裹、贴近外缘时自动「外凸」并自适应边缘圆角；
- * - 收藏/稍后再看/下载/全屏作为独立浮动操作岛悬浮且可自由拖动；
- * - 长按任意周边组件并拖拽到另一组件上即可自由互换上下左右位置，双击空白平滑回正视角。
+ * 椭圆焦点驱动液态球冠详情页：
+ * - 四角以 Material 3 Expressive 弧形箭头角楔填充（返回/回中、全屏、下载、更多评论），将整体雕琢成椭圆球冠观感；
+ * - 初始焦点在主图上，主图占据绝大部分面积，周边组件（含空间内操作条）按小组件密度退化为微缩边缘胶囊；
+ * - 拖动球冠或轻点边缘将任意组件拉向中心焦点，自动液态膨胀展开完整信息（如画师作品画廊、完整评论与标签译名）；
+ * - 长按任意周边组件并拖拽到另一组件即可自由互换上下左右槽位，双击空白回正主图。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -99,7 +101,6 @@ internal fun SphericalCapIllustInspector(
     var targetCam by remember { mutableStateOf<SphericalCoord?>(null) }
     var draggingSpace by remember { mutableStateOf(false) }
 
-    // 支持用户长按拖拽互换上下左右任意组件的槽位
     val slotAssignment = remember {
         mutableStateMapOf<SphericalOrbitSlot, SphericalNodeId>().apply {
             putAll(defaultSphericalSlotAssignment())
@@ -108,10 +109,6 @@ internal fun SphericalCapIllustInspector(
     var draggingSlot by remember { mutableStateOf<SphericalOrbitSlot?>(null) }
     var dragPointerDp by remember { mutableStateOf(Offset.Zero) }
     var hoverSwapSlot by remember { mutableStateOf<SphericalOrbitSlot?>(null) }
-
-    // 独立浮动操作岛的可自由拖动偏移量
-    var dockOffsetX by remember { mutableFloatStateOf(0f) }
-    var dockOffsetY by remember { mutableFloatStateOf(0f) }
 
     val nodeCoords = remember {
         mutableStateMapOf<SphericalNodeId, SphericalCoord>().apply {
@@ -128,7 +125,18 @@ internal fun SphericalCapIllustInspector(
         )
     }
 
-    // 60fps 惯性衰减与球冠边界弹性回弹循环
+    fun focusOnSlot(slot: SphericalOrbitSlot?) {
+        when (slot) {
+            SphericalOrbitSlot.TOP, SphericalOrbitSlot.TOP_AUX -> focusOnCoord(0f, -SPHERICAL_MAX_LAT_RAD * 0.92f)
+            SphericalOrbitSlot.LEFT -> focusOnCoord(-SPHERICAL_MAX_LON_RAD * 0.92f, 0f)
+            SphericalOrbitSlot.RIGHT -> focusOnCoord(SPHERICAL_MAX_LON_RAD * 0.92f, 0f)
+            SphericalOrbitSlot.ACTIONS_BAR -> focusOnCoord(0f, SPHERICAL_MAX_LAT_RAD * 0.55f)
+            SphericalOrbitSlot.BOTTOM_LEFT -> focusOnCoord(-SPHERICAL_MAX_LON_RAD * 0.35f, SPHERICAL_MAX_LAT_RAD * 0.94f)
+            SphericalOrbitSlot.BOTTOM_RIGHT -> focusOnCoord(SPHERICAL_MAX_LON_RAD * 0.35f, SPHERICAL_MAX_LAT_RAD * 0.94f)
+            null -> focusOnCoord(0f, 0f)
+        }
+    }
+
     LaunchedEffect(Unit) {
         var lastNanos = withFrameNanos { it }
         while (true) {
@@ -176,6 +184,9 @@ internal fun SphericalCapIllustInspector(
         val vwDp = maxWidth.value
         val vhDp = maxHeight.value
         val density = LocalDensity.current
+        val isCompact = isPhone || vwDp < 620f
+        val cornerSizeDp = if (isCompact) 44.dp else 54.dp
+        val isOffCenter = hypot(viewLon.toDouble(), viewLat.toDouble()) > 0.14
 
         val projected = projectSphericalCapLayout(
             specs = DefaultSphericalNodeSpecs,
@@ -191,7 +202,7 @@ internal fun SphericalCapIllustInspector(
         )
         val latestProjected by rememberUpdatedState(projected)
 
-        // 1. 极微弱球冠经纬网格（仅在液态接缝处隐约透出）
+        // 1. 椭圆球冠经纬网格背景
         SphericalGraticuleBackdrop(
             viewLon = viewLon,
             viewLat = viewLat,
@@ -199,14 +210,12 @@ internal fun SphericalCapIllustInspector(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. 四向液态球冠交互画布（拖动旋转视角、双击回正）
+        // 2. 焦点驱动液态球冠主视口
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(vwDp, vhDp) {
-                    detectTapGestures(
-                        onDoubleTap = { focusOnCoord(0f, 0f) }
-                    )
+                    detectTapGestures(onDoubleTap = { focusOnCoord(0f, 0f) })
                 }
                 .pointerInput(vwDp, vhDp) {
                     detectDragGestures(
@@ -220,10 +229,10 @@ internal fun SphericalCapIllustInspector(
                         onDragCancel = { draggingSpace = false },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            val scaleX = (size.width * 0.56f).coerceAtLeast(300f)
-                            val scaleY = (size.height * 0.56f).coerceAtLeast(280f)
-                            val rx = if (abs(viewLon) > SPHERICAL_MAX_LON_RAD) 0.30f else 1f
-                            val ry = if (abs(viewLat) > SPHERICAL_MAX_LAT_RAD) 0.30f else 1f
+                            val scaleX = (size.width * 0.48f).coerceAtLeast(260f)
+                            val scaleY = (size.height * 0.48f).coerceAtLeast(260f)
+                            val rx = if (abs(viewLon) > SPHERICAL_MAX_LON_RAD) 0.28f else 1f
+                            val ry = if (abs(viewLat) > SPHERICAL_MAX_LAT_RAD) 0.28f else 1f
                             val dLon = -(dragAmount.x / scaleX) * rx
                             val dLat = -(dragAmount.y / scaleY) * ry
                             viewLon += dLon
@@ -284,11 +293,10 @@ internal fun SphericalCapIllustInspector(
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = { startOffset ->
                                             draggingSlot = nodeSlot
-                                            val startDp = Offset(
+                                            dragPointerDp = Offset(
                                                 x = (node.centerX - node.widthDp * 0.5f) + startOffset.x / density.density,
                                                 y = (node.centerY - node.heightDp * 0.5f) + startOffset.y / density.density
                                             )
-                                            dragPointerDp = startDp
                                             hoverSwapSlot = null
                                         },
                                         onDragEnd = {
@@ -339,31 +347,43 @@ internal fun SphericalCapIllustInspector(
                             onCenterSelf = { focusOnCoord(0f, 0f) },
                             onOpenViewer = { onOpenViewer(pageUrls, activePageIndex) }
                         )
+                        SphericalNodeId.ACTIONS -> SphericalActionsNode(
+                            bookmarked = bookmarked,
+                            isWatchLater = isWatchLater,
+                            palette = palette,
+                            onBookmark = onBookmark,
+                            onToggleWatchLater = { PtiloWatchLaterStore.toggle(illust) },
+                            onDownload = onDownload,
+                            onOpenViewer = { onOpenViewer(pageUrls, activePageIndex) }
+                        )
                         SphericalNodeId.THUMBNAILS -> SphericalThumbnailsNode(
                             pageUrls = pageUrls,
                             activePageIndex = activePageIndex,
                             settings = settings,
                             palette = palette,
+                            onFocusSelf = { focusOnSlot(nodeSlot) },
                             onSelectPage = onSelectPage
                         )
                         SphericalNodeId.ARTIST -> SphericalArtistNode(
                             illust = illust,
+                            relatedItems = relatedItems,
                             settings = settings,
                             palette = palette,
-                            onOpenArtist = onOpenArtist
+                            onFocusSelf = { focusOnSlot(nodeSlot) },
+                            onOpenArtist = onOpenArtist,
+                            onSelectRelated = onSelectRelated
                         )
                         SphericalNodeId.INFO -> SphericalInfoNode(
                             illust = illust,
                             caption = detailCaption,
                             palette = palette,
-                            onCenterOrExpand = {
-                                if (node.focus < 0.72f) focusOnCoord(node.coord.lonRad, node.coord.latRad)
-                            }
+                            onFocusSelf = { focusOnSlot(nodeSlot) }
                         )
                         SphericalNodeId.TAGS -> SphericalTagsNode(
                             illust = illust,
                             detailTags = detailTags,
                             palette = palette,
+                            onFocusSelf = { focusOnSlot(nodeSlot) },
                             onTagClick = onTagClick
                         )
                         SphericalNodeId.RELATED -> SphericalRelatedNode(
@@ -371,12 +391,14 @@ internal fun SphericalCapIllustInspector(
                             status = relatedStatus,
                             settings = settings,
                             palette = palette,
+                            onFocusSelf = { focusOnSlot(nodeSlot) },
                             onSelectRelated = onSelectRelated
                         )
                         SphericalNodeId.COMMENTS -> SphericalCommentsNode(
                             comments = comments,
                             status = commentsStatus,
                             palette = palette,
+                            onFocusSelf = { focusOnSlot(nodeSlot) },
                             onOpenFullComments = onOpenComments
                         )
                     }
@@ -384,79 +406,112 @@ internal fun SphericalCapIllustInspector(
             }
         }
 
-        // 3. 独立浮动操作岛（收藏 / 稍后再看 / 下载 / 全屏），默认悬浮于主图下缘且可自由拖动
-        val heroNode = projected.firstOrNull { it.spec.id == SphericalNodeId.ARTWORK }
-        val defaultDockYDp = if (heroNode != null) {
-            (heroNode.centerY + heroNode.heightDp * 0.5f - 28f).coerceIn(56f, vhDp - 58f)
-        } else {
-            vhDp * 0.62f
+        // 3. 四角 Expressive Arrow 弧形角楔按钮：将矩形四角雕琢成椭圆球冠观感
+        // 左上角：偏离中心时回中，居中时返回/关闭
+        SphericalCornerArrowButton(
+            position = CornerWedgePosition.TOP_LEFT,
+            containerColor = if (isOffCenter) palette.limeBright else palette.tealContainer,
+            contentColor = if (isOffCenter) palette.limeOn else palette.tealBright,
+            onClick = { if (isOffCenter) focusOnCoord(0f, 0f) else onClose() },
+            modifier = Modifier.align(Alignment.TopStart).padding(5.dp).size(cornerSizeDp).zIndex(620f)
+        ) {
+            Text(if (isOffCenter) "↺" else "←", fontSize = 15.sp, fontWeight = FontWeight.Black)
         }
-        val maxDragX = with(density) { (vwDp * 0.36f).dp.toPx() }
-        val maxDragY = with(density) { (vhDp * 0.40f).dp.toPx() }
 
-        SphericalFloatingActionDock(
-            bookmarked = bookmarked,
-            isWatchLater = isWatchLater,
-            palette = palette,
-            onBookmark = onBookmark,
-            onToggleWatchLater = { PtiloWatchLaterStore.toggle(illust) },
-            onDownload = onDownload,
-            onOpenViewer = { onOpenViewer(pageUrls, activePageIndex) },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = defaultDockYDp.dp)
-                .offset { IntOffset(dockOffsetX.roundToInt(), dockOffsetY.roundToInt()) }
-                .zIndex(650f)
-                .pointerInput(vwDp, vhDp) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        dockOffsetX = (dockOffsetX + dragAmount.x).coerceIn(-maxDragX, maxDragX)
-                        dockOffsetY = (dockOffsetY + dragAmount.y).coerceIn(-maxDragY, maxDragY)
-                    }
-                }
-        )
+        // 右上角：全屏原图（或容器独立态下的经典切换）
+        SphericalCornerArrowButton(
+            position = CornerWedgePosition.TOP_RIGHT,
+            containerColor = palette.skyContainer,
+            contentColor = palette.skyBright,
+            onClick = { onOpenViewer(pageUrls, activePageIndex) },
+            modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(cornerSizeDp).zIndex(620f)
+        ) {
+            Text("⤢", fontSize = 14.sp, fontWeight = FontWeight.Black)
+        }
 
-        // 4. 仅在容器本身未提供顶栏时保留右上角极简控制
+        // 左下角：下载原图
+        SphericalCornerArrowButton(
+            position = CornerWedgePosition.BOTTOM_LEFT,
+            containerColor = palette.violetContainer,
+            contentColor = palette.violetBright,
+            onClick = onDownload,
+            modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).size(cornerSizeDp).zIndex(620f)
+        ) {
+            Icon(painterResource(Res.drawable.download), contentDescription = "下载原图", modifier = Modifier.size(15.dp))
+        }
+
+        // 右下角：更多 / 全部评论面板
+        SphericalCornerArrowButton(
+            position = CornerWedgePosition.BOTTOM_RIGHT,
+            containerColor = palette.roseContainer,
+            contentColor = palette.roseBright,
+            onClick = { onOpenComments(null) },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp).size(cornerSizeDp).zIndex(620f)
+        ) {
+            Text("⋯", fontSize = 16.sp, fontWeight = FontWeight.Black)
+        }
+
+        // 仅在容器本身未提供顶栏时保留顶部居中极简切换
         if (showContainerControls) {
             Row(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp)
                     .zIndex(700f),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    onClick = onSwitchToClassic,
-                    shape = CircleShape,
-                    color = palette.violetContainer,
-                    contentColor = palette.violetText
-                ) {
-                    Text(
-                        text = "经典",
-                        style = typography.labelSmall.copy(fontWeight = FontWeight.Black),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                    )
+                Surface(onClick = onSwitchToClassic, shape = CircleShape, color = palette.violetContainer, contentColor = palette.violetText) {
+                    Text("经典", style = typography.labelSmall.copy(fontWeight = FontWeight.Black), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
                 if (!isPhone) {
-                    DetailStyleSwitcher(
-                        presentationStyle = presentationStyle,
-                        sidebarSide = sidebarSide,
-                        onChangeStyle = onChangeStyle
-                    )
+                    DetailStyleSwitcher(presentationStyle = presentationStyle, sidebarSide = sidebarSide, onChangeStyle = onChangeStyle)
                 }
                 FilledTonalIconButton(
                     onClick = onClose,
                     shapes = IconButtonDefaults.shapes(),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = palette.roseSurface,
-                        contentColor = palette.roseBright
-                    ),
-                    modifier = Modifier.size(32.dp)
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = palette.roseSurface, contentColor = palette.roseBright),
+                    modifier = Modifier.size(30.dp)
                 ) {
-                    Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(15.dp))
+                    Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(14.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SphericalCornerArrowButton(
+    position: CornerWedgePosition,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val shape = remember(position) { ExpressiveCornerArrowShape(position) }
+    val innerAlign = when (position) {
+        CornerWedgePosition.TOP_LEFT -> Alignment.TopStart
+        CornerWedgePosition.TOP_RIGHT -> Alignment.TopEnd
+        CornerWedgePosition.BOTTOM_LEFT -> Alignment.BottomStart
+        CornerWedgePosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+    }
+    val innerPad = PaddingValues(
+        start = if (position == CornerWedgePosition.TOP_LEFT || position == CornerWedgePosition.BOTTOM_LEFT) 8.dp else 0.dp,
+        end = if (position == CornerWedgePosition.TOP_RIGHT || position == CornerWedgePosition.BOTTOM_RIGHT) 8.dp else 0.dp,
+        top = if (position == CornerWedgePosition.TOP_LEFT || position == CornerWedgePosition.TOP_RIGHT) 7.dp else 0.dp,
+        bottom = if (position == CornerWedgePosition.BOTTOM_LEFT || position == CornerWedgePosition.BOTTOM_RIGHT) 7.dp else 0.dp
+    )
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(containerColor)
+            .clickable(onClick = onClick)
+            .padding(innerPad),
+        contentAlignment = innerAlign
+    ) {
+        CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides contentColor) {
+            content()
         }
     }
 }
@@ -509,10 +564,10 @@ private fun SphericalGraticuleBackdrop(
         val rimW = size.width * 0.96f
         val rimH = size.height * 0.92f
         drawOval(
-            color = Color(0x1BD6BAFF),
+            color = Color(0x22D6BAFF),
             topLeft = Offset((size.width - rimW) * 0.5f, (size.height - rimH) * 0.5f),
             size = Size(rimW, rimH),
-            style = Stroke(width = 1.5f)
+            style = Stroke(width = 1.6f)
         )
     }
 }
