@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import org.ptilo.core.domain.FeedProgressSyncArchive
 import org.ptilo.core.domain.PresetCollectionSyncArchive
 import org.ptilo.core.domain.RecommendationSyncArchive
 import java.security.MessageDigest
@@ -15,6 +16,7 @@ interface ReadingSyncLocal {
     suspend fun mergeReader(accountId: Long, remote: ReaderSyncArchive): ReaderSyncArchive
     suspend fun mergeStatistics(accountId: Long, remote: StatisticsSyncArchive): StatisticsSyncArchive
     suspend fun mergeCollections(accountId: Long, remote: PresetCollectionSyncArchive): PresetCollectionSyncArchive = remote
+    suspend fun mergeFeedProgress(accountId: Long, remote: FeedProgressSyncArchive): FeedProgressSyncArchive = remote
 
     /** Items each side contributed since the previous call; zero when unsupported. */
     fun takeMergeDelta(): MergeDelta = MergeDelta()
@@ -36,6 +38,7 @@ class ReadingCloudSync internal constructor(
         accountId: Long,
         recommendations: Boolean,
         collections: Boolean = true,
+        feedProgress: Boolean = true,
         stillActive: () -> Boolean
     ): MergeDelta = withContext(Dispatchers.IO) {
         require(accountId > 0)
@@ -67,6 +70,7 @@ class ReadingCloudSync internal constructor(
         syncResource("statistics", StatisticsSyncArchive.serializer(), StatisticsSyncArchive(), local::mergeStatistics)
         if (recommendations) syncResource("recommendations", RecommendationSyncArchive.serializer(), RecommendationSyncArchive(), local::mergeRecommendations)
         if (collections) syncResource("collections", PresetCollectionSyncArchive.serializer(), PresetCollectionSyncArchive(), local::mergeCollections)
+        if (feedProgress) syncResource("feed_progress", FeedProgressSyncArchive.serializer(), FeedProgressSyncArchive(), local::mergeFeedProgress)
         delta
     }
 }

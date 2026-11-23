@@ -36,6 +36,8 @@ import org.nsh07.pomodoro.ui.stats.StatisticsSyncAdapter
 import org.nsh07.pomodoro.ui.stats.importedStatisticsRevision
 import org.ptilo.core.application.statistics.StatisticsUseCases
 import org.ptilo.core.domain.AccountRepository
+import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressSyncArchive
 import org.ptilo.core.domain.PresetCollectionRepository
 import org.ptilo.core.domain.PresetCollectionSyncArchive
 import org.ptilo.core.domain.PresetCollectionSyncRepository
@@ -52,6 +54,8 @@ import org.ptilo.infrastructure.sync.ReadingSyncLocal
 import org.ptilo.infrastructure.sync.ReaderSyncArchive
 import org.ptilo.infrastructure.sync.StatisticsSyncArchive
 import org.ptilo.infrastructure.sync.createDefaultSyncCredentialStore
+
+val importedFeedProgressRevision = MutableStateFlow(0L)
 
 internal object PtiloReadingSyncRuntime {
     data class Status(val accountId: Long? = null, val text: String = "", val busy: Boolean = false, val error: Boolean = false)
@@ -154,9 +158,10 @@ private fun PtiloReadingSyncHost(accountId: Long?, url: String, path: String) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val repository = koinInject<RecommendationHistoryRepository>() as? RecommendationSyncRepository
     val collectionRepository = koinInject<PresetCollectionRepository>() as? PresetCollectionSyncRepository
+    val feedProgressRepository = koinInject<FeedProgressRepository>()
     val accounts = koinInject<AccountRepository>()
     val statisticsRepository = koinInject<StatisticsRepository>()
-    LaunchedEffect(lifecycle, accountId, url, path, repository, collectionRepository, accounts, statisticsRepository) {
+    LaunchedEffect(lifecycle, accountId, url, path, repository, collectionRepository, feedProgressRepository, accounts, statisticsRepository) {
         PtiloReadingSyncRuntime.status.value = PtiloReadingSyncRuntime.Status()
         if (accountId == null) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -171,7 +176,7 @@ private fun PtiloReadingSyncHost(accountId: Long?, url: String, path: String) {
                         "WebDAV 地址或路径已变更，请关闭后重新开启阅读同步", error = true)
                     return@collectLatest
                 }
-                val cloud = try { ReadingCloudSync(url, path, credentials, ReadingSyncLocalState(repository, collectionRepository, statisticsRepository)) }
+                val cloud = try { ReadingCloudSync(url, path, credentials, ReadingSyncLocalState(repository, collectionRepository, feedProgressRepository, statisticsRepository)) }
                 catch (_: IllegalArgumentException) {
                     PtiloReadingSyncRuntime.status.value = PtiloReadingSyncRuntime.Status(accountId, "请检查 HTTPS WebDAV 地址和恢复密钥", error = true)
                     return@collectLatest
@@ -184,13 +189,14 @@ private fun PtiloReadingSyncHost(accountId: Long?, url: String, path: String) {
                     launch {
                         val historyChanges = if (credentials.readingSyncRecommendations) repository?.recommendationSyncChanges else null
                         val collectionChanges = if (credentials.readingSyncCollections) collectionRepository?.presetCollectionSyncChanges else null
-                        merge(localReadingRevision, historyChanges ?: emptyFlow(), collectionChanges ?: emptyFlow(), readerSyncRevision).filter { it == accountId }
+                        val feedProgressChanges = if (credentials.readingSyncFeedProgress) feedProgressRepository.feedProgressChanges else null
+                        merge(localReadingRevision, historyChanges ?: emptyFlow(), collectionChanges ?: emptyFlow(), readerSyncRevision, feedProgressChanges ?: emptyFlow()).filter { it == accountId }
                             .debounce(5_000L).collect { signals.trySend(Unit) }
                     }
                     for (signal in signals) {
                         PtiloReadingSyncRuntime.status.value = PtiloReadingSyncRuntime.Status(accountId, "正在同步阅读与采集记录…", busy = true)
                         try {
-                            val delta = cloud.sync(accountId, credentials.readingSyncRecommendations, credentials.readingSyncCollections) {
+                            val delta = cloud.sync(accountId, credentials.readingSyncRecommendations, credentials.readingSyncCollections, credentials.readingSyncFeedProgress) {
                                 this@session.isActive && PtiloReadingSyncRuntime.credentialsChanged.value == revision &&
                                     accounts.getActiveAccount()?.userId == accountId
                             }
@@ -222,10 +228,12 @@ private fun org.ptilo.infrastructure.sync.MergeDelta.statusText(): String = when
 private class ReadingSyncLocalState(
     private val repository: RecommendationSyncRepository?,
     private val collectionRepository: PresetCollectionSyncRepository?,
+    private val feedProgressRepository: FeedProgressRepository?,
     statisticsRepository: StatisticsRepository
 ) : ReadingSyncLocal {
     private var lastRecommendations: RecommendationSyncArchive? = null
     private var lastCollections: PresetCollectionSyncArchive? = null
+    private var lastFeedProgress: FeedProgressSyncArchive? = null
     private val readerStore = ReaderStore()
     private var lastReader: ReaderSyncArchive? = null
     private val statisticsAdapter = StatisticsSyncAdapter(statisticsRepository)
@@ -278,6 +286,15 @@ private class ReadingSyncLocalState(
         }
         lastCollections = merge.archive
         return merge.archive
+    }
+
+    override suspend fun mergeFeedProgress(accountId: Long, remote: FeedProgressSyncArchive): FeedProgressSyncArchive {
+        val result = feedProgressRepository?.mergeSyncArchive(accountId, remote, currentTimeMillis()) ?: remote
+        if (remote != FeedProgressSyncArchive() && lastFeedProgress != result) {
+            importedFeedProgressRevision.update { it + 1 }
+        }
+        lastFeedProgress = result
+        return result
     }
 
     override fun takeMergeDelta(): org.ptilo.infrastructure.sync.MergeDelta {
