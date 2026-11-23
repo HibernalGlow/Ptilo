@@ -381,7 +381,7 @@ class DownloadUseCasesTest {
 
         assertTrue(resp.ok)
         val path = resp.data!!.files.first().path
-        val expectedPrefix = "/base/downloads/R-18/AI/SuperCreator_999/"
+        val expectedPrefix = "/base/downloads/SuperCreator_999/AI/R-18/"
         assertTrue("Expected path to start with $expectedPrefix, got $path", path.startsWith(expectedPrefix))
     }
 
