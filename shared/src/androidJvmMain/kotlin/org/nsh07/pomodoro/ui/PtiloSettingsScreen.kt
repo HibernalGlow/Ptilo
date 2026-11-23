@@ -36,6 +36,7 @@ import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
+import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.bookmark
@@ -46,10 +47,12 @@ import tomato.shared.generated.resources.globe
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.info
 import tomato.shared.generated.resources.menu
+import tomato.shared.generated.resources.open_in_browser
 import tomato.shared.generated.resources.palette
 import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.view_day
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 
 private enum class PtiloSettingSection(
     val icon: DrawableResource
@@ -116,7 +119,13 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("自定义种子色 (HEX) 与配色风格", "自定义 HEX、MaterialKolor 风格与对比度", "hex seed color palette contrast 种子色 对比度", PtiloSettingSection.THEME, 9),
     SettingSearchEntry("精细画框与插画卡片设置", "瀑布流和信息流的卡片样式、标题、标签和叠层，以及画框尺寸与推荐画师刷新", "frame card tag overlay 画框 卡片 瀑布流 信息流 标题 标签 叠层 描边 间距 圆角 阴影 密度 推荐画师 刷新 缓存", PtiloSettingSection.CARDS, 0),
     SettingSearchEntry("Dock 与顶栏布局", "底部悬浮 Dock、左侧栏、Tab 排序与顶栏图标", "dock sidebar topbar 导航 侧栏 顶栏", PtiloSettingSection.NAVIGATION, 0),
-    SettingSearchEntry("第三种气泡（特殊界面）", "推荐画师、快速回顾以特殊气泡打开及单实例复用", "bubble special panel 气泡 第三种气泡 特殊界面 推荐画师 快速回顾", PtiloSettingSection.NAVIGATION, 17),
+    SettingSearchEntry(
+        "第三种气泡（特殊界面）",
+        "推荐画师、快速回顾、搜索与设置以特殊气泡打开及单实例复用",
+        "bubble special panel search settings 气泡 第三种气泡 特殊界面 推荐画师 快速回顾 搜索 设置 searchInBubble settingsInBubble",
+        PtiloSettingSection.NAVIGATION,
+        17
+    ),
     SettingSearchEntry("作品详情默认展开方式", "左右侧栏停靠、悬浮居中、圆顶展开，侧栏宽度与占位面板", "detail inspector 详情 侧栏 悬浮 圆顶 宽度 占位", PtiloSettingSection.APPEARANCE, 1),
     SettingSearchEntry("界面语言 (Language)", "切换简体中文、English、日本語", "language zh en ja 语言 中文 英文 日文", PtiloSettingSection.APPEARANCE, 0),
     SettingSearchEntry("WebDAV 云同步", "配置坚果云 / Nextcloud / Alist 双向同步", "webdav sync cloud 坚果云 同步 云同步", PtiloSettingSection.BACKUP, 7),
@@ -163,6 +172,9 @@ fun PtiloSettingsScreen(
     windowTier: PtiloWindowTier,
     bottomPadding: Dp,
     onBack: (() -> Unit)? = null,
+    onPopOutToBubble: (() -> Unit)? = null,
+    onMinimizeBubble: (() -> Unit)? = null,
+    onCloseBubble: (() -> Unit)? = null,
     onThemeChange: (String) -> Unit,
     onSeedColorChange: (Color) -> Unit,
     onBlackThemeChange: (Boolean) -> Unit,
@@ -197,7 +209,7 @@ fun PtiloSettingsScreen(
 
     // 紧凑/手机模式下进入设置二级子项后，拦截系统返回键/手势回到一级分类列表，避免直接退出整个设置页
     PtiloPlatformBackHandler(
-        enabled = isCompact && showDetailOnCompact && !nestedSubPageActive,
+        enabled = LocalWorkspaceActive.current && isCompact && showDetailOnCompact && !nestedSubPageActive,
         predictiveEnabled = settings.predictiveBackEnabled,
         onBack = { showDetailOnCompact = false }
     )
@@ -238,6 +250,36 @@ fun PtiloSettingsScreen(
                                 lineHeight = 32.sp
                             )
                         )
+                    },
+                    actions = {
+                        if (onMinimizeBubble != null || onCloseBubble != null) {
+                            if (onMinimizeBubble != null) {
+                                FilledTonalIconButton(
+                                    onClick = onMinimizeBubble,
+                                    shapes = IconButtonDefaults.shapes(),
+                                    modifier = Modifier.padding(end = if (onCloseBubble != null) 4.dp else 8.dp).size(38.dp)
+                                ) {
+                                    Icon(painterResource(Res.drawable.arrow_down), contentDescription = "收起为气泡")
+                                }
+                            }
+                            if (onCloseBubble != null) {
+                                FilledTonalIconButton(
+                                    onClick = onCloseBubble,
+                                    shapes = IconButtonDefaults.shapes(),
+                                    modifier = Modifier.padding(end = 8.dp).size(38.dp)
+                                ) {
+                                    Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
+                                }
+                            }
+                        } else if (onPopOutToBubble != null) {
+                            FilledTonalIconButton(
+                                onClick = onPopOutToBubble,
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.padding(end = 8.dp).size(38.dp)
+                            ) {
+                                Icon(painterResource(Res.drawable.open_in_browser), contentDescription = "转为悬浮气泡")
+                            }
+                        }
                     },
                     colors = topBarColors
                 )
