@@ -19,4 +19,5 @@ data class AppearanceSettings(
     val shapeApplyEmptyStates: Boolean = true,
     val shapeApplyBadges: Boolean = true,
     val shapeApplyMediaAccents: Boolean = true,
+    val reducedMotion: Boolean = false,
 )

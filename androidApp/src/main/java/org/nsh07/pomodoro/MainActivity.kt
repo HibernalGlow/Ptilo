@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
             var blackTheme by remember { mutableStateOf(initialSettings.blackTheme) }
             var themePaletteStyle by remember { mutableStateOf(initialSettings.themePaletteStyle) }
             var themeContrastLevel by remember { mutableStateOf(initialSettings.themeContrastLevel) }
+            var reducedMotion by remember { mutableStateOf(initialSettings.reducedMotion) }
             var appLanguage by remember { mutableStateOf(initialSettings.appLanguage) }
 
             val darkTheme = when (appTheme) {
@@ -82,7 +83,8 @@ class MainActivity : ComponentActivity() {
                     seedColor = seedColor,
                     blackTheme = blackTheme,
                     paletteStyle = themePaletteStyle,
-                    contrastLevel = themeContrastLevel
+                    contrastLevel = themeContrastLevel,
+                    reducedMotion = reducedMotion
                 ) {
                     PtiloMainScreen(
                         appTheme = appTheme,
@@ -129,6 +131,7 @@ class MainActivity : ComponentActivity() {
                             blackTheme = restored.blackTheme
                             themePaletteStyle = restored.themePaletteStyle
                             themeContrastLevel = restored.themeContrastLevel
+                            reducedMotion = restored.reducedMotion
                             appLanguage = restored.appLanguage
                         }
                     )

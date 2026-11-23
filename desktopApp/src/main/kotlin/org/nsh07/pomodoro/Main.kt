@@ -64,6 +64,7 @@ fun main() = application {
     var blackTheme by remember { mutableStateOf(initialSettings.blackTheme) }
     var themePaletteStyle by remember { mutableStateOf(initialSettings.themePaletteStyle) }
     var themeContrastLevel by remember { mutableStateOf(initialSettings.themeContrastLevel) }
+    var reducedMotion by remember { mutableStateOf(initialSettings.reducedMotion) }
     var appLanguage by remember { mutableStateOf(initialSettings.appLanguage) }
     val windowIcon = rememberPtiloWindowIconPainter()
     var showDesktopExitDialog by remember { mutableStateOf(false) }
@@ -108,7 +109,8 @@ fun main() = application {
                 seedColor = seedColor,
                 blackTheme = blackTheme,
                 paletteStyle = themePaletteStyle,
-                contrastLevel = themeContrastLevel
+                contrastLevel = themeContrastLevel,
+                reducedMotion = reducedMotion
             ) {
                 PtiloMainScreen(
                     appTheme = appTheme,
@@ -155,6 +157,7 @@ fun main() = application {
                         blackTheme = restored.blackTheme
                         themePaletteStyle = restored.themePaletteStyle
                         themeContrastLevel = restored.themeContrastLevel
+                        reducedMotion = restored.reducedMotion
                         appLanguage = restored.appLanguage
                     }
                 )

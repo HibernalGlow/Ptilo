@@ -49,10 +49,10 @@ import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.ShapeRandomTrigger
 import org.ptilo.core.domain.ThemePaletteStyle
 import org.ptilo.core.domain.currentTimeMillis
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.RippleDefaults
 
 /**
@@ -68,6 +68,7 @@ fun PtiloTomatoTheme(
     blackTheme: Boolean,
     paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
     contrastLevel: Float = 0.0f,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val baseScheme = if (darkTheme) darkScheme else lightScheme
@@ -107,10 +108,14 @@ fun PtiloTomatoTheme(
 
     val animatedScheme = animateColorScheme(targetScheme)
 
+    val effectiveMotionScheme = rememberPtiloMotionScheme(reducedMotion = reducedMotion)
+    val expressiveIndication = rememberPtiloExpressiveIndication(reducedMotion = reducedMotion)
+
     CompositionLocalProvider(
         LocalAppFonts provides getAppFonts(),
         LocalDarkTheme provides darkTheme,
         LocalBlackTheme provides isAmoled,
+        LocalPtiloReducedMotion provides reducedMotion,
         LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration
     ) {
         MaterialExpressiveTheme(
@@ -126,9 +131,13 @@ fun PtiloTomatoTheme(
                 extraLargeIncreased = RoundedCornerShape(36.dp),
                 extraExtraLarge = RoundedCornerShape(44.dp)
             ),
-            motionScheme = MotionScheme.expressive(),
-            content = content
-        )
+            motionScheme = effectiveMotionScheme,
+        ) {
+            // 必须在 MaterialExpressiveTheme 内部覆盖 LocalIndication，否则会被 MaterialTheme 默认 ripple() 覆写
+            CompositionLocalProvider(LocalIndication provides expressiveIndication) {
+                content()
+            }
+        }
     }
 }
 
@@ -440,7 +449,7 @@ class MorphingPolygonShape(
 @Composable
 fun rememberExpressiveMorphShape(
     target: TopicShape,
-    morphEnabled: Boolean = LocalExpressiveShapeProvider.current.settings.shapeMorphEnabled
+    morphEnabled: Boolean = LocalExpressiveShapeProvider.current.settings.shapeMorphEnabled && !LocalPtiloReducedMotion.current
 ): Shape {
     if (!morphEnabled) {
         return target.toShape()
@@ -483,7 +492,7 @@ fun rememberRoleMorphShape(
     val target = provider.shapeFor(role = role, groupKey = groupKey, index = index)
     return rememberExpressiveMorphShape(
         target = target,
-        morphEnabled = provider.settings.shapeMorphEnabled
+        morphEnabled = provider.settings.shapeMorphEnabled && !LocalPtiloReducedMotion.current
     )
 }
 
@@ -503,7 +512,7 @@ fun rememberInteractiveRoleMorphShape(
     val isPressed by interactionSource.collectIsPressedAsState()
     val isHovered by interactionSource.collectIsHoveredAsState()
 
-    if (!provider.settings.shapeMorphEnabled) {
+    if (!provider.settings.shapeMorphEnabled || LocalPtiloReducedMotion.current) {
         return baseTopic.toShape()
     }
 
