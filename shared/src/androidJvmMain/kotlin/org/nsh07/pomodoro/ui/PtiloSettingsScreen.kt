@@ -93,7 +93,7 @@ internal enum class PtiloSettingSection(
         NAVIGATION -> "Dock 布局、Tab 排序、顶部标题栏、第三种气泡与手势"
         CARDS -> "画框尺寸、信息元素、裁剪比例与推荐画师配置"
         READER -> "多图查看引擎、阅读方向、九宫格/轮盘操作绑定与小说阅读器"
-        BROWSE -> "足迹历史、私密收藏与关注、已收藏过滤、小说字数与评论过滤"
+        BROWSE -> "足迹历史、私密收藏与关注、已收藏过滤、瀑布流进度记忆、小说字数与评论过滤"
         QUICK_REVIEW -> "浏览布局、作品来源、已读过滤、批次数量与已读记录重置"
         AI_TRANSLATE -> "漫画/小说云端翻译、AI 标签识别规则与就地过滤"
         MUTE -> s.catMuteSub
@@ -149,6 +149,7 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("收藏后自动插入相关推荐", "在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方并同步推荐历史", "showRelatedWhenStar related star bookmark 相关推荐 关联推荐 收藏 插入", PtiloSettingSection.BROWSE, 2),
     SettingSearchEntry("已收藏作品过滤与自动加载", "榜单、推荐流与搜索结果中过滤已收藏作品，及推荐页自动向下加载", "filter bookmark star auto load 过滤 收藏 榜单 推荐 搜索 自动加载", PtiloSettingSection.BROWSE, 8),
     SettingSearchEntry("小说与评论过滤规则", "小说最小/最大字数限制、标签广告过滤与评论反垃圾", "novel comment filter 小说 评论 过滤 字数 垃圾 广告", PtiloSettingSection.BROWSE, 14),
+    SettingSearchEntry("瀑布流浏览进度与记忆", "记住瀑布流阅读位置、悬浮继续浏览胶囊恢复方式与清除进度", "feed progress checkpoint resume 瀑布流 浏览 进度 记忆 继续浏览 断点 接力", PtiloSettingSection.BROWSE, 18),
     SettingSearchEntry("关于 Ptilo 与开源协议", "版本号、Tomato / Shaft / NeriPlayer 致谢与 GPL-3.0", "about version license gpl 关于 协议", PtiloSettingSection.ABOUT, 0)
 )
 

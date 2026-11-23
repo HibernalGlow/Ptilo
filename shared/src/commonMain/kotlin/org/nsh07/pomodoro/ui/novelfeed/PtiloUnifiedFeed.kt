@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.PtiloAdaptiveSocialFeed
 import org.nsh07.pomodoro.ui.PtiloFeedProgressController
 import org.nsh07.pomodoro.ui.PtiloIllustFeedLayout
+import org.nsh07.pomodoro.ui.PtiloResumeProgressBanner
 import org.nsh07.pomodoro.ui.ViewportChangeEffect
 import org.nsh07.pomodoro.ui.rememberSocialImagePage
 import org.nsh07.pomodoro.ui.PtiloIllustMasonryCard
@@ -242,10 +243,25 @@ fun PtiloUnifiedFeedLayout(
                 }
             } else null
 
+            val effectiveViewportChange: ((Int, Int) -> Unit)? = if (progressController != null || onViewportChange != null) {
+                { index, offset ->
+                    progressController?.onViewportChanged(index, offset)
+                    onViewportChange?.invoke(index, offset)
+                }
+            } else null
+
+            Box(modifier = modifier.fillMaxSize()) {
             when {
                 layoutMode == FeedLayoutMode.MASONRY -> {
                     val state = rememberLazyStaggeredGridState(initialViewport.first, initialViewport.second)
-                    ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
+                    LaunchedEffect(state, progressController) {
+                        if (progressController != null) {
+                            progressController.scrollToIndex = { index, offsetRatio ->
+                                state.animateScrollToItem(index, (offsetRatio * 500).toInt())
+                            }
+                        }
+                    }
+                    ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, effectiveViewportChange)
                     UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
                         val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
                         last != null && last >= state.layoutInfo.totalItemsCount - 6
@@ -256,7 +272,7 @@ fun PtiloUnifiedFeedLayout(
                         contentPadding = padding,
                         horizontalArrangement = arrangement,
                         verticalItemSpacing = spacing,
-                        modifier = modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize()
                     ) {
                         if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
                         items(
@@ -375,8 +391,18 @@ fun PtiloUnifiedFeedLayout(
                     }
                 }
             }
+
+            if (progressController != null) {
+                PtiloResumeProgressBanner(
+                    controller = progressController,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp)
+                )
+            }
         }
     }
+}
 }
 
 @Composable

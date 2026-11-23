@@ -284,7 +284,11 @@ internal fun IllustInspectorPane(
                             onClose = onClose,
                             defaultSpotlightExpanded = defaultSpotlightForContext,
                             spotlightContextLabel = spotlightContext.displayName,
-                            onToggleDefaultSpotlight = onToggleDefaultSpotlight
+                            onToggleDefaultSpotlight = onToggleDefaultSpotlight,
+                            contentLayout = settings.artworkDetail.detailContentLayout,
+                            onChangeContentLayout = { nextLayout ->
+                                onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailContentLayout = nextLayout)))
+                            }
                         )
                     }
                 }
@@ -719,7 +723,27 @@ internal fun IllustInspectorPane(
                                     0.85f
                                 }
                                 val sidebar = presentationStyle == DetailPresentationStyle.SIDE_PANEL
-                                if (presentationStyle == DetailPresentationStyle.FLOATING_CENTER) {
+                                if (settings.artworkDetail.detailContentLayout == org.ptilo.core.domain.DetailContentLayout.SPHERICAL_CAP) {
+                                    org.nsh07.pomodoro.ui.spherical.SphericalCapIllustInspector(
+                                        illust = displayIllust, detailTags = displayTags, detailCaption = displayCaption,
+                                        pageUrls = pageUrls, activePageIndex = activePageIndex,
+                                        relatedItems = relatedItems, relatedStatus = relatedStatus,
+                                        comments = displayComments, commentsStatus = commentsStatus,
+                                        bookmarked = bookmarked, isWatchLater = isWatchLater,
+                                        settings = settings, isPhone = isPhone,
+                                        showContainerControls = isPhone || presentationStyle == DetailPresentationStyle.FLOATING_CENTER,
+                                        presentationStyle = presentationStyle, sidebarSide = sidebarSide,
+                                        onChangeStyle = onChangeStyle,
+                                        onSwitchToClassic = {
+                                            onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailContentLayout = org.ptilo.core.domain.DetailContentLayout.CLASSIC)))
+                                        },
+                                        onSelectPage = { if (activeIllust.id == illust.id) activePageIndex = it },
+                                        onOpenViewer = onOpenViewer, onOpenArtist = onOpenArtist,
+                                        onSelectRelated = onSelectRelated, onTagClick = onTagClick,
+                                        onBookmark = onBookmark, onDownload = onDownload,
+                                        onOpenComments = openComments, onClose = onClose
+                                    )
+                                } else if (presentationStyle == DetailPresentationStyle.FLOATING_CENTER) {
                                     FloatingCenterIllustInspector(
                                         illust = displayIllust,
                                         detailTags = displayTags,

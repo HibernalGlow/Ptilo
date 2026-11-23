@@ -29,7 +29,9 @@ internal fun IllustInspectorHeader(
     artworkTabs: (@Composable () -> Unit)? = null,
     defaultSpotlightExpanded: Boolean = false,
     spotlightContextLabel: String? = null,
-    onToggleDefaultSpotlight: ((Boolean) -> Unit)? = null
+    onToggleDefaultSpotlight: ((Boolean) -> Unit)? = null,
+    contentLayout: org.ptilo.core.domain.DetailContentLayout = org.ptilo.core.domain.DetailContentLayout.CLASSIC,
+    onChangeContentLayout: ((org.ptilo.core.domain.DetailContentLayout) -> Unit)? = null
 ) {
     val headerBadgeShape = rememberRoleMorphShape(
         role = ExpressiveShapeRole.FEATURE_BADGE,
@@ -88,6 +90,12 @@ internal fun IllustInspectorHeader(
                     onToggleDefault = onToggleDefaultSpotlight,
                     contextLabel = spotlightContextLabel,
                     compactIconOnly = true
+                )
+            }
+            if (onChangeContentLayout != null) {
+                DetailContentLayoutToggleButton(
+                    contentLayout = contentLayout,
+                    onChangeContentLayout = onChangeContentLayout
                 )
             }
             if (!isPhone && presentationStyle == DetailPresentationStyle.SIDE_PANEL) {

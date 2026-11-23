@@ -2,7 +2,9 @@ package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
@@ -10,6 +12,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.ptilo.core.domain.DetailContentLayout
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import tomato.shared.generated.resources.Res
@@ -108,5 +112,35 @@ internal fun DetailStyleSwitcher(
                 )
             }
         }
+    }
+}
+
+/**
+ * 详情内部排布一键切换按钮：在任意外层容器（左侧栏 / 右侧栏 / 悬浮居中 / 圆顶展开）内，
+ * 一键切换「经典布局」与「球冠空间」，二者完全正交共存。
+ */
+@Composable
+internal fun DetailContentLayoutToggleButton(
+    contentLayout: DetailContentLayout,
+    onChangeContentLayout: (DetailContentLayout) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isSpherical = contentLayout == DetailContentLayout.SPHERICAL_CAP
+    Surface(
+        onClick = {
+            onChangeContentLayout(
+                if (isSpherical) DetailContentLayout.CLASSIC else DetailContentLayout.SPHERICAL_CAP
+            )
+        },
+        shape = CircleShape,
+        color = if (isSpherical) colorScheme.tertiaryContainer else colorScheme.surfaceContainerHigh,
+        contentColor = if (isSpherical) colorScheme.onTertiaryContainer else colorScheme.onSurfaceVariant,
+        modifier = modifier
+    ) {
+        Text(
+            text = if (isSpherical) "经典" else "球冠",
+            style = typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
     }
 }

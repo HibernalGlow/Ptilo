@@ -573,6 +573,13 @@ internal fun FloatingCenterIllustInspector(
                                         compactIconOnly = true
                                     )
                                     Spacer(Modifier.width(6.dp))
+                                    DetailContentLayoutToggleButton(
+                                        contentLayout = settings.artworkDetail.detailContentLayout,
+                                        onChangeContentLayout = { nextLayout ->
+                                            onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailContentLayout = nextLayout)))
+                                        }
+                                    )
+                                    Spacer(Modifier.width(6.dp))
                                     DetailStyleSwitcher(
                                         presentationStyle = presentationStyle,
                                         sidebarSide = sidebarSide,
@@ -830,6 +837,13 @@ internal fun FloatingCenterIllustInspector(
                                         compactIconOnly = true
                                     )
                                 }
+
+                                DetailContentLayoutToggleButton(
+                                    contentLayout = settings.artworkDetail.detailContentLayout,
+                                    onChangeContentLayout = { nextLayout ->
+                                        onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailContentLayout = nextLayout)))
+                                    }
+                                )
 
                                 if (!isPhone) {
                                     DetailStyleSwitcher(
