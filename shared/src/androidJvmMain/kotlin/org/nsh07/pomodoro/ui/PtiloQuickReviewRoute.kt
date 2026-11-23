@@ -37,6 +37,7 @@ import org.ptilo.core.application.statistics.StatisticsUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.recall.RecallItemKey
 import org.nsh07.pomodoro.ui.recall.PtiloArtistRecallRoute
 import org.nsh07.pomodoro.ui.recall.isArtistReview
 import org.nsh07.pomodoro.ui.recall.loadContextualWorkBatch
@@ -145,6 +146,16 @@ internal fun PtiloQuickReviewRoute(
     fun tracking() = workspaceSession?.pager?.session?.let { session ->
         runtime.engine.trackingContext(session, queryText = request?.parameter("query").orEmpty())
     }
+    suspend fun trackDecision(key: RecallItemKey, skipped: Boolean) {
+        val context = tracking() ?: return
+        // A telemetry failure must never hide or roll back the reading decision or its undo token.
+        try {
+            runtime.activityUseCases.recordCommittedDecision(accountId, key, context, skipped = skipped)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
+    }
     val batch = state.batch
     // Cloud-synced batches can carry ID-only placeholders; hydrate the focused work on demand.
     val focused = batch?.displayWorks?.getOrNull(batch.currentIndex)
@@ -237,8 +248,17 @@ internal fun PtiloQuickReviewRoute(
                                     ReviewResult(store.pageState(accountId))
                                 }
                                 QuickReviewAction.CompleteBatch -> {
-                                    val count = quickReviewTransaction { it.markBatchRead(accountId) }
+                                    val keys = quickReviewTransaction { store ->
+                                        val current = store.currentBatch(accountId)
+                                        if (current == null || current.id != previous.batch?.id) emptyList()
+                                        else {
+                                            store.markBatchRead(accountId)
+                                            current.works.map { RecallItemKey.artwork(it.id) } + current.novels.map { RecallItemKey.novel(it.id) }
+                                        }
+                                    }
+                                    val count = keys.size
                                     invalidateReviewMarks()
+                                    keys.forEach { trackDecision(it, skipped = false) }
                                     if (settings.ptiloExtensions.completeBatchAdvances) {
                                         val next = nextBatch()
                                         ReviewResult(next, notice = "已完成本批 $count 件，进入下一批")
@@ -254,6 +274,7 @@ internal fun PtiloQuickReviewRoute(
                         } ?: return@launch
                         undoToken = result.undoToken
                         workspaceSession?.legacyUndoToken = result.undoToken
+                        result.decision?.let { trackDecision(it, skipped = action == QuickReviewAction.Skip) }
                         result.openWork?.let { work -> tracking()?.let { runtime.activityUseCases.recordArtworkOpen(accountId, work, tracking = it) } }
                         state = result.state
                         if (isForeground) {
@@ -338,7 +359,8 @@ private data class ReviewResult(
     val undoToken: QuickReviewUndoToken? = null,
     val openWork: IllustSummaryDto? = null,
     val notice: String? = null,
-    val openNovel: NovelSummaryDto? = null
+    val openNovel: NovelSummaryDto? = null,
+    val decision: RecallItemKey? = null
 )
 
 private fun QuickReviewStore.applyAction(
@@ -387,7 +409,10 @@ private fun QuickReviewStore.applyAction(
         QuickReviewAction.CompleteBatch -> error("This command is handled before updating the active work.")
     }
     if (action in listOf(QuickReviewAction.Read, QuickReviewAction.Skip, QuickReviewAction.Undo)) invalidateReviewMarks()
-    return ReviewResult(pageState(accountId, nextToken != null), nextToken, openWork, notice, openNovel)
+    val decision = if (action == QuickReviewAction.Read || action == QuickReviewAction.Skip) {
+        if (batch.media == QuickReviewMedia.NOVELS) RecallItemKey.novel(work.id) else RecallItemKey.artwork(work.id)
+    } else null
+    return ReviewResult(pageState(accountId, nextToken != null), nextToken, openWork, notice, openNovel, decision)
 }
 
 internal fun QuickReviewStore.pageState(accountId: Long?, canUndo: Boolean = false): QuickReviewPageState {

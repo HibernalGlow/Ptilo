@@ -457,6 +457,7 @@ object StatisticsAggregator {
         for (ev in scopedEvents) {
             val sid = ev.sourceId.trim()
             if (sid.isEmpty()) continue
+            if (ev.eventType == BehaviorEventType.RECALL_READ || ev.eventType == BehaviorEventType.RECALL_SKIP) continue
             val acc = map.getOrPut(sid) { MutableSourceCount() }
             when (ev.eventType) {
                 BehaviorEventType.RECOMMEND_IMPRESSION -> acc.impressions++

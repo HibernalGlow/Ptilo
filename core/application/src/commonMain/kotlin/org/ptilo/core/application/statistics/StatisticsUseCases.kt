@@ -7,6 +7,8 @@ import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.TaskRepository
 import org.ptilo.core.domain.currentTimeMillis
 import org.ptilo.core.domain.randomUuidString
+import org.ptilo.core.domain.recall.RecallItemKey
+import org.ptilo.core.domain.recall.RecallTrackingContext
 import org.ptilo.core.domain.statistics.BehaviorEvent
 import org.ptilo.core.domain.statistics.BehaviorEventType
 import org.ptilo.core.domain.statistics.DiscoverySource
@@ -211,6 +213,28 @@ class StatisticsUseCases(
                 sessionId = sessionId,
                 sourceId = sourceId,
                 recallSessionId = recallSessionId
+            )
+        )
+    }
+
+    fun recordRecallDecision(
+        accountId: Long?,
+        key: RecallItemKey,
+        tracking: RecallTrackingContext,
+        skipped: Boolean
+    ) {
+        if (activeAccountId() != (accountId ?: 0L)) return
+        statisticsRepository.recordEvent(
+            BehaviorEvent(
+                accountId = accountId ?: 0L,
+                eventType = if (skipped) BehaviorEventType.RECALL_SKIP else BehaviorEventType.RECALL_READ,
+                workId = key.contentId.toLongOrNull() ?: 0L,
+                workType = key.contentType,
+                source = tracking.discoverySource,
+                queryText = tracking.queryText,
+                sessionId = sessionId,
+                sourceId = tracking.sourceId,
+                recallSessionId = tracking.recallSessionId
             )
         )
     }

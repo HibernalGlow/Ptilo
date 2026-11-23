@@ -15,7 +15,9 @@ enum class BehaviorEventType {
     FOLLOW_USER,
     UNFOLLOW_USER,
     ARTIST_PROFILE_VISIT,
-    SESSION_HEARTBEAT
+    SESSION_HEARTBEAT,
+    RECALL_READ,
+    RECALL_SKIP
 }
 
 @Serializable
