@@ -19,6 +19,13 @@ import kotlin.math.pow
 import kotlin.math.sign
 import kotlin.math.sin
 
+internal enum class CornerWedgePosition {
+    TOP_LEFT,
+    TOP_RIGHT,
+    BOTTOM_LEFT,
+    BOTTOM_RIGHT
+}
+
 /**
  * Wear OS Material 3 Expressive 10 瓣花饼（Cookie / Scallop）形状。
  */
@@ -60,9 +67,47 @@ internal fun SuperellipseSquircleShape(exponent: Float = 4.2f): Shape = GenericS
 }
 
 /**
+ * Material 3 Expressive 四角弧形箭头/角楔（Arrow / Corner Boomerang）：
+ * 外角贴合容器四角，内斜边呈深内凹圆弧朝向球冠中心，将矩形视口的四个角雕琢成椭圆球面轮廓。
+ */
+internal fun ExpressiveCornerArrowShape(position: CornerWedgePosition): Shape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    val outerR = min(w, h) * 0.44f
+    val tipR = min(w, h) * 0.16f
+
+    // 先在标准 TOP_LEFT 坐标系构造，再按位置镜像
+    fun mapX(x: Float): Float = when (position) {
+        CornerWedgePosition.TOP_LEFT, CornerWedgePosition.BOTTOM_LEFT -> x
+        CornerWedgePosition.TOP_RIGHT, CornerWedgePosition.BOTTOM_RIGHT -> w - x
+    }
+    fun mapY(y: Float): Float = when (position) {
+        CornerWedgePosition.TOP_LEFT, CornerWedgePosition.TOP_RIGHT -> y
+        CornerWedgePosition.BOTTOM_LEFT, CornerWedgePosition.BOTTOM_RIGHT -> h - y
+    }
+
+    moveTo(mapX(outerR), mapY(0f))
+    lineTo(mapX(w - tipR), mapY(0f))
+    // 右上尖端圆滑收口
+    quadraticTo(mapX(w), mapY(0f), mapX(w * 0.92f), mapY(h * 0.24f))
+    // 内斜边：深内凹贝塞尔弧，贴合椭圆球冠外缘
+    cubicTo(
+        mapX(w * 0.62f), mapY(h * 0.44f),
+        mapX(w * 0.44f), mapY(h * 0.62f),
+        mapX(w * 0.24f), mapY(h * 0.92f)
+    )
+    // 左下尖端圆滑收口
+    quadraticTo(mapX(0f), mapY(h), mapX(0f), mapY(h - tipR))
+    lineTo(mapX(0f), mapY(outerR))
+    // 左上外角大圆角
+    quadraticTo(mapX(0f), mapY(0f), mapX(outerR), mapY(0f))
+    close()
+}
+
+/**
  * 液态形变有机卡片轮廓：
  * 支持四角独立自适应边缘圆角，以及四条边独立的「内凹 (<0) / 外凸 (>0)」贝塞尔畸变，
- * 模拟组件在主图矩形与视口外缘之间被挤压产生的液态包裹形变。
+ * 模拟组件在主图矩形与椭圆球冠外缘之间被挤压产生的液态包裹形变。
  */
 internal class LiquidDeformedCardShape(
     private val radii: CornerRadiiDp,
@@ -80,11 +125,10 @@ internal class LiquidDeformedCardShape(
         val br = with(density) { radii.bottomEnd.dp.toPx() }.coerceIn(4f, maxR)
         val bl = with(density) { radii.bottomStart.dp.toPx() }.coerceIn(4f, maxR)
 
-        // 外凸 (>0) 需要略微内缩基线以便弧顶刚好贴齐边界；内凹 (<0) 则直接向内弯曲
-        val topBow = with(density) { deformation.topBow.dp.toPx() }.coerceIn(-h * 0.18f, h * 0.12f)
-        val rightBow = with(density) { deformation.rightBow.dp.toPx() }.coerceIn(-w * 0.18f, w * 0.12f)
-        val bottomBow = with(density) { deformation.bottomBow.dp.toPx() }.coerceIn(-h * 0.18f, h * 0.12f)
-        val leftBow = with(density) { deformation.leftBow.dp.toPx() }.coerceIn(-w * 0.18f, w * 0.12f)
+        val topBow = with(density) { deformation.topBow.dp.toPx() }.coerceIn(-h * 0.14f, h * 0.11f)
+        val rightBow = with(density) { deformation.rightBow.dp.toPx() }.coerceIn(-w * 0.14f, w * 0.11f)
+        val bottomBow = with(density) { deformation.bottomBow.dp.toPx() }.coerceIn(-h * 0.14f, h * 0.11f)
+        val leftBow = with(density) { deformation.leftBow.dp.toPx() }.coerceIn(-w * 0.14f, w * 0.11f)
 
         val insetT = if (topBow > 0f) topBow * 0.55f else 0f
         val insetR = if (rightBow > 0f) rightBow * 0.55f else 0f
@@ -97,23 +141,14 @@ internal class LiquidDeformedCardShape(
         val b = (h - insetB).coerceAtLeast(t + 4f)
 
         val path = Path().apply {
-            // 起点：左上角右端
             moveTo(l + tl, t)
-            // 顶边：负值内凹 (y 增大)，正值外凸 (y 减小)
             quadraticTo((l + r) * 0.5f, t - topBow, r - tr, t)
-            // 右上角
             quadraticTo(r, t, r, t + tr)
-            // 右边：负值内凹 (x 减小)，正值外凸 (x 增大)
             quadraticTo(r + rightBow, (t + b) * 0.5f, r, b - br)
-            // 右下角
             quadraticTo(r, b, r - br, b)
-            // 底边：负值内凹 (y 减小)，正值外凸 (y 增大)
             quadraticTo((l + r) * 0.5f, b + bottomBow, l + bl, b)
-            // 左下角
             quadraticTo(l, b, l, b - bl)
-            // 左边：负值内凹 (x 增大)，正值外凸 (x 减小)
             quadraticTo(l - leftBow, (t + b) * 0.5f, l, t + tl)
-            // 左上角
             quadraticTo(l, t, l + tl, t)
             close()
         }

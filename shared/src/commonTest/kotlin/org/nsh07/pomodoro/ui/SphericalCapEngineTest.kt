@@ -1,6 +1,7 @@
 package org.nsh07.pomodoro.ui
 
 import org.nsh07.pomodoro.ui.spherical.DefaultSphericalNodeSpecs
+import org.nsh07.pomodoro.ui.spherical.SPHERICAL_MAX_LAT_RAD
 import org.nsh07.pomodoro.ui.spherical.SPHERICAL_MAX_LON_RAD
 import org.nsh07.pomodoro.ui.spherical.SphericalCapPreset
 import org.nsh07.pomodoro.ui.spherical.SphericalNodeId
@@ -42,8 +43,8 @@ class SphericalCapEngineTest {
     }
 
     @Test
-    fun fourSideSurroundFillsTopLeftRightBottomWithConcaveHeroDeformation() {
-        val nodes = projectSphericalCapLayout(
+    fun heroDominatesAtRestWhileRimNodesCompressAndExpandWhenFocused() {
+        val atRest = projectSphericalCapLayout(
             specs = DefaultSphericalNodeSpecs,
             coords = presetNodeCoords(SphericalCapPreset.ARTWORK_FIRST),
             viewLonRad = 0f,
@@ -54,40 +55,55 @@ class SphericalCapEngineTest {
             illustAspectRatio = 1536f / 2184f,
             hasMultiPage = false
         )
-        val hero = nodes.first { it.spec.id == SphericalNodeId.ARTWORK }
-        val top = nodes.first { it.slot == SphericalOrbitSlot.TOP }
-        val left = nodes.first { it.slot == SphericalOrbitSlot.LEFT }
-        val right = nodes.first { it.slot == SphericalOrbitSlot.RIGHT }
-        val botLeft = nodes.first { it.slot == SphericalOrbitSlot.BOTTOM_LEFT }
+        val heroRest = atRest.first { it.spec.id == SphericalNodeId.ARTWORK }
+        val leftRest = atRest.first { it.slot == SphericalOrbitSlot.LEFT }
+        val rightRest = atRest.first { it.slot == SphericalOrbitSlot.RIGHT }
+        val actionsRest = atRest.first { it.slot == SphericalOrbitSlot.ACTIONS_BAR }
+        val botRightRest = atRest.first { it.slot == SphericalOrbitSlot.BOTTOM_RIGHT }
 
-        assertTrue(top.centerY < hero.centerY, "TOP slot must sit above hero")
-        assertTrue(left.centerX < hero.centerX, "LEFT slot must sit left of hero")
-        assertTrue(right.centerX > hero.centerX, "RIGHT slot must sit right of hero")
-        assertTrue(botLeft.centerY > hero.centerY, "BOTTOM slot must sit below hero")
+        // Hero gets huge area at rest (>78% of viewport width) and ACTIONS is an in-space node
+        assertTrue(heroRest.widthDp >= 340f, "Hero should occupy vast majority of width at rest")
+        assertTrue(heroRest.heightDp >= 480f, "Hero should occupy large vertical area at rest")
+        assertEquals(SphericalNodeId.ACTIONS, actionsRest.spec.id)
+        assertTrue(leftRest.widthDp <= 40f && rightRest.widthDp <= 40f, "Side edges compress tightly at rest")
+        assertTrue(leftRest.deformation.rightBow < 0f && rightRest.deformation.leftBow < 0f)
 
-        // Edges facing hero bend concave (< 0), outer edges bend convex (> 0)
-        assertTrue(left.deformation.rightBow < 0f && left.deformation.leftBow > 0f)
-        assertTrue(right.deformation.leftBow < 0f && right.deformation.rightBow > 0f)
-        assertTrue(top.deformation.bottomBow < 0f && top.deformation.topBow > 0f)
-        assertTrue(botLeft.deformation.topBow < 0f && botLeft.deformation.bottomBow > 0f)
+        // Dragging right edge into focus expands Tags dramatically and shrinks Hero
+        val focusedRight = projectSphericalCapLayout(
+            specs = DefaultSphericalNodeSpecs,
+            coords = presetNodeCoords(SphericalCapPreset.ARTWORK_FIRST),
+            viewLonRad = SPHERICAL_MAX_LON_RAD * 0.9f,
+            viewLatRad = 0f,
+            viewportWidthDp = 440f,
+            viewportHeightDp = 820f,
+            isPhone = false,
+            illustAspectRatio = 1536f / 2184f,
+            hasMultiPage = false
+        )
+        val rightExpanded = focusedRight.first { it.slot == SphericalOrbitSlot.RIGHT }
+        assertTrue(rightExpanded.widthDp > rightRest.widthDp * 4f, "Focused right edge must expand dramatically")
 
-        // Zero pairwise overlap
-        for (i in nodes.indices) {
-            for (j in i + 1 until nodes.size) {
-                val a = nodes[i]
-                val b = nodes[j]
-                val overlapX = (a.widthDp + b.widthDp) * 0.5f - abs(a.centerX - b.centerX)
-                val overlapY = (a.heightDp + b.heightDp) * 0.5f - abs(a.centerY - b.centerY)
-                assertTrue(overlapX <= 0.1f || overlapY <= 0.1f, "Nodes ${a.spec.id} and ${b.spec.id} must not overlap")
-            }
-        }
+        // Dragging bottom into focus expands Comments dramatically
+        val focusedBottom = projectSphericalCapLayout(
+            specs = DefaultSphericalNodeSpecs,
+            coords = presetNodeCoords(SphericalCapPreset.ARTWORK_FIRST),
+            viewLonRad = 0f,
+            viewLatRad = SPHERICAL_MAX_LAT_RAD * 0.9f,
+            viewportWidthDp = 440f,
+            viewportHeightDp = 820f,
+            isPhone = false,
+            illustAspectRatio = 1536f / 2184f,
+            hasMultiPage = false
+        )
+        val botRightExpanded = focusedBottom.first { it.slot == SphericalOrbitSlot.BOTTOM_RIGHT }
+        assertTrue(botRightExpanded.heightDp > botRightRest.heightDp * 1.8f, "Focused bottom must expand for full comments")
     }
 
     @Test
-    fun customSlotSwapRepositionsModulesCleanly() {
+    fun customSlotSwapSupportsInSpaceActionsNode() {
         val customSlots = defaultSphericalSlotAssignment().toMutableMap().apply {
-            put(SphericalOrbitSlot.TOP, SphericalNodeId.TAGS)
-            put(SphericalOrbitSlot.RIGHT, SphericalNodeId.ARTIST)
+            put(SphericalOrbitSlot.RIGHT, SphericalNodeId.ACTIONS)
+            put(SphericalOrbitSlot.ACTIONS_BAR, SphericalNodeId.TAGS)
         }
         val nodes = projectSphericalCapLayout(
             specs = DefaultSphericalNodeSpecs,
@@ -99,8 +115,8 @@ class SphericalCapEngineTest {
             isPhone = false,
             slotAssignment = customSlots
         )
-        assertEquals(SphericalOrbitSlot.TOP, nodes.first { it.spec.id == SphericalNodeId.TAGS }.slot)
-        assertEquals(SphericalOrbitSlot.RIGHT, nodes.first { it.spec.id == SphericalNodeId.ARTIST }.slot)
+        assertEquals(SphericalOrbitSlot.RIGHT, nodes.first { it.spec.id == SphericalNodeId.ACTIONS }.slot)
+        assertEquals(SphericalOrbitSlot.ACTIONS_BAR, nodes.first { it.spec.id == SphericalNodeId.TAGS }.slot)
     }
 
     @Test

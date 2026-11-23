@@ -21,7 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -45,9 +44,6 @@ import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 import tomato.shared.generated.resources.keyboard_arrow_right
 
-/**
- * Wear OS Material 3 Expressive 多色调色板（在暗色画布上与 Tomato 动态配色和谐共存）。
- */
 internal data class SphericalExpressivePalette(
     val heroBg: Color,
     val violetSurface: Color,
@@ -114,7 +110,7 @@ internal fun rememberSphericalExpressivePalette(): SphericalExpressivePalette = 
 }
 
 /**
- * 纯净满幅主图节点：严格匹配画作纵横比，无底部按钮占高、无两侧黑边。
+ * 纯净满幅主图节点：严格贴合画作纵横比，初始焦点在主图时最大化呈现，拖离焦点时收缩让位。
  */
 @Composable
 internal fun SphericalArtworkNode(
@@ -164,115 +160,102 @@ internal fun SphericalArtworkNode(
 }
 
 /**
- * 独立浮动 Wear OS M3E 操作岛：收藏（10 瓣花饼形变）、稍后再看、下载、全屏，
- * 悬浮于球冠画布之上且支持自由拖拽停靠，不占据主图内部布局。
+ * 球冠空间内的液态操作按钮节点（收藏花饼 / 稍后再看 / 下载 / 全屏）：
+ * 参与空间挤压、边缘形变与自定义换位，小组件式自适应图标/文案密度。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun SphericalFloatingActionDock(
+internal fun SphericalActionsNode(
     bookmarked: Boolean,
     isWatchLater: Boolean,
     palette: SphericalExpressivePalette,
     onBookmark: () -> Unit,
     onToggleWatchLater: () -> Unit,
     onDownload: () -> Unit,
-    onOpenViewer: () -> Unit,
-    modifier: Modifier = Modifier
+    onOpenViewer: () -> Unit
 ) {
     val cookieShape = remember { ScallopedCookieShape(lobes = 10, amplitude = 0.055f) }
     val squircleShape = remember { SuperellipseSquircleShape(4.2f) }
     val bmScale by animateFloatAsState(
         targetValue = if (bookmarked) 1.07f else 1f,
         animationSpec = motionScheme.fastSpatialSpec(),
-        label = "floating_bm_scale"
+        label = "inspace_bm_scale"
     )
     val bmRot by animateFloatAsState(
         targetValue = if (bookmarked) 18f else 0f,
         animationSpec = motionScheme.defaultSpatialSpec(),
-        label = "floating_bm_rot"
+        label = "inspace_bm_rot"
     )
     val bmBg by animateColorAsState(
         targetValue = if (bookmarked) palette.roseBright else palette.roseContainer,
-        label = "floating_bm_bg"
+        label = "inspace_bm_bg"
     )
 
-    Surface(
-        shape = CircleShape,
-        color = Color(0xDF10121C),
-        shadowElevation = 10.dp,
-        modifier = modifier.shadow(10.dp, CircleShape, clip = false)
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().background(Color(0xFF131521)).padding(horizontal = 8.dp, vertical = 5.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .graphicsLayer {
-                        scaleX = bmScale
-                        scaleY = bmScale
-                        rotationZ = bmRot
-                    }
-                    .clip(if (bookmarked) cookieShape else squircleShape)
-                    .background(bmBg)
-                    .clickable(onClick = onBookmark),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                    contentDescription = if (bookmarked) "取消收藏" else "收藏",
-                    tint = if (bookmarked) palette.roseOn else palette.roseText,
-                    modifier = Modifier.size(17.dp).graphicsLayer { rotationZ = -bmRot }
-                )
-            }
+        val isVertical = maxHeight > maxWidth * 1.2f
+        val compactIcons = maxWidth < 210.dp || maxHeight < 42.dp
+        val btnSize = if (isVertical) (maxWidth - 8.dp).coerceIn(22.dp, 38.dp) else (maxHeight - 6.dp).coerceIn(26.dp, 38.dp)
 
-            Surface(
-                onClick = onToggleWatchLater,
-                shape = if (isWatchLater) RoundedCornerShape(10.dp, 20.dp, 10.dp, 20.dp) else CircleShape,
-                color = if (isWatchLater) palette.tealBright else palette.tealSurface,
-                contentColor = if (isWatchLater) palette.tealOn else palette.tealText,
-                modifier = Modifier.height(34.dp)
+        if (isVertical) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp)
+                Box(
+                    modifier = Modifier.size(btnSize).graphicsLayer { scaleX = bmScale; scaleY = bmScale; rotationZ = bmRot }
+                        .clip(if (bookmarked) cookieShape else squircleShape).background(bmBg).clickable(onClick = onBookmark),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painter = painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border),
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = if (isWatchLater) "已稍看" else "稍后再看",
-                        style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
-                    )
+                    Icon(painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border), contentDescription = "收藏", tint = if (bookmarked) palette.roseOn else palette.roseText, modifier = Modifier.size((btnSize * 0.48f).coerceAtLeast(12.dp)).graphicsLayer { rotationZ = -bmRot })
+                }
+                Surface(onClick = onToggleWatchLater, shape = CircleShape, color = if (isWatchLater) palette.tealBright else palette.tealSurface, contentColor = if (isWatchLater) palette.tealOn else palette.tealText, modifier = Modifier.size(btnSize)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border), contentDescription = "稍后再看", modifier = Modifier.size((btnSize * 0.46f).coerceAtLeast(12.dp))) }
+                }
+                Surface(onClick = onDownload, shape = CircleShape, color = palette.violetContainer, contentColor = palette.violetText, modifier = Modifier.size(btnSize)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(painterResource(Res.drawable.download), contentDescription = "下载", modifier = Modifier.size((btnSize * 0.46f).coerceAtLeast(12.dp))) }
+                }
+                Surface(onClick = onOpenViewer, shape = CircleShape, color = palette.skyContainer, contentColor = palette.skyText, modifier = Modifier.size(btnSize)) {
+                    Box(contentAlignment = Alignment.Center) { Text("⤢", fontSize = 12.sp, fontWeight = FontWeight.Black) }
                 }
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Surface(
-                    onClick = onDownload,
-                    shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp),
-                    color = palette.violetContainer,
-                    contentColor = palette.violetText,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(painterResource(Res.drawable.download), contentDescription = "下载原图", modifier = Modifier.size(15.dp))
+        } else {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier.size(btnSize).graphicsLayer { scaleX = bmScale; scaleY = bmScale; rotationZ = bmRot }
+                            .clip(if (bookmarked) cookieShape else squircleShape).background(bmBg).clickable(onClick = onBookmark),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border), contentDescription = if (bookmarked) "取消收藏" else "收藏", tint = if (bookmarked) palette.roseOn else palette.roseText, modifier = Modifier.size((btnSize * 0.48f).coerceAtLeast(13.dp)).graphicsLayer { rotationZ = -bmRot })
+                    }
+                    Surface(
+                        onClick = onToggleWatchLater,
+                        shape = if (isWatchLater) RoundedCornerShape(10.dp, 18.dp, 10.dp, 18.dp) else CircleShape,
+                        color = if (isWatchLater) palette.tealBright else palette.tealSurface,
+                        contentColor = if (isWatchLater) palette.tealOn else palette.tealText,
+                        modifier = Modifier.height(btnSize)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = if (compactIcons) 8.dp else 11.dp)) {
+                            Icon(painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border), contentDescription = null, modifier = Modifier.size(14.dp))
+                            if (!compactIcons) {
+                                Text(if (isWatchLater) "已稍看" else "稍后再看", style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 11.sp))
+                            }
+                        }
                     }
                 }
-                Surface(
-                    onClick = onOpenViewer,
-                    shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 18.dp, bottomEnd = 18.dp),
-                    color = palette.skyContainer,
-                    contentColor = palette.skyText,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("⤢", fontSize = 14.sp, fontWeight = FontWeight.Black)
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Surface(onClick = onDownload, shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp), color = palette.violetContainer, contentColor = palette.violetText, modifier = Modifier.size(btnSize)) {
+                        Box(contentAlignment = Alignment.Center) { Icon(painterResource(Res.drawable.download), contentDescription = "下载原图", modifier = Modifier.size(15.dp)) }
+                    }
+                    Surface(onClick = onOpenViewer, shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 18.dp, bottomEnd = 18.dp), color = palette.skyContainer, contentColor = palette.skyText, modifier = Modifier.size(btnSize)) {
+                        Box(contentAlignment = Alignment.Center) { Text("⤢", fontSize = 14.sp, fontWeight = FontWeight.Black) }
                     }
                 }
             }
@@ -286,85 +269,231 @@ internal fun SphericalThumbnailsNode(
     activePageIndex: Int,
     settings: PtiloSettings,
     palette: SphericalExpressivePalette,
+    onFocusSelf: () -> Unit,
     onSelectPage: (Int) -> Unit
 ) {
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(palette.skySurface).padding(6.dp)
-    ) constraints@{
+        modifier = Modifier.fillMaxSize().background(palette.skySurface).clickable(onClick = onFocusSelf).padding(6.dp)
+    ) {
         val isVertical = maxHeight > maxWidth * 1.15f
-        if (isVertical) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
-            ) {
-                Text(
-                    text = "${activePageIndex + 1}/${pageUrls.size.coerceAtLeast(1)}",
-                    style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp),
-                    color = palette.skyBright
-                )
+        val ultraSlim = minOf(maxWidth, maxHeight) < 42.dp
+        if (ultraSlim) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("${activePageIndex + 1}/${pageUrls.size.coerceAtLeast(1)}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), color = palette.skyBright)
+            }
+        } else if (isVertical) {
+            Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
                 pageUrls.take(5).forEachIndexed { idx, url ->
                     val selected = idx == activePageIndex
-                    val corner by animateDpAsState(targetValue = if (selected) 10.dp else 20.dp, label = "v_thumb_r_$idx")
-                    Box(
-                        modifier = Modifier
-                            .size(minOf(this@constraints.maxWidth - 10.dp, 46.dp).coerceAtLeast(28.dp))
-                            .clip(RoundedCornerShape(corner))
-                            .background(if (selected) palette.skyBright else palette.skyContainer)
-                            .padding(if (selected) 2.dp else 0.dp)
-                            .clip(RoundedCornerShape((corner - 2.dp).coerceAtLeast(6.dp)))
-                            .clickable { onSelectPage(idx) }
-                    ) {
-                        PtiloAsyncImage(
-                            url = url,
-                            settings = settings,
-                            contentDescription = "第 ${idx + 1} 页",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                    val corner by animateDpAsState(targetValue = if (selected) 8.dp else 18.dp, label = "v_thumb_r_$idx")
+                    Box(modifier = Modifier.size((maxWidth - 8.dp).coerceIn(22.dp, 46.dp)).clip(RoundedCornerShape(corner)).background(if (selected) palette.skyBright else palette.skyContainer).padding(if (selected) 2.dp else 0.dp).clip(RoundedCornerShape((corner - 2.dp).coerceAtLeast(5.dp))).clickable { onSelectPage(idx) }) {
+                        PtiloAsyncImage(url = url, settings = settings, contentDescription = "第 ${idx + 1} 页", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                 }
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier.size(34.dp).clip(CircleShape).background(palette.skyContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "${activePageIndex + 1}/${pageUrls.size.coerceAtLeast(1)}",
-                        style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp),
-                        color = palette.skyBright
-                    )
+            Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("${activePageIndex + 1}/${pageUrls.size.coerceAtLeast(1)}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), color = palette.skyBright, modifier = Modifier.padding(horizontal = 4.dp))
+                pageUrls.take(4).forEachIndexed { idx, url ->
+                    val selected = idx == activePageIndex
+                    val corner by animateDpAsState(targetValue = if (selected) 8.dp else 16.dp, label = "h_thumb_r_$idx")
+                    Box(modifier = Modifier.size((maxHeight - 8.dp).coerceIn(24.dp, 38.dp)).clip(RoundedCornerShape(corner)).background(if (selected) palette.skyBright else palette.skyContainer).padding(if (selected) 2.dp else 0.dp).clip(RoundedCornerShape((corner - 2.dp).coerceAtLeast(5.dp))).clickable { onSelectPage(idx) }) {
+                        PtiloAsyncImage(url = url, settings = settings, contentDescription = "第 ${idx + 1} 页", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 小组件阶梯式画师节点：
+ * - Micro（贴边极小）：仅四叶草头像按钮；
+ * - Compact（常规条状）：头像 + 画师名 + 主页胶囊；
+ * - Expanded（拖向中心获得大面积）：顶部画师信息 + 下方直接展示该画师作品（或关联作品）画廊，点击直达作品！
+ */
+@Composable
+internal fun SphericalArtistNode(
+    illust: IllustSummaryDto,
+    relatedItems: List<IllustSummaryDto>,
+    settings: PtiloSettings,
+    palette: SphericalExpressivePalette,
+    onFocusSelf: () -> Unit,
+    onOpenArtist: () -> Unit,
+    onSelectRelated: (IllustSummaryDto) -> Unit
+) {
+    val cloverShape = remember { Clover4LeafShape(0.088f) }
+    val sameAuthorWorks = remember(illust.authorId, relatedItems) {
+        val own = relatedItems.filter { it.authorId == illust.authorId && it.id != illust.id }
+        if (own.isNotEmpty()) own else relatedItems.filter { it.id != illust.id }
+    }
+    val hasOwnWorks = remember(illust.authorId, relatedItems) {
+        relatedItems.any { it.authorId == illust.authorId && it.id != illust.id }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(palette.tealSurface)) {
+        val micro = maxWidth < 68.dp || maxHeight < 40.dp
+        val expanded = maxHeight >= 118.dp && maxWidth >= 190.dp
+        if (micro) {
+            Box(modifier = Modifier.fillMaxSize().clickable(onClick = onFocusSelf), contentAlignment = Alignment.Center) {
+                val sz = (minOf(maxWidth, maxHeight) - 8.dp).coerceIn(20.dp, 34.dp)
+                Box(modifier = Modifier.size(sz).clip(cloverShape).background(palette.tealBright).padding(1.5.dp)) {
+                    PtiloAuthorAvatar(avatarUrl = illust.authorAvatarUrl, authorName = illust.authorName, settings = settings, size = sz - 3.dp, shape = cloverShape)
+                }
+            }
+        } else if (expanded) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenArtist),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    pageUrls.take(4).forEachIndexed { idx, url ->
-                        val selected = idx == activePageIndex
-                        val corner by animateDpAsState(targetValue = if (selected) 10.dp else 20.dp, label = "h_thumb_r_$idx")
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(corner))
-                                .background(if (selected) palette.skyBright else palette.skyContainer)
-                                .padding(if (selected) 2.dp else 0.dp)
-                                .clip(RoundedCornerShape((corner - 2.dp).coerceAtLeast(6.dp)))
-                                .clickable { onSelectPage(idx) }
-                        ) {
-                            PtiloAsyncImage(
-                                url = url,
-                                settings = settings,
-                                contentDescription = "第 ${idx + 1} 页",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                    Box(modifier = Modifier.size(46.dp).clip(cloverShape).background(palette.tealBright).padding(2.dp)) {
+                        PtiloAuthorAvatar(avatarUrl = illust.authorAvatarUrl, authorName = illust.authorName, settings = settings, size = 42.dp, shape = cloverShape)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(illust.authorName.ifBlank { "画师 #${illust.authorId}" }, style = typography.titleSmall.copy(fontWeight = FontWeight.Black), color = palette.tealText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("UID #${illust.authorId} · ${if (hasOwnWorks) "画师作品" else "更多关联"}", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp), color = palette.tealBright, maxLines = 1)
+                    }
+                    Surface(onClick = onOpenArtist, shape = CircleShape, color = palette.tealBright, contentColor = palette.tealOn) {
+                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("主页", style = typography.labelSmall.copy(fontWeight = FontWeight.Black))
+                            Icon(painterResource(Res.drawable.keyboard_arrow_right), contentDescription = null, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+                if (sameAuthorWorks.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        sameAuthorWorks.take(4).forEach { work ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(palette.tealContainer)
+                                    .clickable { onSelectRelated(work) }
+                            ) {
+                                PtiloAsyncImage(url = work.previewUrl, settings = settings, contentDescription = work.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (maxWidth < 135.dp) {
+            Column(modifier = Modifier.fillMaxSize().clickable(onClick = onOpenArtist).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+                val sz = (maxWidth - 16.dp).coerceIn(32.dp, 48.dp)
+                Box(modifier = Modifier.size(sz).clip(cloverShape).background(palette.tealBright).padding(2.dp)) {
+                    PtiloAuthorAvatar(avatarUrl = illust.authorAvatarUrl, authorName = illust.authorName, settings = settings, size = sz - 4.dp, shape = cloverShape)
+                }
+                Text(illust.authorName.ifBlank { "画师" }, style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), color = palette.tealText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else {
+            val slimH = maxHeight < 58.dp
+            Row(
+                modifier = Modifier.fillMaxSize().clickable(onClick = if (slimH) onFocusSelf else onOpenArtist).padding(horizontal = 10.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val sz = (maxHeight - 10.dp).coerceIn(26.dp, 44.dp)
+                Box(modifier = Modifier.size(sz).clip(cloverShape).background(palette.tealBright).padding(1.5.dp)) {
+                    PtiloAuthorAvatar(avatarUrl = illust.authorAvatarUrl, authorName = illust.authorName, settings = settings, size = sz - 3.dp, shape = cloverShape)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(illust.authorName.ifBlank { "画师 #${illust.authorId}" }, style = if (slimH) typography.labelMedium.copy(fontWeight = FontWeight.Black) else typography.titleSmall.copy(fontWeight = FontWeight.Black), color = palette.tealText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!slimH) {
+                        Text("UID #${illust.authorId}", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp), color = palette.tealBright, maxLines = 1)
+                    }
+                }
+                Surface(onClick = onOpenArtist, shape = CircleShape, color = palette.tealBright, contentColor = palette.tealOn) {
+                    Row(modifier = Modifier.padding(horizontal = if (slimH) 8.dp else 10.dp, vertical = if (slimH) 3.dp else 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("主页", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp))
+                        Icon(painterResource(Res.drawable.keyboard_arrow_right), contentDescription = null, modifier = Modifier.size(13.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 小组件阶梯式作品信息节点：
+ * - Micro（贴边极小）：仅 `♥ 6256` 按钮微标；
+ * - Compact（中等）：收藏徽标 + 标题；
+ * - Expanded（获得大面积）：完整标题、可滚动作品简介、分辨率/页数胶囊与柱状热力图。
+ */
+@Composable
+internal fun SphericalInfoNode(
+    illust: IllustSummaryDto,
+    caption: String,
+    palette: SphericalExpressivePalette,
+    onFocusSelf: () -> Unit
+) {
+    val bars = remember(illust.id, illust.totalBookmarks) { listOf(0.38f, 0.56f, 0.74f, 0.96f, 0.80f, 0.58f) }
+
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().background(palette.cocoaSurface).clickable(onClick = onFocusSelf).padding(horizontal = 10.dp, vertical = 9.dp)
+    ) {
+        val micro = maxWidth < 74.dp || maxHeight < 58.dp
+        val compact = maxHeight < 120.dp
+        if (micro) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Surface(shape = CircleShape, color = palette.cocoaBright, contentColor = palette.cocoaOn) {
+                    Text("♥ ${illust.totalBookmarks}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+            }
+        } else if (compact) {
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Surface(shape = CircleShape, color = palette.cocoaBright, contentColor = palette.cocoaOn) {
+                        Text("♥ ${illust.totalBookmarks}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                    }
+                    Text(illust.createDate.take(10), style = typography.labelSmall.copy(fontSize = 9.sp), color = palette.cocoaText.copy(alpha = 0.72f), maxLines = 1)
+                }
+                Text(illust.title.ifBlank { "#${illust.id}" }, style = typography.labelMedium.copy(fontWeight = FontWeight.Black), color = palette.cocoaText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = CircleShape, color = palette.cocoaBright, contentColor = palette.cocoaOn) {
+                        Text("#${illust.id}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                    }
+                    Text(
+                        text = buildString {
+                            if (illust.width > 0 && illust.height > 0) append("${illust.width}×${illust.height} · ")
+                            append(illust.createDate.take(10).ifBlank { "${illust.pageCount}P" })
+                        },
+                        style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                        color = palette.cocoaText.copy(alpha = 0.75f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(illust.title.ifBlank { "无题" }, style = typography.titleSmall.copy(fontWeight = FontWeight.Black), color = palette.cocoaText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (caption.isNotBlank()) {
+                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        Text(caption, style = typography.labelSmall, color = palette.cocoaText.copy(alpha = 0.85f))
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(palette.cocoaContainer).padding(horizontal = 9.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column {
+                        Text(illust.totalBookmarks.toString(), fontSize = 16.sp, fontWeight = FontWeight.Black, color = palette.cocoaBright, lineHeight = 16.sp)
+                        Text("收藏 · ${illust.totalViews}", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp), color = palette.cocoaText.copy(alpha = 0.84f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom, modifier = Modifier.height(22.dp)) {
+                        bars.forEachIndexed { idx, frac ->
+                            Box(modifier = Modifier.width(4.dp).fillMaxHeight(frac).clip(CircleShape).background(if (idx >= 3) palette.cocoaBright else palette.cocoaBright.copy(alpha = 0.30f)))
                         }
                     }
                 }
@@ -374,329 +503,82 @@ internal fun SphericalThumbnailsNode(
 }
 
 /**
- * 响应式画师节点：宽槽位呈现 Wear OS Split-Capsule，窄竖槽位呈现四叶草头像竖向胶囊。
+ * 小组件阶梯式标签节点：
+ * - Micro（贴边极小）：仅 `# N` 竖向小组件按钮；
+ * - Compact：单列紧凑标签；
+ * - Expanded（获得大面积）：完整 Expressive FlowRow，自动展示标签译名（如有）与邻居挤压动效。
  */
-@Composable
-internal fun SphericalArtistNode(
-    illust: IllustSummaryDto,
-    settings: PtiloSettings,
-    palette: SphericalExpressivePalette,
-    onOpenArtist: () -> Unit
-) {
-    val cloverShape = remember { Clover4LeafShape(0.088f) }
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) constraints@{
-        if (maxWidth < 135.dp) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(palette.tealSurface)
-                    .clickable(onClick = onOpenArtist)
-                    .padding(horizontal = 6.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
-            ) {
-                val avatarSize = (this@constraints.maxWidth - 16.dp).coerceIn(34.dp, 54.dp)
-                Box(
-                    modifier = Modifier.size(avatarSize).clip(cloverShape).background(palette.tealBright).padding(2.dp)
-                ) {
-                    PtiloAuthorAvatar(
-                        avatarUrl = illust.authorAvatarUrl,
-                        authorName = illust.authorName,
-                        settings = settings,
-                        size = avatarSize - 4.dp,
-                        shape = cloverShape
-                    )
-                }
-                Text(
-                    text = illust.authorName.ifBlank { "画师" },
-                    style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp),
-                    color = palette.tealText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = palette.tealBright,
-                    contentColor = palette.tealOn
-                ) {
-                    Text(
-                        text = "主页",
-                        style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxSize().background(palette.tealSurface).clickable(onClick = onOpenArtist).padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val avatarSize = (this@constraints.maxHeight - 14.dp).coerceIn(34.dp, 46.dp)
-                Box(
-                    modifier = Modifier.size(avatarSize).clip(cloverShape).background(palette.tealBright).padding(2.dp)
-                ) {
-                    PtiloAuthorAvatar(
-                        avatarUrl = illust.authorAvatarUrl,
-                        authorName = illust.authorName,
-                        settings = settings,
-                        size = avatarSize - 4.dp,
-                        shape = cloverShape
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = illust.authorName.ifBlank { "画师 #${illust.authorId}" },
-                        style = typography.titleSmall.copy(fontWeight = FontWeight.Black),
-                        color = palette.tealText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "UID #${illust.authorId}",
-                        style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
-                        color = palette.tealBright,
-                        maxLines = 1
-                    )
-                }
-                Surface(
-                    onClick = onOpenArtist,
-                    shape = CircleShape,
-                    color = palette.tealBright,
-                    contentColor = palette.tealOn
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("主页", style = typography.labelSmall.copy(fontWeight = FontWeight.Black))
-                        Icon(painterResource(Res.drawable.keyboard_arrow_right), contentDescription = null, modifier = Modifier.size(14.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SphericalInfoNode(
-    illust: IllustSummaryDto,
-    caption: String,
-    palette: SphericalExpressivePalette,
-    onCenterOrExpand: () -> Unit
-) {
-    var expanded by remember(illust.id) { mutableStateOf(false) }
-    val bars = remember(illust.id, illust.totalBookmarks) {
-        listOf(0.38f, 0.56f, 0.74f, 0.96f, 0.80f, 0.58f)
-    }
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.cocoaSurface)
-            .clickable {
-                expanded = !expanded
-                onCenterOrExpand()
-            }
-            .padding(10.dp)
-    ) constraints@{
-        if (maxWidth < 125.dp) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
-            ) {
-                Surface(shape = CircleShape, color = palette.cocoaBright, contentColor = palette.cocoaOn) {
-                    Text(
-                        text = "${illust.totalBookmarks}",
-                        style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp),
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    )
-                }
-                Text(
-                    text = illust.title.ifBlank { "无题" },
-                    style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 11.sp),
-                    color = palette.cocoaText,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    modifier = Modifier.height(26.dp)
-                ) {
-                    bars.take(5).forEachIndexed { idx, frac ->
-                        Box(
-                            modifier = Modifier
-                                .width(4.dp)
-                                .fillMaxHeight(frac)
-                                .clip(CircleShape)
-                                .background(if (idx >= 2) palette.cocoaBright else palette.cocoaBright.copy(alpha = 0.30f))
-                        )
-                    }
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(shape = CircleShape, color = palette.cocoaBright, contentColor = palette.cocoaOn) {
-                        Text(
-                            text = "#${illust.id}",
-                            style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp),
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
-                    }
-                    Text(
-                        text = illust.createDate.take(10).ifBlank { "${illust.pageCount}P" },
-                        style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
-                        color = palette.cocoaText.copy(alpha = 0.75f)
-                    )
-                }
-
-                Text(
-                    text = illust.title.ifBlank { "无题" },
-                    style = typography.titleSmall.copy(fontWeight = FontWeight.Black),
-                    color = palette.cocoaText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (caption.isNotBlank() && this@constraints.maxHeight > 125.dp) {
-                    Text(
-                        text = caption,
-                        style = typography.labelSmall,
-                        color = palette.cocoaText.copy(alpha = 0.82f),
-                        maxLines = if (expanded) 4 else 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(palette.cocoaContainer)
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Column {
-                        Text(
-                            text = illust.totalBookmarks.toString(),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Black,
-                            color = palette.cocoaBright,
-                            lineHeight = 16.sp
-                        )
-                        Text(
-                            text = "收藏 · ${illust.totalViews}",
-                            style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
-                            color = palette.cocoaText.copy(alpha = 0.84f)
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalAlignment = Alignment.Bottom,
-                        modifier = Modifier.height(22.dp)
-                    ) {
-                        bars.forEachIndexed { idx, frac ->
-                            Box(
-                                modifier = Modifier
-                                    .width(4.dp)
-                                    .fillMaxHeight(frac)
-                                    .clip(CircleShape)
-                                    .background(if (idx >= 3) palette.cocoaBright else palette.cocoaBright.copy(alpha = 0.30f))
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SphericalTagsNode(
     illust: IllustSummaryDto,
     detailTags: List<WorkTagDto>,
     palette: SphericalExpressivePalette,
+    onFocusSelf: () -> Unit,
     onTagClick: (String) -> Unit
 ) {
-    val tags = remember(illust.id, detailTags) {
-        if (detailTags.isNotEmpty()) detailTags.map { it.name }.distinct().take(8)
-        else illust.tags.distinct().take(8)
+    val tagPairs = remember(illust.id, detailTags) {
+        if (detailTags.isNotEmpty()) detailTags.distinctBy { it.name }.take(12).map { it.name to it.translatedName.orEmpty() }
+        else illust.tags.distinct().take(12).map { it to "" }
     }
     var selectedIdx by remember(illust.id) { mutableIntStateOf(0) }
 
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(palette.roseSurface).padding(8.dp)
+        modifier = Modifier.fillMaxSize().background(palette.roseSurface).padding(horizontal = 8.dp, vertical = 9.dp)
     ) {
-        val isNarrow = maxWidth < 130.dp
-        if (isNarrow) {
+        val micro = maxWidth < 68.dp || maxHeight < 58.dp
+        val expanded = maxWidth >= 165.dp && maxHeight >= 135.dp
+        if (micro) {
+            Column(
+                modifier = Modifier.fillMaxSize().clickable(onClick = onFocusSelf),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
+            ) {
+                Surface(shape = CircleShape, color = palette.roseContainer, contentColor = palette.roseBright) {
+                    Text("#${tagPairs.size}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                }
+                if (maxHeight > 110.dp) {
+                    tagPairs.take(3).forEachIndexed { idx, _ ->
+                        Box(modifier = Modifier.width(10.dp).height(if (idx == 0) 18.dp else 10.dp).clip(CircleShape).background(if (idx == 0) palette.roseBright else palette.roseContainer))
+                    }
+                }
+            }
+        } else if (maxWidth < 140.dp) {
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
+                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
             ) {
-                Text("TAGS", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 9.sp), color = palette.roseBright)
-                tags.forEachIndexed { idx, tag ->
+                Text("TAGS · ${tagPairs.size}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 9.sp), color = palette.roseBright)
+                tagPairs.forEachIndexed { idx, (tag, _) ->
                     val selected = idx == selectedIdx
-                    val corner by animateDpAsState(targetValue = if (selected) 10.dp else 18.dp, label = "v_tag_r_$idx")
                     Surface(
                         onClick = { if (selected) onTagClick(tag) else selectedIdx = idx },
-                        shape = RoundedCornerShape(corner),
+                        shape = RoundedCornerShape(if (selected) 10.dp else 18.dp),
                         color = if (selected) palette.roseBright else palette.roseContainer,
                         contentColor = if (selected) palette.roseOn else palette.roseText,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "#$tag",
-                            style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
-                        )
+                        Text("#$tag", style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp))
                     }
                 }
             }
         } else {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("TAGS", style = typography.labelSmall.copy(fontWeight = FontWeight.Black), color = palette.roseBright)
-                    Text("${tags.size} 项", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = palette.roseText.copy(alpha = 0.78f))
+                    Text("${tagPairs.size} 项", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = palette.roseText.copy(alpha = 0.78f))
                 }
                 FlowRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    tags.forEachIndexed { idx, tag ->
+                    tagPairs.forEachIndexed { idx, (tag, translated) ->
                         val selected = idx == selectedIdx
-                        val nudgeX by animateDpAsState(
-                            targetValue = when {
-                                idx == selectedIdx - 1 -> (-2).dp
-                                idx == selectedIdx + 1 -> 2.dp
-                                else -> 0.dp
-                            },
-                            label = "tag_nudge_$idx"
-                        )
+                        val nudgeX by animateDpAsState(targetValue = when { idx == selectedIdx - 1 -> (-2).dp; idx == selectedIdx + 1 -> 2.dp; else -> 0.dp }, label = "tag_nudge_$idx")
                         val corner by animateDpAsState(targetValue = if (selected) 10.dp else 18.dp, label = "tag_r_$idx")
+                        val labelText = if (expanded && translated.isNotBlank() && translated != tag) "#$tag · $translated" else "#$tag"
                         Surface(
                             onClick = { if (selected) onTagClick(tag) else selectedIdx = idx },
                             shape = RoundedCornerShape(corner),
@@ -704,13 +586,7 @@ internal fun SphericalTagsNode(
                             contentColor = if (selected) palette.roseOn else palette.roseText,
                             modifier = Modifier.offset(x = nudgeX)
                         ) {
-                            Text(
-                                text = "#$tag",
-                                style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 11.sp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = if (selected) 10.dp else 8.dp, vertical = 4.dp)
-                            )
+                            Text(labelText, style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = if (selected) 11.dp else 8.dp, vertical = 5.dp))
                         }
                     }
                 }
@@ -719,112 +595,97 @@ internal fun SphericalTagsNode(
     }
 }
 
+/**
+ * 小组件阶梯式相关推荐节点：
+ * - Micro（贴边极小）：3-4 个微缩多形状圆点按钮；
+ * - Compact：单列或单行多形状缩略图；
+ * - Expanded（拖向中心获得大面积）：2 列丰富网格画廊，展示作品多形状封面、标题与收藏数！
+ */
 @Composable
 internal fun SphericalRelatedNode(
     relatedItems: List<IllustSummaryDto>,
     status: InspectorLoadStatus,
     settings: PtiloSettings,
     palette: SphericalExpressivePalette,
+    onFocusSelf: () -> Unit,
     onSelectRelated: (IllustSummaryDto) -> Unit
 ) {
     val cloverShape = remember { Clover4LeafShape(0.088f) }
     val cookieShape = remember { ScallopedCookieShape(lobes = 10, amplitude = 0.055f) }
 
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(palette.violetSurface).padding(8.dp)
-    ) constraints@{
+        modifier = Modifier.fillMaxSize().background(palette.violetSurface).padding(7.dp)
+    ) {
+        val micro = maxWidth < 68.dp || maxHeight < 58.dp
+        val expanded = maxWidth >= 165.dp && maxHeight >= 155.dp
         val isVertical = maxHeight > maxWidth * 1.15f
+
         if (relatedItems.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = if (status == InspectorLoadStatus.Loading) "加载中" else "推荐",
-                    style = typography.labelSmall,
-                    color = palette.violetText.copy(alpha = 0.72f)
-                )
+            Box(Modifier.fillMaxSize().clickable(onClick = onFocusSelf), contentAlignment = Alignment.Center) {
+                Text(if (status == InspectorLoadStatus.Loading) "…" else "✦ 推荐", style = typography.labelSmall, color = palette.violetBright)
+            }
+        } else if (micro) {
+            Column(
+                modifier = Modifier.fillMaxSize().clickable(onClick = onFocusSelf),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
+            ) {
+                val dotSize = (minOf(maxWidth, maxHeight) - 10.dp).coerceIn(18.dp, 32.dp)
+                relatedItems.take(if (maxHeight > 120.dp) 4 else 1).forEachIndexed { idx, item ->
+                    val shape = when (idx % 3) { 0 -> CircleShape; 1 -> cloverShape; else -> cookieShape }
+                    Box(modifier = Modifier.size(dotSize).clip(shape).background(palette.violetContainer)) {
+                        PtiloAsyncImage(url = item.previewUrl, settings = settings, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        } else if (expanded) {
+            Column(modifier = Modifier.fillMaxSize().padding(3.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("相关推荐", style = typography.titleSmall.copy(fontWeight = FontWeight.Black), color = palette.violetText)
+                    Text("${relatedItems.size} 作品", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = palette.violetBright)
+                }
+                Column(
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    relatedItems.take(6).chunked(2).forEachIndexed { rowIdx, pair ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEachIndexed { colIdx, item ->
+                                val idx = rowIdx * 2 + colIdx
+                                val shape = when (idx % 3) { 0 -> RoundedCornerShape(22.dp); 1 -> cloverShape; else -> cookieShape }
+                                Column(
+                                    modifier = Modifier.weight(1f).clickable { onSelectRelated(item) },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(palette.violetContainer)) {
+                                        PtiloAsyncImage(url = item.previewUrl, settings = settings, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    }
+                                    Text(item.title.ifBlank { item.authorName }, style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp), color = palette.violetText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         } else if (isVertical) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
-            ) {
-                val itemSize = (this@constraints.maxWidth - 10.dp).coerceIn(38.dp, 68.dp)
-                val maxItems = ((this@constraints.maxHeight.value - 24f) / (itemSize.value + 10f)).toInt().coerceIn(2, 4)
+            Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically)) {
+                val itemSize = (maxWidth - 12.dp).coerceIn(40.dp, 76.dp)
+                val maxItems = ((maxHeight.value - 20f) / (itemSize.value + 10f)).toInt().coerceIn(2, 4)
                 relatedItems.take(maxItems).forEachIndexed { idx, item ->
-                    val shape = when (idx % 3) {
-                        0 -> CircleShape
-                        1 -> cloverShape
-                        else -> cookieShape
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(itemSize)
-                            .clip(shape)
-                            .background(palette.violetContainer)
-                            .clickable { onSelectRelated(item) }
-                    ) {
-                        PtiloAsyncImage(
-                            url = item.previewUrl,
-                            settings = settings,
-                            contentDescription = item.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                    val shape = when (idx % 3) { 0 -> CircleShape; 1 -> cloverShape; else -> cookieShape }
+                    Box(modifier = Modifier.size(itemSize).clip(shape).background(palette.violetContainer).clickable { onSelectRelated(item) }) {
+                        PtiloAsyncImage(url = item.previewUrl, settings = settings, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                 }
             }
         } else {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("相关推荐", style = typography.labelMedium.copy(fontWeight = FontWeight.Black), color = palette.violetText)
-                    Text("${relatedItems.size}", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = palette.violetBright)
-                }
-                Row(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    relatedItems.take(3).forEachIndexed { idx, item ->
-                        val shape = when (idx) {
-                            0 -> CircleShape
-                            1 -> cloverShape
-                            else -> cookieShape
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f).clickable { onSelectRelated(item) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1f)
-                                    .clip(shape)
-                                    .background(palette.violetContainer)
-                            ) {
-                                PtiloAsyncImage(
-                                    url = item.previewUrl,
-                                    settings = settings,
-                                    contentDescription = item.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            Text(
-                                text = item.authorName.ifBlank { item.title.ifBlank { "#${item.id}" } },
-                                style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp),
-                                color = palette.violetText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+            Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                relatedItems.take(3).forEachIndexed { idx, item ->
+                    val shape = when (idx) { 0 -> CircleShape; 1 -> cloverShape; else -> cookieShape }
+                    Box(modifier = Modifier.weight(1f).aspectRatio(1f).clip(shape).background(palette.violetContainer).clickable { onSelectRelated(item) }) {
+                        PtiloAsyncImage(url = item.previewUrl, settings = settings, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                 }
             }
@@ -832,99 +693,68 @@ internal fun SphericalRelatedNode(
     }
 }
 
+/**
+ * 小组件阶梯式评论节点：
+ * - Micro（被挤到边缘极小）：退化为一个简洁的 `💬 16` 小组件按钮（点击即拉向中心展开）；
+ * - Compact：计数徽标 + 首条评论预览；
+ * - Expanded（拖向中心获得大面积）：完整可滚动评论列表（最多 4 行正文）+ 顶部快捷入口。
+ */
 @Composable
 internal fun SphericalCommentsNode(
     comments: List<IllustCommentDto>,
     status: InspectorLoadStatus,
     palette: SphericalExpressivePalette,
+    onFocusSelf: () -> Unit,
     onOpenFullComments: (Long?) -> Unit
 ) {
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF1B1829)).padding(9.dp)
+        modifier = Modifier.fillMaxSize().background(Color(0xFF1B1829)).padding(horizontal = 10.dp, vertical = 9.dp)
     ) {
-        val isNarrow = maxWidth < 125.dp
-        if (isNarrow) {
-            Column(
-                modifier = Modifier.fillMaxSize().clickable { onOpenFullComments(null) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
-            ) {
+        val micro = maxWidth < 74.dp || maxHeight < 58.dp
+        val compact = maxHeight < 118.dp
+        if (micro) {
+            Box(Modifier.fillMaxSize().clickable(onClick = onFocusSelf), contentAlignment = Alignment.Center) {
                 Surface(shape = CircleShape, color = palette.violetContainer, contentColor = palette.violetBright) {
-                    Text(
-                        text = "评 ${comments.size}",
-                        style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-                comments.take(3).forEachIndexed { idx, c ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (idx % 2 == 0) palette.violetSurface else palette.skySurface,
-                        contentColor = if (idx % 2 == 0) palette.violetText else palette.skyText,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = c.comment,
-                            style = typography.labelSmall.copy(fontSize = 10.sp),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
-                        )
-                    }
+                    Text("💬 ${comments.size}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                 }
             }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenFullComments(null) },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("评论 · ${comments.size}", style = typography.labelMedium.copy(fontWeight = FontWeight.Black), color = palette.violetBright)
-                    Text("全部 →", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = palette.violetText.copy(alpha = 0.8f))
+        } else if (compact) {
+            Column(modifier = Modifier.fillMaxSize().clickable(onClick = onFocusSelf), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = CircleShape, color = palette.violetContainer, contentColor = palette.violetBright) {
+                        Text("评 ${comments.size}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                    }
+                    Text("展开 →", style = typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = palette.violetText.copy(alpha = 0.72f))
                 }
-
+                Text(
+                    text = comments.firstOrNull()?.comment ?: if (status == InspectorLoadStatus.Loading) "加载中..." else "暂无评论",
+                    style = typography.labelSmall,
+                    color = palette.violetText.copy(alpha = 0.86f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth().clickable { onOpenFullComments(null) }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("评论 · ${comments.size}", style = typography.labelMedium.copy(fontWeight = FontWeight.Black), color = palette.violetBright)
+                    Surface(shape = CircleShape, color = palette.violetContainer, contentColor = palette.violetText) {
+                        Text("全部 / 发言 →", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
+                }
                 if (comments.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth().clickable { onOpenFullComments(null) }, contentAlignment = Alignment.Center) {
-                        Text(
-                            text = if (status == InspectorLoadStatus.Loading) "加载评论中..." else "暂无评论，点击发表",
-                            style = typography.labelSmall,
-                            color = palette.violetText.copy(alpha = 0.72f)
-                        )
+                        Text(if (status == InspectorLoadStatus.Loading) "加载评论中..." else "暂无评论，点击发表", style = typography.labelSmall, color = palette.violetText.copy(alpha = 0.72f))
                     }
                 } else {
-                    val scrollState = rememberScrollState()
-                    Column(
-                        modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        comments.take(6).forEachIndexed { idx, c ->
+                    Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        comments.take(10).forEachIndexed { idx, c ->
                             val bg = if (idx % 2 == 0) palette.violetSurface else palette.skySurface
                             val fg = if (idx % 2 == 0) palette.violetText else palette.skyText
-                            Surface(
-                                onClick = { onOpenFullComments(c.id) },
-                                shape = RoundedCornerShape(15.dp),
-                                color = bg,
-                                contentColor = fg,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = c.userName.ifBlank { "用户" },
-                                        style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp),
-                                        color = if (idx % 2 == 0) palette.violetBright else palette.skyBright,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = c.comment,
-                                        style = typography.labelSmall,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                            Surface(onClick = { onOpenFullComments(c.id) }, shape = RoundedCornerShape(16.dp), color = bg, contentColor = fg, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(c.userName.ifBlank { "用户" }, style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), color = if (idx % 2 == 0) palette.violetBright else palette.skyBright, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(c.comment, style = typography.labelSmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
