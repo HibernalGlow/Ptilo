@@ -499,7 +499,8 @@ internal fun SearchPage(
     }
 
     PtiloScrollAwayHeader(
-        enabled = windowTier != PtiloWindowTier.DESKTOP,
+        // 桌面档同样让页头随内容滚走：固定页头会把结果流锁在自己的区域里滚动。
+        enabled = true,
         resetKey = listOf(mode, query, showSearchResults, isLocalTab),
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {

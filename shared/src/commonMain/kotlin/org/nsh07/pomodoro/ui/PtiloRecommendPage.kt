@@ -147,7 +147,8 @@ fun PtiloRecommendPage(
     )
 
     PtiloScrollAwayHeader(
-        enabled = windowTier != PtiloWindowTier.DESKTOP,
+        // 桌面档同样让页头随内容滚走：固定页头会把瀑布流锁在自己的区域里滚动。
+        enabled = true,
         resetKey = pagerState.currentPage to lens,
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
