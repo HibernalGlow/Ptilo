@@ -36,7 +36,6 @@ import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
-import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.bookmark
@@ -47,12 +46,12 @@ import tomato.shared.generated.resources.globe
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.info
 import tomato.shared.generated.resources.menu
-import tomato.shared.generated.resources.open_in_browser
 import tomato.shared.generated.resources.palette
 import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.view_day
 import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
+import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
 
 private enum class PtiloSettingSection(
     val icon: DrawableResource
@@ -252,33 +251,13 @@ fun PtiloSettingsScreen(
                         )
                     },
                     actions = {
-                        if (onMinimizeBubble != null || onCloseBubble != null) {
-                            if (onMinimizeBubble != null) {
-                                FilledTonalIconButton(
-                                    onClick = onMinimizeBubble,
-                                    shapes = IconButtonDefaults.shapes(),
-                                    modifier = Modifier.padding(end = if (onCloseBubble != null) 4.dp else 8.dp).size(38.dp)
-                                ) {
-                                    Icon(painterResource(Res.drawable.arrow_down), contentDescription = "收起为气泡")
-                                }
-                            }
-                            if (onCloseBubble != null) {
-                                FilledTonalIconButton(
-                                    onClick = onCloseBubble,
-                                    shapes = IconButtonDefaults.shapes(),
-                                    modifier = Modifier.padding(end = 8.dp).size(38.dp)
-                                ) {
-                                    Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
-                                }
-                            }
-                        } else if (onPopOutToBubble != null) {
-                            FilledTonalIconButton(
-                                onClick = onPopOutToBubble,
-                                shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.padding(end = 8.dp).size(38.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.open_in_browser), contentDescription = "转为悬浮气泡")
-                            }
+                        PtiloDisableSelection {
+                            PtiloSpecialPanelBubbleActions(
+                                onPopOutToBubble = onPopOutToBubble,
+                                onMinimizeBubble = onMinimizeBubble,
+                                onCloseBubble = onCloseBubble,
+                                modifier = Modifier.padding(end = 8.dp)
+                            )
                         }
                     },
                     colors = topBarColors

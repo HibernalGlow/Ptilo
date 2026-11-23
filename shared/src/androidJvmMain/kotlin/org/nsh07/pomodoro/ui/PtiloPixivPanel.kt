@@ -340,9 +340,12 @@ fun PtiloMainScreen(
         }
     }
 
+    val isSearchBubbleActive = workspaceManager.isWorkspaceFocused &&
+        workspaceManager.activeWorkspace?.specialPanelKind == SpecialPanelKind.SEARCH
+    val isSearchActive = activeTab == PtiloTab.SEARCH || isSearchBubbleActive
     val presetChecks = rememberSearchPresetChecks(
         pixivUseCases = pixivUseCases,
-        inSearch = activeTab == PtiloTab.SEARCH,
+        inSearch = isSearchActive,
         accountId = activeAccountId,
         presetCount = settings.searchPresets.size,
         collected = collectionBinding.summaries.keys,
@@ -351,8 +354,8 @@ fun PtiloMainScreen(
         showMessage = { snackbarMessage = it }
     )
 
-    LaunchedEffect(activeTab, activeAccountId) {
-        if (activeTab == PtiloTab.SEARCH && activeAccountId != null && searchOptions == null) {
+    LaunchedEffect(isSearchActive, activeAccountId) {
+        if (isSearchActive && activeAccountId != null && searchOptions == null) {
             searchOptions = pixivUseCases.getSearchOptions()
         }
     }
@@ -594,20 +597,24 @@ fun PtiloMainScreen(
                     activeTab = PtiloTab.SETTINGS
                 }
             }
-            val popOutSearchToBubble: () -> Unit = {
-                workspaceManager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
-                if (activeTab == PtiloTab.SEARCH) {
-                    activeTab = quickBackTab
+            val popOutSearchToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) {
+                {
+                    workspaceManager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
+                    if (activeTab == PtiloTab.SEARCH && PtiloTab.SEARCH !in visibleTabs && quickBackTab != PtiloTab.SEARCH) {
+                        activeTab = quickBackTab
+                    }
                 }
-            }
-            val popOutSettingsToBubble: () -> Unit = {
-                workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
-                if (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS) {
-                    meSubDest = MeSubDestination.ROOT
-                } else if (activeTab == PtiloTab.SETTINGS) {
-                    activeTab = quickBackTab
+            } else null
+            val popOutSettingsToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) {
+                {
+                    workspaceManager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
+                    if (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS) {
+                        meSubDest = MeSubDestination.ROOT
+                    } else if (activeTab == PtiloTab.SETTINGS && PtiloTab.SETTINGS !in visibleTabs && quickBackTab != PtiloTab.SETTINGS) {
+                        activeTab = quickBackTab
+                    }
                 }
-            }
+            } else null
             val openTopBarAccount = { if (authStatus?.authenticated == true && authStatus?.activeAccount != null) showPersonalProfile = true else showAuthDialog = true }
             val quickSync = rememberPtiloQuickSyncController(activeAccountId, settings, { settings = it; settingsRepository.save(it) }, { snackbarMessage = it })
             val collapsedTopBarActions = if (useMobileCollapsibleTopBar) buildCollapsedTopBarActions(activeTab, settings, activeDownloadCount, authStatus, openTopBarSearch, openTopBarQuickReview, openTopBarDownloads, openTopBarSettings, openTopBarAccount, quickSync.isSyncing, quickSync.triggerSync) { mobileTopBarScrollState.expand(); Unit } else null

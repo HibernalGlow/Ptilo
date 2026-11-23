@@ -85,7 +85,7 @@ class SpecialPanelWorkspaceTest {
         // Second back: collapses to feed
         manager.navigateBackInWorkspace()
         assertFalse(manager.isWorkspaceFocused)
-        assertNull(manager.selectedWorkspaceId)
+        assertEquals(search.workspaceId, manager.selectedWorkspaceId)
         // Workspace remains preserved in list
         assertEquals(1, manager.workspaces.size)
     }
@@ -100,7 +100,7 @@ class SpecialPanelWorkspaceTest {
         // Back collapses directly to feed without extra intermediate detail steps
         manager.navigateBackInWorkspace()
         assertFalse(manager.isWorkspaceFocused)
-        assertNull(manager.selectedWorkspaceId)
+        assertEquals(settings.workspaceId, manager.selectedWorkspaceId)
         assertEquals(1, manager.workspaces.size)
     }
 

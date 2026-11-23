@@ -41,13 +41,9 @@ import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.theme.CustomColors.topBarColors
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
-import org.ptilo.core.domain.PtiloSettings
-import org.ptilo.core.domain.SearchSortType
+import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
-import tomato.shared.generated.resources.arrow_down
-import tomato.shared.generated.resources.clear
-import tomato.shared.generated.resources.open_in_browser
 import tomato.shared.generated.resources.query_stats
 
 /**
@@ -280,34 +276,15 @@ private fun SearchHeaderActionMock(
             fillWidth = true,
             modifier = Modifier.weight(1f)
         )
-        if (inBubble) {
-            FilledTonalIconButton(
-                onClick = onMinimize,
-                shapes = IconButtonDefaults.shapes(),
-                modifier = Modifier.size(38.dp)
-            ) {
-                Icon(painterResource(Res.drawable.arrow_down), contentDescription = "收起为气泡")
-            }
-            FilledTonalIconButton(
-                onClick = onClose,
-                shapes = IconButtonDefaults.shapes(),
-                modifier = Modifier.size(38.dp)
-            ) {
-                Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
-            }
-        } else {
-            FilledTonalIconButton(
-                onClick = onPopOut,
-                shapes = IconButtonDefaults.shapes(),
-                modifier = Modifier.size(38.dp)
-            ) {
-                Icon(painterResource(Res.drawable.open_in_browser), contentDescription = "转为悬浮气泡")
-            }
-        }
+        PtiloSpecialPanelBubbleActions(
+            onPopOutToBubble = if (!inBubble) onPopOut else null,
+            onMinimizeBubble = if (inBubble) onMinimize else null,
+            onCloseBubble = if (inBubble) onClose else null
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsHeaderActionMock(
     inBubble: Boolean,
@@ -339,30 +316,12 @@ private fun SettingsHeaderActionMock(
             )
         },
         actions = {
-            if (inBubble) {
-                FilledTonalIconButton(
-                    onClick = onMinimize,
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.padding(end = 4.dp).size(38.dp)
-                ) {
-                    Icon(painterResource(Res.drawable.arrow_down), contentDescription = "收起为气泡")
-                }
-                FilledTonalIconButton(
-                    onClick = onClose,
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.padding(end = 8.dp).size(38.dp)
-                ) {
-                    Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
-                }
-            } else {
-                FilledTonalIconButton(
-                    onClick = onPopOut,
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.padding(end = 8.dp).size(38.dp)
-                ) {
-                    Icon(painterResource(Res.drawable.open_in_browser), contentDescription = "转为悬浮气泡")
-                }
-            }
+            PtiloSpecialPanelBubbleActions(
+                onPopOutToBubble = if (!inBubble) onPopOut else null,
+                onMinimizeBubble = if (inBubble) onMinimize else null,
+                onCloseBubble = if (inBubble) onClose else null,
+                modifier = Modifier.padding(end = 8.dp)
+            )
         },
         colors = topBarColors
     )
