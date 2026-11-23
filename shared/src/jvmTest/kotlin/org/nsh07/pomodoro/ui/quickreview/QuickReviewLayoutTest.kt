@@ -32,6 +32,7 @@ class QuickReviewLayoutTest {
     @Test
     fun phoneHeaderIsCompactScrollsAwayAndBottomBarExposesAllActions() = runComposeUiTest {
         val actions = mutableStateListOf<String>()
+        val transferredViewports = mutableStateListOf<Pair<Int, Int>?>()
         val works = (1L..16L).map { id ->
             IllustSummaryDto(
                 id = id,
@@ -88,7 +89,10 @@ class QuickReviewLayoutTest {
                         onMinimize = { actions += "MINIMIZE" },
                         onClose = { actions += "CLOSE" },
                         isBubble = true,
-                        onTogglePresentation = { actions += "TOGGLE_PRESENTATION" },
+                        onTogglePresentation = {
+                            transferredViewports += it
+                            actions += "TOGGLE_PRESENTATION"
+                        },
                         topBarTrailingSlot = {
                             Text("B", modifier = Modifier.testTag("quick_review_bubble_slot"))
                         }
@@ -125,6 +129,7 @@ class QuickReviewLayoutTest {
         onNodeWithTag("quick_review_minimize").performClick()
         onNodeWithTag("quick_review_close").performClick()
         onNodeWithTag("quick_review_presentation_toggle").performClick()
+        assertEquals(listOf(0 to 0), transferredViewports.toList())
         assertEquals(
             listOf("PreviousBatch", "NextBatch", "CompleteBatch", "MINIMIZE", "CLOSE", "TOGGLE_PRESENTATION"),
             actions.toList()

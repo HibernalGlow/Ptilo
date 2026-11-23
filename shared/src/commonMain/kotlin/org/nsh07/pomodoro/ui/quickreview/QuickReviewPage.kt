@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +56,9 @@ import androidx.compose.ui.zIndex
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.ExpressiveShapeRole
 import org.nsh07.pomodoro.ui.FeedLayoutDestination
+import org.nsh07.pomodoro.ui.FeedViewportCapture
 import org.nsh07.pomodoro.ui.LocalExpressiveShapeProvider
+import org.nsh07.pomodoro.ui.LocalFeedViewportCapture
 import org.nsh07.pomodoro.ui.LocalPtiloUpdateFeedLayout
 import org.nsh07.pomodoro.ui.PtiloExpressiveIconAction
 import org.nsh07.pomodoro.ui.PtiloFeedLayoutSwitch
@@ -132,7 +135,7 @@ internal fun QuickReviewPage(
     onMinimize: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     isBubble: Boolean = false,
-    onTogglePresentation: (() -> Unit)? = null,
+    onTogglePresentation: ((Pair<Int, Int>?) -> Unit)? = null,
     topBarTrailingSlot: (@Composable () -> Unit)? = null,
     bottomBarTrailingSlot: (@Composable () -> Unit)? = null,
     onUpdateSettings: (PtiloSettings) -> Unit = {}
@@ -177,6 +180,7 @@ internal fun QuickReviewPage(
     }
 
     val activeBatch = batch?.takeIf { it.totalItemCount > 0 }
+    val viewportCapture = remember(activeBatch?.id) { FeedViewportCapture() }
     val reviewLens = when (activeBatch?.media) {
         QuickReviewMedia.ILLUSTRATIONS -> PtiloMediaLens.PICTURES
         QuickReviewMedia.NOVELS -> PtiloMediaLens.NOVELS
@@ -203,33 +207,39 @@ internal fun QuickReviewPage(
                     enabled = enabled,
                     onOpenSettings = { showOptions = true },
                     isBubble = isBubble,
-                    onTogglePresentation = onTogglePresentation,
+                    onTogglePresentation = onTogglePresentation?.let { toggle ->
+                        { toggle(viewportCapture.read?.invoke()) }
+                    },
                     topBarTrailingSlot = topBarTrailingSlot
                 )
             },
             content = {
                 if (activeBatch != null) {
-                    androidx.compose.runtime.key(activeBatch.id) { FollowingImageMarks(accountId, activeBatch.works) {
-                        PtiloUnifiedFeedLayout(
-                            lens = reviewLens,
-                            illustItems = activeBatch.works,
-                            novelSnapshot = novelSnapshot,
-                            settings = settings,
-                            layoutMode = settings.ptiloExtensions.quickReviewFeedLayout,
-                            selectedIllustId = selectedIllustId,
-                            bottomPadding = feedBottomPadding,
-                            minCardWidth = gridMinDp,
-                            spacing = spacing,
-                            onSelectIllust = onSelectIllust,
-                            onQuickDownload = onQuickDownload,
-                            onOpenNovel = onOpenNovel,
-                            onOpenAuthor = onOpenAuthor,
-                            onSearchTag = onSearchTag,
-                            initialViewport = activeBatch.scrollIndex to activeBatch.scrollOffset,
-                            onViewportChange = { index, offset -> onAction(QuickReviewCommand.SaveViewport(index, offset)) },
-                            modifier = Modifier.fillMaxSize().testTag("quick_review_feed")
-                        )
-                    } }
+                    CompositionLocalProvider(LocalFeedViewportCapture provides viewportCapture) {
+                        androidx.compose.runtime.key(activeBatch.id) {
+                            FollowingImageMarks(accountId, activeBatch.works) {
+                                PtiloUnifiedFeedLayout(
+                                    lens = reviewLens,
+                                    illustItems = activeBatch.works,
+                                    novelSnapshot = novelSnapshot,
+                                    settings = settings,
+                                    layoutMode = settings.ptiloExtensions.quickReviewFeedLayout,
+                                    selectedIllustId = selectedIllustId,
+                                    bottomPadding = feedBottomPadding,
+                                    minCardWidth = gridMinDp,
+                                    spacing = spacing,
+                                    onSelectIllust = onSelectIllust,
+                                    onQuickDownload = onQuickDownload,
+                                    onOpenNovel = onOpenNovel,
+                                    onOpenAuthor = onOpenAuthor,
+                                    onSearchTag = onSearchTag,
+                                    initialViewport = activeBatch.scrollIndex to activeBatch.scrollOffset,
+                                    onViewportChange = { index, offset -> onAction(QuickReviewCommand.SaveViewport(index, offset)) },
+                                    modifier = Modifier.fillMaxSize().testTag("quick_review_feed")
+                                )
+                            }
+                        }
+                    }
                 } else {
                     QuickReviewStart(
                         state = state,
