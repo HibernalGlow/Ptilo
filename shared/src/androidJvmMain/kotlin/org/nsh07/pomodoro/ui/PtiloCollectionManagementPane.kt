@@ -16,7 +16,7 @@ internal val LocalOpenManagedBookmark = staticCompositionLocalOf<((IllustSummary
 internal fun PtiloCollectionManagementPane(settings: PtiloSettings, bottomPadding: Dp, onBack: (() -> Unit)?) {
     var showMutes by rememberSaveable { mutableStateOf(false) }
     val header: @Composable () -> Unit = {
-        ManagementChoices(listOf("收藏", "屏蔽"), if (showMutes) 1 else 0) { showMutes = it == 1 }
+        ExplorerNavigation(listOf("收藏", "屏蔽"), if (showMutes) 1 else 0) { showMutes = it == 1 }
     }
     if (showMutes) {
         MuteSettingsDetailPane(settings, bottomPadding, onBack, header)
