@@ -85,6 +85,12 @@ internal fun IllustInspectorPane(
     var activePageIndex by remember(illust.id) {
         mutableIntStateOf(PtiloIllustPageMemory.consume(illust.id) ?: 0)
     }
+    LaunchedEffect(illust.id, PtiloIllustPageMemory.tapSequence) {
+        val tappedPage = PtiloIllustPageMemory.consumeTap(illust.id)
+        if (tappedPage != null) {
+            activePageIndex = tappedPage.coerceIn(0, (pageUrls.size - 1).coerceAtLeast(0))
+        }
+    }
     ObserveReadVisit(illust.id, onFailure = onMessage)
     if (activePageIndex > 0 && activePageIndex in pageUrls.indices) {
         ObserveReadVisit(illust.id, page = activePageIndex, onFailure = onMessage)
@@ -112,17 +118,21 @@ internal fun IllustInspectorPane(
         showFullComments = true
     }
     var userTopHeightRatio by remember(illust.id) { mutableStateOf<Float?>(null) }
-    val defaultSpotlightForContext = settings.artworkDetail.isMediaSpotlightDefault(spotlightContext)
+    val spotlightProfile = settings.artworkDetail.currentSpotlightProfile
+    val defaultSpotlightForContext = spotlightProfile.isDefaultFor(spotlightContext)
     val spotlightState = rememberDetailMediaSpotlightState(
         artworkKey = illust.id to spotlightContext,
         defaultExpanded = defaultSpotlightForContext,
-        hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-        hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-        isPhone = isPhone
+        hoverToRestore = spotlightProfile.hoverToRestore,
+        hoverRestoreDelayMs = spotlightProfile.hoverRestoreDelayMs,
+        isPhone = isPhone,
+        seamlessExit = spotlightProfile.seamlessExit
     )
     val onToggleDefaultSpotlight: (Boolean) -> Unit = { enabled ->
         spotlightState.syncDefaultExpanded(enabled)
-        onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.withMediaSpotlightForContext(spotlightContext, enabled)))
+        onUpdateSettings(settings.copy(
+            artworkDetail = settings.artworkDetail.withMediaSpotlightForContext(spotlightContext, enabled, ptiloDockPlatform)
+        ))
     }
     val sendComment: (Long) -> Unit = { targetId ->
         if (commentDraft.isNotBlank() && !postingComment) {
@@ -210,10 +220,35 @@ internal fun IllustInspectorPane(
             onRetry = { scope.launch { runTranslation() } },
         )
     }
+    // 详情面板必须有自身的不透明容器：悬浮居中 / 悬浮侧栏 / 圆顶抽屉在系统里都是覆盖层，
+    // 若不画容器，信息区会直接透出背后的信息流内容，看起来像“莫名其妙的透明背景”。
+    val isFloatingSidePanel = presentationStyle == DetailPresentationStyle.SIDE_PANEL && !sidebarPinned
+    val containerShape = when (presentationStyle) {
+        DetailPresentationStyle.DOME_SHEET -> RoundedCornerShape(
+            topStart = 36.dp,
+            topEnd = 36.dp,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp
+        )
+        DetailPresentationStyle.FLOATING_CENTER, DetailPresentationStyle.SIDE_PANEL -> shapes.extraLargeIncreased
+    }
     CompositionLocalProvider(LocalPtiloTranslateAction provides translateAction) {
         val spotlightProgress = animateSpotlightProgress(spotlightState)
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            // 面板容器层：详情内容本身不再铺底色，容器负责不透明底板、圆角、描边与浮层阴影。
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                shape = containerShape,
+                color = colorScheme.surfaceContainerLow,
+                tonalElevation = if (presentationStyle == DetailPresentationStyle.FLOATING_CENTER || isFloatingSidePanel) 6.dp else 3.dp,
+                shadowElevation = if (presentationStyle == DetailPresentationStyle.FLOATING_CENTER || isFloatingSidePanel) 16.dp else 0.dp,
+                border = if (presentationStyle == DetailPresentationStyle.DOME_SHEET) null else BorderStroke(
+                    width = 1.dp,
+                    color = if (isFloatingSidePanel) colorScheme.primary.copy(alpha = 0.26f)
+                    else colorScheme.outlineVariant.copy(alpha = 0.30f)
+                )
+            ) {}
+            Column(modifier = Modifier.fillMaxSize().clip(containerShape)) {
                 if (artworkTabs != null) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                         artworkTabs()
@@ -621,7 +656,7 @@ internal fun IllustInspectorPane(
                     ) {
                         ProvideDetailSpotlightToolbar(
                             visible = !showFullComments &&
-                                settings.artworkDetail.detailMediaSpotlightShowToolbar &&
+                                spotlightProfile.showToolbar &&
                                 spotlightProgress > 0.35f,
                             illust = displayIllust,
                             pageUrls = pageUrls,
@@ -632,7 +667,10 @@ internal fun IllustInspectorPane(
                             spotlightState = spotlightState,
                             onChangeDock = { nextDock ->
                                 onUpdateSettings(settings.copy(
-                                    artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightToolbarDock = nextDock)
+                                    artworkDetail = settings.artworkDetail.withSpotlightProfile(
+                                        ptiloDockPlatform,
+                                        spotlightProfile.copy(toolbarDock = nextDock)
+                                    )
                                 ))
                             },
                             onSelectPage = { activePageIndex = it },
@@ -727,8 +765,9 @@ internal fun IllustInspectorPane(
                                         imageAspectRatio = imageRatio,
                                         spotlightState = spotlightState,
                                         isPhone = isPhone,
-                                        hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                                        hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+                                        hoverToRestore = spotlightProfile.hoverToRestore,
+                                        hoverRestoreDelayMs = spotlightProfile.hoverRestoreDelayMs,
+                                        seamlessExit = spotlightProfile.seamlessExit,
                                         media = { overlay ->
                                             CompactInspectorMedia(
                                                 illust = displayIllust,

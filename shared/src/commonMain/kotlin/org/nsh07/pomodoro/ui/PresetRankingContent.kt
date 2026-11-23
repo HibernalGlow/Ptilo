@@ -236,7 +236,7 @@ internal fun PresetRankingSummary(
                         ) {
                             if (!archived) {
                                 DropdownMenuItem(
-                                    text = { Text("补采历史范围") },
+                                    text = { Text("自定义采集范围（可不限时间）") },
                                     enabled = !busy,
                                     onClick = { menuExpanded = false; onOpenBackfill() }
                                 )
@@ -332,12 +332,10 @@ internal fun PresetRankingFilters(
     val haptic = LocalHapticFeedback.current
     val motion = motionScheme
     val today = remember { pixivPublicationDay(currentTimeMillis()) }
-    var showCustomDate by remember { mutableStateOf(false) }
-    var fromInput by remember(query.fromDay) { mutableStateOf(query.fromDay.orEmpty()) }
-    var toInput by remember(query.toDay) { mutableStateOf(query.toDay.orEmpty()) }
-
-    val matchedPreset = remember(query.fromDay, query.toDay, today) {
+    val hasEpochRange = query.fromEpochMs != null || query.toEpochMs != null
+    val matchedPreset = remember(query.fromDay, query.toDay, hasEpochRange, today) {
         when {
+            hasEpochRange -> null
             query.fromDay == null && query.toDay == null -> RankTimelinePreset.ALL
             query.toDay == today.toString() -> RankTimelinePreset.entries.firstOrNull { preset ->
                 preset.days != null && query.fromDay == LocalDate.fromEpochDays(today.toEpochDays() - (preset.days - 1)).toString()
@@ -345,7 +343,18 @@ internal fun PresetRankingFilters(
             else -> null
         }
     }
-    val hasCustomDate = (query.fromDay != null || query.toDay != null) && matchedPreset == null
+    val hasCustomDate = (hasEpochRange || query.fromDay != null || query.toDay != null) && matchedPreset == null
+    val customRangeLabel = remember(query.fromDay, query.toDay, query.fromEpochMs, query.toEpochMs, today) {
+        when {
+            hasEpochRange -> {
+                val s = query.fromEpochMs?.let { ExpressiveDateTime.fromEpochMillis(it).toIsoDateTime().removePrefix("${today.year}-") } ?: "起"
+                val e = query.toEpochMs?.let { ExpressiveDateTime.fromEpochMillis(it).toIsoDateTime().removePrefix("${today.year}-") } ?: "今"
+                "$s~$e"
+            }
+            hasCustomDate -> "${query.fromDay?.removePrefix("${today.year}-") ?: "起"}~${query.toDay?.removePrefix("${today.year}-") ?: "今"}"
+            else -> "时间范围"
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // 排序胶囊条 + 现有瀑布流/信息流切换器
@@ -440,64 +449,22 @@ internal fun PresetRankingFilters(
             }
         }
 
-        // 参考搜索页 DurationTimelineTrack 的 Expressive 里程碑时间轴条
+        // 参考搜索页 DurationTimelineTrack 的 Expressive 里程碑时间轴条，右侧按钮打开统一 Expressive 日期时间范围选择器
         PresetRankingTimelineTrack(
             selected = matchedPreset,
             hasCustomDate = hasCustomDate,
-            showCustomDate = showCustomDate,
-            customLabel = if (hasCustomDate) "${query.fromDay?.removePrefix("${today.year}-") ?: "起"}~${query.toDay?.removePrefix("${today.year}-") ?: "今"}" else "指定",
+            showCustomDate = hasCustomDate,
+            customLabel = customRangeLabel,
             onSelectPreset = { preset ->
-                showCustomDate = false
                 if (preset.days == null) {
-                    change(query.copy(fromDay = null, toDay = null))
+                    change(query.copy(fromDay = null, toDay = null, fromEpochMs = null, toEpochMs = null))
                 } else {
                     val start = LocalDate.fromEpochDays(today.toEpochDays() - (preset.days - 1)).toString()
-                    change(query.copy(fromDay = start, toDay = today.toString()))
+                    change(query.copy(fromDay = start, toDay = today.toString(), fromEpochMs = null, toEpochMs = null))
                 }
             },
-            onToggleCustom = { showCustomDate = !showCustomDate }
+            onToggleCustom = dates
         )
-
-        AnimatedVisibility(
-            visible = showCustomDate,
-            enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
-            exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
-        ) {
-            val valid = (fromInput.isBlank() || validRankDate(fromInput)) &&
-                (toInput.isBlank() || validRankDate(toInput)) &&
-                (fromInput.isBlank() || toInput.isBlank() || fromInput <= toInput)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                RankCapsuleInput(
-                    value = fromInput,
-                    placeholder = "起 YYYY-MM-DD",
-                    onValueChange = { fromInput = it.filter { c -> c.isDigit() || c == '-' }.take(10) },
-                    modifier = Modifier.weight(1f)
-                )
-                Text("~", style = typography.labelSmall, color = colorScheme.onSurfaceVariant)
-                RankCapsuleInput(
-                    value = toInput,
-                    placeholder = "止 $today",
-                    onValueChange = { toInput = it.filter { c -> c.isDigit() || c == '-' }.take(10) },
-                    modifier = Modifier.weight(1f)
-                )
-                FilledTonalButton(
-                    enabled = valid,
-                    onClick = {
-                        showCustomDate = false
-                        change(query.copy(fromDay = fromInput.takeIf(String::isNotBlank), toDay = toInput.takeIf(String::isNotBlank)))
-                    },
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.height(30.dp)
-                ) {
-                    Text("应用", style = typography.labelSmall)
-                }
-            }
-        }
     }
 }
 
@@ -722,33 +689,6 @@ internal fun PresetRankBadgeOverlay(
 }
 
 private fun Double.roundToLongOrNull(): Long? = if (isNaN() || isInfinite()) null else kotlin.math.round(this).toLong()
-
-@Composable
-internal fun PresetRankingDateDialog(backfill: Boolean, query: PresetRankQuery, close: () -> Unit, apply: (String?, String?) -> Unit) {
-    var from by remember { mutableStateOf(if (backfill) "" else query.fromDay.orEmpty()) }
-    var to by remember { mutableStateOf(if (backfill) pixivPublicationDay(currentTimeMillis()).toString() else query.toDay.orEmpty()) }
-    val valid = (from.isBlank() && !backfill || validRankDate(from)) && (to.isBlank() && !backfill || validRankDate(to)) &&
-        (from.isBlank() || to.isBlank() || from <= to)
-    AlertDialog(
-        onDismissRequest = close,
-        shape = shapes.extraLargeIncreased,
-        title = { Text(if (backfill) "补采发布日期" else "筛选发布日期") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(from, { from = it }, label = { Text("开始 · YYYY-MM-DD") }, singleLine = true)
-                OutlinedTextField(to, { to = it }, label = { Text("结束 · YYYY-MM-DD") }, singleLine = true)
-            }
-        },
-        confirmButton = {
-            Button(enabled = valid, shape = CircleShape, onClick = { apply(from.takeIf(String::isNotBlank), to.takeIf(String::isNotBlank)) }) {
-                Text("开始")
-            }
-        },
-        dismissButton = { TextButton(onClick = close) { Text("取消") } }
-    )
-}
-
-private fun validRankDate(value: String) = runCatching { LocalDate.parse(value).toString() == value }.getOrDefault(false)
 
 @Composable
 internal fun PresetRankingFormulaDialog(initial: PresetRankWeights, close: () -> Unit, apply: (PresetRankWeights) -> Unit) {

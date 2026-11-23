@@ -517,6 +517,7 @@ internal fun IllustMediaShowcase(
                     urls = urls,
                     onOpen = { index -> onOpenViewer(urls, index) },
                     onCurrentPageChange = onCurrentPageChange,
+                    initialPage = activePageIndex,
                     mode = settings.ptiloExtensions.imageReaderMode.toReaderMode(),
                     bindingPreset = settings.ptiloExtensions.readerBindingPreset,
                     readingDirection = settings.ptiloExtensions.readerReadingDirection,

@@ -1,48 +1,51 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
-import androidx.compose.material3.MaterialTheme.motionScheme
-import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.label
+import tomato.shared.generated.resources.mobile_text
+import tomato.shared.generated.resources.palette
+import tomato.shared.generated.resources.recommend
 
 /** 单个自适应分段项：图标始终显示，文字在空间不足时自动隐藏。 */
 data class PtiloSegmentedTab(
@@ -53,9 +56,30 @@ data class PtiloSegmentedTab(
 )
 
 /**
- * Tomato + Material 3 Expressive 自适应分段 Tab：
- * - 取代旧版描边感生硬的 MD3 `SingleChoiceSegmentedButtonRow`，改为 Tomato 柔光填充轨道 + 弹簧形变激活块；
- * - 宽度足够时显示「图标 + 文字」，窄屏自动退化为「纯图标」，避免文字被裁成「推…」。
+ * 返回 Material 3 Expressive Connected Button Group 的位置形变轮廓：
+ * - 首项外侧左半椭圆、内侧小圆角；
+ * - 中间项双侧小圆角；
+ * - 末项外侧右半椭圆、内侧小圆角；
+ * - 选中态统一平滑弹簧形变为完整胶囊/椭圆，无需外层大椭圆包裹。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ptiloConnectedTabShapes(index: Int, count: Int): ToggleButtonShapes = when {
+    count <= 1 -> ToggleButtonShapes(
+        shape = androidx.compose.foundation.shape.CircleShape,
+        pressedShape = androidx.compose.material3.MaterialTheme.shapes.small,
+        checkedShape = androidx.compose.foundation.shape.CircleShape
+    )
+    index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+    index == count - 1 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+}
+
+/**
+ * Material 3 Expressive 自适应 Connected Button Group 分段 Tab：
+ * - 去掉外层大椭圆容器，由相邻 `ToggleButton` 以 `ConnectedSpaceBetween` 直接衔接；
+ * - 首尾呈半椭圆朝向，选中态平滑形变为完整椭圆，按压具备弹簧反馈；
+ * - 宽度足够时显示「图标 + 文字」，窄屏自动退化为「纯图标」，避免文字被裁切。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -71,7 +95,7 @@ fun PtiloAdaptiveSegmentedTabs(
     val density = LocalDensity.current
     val iconSize = 18.dp
     val gap = ButtonDefaults.IconSpacing
-    val horizontalPadding = 24.dp
+    val horizontalPadding = 28.dp
 
     BoxWithConstraints(modifier) {
         val availablePx = with(density) { maxWidth.toPx() }
@@ -88,100 +112,118 @@ fun PtiloAdaptiveSegmentedTabs(
             forceIconOnly = forceIconOnly
         )
 
-        Surface(
-            shape = shapes.large,
-            color = colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            tonalElevation = 1.dp,
-            modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier
+        Row(
+            modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
-                    .padding(4.dp)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                tabs.forEach { tab ->
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val pressed by interactionSource.collectIsPressedAsState()
-                    val motion = motionScheme
-                    val itemCorner by animateDpAsState(
-                        targetValue = when {
-                            pressed -> 8.dp
-                            tab.selected -> 16.dp
-                            else -> 12.dp
-                        },
-                        animationSpec = motion.fastSpatialSpec(),
-                        label = "seg_tab_corner"
+            tabs.forEachIndexed { index, tab ->
+                ToggleButton(
+                    checked = tab.selected,
+                    onCheckedChange = { tab.onClick() },
+                    shapes = ptiloConnectedTabShapes(index, tabs.size),
+                    colors = ToggleButtonDefaults.colors(
+                        containerColor = colorScheme.surfaceContainerHigh,
+                        contentColor = colorScheme.onSurfaceVariant,
+                        checkedContainerColor = colorScheme.primaryContainer,
+                        checkedContentColor = colorScheme.onPrimaryContainer
+                    ),
+                    contentPadding = PaddingValues(
+                        horizontal = if (showLabels) 14.dp else 10.dp,
+                        vertical = 8.dp
+                    ),
+                    modifier = (if (fillWidth) Modifier.weight(1f) else Modifier)
+                        .heightIn(min = 40.dp)
+                        .semantics { role = Role.Tab }
+                ) {
+                    Icon(
+                        painter = painterResource(tab.icon),
+                        contentDescription = if (showLabels) null else tab.label,
+                        modifier = Modifier.size(iconSize)
                     )
-                    val itemScale by animateFloatAsState(
-                        targetValue = if (pressed) 0.95f else 1f,
-                        animationSpec = motion.fastSpatialSpec(),
-                        label = "seg_tab_scale"
-                    )
-                    val bg by animateColorAsState(
-                        targetValue = if (tab.selected) colorScheme.primaryContainer else Color.Transparent,
-                        animationSpec = motion.fastEffectsSpec(),
-                        label = "seg_tab_bg"
-                    )
-                    val fg by animateColorAsState(
-                        targetValue = if (tab.selected) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
-                        animationSpec = motion.fastEffectsSpec(),
-                        label = "seg_tab_fg"
-                    )
-                    val itemShape = RoundedCornerShape(itemCorner)
-
-                    Surface(
-                        shape = itemShape,
-                        color = bg,
-                        contentColor = fg,
-                        modifier = (if (fillWidth) Modifier.weight(1f) else Modifier)
-                            .heightIn(min = 40.dp)
-                            .graphicsLayer {
-                                scaleX = itemScale
-                                scaleY = itemScale
-                            }
-                            .clip(itemShape)
-                            .selectable(
-                                selected = tab.selected,
-                                interactionSource = interactionSource,
-                                indication = LocalIndication.current,
-                                role = Role.Tab,
-                                onClick = tab.onClick
-                            )
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(
-                                horizontal = if (showLabels) 12.dp else 10.dp,
-                                vertical = 8.dp
-                            )
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally)
-                            ) {
-                                Icon(
-                                    painter = painterResource(tab.icon),
-                                    contentDescription = if (showLabels) null else tab.label,
-                                    modifier = Modifier.size(iconSize)
-                                )
-                                if (showLabels) {
-                                    Text(
-                                        text = tab.label,
-                                        style = textStyle.copy(
-                                            fontWeight = if (tab.selected) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
+                    if (showLabels) {
+                        Spacer(Modifier.width(gap))
+                        Text(
+                            text = tab.label,
+                            style = textStyle.copy(
+                                fontWeight = if (tab.selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 通用 Material 3 Expressive Connected Button Group Tab 行：
+ * - 取代旧版 `SingleChoiceSegmentedButtonRow` 与 `PrimaryTabRow`，无外层椭圆容器；
+ * - 支持首尾半椭圆朝向与选中态完整椭圆形变，可选 `fillWidth` 等宽或 `scrollable` 横向滚动。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun <T> PtiloConnectedTabGroup(
+    items: List<T>,
+    selectedItem: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    fillWidth: Boolean = false,
+    scrollable: Boolean = false,
+    checkedContainerColor: Color = colorScheme.primaryContainer,
+    checkedContentColor: Color = colorScheme.onPrimaryContainer,
+    leadingIcon: ((T) -> DrawableResource?)? = null
+) {
+    if (items.isEmpty()) return
+    val rowModifier = modifier
+        .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+        .then(if (scrollable && !fillWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+        .selectableGroup()
+
+    Row(
+        modifier = rowModifier,
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEachIndexed { index, item ->
+            val selected = item == selectedItem
+            val iconRes = leadingIcon?.invoke(item)
+            ToggleButton(
+                checked = selected,
+                onCheckedChange = { onSelect(item) },
+                shapes = ptiloConnectedTabShapes(index, items.size),
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = colorScheme.surfaceContainerHigh,
+                    contentColor = colorScheme.onSurfaceVariant,
+                    checkedContainerColor = checkedContainerColor,
+                    checkedContentColor = checkedContentColor
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                modifier = (if (fillWidth) Modifier.weight(1f) else Modifier)
+                    .heightIn(min = 40.dp)
+                    .semantics { role = Role.Tab }
+            ) {
+                if (iconRes != null) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    text = label(item),
+                    style = typography.labelLarge.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -204,4 +246,55 @@ internal fun ptiloShowTabLabels(
     val perTabAvailable = availableWidthPx / tabCount
     val requiredPerTab = iconWidthPx + gapPx + maxLabelWidthPx + horizontalPaddingPx
     return perTabAvailable >= requiredPerTab
+}
+
+@Preview
+@Composable
+private fun PtiloAdaptiveSegmentedTabsLightPreview() {
+    PtiloTomatoTheme(darkTheme = false, seedColor = Color(0xFF4F8A5B), blackTheme = false) {
+        Surface(color = colorScheme.surfaceContainer) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PtiloAdaptiveSegmentedTabs(
+                    tabs = listOf(
+                        PtiloSegmentedTab("插画", Res.drawable.palette, true, {}),
+                        PtiloSegmentedTab("漫画", Res.drawable.recommend, false, {}),
+                        PtiloSegmentedTab("小说", Res.drawable.mobile_text, false, {}),
+                        PtiloSegmentedTab("热门", Res.drawable.label, false, {})
+                    ),
+                    fillWidth = true
+                )
+                PtiloConnectedTabGroup(
+                    items = listOf("推荐内容", "热门标签"),
+                    selectedItem = "热门标签",
+                    label = { it },
+                    onSelect = {},
+                    fillWidth = true
+                )
+            }
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun PtiloAdaptiveSegmentedTabsDarkPreview() {
+    PtiloTomatoTheme(darkTheme = true, seedColor = Color(0xFF4F8A5B), blackTheme = false) {
+        Surface(color = colorScheme.surfaceContainer) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PtiloConnectedTabGroup(
+                    items = listOf("总览", "浏览", "兴趣", "发现", "图库"),
+                    selectedItem = "兴趣",
+                    label = { it },
+                    onSelect = {},
+                    scrollable = true
+                )
+            }
+        }
+    }
 }

@@ -56,6 +56,9 @@ internal enum class FeedLayoutDestination(
     ),
     R18("R-18", PtiloSettings::r18FeedLayout, { settings, mode -> settings.copy(
         feedPresentation = settings.feedPresentation.copy(r18FeedLayout = mode),
+    ) }),
+    ARTIST("画师主页", PtiloSettings::artistFeedLayout, { settings, mode -> settings.copy(
+        feedPresentation = settings.feedPresentation.copy(artistFeedLayout = mode),
     ) });
 }
 

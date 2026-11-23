@@ -161,22 +161,20 @@ internal fun PtiloNovelRanking(
     contentSwitch: (@Composable () -> Unit)? = null
 ) {
     var mode by rememberSaveable(navigation.accountId, showR18) { mutableStateOf("day") }
+    val visibleModes = novelRankModes.filter { (value, _) -> showR18 || value != "day_r18" }
     Row(
         Modifier.fillMaxWidth().padding(top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            novelRankModes.forEach { (value, label) ->
-                if (showR18 || value != "day_r18") {
-                    FilterChip(selected = mode == value, onClick = { mode = value }, label = { Text(label) })
-                }
-            }
-        }
+        org.nsh07.pomodoro.ui.PtiloConnectedTabGroup(
+            items = visibleModes,
+            selectedItem = visibleModes.firstOrNull { it.first == mode } ?: visibleModes.first(),
+            label = { it.second },
+            onSelect = { mode = it.first },
+            scrollable = true,
+            modifier = Modifier.weight(1f)
+        )
         contentSwitch?.invoke()
     }
     PtiloNovelFeed(

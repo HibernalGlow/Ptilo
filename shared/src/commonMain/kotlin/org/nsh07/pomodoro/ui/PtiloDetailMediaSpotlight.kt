@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -187,6 +188,10 @@ internal class DetailMediaSpotlightState(
     }
 }
 
+internal val org.ptilo.core.domain.ArtworkDetailSettings.currentSpotlightProfile:
+    org.ptilo.core.domain.DetailSpotlightProfile
+    get() = spotlightProfile(ptiloDockPlatform)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun rememberDetailMediaSpotlightState(
@@ -194,10 +199,12 @@ internal fun rememberDetailMediaSpotlightState(
     defaultExpanded: Boolean,
     hoverToRestore: Boolean = false,
     hoverRestoreDelayMs: Int = 450,
-    isPhone: Boolean = false
+    isPhone: Boolean = false,
+    seamlessExit: Boolean = false
 ): DetailMediaSpotlightState {
     val state = remember(artworkKey) { DetailMediaSpotlightState(initialExpanded = defaultExpanded) }
-    val safeLeaveDelayMs = if (hoverToRestore && !isPhone) {
+    val effectiveHoverToRestore = hoverToRestore && !isPhone && !seamlessExit
+    val safeLeaveDelayMs = if (effectiveHoverToRestore) {
         hoverRestoreDelayMs.coerceIn(200, 1200).toLong()
     } else {
         140L
@@ -207,9 +214,9 @@ internal fun rememberDetailMediaSpotlightState(
         state.mediaHovered,
         state.toolbarHovered,
         state.pinnedOpen,
-        hoverToRestore,
+        effectiveHoverToRestore,
         safeLeaveDelayMs,
-        isPhone
+        seamlessExit
     ) {
         if (state.anyHovered) {
             state.armedForLeaveRestore = true
@@ -217,13 +224,13 @@ internal fun rememberDetailMediaSpotlightState(
                 delay(85L)
                 if (state.mediaHovered) state.setExpandedFromHover(true)
             }
-        } else if (state.expanded) {
+        } else if (state.expanded && !seamlessExit) {
             val shouldAutoCollapseOnLeave =
-                !state.pinnedOpen || (hoverToRestore && !isPhone && state.armedForLeaveRestore)
+                !state.pinnedOpen || (effectiveHoverToRestore && state.armedForLeaveRestore)
             if (shouldAutoCollapseOnLeave) {
                 delay(safeLeaveDelayMs)
                 if (!state.anyHovered) {
-                    if (hoverToRestore && !isPhone) {
+                    if (effectiveHoverToRestore) {
                         state.collapseFromEdge()
                     } else if (!state.pinnedOpen) {
                         state.setExpandedFromHover(false)
@@ -266,12 +273,14 @@ internal fun Modifier.detailSpotlightHoverTarget(
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                when (event.type) {
-                    PointerEventType.Enter, PointerEventType.Move, PointerEventType.Press -> {
-                        state.mediaHovered = true
-                    }
-                    PointerEventType.Exit -> {
-                        state.mediaHovered = false
+                if (event.changes.any { it.type == PointerType.Mouse }) {
+                    when (event.type) {
+                        PointerEventType.Enter, PointerEventType.Move, PointerEventType.Press -> {
+                            state.mediaHovered = true
+                        }
+                        PointerEventType.Exit -> {
+                            state.mediaHovered = false
+                        }
                     }
                 }
             }
@@ -319,12 +328,14 @@ internal fun Modifier.detailSpotlightToolbarHoverKeeper(
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                when (event.type) {
-                    PointerEventType.Enter, PointerEventType.Move, PointerEventType.Press -> {
-                        state.toolbarHovered = true
-                    }
-                    PointerEventType.Exit -> {
-                        state.toolbarHovered = false
+                if (event.changes.any { it.type == PointerType.Mouse }) {
+                    when (event.type) {
+                        PointerEventType.Enter, PointerEventType.Move, PointerEventType.Press -> {
+                            state.toolbarHovered = true
+                        }
+                        PointerEventType.Exit -> {
+                            state.toolbarHovered = false
+                        }
                     }
                 }
             }
@@ -351,9 +362,27 @@ internal fun DetailSpotlightEdgeOverlay(
     hoverRestoreDelayMs: Int = 450,
     isPhone: Boolean = false,
     suppressHover: Boolean = false,
+    seamlessExit: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (progress <= 0.08f) return
+    if (seamlessExit) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .pointerInput(onCollapse) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type == PointerEventType.Scroll || event.type == PointerEventType.Press) {
+                                onCollapse()
+                            }
+                        }
+                    }
+                }
+        )
+        return
+    }
     val motion = motionScheme
     val clickInteraction = remember { MutableInteractionSource() }
     val hovered by clickInteraction.collectIsHoveredAsState()

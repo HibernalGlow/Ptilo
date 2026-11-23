@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.ui.reader
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -40,6 +41,7 @@ internal data class ReaderSyncIndexEntry(
 internal data class ReaderSyncIndex(
     val device: String = "",
     val tick: Long = 0,
+    @SerialName("tc") val counter: Int = 0,
     val entries: List<ReaderSyncIndexEntry> = emptyList(),
     val preferencesVersion: ReadingStamp = ReadingStamp()
 )
@@ -73,8 +75,8 @@ internal class ReaderStore(private val fs: PlatformFileSystem = defaultPlatformF
 
     private fun nextVersion(index: ReaderSyncIndex): Pair<ReadingStamp, ReaderSyncIndex> {
         val device = index.device.ifEmpty { randomUuidString() }
-        val tick = maxOf(index.tick + 1, currentTimeMillis())
-        return ReadingStamp(tick, device) to index.copy(device = device, tick = tick)
+        val next = ReadingStamp(index.tick, device, index.counter).advance(currentTimeMillis())
+        return next to index.copy(device = device, tick = next.tick, counter = next.counter)
     }
 
     private fun updatedIndex(
@@ -172,13 +174,13 @@ internal class ReaderStore(private val fs: PlatformFileSystem = defaultPlatformF
             index = index.copy(preferencesVersion = maxOf(index.preferencesVersion, archive.preferencesVersion))
         }
         // Keep the logical clock at least as new as everything imported so the next local write wins.
-        val newest = maxOf(
-            index.tick,
-            archive.preferencesVersion.tick,
-            archive.progress.maxOfOrNull { it.version.tick } ?: 0L,
-            archive.marks.maxOfOrNull { it.version.tick } ?: 0L
-        )
-        writeIndex(index.copy(tick = newest))
+        val newest = listOfNotNull(
+            ReadingStamp(index.tick, index.device, index.counter),
+            archive.preferencesVersion,
+            archive.progress.maxOfOrNull { it.version },
+            archive.marks.maxOfOrNull { it.version }
+        ).max()
+        writeIndex(index.copy(tick = newest.tick, counter = newest.counter))
     }
 
     fun cached(source: ReaderSource): NovelReadDto? =

@@ -44,17 +44,13 @@ internal fun ReaderSettingsPanel(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            tabs.forEachIndexed { idx, label ->
-                SegmentedButton(
-                    selected = section == idx,
-                    onClick = { section = idx },
-                    shape = SegmentedButtonDefaults.itemShape(idx, tabs.size)
-                ) {
-                    Text(label, maxLines = 1, style = typography.labelMedium)
-                }
-            }
-        }
+        org.nsh07.pomodoro.ui.PtiloConnectedTabGroup(
+            items = tabs.indices.toList(),
+            selectedItem = section,
+            label = { tabs[it] },
+            onSelect = { section = it },
+            fillWidth = true
+        )
 
         Column(
             modifier = Modifier

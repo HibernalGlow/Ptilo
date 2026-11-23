@@ -4,8 +4,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -66,45 +68,39 @@ import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.settings
 
 /**
- * Tomato + Material 3 Expressive 分组操作条容器：
- * 将原本并排散落的普通圆形按钮整合为柔和圆角轨道容器，形成清晰的视觉层级与节奏。
+ * Tomato + Material 3 Expressive 独立操作按钮排布组：
+ * 去除外层冗余椭圆/胶囊容器，让各独立按钮以一致间距直接并排呈现，同时完整保留按钮自身的特殊或随机形状。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PtiloExpressiveActionGroup(
     modifier: Modifier = Modifier,
-    containerColor: Color = colorScheme.surfaceContainerHigh,
+    @Suppress("UNUSED_PARAMETER") containerColor: Color = colorScheme.surfaceContainerHigh,
     content: @Composable RowScope.() -> Unit
 ) {
-    Surface(
-        shape = shapes.large,
-        color = containerColor,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content
-        )
-    }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
 }
 
 /**
  * Tomato + 形状系统 Expressive 图标操作按钮：
- * - 告别呆板的默认正圆按钮：常态采用 M3E 柔和方圆（14dp 圆角，按压时弹簧收紧至 9dp 并轻度缩放）；
- * - 当 `selected = true` 或指定 `morphRole` 时，自动接入 `ExpressiveShapeProvider`（曲奇/花朵/暖阳/宝石等有机形变轮廓）；
- * - 完整保留无障碍语义、48dp/40dp 触控尺寸与可选 Tooltip。
+ * - 默认接入 `ExpressiveShapeProvider`（`ExpressiveShapeRole.FEATURE_BADGE`），常态即按 `(morphGroupKey, morphIndex)`
+ *   分配曲奇/花朵/暖阳/柔星爆/宝石等有机随机轮廓（同组相邻不重复），悬停/按压及形状轮换时自动弹簧形变；
+ * - 若用户在设置中关闭了徽章/按钮随机形状，则平滑回退为 M3E 柔和方圆（13dp 圆角，按压收紧至 8dp）；
+ * - 完整保留无障碍语义、触控尺寸与可选 Tooltip。
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun PtiloExpressiveIconAction(
     icon: DrawableResource,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     tooltipText: String? = contentDescription,
     enabled: Boolean = true,
     selected: Boolean = false,
@@ -123,9 +119,7 @@ fun PtiloExpressiveIconAction(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    val resolvedRole = morphRole ?: if (selected && provider.settings.shapeApplyBadges) {
-        ExpressiveShapeRole.FEATURE_BADGE
-    } else null
+    val resolvedRole = morphRole ?: ExpressiveShapeRole.FEATURE_BADGE
 
     val cornerDp by animateDpAsState(
         targetValue = when {
@@ -171,6 +165,29 @@ fun PtiloExpressiveIconAction(
         RoundedCornerShape(cornerDp)
     }
 
+    val tooltipState = rememberTooltipState()
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = ripple(),
+            role = Role.Button,
+            onClick = onClick,
+            onLongClick = {
+                tooltipState.dismiss()
+                onLongClick()
+            }
+        )
+    } else {
+        Modifier.clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = ripple(),
+            role = Role.Button,
+            onClick = onClick
+        )
+    }
+
     val buttonBody: @Composable () -> Unit = {
         Box(
             contentAlignment = Alignment.Center,
@@ -182,13 +199,7 @@ fun PtiloExpressiveIconAction(
                 }
                 .clip(buttonShape)
                 .background(animatedBg)
-                .clickable(
-                    enabled = enabled,
-                    interactionSource = interactionSource,
-                    indication = ripple(),
-                    role = Role.Button,
-                    onClick = onClick
-                )
+                .then(clickModifier)
                 .semantics {
                     this.contentDescription = contentDescription
                     this.role = Role.Button
@@ -207,7 +218,7 @@ fun PtiloExpressiveIconAction(
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
             tooltip = { PlainTooltip { Text(tooltipText) } },
-            state = rememberTooltipState()
+            state = tooltipState
         ) {
             buttonBody()
         }

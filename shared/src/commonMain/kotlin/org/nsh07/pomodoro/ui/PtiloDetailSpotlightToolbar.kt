@@ -39,6 +39,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,8 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.DetailSpotlightToolbarDock
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.archive_filled
+import tomato.shared.generated.resources.archive_outline
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.bookmark
 import tomato.shared.generated.resources.bookmark_border
@@ -98,7 +101,7 @@ internal fun ProvideDetailSpotlightToolbar(
     onMessage: (String?) -> Unit,
     content: @Composable () -> Unit
 ) {
-    val toolbarDock = settings.artworkDetail.detailMediaSpotlightToolbarDock
+    val toolbarDock = settings.artworkDetail.currentSpotlightProfile.toolbarDock
     val isSideDock = toolbarDock != DetailSpotlightToolbarDock.ABOVE_RESTORE
     val attachedToolbarOverlay: (@Composable BoxScope.() -> Unit)? = if (isSideDock) {
         {
@@ -269,6 +272,19 @@ internal fun DetailSpotlightQuickToolbar(
             onClick = {
                 PtiloWatchLaterStore.toggle(illust)
                 onMessage(if (isWatchLater) "已移出稍后再看" else "已加入稍后再看")
+            }
+        )
+
+        val keptIds by PtiloKeepStore.keptIds.collectAsState()
+        val isKept = keptIds.contains(illust.id)
+        SpotlightToolbarIconButton(
+            label = if (isKept) "取消留存" else "加入留存",
+            icon = if (isKept) Res.drawable.archive_filled else Res.drawable.archive_outline,
+            active = isKept,
+            tooltipPosition = tooltipPosition,
+            onClick = {
+                val next = PtiloKeepStore.toggle(illust)
+                onMessage(if (next) "已加入本地留存" else "已取消本地留存")
             }
         )
 

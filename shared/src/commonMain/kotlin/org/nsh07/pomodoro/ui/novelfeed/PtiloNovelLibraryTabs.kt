@@ -1,17 +1,14 @@
 package org.nsh07.pomodoro.ui.novelfeed
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.PtiloConnectedTabGroup
 
 internal enum class NovelLibraryTab(val label: String, val source: NovelFeedSource?) {
     BOOKMARKS("我的收藏", NovelFeedSource.Bookmarks),
@@ -31,15 +28,14 @@ internal fun NovelLibraryTabs(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            NovelLibraryTab.entries.forEach { tab ->
-                FilterChip(selected = selected == tab, onClick = { onSelect(tab) }, label = { Text(tab.label) })
-            }
-        }
+        PtiloConnectedTabGroup(
+            items = NovelLibraryTab.entries,
+            selectedItem = selected,
+            label = { it.label },
+            onSelect = onSelect,
+            scrollable = true,
+            modifier = Modifier.weight(1f)
+        )
         contentSwitch?.invoke()
     }
 }

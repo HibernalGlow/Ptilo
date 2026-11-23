@@ -123,16 +123,18 @@ internal fun FloatingCenterIllustInspector(
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
     spotlightState: DetailMediaSpotlightState = rememberDetailMediaSpotlightState(
         illust.id to spotlightContext,
-        settings.artworkDetail.isMediaSpotlightDefault(spotlightContext),
-        hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-        hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-        isPhone = isPhone
+        settings.artworkDetail.currentSpotlightProfile.isDefaultFor(spotlightContext),
+        hoverToRestore = settings.artworkDetail.currentSpotlightProfile.hoverToRestore,
+        hoverRestoreDelayMs = settings.artworkDetail.currentSpotlightProfile.hoverRestoreDelayMs,
+        isPhone = isPhone,
+        seamlessExit = settings.artworkDetail.currentSpotlightProfile.seamlessExit
     ),
     onToggleDefaultSpotlight: (Boolean) -> Unit = {}
 ) {
     val urls = remember(illust.id, pageUrls) { pageUrls.ifEmpty { listOf(illust.previewUrl) } }
+    val spotlightProfile = settings.artworkDetail.currentSpotlightProfile
     val spotlightProgress = animateSpotlightProgress(spotlightState)
-    val defaultSpotlightForContext = settings.artworkDetail.isMediaSpotlightDefault(spotlightContext)
+    val defaultSpotlightForContext = spotlightProfile.isDefaultFor(spotlightContext)
     val imageRatio = remember(illust.id, illust.width, illust.height) {
         if (illust.width > 0 && illust.height > 0) {
             (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.32f, 2.4f)
@@ -559,7 +561,7 @@ internal fun FloatingCenterIllustInspector(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .alpha(lerpFloat(1f, 0.55f, spotlightProgress))
+                            .alpha(if (spotlightProfile.seamlessExit) 1f else lerpFloat(1f, 0.55f, spotlightProgress))
                     ) {
                         if (artworkTabs != null) {
                             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -600,7 +602,7 @@ internal fun FloatingCenterIllustInspector(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState(), enabled = spotlightProgress < 0.08f)
+                                .verticalScroll(rememberScrollState(), enabled = spotlightProgress < 0.08f || spotlightProfile.seamlessExit)
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
@@ -613,10 +615,11 @@ internal fun FloatingCenterIllustInspector(
                         progress = spotlightProgress,
                         edge = DetailSpotlightEdge.END,
                         onCollapse = { spotlightState.collapseFromEdge() },
-                        hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                        hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+                        hoverToRestore = spotlightProfile.hoverToRestore,
+                        hoverRestoreDelayMs = spotlightProfile.hoverRestoreDelayMs,
                         isPhone = isPhone,
-                        suppressHover = spotlightState.anyHovered
+                        suppressHover = spotlightState.anyHovered,
+                        seamlessExit = spotlightProfile.seamlessExit
                     )
                 }
             }
@@ -651,7 +654,7 @@ internal fun FloatingCenterIllustInspector(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(scrollState, enabled = spotlightProgress < 0.08f)
+                            .verticalScroll(scrollState, enabled = spotlightProgress < 0.08f || spotlightProfile.seamlessExit)
                     ) {
                         Box(
                             modifier = Modifier
@@ -729,12 +732,12 @@ internal fun FloatingCenterIllustInspector(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .then(if (spotlightProgress > 0.08f) Modifier.height(bottomPeekHeight).clipToBounds() else Modifier)
+                                .then(if (spotlightProgress > 0.08f && !spotlightProfile.seamlessExit) Modifier.height(bottomPeekHeight).clipToBounds() else Modifier)
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .alpha(lerpFloat(1f, 0.55f, spotlightProgress))
+                                    .alpha(if (spotlightProfile.seamlessExit) 1f else lerpFloat(1f, 0.55f, spotlightProgress))
                                     .padding(horizontal = 14.dp, vertical = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
@@ -746,10 +749,11 @@ internal fun FloatingCenterIllustInspector(
                                 progress = spotlightProgress,
                                 edge = DetailSpotlightEdge.BOTTOM,
                                 onCollapse = { spotlightState.collapseFromEdge() },
-                                hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                                hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+                                hoverToRestore = spotlightProfile.hoverToRestore,
+                                hoverRestoreDelayMs = spotlightProfile.hoverRestoreDelayMs,
                                 isPhone = isPhone,
-                                suppressHover = spotlightState.anyHovered
+                                suppressHover = spotlightState.anyHovered,
+                                seamlessExit = spotlightProfile.seamlessExit
                             )
                         }
                     }

@@ -58,11 +58,50 @@ class PtiloMobileTopBarCollapseTest {
     }
 
     @Test
+    fun continuousModeConsumesPreScrollFirstAndHandsOffRemainderSeamlessly() {
+        val state = PtiloMobileTopBarScrollState(
+            collapseThresholdPx = 30f,
+            expandThresholdPx = 18f
+        )
+        state.enabled = true
+        state.updateTopBarHeight(100f)
+
+        // 首次上滑 40px：顶栏 1:1 消费全部 40px，不让子级提前隐藏
+        val c1 = state.nestedScrollConnection.onPreScroll(Offset(0f, -40f), NestedScrollSource.UserInput)
+        assertEquals(-40f, c1.y)
+        assertEquals(40f, state.collapsePx)
+        assertFalse(state.isCollapsed)
+
+        // 再上滑 90px：顶栏消费剩余 60px 后完全收起，余下 30px 同一帧交接给子级头部
+        val c2 = state.nestedScrollConnection.onPreScroll(Offset(0f, -90f), NestedScrollSource.UserInput)
+        assertEquals(-60f, c2.y)
+        assertEquals(100f, state.collapsePx)
+        assertTrue(state.isCollapsed)
+
+        // 已完全收起后再上滑，不再消费，全部交给子级头部/列表
+        val c3 = state.nestedScrollConnection.onPreScroll(Offset(0f, -50f), NestedScrollSource.UserInput)
+        assertEquals(0f, c3.y)
+        assertEquals(100f, state.collapsePx)
+
+        // 滑回顶部后由 onPostScroll(available > 0) 1:1 接力拉出顶栏
+        val e1 = state.nestedScrollConnection.onPostScroll(Offset.Zero, Offset(0f, 70f), NestedScrollSource.UserInput)
+        assertEquals(70f, e1.y)
+        assertEquals(30f, state.collapsePx)
+        assertFalse(state.isCollapsed)
+
+        val e2 = state.nestedScrollConnection.onPostScroll(Offset.Zero, Offset(0f, 50f), NestedScrollSource.UserInput)
+        assertEquals(30f, e2.y)
+        assertEquals(0f, state.collapsePx)
+        assertFalse(state.isCollapsed)
+    }
+
+    @Test
     fun collapsedActionsRespectIndividualTopBarToggles() {
         val settings = PtiloSettings(
             navigation = NavigationSettings(
                 topBarShowSearch = true,
                 topBarShowQuickReview = false,
+                topBarShowSync = true,
                 topBarShowDownloads = true,
                 topBarShowSettings = true,
                 topBarShowAccount = false
@@ -83,10 +122,11 @@ class PtiloMobileTopBarCollapseTest {
 
         assertTrue(actions.showSearch)
         assertFalse(actions.showQuickReview)
+        assertTrue(actions.showSync)
         assertTrue(actions.showDownloads)
         assertTrue(actions.showSettings)
         assertFalse(actions.showAccount)
-        assertEquals(3, actions.enabledToolCount)
+        assertEquals(4, actions.enabledToolCount)
         assertTrue(actions.hasAnyTool)
     }
 }

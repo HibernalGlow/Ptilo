@@ -39,11 +39,19 @@ internal fun NetworkSettingsDetailPane(
     onBack: (() -> Unit)? = null,
     initialJumpItemIndex: Int? = null,
     onUpdateSettings: (PtiloSettings) -> Unit,
-    onRunDiagnostics: () -> Unit
+    onRunDiagnostics: () -> Unit,
+    onSubPageActiveChange: (Boolean) -> Unit = {}
 ) {
     val s = LocalPtiloStrings.current
     var showDirectTest by remember { mutableStateOf(false) }
+    LaunchedEffect(showDirectTest) { onSubPageActiveChange(showDirectTest) }
+    DisposableEffect(Unit) { onDispose { onSubPageActiveChange(false) } }
     if (showDirectTest) {
+        PtiloPlatformBackHandler(
+            enabled = true,
+            predictiveEnabled = settings.predictiveBackEnabled,
+            onBack = { showDirectTest = false }
+        )
         PtiloDirectTestPane(settings = settings, bottomPadding = bottomPadding, onBack = { showDirectTest = false })
         return
     }

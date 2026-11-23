@@ -89,8 +89,9 @@ internal fun <T> PtiloAdaptiveSocialFeed(
         }
     }
 
+    val socialMinWidth = settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX).dp
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        if (maxWidth >= 960.dp) {
+        if (maxWidth >= socialMinWidth * 2 + spacing) {
             val gridState = rememberLazyStaggeredGridState()
             LaunchedEffect(gridState.isScrollInProgress) {
                 if (gridState.isScrollInProgress) PtiloBookmarkArtistCueStore.dismiss()
@@ -100,7 +101,7 @@ internal fun <T> PtiloAdaptiveSocialFeed(
             }
             LazyVerticalStaggeredGrid(
                 state = gridState,
-                columns = StaggeredGridCells.Adaptive(minSize = 420.dp),
+                columns = StaggeredGridCells.Adaptive(minSize = socialMinWidth),
                 contentPadding = padding,
                 horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalItemSpacing = spacing,
@@ -155,10 +156,11 @@ private fun CompactSocialPostGroup(
         val share = if (available >= 380.dp) {
             (firstRatio / (firstRatio + secondRatio)).coerceIn(0.38f, 0.62f)
         } else 0.5f
+        val maxMediaHeight = (settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX) * 0.72f).dp
         val mediaHeight = minOf(
             (available * share - TilePadding * 2) / firstRatio,
             (available * (1f - share) - TilePadding * 2) / secondRatio,
-            360.dp
+            maxMediaHeight
         ).coerceAtLeast(64.dp)
         Surface(
             shape = RoundedCornerShape(settings.cardCornerRadiusDp.coerceIn(16, 30).dp),

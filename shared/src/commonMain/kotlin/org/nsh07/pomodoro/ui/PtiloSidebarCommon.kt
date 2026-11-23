@@ -49,6 +49,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.play
@@ -246,6 +247,8 @@ internal fun SidebarQuickActions(
     settings: PtiloSettings,
     expanded: Boolean,
     activeDownloadCount: Int,
+    isSyncing: Boolean = false,
+    onTriggerSync: () -> Unit = {},
     onOpenQuickReview: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -265,6 +268,17 @@ internal fun SidebarQuickActions(
             selectedContainer = selectedContainer,
             selectedContent = selectedContent,
             onClick = onOpenQuickReview,
+        )
+    }
+    if (settings.navigation.topBarShowSync) {
+        SidebarNavItem(
+            icon = painterResource(Res.drawable.backup),
+            label = if (isSyncing) "同步中…" else "立即同步",
+            selected = isSyncing,
+            expanded = expanded,
+            selectedContainer = selectedContainer,
+            selectedContent = selectedContent,
+            onClick = onTriggerSync,
         )
     }
     if (settings.topBarShowDownloads && PtiloTab.DOWNLOADS !in shown) {

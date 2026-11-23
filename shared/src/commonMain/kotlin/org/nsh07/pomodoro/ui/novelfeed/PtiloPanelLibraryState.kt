@@ -42,7 +42,7 @@ class PtiloPanelLibraryState(
             prefetch(history.value)
             return
         }
-        if (tab == LibrarySubTab.WATCH_LATER || (!forceRefresh && bookmarksLoaded)) return
+        if (tab == LibrarySubTab.WATCH_LATER || tab == LibrarySubTab.KEEP || (!forceRefresh && bookmarksLoaded)) return
         job?.cancel()
         val request = ++generation
         val account = pixiv.accountRepository.getActiveAccount()?.userId

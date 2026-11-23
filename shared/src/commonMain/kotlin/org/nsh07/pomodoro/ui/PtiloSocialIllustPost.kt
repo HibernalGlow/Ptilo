@@ -3,6 +3,8 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +44,7 @@ import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PtiloSocialIllustPost(
     illust: IllustSummaryDto,
@@ -49,7 +53,8 @@ internal fun PtiloSocialIllustPost(
     onClick: () -> Unit,
     onDownload: () -> Unit,
     onOpenArtist: (() -> Unit)? = null,
-    onSelectPage: (Int) -> Unit = {}
+    onSelectPage: (Int) -> Unit = {},
+    onLongClick: (() -> Unit)? = null
 ) {
     val baseCorner = settings.cardCornerRadiusDp.coerceIn(14, 28)
     val cornerRadius by animateDpAsState(
@@ -62,13 +67,17 @@ internal fun PtiloSocialIllustPost(
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "socialPostColor"
     )
+    val postShape = RoundedCornerShape(cornerRadius)
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(cornerRadius),
+        shape = postShape,
         color = containerColor,
         contentColor = if (selected) colorScheme.onSecondaryContainer else colorScheme.onSurface,
         border = if (selected) BorderStroke(1.dp, colorScheme.primary) else null,
-        modifier = Modifier.widthIn(max = SocialFeedMaxWidth).fillMaxWidth()
+        modifier = Modifier
+            .widthIn(max = SocialFeedMaxWidth)
+            .fillMaxWidth()
+            .clip(postShape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

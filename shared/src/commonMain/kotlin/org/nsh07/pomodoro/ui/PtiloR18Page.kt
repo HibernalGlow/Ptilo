@@ -98,21 +98,26 @@ fun PtiloR18Page(
                         Text("登录解锁", style = typography.labelMedium)
                     }
                 }
-                FilledTonalIconButton(onClick = onRefresh, enabled = !isLoading, shapes = IconButtonDefaults.shapes()) {
-                    Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
-                }
+                PtiloExpressiveIconAction(
+                    icon = Res.drawable.refresh,
+                    contentDescription = "刷新",
+                    onClick = onRefresh,
+                    enabled = !isLoading,
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                    morphGroupKey = "r18_refresh",
+                    morphIndex = 0
+                )
             }
         }
 
         PtiloFeedLayoutFilterBar(FeedLayoutDestination.R18, settings) {
-            R18ChannelMode.entries.forEach { m ->
-                FilterChip(
-                    selected = mode == m,
-                    onClick = { onSelectMode(m) },
-                    label = { Text(m.label) },
-                    shape = CircleShape
-                )
-            }
+            PtiloConnectedTabGroup(
+                items = R18ChannelMode.entries,
+                selectedItem = mode,
+                label = { it.label },
+                onSelect = onSelectMode
+            )
         }
 
         when {

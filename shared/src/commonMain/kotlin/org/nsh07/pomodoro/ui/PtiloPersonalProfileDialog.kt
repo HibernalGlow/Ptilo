@@ -334,25 +334,23 @@ fun PtiloPersonalProfileDialog(
                     }
                 }
 
-                // Expressive 分段切换栏
-                SingleChoiceSegmentedButtonRow {
-                    PersonalProfileTab.entries.forEachIndexed { idx, tab ->
+                // Expressive Connected Button Group 分段切换栏
+                PtiloConnectedTabGroup(
+                    items = PersonalProfileTab.entries,
+                    selectedItem = activeTab,
+                    label = { tab ->
                         val count = when (tab) {
                             PersonalProfileTab.BOOKMARKS -> bookmarks.size
                             PersonalProfileTab.WORKS -> profile?.totalIllusts?.takeIf { it > 0 } ?: works.size
                             PersonalProfileTab.WATCH_LATER -> watchLaterItems.size
                             PersonalProfileTab.HISTORY -> history.size
                         }
-                        SegmentedButton(
-                            selected = activeTab == tab,
-                            onClick = { activeTab = tab },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = PersonalProfileTab.entries.size),
-                            label = {
-                                Text(if (count > 0) "${tab.label} ($count)" else tab.label, maxLines = 1)
-                            }
-                        )
-                    }
-                }
+                        if (count > 0) "${tab.label} ($count)" else tab.label
+                    },
+                    onSelect = { activeTab = it },
+                    scrollable = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 // 内容网格区
                 AnimatedContent(

@@ -31,15 +31,24 @@ private fun FeedLayoutSwitchWidePreview() = FeedLayoutFilterPreview(dark = true)
 
 @Composable
 private fun FeedLayoutFilterPreview(dark: Boolean) {
-    var mode by remember(dark) { mutableStateOf(if (dark) FeedLayoutMode.SOCIAL else FeedLayoutMode.MASONRY) }
+    var settings by remember(dark) {
+        mutableStateOf(
+            PtiloSettings(
+                feedPresentation = FeedPresentationSettings(
+                    followingFeedLayout = if (dark) FeedLayoutMode.SOCIAL else FeedLayoutMode.MASONRY
+                )
+            )
+        )
+    }
     var filter by remember { mutableStateOf("全部") }
-    CompositionLocalProvider(LocalPtiloUpdateFeedLayout provides { _, target -> mode = target }) {
+    CompositionLocalProvider(
+        LocalPtiloUpdateFeedLayout provides { destination, target -> settings = destination.update(settings, target) },
+        LocalPtiloUpdateSettings provides { settings = it }
+    ) {
         TomatoTheme(darkTheme = dark, dynamicColor = false) {
             Surface {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                    PtiloFeedLayoutFilterBar(FeedLayoutDestination.FOLLOWING, PtiloSettings(
-                        feedPresentation = FeedPresentationSettings(followingFeedLayout = mode),
-                    )) {
+                    PtiloFeedLayoutFilterBar(FeedLayoutDestination.FOLLOWING, settings) {
                         listOf("全部", "公开关注", "悄悄关注").forEach { label ->
                             FilterChip(
                                 selected = filter == label,

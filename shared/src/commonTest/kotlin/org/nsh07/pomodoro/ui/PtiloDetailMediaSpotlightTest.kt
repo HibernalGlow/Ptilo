@@ -86,4 +86,32 @@ class PtiloDetailMediaSpotlightTest {
         assertTrue(!customized.isMediaSpotlightDefault(org.ptilo.core.domain.DetailSpotlightContext.FOLLOWING))
         assertTrue(customized.isMediaSpotlightDefault(org.ptilo.core.domain.DetailSpotlightContext.QUICK_REVIEW))
     }
+
+    @Test
+    fun spotlightProfilesIsolateDesktopAndMobileSettingsAndSeamlessExit() {
+        val base = org.ptilo.core.domain.ArtworkDetailSettings()
+        val updated = base
+            .withSpotlightProfile(
+                org.ptilo.core.domain.DockPlatform.DESKTOP,
+                base.spotlightProfile(org.ptilo.core.domain.DockPlatform.DESKTOP).copy(
+                    seamlessExit = false,
+                    overflowSidebar = true,
+                    toolbarDock = org.ptilo.core.domain.DetailSpotlightToolbarDock.RIGHT
+                )
+            )
+            .withMediaSpotlightForContext(
+                org.ptilo.core.domain.DetailSpotlightContext.DISCOVER,
+                true,
+                org.ptilo.core.domain.DockPlatform.MOBILE
+            )
+
+        val desktop = updated.spotlightProfile(org.ptilo.core.domain.DockPlatform.DESKTOP)
+        val mobile = updated.spotlightProfile(org.ptilo.core.domain.DockPlatform.MOBILE)
+        assertTrue(!desktop.seamlessExit)
+        assertTrue(desktop.overflowSidebar)
+        assertTrue(!desktop.isDefaultFor(org.ptilo.core.domain.DetailSpotlightContext.DISCOVER))
+        assertTrue(mobile.seamlessExit)
+        assertTrue(!mobile.overflowSidebar)
+        assertTrue(mobile.isDefaultFor(org.ptilo.core.domain.DetailSpotlightContext.DISCOVER))
+    }
 }

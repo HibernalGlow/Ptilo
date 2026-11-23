@@ -31,6 +31,8 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.PtiloPredictiveBackContainer
 import org.nsh07.pomodoro.ui.ptiloNeedsMacTrafficLightInset
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
+import org.nsh07.pomodoro.ui.workspace.estimateNovelWorkspaceBytes
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.NovelReadDto
 import org.ptilo.core.domain.PtiloSettings
@@ -48,8 +50,10 @@ internal fun PtiloNovelReader(
     onShowMessage: (String) -> Unit,
     initialMarkerPage: Int? = null,
     onProgressChanged: ((Float) -> Unit)? = null,
-    onLoadedMeta: ((String) -> Unit)? = null
+    onLoadedMeta: ((String) -> Unit)? = null,
+    onUsageChanged: ((estimatedBytes: Long, isLoading: Boolean) -> Unit)? = null
 ) {
+    val isWorkspaceActive = LocalWorkspaceActive.current
     if (novelId != null) ObserveReadVisit(novelId, media = QuickReviewMedia.NOVELS, accountId = accountId, onFailure = onShowMessage)
     val platform = rememberReaderPlatform()
     val store = remember { ReaderStore() }
@@ -70,7 +74,7 @@ internal fun PtiloNovelReader(
     }
 
     PtiloPredictiveBackContainer(
-        enabled = true,
+        enabled = isWorkspaceActive,
         predictiveEnabled = settings.predictiveBackEnabled,
         onBack = onClose,
         cardBackgroundColor = preferences.paper(),
@@ -102,6 +106,15 @@ internal fun PtiloNovelReader(
             }
             LaunchedEffect(session.content?.title) {
                 session.content?.title?.takeIf { it.isNotBlank() }?.let { onLoadedMeta?.invoke(it) }
+            }
+            LaunchedEffect(session.loading, session.document?.source?.length, session.images.size) {
+                onUsageChanged?.invoke(
+                    estimateNovelWorkspaceBytes(
+                        textChars = session.document?.source?.length ?: 0,
+                        imageCount = session.images.size
+                    ),
+                    session.loading
+                )
             }
             var appliedMarker by remember { mutableStateOf(false) }
             LaunchedEffect(session.document, initialMarkerPage) {
@@ -231,7 +244,10 @@ private fun ReaderBook(
     val document = session.document
     val content = session.content
 
-    ReaderWindowEffect(platform, preferences, chrome)
+    val isWorkspaceActive = LocalWorkspaceActive.current
+    if (isWorkspaceActive) {
+        ReaderWindowEffect(platform, preferences, chrome)
+    }
     LaunchedEffect(preferences.theme) {
         if (!preferences.isDarkTheme() && preferences.theme != "custom") {
             lastLightTheme = preferences.theme
@@ -241,7 +257,7 @@ private fun ReaderBook(
         if (speech.status == "playing") speech.offset?.let(session::seek)
     }
     LaunchedEffect(speech.error) { speech.error?.let(onMessage) }
-    if (preferences.eyeBreakMinutes > 0) {
+    if (isWorkspaceActive && preferences.eyeBreakMinutes > 0) {
         LaunchedEffect(preferences.eyeBreakMinutes) {
             while (true) {
                 kotlinx.coroutines.delay(preferences.eyeBreakMinutes * 60_000L)

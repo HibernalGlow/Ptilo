@@ -33,6 +33,7 @@ import org.ptilo.core.contracts.AuthStatusDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
+import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.pfp
@@ -65,6 +66,8 @@ fun PtiloMainTopBar(
     onSearchQueryChange: (String) -> Unit,
     onSubmitSearch: (String) -> Unit,
     onOpenSearchPage: () -> Unit,
+    isSyncing: Boolean = false,
+    onTriggerSync: () -> Unit = {},
     onOpenQuickReview: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -260,17 +263,29 @@ fun PtiloMainTopBar(
 
         // 侧栏存在时这些操作已合并进侧栏底部，顶栏不再重复显示。
         val hasGroupedActions = !effectiveSidebar &&
-            (settings.navigation.topBarShowQuickReview || settings.topBarShowDownloads || settings.topBarShowSettings)
+            (settings.navigation.topBarShowQuickReview || settings.navigation.topBarShowSync || settings.topBarShowDownloads || settings.topBarShowSettings)
         if (hasGroupedActions) {
             PtiloExpressiveActionGroup {
+                var actionIndex = 0
                 if (settings.navigation.topBarShowQuickReview) {
                     TopBarExpressiveIconAction(
                         icon = Res.drawable.play,
                         label = strings.tabQuickReview,
                         selected = activeTab == PtiloTab.QUICK_REVIEW,
                         badgeCount = 0,
-                        morphIndex = 0,
+                        morphIndex = actionIndex++,
                         onClick = onOpenQuickReview
+                    )
+                }
+
+                if (settings.navigation.topBarShowSync) {
+                    TopBarExpressiveIconAction(
+                        icon = Res.drawable.backup,
+                        label = if (isSyncing) "同步中…" else "立即同步",
+                        selected = isSyncing,
+                        badgeCount = 0,
+                        morphIndex = actionIndex++,
+                        onClick = onTriggerSync
                     )
                 }
 
@@ -280,7 +295,7 @@ fun PtiloMainTopBar(
                         label = strings.tabDownloads,
                         selected = activeTab == PtiloTab.DOWNLOADS || activeDownloadCount > 0,
                         badgeCount = activeDownloadCount,
-                        morphIndex = 1,
+                        morphIndex = actionIndex++,
                         onClick = onOpenDownloads
                     )
                 }
@@ -291,7 +306,7 @@ fun PtiloMainTopBar(
                         label = strings.tabSettings,
                         selected = activeTab == PtiloTab.SETTINGS,
                         badgeCount = 0,
-                        morphIndex = 2,
+                        morphIndex = actionIndex++,
                         onClick = onOpenSettings
                     )
                 }

@@ -165,13 +165,15 @@ fun PtiloWatchLaterPage(
                     }
                 }
 
-                FilledTonalIconButton(
+                PtiloExpressiveIconAction(
+                    icon = Res.drawable.refresh,
+                    contentDescription = "刷新",
                     onClick = { PtiloWatchLaterStore.reloadAll() },
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新")
-                }
+                    size = 38.dp,
+                    iconSize = 18.dp,
+                    morphGroupKey = "watch_later_actions",
+                    morphIndex = 0
+                )
             }
         }
 
@@ -306,14 +308,10 @@ fun PtiloWatchLaterPage(
 @Composable
 private fun PtiloWatchLaterSortButtons(selected: WatchLaterSort, onSelect: (WatchLaterSort) -> Unit) {
     val choices = listOf(WatchLaterSort.RECENT to "最新", WatchLaterSort.BOOKMARKS to "收藏", WatchLaterSort.TITLE to "名称")
-    SingleChoiceSegmentedButtonRow {
-        choices.forEachIndexed { index, (sort, label) ->
-            SegmentedButton(
-                selected = selected == sort,
-                onClick = { onSelect(sort) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = choices.size),
-                label = { Text(label) }
-            )
-        }
-    }
+    PtiloConnectedTabGroup(
+        items = choices,
+        selectedItem = choices.first { it.first == selected },
+        label = { it.second },
+        onSelect = { onSelect(it.first) }
+    )
 }

@@ -113,26 +113,49 @@ internal fun AppearanceSettingsDetailPane(
                                 )) }
                             )
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("按浏览场景设置默认弹开大图", style = typography.bodyMedium)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            var editedPlatform by remember { mutableStateOf(ptiloDockPlatform) }
+                            val editedProfile = settings.artworkDetail.spotlightProfile(editedPlatform)
+                            val updateEditedProfile: (org.ptilo.core.domain.DetailSpotlightProfile) -> Unit = { next ->
+                                onUpdateSettings(settings.copy(
+                                    artworkDetail = settings.artworkDetail.withSpotlightProfile(editedPlatform, next)
+                                ))
+                            }
+                            Text("大图弹开与退出方式（按端分别设置）", style = typography.bodyMedium)
                             Text(
-                                "鼠标悬停图片时会按比例放大并将信息栏推至边缘；可按场景控制打开详情时是否默认弹开（在详情页顶栏切换也会按当前场景记住）",
+                                "详情页顶栏仅保留当前场景的快捷入口；桌面端与移动端可独立配置默认弹开场景、工具条位置与退出交互",
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant
                             )
+                            PtiloDisableSelection {
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                    org.ptilo.core.domain.DockPlatform.entries.forEachIndexed { idx, platform ->
+                                        val isCurrent = platform == ptiloDockPlatform
+                                        SegmentedButton(
+                                            selected = editedPlatform == platform,
+                                            onClick = { editedPlatform = platform },
+                                            shape = SegmentedButtonDefaults.itemShape(idx, org.ptilo.core.domain.DockPlatform.entries.size),
+                                            label = {
+                                                Text(
+                                                    if (isCurrent) "${platform.label}（当前）" else platform.label,
+                                                    style = typography.labelMedium
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                             PtiloDisableSelection {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     org.ptilo.core.domain.DetailSpotlightContext.entries.forEach { ctx ->
-                                        val enabled = settings.artworkDetail.isMediaSpotlightDefault(ctx)
+                                        val enabled = editedProfile.isDefaultFor(ctx)
                                         FilterChip(
                                             selected = enabled,
                                             onClick = {
-                                                onUpdateSettings(settings.copy(
-                                                    artworkDetail = settings.artworkDetail.withMediaSpotlightForContext(ctx, !enabled)
-                                                ))
+                                                updateEditedProfile(editedProfile.withContextDefault(ctx, !enabled))
                                             },
                                             label = { Text(ctx.displayName, style = typography.labelMedium) },
                                             leadingIcon = if (enabled) {
@@ -152,33 +175,25 @@ internal fun AppearanceSettingsDetailPane(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("弹开态显示快捷小工具条", style = typography.bodyMedium)
                                     Text(
-                                        "默认开启：大图弹开时在底部悬浮等同于全屏查看器的单行工具条（收藏、下载、AI 增强、搜图、屏蔽等），少一步点击",
+                                        "默认开启：大图弹开时在图片下方或侧边显示等同于全屏查看器的单行工具条，少一步点击",
                                         style = typography.bodySmall,
                                         color = colorScheme.onSurfaceVariant
                                     )
                                 }
                                 PtiloDisableSelection {
                                     Switch(
-                                        checked = settings.artworkDetail.detailMediaSpotlightShowToolbar,
-                                        onCheckedChange = {
-                                            onUpdateSettings(settings.copy(
-                                                artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightShowToolbar = it)
-                                            ))
-                                        }
+                                        checked = editedProfile.showToolbar,
+                                        onCheckedChange = { updateEditedProfile(editedProfile.copy(showToolbar = it)) }
                                     )
                                 }
                             }
-                            if (settings.artworkDetail.detailMediaSpotlightShowToolbar) {
+                            if (editedProfile.showToolbar) {
                                 PtiloDisableSelection {
                                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                                         DetailSpotlightToolbarDock.entries.forEachIndexed { idx, dock ->
                                             SegmentedButton(
-                                                selected = settings.artworkDetail.detailMediaSpotlightToolbarDock == dock,
-                                                onClick = {
-                                                    onUpdateSettings(settings.copy(
-                                                        artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightToolbarDock = dock)
-                                                    ))
-                                                },
+                                                selected = editedProfile.toolbarDock == dock,
+                                                onClick = { updateEditedProfile(editedProfile.copy(toolbarDock = dock)) },
                                                 shape = SegmentedButtonDefaults.itemShape(idx, DetailSpotlightToolbarDock.entries.size),
                                                 label = { Text(dock.displayName, style = typography.labelMedium) }
                                             )
@@ -188,75 +203,88 @@ internal fun AppearanceSettingsDetailPane(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("侧栏弹开时允许超出侧栏宽度", style = typography.bodyMedium)
+                                    Text("无感自然退出（滚轮滑动或点击具体按钮）", style = typography.bodyMedium)
                                     Text(
-                                        "开启后在侧栏模式下悬停或默认弹开大图时，预览面板会平滑向外加宽以展示更大画幅，点击边缘恢复原侧栏宽度",
+                                        "开启后不再遮罩拦截边缘区域，也不通过悬停退出；直接滚动详情区或点击按钮、标签、相关作品即可自然收起大图并立即生效",
                                         style = typography.bodySmall,
                                         color = colorScheme.onSurfaceVariant
                                     )
                                 }
                                 PtiloDisableSelection {
                                     Switch(
-                                        checked = settings.artworkDetail.detailMediaSpotlightOverflowSidebar,
-                                        onCheckedChange = {
-                                            onUpdateSettings(settings.copy(
-                                                artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightOverflowSidebar = it)
-                                            ))
-                                        }
+                                        checked = editedProfile.seamlessExit,
+                                        onCheckedChange = { updateEditedProfile(editedProfile.copy(seamlessExit = it)) }
                                     )
                                 }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("移出图片安全区自动恢复详情", style = typography.bodyMedium)
-                                    Text(
-                                        "开启后鼠标移出「图片 + 快捷工具条」安全区域一段时间即可自动恢复标准布局（停留在工具条上不会触发）",
-                                        style = typography.bodySmall,
-                                        color = colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                PtiloDisableSelection {
-                                    Switch(
-                                        checked = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                                        onCheckedChange = {
-                                            onUpdateSettings(settings.copy(
-                                                artworkDetail = settings.artworkDetail.copy(detailMediaSpotlightHoverToRestore = it)
-                                            ))
-                                        }
-                                    )
-                                }
-                            }
-                            if (settings.artworkDetail.detailMediaSpotlightHoverToRestore) {
-                                var hoverDelayDraft by remember(settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs) {
-                                    mutableFloatStateOf(
-                                        settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs
-                                            .coerceIn(200, 1200).toFloat()
-                                    )
-                                }
+                            if (editedPlatform == org.ptilo.core.domain.DockPlatform.DESKTOP) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("移出延迟时间", style = typography.bodyMedium)
-                                    PtiloDisableSelection {
-                                        Slider(
-                                            value = hoverDelayDraft,
-                                            onValueChange = { hoverDelayDraft = it },
-                                            valueRange = 200f..1000f,
-                                            steps = 15,
-                                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                                            onValueChangeFinished = {
-                                                val snapped = ((hoverDelayDraft / 50f).roundToInt() * 50).coerceIn(200, 1200)
-                                                onUpdateSettings(settings.copy(
-                                                    artworkDetail = settings.artworkDetail.copy(
-                                                        detailMediaSpotlightHoverRestoreDelayMs = snapped
-                                                    )
-                                                ))
-                                            }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("侧栏弹开时允许超出侧栏宽度", style = typography.bodyMedium)
+                                        Text(
+                                            "开启后在侧栏模式下悬停或默认弹开大图时，预览面板会平滑向外加宽以展示更大画幅",
+                                            style = typography.bodySmall,
+                                            color = colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    val sec = ((hoverDelayDraft / 50f).roundToInt() * 50) / 1000f
-                                    PtiloSelectionContainer {
-                                        Text("${"%.2f".format(sec)} 秒", style = typography.labelMedium)
+                                    PtiloDisableSelection {
+                                        Switch(
+                                            checked = editedProfile.overflowSidebar,
+                                            onCheckedChange = { updateEditedProfile(editedProfile.copy(overflowSidebar = it)) }
+                                        )
                                     }
                                 }
+                                if (!editedProfile.seamlessExit) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("悬停边缘或移出安全区自动恢复详情", style = typography.bodyMedium)
+                                            Text(
+                                                "开启后鼠标移出「图片 + 快捷工具条」安全区或悬停在边缘区域一段时间即自动恢复标准布局",
+                                                style = typography.bodySmall,
+                                                color = colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        PtiloDisableSelection {
+                                            Switch(
+                                                checked = editedProfile.hoverToRestore,
+                                                onCheckedChange = { updateEditedProfile(editedProfile.copy(hoverToRestore = it)) }
+                                            )
+                                        }
+                                    }
+                                    if (editedProfile.hoverToRestore) {
+                                        var hoverDelayDraft by remember(editedPlatform, editedProfile.hoverRestoreDelayMs) {
+                                            mutableFloatStateOf(
+                                                editedProfile.hoverRestoreDelayMs.coerceIn(200, 1200).toFloat()
+                                            )
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("自动恢复延迟", style = typography.bodyMedium)
+                                            PtiloDisableSelection {
+                                                Slider(
+                                                    value = hoverDelayDraft,
+                                                    onValueChange = { hoverDelayDraft = it },
+                                                    valueRange = 200f..1000f,
+                                                    steps = 15,
+                                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                                    onValueChangeFinished = {
+                                                        val snapped = ((hoverDelayDraft / 50f).roundToInt() * 50).coerceIn(200, 1200)
+                                                        updateEditedProfile(editedProfile.copy(hoverRestoreDelayMs = snapped))
+                                                    }
+                                                )
+                                            }
+                                            val sec = ((hoverDelayDraft / 50f).roundToInt() * 50) / 1000f
+                                            PtiloSelectionContainer {
+                                                Text("${"%.2f".format(sec)} 秒", style = typography.labelMedium)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    "移动端默认支持下滑大图弹开；关闭无感自然退出时可通过边缘上滑/左滑或轻点恢复详情。",
+                                    style = typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                         if (settings.detailPresentationStyle == DetailPresentationStyle.SIDE_PANEL) {

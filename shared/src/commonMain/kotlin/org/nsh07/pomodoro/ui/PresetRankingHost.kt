@@ -55,6 +55,7 @@ internal fun PresetRankingHost(
     var busy by remember { mutableStateOf(false) }
     var shownLimit by remember(versionId, query) { mutableIntStateOf(50) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    val syncedRevision by importedCollectionsRevision.collectAsState()
     val observedVersion = versions.firstOrNull { it.id == versionId } ?: versions.firstOrNull()
 
     val gridMinDp = when (windowTier) {
@@ -68,7 +69,7 @@ internal fun PresetRankingHost(
         PtiloWindowTier.DESKTOP -> 12.dp
     }
 
-    LaunchedEffect(preset, accountId, versionId, query, shownLimit, refreshTick) {
+    LaunchedEffect(preset, accountId, versionId, query, shownLimit, refreshTick, syncedRevision) {
         val id = accountId ?: return@LaunchedEffect
         try {
             val active = withContext(Dispatchers.IO) { collector.activeRevision(preset) } ?: return@LaunchedEffect
@@ -130,7 +131,8 @@ internal fun PresetRankingHost(
 
     val archived = observedVersion?.archivedAt != null
     val filter = filterFromSearchPreset(preset)
-    val historical = filter.durationBucket == null && filter.endDate?.let { it < pixivPublicationDay(currentTimeMillis()).toString() } == true
+    val ignorePresetDates = preset.collectionConfig.unrestrictedTimeRange
+    val historical = !ignorePresetDates && filter.durationBucket == null && filter.endDate?.let { it < pixivPublicationDay(currentTimeMillis()).toString() } == true
     val primary = if (historical) {
         if (totals?.count == 0L) PresetCollectionMode.BACKFILL else PresetCollectionMode.SNAPSHOT_REFRESH
     } else PresetCollectionMode.INCREMENTAL
@@ -169,7 +171,7 @@ internal fun PresetRankingHost(
                     exportNotice = null
                     val task = run
                     if (canControl && task != null && task.reason != "coverage_incomplete") collect(task.mode, resume = true)
-                    else if (primary == PresetCollectionMode.BACKFILL && filter.startDate == null) dialog = "backfill"
+                    else if (primary == PresetCollectionMode.BACKFILL && filter.startDate == null && !ignorePresetDates) dialog = "backfill"
                     else collect(primary)
                 },
                 onPause = { control(PresetRunStatus.PAUSED) },
@@ -211,7 +213,7 @@ internal fun PresetRankingHost(
                             enabled = !busy,
                             shape = CircleShape,
                             onClick = {
-                                if (primary == PresetCollectionMode.BACKFILL && filter.startDate == null) dialog = "backfill"
+                                if (primary == PresetCollectionMode.BACKFILL && filter.startDate == null && !ignorePresetDates) dialog = "backfill"
                                 else collect(primary)
                             }
                         ) { Text("立即开始采集") }
@@ -259,12 +261,58 @@ internal fun PresetRankingHost(
     }
 
     when (dialog) {
-        "backfill", "filter" -> PresetRankingDateDialog(dialog == "backfill", query, { dialog = null }) { from, to ->
-            val kind = dialog
-            dialog = null
-            if (kind == "backfill" && from != null && to != null) collect(PresetCollectionMode.BACKFILL, PresetDateWindow(from, to))
-            else query = query.copy(fromDay = from, toDay = to)
+        "backfill" -> {
+            val today = remember { pixivPublicationDay(currentTimeMillis()) }
+            PtiloExpressiveDateTimeRangeDialog(
+                title = "补采发布日期",
+                subtitle = "支持开始留空至今天、两端留空或选「不限时间」全量补采",
+                includeTime = false,
+                allowUnrestricted = true,
+                initialUnrestricted = ignorePresetDates,
+                initialStart = null,
+                initialEnd = if (ignorePresetDates) null else ExpressiveDateTime.fromLocalDate(today, 23, 59),
+                confirmLabel = "开始补采",
+                onDismiss = { dialog = null },
+                onConfirm = { result ->
+                    dialog = null
+                    val window = if (result.unrestricted) {
+                        PresetDateWindow(from = null, to = null)
+                    } else {
+                        PresetDateWindow(
+                            from = result.start?.toIsoDate(),
+                            to = result.end?.toIsoDate()
+                        )
+                    }
+                    collect(PresetCollectionMode.BACKFILL, window)
+                }
+            )
         }
+        "filter" -> PtiloExpressiveDateTimeRangeDialog(
+            title = "筛选发布时间范围",
+            subtitle = "支持年/月/日/时/分精确筛选或选「不限时间」查看全部",
+            includeTime = true,
+            allowUnrestricted = true,
+            initialUnrestricted = query.fromDay == null && query.toDay == null && query.fromEpochMs == null && query.toEpochMs == null,
+            initialStart = query.fromEpochMs?.let { ExpressiveDateTime.fromEpochMillis(it) }
+                ?: query.fromDay?.let { ExpressiveDateTime.parseFlexible(it) },
+            initialEnd = query.toEpochMs?.let { ExpressiveDateTime.fromEpochMillis(it) }
+                ?: query.toDay?.let { ExpressiveDateTime.parseFlexible(it, 23, 59) },
+            confirmLabel = "应用筛选",
+            onDismiss = { dialog = null },
+            onConfirm = { result ->
+                dialog = null
+                query = if (result.unrestricted) {
+                    query.copy(fromDay = null, toDay = null, fromEpochMs = null, toEpochMs = null)
+                } else {
+                    query.copy(
+                        fromDay = null,
+                        toDay = null,
+                        fromEpochMs = result.start?.toEpochMillis(endOfMinute = false),
+                        toEpochMs = result.end?.toEpochMillis(endOfMinute = true)
+                    )
+                }
+            }
+        )
         "formula" -> PresetRankingFormulaDialog(query.weights, { dialog = null }) {
             query = query.copy(sort = PresetRankSort.FORMULA, weights = it)
             dialog = null
