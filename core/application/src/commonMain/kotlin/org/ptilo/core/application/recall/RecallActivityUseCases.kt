@@ -11,7 +11,6 @@ import org.ptilo.core.domain.recall.RecallItemState
 import org.ptilo.core.domain.recall.RecallReadScope
 import org.ptilo.core.domain.recall.RecallTrackingContext
 import org.ptilo.core.domain.recall.RecallUndoToken
-import org.ptilo.core.domain.statistics.DiscoverySource
 
 class RecallActivityUseCases(
     private val activityStore: RecallActivityStore,
@@ -73,16 +72,7 @@ class RecallActivityUseCases(
         val sourceId = tracking?.sourceId?.takeIf { it.isNotBlank() }
         val sessionId = tracking?.recallSessionId?.takeIf { it.isNotBlank() }
         val token = activityStore.markRead(accountId, itemKey, scope, sourceId, sessionId)
-        activityStore.record(
-            RecallEvent(
-                accountId = accountId,
-                sourceId = sourceId.orEmpty(),
-                sessionId = sessionId.orEmpty(),
-                itemKey = itemKey,
-                eventType = RecallEventType.READ,
-                scope = scope
-            )
-        )
+        recordCommittedDecision(accountId, itemKey, tracking, scope, skipped = false)
         return token
     }
 
@@ -95,17 +85,29 @@ class RecallActivityUseCases(
         val sourceId = tracking?.sourceId?.takeIf { it.isNotBlank() }
         val sessionId = tracking?.recallSessionId?.takeIf { it.isNotBlank() }
         val state = activityStore.markSkipped(accountId, itemKey, scope, sourceId, sessionId)
+        recordCommittedDecision(accountId, itemKey, tracking, scope, skipped = true)
+        return state
+    }
+
+    /** Also serves the legacy UI after its existing atomic edit and undo-token creation. */
+    suspend fun recordCommittedDecision(
+        accountId: Long?,
+        itemKey: RecallItemKey,
+        tracking: RecallTrackingContext?,
+        scope: RecallReadScope = RecallReadScope.GLOBAL,
+        skipped: Boolean
+    ) {
         activityStore.record(
             RecallEvent(
                 accountId = accountId,
-                sourceId = sourceId.orEmpty(),
-                sessionId = sessionId.orEmpty(),
+                sourceId = tracking?.sourceId.orEmpty(),
+                sessionId = tracking?.recallSessionId.orEmpty(),
                 itemKey = itemKey,
-                eventType = RecallEventType.SKIP,
+                eventType = if (skipped) RecallEventType.SKIP else RecallEventType.READ,
                 scope = scope
             )
         )
-        return state
+        if (tracking != null) statisticsUseCases?.recordRecallDecision(accountId, itemKey, tracking, skipped)
     }
 
     suspend fun undo(token: RecallUndoToken): Boolean {
@@ -166,7 +168,7 @@ class RecallActivityUseCases(
         statisticsUseCases?.recordArtistProfileVisit(
             authorId = artistId,
             authorName = artistName,
-            source = DiscoverySource.ARTIST_PROFILE,
+            source = tracking.discoverySource,
             sourceId = tracking.sourceId,
             recallSessionId = tracking.recallSessionId
         )

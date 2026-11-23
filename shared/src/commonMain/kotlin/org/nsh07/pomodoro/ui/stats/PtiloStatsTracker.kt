@@ -47,7 +47,8 @@ object PtiloStatsTracker {
         ) {
             return
         }
-        val key = "${uc.activeAccountId()}:${effectiveSource.name}:${tracking?.sourceId.orEmpty()}:${illust.id}"
+        val key = listOf(uc.activeAccountId(), effectiveSource.name, tracking?.sourceId.orEmpty(),
+            tracking?.recallSessionId.orEmpty(), illust.id).joinToString(":")
         val shouldRecord = synchronized(seenImpressions) {
             if (seenImpressions.size > 5_000) seenImpressions.clear()
             seenImpressions.add(key)

@@ -3,6 +3,8 @@ package org.ptilo.core.application.statistics
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.AccountSession
+import org.ptilo.core.domain.recall.RecallItemKey
+import org.ptilo.core.domain.recall.RecallTrackingContext
 import org.ptilo.core.domain.statistics.BehaviorEvent
 import org.ptilo.core.domain.statistics.BehaviorEventType
 import org.ptilo.core.domain.statistics.DiscoverySource
@@ -194,4 +196,21 @@ class StatisticsUseCasesTest {
         assertEquals(1, artistStat.opens)
         assertTrue(repo.events.any { it.recallSessionId == "rs-1" && it.sourceId == "search.artworks" })
     }
+
+    @Test
+    fun `recall decisions keep the given session and never follow an account switch`() {
+        val repository = InMemoryStatisticsRepository()
+        val statistics = StatisticsUseCases(repository, FakeAccountRepo(7L))
+        val artworkSearch = RecallTrackingContext(DiscoverySource.QUICK_REVIEW, "search.works", "art-session", "city")
+        val novelRanking = RecallTrackingContext(DiscoverySource.QUICK_REVIEW, "ranking.illustrations", "novel-session")
+        statistics.recordRecallDecision(7L, RecallItemKey.artwork(42L), artworkSearch, skipped = false)
+        statistics.recordRecallDecision(7L, RecallItemKey.novel(42L), novelRanking, skipped = true)
+        statistics.recordRecallDecision(9L, RecallItemKey.artwork(99L), artworkSearch, skipped = false)
+        assertEquals(listOf(BehaviorEventType.RECALL_READ, BehaviorEventType.RECALL_SKIP), repository.events.map { it.eventType })
+        assertEquals(listOf("artwork", "novel"), repository.events.map { it.workType })
+        assertEquals(listOf("art-session", "novel-session"), repository.events.map { it.recallSessionId })
+        assertEquals(listOf("search.works", "ranking.illustrations"), repository.events.map { it.sourceId })
+        assertTrue(statistics.getSnapshot(StatisticsRange.ALL_TIME, accountId = 7L).sourceIdConversions.isEmpty())
+    }
+
 }
