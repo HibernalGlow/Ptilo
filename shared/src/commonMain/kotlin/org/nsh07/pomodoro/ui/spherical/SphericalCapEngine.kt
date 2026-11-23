@@ -32,9 +32,6 @@ internal enum class SphericalNodeId(val label: String) {
     COMMENTS("评论")
 }
 
-/**
- * 围绕主图上下左右分布的液态槽位（支持长按拖拽互换自定义）。
- */
 internal enum class SphericalOrbitSlot {
     TOP,
     LEFT,
@@ -44,6 +41,36 @@ internal enum class SphericalOrbitSlot {
     BOTTOM_RIGHT,
     TOP_AUX
 }
+
+internal enum class CornerWedgePosition {
+    TOP_LEFT,
+    TOP_RIGHT,
+    BOTTOM_LEFT,
+    BOTTOM_RIGHT
+}
+
+internal enum class SphericalCornerAction(val label: String) {
+    BACK_OR_CENTER("返回/回中"),
+    FULLSCREEN("全屏原图"),
+    DOWNLOAD("下载原图"),
+    CUSTOMIZE_MORE("自定义/更多")
+}
+
+internal fun defaultSphericalCornerAssignment(): Map<CornerWedgePosition, SphericalCornerAction> = mapOf(
+    CornerWedgePosition.TOP_LEFT to SphericalCornerAction.BACK_OR_CENTER,
+    CornerWedgePosition.TOP_RIGHT to SphericalCornerAction.FULLSCREEN,
+    CornerWedgePosition.BOTTOM_LEFT to SphericalCornerAction.DOWNLOAD,
+    CornerWedgePosition.BOTTOM_RIGHT to SphericalCornerAction.CUSTOMIZE_MORE
+)
+
+internal data class ProjectedCornerWedge(
+    val position: CornerWedgePosition,
+    val x: Float,
+    val y: Float,
+    val widthDp: Float,
+    val heightDp: Float,
+    val squeeze: Float
+)
 
 internal fun defaultSphericalSlotAssignment(): Map<SphericalOrbitSlot, SphericalNodeId> = mapOf(
     SphericalOrbitSlot.TOP to SphericalNodeId.ARTIST,
@@ -71,11 +98,6 @@ internal data class CornerRadiiDp(
     val innerMediaRadius: Float
 )
 
-/**
- * 液态形变参数（单位 dp）：
- * - 负值 (< 0f) 表示向卡片内部「内凹」（被主图矩形挤压贴合）；
- * - 正值 (> 0f) 表示向外「外凸」（被挤到外缘时沿球冠弧度鼓出）。
- */
 internal data class LiquidDeformationDp(
     val topBow: Float = 0f,
     val rightBow: Float = 0f,
@@ -123,7 +145,7 @@ internal data class ProjectedSphericalNode(
 
 internal val DefaultSphericalNodeSpecs: List<SphericalNodeSpec> = listOf(
     SphericalNodeSpec(SphericalNodeId.ARTWORK, 368f, 446f, 0f, floatArrayOf(24f, 24f, 24f, 24f), floatArrayOf(30f, 30f, 30f, 30f), 0.78f),
-    SphericalNodeSpec(SphericalNodeId.ACTIONS, 300f, 48f, 4f, floatArrayOf(26f, 26f, 26f, 26f), floatArrayOf(32f, 32f, 32f, 32f), 0.85f),
+    SphericalNodeSpec(SphericalNodeId.ACTIONS, 300f, 46f, 4f, floatArrayOf(24f, 24f, 24f, 24f), floatArrayOf(32f, 32f, 32f, 32f), 0.85f),
     SphericalNodeSpec(SphericalNodeId.THUMBNAILS, 332f, 52f, 6f, floatArrayOf(26f, 26f, 26f, 26f), floatArrayOf(34f, 34f, 34f, 34f), 0.85f),
     SphericalNodeSpec(SphericalNodeId.ARTIST, 310f, 54f, 8f, floatArrayOf(28f, 28f, 28f, 28f), floatArrayOf(38f, 38f, 38f, 38f), 0.85f),
     SphericalNodeSpec(SphericalNodeId.INFO, 304f, 140f, 10f, floatArrayOf(24f, 18f, 24f, 20f), floatArrayOf(36f, 26f, 36f, 28f), 0.85f),
@@ -172,12 +194,11 @@ private data class PlacedLiquidBox(
 }
 
 /**
- * 焦点驱动的液态鱼眼球冠布局引擎（Focus-Driven Liquid Fisheye）：
- * - 初始焦点落在主图上：主图占据绝大部分视口面积（严格贴合画作比例、零黑边），
- *   画师/相关/标签/操作/信息/评论全部被自然挤压收缩到上下左右四条边缘，仅露精炼预览；
- * - 拖动球冠将任意边缘组件拉向中心焦点时：该侧自适应大幅膨胀展开展示完整内容，
- *   主图与对侧组件则顺滑让位并收缩至边缘；
- * - 按钮组（ACTIONS）是空间内的一等液态节点，同样参与挤压、形变与自定义换位。
+ * 最小空隙液态球冠求解算法（Minimum-Gap Continuous Liquid Packing）：
+ * 1. 任意连续视角 (viewLonRad, viewLatRad) 下，主图严格贴合真实纵横比（零上下/左右黑边）；
+ * 2. 一旦某侧膨胀导致主图宽度或高度收缩，主图按真实比例同步收紧，并将释放的垂直或水平余隙
+ *    立即液态回填给相邻的上下/左右组件，彻底消除黑洞空隙；
+ * 3. 四角由动态伸展的液态 Expressive 角楔 100% 填满，组件靠主图侧内凹包裹、靠外缘侧外凸贴边。
  */
 internal fun projectSphericalCapLayout(
     specs: List<SphericalNodeSpec>,
@@ -197,13 +218,13 @@ internal fun projectSphericalCapLayout(
     val gap = 5f
     val usableW = (vw - pad * 2f).coerceAtLeast(240f)
     val usableH = (vh - pad * 2f).coerceAtLeast(300f)
-    val aspect = illustAspectRatio.coerceIn(0.48f, 1.85f)
+    val aspect = illustAspectRatio.coerceIn(0.45f, 1.90f)
     val isCompact = isPhone || vw < 620f
 
     val specById = specs.associateBy { it.id }
     val heroSpec = specById[SphericalNodeId.ARTWORK] ?: return emptyList()
 
-    // 归一化视角偏移 [-1, 1]：0 表示焦点在主图，±1 表示焦点完全拖向对应边缘
+    // 连续平滑的 2D 流体焦点分量 [-1, 1]
     val nx = (viewLonRad / SPHERICAL_MAX_LON_RAD).coerceIn(-1f, 1f)
     val ny = (viewLatRad / SPHERICAL_MAX_LAT_RAD).coerceIn(-1f, 1f)
     val leftPull = (-nx).coerceIn(0f, 1f)
@@ -211,89 +232,88 @@ internal fun projectSphericalCapLayout(
     val topPull = (-ny).coerceIn(0f, 1f)
     val botPull = ny.coerceIn(0f, 1f)
 
-    // 1. 水平焦点鱼眼权重（LEFT | HERO | RIGHT）
-    // 静止时左右边缘高度压缩，把 80%+ 宽度让给主图；拖向哪一侧，哪一侧就膨胀到 60%+ 宽度
-    val restSideW = if (isCompact) 30f else 56f
-    val minSqueezedSideW = if (isCompact) 22f else 38f
-    val maxExpandedSideW = usableW * (if (isCompact) 0.68f else 0.56f)
+    // 1. 初始水平流体分配（LEFT | HERO | RIGHT）
+    val restSideW = if (isCompact) 30f else 54f
+    val minSideW = if (isCompact) 22f else 36f
+    val maxExpandedSideW = usableW * (if (isCompact) 0.62f else 0.52f)
 
     var leftW = when {
         leftPull > 0f -> sphericalLerp(restSideW, maxExpandedSideW, sphericalSmoothstep(leftPull))
-        rightPull > 0f -> sphericalLerp(restSideW, minSqueezedSideW, sphericalSmoothstep(rightPull))
+        rightPull > 0f -> sphericalLerp(restSideW, minSideW, sphericalSmoothstep(rightPull))
         else -> restSideW
     }
     var rightW = when {
         rightPull > 0f -> sphericalLerp(restSideW, maxExpandedSideW, sphericalSmoothstep(rightPull))
-        leftPull > 0f -> sphericalLerp(restSideW, minSqueezedSideW, sphericalSmoothstep(leftPull))
+        leftPull > 0f -> sphericalLerp(restSideW, minSideW, sphericalSmoothstep(leftPull))
         else -> restSideW
     }
-    val minHeroW = usableW * 0.24f
+    val minHeroW = usableW * 0.26f
     var heroW = (usableW - leftW - rightW - gap * 2f).coerceAtLeast(minHeroW)
-    val excessW = (leftW + heroW + rightW + gap * 2f) - usableW
-    if (excessW > 0f) {
-        val totalSide = (leftW + rightW).coerceAtLeast(1f)
-        leftW = (leftW - excessW * (leftW / totalSide)).coerceAtLeast(minSqueezedSideW)
-        rightW = (rightW - excessW * (rightW / totalSide)).coerceAtLeast(minSqueezedSideW)
+    val overW = (leftW + heroW + rightW + gap * 2f) - usableW
+    if (overW > 0f) {
+        val sideSum = (leftW + rightW).coerceAtLeast(1f)
+        leftW = (leftW - overW * (leftW / sideSum)).coerceAtLeast(minSideW)
+        rightW = (rightW - overW * (rightW / sideSum)).coerceAtLeast(minSideW)
         heroW = (usableW - leftW - rightW - gap * 2f).coerceAtLeast(minHeroW)
     }
 
-    // 2. 垂直焦点鱼眼权重（TOP | HERO | ACTIONS_BAR | BOTTOM）
-    // 静止时顶部/操作条/底部均高度收缩贴边，主图面积最大化；拖向上或下时对应区大幅展开
+    // 2. 初始垂直流体分配（TOP | HERO | ACTIONS_BAR | BOTTOM）
     val restTopH = 44f
-    val minSqueezedTopH = 32f
-    val maxExpandedTopH = usableH * 0.44f
+    val minTopH = 34f
+    val maxTopH = usableH * 0.44f
 
-    val restActionsH = 46f
-    val minSqueezedActionsH = 34f
-    val maxExpandedActionsH = 60f
+    val restActionsH = 44f
+    val minActionsH = 36f
+    val maxActionsH = 56f
 
-    val restBotH = 56f
-    val minSqueezedBotH = 38f
-    val maxExpandedBotH = usableH * 0.56f
+    val restBotH = 54f
+    val minBotH = 38f
+    val maxBotH = usableH * 0.54f
 
     var topH = when {
-        topPull > 0f -> sphericalLerp(restTopH, maxExpandedTopH, sphericalSmoothstep(topPull))
-        botPull > 0f -> sphericalLerp(restTopH, minSqueezedTopH, sphericalSmoothstep(botPull))
+        topPull > 0f -> sphericalLerp(restTopH, maxTopH, sphericalSmoothstep(topPull))
+        botPull > 0f -> sphericalLerp(restTopH, minTopH, sphericalSmoothstep(botPull))
         else -> restTopH
     }
     var actionsH = when {
-        botPull > 0f -> sphericalLerp(restActionsH, maxExpandedActionsH, sphericalSmoothstep((botPull * 1.4f).coerceIn(0f, 1f)))
-        topPull > 0f -> sphericalLerp(restActionsH, minSqueezedActionsH, sphericalSmoothstep(topPull))
+        botPull > 0f -> sphericalLerp(restActionsH, maxActionsH, sphericalSmoothstep((botPull * 1.3f).coerceIn(0f, 1f)))
+        topPull > 0f -> sphericalLerp(restActionsH, minActionsH, sphericalSmoothstep(topPull))
         else -> restActionsH
     }
     var botH = when {
-        botPull > 0f -> sphericalLerp(restBotH, maxExpandedBotH, sphericalSmoothstep(botPull))
-        topPull > 0f -> sphericalLerp(restBotH, minSqueezedBotH, sphericalSmoothstep(topPull))
+        botPull > 0f -> sphericalLerp(restBotH, maxBotH, sphericalSmoothstep(botPull))
+        topPull > 0f -> sphericalLerp(restBotH, minBotH, sphericalSmoothstep(topPull))
         else -> restBotH
     }
 
-    // 在焦点位于主图附近时，优先让主图按真实纵横比撑满可用高度，避免内部黑边与浪费空间
-    val maxMidH = (usableH - topH - actionsH - botH - gap * 3f).coerceAtLeast(120f)
-    val heroFocusWeight = (1f - max(abs(nx), abs(ny))).coerceIn(0f, 1f)
-    val naturalHeroH = (heroW / aspect).coerceIn(130f, usableH * 0.78f)
-    val midH = if (heroFocusWeight > 0.5f && naturalHeroH < maxMidH) {
-        // 横图或偏方图在竖屏中自然高度低于 maxMidH：把多余垂直空间柔和回填给上下边缘组件，确保零黑边
-        val extra = (maxMidH - naturalHeroH) * heroFocusWeight
-        topH += extra * 0.22f
-        botH += extra * 0.78f
-        naturalHeroH
-    } else if (heroFocusWeight > 0.5f && naturalHeroH > maxMidH) {
-        // 竖图在宽屏中自然高度偏高：适当收窄 heroW 贴合比例，把宽出的水平空间回填给左右侧翼，零黑边！
-        val fitHeroW = (maxMidH * aspect).coerceIn(minHeroW, heroW)
+    // 3. 最小空隙耦合求解：始终让主图严格贴合真实纵横比，并将余隙液态回填给相邻模块（零黑边、零黑洞）
+    val availMidH = (usableH - topH - actionsH - botH - gap * 3f).coerceAtLeast(110f)
+    val naturalHeroH = heroW / aspect
+    val midH: Float
+    if (naturalHeroH < availMidH * 0.96f) {
+        // 横图或侧翼拉宽导致主图偏矮：主图高度收紧至真实比例，释放的垂直空间立即回填给 TOP 与 BOTTOM
+        midH = naturalHeroH.coerceIn(108f, availMidH)
+        val freedV = (availMidH - midH).coerceAtLeast(0f)
+        val topWeight = (0.36f + topPull * 0.28f - botPull * 0.16f).coerceIn(0.20f, 0.72f)
+        topH += freedV * topWeight
+        botH += freedV * (1f - topWeight)
+    } else if (naturalHeroH > availMidH * 1.04f) {
+        // 竖图在宽屏或上下展开后偏高：主图宽度收紧至 availMidH * aspect，释放的水平空间立即回填给 LEFT 与 RIGHT
+        midH = availMidH
+        val fitHeroW = (midH * aspect).coerceIn(minHeroW, heroW)
         val freedW = (heroW - fitHeroW).coerceAtLeast(0f)
         heroW = fitHeroW
-        leftW += freedW * 0.5f
-        rightW += freedW * 0.5f
-        maxMidH
+        val leftShare = (0.50f + (leftPull - rightPull) * 0.32f).coerceIn(0.18f, 0.82f)
+        leftW += freedW * leftShare
+        rightW += freedW * (1f - leftShare)
     } else {
-        maxMidH
+        midH = availMidH
     }
 
-    // 归一化垂直总和严格等于 usableH
+    // 严格归一化垂直总高度 == usableH
     val sumV = topH + midH + actionsH + botH + gap * 3f
     if (abs(sumV - usableH) > 0.5f) {
-        val diff = usableH - sumV
-        botH = (botH + diff).coerceAtLeast(minSqueezedBotH)
+        botH = (botH + (usableH - sumV)).coerceAtLeast(minBotH)
     }
 
     val heroX = pad + leftW + gap
@@ -302,16 +322,12 @@ internal fun projectSphericalCapLayout(
     val actionsY = heroY + midH + gap
     val botY = actionsY + actionsH + gap
 
-    // 椭圆球冠轮廓收口：顶部与底部两侧为 4 个 Expressive Arrow 角钮预留对称弧角，
-    // 使整体外轮廓呈现真正的椭圆球面（赤道最宽、南北两极自然收窄）
-    val cornerInset = if (isCompact) 48f else 58f
-    val poleX = pad + cornerInset
-    val poleW = (usableW - cornerInset * 2f).coerceAtLeast(160f)
-    val actionsInset = cornerInset * 0.36f
-    val actionsX = pad + actionsInset
-    val actionsW = (usableW - actionsInset * 2f).coerceAtLeast(180f)
+    // 液态四角填充宽度：与顶部/底部极区高度无缝齐平，彻底消除固定角钮带来的黑洞空隙
+    val cornerW = if (isCompact) 42f else 52f
+    val poleX = pad + cornerW + gap
+    val poleW = (usableW - (cornerW + gap) * 2f).coerceAtLeast(160f)
 
-    // 3. 放置全部 4 方向 + 空间内操作条节点（遵循椭圆球冠收口）
+    // 4. 放置全部 4 方向 + 满宽液态操作条节点
     val placed = mutableListOf<PlacedLiquidBox>()
     placed += PlacedLiquidBox(heroSpec, null, heroX, heroY, heroW, midH)
 
@@ -338,7 +354,7 @@ internal fun projectSphericalCapLayout(
 
     val actionsId = slotAssignment[SphericalOrbitSlot.ACTIONS_BAR] ?: SphericalNodeId.ACTIONS
     specById[actionsId]?.let {
-        placed += PlacedLiquidBox(it, SphericalOrbitSlot.ACTIONS_BAR, actionsX, actionsY, actionsW, actionsH)
+        placed += PlacedLiquidBox(it, SphericalOrbitSlot.ACTIONS_BAR, pad, actionsY, usableW, actionsH)
     }
 
     val botLeftId = slotAssignment[SphericalOrbitSlot.BOTTOM_LEFT] ?: SphericalNodeId.INFO
@@ -353,13 +369,14 @@ internal fun projectSphericalCapLayout(
         placed += PlacedLiquidBox(it, SphericalOrbitSlot.BOTTOM_RIGHT, poleX + botLeftW + gap, botY, botRightW, botH)
     }
 
-    // 4. 计算球冠 3D 倾角、边缘大圆角贴合与被主图矩形挤压的内凹/外凸形变
+    // 5. 计算球冠 3D 倾角、贴边大圆角与被主图矩形挤压的内凹/外凸液态形变
     val cx = vw * 0.5f
     val cy = vh * 0.5f
     val heroLeft = heroX
     val heroRight = heroX + heroW
     val heroTop = heroY
     val heroBottom = heroY + midH
+    val heroFocusWeight = (1f - max(abs(nx), abs(ny))).coerceIn(0f, 1f)
 
     return placed.map { box ->
         val normLon = ((box.cx - cx) / (vw * 0.5f)).coerceIn(-1f, 1f) * SPHERICAL_MAX_LON_RAD
@@ -401,39 +418,38 @@ internal fun projectSphericalCapLayout(
             innerMediaRadius = if (isHero) 22f else 12f
         )
 
-        // 被挤压到边缘时内凹/外凸形变更加鲜明；拉回中心焦点后自动舒展平直
-        val maxBowX = min(box.w * 0.18f, 14f)
-        val maxBowY = min(box.h * 0.18f, 13f)
+        val maxBowX = min(box.w * 0.16f, 13f)
+        val maxBowY = min(box.h * 0.16f, 12f)
         val squeezeBoost = 0.45f + squeeze * 0.55f
         val deformation = if (isHero) {
             LiquidDeformationDp()
         } else {
             LiquidDeformationDp(
                 topBow = when {
-                    facesHeroT -> -(maxBowY * 0.85f * squeezeBoost)
-                    touchesOuterT -> (maxBowY * 0.48f * squeezeBoost)
+                    facesHeroT -> -(maxBowY * 0.82f * squeezeBoost)
+                    touchesOuterT -> (maxBowY * 0.46f * squeezeBoost)
                     else -> 0f
                 },
                 rightBow = when {
-                    facesHeroR -> -(maxBowX * 0.90f * squeezeBoost)
-                    touchesOuterR -> (maxBowX * 0.50f * squeezeBoost)
+                    facesHeroR -> -(maxBowX * 0.88f * squeezeBoost)
+                    touchesOuterR -> (maxBowX * 0.48f * squeezeBoost)
                     else -> 0f
                 },
                 bottomBow = when {
-                    facesHeroB -> -(maxBowY * 0.85f * squeezeBoost)
-                    touchesOuterB -> (maxBowY * 0.48f * squeezeBoost)
+                    facesHeroB -> -(maxBowY * 0.82f * squeezeBoost)
+                    touchesOuterB -> (maxBowY * 0.46f * squeezeBoost)
                     else -> 0f
                 },
                 leftBow = when {
-                    facesHeroL -> -(maxBowX * 0.90f * squeezeBoost)
-                    touchesOuterL -> (maxBowX * 0.50f * squeezeBoost)
+                    facesHeroL -> -(maxBowX * 0.88f * squeezeBoost)
+                    touchesOuterL -> (maxBowX * 0.48f * squeezeBoost)
                     else -> 0f
                 }
             )
         }
 
-        val rotY = ((rlon / SPHERICAL_DEG_TO_RAD) * (if (isHero) 0.10f else 0.24f)).coerceIn(-14f, 14f)
-        val rotX = (-(rlat / SPHERICAL_DEG_TO_RAD) * (if (isHero) 0.08f else 0.22f)).coerceIn(-12f, 12f)
+        val rotY = ((rlon / SPHERICAL_DEG_TO_RAD) * (if (isHero) 0.10f else 0.22f)).coerceIn(-14f, 14f)
+        val rotX = (-(rlat / SPHERICAL_DEG_TO_RAD) * (if (isHero) 0.08f else 0.20f)).coerceIn(-12f, 12f)
         val alpha = (0.82f + focus * 0.18f).coerceIn(0.78f, 1f)
         val zIndex = if (isHero) 120f else focus * 100f
 
@@ -459,8 +475,35 @@ internal fun projectSphericalCapLayout(
 }
 
 /**
- * 单帧球冠惯性衰减与球冠边界弹性恢复步进。
+ * 实时计算 4 个液态角楔的精确贴合位置与尺寸，随 TOP/BOTTOM 极区高度自动拉长流动，100% 填充四角空隙。
  */
+internal fun projectSphericalCornerWedges(
+    projected: List<ProjectedSphericalNode>,
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    isPhone: Boolean
+): List<ProjectedCornerWedge> {
+    val vw = viewportWidthDp.coerceAtLeast(280f)
+    val vh = viewportHeightDp.coerceAtLeast(360f)
+    val pad = 5f
+    val isCompact = isPhone || vw < 620f
+    val cornerW = if (isCompact) 42f else 52f
+    val topNode = projected.firstOrNull { it.slot == SphericalOrbitSlot.TOP }
+    val botNode = projected.firstOrNull { it.slot == SphericalOrbitSlot.BOTTOM_LEFT || it.slot == SphericalOrbitSlot.BOTTOM_RIGHT }
+    val topY = topNode?.let { it.centerY - it.heightDp * 0.5f } ?: pad
+    val topH = (topNode?.heightDp ?: 44f).coerceAtLeast(32f)
+    val botY = botNode?.let { it.centerY - it.heightDp * 0.5f } ?: (vh - pad - 56f)
+    val botH = (botNode?.heightDp ?: 56f).coerceAtLeast(38f)
+    val topSqueeze = (1f - (topH / 160f).coerceIn(0f, 1f))
+    val botSqueeze = (1f - (botH / 180f).coerceIn(0f, 1f))
+    return listOf(
+        ProjectedCornerWedge(CornerWedgePosition.TOP_LEFT, pad, topY, cornerW, topH, topSqueeze),
+        ProjectedCornerWedge(CornerWedgePosition.TOP_RIGHT, vw - pad - cornerW, topY, cornerW, topH, topSqueeze),
+        ProjectedCornerWedge(CornerWedgePosition.BOTTOM_LEFT, pad, botY, cornerW, botH, botSqueeze),
+        ProjectedCornerWedge(CornerWedgePosition.BOTTOM_RIGHT, vw - pad - cornerW, botY, cornerW, botH, botSqueeze)
+    )
+}
+
 internal fun stepSphericalCameraInertia(
     lonRad: Float,
     latRad: Float,
@@ -492,25 +535,23 @@ internal fun stepSphericalCameraInertia(
 }
 
 /**
- * 欠阻尼果冻流体弹簧步进（用于鼠标套索引力聚焦与回弹）：
- * 具有自然的流体过冲与柔和收敛，无高频抖动。
+ * 粘滞果冻流体弹簧步进：缓慢渐变流动，具有柔和过冲与平滑收敛。
  */
 internal fun stepSphericalJellySpring(
     current: Float,
     target: Float,
     velocity: Float,
     dtSec: Float,
-    stiffness: Float = 135f,
-    damping: Float = 16.5f
+    stiffness: Float = 54f,
+    damping: Float = 13.5f
 ): FloatArray {
     val dt = dtSec.coerceIn(0.004f, 0.040f)
     val accel = (target - current) * stiffness - velocity * damping
     val nextVel = velocity + accel * dt
     val nextVal = current + nextVel * dt
-    return if (abs(target - nextVal) < 0.0006f && abs(nextVel) < 0.0008f) {
+    return if (abs(target - nextVal) < 0.0005f && abs(nextVel) < 0.0006f) {
         floatArrayOf(target, 0f)
     } else {
         floatArrayOf(nextVal, nextVel)
     }
 }
-

@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -17,6 +18,8 @@ import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -312,6 +315,7 @@ internal fun SphericalThumbnailsNode(
  * - Compact（常规条状）：头像 + 画师名 + 主页胶囊；
  * - Expanded（拖向中心获得大面积）：顶部画师信息 + 下方直接展示该画师作品（或关联作品）画廊，点击直达作品！
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SphericalArtistNode(
     illust: IllustSummaryDto,
@@ -323,17 +327,18 @@ internal fun SphericalArtistNode(
     onSelectRelated: (IllustSummaryDto) -> Unit
 ) {
     val cloverShape = remember { Clover4LeafShape(0.088f) }
-    val sameAuthorWorks = remember(illust.authorId, relatedItems) {
+    val carouselWorks = remember(illust.authorId, illust.id, relatedItems) {
         val own = relatedItems.filter { it.authorId == illust.authorId && it.id != illust.id }
-        if (own.isNotEmpty()) own else relatedItems.filter { it.id != illust.id }
+        val others = relatedItems.filter { it.authorId != illust.authorId && it.id != illust.id }
+        (own + others).distinctBy { it.id }.take(8)
     }
-    val hasOwnWorks = remember(illust.authorId, relatedItems) {
-        relatedItems.any { it.authorId == illust.authorId && it.id != illust.id }
+    val ownCount = remember(illust.authorId, illust.id, relatedItems) {
+        relatedItems.count { it.authorId == illust.authorId && it.id != illust.id }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(palette.tealSurface)) constraints@{
         val micro = this@constraints.maxWidth < 68.dp || this@constraints.maxHeight < 40.dp
-        val expanded = this@constraints.maxHeight >= 118.dp && this@constraints.maxWidth >= 190.dp
+        val expanded = this@constraints.maxHeight >= 112.dp && this@constraints.maxWidth >= 180.dp
         if (micro) {
             Box(modifier = Modifier.fillMaxSize().clickable(onClick = onFocusSelf), contentAlignment = Alignment.Center) {
                 val sz = (minOf(this@constraints.maxWidth, this@constraints.maxHeight) - 8.dp).coerceIn(20.dp, 34.dp)
@@ -343,44 +348,58 @@ internal fun SphericalArtistNode(
             }
         } else if (expanded) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.fillMaxSize().padding(horizontal = 11.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenArtist),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.size(46.dp).clip(cloverShape).background(palette.tealBright).padding(2.dp)) {
-                        PtiloAuthorAvatar(avatarUrl = illust.authorAvatarUrl, authorName = illust.authorName, settings = settings, size = 42.dp, shape = cloverShape)
+                    Box(modifier = Modifier.size(42.dp).clip(cloverShape).background(palette.tealBright).padding(2.dp)) {
+                        PtiloAuthorAvatar(avatarUrl = illust.authorAvatarUrl, authorName = illust.authorName, settings = settings, size = 38.dp, shape = cloverShape)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(illust.authorName.ifBlank { "画师 #${illust.authorId}" }, style = typography.titleSmall.copy(fontWeight = FontWeight.Black), color = palette.tealText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("UID #${illust.authorId} · ${if (hasOwnWorks) "画师作品" else "更多关联"}", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp), color = palette.tealBright, maxLines = 1)
+                        Text(
+                            text = if (ownCount > 0) "UID #${illust.authorId} · $ownCount 同画师 / ${carouselWorks.size} 作品" else "UID #${illust.authorId} · ${carouselWorks.size} 精选作品",
+                            style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                            color = palette.tealBright,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Surface(onClick = onOpenArtist, shape = CircleShape, color = palette.tealBright, contentColor = palette.tealOn) {
-                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("主页", style = typography.labelSmall.copy(fontWeight = FontWeight.Black))
-                            Icon(painterResource(Res.drawable.keyboard_arrow_right), contentDescription = null, modifier = Modifier.size(14.dp))
+                            Icon(painterResource(Res.drawable.keyboard_arrow_right), contentDescription = null, modifier = Modifier.size(13.dp))
                         }
                     }
                 }
-                if (sameAuthorWorks.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        sameAuthorWorks.take(4).forEach { work ->
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(palette.tealContainer)
-                                    .clickable { onSelectRelated(work) }
-                            ) {
-                                PtiloAsyncImage(url = work.previewUrl, settings = settings, contentDescription = work.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            }
+                if (carouselWorks.isNotEmpty()) {
+                    val carouselState = rememberCarouselState { carouselWorks.size }
+                    val preferredW = (this@constraints.maxWidth * 0.46f).coerceIn(112.dp, 188.dp)
+                    HorizontalMultiBrowseCarousel(
+                        state = carouselState,
+                        preferredItemWidth = preferredW,
+                        itemSpacing = 8.dp,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) { idx ->
+                        val work = carouselWorks[idx]
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .maskClip(RoundedCornerShape(20.dp))
+                                .background(palette.tealContainer)
+                                .clickable { onSelectRelated(work) }
+                        ) {
+                            PtiloAsyncImage(
+                                url = work.previewUrl,
+                                settings = settings,
+                                contentDescription = work.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
                 }
