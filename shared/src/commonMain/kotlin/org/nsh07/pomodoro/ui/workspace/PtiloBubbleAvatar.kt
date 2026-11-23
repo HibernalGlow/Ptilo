@@ -53,7 +53,8 @@ internal fun BubbleItemTile(
     selected: Boolean,
     showInstanceBadge: Boolean,
     onClick: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    alwaysShowClose: Boolean = false
 ) {
     Box(modifier = Modifier.size(46.dp)) {
         Box(
@@ -122,7 +123,7 @@ internal fun BubbleItemTile(
             }
         }
 
-        if (selected) {
+        if (selected || alwaysShowClose) {
             Surface(
                 shape = CircleShape,
                 color = colorScheme.error,

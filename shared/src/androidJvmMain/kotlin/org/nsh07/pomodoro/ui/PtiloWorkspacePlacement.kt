@@ -6,7 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.workspace.BubbleBarVisualState
 import org.nsh07.pomodoro.ui.workspace.PtiloBottomBarWorkspaceChip
+import org.nsh07.pomodoro.ui.workspace.PtiloTopBarInPlaceWorkspaceBubble
 import org.nsh07.pomodoro.ui.workspace.WorkspaceManager
 import org.ptilo.core.domain.DockProfile
 import org.ptilo.core.domain.MobileBubblePlacement
@@ -32,9 +34,17 @@ internal fun DockProfile.bubblesInBottomDock(isPhone: Boolean): Boolean =
 internal fun DockProfile.suppressPhoneFloatingBubble(isPhone: Boolean): Boolean =
     isPhone && mobileBubblePlacement != MobileBubblePlacement.FLOATING_ABOVE_DOCK
 
-/** Top-bar workspace bubble chip, used when the phone places bubbles in the title bar. */
+/** Whether the bottom dock must hide when bubbles expand. Top-bar bubbles expand in-place and never hide the dock. */
+internal fun shouldHideDockForExpandedBubbles(
+    workspacesNotEmpty: Boolean,
+    barState: BubbleBarVisualState,
+    profile: DockProfile,
+    isPhone: Boolean
+): Boolean = workspacesNotEmpty && barState == BubbleBarVisualState.EXPANDED && (!isPhone || profile.mobileBubblePlacement != MobileBubblePlacement.IN_TOP_BAR)
+
+/** Top-bar workspace bubble chip, used when the phone places bubbles in the title bar (with in-place expansion). */
 @Composable
 internal fun PtiloTopBarWorkspaceBubble(manager: WorkspaceManager, settings: PtiloSettings, placement: MobileBubblePlacement) {
     if (placement != MobileBubblePlacement.IN_TOP_BAR || manager.workspaces.isEmpty()) return
-    PtiloBottomBarWorkspaceChip(manager, settings)
+    PtiloTopBarInPlaceWorkspaceBubble(manager, settings)
 }

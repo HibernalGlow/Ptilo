@@ -68,6 +68,7 @@ import org.nsh07.pomodoro.ui.SidebarMetrics
 import org.nsh07.pomodoro.ui.PtiloCollapsedTopBarActions
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.nsh07.pomodoro.ui.activeDockProfile
+import org.ptilo.core.domain.MobileBubblePlacement
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.add
@@ -107,12 +108,14 @@ fun PtiloWorkspaceBubbleBarOverlay(
     if (!hasWorkspaces && !hasCollapsedTools) return
 
     // 手机端的气泡通常为独立悬浮按钮，但若当前界面底栏已内置工作区气泡芯片，收起态不再重复浮出；
-    // 桌面/平板开启底栏融合时，收起态也不显示边缘悬浮球。
+    // 桌面/平板开启底栏融合时，收起态也不显示边缘悬浮球；
+    // 手机端配置为标题栏气泡时，展开由顶栏原地接管，底栏不弹出。
     val mergeInBottomBar = settings.activeDockProfile.workspaceBubblesInBottomDock
-    val isBarExpanded = hasWorkspaces && manager.barState == BubbleBarVisualState.EXPANDED
+    val inTopBarMode = isPhone && settings.activeDockProfile.mobileBubblePlacement == MobileBubblePlacement.IN_TOP_BAR
+    val isBarExpanded = hasWorkspaces && manager.barState == BubbleBarVisualState.EXPANDED && !inTopBarMode
     val isToolsOnlyExpanded = !hasWorkspaces && hasCollapsedTools && topBarToolsExpanded
     val showCollapsedPhoneBubble = isPhone && !hideCollapsedPhoneBubble
-    val showBubbleHost = hasCollapsedTools || showCollapsedPhoneBubble || isBarExpanded || (!hasSideRail && !mergeInBottomBar)
+    val showBubbleHost = hasCollapsedTools || showCollapsedPhoneBubble || isBarExpanded || (!hasSideRail && !mergeInBottomBar && !inTopBarMode)
     if (!showBubbleHost) return
 
     var draggingBubbleId by remember { mutableStateOf<String?>(null) }
