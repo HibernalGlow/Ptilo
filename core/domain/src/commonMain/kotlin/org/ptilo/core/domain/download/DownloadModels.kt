@@ -12,6 +12,7 @@ enum class Bucket {
     Ugoira,
     UgoiraZip,
     UgoiraGif,
+    UgoiraMp4,
     Novel,
 
     /** 小说系列「合并下载」产出的合集文件（单系列全章节 / 某作者全系列）。 */

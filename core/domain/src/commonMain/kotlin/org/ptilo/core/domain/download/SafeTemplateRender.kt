@@ -37,7 +37,7 @@ object SafeTemplateRender {
      * 分享、第三方 app 都按后缀判类型。这里是所有渲染路径的唯一必经点。
      */
     private fun RelativePath.forceUgoiraExt(bucket: Bucket, ext: String): RelativePath {
-        if ((bucket != Bucket.Ugoira && bucket != Bucket.UgoiraZip && bucket != Bucket.UgoiraGif) || ext.isEmpty()) return this
+        if ((bucket != Bucket.Ugoira && bucket != Bucket.UgoiraZip && bucket != Bucket.UgoiraGif && bucket != Bucket.UgoiraMp4) || ext.isEmpty()) return this
         if (filename.endsWith(".$ext", ignoreCase = true)) return this
         val dot = filename.lastIndexOf('.')
         val stem = if (dot > 0) filename.substring(0, dot) else filename

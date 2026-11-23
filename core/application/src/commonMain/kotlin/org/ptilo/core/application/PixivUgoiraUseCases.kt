@@ -10,6 +10,7 @@ import org.ptilo.core.contracts.UgoiraFrameDto
 import org.ptilo.core.contracts.UgoiraMetadataDto
 import org.ptilo.core.domain.UgoiraFrame
 import org.ptilo.core.domain.UgoiraMediaGateway
+import org.ptilo.core.domain.media.UgoiraTimingQuantizer
 import org.ptilo.core.domain.currentTimeMillis
 import org.ptilo.core.domain.defaultPlatformFileSystem
 import org.ptilo.core.domain.defaultUgoiraMediaGateway
@@ -108,15 +109,16 @@ suspend fun PixivUseCases.exportUgoira(
                 0 -> "zip"
                 1 -> "gif"
                 2 -> "webp"
+                3 -> "mp4"
                 else -> "gif"
             }
         }
         else -> format.lowercase().trim()
     }
-    if (fmt != "gif" && fmt != "zip" && fmt != "webp") {
+    if (fmt != "gif" && fmt != "zip" && fmt != "webp" && fmt != "mp4") {
         return@withContext PtiloResponse.failure(
             ErrorCode.INVALID_ARGUMENT,
-            "动图导出格式仅支持 gif、zip 或 webp，当前传入: $format"
+            "动图导出格式仅支持 gif、zip、mp4 或 webp，当前传入: $format"
         )
     }
 
@@ -171,7 +173,11 @@ suspend fun PixivUseCases.exportUgoira(
                 val framesDirPath = fs.createTempDirPath("ugoira_frames_${illustId}_")
                 try {
                     fs.extractZipSafely(tempZipPath, framesDirPath)
-                    val frames = meta.frames.map { UgoiraFrame(file = it.file, delay = it.delay) }
+                    val rawDelays = meta.frames.map { it.delay }
+                    val quantizedDelays = UgoiraTimingQuantizer.quantizeForGif(rawDelays)
+                    val frames = meta.frames.mapIndexed { idx, it ->
+                        UgoiraFrame(file = it.file, delay = quantizedDelays.getOrElse(idx) { it.delay })
+                    }
                     val encoded = mediaGateway.encodeGif(framesDirPath, frames, destPath)
                     if (encoded.isFailure) {
                         throw encoded.exceptionOrNull() ?: IllegalStateException("GIF 编码失败")
@@ -180,6 +186,28 @@ suspend fun PixivUseCases.exportUgoira(
                         data = FileOutputInfo(
                             path = destPath,
                             format = "gif",
+                            sizeBytes = encoded.getOrDefault(fs.fileSize(destPath))
+                        ),
+                        meta = PtiloMeta(command = "ugoira.export", durationMs = currentTimeMillis() - start)
+                    )
+                } finally {
+                    fs.deleteRecursively(framesDirPath)
+                }
+            }
+            "mp4" -> {
+                val destPath = fs.joinPath(targetDir, "ugoira_${illustId}.mp4")
+                val framesDirPath = fs.createTempDirPath("ugoira_frames_${illustId}_")
+                try {
+                    fs.extractZipSafely(tempZipPath, framesDirPath)
+                    val frames = meta.frames.map { UgoiraFrame(file = it.file, delay = it.delay) }
+                    val encoded = mediaGateway.encodeMp4(framesDirPath, frames, destPath)
+                    if (encoded.isFailure) {
+                        throw encoded.exceptionOrNull() ?: IllegalStateException("MP4 编码失败")
+                    }
+                    PtiloResponse.success(
+                        data = FileOutputInfo(
+                            path = destPath,
+                            format = "mp4",
                             sizeBytes = encoded.getOrDefault(fs.fileSize(destPath))
                         ),
                         meta = PtiloMeta(command = "ugoira.export", durationMs = currentTimeMillis() - start)

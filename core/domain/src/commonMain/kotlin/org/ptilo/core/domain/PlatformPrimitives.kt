@@ -74,6 +74,14 @@ interface UgoiraMediaGateway {
     ): Result<Long> = Result.failure(
         UnsupportedOperationException("WebP 动图导出暂未支持，请使用 GIF 或 ZIP")
     )
+
+    suspend fun encodeMp4(
+        framesDirPath: String,
+        frames: List<UgoiraFrame>,
+        destMp4Path: String
+    ): Result<Long> = Result.failure(
+        UnsupportedOperationException("MP4 动图导出暂未支持，请使用 GIF 或 ZIP")
+    )
 }
 
 expect fun defaultUgoiraMediaGateway(): UgoiraMediaGateway
