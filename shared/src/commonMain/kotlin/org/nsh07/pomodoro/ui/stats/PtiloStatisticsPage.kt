@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.LocalPtiloUpdateSettings
+import org.nsh07.pomodoro.ui.PtiloConnectedTabGroup
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
@@ -79,13 +80,14 @@ fun PtiloStatisticsPage(
         else settingsRepository.save(updated)
     }
 
+    val imported by importedStatisticsRevision.collectAsState()
     val resolvedAccountId = accountId ?: 0L
-    val snapshot = remember(resolvedAccountId, range, refreshTick) {
+    val snapshot = remember(resolvedAccountId, range, refreshTick, imported) {
         statisticsUseCases.getSnapshot(range = range, accountId = resolvedAccountId)
     }
 
     var pluginWidgets by remember { mutableStateOf<List<ContributedStatsWidget>>(emptyList()) }
-    LaunchedEffect(resolvedAccountId, range, refreshTick) {
+    LaunchedEffect(resolvedAccountId, range, refreshTick, imported) {
         val ctx = PluginStatsContext(
             accountId = resolvedAccountId,
             range = range.name,
@@ -181,15 +183,14 @@ fun PtiloStatisticsPage(
             if (accountId != null) item(key = "preset_statistics") { PresetStatisticsCard(accountId) }
 
             item(key = "stats_tabs") {
-                PrimaryTabRow(selectedTabIndex = subTab.ordinal) {
-                    StatsSubTab.entries.forEach { t ->
-                        Tab(
-                            selected = subTab == t,
-                            onClick = { subTab = t },
-                            text = { Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
-                    }
-                }
+                PtiloConnectedTabGroup(
+                    items = StatsSubTab.entries,
+                    selectedItem = subTab,
+                    label = { it.title },
+                    onSelect = { subTab = it },
+                    fillWidth = !isPhone,
+                    scrollable = isPhone
+                )
             }
 
             item(key = "stats_tab_content") {

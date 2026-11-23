@@ -13,4 +13,7 @@ interface StatisticsRepository {
     fun countEvents(accountId: Long): Int
     fun deleteEventsOlderThan(accountId: Long, cutoffEpochMs: Long): Int
     fun clearEvents(accountId: Long): Int
+
+    /** Watermark raised by clear/prune; events at or before it are excluded from the cloud mirror. */
+    fun statisticsClearedThrough(accountId: Long): Long
 }
