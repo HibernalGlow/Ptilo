@@ -406,6 +406,7 @@ internal fun PtiloImageViewerLayer(
                     settings = settings,
                     isPhone = isPhone,
                     onClose = { onClearViewer() },
+                    onPageChange = { page -> settings.rememberSocialImagePage(illust.id, page) },
                     onDownload = {
                         scope.launch {
                             onShowMessage("开始下载 #${illust.id}...")
