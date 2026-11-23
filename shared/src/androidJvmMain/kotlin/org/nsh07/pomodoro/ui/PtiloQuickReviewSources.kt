@@ -1,18 +1,28 @@
 package org.nsh07.pomodoro.ui
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import org.nsh07.pomodoro.ui.quickreview.*
+import org.nsh07.pomodoro.ui.recall.sources.IllustContentResolver
+import org.nsh07.pomodoro.ui.recall.sources.NovelContentResolver
+import org.nsh07.pomodoro.ui.recall.sources.RecallSourceIds
+import org.nsh07.pomodoro.ui.recall.sources.createRecallRuntime
 import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.application.recall.RecallEngine
 import org.ptilo.core.application.statistics.StatisticsUseCases
-import org.ptilo.core.contracts.BrowseHistoryDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
+import org.ptilo.core.domain.recall.RecallBatch
+import org.ptilo.core.domain.recall.RecallContentTypes
+import org.ptilo.core.domain.recall.RecallReadScope
+import org.ptilo.core.domain.recall.RecallSessionRequest
 
 internal suspend fun startReview(
-    pixiv: PixivUseCases, statistics: StatisticsUseCases, accountId: Long?
+    pixiv: PixivUseCases,
+    statistics: StatisticsUseCases,
+    accountId: Long?
 ): QuickReviewPageState {
     val saved = quickReviewTransaction { it.pageState(accountId) }
     if (saved.batch != null) return saved
@@ -27,7 +37,9 @@ internal suspend fun startReview(
 }
 
 internal suspend fun advanceToNextReviewBatch(
-    pixiv: PixivUseCases, statistics: StatisticsUseCases, accountId: Long?
+    pixiv: PixivUseCases,
+    statistics: StatisticsUseCases,
+    accountId: Long?
 ): QuickReviewPageState {
     val stepped = quickReviewTransaction { store ->
         if (store.nextSavedBatch(accountId) != null) store.pageState(accountId) else null
@@ -60,12 +72,13 @@ private suspend fun loadFreshReviewBatch(
     if (accountId != null && preferences.media != QuickReviewMedia.NOVELS && preferences.filterRead) {
         importHistoricalReviewMarks(accountId, statistics)
     }
-    val illustMarks = quickReviewTransaction { it.marks(accountId, QuickReviewMedia.ILLUSTRATIONS) }
-    val novelMarks = quickReviewTransaction { it.marks(accountId, QuickReviewMedia.NOVELS) }
+
+    val engine = createRecallRuntime(pixiv, statistics).engine
+
     return withContext(Dispatchers.IO) {
         when (preferences.media) {
             QuickReviewMedia.NOVELS -> {
-                val novels = loadReviewNovels(pixiv, accountId, preferences, novelMarks, excludeNovelIds)
+                val novels = loadNovelsViaRecall(engine, accountId, preferences, excludeNovelIds)
                 quickReviewTransaction { store ->
                     if (store.batchGeneration(accountId) != generation) return@quickReviewTransaction store.pageState(accountId)
                     val currentMarks = store.marks(accountId, QuickReviewMedia.NOVELS)
@@ -79,7 +92,7 @@ private suspend fun loadFreshReviewBatch(
                 }
             }
             QuickReviewMedia.ILLUSTRATIONS -> {
-                val works = loadReviewIllustrations(pixiv, accountId, preferences, illustMarks, excludeWorkIds)
+                val works = loadIllustsViaRecall(engine, accountId, preferences, excludeWorkIds)
                 quickReviewTransaction { store ->
                     if (store.batchGeneration(accountId) != generation) return@quickReviewTransaction store.pageState(accountId)
                     val currentMarks = store.marks(accountId, QuickReviewMedia.ILLUSTRATIONS)
@@ -95,8 +108,8 @@ private suspend fun loadFreshReviewBatch(
                 }
             }
             QuickReviewMedia.BOTH -> {
-                val works = loadReviewIllustrations(pixiv, accountId, preferences, illustMarks, excludeWorkIds)
-                val novels = loadReviewNovels(pixiv, accountId, preferences, novelMarks, excludeNovelIds)
+                val works = loadIllustsViaRecall(engine, accountId, preferences, excludeWorkIds)
+                val novels = loadNovelsViaRecall(engine, accountId, preferences, excludeNovelIds)
                 quickReviewTransaction { store ->
                     if (store.batchGeneration(accountId) != generation) return@quickReviewTransaction store.pageState(accountId)
                     val currentIllustMarks = store.marks(accountId, QuickReviewMedia.ILLUSTRATIONS)
@@ -118,101 +131,99 @@ private suspend fun loadFreshReviewBatch(
     }
 }
 
-private suspend fun loadReviewIllustrations(
-    pixiv: PixivUseCases,
+private suspend fun loadIllustsViaRecall(
+    engine: RecallEngine,
     accountId: Long?,
     preferences: QuickReviewPreferences,
-    marks: Map<Long, QuickReviewWorkState>,
     excludeIds: Set<Long>
-): List<IllustSummaryDto> = withContext(Dispatchers.IO) {
+): List<IllustSummaryDto> {
+    val marks = quickReviewTransaction { it.marks(accountId, QuickReviewMedia.ILLUSTRATIONS) }
+    val excludeKeys = excludeIds.map { "${RecallContentTypes.ARTWORK}:$it" }.toSet()
+    val acceptIllust: (IllustSummaryDto, Boolean) -> Boolean = { work, bookmarked ->
+        work.id !in excludeIds && preferences.acceptsImage(work, marks[work.id], bookmarked = bookmarked || work.isBookmarked)
+    }
+
     if (preferences.source == QuickReviewSource.FOLLOWING) {
-        collectReviewWorks(
-            preferences.limit,
-            IllustSummaryDto::id,
-            { it.id !in excludeIds && preferences.acceptsImage(it, marks[it.id]) }
-        ) { cursor ->
-            validateReviewCursor(cursor, "/v2/illust/follow")
-            val response = pixiv.getFollowingFeed(restrict = "all", limit = Int.MAX_VALUE, cursor = cursor)
-            ensureActive()
-            val page = response.data ?: throw QuickReviewSourceException("无法读取关注动态，请检查网络或登录状态后重试。")
-            pixiv.checkReviewAccount(accountId, response.meta?.activeUserId)
-            page
-        }
-    } else {
-        val history = if (preferences.source != QuickReviewSource.BOOKMARKS) {
-            mapBrowseHistoryToIllustSummaries(pixiv.reviewHistory()).filterNot { it.id in excludeIds }
-        } else emptyList()
-        val bookmarks = if (preferences.source != QuickReviewSource.HISTORY &&
-            (!preferences.filterRead || preferences.includePartialImages || marks.values.any { it.ignoreBookmarkRead })
-        ) {
-            collectReviewBookmarks(
-                preferences.limit,
-                { it.id !in excludeIds && preferences.acceptsImage(it, marks[it.id], bookmarked = true) }
-            ) { cursor ->
-                val response = pixiv.listBookmarks(Int.MAX_VALUE, maxBookmarkId = cursor)
-                ensureActive()
-                val page = response.data ?: throw QuickReviewSourceException("无法读取收藏，请检查网络或登录状态后重试。")
-                pixiv.checkReviewAccount(accountId, response.meta?.activeUserId)
-                page.copy(items = page.items.map { it.copy(isBookmarked = true) })
-            }
-        } else emptyList()
-        preferences.batchItems(bookmarks, history, marks).filterNot { it.id in excludeIds }
+        val batch = fetchSourceBatch(engine, RecallSourceIds.FOLLOWING_WORKS, RecallContentTypes.ARTWORK, accountId, preferences.limit, excludeKeys)
+        return batch.items.mapNotNull(IllustContentResolver::resolve)
+            .filter { acceptIllust(it, false) }
+            .take(preferences.limit)
     }
+
+    val history = if (preferences.source != QuickReviewSource.BOOKMARKS) {
+        val batch = fetchSourceBatch(engine, RecallSourceIds.HISTORY_WORKS, RecallContentTypes.ARTWORK, accountId, Int.MAX_VALUE, excludeKeys)
+        batch.items.mapNotNull(IllustContentResolver::resolve).filterNot { it.id in excludeIds }
+    } else emptyList()
+
+    val bookmarks = if (preferences.source != QuickReviewSource.HISTORY &&
+        (!preferences.filterRead || preferences.includePartialImages || marks.values.any { it.ignoreBookmarkRead })
+    ) {
+        val batch = fetchSourceBatch(engine, RecallSourceIds.BOOKMARKS_WORKS, RecallContentTypes.ARTWORK, accountId, preferences.limit, excludeKeys)
+        batch.items.mapNotNull(IllustContentResolver::resolve)
+            .map { it.copy(isBookmarked = true) }
+            .filter { acceptIllust(it, true) }
+    } else emptyList()
+
+    return preferences.batchItems(bookmarks, history, marks).filterNot { it.id in excludeIds }
 }
 
-private suspend fun loadReviewNovels(
-    pixiv: PixivUseCases,
+private suspend fun loadNovelsViaRecall(
+    engine: RecallEngine,
     accountId: Long?,
     preferences: QuickReviewPreferences,
-    marks: Map<Long, QuickReviewWorkState>,
     excludeIds: Set<Long>
-): List<NovelSummaryDto> = withContext(Dispatchers.IO) {
+): List<NovelSummaryDto> {
+    val marks = quickReviewTransaction { it.marks(accountId, QuickReviewMedia.NOVELS) }
+    val excludeKeys = excludeIds.map { "${RecallContentTypes.NOVEL}:$it" }.toSet()
     val source = preferences.source
-    val remote = if (source != QuickReviewSource.HISTORY && (source == QuickReviewSource.FOLLOWING || !preferences.filterRead || marks.values.any { it.ignoreBookmarkRead })) {
-        val following = source == QuickReviewSource.FOLLOWING
-        val path = if (following) "/v1/novel/follow" else "/v1/user/bookmarks/novel"
-        collectReviewWorks(
-            preferences.limit,
-            NovelSummaryDto::id,
-            { it.id !in excludeIds && preferences.acceptsNovel(it, marks[it.id]) }
-        ) { cursor ->
-            validateReviewCursor(cursor, path)
-            val response = if (following) pixiv.getFollowingNovels(limit = Int.MAX_VALUE, cursor = cursor)
-                else pixiv.listNovelBookmarks(limit = Int.MAX_VALUE, cursor = cursor)
-            ensureActive()
-            val page = response.data ?: throw QuickReviewSourceException("无法读取小说列表，请检查网络或登录状态后重试。")
-            pixiv.checkReviewAccount(accountId, response.meta?.activeUserId)
-            if (following) page else page.copy(items = page.items.map { it.copy(isBookmarked = true) })
-        }
+
+    if (source == QuickReviewSource.FOLLOWING) {
+        val batch = fetchSourceBatch(engine, RecallSourceIds.FOLLOWING_WORKS, RecallContentTypes.NOVEL, accountId, preferences.limit, excludeKeys)
+        return batch.items.mapNotNull(NovelContentResolver::resolve)
+            .filter { it.id !in excludeIds && preferences.acceptsNovel(it, marks[it.id]) }
+            .take(preferences.limit)
+    }
+
+    val remote = if (source != QuickReviewSource.HISTORY && (!preferences.filterRead || marks.values.any { it.ignoreBookmarkRead })) {
+        val batch = fetchSourceBatch(engine, RecallSourceIds.BOOKMARKS_WORKS, RecallContentTypes.NOVEL, accountId, preferences.limit, excludeKeys)
+        batch.items.mapNotNull(NovelContentResolver::resolve)
+            .map { it.copy(isBookmarked = true) }
     } else emptyList()
-    if (source == QuickReviewSource.FOLLOWING) return@withContext remote
+
     val history = if (source != QuickReviewSource.BOOKMARKS) {
-        pixiv.reviewHistory().filter { it.workType == "novel" && it.workId !in excludeIds }.map {
-            NovelSummaryDto(
-                id = it.workId, title = it.title, authorId = it.authorId, authorName = it.authorName,
-                textLength = 0, totalBookmarks = 0, isBookmarked = false, tags = emptyList(), coverUrl = it.coverUrl
-            )
-        }
+        val batch = fetchSourceBatch(engine, RecallSourceIds.HISTORY_WORKS, RecallContentTypes.NOVEL, accountId, Int.MAX_VALUE, excludeKeys)
+        batch.items.mapNotNull(NovelContentResolver::resolve).filterNot { it.id in excludeIds }
     } else emptyList()
-    preferences.candidates(remote, history, NovelSummaryDto::id)
+
+    return preferences.candidates(remote, history, NovelSummaryDto::id)
         .filter { it.id !in excludeIds && preferences.acceptsNovel(it, marks[it.id]) }
-        .take(preferences.limit).toList()
+        .take(preferences.limit)
+        .toList()
 }
 
-private fun PixivUseCases.reviewHistory(): List<BrowseHistoryDto> =
-    getBrowseHistory(limit = Int.MAX_VALUE).data.orEmpty()
-
-private fun validateReviewCursor(cursor: String?, path: String) {
-    if (cursor == null) return
-    val url = cursor.toHttpUrlOrNull()
-    if (url == null || !url.isHttps || url.host != "app-api.pixiv.net" || url.port != 443 ||
-        url.encodedPath != path || url.username.isNotEmpty() || url.password.isNotEmpty()) {
-        throw QuickReviewSourceException("作品来源返回了无效的分页地址，请重试。")
-    }
-}
-
-private fun PixivUseCases.checkReviewAccount(accountId: Long?, responseAccount: Long?) {
-    if (responseAccount != accountId || accountRepository.getActiveAccount()?.userId != accountId) {
-        throw QuickReviewSourceException("账号已变化，请重新进入快速回顾。")
-    }
+private suspend fun fetchSourceBatch(
+    engine: RecallEngine,
+    sourceId: String,
+    contentType: String,
+    accountId: Long?,
+    limit: Int,
+    excludeKeys: Set<String>
+): RecallBatch {
+    val session = engine.createOrRestoreSession(
+        RecallSessionRequest(
+            sourceId = sourceId,
+            accountId = accountId,
+            parameters = buildJsonObject { put("contentType", JsonPrimitive(contentType)) },
+            readScope = RecallReadScope.GLOBAL
+        )
+    )
+    // 保留外层按 QuickReviewPreferences 的精细筛选（部分已读页/忽略收藏），因此这里先拉取未读过滤或由外层筛选。
+    val (_, batch) = engine.buildFilteredBatch(
+        session = session,
+        limit = limit,
+        filterRead = false,
+        excludeKeys = excludeKeys,
+        maxPages = 16
+    )
+    return batch
 }
