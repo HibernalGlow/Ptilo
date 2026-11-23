@@ -258,7 +258,7 @@ internal fun QuickReviewPage(
         }
     }
 
-    if (confirmClear) {
+    if (confirmClear && org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive.current) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("结束当前批次？") },

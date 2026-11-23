@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.domain.*
 import tomato.shared.generated.resources.Res
@@ -430,6 +431,8 @@ internal fun SaveOrUpdatePresetDialog(
         mutableStateOf(if (updateExisting && selectedTarget != null) selectedTarget.autoCheckEnabled else true)
     }
 
+    if (!LocalWorkspaceActive.current) return
+
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = shapes.extraLargeIncreased,
@@ -552,6 +555,8 @@ internal fun EditSearchPresetDialog(
             .joinToString(" · ") { filterDimensionSummary(draftFilter, it, searchOptions, isPremium) }
             .ifBlank { "默认筛选（未额外限定）" }
     }
+
+    if (!LocalWorkspaceActive.current) return
 
     AlertDialog(
         onDismissRequest = onDismiss,

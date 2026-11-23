@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -99,7 +100,7 @@ internal fun PtiloNetworkModeSettings(settings: PtiloSettings, onUpdate: (PtiloS
         }
     }
 
-    editingTarget?.let { target ->
+    editingTarget?.takeIf { LocalWorkspaceActive.current }?.let { target ->
         PixivTransportPicker(
             target = target,
             selected = settings.pixivNetworkPolicy.modeFor(target),

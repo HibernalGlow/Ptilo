@@ -564,6 +564,9 @@ fun PtiloMainScreen(
                         detail = { renderSideInspector(contentPadding.calculateBottomPadding() + 16.dp) },
                     ) { contentModifier ->
                         PtiloHomeTabContent(activeTab, contentModifier) { tab ->
+                            CompositionLocalProvider(
+                                LocalWorkspaceActive provides (!workspaceManager.isWorkspaceFocused && tab == activeTab)
+                            ) {
                                 val renderSettingsPage: @Composable () -> Unit = {
                                     val settingsBack: (() -> Unit)? = when {
                                         activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS -> ({ meSubDest = MeSubDestination.ROOT })
@@ -777,6 +780,7 @@ fun PtiloMainScreen(
 
                                     PtiloTab.SETTINGS -> renderSettingsPage()
                                 }
+                            }
                         }
                     }
 

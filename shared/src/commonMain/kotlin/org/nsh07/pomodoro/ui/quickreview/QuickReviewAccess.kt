@@ -7,6 +7,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.update
 import androidx.compose.ui.platform.LocalInspectionMode
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -56,7 +57,7 @@ internal fun ObserveReadVisit(
     accountId: Long? = LocalNovelNavigation.current?.accountId,
     onFailure: (String) -> Unit = {}
 ) {
-    if (LocalInspectionMode.current || workId <= 0) return
+    if (LocalInspectionMode.current || !LocalWorkspaceActive.current || workId <= 0) return
     val report by rememberUpdatedState(onFailure)
     LaunchedEffect(accountId, workId, page, media) {
         try { recordReadVisit(accountId, workId, page, media) }

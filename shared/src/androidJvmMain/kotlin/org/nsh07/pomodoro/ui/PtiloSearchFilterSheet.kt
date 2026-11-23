@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults
 import org.ptilo.core.domain.*
 import tomato.shared.generated.resources.Res
@@ -294,6 +295,8 @@ internal fun SearchFilterSheet(
             }
         }
     }
+
+    if (!LocalWorkspaceActive.current) return
 
     if (isPhone) {
         ModalBottomSheet(
