@@ -141,6 +141,12 @@ internal fun rememberArtistStatus(authorId: Long): ArtistStatusSnapshot {
 internal fun normalizeTagKey(tag: String): String =
     tag.trim().trimStart('#').trim().lowercase()
 
+internal fun tagHighlightKind(normalizedKey: String, mutedKeys: Set<String>, favoriteKeys: Set<String>): TagHighlightKind = when {
+    normalizedKey in mutedKeys -> TagHighlightKind.BLOCKED
+    normalizedKey in favoriteKeys -> TagHighlightKind.FAVORITE
+    else -> TagHighlightKind.NORMAL
+}
+
 /**
  * 瀑布流标签重排与分类：
  * 展示优先级：屏蔽标签（Blocked） > 收藏标签（Favorite） > 普通标签（Normal）
@@ -161,11 +167,12 @@ internal fun classifyAndSortCardTags(
     val normal = mutableListOf<ClassifiedCardTag>()
 
     for (tag in cleaned) {
-        val key = tag.lowercase()
-        when {
-            key in mutedTagKeys -> blocked += ClassifiedCardTag(tag, TagHighlightKind.BLOCKED)
-            key in favoriteTagKeys -> favorite += ClassifiedCardTag(tag, TagHighlightKind.FAVORITE)
-            else -> normal += ClassifiedCardTag(tag, TagHighlightKind.NORMAL)
+        val kind = tagHighlightKind(normalizeTagKey(tag), mutedTagKeys, favoriteTagKeys)
+        val classified = ClassifiedCardTag(tag, kind)
+        when (kind) {
+            TagHighlightKind.BLOCKED -> blocked += classified
+            TagHighlightKind.FAVORITE -> favorite += classified
+            TagHighlightKind.NORMAL -> normal += classified
         }
     }
     return blocked + favorite + normal

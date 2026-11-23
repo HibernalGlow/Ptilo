@@ -56,7 +56,7 @@ internal data class PtiloTagBatchActions(
 }
 
 @Composable
-private fun rememberTagBatchActions(): PtiloTagBatchActions {
+internal fun rememberTagBatchActions(): PtiloTagBatchActions {
     val favorites by PtiloFavoriteTagStore.tags.collectAsState()
     val muted by PtiloMuteStore.mutedTags.collectAsState()
     val mutedByKey = remember(muted) { muted.groupBy { normalizeTagKey(it.tag) } }

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -43,6 +44,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
@@ -298,7 +300,7 @@ internal fun DetailExpandToggleChip(
 /**
  * 作品详情页标签胶囊。交互：
  * - 普通模式：点击 = 搜索该标签（[onClick]）；桌面悬停浮出复制按钮；桌面右键或移动端长按打开标签菜单。
- * - 多选模式（[selectable] = true）：点击 = 切换选中态（[selected]），展示对勾与高亮容器色。
+ * - 多选模式（[selectable] = true）：点击 = 切换选中态（[selected]），增加对勾、描边和形状反馈，保留收藏或屏蔽标记。
  * - 复制内容取 [copyText]（默认即显示文本），调用方可传入不带 `#` 的原始标签名。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -313,7 +315,8 @@ internal fun DetailExpressiveTagChip(
     translatedName: String? = null,
     onSearchTag: ((String) -> Unit)? = null,
     onToggleSelection: (() -> Unit)? = null,
-    minHeight: Dp = 0.dp
+    minHeight: Dp = 0.dp,
+    highlight: TagHighlightKind = TagHighlightKind.NORMAL
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -333,35 +336,25 @@ internal fun DetailExpressiveTagChip(
         justCopied = true
     }
 
+    val palette = colorScheme.tagStatusColors(highlight)
+    val checked = selectable && selected
+    val shape = tagStatusShape(highlight, checked)
     val bgColor by animateColorAsState(
-        targetValue = when {
-            selectable && selected -> colorScheme.primaryContainer
-            isHovered -> colorScheme.primaryContainer
-            else -> colorScheme.surfaceContainerHigh
-        },
+        targetValue = if (isHovered) palette.content.copy(alpha = 0.08f).compositeOver(palette.container) else palette.container,
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "detail_tag_bg"
     )
-    val fgColor by animateColorAsState(
-        targetValue = when {
-            selectable && selected -> colorScheme.onPrimaryContainer
-            isHovered -> colorScheme.onPrimaryContainer
-            else -> colorScheme.onSurface
-        },
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "detail_tag_fg"
-    )
-    val motion = motionScheme
     val border = when {
-        selectable && selected -> BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.72f))
-        selectable -> BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
+        checked -> BorderStroke(2.dp, palette.content)
+        highlight == TagHighlightKind.BLOCKED -> BorderStroke(1.dp, palette.accent)
+        selectable -> BorderStroke(1.dp, colorScheme.outlineVariant)
         else -> null
     }
     Box(modifier = modifier) {
         Surface(
             modifier = Modifier
                 .heightIn(min = minHeight)
-                .clip(CircleShape)
+                .clip(shape)
                 .ptiloTagMenuClickable(
                     interactionSource = interactionSource,
                     onClick = onClick,
@@ -369,10 +362,14 @@ internal fun DetailExpressiveTagChip(
                     onClickLabel = if (!selectable) "搜索标签" else if (selected) "取消选择" else "选中标签",
                     role = if (selectable) Role.Checkbox else Role.Button
                 )
-                .then(if (selectable) Modifier.semantics { toggleableState = ToggleableState(selected) } else Modifier),
-            shape = CircleShape,
+                .semantics {
+                    if (selectable) toggleableState = ToggleableState(selected)
+                    val selectionLabel = if (!selectable) "" else if (checked) "，已选中" else "，未选中"
+                    stateDescription = highlight.statusLabel + selectionLabel
+                },
+            shape = shape,
             color = bgColor,
-            contentColor = fgColor,
+            contentColor = palette.content,
             border = border
         ) {
             Row(
@@ -380,29 +377,7 @@ internal fun DetailExpressiveTagChip(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
             ) {
-                AnimatedContent(
-                    targetState = selectable && selected,
-                    transitionSpec = {
-                        (fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec(), initialScale = 0.75f))
-                            .togetherWith(fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec(), targetScale = 0.75f))
-                    },
-                    label = "detail_tag_prefix"
-                ) { isChecked ->
-                    if (isChecked) {
-                        Icon(
-                            painter = painterResource(Res.drawable.check),
-                            contentDescription = null,
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    } else {
-                        Text(
-                            text = "#",
-                            style = typography.labelSmall,
-                            color = if (isHovered) fgColor else colorScheme.primary
-                        )
-                    }
-                }
+                TagStatusMark(highlight, palette.content, 13.dp)
                 Text(
                     text = tag,
                     modifier = Modifier.widthIn(max = 160.dp),
@@ -411,11 +386,18 @@ internal fun DetailExpressiveTagChip(
                     overflow = TextOverflow.Ellipsis
                 )
                 AnimatedVisibility(
+                    visible = checked,
+                    enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
+                    exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec())
+                ) {
+                    Icon(painterResource(Res.drawable.check), contentDescription = null, modifier = Modifier.size(13.dp))
+                }
+                AnimatedVisibility(
                     visible = (!selectable && isHovered) || justCopied,
                     enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
                     exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec())
                 ) {
-                    val feedbackColor = if (justCopied) colorScheme.primary else fgColor
+                    val feedbackColor = if (justCopied) palette.accent else palette.content
                     Box(
                         modifier = Modifier
                             .size(16.dp)
