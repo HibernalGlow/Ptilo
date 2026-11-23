@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,17 +98,21 @@ internal fun PtiloRecommendedArtistsContent(
 ) {
     val scope = rememberCoroutineScope()
     val accountId = pixiv.accountRepository.getActiveAccount()?.userId
-    val state = rememberRecommendedArtistsState(accountId)
+    // Copy the initial shelf for this presentation; later refresh/paging stays in its owner.
+    val store = remember(accountId) {
+        RecommendedArtistsStore(
+            PtiloRecommendedArtistsStore.state.value.forWorkspace(accountId, seedUsers, seedCursor),
+            persistHistory = false
+        )
+    }
+    val state = rememberRecommendedArtistsState(accountId, store)
     val previewCount = settings.ptiloExtensions.recommendedArtistPreviewCount.coerceIn(1, 12)
     val layoutMode = settings.ptiloExtensions.recommendedArtistsFeedLayout
 
-    // 复用头像栏的静态缓存：这里只补缺失的数据，不会重新刷新画师列表。
-    LaunchedEffect(accountId) {
+    LaunchedEffect(accountId, seedUsers, seedCursor) {
         if (accountId == null) return@LaunchedEffect
-        if (state.users.isEmpty() && seedUsers.isNotEmpty()) {
-            PtiloRecommendedArtistsStore.seed(accountId, seedUsers, seedCursor)
-        }
-        PtiloRecommendedArtistsStore.ensureLoaded(accountId, pixiv)
+        store.seed(accountId, seedUsers, seedCursor)
+        store.ensureLoaded(accountId, pixiv)
     }
 
     val users = state.users
@@ -164,17 +169,17 @@ internal fun PtiloRecommendedArtistsContent(
                 loadingMore = state.loadingMore,
                 loadError = state.error,
                 onLoadMore = {
-                    accountId?.let { id -> scope.launch { PtiloRecommendedArtistsStore.loadMore(id, pixiv) } }
+                    accountId?.let { id -> scope.launch { store.loadMore(id, pixiv) } }
                 },
                 onArtistShown = { artist ->
                     accountId?.let { id ->
-                        scope.launch { PtiloRecommendedArtistsStore.ensureWorks(id, pixiv, artist.id, previewCount) }
+                        scope.launch { store.ensureWorks(id, pixiv, artist.id, previewCount) }
                     }
                 },
                 onRetryArtist = { artist ->
                     accountId?.let { id ->
                         scope.launch {
-                            PtiloRecommendedArtistsStore.ensureWorks(id, pixiv, artist.id, previewCount, force = true)
+                            store.ensureWorks(id, pixiv, artist.id, previewCount, force = true)
                         }
                     }
                 },
