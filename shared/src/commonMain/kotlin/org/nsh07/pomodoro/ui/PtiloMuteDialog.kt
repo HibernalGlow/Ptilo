@@ -21,7 +21,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import tomato.shared.generated.resources.Res
@@ -55,7 +54,7 @@ fun PtiloMuteDialog(
     var customTagInput by remember { mutableStateOf("") }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
 
-    Dialog(onDismissRequest = onDismiss) {
+    PtiloExpressiveDialog(onDismissRequest = onDismiss) { entrance ->
         Surface(
             shape = shapes.extraLarge,
             color = colorScheme.surfaceContainerHigh,
@@ -64,6 +63,7 @@ fun PtiloMuteDialog(
                 .widthIn(min = 380.dp, max = 520.dp)
                 .wrapContentHeight()
                 .padding(16.dp)
+                .then(entrance)
         ) {
             Column(
                 modifier = Modifier

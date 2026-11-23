@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
@@ -146,10 +145,10 @@ fun PtiloPersonalProfileDialog(
         PtiloWindowTier.DESKTOP -> settings.cardMinWidthDp.coerceIn(155, 240).dp
     }
 
-    Dialog(
+    PtiloExpressiveDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    ) { entrance ->
         Surface(
             shape = shapes.extraLargeIncreased,
             color = colorScheme.surface,
@@ -157,7 +156,7 @@ fun PtiloPersonalProfileDialog(
             modifier = Modifier
                 .fillMaxWidth(if (isPhone) 0.96f else 0.86f)
                 .fillMaxHeight(if (isPhone) 0.92f else 0.88f)
-                .expressiveDialogEntrance()
+                .then(entrance)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(if (isPhone) 16.dp else 24.dp),

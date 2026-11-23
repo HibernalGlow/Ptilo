@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
@@ -88,15 +87,15 @@ fun PtiloArtistDialog(
         }
     }
 
-    Dialog(
+    PtiloExpressiveDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    ) { entrance ->
         Surface(
             shape = shapes.extraLargeIncreased,
             color = colorScheme.surface,
             tonalElevation = 6.dp,
-            modifier = Modifier.fillMaxWidth(0.84f).fillMaxHeight(0.86f)
+            modifier = Modifier.fillMaxWidth(0.84f).fillMaxHeight(0.86f).then(entrance)
         ) {
             Column(modifier = Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 // 头部：画师头像、昵称、统计、Expressive 关注切换与批量下载

@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
@@ -67,15 +66,15 @@ fun PtiloIllustSeriesDialog(
         loading = false
     }
 
-    Dialog(
+    PtiloExpressiveDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    ) { entrance ->
         Surface(
             shape = shapes.extraLargeIncreased,
             color = colorScheme.surface,
             tonalElevation = 6.dp,
-            modifier = Modifier.fillMaxWidth(0.88f).fillMaxHeight(0.86f)
+            modifier = Modifier.fillMaxWidth(0.88f).fillMaxHeight(0.86f).then(entrance)
         ) {
             Column(modifier = Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -184,15 +183,15 @@ fun PtiloNovelSeriesDialog(
         loading = false
     }
 
-    Dialog(
+    PtiloExpressiveDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    ) { entrance ->
         Surface(
             shape = shapes.extraLargeIncreased,
             color = colorScheme.surface,
             tonalElevation = 6.dp,
-            modifier = Modifier.fillMaxWidth(0.76f).fillMaxHeight(0.82f)
+            modifier = Modifier.fillMaxWidth(0.76f).fillMaxHeight(0.82f).then(entrance)
         ) {
             Column(modifier = Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
