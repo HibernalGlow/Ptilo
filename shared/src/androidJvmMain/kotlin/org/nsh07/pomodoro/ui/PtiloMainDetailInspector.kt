@@ -250,3 +250,61 @@ internal fun resolveDetailSpotlightContext(
     activeTab == PtiloTab.LIBRARY || isMeLibrary || isDownloadsTab -> DetailSpotlightContext.LIBRARY
     else -> DetailSpotlightContext.DISCOVER
 }
+
+@Composable
+internal fun PtiloSidePanelInspector(
+    selectedIllust: IllustSummaryDto?,
+    selectedNovel: NovelSummaryDto?,
+    settings: PtiloSettings,
+    pixivUseCases: PixivUseCases,
+    isPhone: Boolean,
+    inspectorPadding: Dp,
+    onUpdateSettings: (PtiloSettings) -> Unit,
+    onClose: () -> Unit,
+    onOpenArtist: (IllustSummaryDto) -> Unit,
+    onOpenSeries: (Long, String) -> Unit,
+    onSelectRelated: (IllustSummaryDto) -> Unit,
+    onOpenViewer: (IllustSummaryDto, List<String>, Int) -> Unit,
+    onTagClick: (String) -> Unit,
+    onBookmarkUpdated: (IllustSummaryDto) -> Unit,
+    onDownloadRequested: (IllustSummaryDto) -> Unit,
+    onStartReadingNovel: (NovelSummaryDto) -> Unit,
+    onOpenNovelAuthor: (Long, String) -> Unit,
+    onNovelTagClick: (String) -> Unit,
+    onNovelBookmarkUpdated: (NovelSummaryDto) -> Unit,
+    onMessage: (String?) -> Unit,
+    onRequireAuth: () -> Unit,
+    onCollapsePlaceholder: () -> Unit,
+    spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER
+) {
+    DetailInspectorHost(
+        illust = selectedIllust, novel = selectedNovel, settings = settings, pixivUseCases = pixivUseCases,
+        presentationStyle = DetailPresentationStyle.SIDE_PANEL, isPhone = isPhone, isWideOverlay = false, bottomPadding = inspectorPadding,
+        onChangeStyle = { style, side ->
+            onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailPresentationStyle = style, detailSidebarSide = side)))
+        },
+        onToggleSidebarPinned = { pinned ->
+            onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarPinned = pinned)))
+        },
+        onChangeSidebarWidth = { width ->
+            onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailSidebarWidthDp = width)))
+        },
+        onUpdateSettings = onUpdateSettings,
+        onClose = onClose,
+        onOpenArtist = onOpenArtist,
+        onOpenSeries = onOpenSeries,
+        onSelectRelated = onSelectRelated,
+        onOpenViewer = onOpenViewer,
+        onTagClick = onTagClick,
+        onBookmarkUpdated = onBookmarkUpdated,
+        onDownloadRequested = onDownloadRequested,
+        onStartReadingNovel = onStartReadingNovel,
+        onOpenNovelAuthor = onOpenNovelAuthor,
+        onNovelTagClick = onNovelTagClick,
+        onNovelBookmarkUpdated = onNovelBookmarkUpdated,
+        onMessage = onMessage,
+        onRequireAuth = onRequireAuth,
+        onCollapsePlaceholder = onCollapsePlaceholder,
+        spotlightContext = spotlightContext
+    )
+}
