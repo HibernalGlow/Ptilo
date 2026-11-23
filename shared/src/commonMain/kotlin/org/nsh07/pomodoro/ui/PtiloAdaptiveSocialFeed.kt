@@ -2,6 +2,7 @@ package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,6 +40,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.PtiloSettings
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun <T> PtiloAdaptiveSocialFeed(
     items: List<T>,
@@ -58,6 +60,7 @@ internal fun <T> PtiloAdaptiveSocialFeed(
     itemContent: @Composable (IllustSummaryDto, @Composable () -> Unit) -> Unit = { _, card -> card() },
     renderPost: @Composable (T) -> Unit
 ) {
+    val motion = motionScheme
     val rows = remember(items) { groupSocialFeedRows(items, illustOf) }
 
     @Composable
@@ -109,7 +112,15 @@ internal fun <T> PtiloAdaptiveSocialFeed(
             ) {
                 if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
                 items(rows, key = { itemKey(it.anchorIndex, items[it.anchorIndex]) }) { row ->
-                    RenderSocialRow(row)
+                    Box(
+                        Modifier.animateItem(
+                            fadeInSpec = motion.fastEffectsSpec(),
+                            placementSpec = motion.defaultSpatialSpec(),
+                            fadeOutSpec = motion.fastEffectsSpec()
+                        )
+                    ) {
+                        RenderSocialRow(row)
+                    }
                 }
                 if (footer != null) item(span = StaggeredGridItemSpan.FullLine) { footer() }
             }
@@ -129,7 +140,15 @@ internal fun <T> PtiloAdaptiveSocialFeed(
             ) {
                 if (header != null) item { header() }
                 items(rows, key = { itemKey(it.anchorIndex, items[it.anchorIndex]) }) { row ->
-                    RenderSocialRow(row)
+                    Box(
+                        Modifier.animateItem(
+                            fadeInSpec = motion.fastEffectsSpec(),
+                            placementSpec = motion.defaultSpatialSpec(),
+                            fadeOutSpec = motion.fastEffectsSpec()
+                        )
+                    ) {
+                        RenderSocialRow(row)
+                    }
                 }
                 if (footer != null) item { footer() }
             }

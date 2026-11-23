@@ -1,6 +1,7 @@
 package org.nsh07.pomodoro.ui.novelfeed
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -102,6 +104,7 @@ fun mergeUnifiedFeed(
  * - [PtiloMediaLens.NOVELS]：复用原版小说列表
  * - [PtiloMediaLens.ALL]：插画保持瀑布流竖卡，小说使用占满整行（FullLine）的横向异形书签卡穿插共存
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PtiloUnifiedFeedLayout(
     lens: PtiloMediaLens,
@@ -131,6 +134,7 @@ fun PtiloUnifiedFeedLayout(
     onViewportChange: ((Int, Int) -> Unit)? = null,
     progressController: PtiloFeedProgressController? = null
 ) {
+    val motion = motionScheme
     when (lens) {
         PtiloMediaLens.PICTURES -> {
             PtiloIllustFeedLayout(
@@ -262,9 +266,17 @@ fun PtiloUnifiedFeedLayout(
                                 }
                             }
                         ) { item ->
-                            when (item) {
-                                is PtiloUnifiedFeedItem.IllustItem -> renderIllustCard(item.illust)
-                                is PtiloUnifiedFeedItem.NovelItem -> renderNovelCard(item.entry)
+                            Box(
+                                Modifier.animateItem(
+                                    fadeInSpec = motion.fastEffectsSpec(),
+                                    placementSpec = motion.defaultSpatialSpec(),
+                                    fadeOutSpec = motion.fastEffectsSpec()
+                                )
+                            ) {
+                                when (item) {
+                                    is PtiloUnifiedFeedItem.IllustItem -> renderIllustCard(item.illust)
+                                    is PtiloUnifiedFeedItem.NovelItem -> renderNovelCard(item.entry)
+                                }
                             }
                         }
                         if (anyLoading && merged.isNotEmpty()) {
