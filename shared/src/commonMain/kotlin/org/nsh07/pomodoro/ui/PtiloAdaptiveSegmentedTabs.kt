@@ -87,15 +87,16 @@ fun PtiloAdaptiveSegmentedTabs(
     tabs: List<PtiloSegmentedTab>,
     modifier: Modifier = Modifier,
     fillWidth: Boolean = false,
-    forceIconOnly: Boolean = false
+    forceIconOnly: Boolean = false,
+    compact: Boolean = false
 ) {
     if (tabs.isEmpty()) return
     val textMeasurer = rememberTextMeasurer()
-    val textStyle = typography.labelLarge
+    val textStyle = if (compact) typography.labelMedium else typography.labelLarge
     val density = LocalDensity.current
-    val iconSize = 18.dp
-    val gap = ButtonDefaults.IconSpacing
-    val horizontalPadding = 28.dp
+    val iconSize = if (compact) 16.dp else 18.dp
+    val gap = if (compact) 4.dp else ButtonDefaults.IconSpacing
+    val horizontalPadding = if (compact) 16.dp else 28.dp
 
     BoxWithConstraints(modifier) {
         val availablePx = with(density) { maxWidth.toPx() }
@@ -129,11 +130,11 @@ fun PtiloAdaptiveSegmentedTabs(
                         checkedContentColor = colorScheme.onPrimaryContainer
                     ),
                     contentPadding = PaddingValues(
-                        horizontal = if (showLabels) 14.dp else 10.dp,
-                        vertical = 8.dp
+                        horizontal = if (showLabels) (if (compact) 8.dp else 14.dp) else (if (compact) 6.dp else 10.dp),
+                        vertical = if (compact) 6.dp else 8.dp
                     ),
                     modifier = (if (fillWidth) Modifier.weight(1f) else Modifier)
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = if (compact) 36.dp else 40.dp)
                         .semantics { role = Role.Tab }
                 ) {
                     Icon(

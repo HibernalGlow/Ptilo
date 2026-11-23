@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
 import org.nsh07.pomodoro.ui.widgets.defaultWidgetColumnsForTier
-import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SearchPreset
@@ -27,20 +26,36 @@ import org.ptilo.core.domain.ShaftSearchFilterV3
 
 @Preview(name = "Search widgets · desktop dark", widthDp = 1120, heightDp = 960)
 @Composable
-private fun SearchWidgetsDesktopDarkPreview() = SearchWidgetsPreviewHost(dark = true, tier = PtiloWindowTier.DESKTOP)
+private fun SearchWidgetsDesktopDarkPreview() =
+    SearchWidgetsPreviewHost(dark = true, tier = PtiloWindowTier.DESKTOP)
 
 @Preview(name = "Search widgets · phone light (400x890 baseline)", widthDp = 400, heightDp = 890)
 @Composable
-private fun SearchWidgetsPhoneLightPreview() = SearchWidgetsPreviewHost(dark = false, tier = PtiloWindowTier.PHONE)
+private fun SearchWidgetsPhoneLightPreview() =
+    SearchWidgetsPreviewHost(dark = false, tier = PtiloWindowTier.PHONE)
 
-// 360dp 窄屏编辑态验收：根据 AGENTS.md 规范检查胶囊、按钮、边距不被遮挡挤出
+// 360dp 窄屏验收：根据 AGENTS.md 规范检查胶囊、按钮、边距不被遮挡挤出（阅读态与编辑态）
+@Preview(name = "Search widgets · narrow phone reading (360dp)", widthDp = 360, heightDp = 780)
+@Composable
+private fun SearchWidgetsNarrowPhoneReadingPreview() =
+    SearchWidgetsPreviewHost(dark = false, tier = PtiloWindowTier.PHONE, editing = false)
+
 @Preview(name = "Search widgets · narrow phone editing (360dp)", widthDp = 360, heightDp = 780)
 @Composable
 private fun SearchWidgetsNarrowPhoneEditingPreview() =
     SearchWidgetsPreviewHost(dark = true, tier = PtiloWindowTier.PHONE, editing = true)
 
+@Preview(name = "Search widgets · phone dark (400x890 baseline)", widthDp = 400, heightDp = 890)
 @Composable
-private fun SearchWidgetsPreviewHost(dark: Boolean, tier: PtiloWindowTier, editing: Boolean = false) {
+private fun SearchWidgetsPhoneDarkPreview() =
+    SearchWidgetsPreviewHost(dark = true, tier = PtiloWindowTier.PHONE)
+
+@Composable
+private fun SearchWidgetsPreviewHost(
+    dark: Boolean,
+    tier: PtiloWindowTier,
+    editing: Boolean = false
+) {
     val settings = remember { PtiloSettings() }
     val isPhone = tier == PtiloWindowTier.PHONE
     val cols = defaultWidgetColumnsForTier(tier)
@@ -105,14 +120,7 @@ private fun SearchWidgetsPreviewHost(dark: Boolean, tier: PtiloWindowTier, editi
             onRemoveHistoryItem = {},
             onClearSearchHistory = {},
             trendingTags = sampleTrending,
-            onSearchTag = {},
-            selectedRankingPreset = samplePreset,
-            onSelectRankingPreset = {},
-            accountId = null,
-            selectedIllustId = null,
-            onSelectIllust = {},
-            onQuickDownload = {},
-            onConfigureRanking = { _, _ -> }
+            onSearchTag = {}
         )
     }
 
