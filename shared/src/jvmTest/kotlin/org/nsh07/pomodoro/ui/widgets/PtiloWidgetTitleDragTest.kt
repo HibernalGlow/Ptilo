@@ -12,6 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -44,11 +47,15 @@ class PtiloWidgetTitleDragTest {
         }
     }
 
-    private fun ComposeUiTest.showBoard(saved: MutableList<List<WidgetPlacement>>, editing: Boolean = true) {
+    private fun ComposeUiTest.showBoard(
+        saved: MutableList<List<WidgetPlacement>>,
+        editing: Boolean = true,
+        parentModifier: Modifier = Modifier
+    ) {
         setContent {
             var placements by remember { mutableStateOf(initial) }
             MaterialExpressiveTheme {
-                Box(Modifier.size(360.dp, 400.dp).verticalScroll(rememberScrollState())) {
+                Box(parentModifier.size(360.dp, 400.dp).verticalScroll(rememberScrollState())) {
                     PtiloWidgetGrid(
                         placements, descriptors, columns = 2, isEditing = editing, onEditingChange = {},
                         onPlacementsChange = { next, persist ->
@@ -85,16 +92,27 @@ class PtiloWidgetTitleDragTest {
     @Test
     fun cardTitleCanStartDragAndCancelRestoresOrder() = runComposeUiTest {
         val saved = mutableListOf<List<WidgetPlacement>>()
-        showBoard(saved)
+        var intercept = false
+        // Skiko's injected touch cancel is a no-op. Let a real parent win the gesture instead.
+        showBoard(saved, parentModifier = Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (intercept) event.changes.forEach { it.consume() }
+                }
+            }
+        })
         val a = onNodeWithText("A").centerInRoot()
         val c = onNodeWithText("C").centerInRoot()
         onRoot().performTouchInput { down(a); moveTo(c) }
         waitForIdle()
-        onRoot().performTouchInput { cancel() }
+        intercept = true
+        onRoot().performTouchInput { moveTo(c + Offset(0f, 4f)); up() }
         waitForIdle()
         assertTrue(saved.isEmpty())
         assertEquals(a, onNodeWithText("A").centerInRoot())
-        onRoot().performTouchInput { down(a); moveTo(c); up() }
+        intercept = false
+        onRoot().performMouseInput { moveTo(a); press(); moveTo(c); release() }
         waitForIdle()
         assertEquals(listOf("B", "C", "A", "D"), saved.single().map { it.id })
     }
@@ -110,6 +128,23 @@ class PtiloWidgetTitleDragTest {
         waitForIdle()
         assertEquals(initial.map { it.id }, saved.last().map { it.id })
         assertEquals(false, saved.last().first().visible)
+    }
+
+    @Test
+    fun bodyDragDoesNotReorderAndCornerDragOnlyResizes() = runComposeUiTest {
+        val saved = mutableListOf<List<WidgetPlacement>>()
+        showBoard(saved)
+        val a = onNodeWithText("内容 A").centerInRoot()
+        val b = onNodeWithText("内容 B").centerInRoot()
+        onRoot().performTouchInput { down(a); moveTo(b); up() }
+        waitForIdle()
+        assertTrue(saved.isEmpty())
+        val corners = onAllNodesWithContentDescription("按住并向右下拖拽调整小组件尺寸")
+        val from = corners[0].centerInRoot()
+        val to = corners[1].centerInRoot()
+        onRoot().performTouchInput { down(from); moveTo(to); up() }
+        waitForIdle()
+        assertEquals(initial.toMutableList().apply { this[0] = first().copy(cols = 2) }, saved.single())
     }
 
     @Test
