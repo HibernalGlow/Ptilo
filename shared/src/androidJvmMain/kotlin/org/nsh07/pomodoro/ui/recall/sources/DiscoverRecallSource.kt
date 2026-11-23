@@ -2,6 +2,8 @@ package org.nsh07.pomodoro.ui.recall.sources
 
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import org.nsh07.pomodoro.ui.PtiloDiscoverWorkShelf
+import org.nsh07.pomodoro.ui.ShaftDiscoverSubChannel
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewSourceException
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.PagedResult
@@ -18,7 +20,8 @@ internal class DiscoverRecallSource(private val pixiv: PixivUseCases) : RecallDa
     )
 
     override suspend fun createSession(request: RecallSessionRequest) = RecallSession(
-        randomUuidString(), request.sourceId, request.accountId, request.parameters, readScope = request.readScope
+        request.existingSessionId ?: randomUuidString(), request.sourceId, request.accountId, request.parameters,
+        readScope = request.readScope
     )
 
     override suspend fun loadPage(session: RecallSession, cursor: RecallCursor?): RecallPage {
@@ -26,7 +29,13 @@ internal class DiscoverRecallSource(private val pixiv: PixivUseCases) : RecallDa
         val novel = session.parameters["contentType"]?.jsonPrimitive?.contentOrNull == RecallContentTypes.NOVEL
         val channel = session.parameters["channel"]?.jsonPrimitive?.contentOrNull
         val value = cursor?.value
-        val result = if (novel) {
+        val shelfName = session.parameters["shelf"]?.jsonPrimitive?.contentOrNull
+        val result = if (shelfName != null) {
+            val shelf = PtiloDiscoverWorkShelf.forChannel(ShaftDiscoverSubChannel.entries.find { it.name == shelfName })
+                ?: throw QuickReviewSourceException("此频道不提供作品回顾。")
+            shelf.load(pixiv, limit = Int.MAX_VALUE, cursor = value, validateCursor = ::validateRecallCursor)
+                .asRecallPage { it.toRecallItem(descriptor.id) }
+        } else if (novel) {
             val response = when (channel) {
                 "NEW_ILLUSTS" -> {
                     validateRecallCursor(value, "/v1/novel/new")
