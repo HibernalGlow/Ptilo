@@ -14,6 +14,9 @@ import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession
+import org.nsh07.pomodoro.ui.quickreview.withQuickReviewWorkspace
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewAction
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewCommand
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
@@ -50,15 +53,17 @@ internal fun PtiloQuickReviewRoute(
     topBarTrailingSlot: (@Composable () -> Unit)? = null,
     bottomBarTrailingSlot: (@Composable () -> Unit)? = null,
     onShowMessage: (String) -> Unit,
-    onUpdateSettings: (PtiloSettings) -> Unit = {}
-) = key(accountId) {
+    onUpdateSettings: (PtiloSettings) -> Unit = {},
+    workspaceSession: QuickReviewWorkspaceSession? = null
+) = key(accountId, workspaceSession) {
     var state by remember { mutableStateOf(QuickReviewPageState(busy = true)) }
-    var undoToken by remember { mutableStateOf<QuickReviewUndoToken?>(null) }
+    var undoToken by remember { mutableStateOf(workspaceSession?.legacyUndoToken) }
     // The initial busy state means "not loaded yet", not "an action is running".
     // Only an in-flight action may suppress recovery when marks change; otherwise a
     // fresh entry after any read mark would stay on the loading indicator forever.
     var actionInFlight by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope { workspaceSession ?: kotlin.coroutines.EmptyCoroutineContext }
+    val isForeground by rememberUpdatedState(LocalWorkspaceActive.current)
     val openWork by rememberUpdatedState(onOpenWork)
     val showMessage by rememberUpdatedState(onShowMessage)
 
@@ -67,21 +72,24 @@ internal fun PtiloQuickReviewRoute(
     val imported by importedReviewRevision.collectAsState()
     var lastImported by remember { mutableStateOf(imported) }
     LaunchedEffect(pixiv, accountId, reviewRevision, imported) {
-        if (actionInFlight) return@LaunchedEffect
-        // A synced review can replace the batch/preferences; the undo token no longer applies.
-        if (imported != lastImported) {
-            undoToken = null
-            lastImported = imported
-        }
-        val latest = recoverQuickReviewOperation(
-            previous = if (reviewRevision == 0L) QuickReviewPageState() else state,
-            fallback = "无法恢复回顾批次，请重试。",
-            onFailure = { it }
-        ) {
-            quickReviewTransaction { it.pageState(accountId) }
-        }
-        if (reviewRevision == 0L || latest.preferences != state.preferences || latest.batch?.id != state.batch?.id || latest.batchHistoryCount != state.batchHistoryCount) {
-            state = latest
+        withQuickReviewWorkspace(workspaceSession) {
+            if (actionInFlight) return@withQuickReviewWorkspace
+            // A synced review can replace the batch/preferences; the undo token no longer applies.
+            if (imported != lastImported) {
+                undoToken = null
+                workspaceSession?.legacyUndoToken = null
+                lastImported = imported
+            }
+            val latest = recoverQuickReviewOperation(
+                previous = if (reviewRevision == 0L) QuickReviewPageState() else state,
+                fallback = "无法恢复回顾批次，请重试。",
+                onFailure = { it }
+            ) {
+                quickReviewTransaction { it.pageState(accountId) }
+            }
+            if (state.busy || latest.preferences != state.preferences || latest.batch?.id != state.batch?.id || latest.batchHistoryCount != state.batchHistoryCount) {
+                state = latest
+            }
         }
     }
 
@@ -93,21 +101,23 @@ internal fun PtiloQuickReviewRoute(
     // Cloud-synced batches can carry ID-only placeholders; hydrate the focused work on demand.
     val focused = batch?.displayWorks?.getOrNull(batch.currentIndex)
     LaunchedEffect(batch?.id, focused?.id, focused?.authorId) {
-        if (batch == null || focused == null || focused.authorId != 0L) return@LaunchedEffect
-        val restored = recoverQuickReviewOperation(
-            previous = state,
-            fallback = "此作品暂不可用，可以跳过或继续浏览本批次。",
-            onFailure = { it }
-        ) {
-            if (batch.media == QuickReviewMedia.NOVELS) {
-                val novel = pixiv.getNovelDetail(focused.id).data ?: error("小说不可用")
-                quickReviewTransaction { it.updateNovelPreview(accountId, batch.id, novel); it.pageState(accountId) }
-            } else {
-                val work = pixiv.getIllustrationInfo(focused.id).data ?: error("作品不可用")
-                quickReviewTransaction { it.updatePreview(accountId, batch.id, work); it.pageState(accountId) }
+        withQuickReviewWorkspace(workspaceSession) {
+            if (batch == null || focused == null || focused.authorId != 0L) return@withQuickReviewWorkspace
+            val restored = recoverQuickReviewOperation(
+                previous = state,
+                fallback = "此作品暂不可用，可以跳过或继续浏览本批次。",
+                onFailure = { it }
+            ) {
+                if (batch.media == QuickReviewMedia.NOVELS) {
+                    val novel = pixiv.getNovelDetail(focused.id).data ?: error("小说不可用")
+                    quickReviewTransaction { it.updateNovelPreview(accountId, batch.id, novel); it.pageState(accountId) }
+                } else {
+                    val work = pixiv.getIllustrationInfo(focused.id).data ?: error("作品不可用")
+                    quickReviewTransaction { it.updatePreview(accountId, batch.id, work); it.pageState(accountId) }
+                }
             }
+            if (state.batch?.id == batch.id && state.batch?.displayWorks?.getOrNull(batch.currentIndex)?.id == focused.id && !state.busy) state = restored
         }
-        if (state.batch?.id == batch.id && state.batch?.displayWorks?.getOrNull(batch.currentIndex)?.id == focused.id && !state.busy) state = restored
     }
     val illustMarks = rememberReviewMarks(accountId, QuickReviewMedia.ILLUSTRATIONS)
     val novelMarks = rememberReviewMarks(accountId, QuickReviewMedia.NOVELS)
@@ -185,10 +195,13 @@ internal fun PtiloQuickReviewRoute(
                             }
                         } ?: return@launch
                         undoToken = result.undoToken
+                        workspaceSession?.legacyUndoToken = result.undoToken
                         state = result.state
-                        result.notice?.let(showMessage)
-                        result.openWork?.let(openWork)
-                        result.openNovel?.let { selectNovel?.invoke(it) }
+                        if (isForeground) {
+                            result.notice?.let(showMessage)
+                            result.openWork?.let(openWork)
+                            result.openNovel?.let { selectNovel?.invoke(it) }
+                        }
                     } finally {
                         actionInFlight = false
                     }

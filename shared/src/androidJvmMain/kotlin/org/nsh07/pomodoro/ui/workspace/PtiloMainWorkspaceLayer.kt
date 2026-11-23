@@ -30,6 +30,7 @@ import org.nsh07.pomodoro.ui.PtiloMobileTopBarScrollState
 import org.nsh07.pomodoro.ui.PtiloPredictiveBackContainer
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.nsh07.pomodoro.ui.reader.PtiloNovelReader
+import org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession
 import org.ptilo.core.application.DownloadAndTaskUseCases
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -69,7 +70,6 @@ internal fun PtiloKeepAliveWorkspaceSlot(
 internal fun PtiloMainWorkspaceLayer(
     manager: WorkspaceManager,
     accountId: Long?,
-    selectedIllustId: Long?,
     settings: PtiloSettings,
     pixivUseCases: PixivUseCases,
     downloadUseCases: DownloadAndTaskUseCases,
@@ -129,7 +129,13 @@ internal fun PtiloMainWorkspaceLayer(
                                 pixivUseCases = pixivUseCases,
                                 isPhone = isPhone,
                                 windowTier = windowTier,
-                                selectedIllustId = selectedIllustId,
+                                reviewSession = if (ws.specialPanelKind == SpecialPanelKind.QUICK_REVIEW) {
+                                    manager.reviewSessions[ws.workspaceId]
+                                        ?.takeIf { it.ownsAccount(accountId) }
+                                        ?: QuickReviewWorkspaceSession(accountId).also {
+                                            manager.reviewSessions[ws.workspaceId] = it
+                                        }
+                                } else null,
                                 bottomPadding = 16.dp,
                                 specialPanelSlots = specialPanelSlots,
                                 onSettingsSubPageActiveChange = { settingsSubPageActive = it },
