@@ -31,7 +31,9 @@ enum class WorkspaceKind {
 
 enum class SpecialPanelKind(val title: String, val subtitle: String) {
     RECOMMENDED_ARTISTS("推荐画师", "按创作者分组预览作品"),
-    QUICK_REVIEW("快速回顾", "补看关注更新与收藏历史")
+    QUICK_REVIEW("快速回顾", "补看关注更新与收藏历史"),
+    SEARCH("搜索", "插画、画师、小说与本地热度榜"),
+    SETTINGS("设置", "外观、网络、导航与同步偏好")
 }
 
 data class WorkspacePresentationState(
