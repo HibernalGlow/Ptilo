@@ -319,7 +319,7 @@ fun PtiloMainScreen(
             if (activeTab != PtiloTab.QUICK_REVIEW) quickBackTab = activeTab
             activeQuickReviewSession = moving ?: request?.let {
                 activeQuickReviewSession?.takeIf { current -> current.belongsTo(activeAccountId, it) }
-                    ?: QuickReviewWorkspaceSession(activeAccountId, it)
+                    ?: QuickReviewWorkspaceSession(activeAccountId, it, persistContext = true)
             }
             activeTab = PtiloTab.QUICK_REVIEW
         }

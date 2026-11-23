@@ -5,9 +5,15 @@ import org.nsh07.pomodoro.ui.novelfeed.openQuickReviewLocally
 import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
 import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.nsh07.pomodoro.ui.workspace.WorkspaceManager
+import org.ptilo.core.application.recall.RecallPagerCheckpoint
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PlatformFileSystem
 import org.ptilo.core.domain.defaultPlatformFileSystem
+import org.ptilo.core.domain.recall.RecallCursor
+import org.ptilo.core.domain.recall.RecallItem
+import org.ptilo.core.domain.recall.RecallItemKey
+import org.ptilo.core.domain.recall.RecallItemSnapshot
+import org.ptilo.core.domain.recall.RecallSession
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -110,6 +116,42 @@ class QuickReviewWorkspaceSessionTest {
         assertEquals(anotherSearchBatch, store(anotherSearchBubble).currentBatch(account))
         assertTrue(manager.workspaces.none { it.workspaceId == movedId })
         assertNull(QuickReviewStore(fs).currentBatch(account))
+    }
+
+    @Test
+    fun `contextual checkpoint restores batches cursor and viewport from backup without replacing the main batch`() = withDisk { fs ->
+        val account = 1L
+        val search = ptiloRecallRequest(PtiloRecallSourceIds.SEARCH_WORKS, account, "query" to "sky")
+        val main = QuickReviewStore(fs).startBatch(account, listOf(work(9L)))
+        val workspace = QuickReviewWorkspaceSession(account, search, persistContext = true)
+        fun store(session: QuickReviewWorkspaceSession) = QuickReviewStore(fs).apply { workspaceSession = session }
+        val initial = store(workspace)
+        assertNull(initial.currentBatch(account))
+        val pending = RecallItem("entry-3", RecallItemKey.artwork(3L), RecallItemSnapshot("Third work"))
+        val checkpoint = RecallPagerCheckpoint(
+            RecallSession("search-session", search.sourceId, account, search.parameters, RecallCursor("next")),
+            listOf(pending),
+            setOf(RecallItemKey.artwork(1L), RecallItemKey.artwork(2L)),
+            exhausted = false
+        )
+        assertTrue(assertNotNull(workspace.pager).restore(checkpoint))
+        initial.startBatch(account, listOf(work(1L)))
+        initial.startBatch(account, listOf(work(2L)))
+        initial.saveViewport(account, currentIndex = 0, scrollIndex = 0, scrollOffset = 73)
+        assertNull(initial.syncDirtyAccount)
+        QuickReviewStore(fs).markRead(account, 9L)
+        fs.writeText(fs.joinPath(fs.joinPath(fs.defaultConfigDir(), "quick-review-v1"), "state.json"), "{broken")
+
+        val reopened = QuickReviewWorkspaceSession(account, search, persistContext = true)
+        val resumed = store(reopened)
+        assertEquals(73, resumed.currentBatch(account)?.scrollOffset)
+        assertEquals(checkpoint, reopened.pager?.checkpoint())
+        assertEquals(listOf(1L), resumed.previousBatch(account)?.workIds)
+        assertEquals(73, resumed.nextSavedBatch(account)?.scrollOffset)
+        assertEquals(main, QuickReviewStore(fs).currentBatch(account))
+        val otherSearch = ptiloRecallRequest(PtiloRecallSourceIds.SEARCH_WORKS, account, "query" to "sea")
+        assertNull(store(QuickReviewWorkspaceSession(account, otherSearch, persistContext = true)).currentBatch(account))
+        assertNull(resumed.currentBatch(2L))
     }
 
     private fun withDisk(block: (PlatformFileSystem) -> Unit) {

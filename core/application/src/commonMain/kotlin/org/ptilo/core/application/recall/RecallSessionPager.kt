@@ -1,9 +1,19 @@
 package org.ptilo.core.application.recall
 
+import kotlinx.serialization.Serializable
+
 import org.ptilo.core.domain.recall.RecallItem
 import org.ptilo.core.domain.recall.RecallItemKey
 import org.ptilo.core.domain.recall.RecallSession
 import org.ptilo.core.domain.recall.RecallSessionRequest
+
+@Serializable
+data class RecallPagerCheckpoint(
+    val session: RecallSession?,
+    val pending: List<RecallItem>,
+    val delivered: Set<RecallItemKey>,
+    val exhausted: Boolean
+)
 
 /** Carries the unused tail of each source page across batch changes and host moves. */
 class RecallSessionPager(private val request: RecallSessionRequest) {
@@ -19,6 +29,21 @@ class RecallSessionPager(private val request: RecallSessionRequest) {
         pending.clear()
         delivered.clear()
         exhausted = false
+    }
+
+    fun checkpoint() = RecallPagerCheckpoint(session, pending.toList(), delivered.toSet(), exhausted)
+
+    fun restore(checkpoint: RecallPagerCheckpoint): Boolean {
+        val saved = checkpoint.session ?: return false
+        if (saved.accountId != request.accountId || saved.sourceId != request.sourceId ||
+            saved.parameters != request.parameters || saved.readScope != request.readScope
+        ) return false
+        restart()
+        session = saved
+        delivered.addAll(checkpoint.delivered)
+        pending.addAll(checkpoint.pending.filterNot { it.key in delivered })
+        exhausted = checkpoint.exhausted
+        return true
     }
 
     suspend fun nextBatch(

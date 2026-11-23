@@ -3,11 +3,13 @@ package org.nsh07.pomodoro.ui.recall
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewPageState
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession
 import org.nsh07.pomodoro.ui.quickreview.quickReviewTransaction
 import org.nsh07.pomodoro.ui.quickreview.recoverQuickReviewOperation
+import org.nsh07.pomodoro.ui.quickreview.withQuickReviewWorkspace
 import org.nsh07.pomodoro.ui.recall.sources.ArtistContentResolver
 import org.nsh07.pomodoro.ui.recall.sources.RecallRuntime
 import org.ptilo.core.contracts.UserSummaryDto
@@ -34,6 +36,12 @@ internal fun PtiloArtistRecallRoute(
     var index by remember { mutableIntStateOf(workspace.artistBatchIndex) }
     var busy by remember { mutableStateOf(index < 0) }
     var error by remember { mutableStateOf<String?>(null) }
+    suspend fun persistArtistCheckpoint() {
+        val saved = workspace.checkpoint() ?: return
+        recoverQuickReviewOperation(QuickReviewPageState(), "无法保存画师回顾位置。", onFailure = { error = it.error }) {
+            quickReviewTransaction { it.saveWorkspaceCheckpoint(accountId, saved) }
+        }
+    }
     fun selectBatch(selected: Int) {
         workspace.artistBatchIndex = selected
         index = selected
@@ -42,6 +50,7 @@ internal fun PtiloArtistRecallRoute(
     suspend fun loadNext() {
         if (index + 1 < batches.size) {
             selectBatch(index + 1)
+            persistArtistCheckpoint()
             return
         }
         busy = true
@@ -71,13 +80,22 @@ internal fun PtiloArtistRecallRoute(
                         workspace.artistViewports.remove(removed.first().entryId)
                     }
                     selectBatch(batches.lastIndex)
+                    persistArtistCheckpoint()
                 }
             }
         } finally {
             busy = false
         }
     }
-    LaunchedEffect(workspace) { if (index < 0) loadNext() }
+    LaunchedEffect(workspace) {
+        try {
+            withQuickReviewWorkspace(workspace) { quickReviewTransaction { it.preferences(accountId) } }
+            if (workspace.artistBatchIndex >= 0) selectBatch(workspace.artistBatchIndex)
+            else loadNext()
+        } finally {
+            busy = false
+        }
+    }
     val items = batches.getOrNull(index).orEmpty()
     val batchKey = items.firstOrNull()?.entryId
     key(batchKey) {
@@ -86,15 +104,34 @@ internal fun PtiloArtistRecallRoute(
         LaunchedEffect(listState, batchKey) {
             if (batchKey != null) snapshotFlow {
                 listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-            }.collect { workspace.artistViewports[batchKey] = it }
+            }.debounce(300).collect { viewport ->
+                if (workspace.artistViewports[batchKey] != viewport) {
+                    workspace.artistViewports[batchKey] = viewport
+                    persistArtistCheckpoint()
+                }
+            }
         }
         val label = runtime.registry.get(request.sourceId)?.descriptor?.name ?: "画师回顾"
         val query = request.parameter("query").orEmpty()
         ArtistRecallContent(
             settings, bottomPadding, if (query.isBlank()) label else "$label · $query", items, listState,
             busy, error, index > 0, index + 1 < batches.size || pager.hasMore || (error != null && items.isEmpty()),
-            onPrevious = { if (!busy && index > 0) selectBatch(index - 1) },
-            onNext = { if (!busy) { busy = true; scope.launch { try { loadNext() } finally { busy = false } } } },
+            onPrevious = {
+                if (!busy && index > 0) {
+                    if (batchKey != null) workspace.artistViewports[batchKey] =
+                        listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+                    selectBatch(index - 1)
+                    scope.launch { persistArtistCheckpoint() }
+                }
+            },
+            onNext = {
+                if (!busy) {
+                    if (batchKey != null) workspace.artistViewports[batchKey] =
+                        listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+                    busy = true
+                    scope.launch { try { loadNext() } finally { busy = false } }
+                }
+            },
             resolveArtist = ArtistContentResolver::resolve,
             onOpenArtist = { artist ->
                 pager.session?.let { session ->
@@ -113,7 +150,15 @@ internal fun PtiloArtistRecallRoute(
                     if (batchKey != null) {
                         workspace.artistViewports[batchKey] = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
                     }
-                    toggle()
+                    busy = true
+                    scope.launch {
+                        try {
+                            persistArtistCheckpoint()
+                            toggle()
+                        } finally {
+                            busy = false
+                        }
+                    }
                 }
             },
             topBarTrailingSlot = topBarTrailingSlot
