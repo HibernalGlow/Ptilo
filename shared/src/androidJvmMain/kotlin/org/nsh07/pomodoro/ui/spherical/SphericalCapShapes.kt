@@ -19,13 +19,6 @@ import kotlin.math.pow
 import kotlin.math.sign
 import kotlin.math.sin
 
-internal enum class CornerWedgePosition {
-    TOP_LEFT,
-    TOP_RIGHT,
-    BOTTOM_LEFT,
-    BOTTOM_RIGHT
-}
-
 /**
  * Wear OS Material 3 Expressive 10 瓣花饼（Cookie / Scallop）形状。
  */
@@ -67,40 +60,40 @@ internal fun SuperellipseSquircleShape(exponent: Float = 4.2f): Shape = GenericS
 }
 
 /**
- * Material 3 Expressive 四角弧形箭头/角楔（Arrow / Corner Boomerang）：
- * 外角贴合容器四角，内斜边呈深内凹圆弧朝向球冠中心，将矩形视口的四个角雕琢成椭圆球面轮廓。
+ * 液态变形 Expressive 角楔轮廓（Fluid Expressive Corner Wedge）：
+ * 随相邻极区高度 (topH/botH) 动态拉长或收缩，100% 液态填充四角空隙，零多余黑洞：
+ * - 外角大弧度贴合视口椭圆外缘；
+ * - 面向相邻卡片与赤道的两条内边呈柔和内凹流体弧线。
  */
-internal fun ExpressiveCornerArrowShape(position: CornerWedgePosition): Shape = GenericShape { size, _ ->
+internal fun ExpressiveCornerArrowShape(
+    position: CornerWedgePosition,
+    squeeze: Float = 0.5f
+): Shape = GenericShape { size, _ ->
     val w = size.width
     val h = size.height
-    val outerR = min(w, h) * 0.44f
-    val tipR = min(w, h) * 0.16f
+    val outerR = min(min(w, h) * 0.62f, 34f * (0.85f + squeeze * 0.30f))
+    val innerR = min(min(w, h) * 0.28f, 14f)
+    val bowX = min(w * 0.14f, 8f)
+    val bowY = min(h * 0.14f, 8f)
 
-    // 先在标准 TOP_LEFT 坐标系构造，再按位置镜像
-    fun mapX(x: Float): Float = when (position) {
+    fun mx(x: Float): Float = when (position) {
         CornerWedgePosition.TOP_LEFT, CornerWedgePosition.BOTTOM_LEFT -> x
         CornerWedgePosition.TOP_RIGHT, CornerWedgePosition.BOTTOM_RIGHT -> w - x
     }
-    fun mapY(y: Float): Float = when (position) {
+    fun my(y: Float): Float = when (position) {
         CornerWedgePosition.TOP_LEFT, CornerWedgePosition.TOP_RIGHT -> y
         CornerWedgePosition.BOTTOM_LEFT, CornerWedgePosition.BOTTOM_RIGHT -> h - y
     }
 
-    moveTo(mapX(outerR), mapY(0f))
-    lineTo(mapX(w - tipR), mapY(0f))
-    // 右上尖端圆滑收口
-    quadraticTo(mapX(w), mapY(0f), mapX(w * 0.92f), mapY(h * 0.24f))
-    // 内斜边：深内凹贝塞尔弧，贴合椭圆球冠外缘
-    cubicTo(
-        mapX(w * 0.62f), mapY(h * 0.44f),
-        mapX(w * 0.44f), mapY(h * 0.62f),
-        mapX(w * 0.24f), mapY(h * 0.92f)
-    )
-    // 左下尖端圆滑收口
-    quadraticTo(mapX(0f), mapY(h), mapX(0f), mapY(h - tipR))
-    lineTo(mapX(0f), mapY(outerR))
-    // 左上外角大圆角
-    quadraticTo(mapX(0f), mapY(0f), mapX(outerR), mapY(0f))
+    moveTo(mx(outerR), my(0f))
+    lineTo(mx(w - innerR), my(0f))
+    quadraticTo(mx(w), my(0f), mx(w), my(innerR))
+    quadraticTo(mx(w - bowX), my(h * 0.5f), mx(w), my(h - innerR))
+    quadraticTo(mx(w), my(h), mx(w - innerR * 1.15f), my(h))
+    quadraticTo(mx(w * 0.5f), my(h - bowY), mx(innerR), my(h))
+    quadraticTo(mx(0f), my(h), mx(0f), my(h - innerR))
+    lineTo(mx(0f), my(outerR))
+    quadraticTo(mx(0f), my(0f), mx(outerR), my(0f))
     close()
 }
 
