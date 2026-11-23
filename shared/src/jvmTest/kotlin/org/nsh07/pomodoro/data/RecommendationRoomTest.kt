@@ -119,6 +119,17 @@ class RecommendationRoomTest {
         assertEquals(1, restarted.watchLaterRepository.listWatchLater().size)
     }
 
+    @Test fun `browse history distinguishes novels and illustrations with the same id`() {
+        val history = open().historyRepository
+        history.recordVisit(BrowseHistoryEntry(9, "Illustration", 7, "Artist", "", "illust"))
+        history.recordVisit(BrowseHistoryEntry(9, "Novel", 7, "Author", "", "novel"))
+        database!!.close()
+        assertEquals(
+            mapOf("illust" to "Illustration", "novel" to "Novel"),
+            open().historyRepository.listRecent().associate { it.workType to it.title }
+        )
+    }
+
     @Test fun `Room import deduplication survives history cleanup and database reopen`() = runBlocking {
         val repo = open().recommendationHistoryRepository
         val batch = RecommendationBatch("import", 42, "manga", 100, 100, null, RecommendationStatus.COMPLETE, null, source = "shaft-first-page")

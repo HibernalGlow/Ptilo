@@ -23,6 +23,7 @@ class QuickReviewStore(
     private val persistence = QuickReviewPersistence(fs, now, newId)
     private val activity = QuickReviewActivityStore(persistence)
     private val batches = QuickReviewBatchStore(persistence)
+    private val recall = persistence.recallStore()
 
     internal var workspaceSession: QuickReviewWorkspaceSession?
         get() = persistence.workspaceSession
@@ -139,9 +140,39 @@ class QuickReviewStore(
         media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS
     ): QuickReviewWorkState = activity.markSkipped(accountId, workId, at, media)
 
+    internal fun markUnread(accountId: Long?, workId: Long, media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS) =
+        activity.markUnread(accountId, workId, media)
+
     fun undo(token: QuickReviewUndoToken): Boolean = activity.undo(token)
 
     fun saveProgress(accountId: Long?, workId: Long, page: Int) = activity.saveProgress(accountId, workId, page)
+
+    internal fun recallActivityState(accountId: Long?, bucket: String, itemKey: org.ptilo.core.domain.recall.RecallItemKey) =
+        recall.activityState(accountId, bucket, itemKey)
+
+    internal fun setRecallActivityState(accountId: Long?, bucket: String, state: org.ptilo.core.domain.recall.RecallItemState?) =
+        recall.setActivityState(accountId, bucket, state)
+
+    internal fun appendRecallEvent(accountId: Long?, event: org.ptilo.core.domain.recall.RecallEvent) =
+        recall.appendEvent(accountId, event)
+
+    internal fun recallEvents(accountId: Long?) = recall.events(accountId)
+
+    internal fun saveRecallSession(session: org.ptilo.core.domain.recall.RecallSession) = recall.saveSession(session)
+
+    internal fun recallSession(sessionId: String) = recall.session(sessionId)
+
+    internal fun recallSessions(accountId: Long?, sourceId: String?, limit: Int) = recall.sessions(accountId, sourceId, limit)
+
+    internal fun saveRecallBatch(batch: org.ptilo.core.domain.recall.RecallBatch) = recall.saveBatch(batch)
+
+    internal fun currentRecallBatch(accountId: Long?, sessionId: String?) = recall.currentBatch(accountId, sessionId)
+
+    internal fun previousRecallBatch(accountId: Long?, sessionId: String?) = recall.previousBatch(accountId, sessionId)
+
+    internal fun nextRecallBatch(accountId: Long?, sessionId: String?) = recall.nextBatch(accountId, sessionId)
+
+    internal fun clearRecallBatch(accountId: Long?) = recall.clearBatch(accountId)
 }
 
 internal expect fun quickReviewAtomicWrite(fs: PlatformFileSystem, path: String, text: String)

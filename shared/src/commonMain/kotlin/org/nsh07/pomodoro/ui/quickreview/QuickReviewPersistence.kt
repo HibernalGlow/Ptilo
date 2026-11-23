@@ -56,6 +56,10 @@ internal class QuickReviewPersistence(
                 current != null && current.workIds.isNotEmpty() -> listOf(current)
                 else -> emptyList()
             }
+            val recallBatches = account.recallBatches.takeLast(MAX_BATCH_HISTORY)
+            val droppedRecallBatches = account.recallBatches.size - recallBatches.size
+            val recallIndex = if (account.recallBatchIndex < droppedRecallBatches) -1
+            else (account.recallBatchIndex - droppedRecallBatches).coerceIn(-1, recallBatches.lastIndex)
             val index = when {
                 current == null -> -1
                 account.batchHistoryIndex in history.indices && history[account.batchHistoryIndex].id == current.id -> account.batchHistoryIndex
@@ -67,6 +71,11 @@ internal class QuickReviewPersistence(
                 batchHistoryIndex = index,
                 works = account.works.distinctBy { it.workId },
                 novels = account.novels.distinctBy { it.workId },
+                recallActivities = account.recallActivities.toMap(),
+                recallEvents = account.recallEvents.takeLast(2_000),
+                recallSessions = account.recallSessions.distinctBy { it.sessionId }.takeLast(50),
+                recallBatches = recallBatches,
+                recallBatchIndex = recallIndex,
                 preferences = preferences
             )
             // Old versions could persist a batch larger than its saved size (notably mixed media).
@@ -96,11 +105,14 @@ internal class QuickReviewPersistence(
         return workspaceSession?.overlay(accountId, persisted) ?: persisted
     }
 
+    internal fun accounts(): Map<String, QuickReviewAccountSnapshot> = snapshot.accounts
+
     internal fun updateAccount(
         accountId: Long?,
         trackSync: Boolean = true,
         decision: Pair<QuickReviewMedia, Long>? = null,
         reset: QuickReviewResetScope? = null,
+        resetWork: Pair<QuickReviewMedia, Long>? = null,
         transform: (QuickReviewAccountSnapshot) -> QuickReviewAccountSnapshot
     ) {
         val key = quickReviewAccountKey(accountId)
@@ -113,7 +125,7 @@ internal class QuickReviewPersistence(
             return
         }
         val tracked = if (trackSync && accountId != null) {
-            next.trackLocalReadingChange(old, decision, reset, now, newId)
+            next.trackLocalReadingChange(old, decision, reset, resetWork, now, newId)
         } else {
             next
         }

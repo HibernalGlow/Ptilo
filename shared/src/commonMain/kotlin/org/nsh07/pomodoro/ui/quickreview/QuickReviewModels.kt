@@ -6,6 +6,10 @@ import org.ptilo.infrastructure.sync.ReadingDecisionVersion
 import org.ptilo.infrastructure.sync.ReadingStamp
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
+import org.ptilo.core.domain.recall.RecallBatch
+import org.ptilo.core.domain.recall.RecallEvent
+import org.ptilo.core.domain.recall.RecallItemState
+import org.ptilo.core.domain.recall.RecallSession
 
 /** The shared reading state used by ordinary browsing and Quick Review. */
 @Serializable
@@ -103,7 +107,12 @@ data class QuickReviewAccountSnapshot(
     val novels: List<QuickReviewWorkState> = emptyList(),
     val batchHistory: List<QuickReviewBatchSnapshot> = emptyList(),
     val batchHistoryIndex: Int = -1,
-    val sync: QuickReviewSyncMetadata = QuickReviewSyncMetadata()
+    val sync: QuickReviewSyncMetadata = QuickReviewSyncMetadata(),
+    val recallActivities: Map<String, RecallItemState> = emptyMap(),
+    val recallEvents: List<RecallEvent> = emptyList(),
+    val recallSessions: List<RecallSession> = emptyList(),
+    val recallBatches: List<RecallBatch> = emptyList(),
+    val recallBatchIndex: Int = -1
 ) {
     fun marksFor(media: QuickReviewMedia) = if (media == QuickReviewMedia.NOVELS) novels else works
 
