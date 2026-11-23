@@ -41,6 +41,7 @@ internal fun PresetRankingHost(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val repo = collector.repository
+    val feedProgressRepository: FeedProgressRepository = koinInject()
     var versions by remember(preset.id, accountId) { mutableStateOf(emptyList<PresetCollectionRevision>()) }
     var versionId by remember(preset.id, accountId) { mutableStateOf<String?>(null) }
     var query by remember(preset.id) { mutableStateOf(PresetRankQuery()) }
@@ -151,6 +152,33 @@ internal fun PresetRankingHost(
     }
     val hasMore = rows.isNotEmpty() && rows.size >= shownLimit && (totals?.count ?: 0L) > rows.size
 
+    val dateWindowHash = remember(query.fromDay, query.toDay, query.fromEpochMs, query.toEpochMs) {
+        "${query.fromDay}_${query.toDay}_${query.fromEpochMs}_${query.toEpochMs}".hashCode().toString(16)
+    }
+    val streamKey = remember(preset.id, observedVersion?.id, query.sort.name, dateWindowHash) {
+        FeedProgressStreamKey.presetRank(
+            presetId = preset.id,
+            revisionId = observedVersion?.id.orEmpty(),
+            sort = query.sort.name,
+            dateWindowHash = dateWindowHash
+        )
+    }
+    val progressController = rememberPtiloFeedProgressController(
+        streamKey = streamKey,
+        items = illustItems,
+        onRequestMore = { shownLimit += 50 },
+        repository = feedProgressRepository,
+        accountId = accountId,
+        settings = settings
+    )
+    LaunchedEffect(progressController.targetCheckpoint) {
+        val cp = progressController.targetCheckpoint ?: return@LaunchedEffect
+        val needed = maxOf(50, cp.approxIndex + 25)
+        if (shownLimit < needed) {
+            shownLimit = needed
+        }
+    }
+
     val headerBlock: @Composable () -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp),
@@ -236,6 +264,7 @@ internal fun PresetRankingHost(
             loadMoreLabel = "加载更多排行作品",
             onSelectIllust = onSelectIllust,
             onQuickDownload = onQuickDownload,
+            progressController = progressController,
             header = headerBlock,
             itemContent = { illust, card ->
                 val rankEntry = rankLookup[illust.id]

@@ -13,8 +13,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.AccountRepository
+import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressStreamKey
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.archive_filled
@@ -44,6 +48,9 @@ fun PtiloKeepPage(
 ) {
     val entries by PtiloKeepStore.entries.collectAsState()
     val resolvedMap by PtiloKeepStore.resolvedArtworks.collectAsState()
+    val accountRepository: AccountRepository = koinInject()
+    val feedProgressRepository: FeedProgressRepository = koinInject()
+    val accountId = accountRepository.getActiveAccount()?.userId ?: 0L
     var sortOrder by remember { mutableStateOf(KeepSortOrder.RECENT) }
 
     LaunchedEffect(entries) {
@@ -78,6 +85,15 @@ fun PtiloKeepPage(
         }
     }
 
+    val streamKey = remember(sortOrder) { FeedProgressStreamKey.keep(sortOrder.name.lowercase()) }
+    val progressController = rememberPtiloFeedProgressController(
+        streamKey = streamKey,
+        items = displayItems,
+        repository = feedProgressRepository,
+        accountId = accountId,
+        settings = settings
+    )
+
     PtiloKeepPageContent(
         items = displayItems,
         sortOrder = sortOrder,
@@ -93,7 +109,8 @@ fun PtiloKeepPage(
         onRemoveKeep = { artworkId -> PtiloKeepStore.remove(artworkId) },
         onSelectIllust = onSelectIllust,
         onQuickDownload = onQuickDownload,
-        modifier = modifier
+        modifier = modifier,
+        progressController = progressController
     )
 }
 
@@ -111,7 +128,8 @@ internal fun PtiloKeepPageContent(
     onRemoveKeep: (Long) -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    progressController: PtiloFeedProgressController? = null
 ) {
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -210,6 +228,7 @@ internal fun PtiloKeepPageContent(
                 spacing = spacing,
                 onSelectIllust = onSelectIllust,
                 onQuickDownload = onQuickDownload,
+                progressController = progressController,
                 itemContent = { illust, card ->
                     Column {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
