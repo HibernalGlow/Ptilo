@@ -56,7 +56,8 @@ data class PtiloSyncCredentials(
     val readingSyncUrl: String = "",
     val readingSyncPath: String = "",
     val readingSyncRecommendations: Boolean = true,
-    val readingSyncCollections: Boolean = true
+    val readingSyncCollections: Boolean = true,
+    val readingSyncFeedProgress: Boolean = true
 )
 
 enum class SyncDirection(val label: String) {

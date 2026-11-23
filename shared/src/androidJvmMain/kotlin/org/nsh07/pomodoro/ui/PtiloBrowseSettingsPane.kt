@@ -15,12 +15,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
+import org.ptilo.core.domain.AccountRepository
+import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressResumeMode
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bolt
@@ -176,9 +183,14 @@ internal fun BrowseSettingsDetailPane(
         listOf(
             SettingJumpSection("足迹、收藏与关注", 0, Res.drawable.favorite),
             SettingJumpSection("已收藏作品过滤", 8, Res.drawable.grid_view),
-            SettingJumpSection("小说与评论过滤", 14, Res.drawable.gavel)
+            SettingJumpSection("小说与评论过滤", 14, Res.drawable.gavel),
+            SettingJumpSection("进度记忆", 18, Res.drawable.restore)
         )
     }
+    val progressRepository = koinInject<FeedProgressRepository>()
+    val accountRepository = koinInject<AccountRepository>()
+    val scope = rememberCoroutineScope()
+    var clearMessage by remember { androidx.compose.runtime.mutableStateOf("") }
     DetailPaneScaffold(
         title = "浏览与过滤",
         subtitle = "足迹历史、私密收藏与关注、已收藏过滤、小说字数与评论过滤",
@@ -387,6 +399,84 @@ internal fun BrowseSettingsDetailPane(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                }
+            )
+        }
+
+        // 17
+        item { Spacer(Modifier.height(14.dp)) }
+
+        // 18: 第 4 组：进度记忆
+        item {
+            Text(
+                text = "进度记忆",
+                style = typography.titleMediumEmphasized,
+                color = colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+        // 19
+        item {
+            ExpressiveSwitchItem(
+                checked = settings.rememberFeedProgress,
+                icon = Res.drawable.restore,
+                title = "记住瀑布流浏览进度",
+                description = "浏览排行榜、推荐流、关注动态与搜索结果时自动记录浏览进度",
+                index = 0, count = 3,
+                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(rememberFeedProgress = it))) }
+            )
+        }
+        // 20
+        item {
+            SegmentedListItem(
+                onClick = {},
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(1, 3),
+                content = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp).fillMaxWidth()) {
+                        Text("恢复方式", style = typography.bodyMedium)
+                        val choices = listOf(
+                            FeedProgressResumeMode.BANNER to "胶囊提示",
+                            FeedProgressResumeMode.AUTO to "自动滚动",
+                            FeedProgressResumeMode.MANUAL to "仅手动"
+                        )
+                        PtiloConnectedTabGroup(
+                            items = choices,
+                            selectedItem = choices.first { it.first == settings.feedProgressResumeMode },
+                            label = { it.second },
+                            onSelect = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(feedProgressResumeMode = it.first))) }
+                        )
+                    }
+                }
+            )
+        }
+        // 21
+        item {
+            SegmentedListItem(
+                onClick = {
+                    scope.launch {
+                        val uid = accountRepository.getActiveAccount()?.userId ?: 0L
+                        progressRepository.clearAllCheckpoints(uid)
+                        clearMessage = "已清除所有流派浏览进度"
+                    }
+                },
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(2, 3),
+                content = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("清除所有浏览进度", style = typography.bodyMedium, color = colorScheme.error)
+                            Text(
+                                if (clearMessage.isNotEmpty()) clearMessage else "清除当前账号所有流派的本地位置书签与最近浏览进度",
+                                style = typography.bodySmall,
+                                color = if (clearMessage.isNotEmpty()) colorScheme.primary else colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             )

@@ -62,6 +62,8 @@ data class PtiloSettings(
     val hideBookmarkedInFeeds get() = browsing.hideBookmarkedInFeeds
     val filterMutedInFeeds get() = browsing.filterMutedInFeeds
     val autoLoadMoreRecommendations get() = browsing.autoLoadMoreRecommendations
+    val rememberFeedProgress get() = browsing.rememberFeedProgress
+    val feedProgressResumeMode get() = browsing.feedProgressResumeMode
 
     val privateStar get() = bookmarks.privateStar
     val privateFollow get() = bookmarks.privateFollow

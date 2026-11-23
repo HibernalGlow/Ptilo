@@ -46,7 +46,7 @@ internal fun PtiloReadingSyncSettings(
     val status by PtiloReadingSyncRuntime.status.collectAsState()
     val current = status.takeIf { enabled && it.accountId == accountId }
     PtiloReadingSyncControls(
-        enabled, credentials.readingSyncRecommendations, credentials.readingSyncCollections, accountId != null, key, current?.busy == true,
+        enabled, credentials.readingSyncRecommendations, credentials.readingSyncCollections, credentials.readingSyncFeedProgress, accountId != null, key, current?.busy == true,
         notice.ifEmpty { current?.text.orEmpty() }, notice.isNotEmpty() || current?.error == true,
         onKeyChange = { key = it; notice = "" },
         onGenerate = { key = ReadingSyncKey.generate(); notice = "" },
@@ -66,16 +66,17 @@ internal fun PtiloReadingSyncSettings(
         },
         onRecommendations = { choice -> onSave { it.copy(readingSyncRecommendations = choice) } },
         onCollections = { choice -> onSave { it.copy(readingSyncCollections = choice) } },
+        onFeedProgress = { choice -> onSave { it.copy(readingSyncFeedProgress = choice) } },
         onSync = { if (accountId != null) PtiloReadingSyncRuntime.request(accountId) }
     )
 }
 
 @Composable
 private fun PtiloReadingSyncControls(
-    enabled: Boolean, recommendations: Boolean, collections: Boolean, hasAccount: Boolean, key: String, busy: Boolean,
+    enabled: Boolean, recommendations: Boolean, collections: Boolean, feedProgress: Boolean, hasAccount: Boolean, key: String, busy: Boolean,
     message: String, error: Boolean,
     onKeyChange: (String) -> Unit, onGenerate: () -> Unit, onCopy: () -> Unit,
-    onEnable: (Boolean) -> Unit, onRecommendations: (Boolean) -> Unit, onCollections: (Boolean) -> Unit, onSync: () -> Unit
+    onEnable: (Boolean) -> Unit, onRecommendations: (Boolean) -> Unit, onCollections: (Boolean) -> Unit, onFeedProgress: (Boolean) -> Unit, onSync: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Ptilo 阅读与采集同步", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -93,7 +94,7 @@ private fun PtiloReadingSyncControls(
                 if (key.isNotBlank()) TextButton(onClick = onCopy) { Text("复制恢复密钥") }
                 if (enabled) FilledTonalButton(onClick = onSync, enabled = !busy) { Text("立即同步") }
             }
-            val switchCount = if (enabled) 3 else 1
+            val switchCount = if (enabled) 4 else 1
             ExpressiveSwitchItem(checked = enabled, icon = Res.drawable.globe, title = "同步当前账号的阅读与采集记录",
                 description = "应用前台时自动同步；关闭应用后不运行。", index = 0, count = switchCount, onCheckedChange = onEnable)
             if (enabled) {
@@ -103,6 +104,9 @@ private fun PtiloReadingSyncControls(
                 ExpressiveSwitchItem(checked = collections, icon = Res.drawable.check, title = "同步热度采集",
                     description = "去重压缩同步各搜索预设的采集作品与热度快照；关闭后停止传输，不删除云端与本机记录。",
                     index = 2, count = switchCount, onCheckedChange = onCollections)
+                ExpressiveSwitchItem(checked = feedProgress, icon = Res.drawable.check, title = "同步瀑布流浏览进度",
+                    description = "跨设备同步各流派位置书签与最近浏览进度；关闭后停止传输，不删除云端与本机记录。",
+                    index = 3, count = switchCount, onCheckedChange = onFeedProgress)
             }
         } else Text("登录 Pixiv 后，可为当前账号开启阅读与采集同步。", style = MaterialTheme.typography.bodySmall)
         if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall,
@@ -113,11 +117,11 @@ private fun PtiloReadingSyncControls(
 @Preview(name = "阅读同步 · 已开启", widthDp = 412, heightDp = 460)
 @Composable
 private fun ReadingSyncEnabledPreview() = TomatoTheme(darkTheme = false, dynamicColor = false) {
-    PtiloReadingSyncControls(true, true, true, true, "sample", false, "阅读记录已同步", false, {}, {}, {}, {}, {}, {}, {})
+    PtiloReadingSyncControls(true, true, true, true, true, "sample", false, "阅读记录已同步", false, {}, {}, {}, {}, {}, {}, {}, {})
 }
 
 @Preview(name = "阅读同步 · 恢复密钥", widthDp = 360, heightDp = 540, fontScale = 1.2f)
 @Composable
 private fun ReadingSyncSetupPreview() = TomatoTheme(darkTheme = true, dynamicColor = false) {
-    PtiloReadingSyncControls(false, false, true, true, "", false, "请先保存 HTTPS WebDAV 地址", true, {}, {}, {}, {}, {}, {}, {})
+    PtiloReadingSyncControls(false, false, true, true, true, "", false, "请先保存 HTTPS WebDAV 地址", true, {}, {}, {}, {}, {}, {}, {}, {})
 }

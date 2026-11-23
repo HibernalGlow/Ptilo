@@ -38,6 +38,7 @@ import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockProfile
 import org.ptilo.core.domain.DockStyle
 import org.ptilo.core.domain.DownloadSettings
+import org.ptilo.core.domain.FeedProgressResumeMode
 import org.ptilo.core.domain.ImageHostMode
 import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.NovelReaderSettings
@@ -268,6 +269,10 @@ object ShaftSettingsCompat {
                 aiTagCustomTags = aiTags,
                 hideBookmarkedInFeeds = extObj["hideBookmarkedInFeeds"]?.jsonPrimitive?.booleanOrNull ?: false,
                 filterMutedInFeeds = extObj["filterMutedInFeeds"]?.jsonPrimitive?.booleanOrNull ?: false,
+                rememberFeedProgress = extObj["rememberFeedProgress"]?.jsonPrimitive?.booleanOrNull ?: true,
+                feedProgressResumeMode = extObj["feedProgressResumeMode"]?.let {
+                    runCatching { FeedProgressResumeMode.valueOf(it.jsonPrimitive.content) }.getOrNull()
+                } ?: FeedProgressResumeMode.BANNER,
             ),
             bookmarks = BookmarkSettings(
                 privateStar = sanitized["privateStar"]?.jsonPrimitive?.booleanOrNull ?: false,
@@ -874,6 +879,8 @@ object ShaftSettingsCompat {
                     put("recommendationHistoryMaxBatches", settings.recommendationHistoryMaxBatches)
                     put("recommendationHistoryMaxAgeDays", settings.recommendationHistoryMaxAgeDays)
                     put("autoLoadMoreRecommendations", settings.autoLoadMoreRecommendations)
+                    put("rememberFeedProgress", settings.rememberFeedProgress)
+                    put("feedProgressResumeMode", settings.feedProgressResumeMode.name)
                     put("cardMinWidthDp", settings.cardMinWidthDp)
                     put("cardCornerRadiusDp", settings.cardCornerRadiusDp)
                     put("cardShowTitle", settings.cardShowTitle)

@@ -1,5 +1,14 @@
 package org.ptilo.core.domain
 
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class FeedProgressResumeMode {
+    BANNER,
+    AUTO,
+    MANUAL
+}
+
 data class BrowsingSettings(
     val mainViewR18: Boolean = false,
     val deleteStarIllust: Boolean = false,
@@ -22,6 +31,8 @@ data class BrowsingSettings(
     val hideBookmarkedInFeeds: Boolean = false,
     val filterMutedInFeeds: Boolean = false,
     val autoLoadMoreRecommendations: Boolean = false,
+    val rememberFeedProgress: Boolean = true,
+    val feedProgressResumeMode: FeedProgressResumeMode = FeedProgressResumeMode.BANNER,
 )
 
 data class BrowsingHistorySettings(
