@@ -39,7 +39,9 @@ import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.mobile_text
 import tomato.shared.generated.resources.play
+import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.recommend
+import tomato.shared.generated.resources.settings
 
 /**
  * 展开气泡栏中的单个工作区气泡：头像 + 类型/数量角标 + 选中时的关闭按钮。
@@ -192,6 +194,8 @@ internal fun BubbleAvatarImage(
                 val iconRes = when (workspace.specialPanelKind) {
                     SpecialPanelKind.RECOMMENDED_ARTISTS -> Res.drawable.recommend
                     SpecialPanelKind.QUICK_REVIEW -> Res.drawable.play
+                    SpecialPanelKind.SEARCH -> Res.drawable.query_stats
+                    SpecialPanelKind.SETTINGS -> Res.drawable.settings
                     null -> Res.drawable.recommend
                 }
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {

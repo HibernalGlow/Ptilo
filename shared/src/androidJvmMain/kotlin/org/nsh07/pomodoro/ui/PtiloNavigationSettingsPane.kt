@@ -28,6 +28,7 @@ import tomato.shared.generated.resources.globe
 import tomato.shared.generated.resources.info
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.palette
+import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.view_day
@@ -46,7 +47,7 @@ internal fun NavigationSettingsDetailPane(
     fun updateDockVisibility(tab: PtiloTab, visible: Boolean) {
         onUpdateSettings(settings.withDockProfile(ptiloDockPlatform, dockProfile.withTabVisibility(tab, visible)))
     }
-    val gestureIndex = if (settings.navigation.specialPanelBubblesEnabled) 24 else 21
+    val gestureIndex = if (settings.navigation.specialPanelBubblesEnabled) 26 else 21
     val jumpSections = remember(gestureIndex) {
         listOf(
             SettingJumpSection("Dock 与快捷入口", 0, Res.drawable.menu),
@@ -276,7 +277,7 @@ internal fun NavigationSettingsDetailPane(
                 title = "启用特殊界面气泡",
                 description = "将复杂或跨上下文页面作为第三种气泡打开，支持挂起保留进度，随时切回主信息流",
                 index = 0,
-                count = if (masterOn) 4 else 1,
+                count = if (masterOn) 6 else 1,
                 onCheckedChange = {
                     onUpdateSettings(settings.copy(navigation = settings.navigation.copy(specialPanelBubblesEnabled = it)))
                 }
@@ -291,7 +292,7 @@ internal fun NavigationSettingsDetailPane(
                     title = "推荐画师以特殊气泡打开",
                     description = "在关注页推荐画师栏点击「更多」时，以可挂起的特殊界面气泡展开",
                     index = 1,
-                    count = 4,
+                    count = 6,
                     onCheckedChange = {
                         onUpdateSettings(settings.copy(navigation = settings.navigation.copy(recommendedArtistsInBubble = it)))
                     }
@@ -305,7 +306,7 @@ internal fun NavigationSettingsDetailPane(
                     title = "快速回顾以特殊气泡打开",
                     description = "从「我的」进入快速回顾时以气泡承载，可随时切回主界面刷图并保留回顾批次",
                     index = 2,
-                    count = 4,
+                    count = 6,
                     onCheckedChange = {
                         onUpdateSettings(settings.copy(navigation = settings.navigation.copy(quickReviewInBubble = it)))
                     }
@@ -314,12 +315,40 @@ internal fun NavigationSettingsDetailPane(
             // 21
             item {
                 ExpressiveSwitchItem(
+                    checked = settings.navigation.searchInBubble,
+                    icon = Res.drawable.query_stats,
+                    title = "非 Dock 态搜索以特殊气泡打开",
+                    description = "从顶栏、侧栏或标签点击搜索时，以可挂起的特殊界面气泡展开",
+                    index = 3,
+                    count = 6,
+                    onCheckedChange = {
+                        onUpdateSettings(settings.copy(navigation = settings.navigation.copy(searchInBubble = it)))
+                    }
+                )
+            }
+            // 22
+            item {
+                ExpressiveSwitchItem(
+                    checked = settings.navigation.settingsInBubble,
+                    icon = Res.drawable.settings,
+                    title = "非 Dock 态设置以特殊气泡打开",
+                    description = "从顶栏、侧栏或「我的」进入设置时以气泡承载，切回主信息流时保留设置进度",
+                    index = 4,
+                    count = 6,
+                    onCheckedChange = {
+                        onUpdateSettings(settings.copy(navigation = settings.navigation.copy(settingsInBubble = it)))
+                    }
+                )
+            }
+            // 23
+            item {
+                ExpressiveSwitchItem(
                     checked = settings.navigation.specialBubbleSingleInstance,
                     icon = Res.drawable.check,
                     title = "同类型特殊界面单实例复用",
                     description = "重复打开同一特殊界面时直接唤起并聚焦已有气泡，避免气泡栈重复堆叠",
-                    index = 3,
-                    count = 4,
+                    index = 5,
+                    count = 6,
                     onCheckedChange = {
                         onUpdateSettings(settings.copy(navigation = settings.navigation.copy(specialBubbleSingleInstance = it)))
                     }
@@ -327,9 +356,9 @@ internal fun NavigationSettingsDetailPane(
             }
         }
 
-        // 22 (or 19)
+        // 24 (or 19)
         item { Spacer(Modifier.height(16.dp)) }
-        // 23 (or 20)
+        // 25 (or 20)
         item {
             Text(
                 "系统手势与返回交互",
