@@ -8,9 +8,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.motionScheme
@@ -28,12 +35,15 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 
@@ -56,6 +66,7 @@ fun PtiloImageViewerOverlay(
     onDownload: () -> Unit,
     onBookmark: (() -> Unit)? = null,
     onOpenArtist: (() -> Unit)? = null,
+    onPageChange: ((Int) -> Unit)? = null,
     onShowMessage: (String) -> Unit = {}
 ) {
     var showAiEnhanceDialog by remember { mutableStateOf(false) }
@@ -92,263 +103,325 @@ fun PtiloImageViewerOverlay(
             }
         )
     } else {
-        val urls = remember(illust.id, pageUrls) { pageUrls.ifEmpty { listOf(illust.previewUrl) } }
-        var pageIndex by remember(illust.id, initialPage) {
-            mutableIntStateOf(initialPage.coerceIn(0, (urls.size - 1).coerceAtLeast(0)))
-        }
-        var targetScale by remember(illust.id, pageIndex) { mutableFloatStateOf(1f) }
-        var offsetX by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
-        var offsetY by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
-        var rotationDeg by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
-        var isMirrored by remember(illust.id, pageIndex) { mutableStateOf(false) }
-        var showChrome by remember(illust.id) { mutableStateOf(true) }
-        var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-        val focusRequester = remember { FocusRequester() }
+        key(illust.id) {
+            val urls = remember(illust.id, pageUrls) { pageUrls.ifEmpty { listOf(illust.previewUrl) } }
+            val pagerState = rememberPagerState(
+                initialPage = initialPage.coerceIn(0, (urls.size - 1).coerceAtLeast(0))
+            ) { urls.size }
+            val pageIndex = pagerState.currentPage
+            val scope = rememberCoroutineScope()
 
-        val animatedScale by animateFloatAsState(
-            targetValue = targetScale,
-            animationSpec = motionScheme.fastSpatialSpec(),
-            label = "viewerScale"
-        )
-        val animatedRotation by animateFloatAsState(
-            targetValue = rotationDeg,
-            animationSpec = motionScheme.fastSpatialSpec(),
-            label = "viewerRotation"
-        )
-        val animatedMirrorX by animateFloatAsState(
-            targetValue = if (isMirrored) -1f else 1f,
-            animationSpec = motionScheme.fastSpatialSpec(),
-            label = "viewerMirror"
-        )
+            var targetScale by remember(illust.id, pageIndex) { mutableFloatStateOf(1f) }
+            var offsetX by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
+            var offsetY by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
+            var rotationDeg by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
+            var isMirrored by remember(illust.id, pageIndex) { mutableStateOf(false) }
+            var showChrome by remember(illust.id) { mutableStateOf(true) }
+            var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+            val focusRequester = remember { FocusRequester() }
 
-        fun resetTransform() {
-            targetScale = 1f
-            offsetX = 0f
-            offsetY = 0f
-            rotationDeg = 0f
-            isMirrored = false
-        }
+            val animatedScale by animateFloatAsState(
+                targetValue = targetScale,
+                animationSpec = motionScheme.fastSpatialSpec(),
+                label = "viewerScale"
+            )
+            val animatedRotation by animateFloatAsState(
+                targetValue = rotationDeg,
+                animationSpec = motionScheme.fastSpatialSpec(),
+                label = "viewerRotation"
+            )
+            val animatedMirrorX by animateFloatAsState(
+                targetValue = if (isMirrored) -1f else 1f,
+                animationSpec = motionScheme.fastSpatialSpec(),
+                label = "viewerMirror"
+            )
 
-        fun isTapInsideArtwork(tap: Offset): Boolean {
-            val vw = viewportSize.width.toFloat()
-            val vh = viewportSize.height.toFloat()
-            if (vw <= 0f || vh <= 0f) return true
-            val isRotated90 = ((rotationDeg.toInt() % 180) + 180) % 180 == 90
-            val rawW = if (illust.width > 0) illust.width.toFloat() else vw
-            val rawH = if (illust.height > 0) illust.height.toFloat() else vh
-            val aspect = if (isRotated90) rawH / rawW else rawW / rawH
-            val viewAspect = vw / vh
-            val fittedW = if (aspect > viewAspect) vw else vh * aspect
-            val fittedH = if (aspect > viewAspect) vw / aspect else vh
-            val halfW = (fittedW * animatedScale) / 2f
-            val halfH = (fittedH * animatedScale) / 2f
-            val cx = vw / 2f + offsetX
-            val cy = vh / 2f + offsetY
-            return tap.x in (cx - halfW)..(cx + halfW) && tap.y in (cy - halfH)..(cy + halfH)
-        }
+            fun resetTransform() {
+                targetScale = 1f
+                offsetX = 0f
+                offsetY = 0f
+                rotationDeg = 0f
+                isMirrored = false
+            }
 
-        LaunchedEffect(illust.id, pageIndex, urls) {
-            val neighbors = listOfNotNull(urls.getOrNull(pageIndex + 1), urls.getOrNull(pageIndex - 1))
-            if (neighbors.isNotEmpty()) PtiloDesktopImageCache.prefetch(neighbors, settings, maxCount = 2)
-        }
-        LaunchedEffect(illust.id) {
-            runCatching { focusRequester.requestFocus() }
-        }
+            fun isTapInsideArtwork(tap: Offset): Boolean {
+                val vw = viewportSize.width.toFloat()
+                val vh = viewportSize.height.toFloat()
+                if (vw <= 0f || vh <= 0f) return true
+                val isRotated90 = ((rotationDeg.toInt() % 180) + 180) % 180 == 90
+                val rawW = if (illust.width > 0) illust.width.toFloat() else vw
+                val rawH = if (illust.height > 0) illust.height.toFloat() else vh
+                val aspect = if (isRotated90) rawH / rawW else rawW / rawH
+                val viewAspect = vw / vh
+                val fittedW = if (aspect > viewAspect) vw else vh * aspect
+                val fittedH = if (aspect > viewAspect) vw / aspect else vh
+                val halfW = (fittedW * animatedScale) / 2f
+                val halfH = (fittedH * animatedScale) / 2f
+                val cx = vw / 2f + offsetX
+                val cy = vh / 2f + offsetY
+                return tap.x in (cx - halfW)..(cx + halfW) && tap.y in (cy - halfH)..(cy + halfH)
+            }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xF20B0D0A))
-                .focusRequester(focusRequester)
-                .focusable()
-                .onPreviewKeyEvent { keyEvent ->
-                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (keyEvent.key) {
-                        Key.Escape -> { onClose(); true }
-                        Key.DirectionLeft -> { if (pageIndex > 0) pageIndex--; true }
-                        Key.DirectionRight -> { if (pageIndex < urls.lastIndex) pageIndex++; true }
-                        Key.Equals, Key.NumPadAdd -> { targetScale = (targetScale + 0.25f).coerceAtMost(6f); true }
-                        Key.Minus, Key.NumPadSubtract -> {
-                            targetScale = (targetScale - 0.25f).coerceAtLeast(0.5f)
-                            if (targetScale <= 1.01f) { offsetX = 0f; offsetY = 0f }
-                            true
-                        }
-                        Key.Zero, Key.NumPad0 -> { resetTransform(); true }
-                        Key.R -> { rotationDeg += 90f; true }
-                        Key.H -> { isMirrored = !isMirrored; true }
-                        Key.F -> { showChrome = !showChrome; true }
-                        else -> false
-                    }
+            LaunchedEffect(illust.id, initialPage) {
+                val target = initialPage.coerceIn(0, (urls.size - 1).coerceAtLeast(0))
+                if (pagerState.currentPage != target) {
+                    pagerState.scrollToPage(target)
                 }
-        ) {
-            // 主画布：占满 100% 剩余空间，零留白、零遮挡
-            Box(
+            }
+            LaunchedEffect(illust.id, pageIndex, urls) {
+                onPageChange?.invoke(pageIndex)
+                val neighbors = listOfNotNull(urls.getOrNull(pageIndex + 1), urls.getOrNull(pageIndex - 1))
+                if (neighbors.isNotEmpty()) PtiloDesktopImageCache.prefetch(neighbors, settings, maxCount = 2)
+            }
+            LaunchedEffect(illust.id) {
+                runCatching { focusRequester.requestFocus() }
+            }
+
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .onSizeChanged { viewportSize = it }
-                    .pointerInput(illust.id, pageIndex, urls.size) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                if (event.type == PointerEventType.Scroll) {
-                                    val delta = event.changes.firstOrNull()?.scrollDelta ?: Offset.Zero
-                                    if (event.keyboardModifiers.isShiftPressed && urls.size > 1) {
-                                        if (delta.y > 0f && pageIndex < urls.lastIndex) pageIndex++
-                                        else if (delta.y < 0f && pageIndex > 0) pageIndex--
-                                    } else if (delta.y != 0f) {
-                                        val zoomFactor = (1f - delta.y * 0.14f).coerceIn(0.7f, 1.35f)
-                                        val nextScale = (targetScale * zoomFactor).coerceIn(0.5f, 6f)
-                                        targetScale = nextScale
-                                        if (nextScale <= 1.01f) { offsetX = 0f; offsetY = 0f }
+                    .fillMaxSize()
+                    .background(Color(0xF20B0D0A))
+                    .focusRequester(focusRequester)
+                    .focusable()
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (keyEvent.key) {
+                            Key.Escape -> { onClose(); true }
+                            Key.DirectionLeft -> {
+                                if (pageIndex > 0) {
+                                    scope.launch { pagerState.animateScrollToPage(pageIndex - 1) }
+                                }
+                                true
+                            }
+                            Key.DirectionRight -> {
+                                if (pageIndex < urls.lastIndex) {
+                                    scope.launch { pagerState.animateScrollToPage(pageIndex + 1) }
+                                }
+                                true
+                            }
+                            Key.Equals, Key.NumPadAdd -> { targetScale = (targetScale + 0.25f).coerceAtMost(6f); true }
+                            Key.Minus, Key.NumPadSubtract -> {
+                                targetScale = (targetScale - 0.25f).coerceAtLeast(0.5f)
+                                if (targetScale <= 1.01f) { offsetX = 0f; offsetY = 0f }
+                                true
+                            }
+                            Key.Zero, Key.NumPad0 -> { resetTransform(); true }
+                            Key.R -> { rotationDeg += 90f; true }
+                            Key.H -> { isMirrored = !isMirrored; true }
+                            Key.F -> { showChrome = !showChrome; true }
+                            else -> false
+                        }
+                    }
+            ) {
+                // 主画布：支持触控左右滑动翻页（HorizontalPager），与双击缩放、平移手势平滑共存
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = (targetScale <= 1.01f && rotationDeg % 360f == 0f),
+                    beyondViewportPageCount = 1,
+                    pageSpacing = 16.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .onSizeChanged { viewportSize = it }
+                        .pointerInput(illust.id, pageIndex, urls.size) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.type == PointerEventType.Scroll) {
+                                        val delta = event.changes.firstOrNull()?.scrollDelta ?: Offset.Zero
+                                        if (event.keyboardModifiers.isShiftPressed && urls.size > 1) {
+                                            if (delta.y > 0f && pageIndex < urls.lastIndex) {
+                                                scope.launch { pagerState.animateScrollToPage(pageIndex + 1) }
+                                            } else if (delta.y < 0f && pageIndex > 0) {
+                                                scope.launch { pagerState.animateScrollToPage(pageIndex - 1) }
+                                            }
+                                        } else if (delta.y != 0f) {
+                                            val zoomFactor = (1f - delta.y * 0.14f).coerceIn(0.7f, 1.35f)
+                                            val nextScale = (targetScale * zoomFactor).coerceIn(0.5f, 6f)
+                                            targetScale = nextScale
+                                            if (nextScale <= 1.01f) { offsetX = 0f; offsetY = 0f }
+                                        }
+                                        event.changes.forEach { it.consume() }
                                     }
-                                    event.changes.forEach { it.consume() }
                                 }
                             }
                         }
-                    }
-                    .pointerInput(illust.id, pageIndex) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val nextScale = (targetScale * zoom).coerceIn(0.5f, 6f)
-                            targetScale = nextScale
-                            if (nextScale > 1.01f) {
-                                offsetX += pan.x
-                                offsetY += pan.y
-                            } else {
-                                offsetX = 0f
-                                offsetY = 0f
-                            }
-                        }
-                    }
-                    .pointerInput(illust.id, pageIndex, viewportSize) {
-                        detectTapGestures(
-                            onTap = { tap ->
-                                if (!isTapInsideArtwork(tap)) {
-                                    onClose()
+                ) { page ->
+                    val isCurrent = (page == pagerState.currentPage)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (isCurrent) {
+                                    Modifier
+                                        .pointerInput(illust.id, page) {
+                                            detectViewerTransformGestures(
+                                                canPan = { targetScale > 1.01f },
+                                                onTransform = { pan, zoom ->
+                                                    val nextScale = (targetScale * zoom).coerceIn(0.5f, 6f)
+                                                    targetScale = nextScale
+                                                    if (nextScale > 1.01f) {
+                                                        offsetX += pan.x
+                                                        offsetY += pan.y
+                                                    } else {
+                                                        offsetX = 0f
+                                                        offsetY = 0f
+                                                    }
+                                                }
+                                            )
+                                        }
+                                        .pointerInput(illust.id, page, viewportSize) {
+                                            detectTapGestures(
+                                                onTap = { tap ->
+                                                    if (!isTapInsideArtwork(tap)) {
+                                                        onClose()
+                                                    } else {
+                                                        showChrome = !showChrome
+                                                    }
+                                                },
+                                                onDoubleTap = { tap ->
+                                                    if (targetScale > 1.15f) {
+                                                        targetScale = 1f
+                                                        offsetX = 0f
+                                                        offsetY = 0f
+                                                    } else {
+                                                        targetScale = 2.2f
+                                                        val cx = viewportSize.width / 2f
+                                                        val cy = viewportSize.height / 2f
+                                                        offsetX = (cx - tap.x) * 0.9f
+                                                        offsetY = (cy - tap.y) * 0.9f
+                                                    }
+                                                }
+                                            )
+                                        }
                                 } else {
-                                    showChrome = !showChrome
+                                    Modifier
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PtiloAsyncImage(
+                            url = urls.getOrElse(page) { "" },
+                            settings = settings,
+                            contentDescription = illust.title,
+                            contentScale = ContentScale.Fit,
+                            placeholderUrl = if (page == 0) illust.previewUrl else null,
+                            backgroundColor = Color.Transparent,
+                            showProgress = true,
+                            onImageDisplayed = {
+                                if (isCurrent) {
+                                    org.nsh07.pomodoro.ui.quickreview.RememberDisplayedReviewPage(illust.id, page)
                                 }
                             },
-                            onDoubleTap = { tap ->
-                                if (targetScale > 1.15f) {
-                                    targetScale = 1f
-                                    offsetX = 0f
-                                    offsetY = 0f
-                                } else {
-                                    targetScale = 2.2f
-                                    val cx = viewportSize.width / 2f
-                                    val cy = viewportSize.height / 2f
-                                    offsetX = (cx - tap.x) * 0.9f
-                                    offsetY = (cy - tap.y) * 0.9f
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (isCurrent) {
+                                        scaleX = animatedScale * animatedMirrorX
+                                        scaleY = animatedScale
+                                        rotationZ = animatedRotation
+                                        translationX = offsetX
+                                        translationY = offsetY
+                                    }
                                 }
-                            }
                         )
                     }
-            ) {
-                PtiloAsyncImage(
-                    url = urls.getOrElse(pageIndex) { "" },
-                    settings = settings,
-                    contentDescription = illust.title,
-                    contentScale = ContentScale.Fit,
-                    placeholderUrl = if (pageIndex == 0) illust.previewUrl else null,
-                    backgroundColor = Color.Transparent,
-                    showProgress = true,
-                    onImageDisplayed = { org.nsh07.pomodoro.ui.quickreview.RememberDisplayedReviewPage(illust.id, pageIndex) },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = animatedScale * animatedMirrorX
-                            scaleY = animatedScale
-                            rotationZ = animatedRotation
-                            translationX = offsetX
-                            translationY = offsetY
+                }
+
+                // 多页翻页条：独立于画布，位于底部控制栏上方；图标统一且不再压在图片上。
+                AnimatedVisibility(
+                    visible = showChrome && urls.size > 1,
+                    enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.fastSpatialSpec()),
+                    exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
+                ) {
+                    ViewerPageNavigation(
+                        pageIndex = pageIndex,
+                        pageCount = urls.size,
+                        onPrevious = {
+                            if (pageIndex > 0) {
+                                scope.launch { pagerState.animateScrollToPage(pageIndex - 1) }
+                            }
+                        },
+                        onNext = {
+                            if (pageIndex < urls.lastIndex) {
+                                scope.launch { pagerState.animateScrollToPage(pageIndex + 1) }
+                            }
                         }
-                )
+                    )
+                }
 
+                // 底部独立单行 Expressive 胶囊控制栏（位于画布下方，零遮挡；沉浸模式平滑收起）
+                AnimatedVisibility(
+                    visible = showChrome,
+                    enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.fastSpatialSpec()),
+                    exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
+                ) {
+                    ViewerExpressiveBottomBar(
+                        illust = illust,
+                        settings = settings,
+                        pageIndex = pageIndex,
+                        pageCount = urls.size,
+                        scale = targetScale,
+                        isBookmarked = isBookmarked,
+                        isWatchLater = isWatchLater,
+                        isMirrored = isMirrored,
+                        rotationDeg = rotationDeg,
+                        isPhone = isPhone,
+                        onZoomOut = {
+                            targetScale = (targetScale - 0.25f).coerceAtLeast(0.5f)
+                            if (targetScale <= 1.01f) { offsetX = 0f; offsetY = 0f }
+                        },
+                        onZoomIn = { targetScale = (targetScale + 0.25f).coerceAtMost(6f) },
+                        onResetTransform = ::resetTransform,
+                        onRotate90 = { rotationDeg += 90f },
+                        onToggleMirror = { isMirrored = !isMirrored },
+                        onToggleBookmark = { onBookmark?.invoke() },
+                        onOpenArtist = onOpenArtist,
+                        onDownload = onDownload,
+                        onToggleWatchLater = {
+                            PtiloWatchLaterStore.toggle(illust)
+                            onShowMessage(if (isWatchLater) "已移出稍后再看" else "已加入稍后再看")
+                        },
+                        onOpenThumbsSheet = { showThumbsDialog = true },
+                        onOpenAiEnhance = { showAiEnhanceDialog = true },
+                        onOpenReverseSearch = { showReverseSearchDialog = true },
+                        onOpenMuteDialog = { showMuteDialog = true },
+                        onOpenInfoDialog = { showInfoDialog = true },
+                        onToggleImmersive = { showChrome = false },
+                        onClose = onClose
+                    )
+                }
             }
 
-            // 多页翻页条：独立于画布，位于底部控制栏上方；图标统一且不再压在图片上。
-            AnimatedVisibility(
-                visible = showChrome && urls.size > 1,
-                enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.fastSpatialSpec()),
-                exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
-            ) {
-                ViewerPageNavigation(
-                    pageIndex = pageIndex,
-                    pageCount = urls.size,
-                    onPrevious = { pageIndex-- },
-                    onNext = { pageIndex++ }
-                )
-            }
-
-            // 底部独立单行 Expressive 胶囊控制栏（位于画布下方，零遮挡；沉浸模式平滑收起）
-            AnimatedVisibility(
-                visible = showChrome,
-                enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.fastSpatialSpec()),
-                exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
-            ) {
-                ViewerExpressiveBottomBar(
-                    illust = illust,
+            if (showThumbsDialog) {
+                ViewerPageThumbsDialog(
+                    urls = urls,
+                    currentIndex = pageIndex,
                     settings = settings,
-                    pageIndex = pageIndex,
-                    pageCount = urls.size,
-                    scale = targetScale,
-                    isBookmarked = isBookmarked,
-                    isWatchLater = isWatchLater,
-                    isMirrored = isMirrored,
-                    rotationDeg = rotationDeg,
-                    isPhone = isPhone,
-                    onZoomOut = {
-                        targetScale = (targetScale - 0.25f).coerceAtLeast(0.5f)
-                        if (targetScale <= 1.01f) { offsetX = 0f; offsetY = 0f }
+                    onSelectPage = { idx ->
+                        scope.launch { pagerState.scrollToPage(idx) }
+                        showThumbsDialog = false
                     },
-                    onZoomIn = { targetScale = (targetScale + 0.25f).coerceAtMost(6f) },
-                    onResetTransform = ::resetTransform,
-                    onRotate90 = { rotationDeg += 90f },
-                    onToggleMirror = { isMirrored = !isMirrored },
-                    onToggleBookmark = { onBookmark?.invoke() },
-                    onOpenArtist = onOpenArtist,
-                    onDownload = onDownload,
-                    onToggleWatchLater = {
-                        PtiloWatchLaterStore.toggle(illust)
-                        onShowMessage(if (isWatchLater) "已移出稍后再看" else "已加入稍后再看")
-                    },
-                    onOpenThumbsSheet = { showThumbsDialog = true },
-                    onOpenAiEnhance = { showAiEnhanceDialog = true },
-                    onOpenReverseSearch = { showReverseSearchDialog = true },
-                    onOpenMuteDialog = { showMuteDialog = true },
-                    onOpenInfoDialog = { showInfoDialog = true },
-                    onToggleImmersive = { showChrome = false },
-                    onClose = onClose
+                    onDismiss = { showThumbsDialog = false }
                 )
             }
-        }
-
-        if (showThumbsDialog) {
-            ViewerPageThumbsDialog(
-                urls = urls,
-                currentIndex = pageIndex,
-                settings = settings,
-                onSelectPage = { idx -> pageIndex = idx; showThumbsDialog = false },
-                onDismiss = { showThumbsDialog = false }
-            )
-        }
-        if (showInfoDialog) {
-            ViewerArtworkInfoDialog(
-                illust = illust,
-                pageIndex = pageIndex,
-                pageCount = urls.size,
-                onOpenArtist = onOpenArtist,
-                onShowMessage = onShowMessage,
-                onDismiss = { showInfoDialog = false }
-            )
-        }
-        if (showMuteDialog) {
-            PtiloMuteDialog(illust = illust, settings = settings, onDismiss = { showMuteDialog = false })
-        }
-        if (showReverseSearchDialog) {
-            PtiloReverseSearchDialog(illust = illust, settings = settings, onDismiss = { showReverseSearchDialog = false })
+            if (showInfoDialog) {
+                ViewerArtworkInfoDialog(
+                    illust = illust,
+                    pageIndex = pageIndex,
+                    pageCount = urls.size,
+                    onOpenArtist = onOpenArtist,
+                    onShowMessage = onShowMessage,
+                    onDismiss = { showInfoDialog = false }
+                )
+            }
+            if (showMuteDialog) {
+                PtiloMuteDialog(illust = illust, settings = settings, onDismiss = { showMuteDialog = false })
+            }
+            if (showReverseSearchDialog) {
+                PtiloReverseSearchDialog(illust = illust, settings = settings, onDismiss = { showReverseSearchDialog = false })
+            }
         }
     }
 
@@ -368,5 +441,64 @@ fun PtiloImageViewerOverlay(
             previewBitmap = currentPreviewBitmap,
             onDismiss = { showAiEnhanceDialog = false }
         )
+    }
+}
+
+/**
+ * 专为支持外层 HorizontalPager 触控滑动翻页定制的手势检测器：
+ * - 当 scale <= 1.01f 且仅有 1 根手指滑动时：完全不消费事件，交由外层 HorizontalPager 平滑切页；
+ * - 当多指缩放（pinch-to-zoom）时：消费事件并触发缩放，防止外层 Pager 误切页；
+ * - 当 scale > 1.01f（已放大态）时：消费单指拖拽事件，用于平移画面（pan）。
+ */
+private suspend fun PointerInputScope.detectViewerTransformGestures(
+    canPan: () -> Boolean,
+    onTransform: (pan: Offset, zoom: Float) -> Unit
+) {
+    awaitEachGesture {
+        var zoom = 1f
+        var pan = Offset.Zero
+        var pastTouchSlop = false
+        val touchSlop = viewConfiguration.touchSlop
+
+        awaitFirstDown(requireUnconsumed = false)
+
+        do {
+            val event = awaitPointerEvent()
+            val canceled = event.changes.any { it.isConsumed }
+            if (!canceled) {
+                val activePointers = event.changes.filter { it.pressed }
+                val pointerCount = activePointers.size
+                val isMultiTouch = pointerCount >= 2
+                val isZoomed = canPan()
+
+                if (isMultiTouch || isZoomed) {
+                    val zoomChange = if (isMultiTouch) event.calculateZoom() else 1f
+                    val panChange = event.calculatePan()
+
+                    if (!pastTouchSlop) {
+                        zoom *= zoomChange
+                        pan += panChange
+                        val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                        val zoomMotion = kotlin.math.abs(1f - zoom) * centroidSize
+                        val panMotion = pan.getDistance()
+
+                        if (zoomMotion > touchSlop || panMotion > touchSlop) {
+                            pastTouchSlop = true
+                        }
+                    }
+
+                    if (pastTouchSlop) {
+                        if (zoomChange != 1f || panChange != Offset.Zero) {
+                            onTransform(panChange, zoomChange)
+                        }
+                        event.changes.forEach {
+                            if (it.positionChanged()) {
+                                it.consume()
+                            }
+                        }
+                    }
+                }
+            }
+        } while (!canceled && event.changes.any { it.pressed })
     }
 }
