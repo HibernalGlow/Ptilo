@@ -26,10 +26,9 @@ internal fun rememberTagExplorer(
     val scope = rememberCoroutineScope()
     val local by PtiloFavoriteTagStore.tags.collectAsState()
     val muted by PtiloMuteStore.mutedTags.collectAsState()
-    var official by remember(account, novel, restrict) { mutableStateOf(emptyList<ExplorerTag>()) }
-    var refresh by remember { mutableIntStateOf(0) }
-    var fetching by remember { mutableStateOf(false) }
-    var loadError by remember { mutableStateOf(false) }
+    val shelf = account?.let { OfficialTagShelf(it, novel, restrict) }
+    val catalog = rememberOfficialTagShelf(pixiv, shelf, enabled)
+    val official = remember(catalog.tags) { catalog.tags.map { ExplorerTag(it.name, it.count) } }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var query by rememberSaveable(account) { mutableStateOf("") }
@@ -45,21 +44,6 @@ internal fun rememberTagExplorer(
     val visible = remember(all, query) { filterExplorerTags(all, query) }
     val selected = remember(all, selection) { all.filter { it.key in selection } }
     val currentAccount by rememberUpdatedState(account)
-    LaunchedEffect(enabled, account, novel, restrict, refresh) {
-        if (enabled && account != null && pixiv != null) {
-            fetching = true
-            loadError = false
-            try {
-                official = pixiv.readOfficialTagCatalog(if (novel) "novel" else "illust", restrict)
-                    .map { ExplorerTag(it.name, it.count) }
-            } catch (e: Exception) {
-                ensureActive()
-                loadError = true
-            } finally {
-                fetching = false
-            }
-        }
-    }
     var work by remember(inspect) { mutableStateOf<TagRepresentative?>(null) }
     var resolving by remember(inspect) { mutableStateOf(inspect != null) }
     LaunchedEffect(inspect, account, novel, restrict) {
@@ -99,11 +83,11 @@ internal fun rememberTagExplorer(
                 }
                 if (currentAccount == account) {
                     selection = selection - completed
-                    if (remote.isNotEmpty()) refresh++
                     message = if (failures > 0) "$failures 个分类未完全更新，可重试。"
                         else if (renameTo != null) "已重命名" else "已删除 ${completed.size} 个标签"
                 }
             } finally {
+                if (shelf != null && remote.isNotEmpty()) invalidateOfficialTagShelf(shelf)
                 busy = false
             }
         }
@@ -128,8 +112,12 @@ internal fun rememberTagExplorer(
     return TagExplorerSession(
         visible = visible, query = query, index = index, letter = letter, selection = selection, selected = selected,
         total = all.size, maxCount = official.maxOfOrNull { it.count ?: 0 } ?: 0, busy = busy,
-        status = message ?: when { fetching -> "正在载入 Pixiv 分类…"; loadError -> "Pixiv 分类载入失败"; else -> null },
-        retry = if (loadError) {{ refresh++ }} else null,
+        status = message ?: when {
+            catalog.loading -> "正在载入 Pixiv 分类…"
+            catalog.retry != null -> "Pixiv 分类载入失败"
+            else -> null
+        },
+        retry = catalog.retry,
         onQuery = { query = it; letter = null }, onIndex = { index = it; letter = null }, onLetter = { letter = it },
         onSelect = { tag -> if (!busy) selection = if (tag.key in selection) selection - tag.key else selection + tag.key },
         onClear = { selection = emptySet() }, onInspect = { inspect = selected.singleOrNull() }, onEdit = { edit = it }
