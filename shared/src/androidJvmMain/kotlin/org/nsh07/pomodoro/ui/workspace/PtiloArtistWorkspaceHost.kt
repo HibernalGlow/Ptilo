@@ -18,33 +18,22 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import org.nsh07.pomodoro.ui.PtiloIllustFeedLayout
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
-import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,10 +51,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.activeDockProfile
 import org.nsh07.pomodoro.ui.DetailInspectorHost
-import org.nsh07.pomodoro.ui.DetailStyleSwitcher
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
 import org.nsh07.pomodoro.ui.PtiloDesktopImageCache
 import org.nsh07.pomodoro.ui.PtiloTabGroups
@@ -82,18 +69,12 @@ import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
-import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.add
-import tomato.shared.generated.resources.arrow_back
-import tomato.shared.generated.resources.check
-import tomato.shared.generated.resources.clear
-import tomato.shared.generated.resources.download
 
 /**
  * 画师工作区宿主容器：
  * - 在平板/桌面端作为限定在主内容区内的 Expressive 圆角卡片容器呈现，不遮挡左侧主导航栏；
  * - 画师身份、频道标签和关注操作共用内容区的一行，不另外占用标题栏；
- * - 所有高频操作（返回、布局模式切换、批量下载、同画师多开、关闭）集中在底部悬浮 Expressive 操作胶囊中。
+ * - 所有高频操作（返回、多选、批量下载、同画师多开、关闭）集中在底部悬浮 Expressive 操作胶囊中。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -466,165 +447,63 @@ internal fun PtiloArtistWorkspaceHost(
                     }
                 }
 
-                // 底部悬浮 MD3E Expressive 操作胶囊：返回、布局切换、批量下载、多开、关闭一触即达
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.surfaceContainerHigh,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 10.dp,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                ArtistWorkspaceDock(
+                    hasActiveWork = workspace.activeWork != null,
+                    multiSelectMode = multiSelectMode,
+                    selectedCount = selectedWorkIds.size,
+                    onBack = { manager.navigateBackInWorkspace() },
+                    onToggleRangeSelect = { showRangeSelectPanel = !showRangeSelectPanel },
+                    onEnterSelection = {
+                        multiSelectMode = true
+                        showRangeSelectPanel = true
+                    },
+                    onExitSelection = {
+                        multiSelectMode = false
+                        showRangeSelectPanel = false
+                        selectedWorkIds = emptySet()
+                    },
+                    onDownload = {
+                        val source = if (currentTab == 1) "画师收藏" else "画师作品"
+                        val ids = if (multiSelectMode) {
+                            selectedWorkIds.toList()
+                        } else {
+                            (if (currentTab == 1) bookmarks else works).map { it.id }
+                        }
+                        if (ids.isEmpty()) {
+                            onShowMessage("当前列表暂无可下载作品")
+                        } else {
+                            batchConfirmState = BatchDownloadConfirmState(
+                                artistName = profile?.name ?: workspace.artistName,
+                                illustIds = ids,
+                                scopeDescription = if (multiSelectMode) {
+                                    "多选列表已勾选的 ${ids.size} 个作品"
+                                } else {
+                                    "${source}当前已加载的 ${ids.size} 个作品"
+                                }
+                            )
+                        }
+                    },
+                    onOpenAnother = {
+                        manager.openArtist(
+                            artistId = workspace.artistId,
+                            artistName = profile?.name ?: workspace.artistName,
+                            avatarUrl = profile?.avatarUrl ?: workspace.avatarUrl,
+                            defaultPresentation = workspace.presentationState,
+                            forceNew = true
+                        )
+                        onShowMessage("已为 ${workspace.artistName} 新建独立工作区")
+                    },
+                    onDismiss = { manager.dismissWorkspace(workspace.workspaceId) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(bottom = 16.dp)
                         .zIndex(14f)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FilledTonalIconButton(
-                            onClick = { manager.navigateBackInWorkspace() },
-                            shapes = IconButtonDefaults.shapes(),
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(Res.drawable.arrow_back),
-                                contentDescription = if (workspace.activeWork != null) {
-                                    "返回上一级"
-                                } else {
-                                    "返回发现流（保留工作区）"
-                                },
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        if (!isPhone) {
-                            DetailStyleSwitcher(
-                                presentationStyle = workspace.presentationState.style,
-                                sidebarSide = workspace.presentationState.sidebarSide,
-                                onChangeStyle = { style, side ->
-                                    manager.updatePresentation(workspace.workspaceId, style, side)
-                                }
-                            )
-                        }
-
-                        val activeList = if (currentTab == 1) bookmarks else works
-                        if (multiSelectMode) {
-                            FilledTonalButton(
-                                onClick = { showRangeSelectPanel = !showRangeSelectPanel },
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
-                            ) {
-                                Text("已选 ${selectedWorkIds.size} · 时间/数量", style = typography.labelMedium)
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    if (selectedWorkIds.isEmpty()) {
-                                        onShowMessage("请先选择至少一个作品")
-                                    } else {
-                                        batchConfirmState = BatchDownloadConfirmState(
-                                            artistName = profile?.name ?: workspace.artistName,
-                                            illustIds = selectedWorkIds.toList(),
-                                            scopeDescription = "多选列表已勾选的 ${selectedWorkIds.size} 个作品"
-                                        )
-                                    }
-                                },
-                                enabled = selectedWorkIds.isNotEmpty(),
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("下载 (${selectedWorkIds.size})", style = typography.labelMedium)
-                            }
-                            FilledTonalIconButton(
-                                onClick = {
-                                    multiSelectMode = false
-                                    showRangeSelectPanel = false
-                                    selectedWorkIds = emptySet()
-                                },
-                                shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.clear), contentDescription = "退出多选", modifier = Modifier.size(18.dp))
-                            }
-                        } else {
-                            FilledTonalIconButton(
-                                onClick = {
-                                    multiSelectMode = true
-                                    showRangeSelectPanel = true
-                                },
-                                shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.check), contentDescription = "进入多选（支持按时间段与数量）", modifier = Modifier.size(18.dp))
-                            }
-
-                            FilledTonalButton(
-                                onClick = {
-                                    if (activeList.isEmpty()) {
-                                        onShowMessage("当前列表暂无可下载作品")
-                                    } else {
-                                        batchConfirmState = BatchDownloadConfirmState(
-                                            artistName = profile?.name ?: workspace.artistName,
-                                            illustIds = activeList.map { it.id },
-                                            scopeDescription = if (currentTab == 1) "画师收藏当前已加载的 ${activeList.size} 个作品" else "画师作品当前已加载的 ${activeList.size} 个作品"
-                                        )
-                                    }
-                                },
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("批量下载 (${activeList.size})", style = typography.labelMedium)
-                            }
-
-                            FilledTonalIconButton(
-                                onClick = {
-                                    manager.openArtist(
-                                        artistId = workspace.artistId,
-                                        artistName = profile?.name ?: workspace.artistName,
-                                        avatarUrl = profile?.avatarUrl ?: workspace.avatarUrl,
-                                        defaultPresentation = workspace.presentationState,
-                                        forceNew = true
-                                    )
-                                    onShowMessage("已为 ${workspace.artistName} 新建独立工作区")
-                                },
-                                shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(Res.drawable.add),
-                                    contentDescription = "同画师新开独立工作区",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            FilledTonalIconButton(
-                                onClick = { manager.dismissWorkspace(workspace.workspaceId) },
-                                shapes = IconButtonDefaults.shapes(),
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = colorScheme.errorContainer,
-                                    contentColor = colorScheme.onErrorContainer
-                                ),
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(Res.drawable.clear),
-                                    contentDescription = "关闭当前工作区",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        // 手机端由底栏右上方的独立气泡承担入口，底部操作胶囊不再容纳气泡。
-                        val mergeBubblesInBottomBar = settings.activeDockProfile.workspaceBubblesInBottomDock
-                        if (!isPhone && mergeBubblesInBottomBar && manager.workspaces.isNotEmpty()) {
-                            PtiloBottomBarWorkspaceChip(manager = manager, settings = settings)
-                        }
+                    // 手机端由底栏右上方的独立气泡承担入口。
+                    val mergeBubblesInBottomBar = settings.activeDockProfile.workspaceBubblesInBottomDock
+                    if (!isPhone && mergeBubblesInBottomBar && manager.workspaces.isNotEmpty()) {
+                        PtiloBottomBarWorkspaceChip(manager = manager, settings = settings)
                     }
                 }
 
