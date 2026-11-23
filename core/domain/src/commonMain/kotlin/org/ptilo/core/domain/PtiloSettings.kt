@@ -254,9 +254,11 @@ data class PtiloSettings(
     val historyFeedLayout get() = feedPresentation.historyFeedLayout
     val recommendationHistoryFeedLayout get() = feedPresentation.recommendationHistoryFeedLayout
     val r18FeedLayout get() = feedPresentation.r18FeedLayout
+    val artistFeedLayout get() = feedPresentation.artistFeedLayout
     val multiImageLayoutMode get() = feedPresentation.multiImageLayoutMode
     val socialPostColumnMode get() = feedPresentation.socialPostColumnMode
     val mergeSingleImagePosts get() = feedPresentation.mergeSingleImagePosts
+    val socialFeedMinWidthDp get() = feedPresentation.socialFeedMinWidthDp
 
     val syncProvider get() = sync.syncProvider
     val syncAutoEnabled get() = sync.syncAutoEnabled
@@ -274,6 +276,8 @@ data class PtiloSettings(
     val syncIncludeHistory get() = sync.syncIncludeHistory
     val syncIncludeWatchLater get() = sync.syncIncludeWatchLater
     val syncIncludeMutes get() = sync.syncIncludeMutes
+    val syncIncludeWidgetLayouts get() = sync.syncIncludeWidgetLayouts
+    val syncIncludeCollections get() = sync.syncIncludeCollections
     val syncLastTimestamp get() = sync.syncLastTimestamp
     val syncLastSummary get() = sync.syncLastSummary
 }

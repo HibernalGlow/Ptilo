@@ -32,6 +32,7 @@ data class NavigationSettings(
     val topBarShowLogo: Boolean = true,
     val topBarShowSearch: Boolean = true,
     val topBarShowQuickReview: Boolean = false,
+    val topBarShowSync: Boolean = false,
     val topBarShowDownloads: Boolean = false,
     val topBarShowSettings: Boolean = false,
     val topBarShowAccount: Boolean = false,
@@ -41,5 +42,7 @@ data class NavigationSettings(
     val specialPanelBubblesEnabled: Boolean = true,
     val recommendedArtistsInBubble: Boolean = true,
     val quickReviewInBubble: Boolean = true,
+    val searchInBubble: Boolean = true,
+    val settingsInBubble: Boolean = true,
     val specialBubbleSingleInstance: Boolean = true,
 )

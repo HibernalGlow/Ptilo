@@ -73,6 +73,13 @@ internal fun PagedImageStrip(
     val pagerState = rememberPagerState(initialPage = startPage) { pages.size }
     var focusedPage by remember(startPage) { mutableIntStateOf(startPage) }
 
+    LaunchedEffect(startPage) {
+        if (pagerState.currentPage != startPage && !pagerState.isScrollInProgress) {
+            pagerState.scrollToPage(startPage)
+            focusedPage = startPage
+        }
+    }
+
     LaunchedEffect(pagerState.settledPage) {
         focusedPage = pagerState.settledPage
         onCurrentPageChange(pagerState.settledPage)

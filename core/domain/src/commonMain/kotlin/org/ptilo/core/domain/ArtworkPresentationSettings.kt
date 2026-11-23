@@ -1,5 +1,7 @@
 package org.ptilo.core.domain
 
+import kotlinx.serialization.Serializable
+
 enum class DetailSpotlightContext(
     val displayName: String,
     val defaultSpotlight: Boolean
@@ -11,6 +13,31 @@ enum class DetailSpotlightContext(
     ARTIST_WORKSPACE("画师主页", defaultSpotlight = true),
     SEARCH("搜索", defaultSpotlight = false),
     LIBRARY("收藏与历史", defaultSpotlight = false),
+}
+
+@Serializable
+enum class DetailSpotlightToolbarDock(val displayName: String) {
+    ABOVE_RESTORE("图片正下方"),
+    LEFT("左侧边"),
+    RIGHT("右侧边"),
+}
+
+@Serializable
+data class DetailSpotlightProfile(
+    val defaultExpanded: Boolean = false,
+    val defaultByContext: Map<String, Boolean> = emptyMap(),
+    val overflowSidebar: Boolean = false,
+    val showToolbar: Boolean = true,
+    val toolbarDock: DetailSpotlightToolbarDock = DetailSpotlightToolbarDock.ABOVE_RESTORE,
+    val hoverToRestore: Boolean = false,
+    val hoverRestoreDelayMs: Int = 450,
+    val seamlessExit: Boolean = true,
+) {
+    fun isDefaultFor(context: DetailSpotlightContext): Boolean =
+        defaultByContext[context.name] ?: (defaultExpanded || context.defaultSpotlight)
+
+    fun withContextDefault(context: DetailSpotlightContext, enabled: Boolean): DetailSpotlightProfile =
+        copy(defaultByContext = defaultByContext + (context.name to enabled))
 }
 
 data class ArtworkDetailSettings(
@@ -31,10 +58,38 @@ data class ArtworkDetailSettings(
     val detailMediaSpotlightToolbarDock: DetailSpotlightToolbarDock = DetailSpotlightToolbarDock.ABOVE_RESTORE,
     val detailMediaSpotlightHoverToRestore: Boolean = false,
     val detailMediaSpotlightHoverRestoreDelayMs: Int = 450,
+    val detailMediaSpotlightSeamlessExit: Boolean = true,
+    val mobileSpotlightProfile: DetailSpotlightProfile? = null,
+    val desktopSpotlightProfile: DetailSpotlightProfile? = null,
 ) {
+    fun spotlightProfile(platform: DockPlatform): DetailSpotlightProfile = when (platform) {
+        DockPlatform.MOBILE -> mobileSpotlightProfile
+        DockPlatform.DESKTOP -> desktopSpotlightProfile
+    } ?: DetailSpotlightProfile(
+        defaultExpanded = detailMediaSpotlightDefault,
+        defaultByContext = detailMediaSpotlightByContext,
+        overflowSidebar = detailMediaSpotlightOverflowSidebar,
+        showToolbar = detailMediaSpotlightShowToolbar,
+        toolbarDock = detailMediaSpotlightToolbarDock,
+        hoverToRestore = detailMediaSpotlightHoverToRestore,
+        hoverRestoreDelayMs = detailMediaSpotlightHoverRestoreDelayMs,
+        seamlessExit = detailMediaSpotlightSeamlessExit,
+    )
+
+    fun withSpotlightProfile(
+        platform: DockPlatform,
+        profile: DetailSpotlightProfile
+    ): ArtworkDetailSettings = when (platform) {
+        DockPlatform.MOBILE -> copy(mobileSpotlightProfile = profile)
+        DockPlatform.DESKTOP -> copy(desktopSpotlightProfile = profile)
+    }
+
     fun isMediaSpotlightDefault(context: DetailSpotlightContext): Boolean =
         detailMediaSpotlightByContext[context.name]
             ?: (detailMediaSpotlightDefault || context.defaultSpotlight)
+
+    fun isMediaSpotlightDefault(context: DetailSpotlightContext, platform: DockPlatform): Boolean =
+        spotlightProfile(platform).isDefaultFor(context)
 
     fun withMediaSpotlightForContext(
         context: DetailSpotlightContext,
@@ -42,12 +97,15 @@ data class ArtworkDetailSettings(
     ): ArtworkDetailSettings = copy(
         detailMediaSpotlightByContext = detailMediaSpotlightByContext + (context.name to enabled)
     )
-}
 
-enum class DetailSpotlightToolbarDock(val displayName: String) {
-    ABOVE_RESTORE("恢复按钮上方"),
-    LEFT("左侧边"),
-    RIGHT("右侧边"),
+    fun withMediaSpotlightForContext(
+        context: DetailSpotlightContext,
+        enabled: Boolean,
+        platform: DockPlatform
+    ): ArtworkDetailSettings = withSpotlightProfile(
+        platform,
+        spotlightProfile(platform).withContextDefault(context, enabled)
+    )
 }
 
 data class ArtworkCardSettings(
@@ -81,7 +139,9 @@ data class FeedPresentationSettings(
     val historyFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     val recommendationHistoryFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     val r18FeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val artistFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     val multiImageLayoutMode: MultiImageLayoutMode = MultiImageLayoutMode.GRID,
     val socialPostColumnMode: SocialPostColumnMode = SocialPostColumnMode.SINGLE,
     val mergeSingleImagePosts: Boolean = false,
+    val socialFeedMinWidthDp: Int = 460,
 )

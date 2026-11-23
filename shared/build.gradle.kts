@@ -112,6 +112,7 @@ kotlin {
             implementation(libs.androidx.room.runtime)
 
             implementation(libs.vico.compose.m3)
+            implementation(libs.kizitonwose.calendar.compose.multiplatform)
             implementation(libs.material.kolor)
 
             implementation(libs.filekit.core) // file handling
