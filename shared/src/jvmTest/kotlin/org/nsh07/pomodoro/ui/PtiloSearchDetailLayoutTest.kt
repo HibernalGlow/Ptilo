@@ -32,12 +32,10 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3ExpressiveApi::class)
 class PtiloSearchDetailLayoutTest {
     @Test
-    fun dockAndExistingSearchBubbleUseTheSameLivePreferences() {
+    fun searchBubblesInheritLiveDefaultsUntilTheirOwnLayoutChanges() {
         val manager = WorkspaceManager()
         val search = manager.openSpecialPanel(SpecialPanelKind.SEARCH)
-        // Simulate a workspace created with different preferences before the Dock settings changed.
-        manager.updatePresentation(search.workspaceId, DetailPresentationStyle.FLOATING_CENTER, DetailSidebarSide.RIGHT, false)
-        val bubble = requireNotNull(manager.activeWorkspace)
+        val other = manager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = false)
         val default = ArtworkDetailSettings()
         val cases = listOf(
             default.copy(detailSidebarSide = DetailSidebarSide.LEFT) to PtiloDetailLayout.DOCKED_LEFT,
@@ -49,9 +47,20 @@ class PtiloSearchDetailLayoutTest {
         )
         cases.forEach { (settings, expected) ->
             assertEquals(expected, settings.resolveDetailLayout(isPhone = false))
-            assertEquals(expected, bubble.detailSettings(settings).resolveDetailLayout(isPhone = false))
-            assertEquals(PtiloDetailLayout.CENTER, bubble.detailSettings(settings).resolveDetailLayout(isPhone = true))
+            assertEquals(expected, search.detailSettings(settings).resolveDetailLayout(isPhone = false))
+            assertEquals(PtiloDetailLayout.CENTER, search.detailSettings(settings).resolveDetailLayout(isPhone = true))
         }
+
+        manager.updatePresentation(search.workspaceId, DetailPresentationStyle.DOME_SHEET, DetailSidebarSide.LEFT, false)
+        manager.updateSidebarWidth(search.workspaceId, 580)
+        val adjusted = manager.workspaces.single { it.workspaceId == search.workspaceId }
+        val unchanged = manager.workspaces.single { it.workspaceId == other.workspaceId }
+        val shared = default.copy(detailSidebarWidthDp = 420)
+        val local = adjusted.detailSettings(shared)
+        assertEquals(PtiloDetailLayout.DOME, local.resolveDetailLayout(isPhone = false))
+        assertEquals(PtiloDetailLayout.CENTER, local.resolveDetailLayout(isPhone = true))
+        assertEquals(580, local.detailSidebarWidthDp)
+        assertEquals(shared, unchanged.detailSettings(shared))
     }
 
     @Test
