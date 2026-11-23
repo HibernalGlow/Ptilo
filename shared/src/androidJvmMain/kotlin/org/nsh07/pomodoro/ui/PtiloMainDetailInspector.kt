@@ -20,8 +20,7 @@ import org.ptilo.core.domain.PtiloSettings
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PtiloMainDetailLayer(
-    showIllustDetail: Boolean,
-    effectiveDetailStyle: DetailPresentationStyle,
+    detailLayout: PtiloDetailLayout?,
     isPhone: Boolean,
     windowTier: PtiloWindowTier,
     motion: MotionScheme,
@@ -133,8 +132,7 @@ internal fun PtiloMainDetailLayer(
     }
 
     PtiloMainOverlays(
-        showIllustDetail = showIllustDetail,
-        effectiveDetailStyle = effectiveDetailStyle,
+        detailLayout = detailLayout,
         isPhone = isPhone,
         windowTier = windowTier,
         motion = motion,

@@ -127,7 +127,9 @@ internal fun IllustInspectorPane(
     var commentDraft by remember(illust.id) { mutableStateOf("") }
     var postingComment by remember(illust.id) { mutableStateOf(false) }
     var initialCommentId by remember(illust.id) { mutableStateOf<Long?>(null) }
-    var liveSidebarWidthDp by remember(illust.id, sidebarWidthDp) { mutableFloatStateOf(sidebarWidthDp.toFloat()) }
+    var liveSidebarWidthDp by remember(illust.id, sidebarWidthDp) {
+        mutableFloatStateOf(sidebarWidthDp.coerceIn(DETAIL_SIDEBAR_MIN_WIDTH_DP, DETAIL_SIDEBAR_MAX_WIDTH_DP).toFloat())
+    }
     val openComments: (Long?) -> Unit = { commentId ->
         initialCommentId = commentId
         showFullComments = true
@@ -251,7 +253,7 @@ internal fun IllustInspectorPane(
     }
     CompositionLocalProvider(LocalPtiloTranslateAction provides translateAction) {
         val spotlightProgress = animateSpotlightProgress(spotlightState)
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.ptiloDetailPaneSize(presentationStyle, liveSidebarWidthDp.dp)) {
             // 面板容器层：详情内容本身不再铺底色，容器负责不透明底板、圆角、描边与浮层阴影。
             Surface(
                 modifier = Modifier.fillMaxSize(),

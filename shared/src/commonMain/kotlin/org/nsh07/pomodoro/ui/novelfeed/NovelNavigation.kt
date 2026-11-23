@@ -28,7 +28,10 @@ internal class NovelNavigation(
     val author: (Long, String) -> Unit,
     val search: (String) -> Unit,
     val login: () -> Unit
-)
+) {
+    fun withSelection(selectNovel: (NovelSummaryDto) -> Unit): NovelNavigation =
+        NovelNavigation(pixiv, accountId, settings, feedStore, selectNovel, open, author, search, login)
+}
 
 internal val LocalNovelNavigation = staticCompositionLocalOf<NovelNavigation?> { null }
 
