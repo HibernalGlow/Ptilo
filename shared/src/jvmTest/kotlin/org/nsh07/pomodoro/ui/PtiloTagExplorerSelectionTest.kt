@@ -49,6 +49,13 @@ class PtiloTagExplorerSelectionTest {
             }
         }
         val statuses = listOf("已收藏标签", "已屏蔽标签，也已收藏", "Pixiv 收藏分类，9 件收藏")
+        if (index) {
+            val category = onNode(tagStatus("${statuses.last()}，未选中")).getUnclippedBoundsInRoot()
+            for (status in statuses.dropLast(1)) {
+                val saved = onNode(tagStatus("$status，未选中")).getUnclippedBoundsInRoot()
+                assertTrue(saved.bottom <= category.top, "收藏标签应显示在 Pixiv 分类之前：$status")
+            }
+        }
         statuses.forEach { status ->
             val before = onNode(tagStatus("$status，未选中")).assertIsOff().assertIsDisplayed()
             val bounds = before.getUnclippedBoundsInRoot()

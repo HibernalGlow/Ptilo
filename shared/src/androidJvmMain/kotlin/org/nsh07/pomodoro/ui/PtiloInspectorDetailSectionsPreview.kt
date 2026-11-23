@@ -80,7 +80,7 @@ private fun PreviewTagStatusReading() {
                     tags = previewWorks.first().tags.map { org.ptilo.core.contracts.WorkTagDto(it) },
                     onTagClick = {},
                     initialExpanded = true,
-                    batchActions = PtiloTagBatchActions(setOf("原创插画"), setOf("夜空")) { _, _ -> }
+                    batchActions = PtiloTagBatchActions(setOf("星光"), setOf("夜空")) { _, _ -> }
                 )
             }
         }
@@ -111,7 +111,7 @@ private fun PreviewTagsMultiSelectState(width: Dp, dark: Boolean) {
                     initialExpanded = true,
                     initialSelectionMode = true,
                     initialSelectedTags = listOf("原创插画", "夜空", "星光"),
-                    batchActions = PtiloTagBatchActions(setOf("原创插画", "夜空"), setOf("夜空")) { _, _ -> }
+                    batchActions = PtiloTagBatchActions(setOf("星光", "夜空"), setOf("夜空")) { _, _ -> }
                 )
             }
         }

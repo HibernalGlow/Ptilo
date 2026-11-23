@@ -1,6 +1,7 @@
 package org.nsh07.pomodoro.ui
 
 import kotlinx.serialization.json.Json
+import org.ptilo.core.contracts.WorkTagDto
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -31,15 +32,20 @@ class PtiloTagExplorerTest {
     }
 
     @Test
-    fun originalTagsUseTheSamePreferencePrecedenceInDetailsAndCards() {
+    fun workTagsPutFavoritesFirstWithoutHidingAnOverlappingMute() {
         val favorite = setOf("sky", "moon")
-        val muted = setOf("moon")
-        val originals = listOf("Street", "Sky", "Moon")
-        val highlights = originals.associateWith { tagHighlightKind(normalizeTagKey(it), muted, favorite) }
+        val muted = setOf("rain", "moon")
+        val originals = listOf("Street", "Rain", "Sky", "Moon", "Night")
+        val expectedNames = listOf("Sky", "Moon", "Rain", "Street", "Night")
+        val expectedHighlights = listOf(TagHighlightKind.FAVORITE, TagHighlightKind.BLOCKED,
+            TagHighlightKind.BLOCKED, TagHighlightKind.NORMAL, TagHighlightKind.NORMAL)
+        val details = originals.map { WorkTagDto(it) }
 
-        assertEquals(mapOf("Street" to TagHighlightKind.NORMAL, "Sky" to TagHighlightKind.FAVORITE,
-            "Moon" to TagHighlightKind.BLOCKED), highlights)
-        assertEquals(highlights, classifyAndSortCardTags(originals, muted, favorite).associate { it.name to it.kind })
+        val sortedDetails = sortWorkTagsForDisplay(details, muted, favorite) { it.name }
+        val sortedCards = classifyAndSortCardTags(originals, muted, favorite)
+        assertEquals(expectedNames, sortedDetails.map { it.name })
+        assertEquals(expectedNames, sortedCards.map { it.name })
+        assertEquals(expectedHighlights, sortedCards.map { it.kind })
     }
 
     @Test
