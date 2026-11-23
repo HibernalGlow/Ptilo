@@ -288,18 +288,14 @@ internal fun ScrollableSidebarInspectorContent(
                     horizontalArrangement = Arrangement.spacedBy(sideGap),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    InspectorMediaModule(
+                    InspectorMediaShowcaseModule(
                         illust = activeIllust,
-                        pageUrls = pageUrls,
+                        urls = pageUrls,
                         activePageIndex = activePageIndex,
-                        solver = solver,
                         settings = settings,
                         onSelectPage = onSelectPage,
                         onOpenViewer = onOpenViewer,
-                        modifier = mediaHoverModifier,
-                        slotWidthDpOverride = animMediaW,
-                        slotHeightDpOverride = animMediaH,
-                        spotlightExpanded = isSpotlightExpanded
+                        modifier = mediaHoverModifier
                     )
                     if (sideMetaW > 4.dp) {
                         Box(modifier = Modifier.width(sideMetaW).fillMaxHeight().clip(shapes.extraLarge)) {
@@ -325,9 +321,10 @@ internal fun ScrollableSidebarInspectorContent(
                                     progress = spotlightProgress,
                                     edge = DetailSpotlightEdge.END,
                                     onCollapse = { spotlightState.collapseFromEdge() },
-                                    hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                                    hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-                                    suppressHover = spotlightState.anyHovered
+                                    hoverToRestore = settings.artworkDetail.currentSpotlightProfile.hoverToRestore,
+                                    hoverRestoreDelayMs = settings.artworkDetail.currentSpotlightProfile.hoverRestoreDelayMs,
+                                    suppressHover = spotlightState.anyHovered,
+                                    seamlessExit = settings.artworkDetail.currentSpotlightProfile.seamlessExit
                                 )
                             }
                         }
@@ -375,9 +372,10 @@ internal fun ScrollableSidebarInspectorContent(
                             progress = spotlightProgress,
                             edge = DetailSpotlightEdge.BOTTOM,
                             onCollapse = { spotlightState.collapseFromEdge() },
-                            hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                            hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-                            suppressHover = spotlightState.anyHovered
+                            hoverToRestore = settings.artworkDetail.currentSpotlightProfile.hoverToRestore,
+                            hoverRestoreDelayMs = settings.artworkDetail.currentSpotlightProfile.hoverRestoreDelayMs,
+                            suppressHover = spotlightState.anyHovered,
+                            seamlessExit = settings.artworkDetail.currentSpotlightProfile.seamlessExit
                         )
                     }
                 }
@@ -401,18 +399,14 @@ internal fun ScrollableSidebarInspectorContent(
 
             Column(modifier = body) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    InspectorMediaModule(
+                    InspectorMediaShowcaseModule(
                         illust = activeIllust,
-                        pageUrls = pageUrls,
+                        urls = pageUrls,
                         activePageIndex = activePageIndex,
-                        solver = solver,
                         settings = settings,
                         onSelectPage = onSelectPage,
                         onOpenViewer = onOpenViewer,
-                        modifier = mediaHoverModifier,
-                        slotWidthDpOverride = activeInnerW.dp,
-                        slotHeightDpOverride = animMediaH,
-                        spotlightExpanded = isSpotlightExpanded
+                        modifier = mediaHoverModifier
                     )
                 }
                 if (spotlightProgress < 0.08f) {
@@ -473,9 +467,10 @@ internal fun ScrollableSidebarInspectorContent(
                             progress = spotlightProgress,
                             edge = DetailSpotlightEdge.BOTTOM,
                             onCollapse = { spotlightState.collapseFromEdge() },
-                            hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                            hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-                            suppressHover = spotlightState.anyHovered
+                            hoverToRestore = settings.artworkDetail.currentSpotlightProfile.hoverToRestore,
+                            hoverRestoreDelayMs = settings.artworkDetail.currentSpotlightProfile.hoverRestoreDelayMs,
+                            suppressHover = spotlightState.anyHovered,
+                            seamlessExit = settings.artworkDetail.currentSpotlightProfile.seamlessExit
                         )
                     }
                 }
@@ -513,18 +508,14 @@ internal fun ScrollableSidebarInspectorContent(
                     modifier = Modifier.width(animMediaW),
                     verticalArrangement = Arrangement.spacedBy(lerpFloat(8f, 6f, spotlightProgress).dp)
                 ) {
-                    InspectorMediaModule(
+                    InspectorMediaShowcaseModule(
                         illust = activeIllust,
-                        pageUrls = pageUrls,
+                        urls = pageUrls,
                         activePageIndex = activePageIndex,
-                        solver = solver,
                         settings = settings,
                         onSelectPage = onSelectPage,
                         onOpenViewer = onOpenViewer,
-                        modifier = mediaHoverModifier,
-                        slotWidthDpOverride = animMediaW,
-                        slotHeightDpOverride = animMediaH,
-                        spotlightExpanded = isSpotlightExpanded
+                        modifier = mediaHoverModifier
                     )
                     LocalDetailSpotlightToolbarBar.current?.invoke()
                     Box(
@@ -545,9 +536,10 @@ internal fun ScrollableSidebarInspectorContent(
                                 progress = spotlightProgress,
                                 edge = DetailSpotlightEdge.BOTTOM,
                                 onCollapse = { spotlightState.collapseFromEdge() },
-                                hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                                hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-                                suppressHover = spotlightState.anyHovered
+                                hoverToRestore = settings.artworkDetail.currentSpotlightProfile.hoverToRestore,
+                                hoverRestoreDelayMs = settings.artworkDetail.currentSpotlightProfile.hoverRestoreDelayMs,
+                                suppressHover = spotlightState.anyHovered,
+                                seamlessExit = settings.artworkDetail.currentSpotlightProfile.seamlessExit
                             )
                         }
                     }
@@ -591,9 +583,10 @@ internal fun ScrollableSidebarInspectorContent(
                             progress = spotlightProgress,
                             edge = DetailSpotlightEdge.END,
                             onCollapse = { spotlightState.collapseFromEdge() },
-                            hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                            hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
-                            suppressHover = spotlightState.anyHovered
+                            hoverToRestore = settings.artworkDetail.currentSpotlightProfile.hoverToRestore,
+                            hoverRestoreDelayMs = settings.artworkDetail.currentSpotlightProfile.hoverRestoreDelayMs,
+                            suppressHover = spotlightState.anyHovered,
+                            seamlessExit = settings.artworkDetail.currentSpotlightProfile.seamlessExit
                         )
                     }
                 }
@@ -687,16 +680,17 @@ internal fun DomeSheetResponsiveInspectorBody(
                     false,
                     Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState(), enabled = spotlightProgress < 0.08f)
+                        .verticalScroll(rememberScrollState(), enabled = spotlightProgress < 0.08f || settings.artworkDetail.currentSpotlightProfile.seamlessExit)
                 )
                 DetailSpotlightEdgeOverlay(
                     progress = spotlightProgress,
                     edge = DetailSpotlightEdge.END,
                     onCollapse = { spotlightState.collapseFromEdge() },
-                    hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                    hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+                    hoverToRestore = settings.artworkDetail.currentSpotlightProfile.hoverToRestore,
+                    hoverRestoreDelayMs = settings.artworkDetail.currentSpotlightProfile.hoverRestoreDelayMs,
                     isPhone = isPhone,
-                    suppressHover = spotlightState.anyHovered
+                    suppressHover = spotlightState.anyHovered,
+                    seamlessExit = settings.artworkDetail.currentSpotlightProfile.seamlessExit
                 )
             }
         }
@@ -716,7 +710,7 @@ internal fun DomeSheetResponsiveInspectorBody(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = padDp.dp, vertical = padDp.dp)
-                .verticalScroll(rememberScrollState(), enabled = spotlightProgress < 0.08f),
+                .verticalScroll(rememberScrollState(), enabled = spotlightProgress < 0.08f || settings.artworkDetail.currentSpotlightProfile.seamlessExit),
             verticalArrangement = Arrangement.spacedBy(lerpFloat(12f, 6f, spotlightProgress).dp)
         ) {
             Box(Modifier.fillMaxWidth().detailSpotlightHoverTarget(spotlightState, enableSwipeToExpand = isPhone)) {
@@ -747,10 +741,11 @@ internal fun DomeSheetResponsiveInspectorBody(
                     progress = spotlightProgress,
                     edge = DetailSpotlightEdge.BOTTOM,
                     onCollapse = { spotlightState.collapseFromEdge() },
-                    hoverToRestore = settings.artworkDetail.detailMediaSpotlightHoverToRestore,
-                    hoverRestoreDelayMs = settings.artworkDetail.detailMediaSpotlightHoverRestoreDelayMs,
+                    hoverToRestore = settings.artworkDetail.currentSpotlightProfile.hoverToRestore,
+                    hoverRestoreDelayMs = settings.artworkDetail.currentSpotlightProfile.hoverRestoreDelayMs,
                     isPhone = isPhone,
-                    suppressHover = spotlightState.anyHovered
+                    suppressHover = spotlightState.anyHovered,
+                    seamlessExit = settings.artworkDetail.currentSpotlightProfile.seamlessExit
                 )
             }
         }
