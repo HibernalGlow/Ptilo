@@ -62,25 +62,30 @@ internal fun WorkspaceManager.openQuickReviewBubble(
     singleInstance: Boolean = true,
     session: QuickReviewWorkspaceSession? = null
 ) {
-    val existing = if (singleInstance || session != null) workspaces.firstOrNull {
-        it.specialPanelKind == SpecialPanelKind.QUICK_REVIEW && it.recallSessionRequest == request
-    } else null
-    val workspace = existing ?: openSpecialPanel(
-        SpecialPanelKind.QUICK_REVIEW, singleInstance = false, recallSessionRequest = request
-    )
+    val existing = workspaces.firstOrNull { workspace ->
+        workspace.specialPanelKind == SpecialPanelKind.QUICK_REVIEW && when {
+            session != null -> reviewSessions[workspace.workspaceId] === session
+            singleInstance -> workspace.recallSessionRequest == request
+            else -> false
+        }
+    }
+    if (existing != null) {
+        selectWorkspace(existing.workspaceId, collapseBar = true)
+        return
+    }
+    val workspace = openSpecialPanel(SpecialPanelKind.QUICK_REVIEW, singleInstance = false, recallSessionRequest = request)
     if (session != null) reviewSessions[workspace.workspaceId] = session
-    if (existing != null) selectWorkspace(existing.workspaceId, collapseBar = true)
 }
 
 internal fun WorkspaceManager.openQuickReviewLocally(
-    request: RecallSessionRequest? = null,
-    openLocalPage: (RecallSessionRequest?) -> Unit
+    session: QuickReviewWorkspaceSession? = null,
+    openLocalPage: (QuickReviewWorkspaceSession?) -> Unit
 ) {
-    activeWorkspace
-        ?.takeIf { it.specialPanelKind == SpecialPanelKind.QUICK_REVIEW }
-        ?.let { dismissWorkspace(it.workspaceId) }
+    if (session != null) {
+        reviewSessions.entries.firstOrNull { it.value === session }?.key?.let(::dismissWorkspace)
+    }
     collapseToFeed()
-    openLocalPage(request)
+    openLocalPage(session)
 }
 
 internal val LocalNovelNavigation = staticCompositionLocalOf<NovelNavigation?> { null }
