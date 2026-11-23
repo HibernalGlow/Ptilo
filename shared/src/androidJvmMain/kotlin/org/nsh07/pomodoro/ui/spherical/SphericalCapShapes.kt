@@ -40,14 +40,14 @@ internal fun Clover4LeafShape(
 }
 
 /**
- * 超椭圆（Superellipse Squircle），用于收藏钮未选中态与花饼态之间的形变对比。
+ * 超椭圆（Superellipse Squircle），用于收藏钮未选中态与球冠外缘畸变轮廓。
  */
 internal fun SuperellipseSquircleShape(exponent: Float = 4.2f): Shape = GenericShape { size, _ ->
     val steps = 96
     val cx = size.width * 0.5f
     val cy = size.height * 0.5f
-    val rx = size.width * 0.49f
-    val ry = size.height * 0.49f
+    val rx = size.width * 0.495f
+    val ry = size.height * 0.495f
     for (i in 0 until steps) {
         val a = (i.toFloat() / steps) * (2.0 * PI)
         val ca = cos(a).toFloat()
@@ -60,10 +60,16 @@ internal fun SuperellipseSquircleShape(exponent: Float = 4.2f): Shape = GenericS
 }
 
 /**
- * 液态变形 Expressive 角楔轮廓（Fluid Expressive Corner Wedge）：
- * 随相邻极区高度 (topH/botH) 动态拉长或收缩，100% 液态填充四角空隙，零多余黑洞：
- * - 外角大弧度贴合视口椭圆外缘；
- * - 面向相邻卡片与赤道的两条内边呈柔和内凹流体弧线。
+ * 球形边缘畸变外轮廓（Spherical Dome Horizon Mask）：
+ * 用低阶超椭圆 (exponent ~ 3.0) 将整个球冠视口的四角自然弯曲成球面大圆弧，
+ * 告别生硬的四角矩形边界，让推到边缘的组件自然顺着球面弧度弯曲。
+ */
+internal fun SphericalCapHorizonShape(exponent: Float = 3.0f): Shape = SuperellipseSquircleShape(exponent)
+
+/**
+ * Material 3 Expressive 弧形箭头/弯月角楔（Expressive Boomerang Arrow）：
+ * 外角紧贴容器角，内斜边呈深内凹圆弧朝向球冠中心，将矩形四角雕琢成强烈的球体椭圆感；
+ * 可随相邻极区高度自适应拉伸，保持丝滑弯月箭头比例。
  */
 internal fun ExpressiveCornerArrowShape(
     position: CornerWedgePosition,
@@ -71,10 +77,8 @@ internal fun ExpressiveCornerArrowShape(
 ): Shape = GenericShape { size, _ ->
     val w = size.width
     val h = size.height
-    val outerR = min(min(w, h) * 0.62f, 34f * (0.85f + squeeze * 0.30f))
-    val innerR = min(min(w, h) * 0.28f, 14f)
-    val bowX = min(w * 0.14f, 8f)
-    val bowY = min(h * 0.14f, 8f)
+    val outerR = min(w, h) * 0.46f
+    val tipR = min(w, h) * 0.16f
 
     fun mx(x: Float): Float = when (position) {
         CornerWedgePosition.TOP_LEFT, CornerWedgePosition.BOTTOM_LEFT -> x
@@ -85,13 +89,17 @@ internal fun ExpressiveCornerArrowShape(
         CornerWedgePosition.BOTTOM_LEFT, CornerWedgePosition.BOTTOM_RIGHT -> h - y
     }
 
+    val arcDepth = 0.42f + squeeze * 0.14f
     moveTo(mx(outerR), my(0f))
-    lineTo(mx(w - innerR), my(0f))
-    quadraticTo(mx(w), my(0f), mx(w), my(innerR))
-    quadraticTo(mx(w - bowX), my(h * 0.5f), mx(w), my(h - innerR))
-    quadraticTo(mx(w), my(h), mx(w - innerR * 1.15f), my(h))
-    quadraticTo(mx(w * 0.5f), my(h - bowY), mx(innerR), my(h))
-    quadraticTo(mx(0f), my(h), mx(0f), my(h - innerR))
+    lineTo(mx(w - tipR), my(0f))
+    quadraticTo(mx(w), my(0f), mx(w * 0.90f), my(h * 0.24f))
+    // 深内凹球面弧线，与球冠超椭圆轮廓互相呼应
+    cubicTo(
+        mx(w * (1f - arcDepth)), my(h * 0.42f),
+        mx(w * 0.42f), my(h * (1f - arcDepth)),
+        mx(w * 0.24f), my(h * 0.90f)
+    )
+    quadraticTo(mx(0f), my(h), mx(0f), my(h - tipR))
     lineTo(mx(0f), my(outerR))
     quadraticTo(mx(0f), my(0f), mx(outerR), my(0f))
     close()
@@ -99,8 +107,7 @@ internal fun ExpressiveCornerArrowShape(
 
 /**
  * 液态形变有机卡片轮廓：
- * 支持四角独立自适应边缘圆角，以及四条边独立的「内凹 (<0) / 外凸 (>0)」贝塞尔畸变，
- * 模拟组件在主图矩形与椭圆球冠外缘之间被挤压产生的液态包裹形变。
+ * 支持四角独立自适应边缘圆角，以及四条边独立的「内凹 (<0) / 外凸 (>0)」贝塞尔畸变。
  */
 internal class LiquidDeformedCardShape(
     private val radii: CornerRadiiDp,
@@ -149,9 +156,6 @@ internal class LiquidDeformedCardShape(
     }
 }
 
-/**
- * 独立于 M3E 卡片圆角的球冠地平线圆润裁切形状。
- */
 internal class SphericalEdgeClipShape(
     private val clip: SphericalEdgeClipDp
 ) : Shape {

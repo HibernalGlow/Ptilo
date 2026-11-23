@@ -3,6 +3,7 @@ package org.nsh07.pomodoro.ui.spherical
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -112,9 +114,6 @@ internal fun rememberSphericalExpressivePalette(): SphericalExpressivePalette = 
     )
 }
 
-/**
- * 纯净满幅主图节点：严格贴合画作纵横比，初始焦点在主图时最大化呈现，拖离焦点时收缩让位。
- */
 @Composable
 internal fun SphericalArtworkNode(
     illust: IllustSummaryDto,
@@ -163,105 +162,125 @@ internal fun SphericalArtworkNode(
 }
 
 /**
- * 球冠空间内的液态操作按钮节点（收藏花饼 / 稍后再看 / 下载 / 全屏）：
- * 参与空间挤压、边缘形变与自定义换位，小组件式自适应图标/文案密度。
+ * 分散式独立液态操作水滴（收藏花饼 / 稍后再看 / 全屏 / 下载）：
+ * 不再连成一整根空白长条，而是作为 4 颗独立的液态水滴自然流进左右边缘余隙中。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun SphericalActionsNode(
+internal fun SphericalDispersedActionDroplet(
+    kind: DispersedActionKind,
     bookmarked: Boolean,
     isWatchLater: Boolean,
     palette: SphericalExpressivePalette,
     onBookmark: () -> Unit,
     onToggleWatchLater: () -> Unit,
     onDownload: () -> Unit,
-    onOpenViewer: () -> Unit
+    onOpenViewer: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val cookieShape = remember { ScallopedCookieShape(lobes = 10, amplitude = 0.055f) }
-    val squircleShape = remember { SuperellipseSquircleShape(4.2f) }
+    val cookieShape = remember { ScallopedCookieShape(lobes = 10, amplitude = 0.06f) }
+    val squircleShape = remember { SuperellipseSquircleShape(3.8f) }
     val bmScale by animateFloatAsState(
-        targetValue = if (bookmarked) 1.07f else 1f,
+        targetValue = if (bookmarked) 1.08f else 1f,
         animationSpec = motionScheme.fastSpatialSpec(),
-        label = "inspace_bm_scale"
+        label = "droplet_bm_scale"
     )
     val bmRot by animateFloatAsState(
         targetValue = if (bookmarked) 18f else 0f,
         animationSpec = motionScheme.defaultSpatialSpec(),
-        label = "inspace_bm_rot"
+        label = "droplet_bm_rot"
     )
     val bmBg by animateColorAsState(
         targetValue = if (bookmarked) palette.roseBright else palette.roseContainer,
-        label = "inspace_bm_bg"
+        label = "droplet_bm_bg"
     )
 
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF131521)).padding(horizontal = 8.dp, vertical = 5.dp)
-    ) constraints@{
-        val isVertical = this@constraints.maxHeight > this@constraints.maxWidth * 1.2f
-        val compactIcons = this@constraints.maxWidth < 210.dp || this@constraints.maxHeight < 42.dp
-        val btnSize = if (isVertical) (this@constraints.maxWidth - 8.dp).coerceIn(22.dp, 38.dp) else (this@constraints.maxHeight - 6.dp).coerceIn(26.dp, 38.dp)
+    when (kind) {
+        DispersedActionKind.BOOKMARK -> {
+            Box(
+                modifier = modifier
+                    .graphicsLayer { scaleX = bmScale; scaleY = bmScale; rotationZ = bmRot }
+                    .clip(if (bookmarked) cookieShape else squircleShape)
+                    .background(bmBg)
+                    .clickable(onClick = onBookmark),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
+                    contentDescription = if (bookmarked) "取消收藏" else "收藏",
+                    tint = if (bookmarked) palette.roseOn else palette.roseText,
+                    modifier = Modifier.size(17.dp).graphicsLayer { rotationZ = -bmRot }
+                )
+            }
+        }
+        DispersedActionKind.WATCH_LATER -> {
+            Box(
+                modifier = modifier
+                    .clip(if (isWatchLater) RoundedCornerShape(10.dp, 20.dp, 10.dp, 20.dp) else CircleShape)
+                    .background(if (isWatchLater) palette.tealBright else palette.tealContainer)
+                    .clickable(onClick = onToggleWatchLater),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border),
+                    contentDescription = if (isWatchLater) "已稍后再看" else "稍后再看",
+                    tint = if (isWatchLater) palette.tealOn else palette.tealText,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        DispersedActionKind.FULLSCREEN -> {
+            Box(
+                modifier = modifier
+                    .clip(RoundedCornerShape(18.dp, 10.dp, 18.dp, 10.dp))
+                    .background(palette.skyContainer)
+                    .clickable(onClick = onOpenViewer),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("⤢", fontSize = 15.sp, fontWeight = FontWeight.Black, color = palette.skyBright)
+            }
+        }
+        DispersedActionKind.DOWNLOAD -> {
+            Box(
+                modifier = modifier
+                    .clip(RoundedCornerShape(10.dp, 18.dp, 10.dp, 18.dp))
+                    .background(palette.violetContainer)
+                    .clickable(onClick = onDownload),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(painterResource(Res.drawable.download), contentDescription = "下载原图", tint = palette.violetBright, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
 
-        if (isVertical) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
-            ) {
-                Box(
-                    modifier = Modifier.size(btnSize).graphicsLayer { scaleX = bmScale; scaleY = bmScale; rotationZ = bmRot }
-                        .clip(if (bookmarked) cookieShape else squircleShape).background(bmBg).clickable(onClick = onBookmark),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border), contentDescription = "收藏", tint = if (bookmarked) palette.roseOn else palette.roseText, modifier = Modifier.size((btnSize * 0.48f).coerceAtLeast(12.dp)).graphicsLayer { rotationZ = -bmRot })
-                }
-                Surface(onClick = onToggleWatchLater, shape = CircleShape, color = if (isWatchLater) palette.tealBright else palette.tealSurface, contentColor = if (isWatchLater) palette.tealOn else palette.tealText, modifier = Modifier.size(btnSize)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border), contentDescription = "稍后再看", modifier = Modifier.size((btnSize * 0.46f).coerceAtLeast(12.dp))) }
-                }
-                Surface(onClick = onDownload, shape = CircleShape, color = palette.violetContainer, contentColor = palette.violetText, modifier = Modifier.size(btnSize)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(painterResource(Res.drawable.download), contentDescription = "下载", modifier = Modifier.size((btnSize * 0.46f).coerceAtLeast(12.dp))) }
-                }
-                Surface(onClick = onOpenViewer, shape = CircleShape, color = palette.skyContainer, contentColor = palette.skyText, modifier = Modifier.size(btnSize)) {
-                    Box(contentAlignment = Alignment.Center) { Text("⤢", fontSize = 12.sp, fontWeight = FontWeight.Black) }
-                }
+/**
+ * 绘制垂直多颗液态水滴之间「藕断丝连」的内凹流体细丝连接桥。
+ */
+@Composable
+private fun VerticalMetaballFilaments(
+    podCount: Int,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        if (podCount < 2) return@Canvas
+        val cx = size.width * 0.5f
+        val step = size.height / podCount
+        val neckHalfW = (size.width * 0.14f).coerceIn(2.5f, 6f)
+        val flareHalfW = (size.width * 0.34f).coerceIn(7f, 14f)
+        for (i in 0 until podCount - 1) {
+            val y1 = step * (i + 0.64f)
+            val y2 = step * (i + 1.36f)
+            val midY = (y1 + y2) * 0.5f
+            val path = Path().apply {
+                moveTo(cx - flareHalfW, y1)
+                cubicTo(cx - neckHalfW, midY, cx - neckHalfW, midY, cx - flareHalfW, y2)
+                lineTo(cx + flareHalfW, y2)
+                cubicTo(cx + neckHalfW, midY, cx + neckHalfW, midY, cx + flareHalfW, y1)
+                close()
             }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier.size(btnSize).graphicsLayer { scaleX = bmScale; scaleY = bmScale; rotationZ = bmRot }
-                            .clip(if (bookmarked) cookieShape else squircleShape).background(bmBg).clickable(onClick = onBookmark),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(painterResource(if (bookmarked) Res.drawable.favorite else Res.drawable.favorite_border), contentDescription = if (bookmarked) "取消收藏" else "收藏", tint = if (bookmarked) palette.roseOn else palette.roseText, modifier = Modifier.size((btnSize * 0.48f).coerceAtLeast(13.dp)).graphicsLayer { rotationZ = -bmRot })
-                    }
-                    Surface(
-                        onClick = onToggleWatchLater,
-                        shape = if (isWatchLater) RoundedCornerShape(10.dp, 18.dp, 10.dp, 18.dp) else CircleShape,
-                        color = if (isWatchLater) palette.tealBright else palette.tealSurface,
-                        contentColor = if (isWatchLater) palette.tealOn else palette.tealText,
-                        modifier = Modifier.height(btnSize)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = if (compactIcons) 8.dp else 11.dp)) {
-                            Icon(painterResource(if (isWatchLater) Res.drawable.bookmark else Res.drawable.bookmark_border), contentDescription = null, modifier = Modifier.size(14.dp))
-                            if (!compactIcons) {
-                                Text(if (isWatchLater) "已稍看" else "稍后再看", style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 11.sp))
-                            }
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Surface(onClick = onDownload, shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp), color = palette.violetContainer, contentColor = palette.violetText, modifier = Modifier.size(btnSize)) {
-                        Box(contentAlignment = Alignment.Center) { Icon(painterResource(Res.drawable.download), contentDescription = "下载原图", modifier = Modifier.size(15.dp)) }
-                    }
-                    Surface(onClick = onOpenViewer, shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 18.dp, bottomEnd = 18.dp), color = palette.skyContainer, contentColor = palette.skyText, modifier = Modifier.size(btnSize)) {
-                        Box(contentAlignment = Alignment.Center) { Text("⤢", fontSize = 14.sp, fontWeight = FontWeight.Black) }
-                    }
-                }
-            }
+            drawPath(path, color = color)
         }
     }
 }
@@ -310,10 +329,7 @@ internal fun SphericalThumbnailsNode(
 }
 
 /**
- * 小组件阶梯式画师节点：
- * - Micro（贴边极小）：仅四叶草头像按钮；
- * - Compact（常规条状）：头像 + 画师名 + 主页胶囊；
- * - Expanded（拖向中心获得大面积）：顶部画师信息 + 下方直接展示该画师作品（或关联作品）画廊，点击直达作品！
+ * 小组件阶梯式画师节点：展开态采用 Material 3 Expressive HorizontalMultiBrowseCarousel 展示多作品。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -440,12 +456,6 @@ internal fun SphericalArtistNode(
     }
 }
 
-/**
- * 小组件阶梯式作品信息节点：
- * - Micro（贴边极小）：仅 `♥ 6256` 按钮微标；
- * - Compact（中等）：收藏徽标 + 标题；
- * - Expanded（获得大面积）：完整标题、可滚动作品简介、分辨率/页数胶囊与柱状热力图。
- */
 @Composable
 internal fun SphericalInfoNode(
     illust: IllustSummaryDto,
@@ -522,10 +532,7 @@ internal fun SphericalInfoNode(
 }
 
 /**
- * 小组件阶梯式标签节点：
- * - Micro（贴边极小）：仅 `# N` 竖向小组件按钮；
- * - Compact：单列紧凑标签；
- * - Expanded（获得大面积）：完整 Expressive FlowRow，自动展示标签译名（如有）与邻居挤压动效。
+ * 藕断丝连液态标签节点：窄边态拆分为多颗由流体细丝连接的液态胶囊水滴，展开后自动融合为完整 FlowRow 标签云。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -542,29 +549,45 @@ internal fun SphericalTagsNode(
     }
     var selectedIdx by remember(illust.id) { mutableIntStateOf(0) }
 
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(palette.roseSurface).padding(horizontal = 8.dp, vertical = 9.dp)
-    ) constraints@{
-        val micro = this@constraints.maxWidth < 68.dp || this@constraints.maxHeight < 58.dp
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) constraints@{
+        val micro = this@constraints.maxWidth < 74.dp || this@constraints.maxHeight < 58.dp
         val expanded = this@constraints.maxWidth >= 165.dp && this@constraints.maxHeight >= 135.dp
         if (micro) {
-            Column(
-                modifier = Modifier.fillMaxSize().clickable(onClick = onFocusSelf),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
-            ) {
-                Surface(shape = CircleShape, color = palette.roseContainer, contentColor = palette.roseBright) {
-                    Text("#${tagPairs.size}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
-                }
-                if (this@constraints.maxHeight > 110.dp) {
-                    tagPairs.take(3).forEachIndexed { idx, _ ->
-                        Box(modifier = Modifier.width(10.dp).height(if (idx == 0) 18.dp else 10.dp).clip(CircleShape).background(if (idx == 0) palette.roseBright else palette.roseContainer))
+            val pods = tagPairs.take(3).map { it.first.take(2) }.ifEmpty { listOf("#") }
+            Box(modifier = Modifier.fillMaxSize().clickable(onClick = onFocusSelf).padding(vertical = 4.dp)) {
+                VerticalMetaballFilaments(
+                    podCount = pods.size + 1,
+                    color = palette.roseSurface.copy(alpha = 0.90f),
+                    modifier = Modifier.fillMaxSize()
+                )
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    val podW = (this@constraints.maxWidth - 2.dp).coerceAtLeast(26.dp)
+                    Surface(shape = CircleShape, color = palette.roseSurface, contentColor = palette.roseBright, modifier = Modifier.size(width = podW, height = 34.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("#${tagPairs.size}", style = typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp), maxLines = 1)
+                        }
+                    }
+                    pods.forEachIndexed { idx, shortTag ->
+                        Surface(
+                            shape = if (idx % 2 == 0) CircleShape else RoundedCornerShape(14.dp, 8.dp, 14.dp, 8.dp),
+                            color = if (idx == 0) palette.roseContainer else palette.roseSurface,
+                            contentColor = if (idx == 0) palette.roseBright else palette.roseText,
+                            modifier = Modifier.size(width = podW, height = 40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 3.dp)) {
+                                Text(shortTag, style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 9.sp), maxLines = 1, overflow = TextOverflow.Clip)
+                            }
+                        }
                     }
                 }
             }
         } else if (this@constraints.maxWidth < 140.dp) {
             Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxSize().background(palette.roseSurface).padding(horizontal = 8.dp, vertical = 9.dp).verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
             ) {
@@ -583,7 +606,7 @@ internal fun SphericalTagsNode(
                 }
             }
         } else {
-            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(modifier = Modifier.fillMaxSize().background(palette.roseSurface).padding(horizontal = 8.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("TAGS", style = typography.labelSmall.copy(fontWeight = FontWeight.Black), color = palette.roseBright)
                     Text("${tagPairs.size} 项", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = palette.roseText.copy(alpha = 0.78f))
@@ -615,10 +638,7 @@ internal fun SphericalTagsNode(
 }
 
 /**
- * 小组件阶梯式相关推荐节点：
- * - Micro（贴边极小）：3-4 个微缩多形状圆点按钮；
- * - Compact：单列或单行多形状缩略图；
- * - Expanded（拖向中心获得大面积）：2 列丰富网格画廊，展示作品多形状封面、标题与收藏数！
+ * 藕断丝连液态相关推荐节点：窄边态拆分为 4 颗由流体细丝连接的多形状液态水滴，展开后融合成 2 列画廊。
  */
 @Composable
 internal fun SphericalRelatedNode(
@@ -632,41 +652,51 @@ internal fun SphericalRelatedNode(
     val cloverShape = remember { Clover4LeafShape(0.088f) }
     val cookieShape = remember { ScallopedCookieShape(lobes = 10, amplitude = 0.055f) }
 
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(palette.violetSurface).padding(7.dp)
-    ) constraints@{
-        val micro = this@constraints.maxWidth < 68.dp || this@constraints.maxHeight < 58.dp
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) constraints@{
+        val micro = this@constraints.maxWidth < 74.dp || this@constraints.maxHeight < 58.dp
         val expanded = this@constraints.maxWidth >= 165.dp && this@constraints.maxHeight >= 155.dp
         val isVertical = this@constraints.maxHeight > this@constraints.maxWidth * 1.15f
 
         if (relatedItems.isEmpty()) {
-            Box(Modifier.fillMaxSize().clickable(onClick = onFocusSelf), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().background(palette.violetSurface).clickable(onClick = onFocusSelf), contentAlignment = Alignment.Center) {
                 Text(if (status == InspectorLoadStatus.Loading) "…" else "✦ 推荐", style = typography.labelSmall, color = palette.violetBright)
             }
         } else if (micro) {
-            Column(
-                modifier = Modifier.fillMaxSize().clickable(onClick = onFocusSelf),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
-            ) {
-                val dotSize = (minOf(this@constraints.maxWidth, this@constraints.maxHeight) - 10.dp).coerceIn(18.dp, 32.dp)
-                relatedItems.take(if (this@constraints.maxHeight > 120.dp) 4 else 1).forEachIndexed { idx, item ->
-                    val shape = when (idx % 3) { 0 -> CircleShape; 1 -> cloverShape; else -> cookieShape }
-                    Box(modifier = Modifier.size(dotSize).clip(shape).background(palette.violetContainer)) {
-                        PtiloAsyncImage(url = item.previewUrl, settings = settings, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            val pods = relatedItems.take(4)
+            Box(modifier = Modifier.fillMaxSize().clickable(onClick = onFocusSelf).padding(vertical = 4.dp)) {
+                VerticalMetaballFilaments(
+                    podCount = pods.size,
+                    color = palette.violetSurface.copy(alpha = 0.90f),
+                    modifier = Modifier.fillMaxSize()
+                )
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    val podSize = (this@constraints.maxWidth - 2.dp).coerceIn(24.dp, 40.dp)
+                    pods.forEachIndexed { idx, item ->
+                        val shape = when (idx % 3) { 0 -> CircleShape; 1 -> cloverShape; else -> cookieShape }
+                        Box(
+                            modifier = Modifier
+                                .size(podSize)
+                                .clip(shape)
+                                .background(palette.violetSurface)
+                                .padding(2.dp)
+                                .clip(shape)
+                        ) {
+                            PtiloAsyncImage(url = item.previewUrl, settings = settings, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
                     }
                 }
             }
         } else if (expanded) {
-            Column(modifier = Modifier.fillMaxSize().padding(3.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.fillMaxSize().background(palette.violetSurface).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("相关推荐", style = typography.titleSmall.copy(fontWeight = FontWeight.Black), color = palette.violetText)
                     Text("${relatedItems.size} 作品", style = typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = palette.violetBright)
                 }
-                Column(
-                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     relatedItems.take(6).chunked(2).forEachIndexed { rowIdx, pair ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             pair.forEachIndexed { colIdx, item ->
@@ -689,7 +719,7 @@ internal fun SphericalRelatedNode(
                 }
             }
         } else if (isVertical) {
-            Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically)) {
+            Column(modifier = Modifier.fillMaxSize().background(palette.violetSurface).padding(7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically)) {
                 val itemSize = (this@constraints.maxWidth - 12.dp).coerceIn(40.dp, 76.dp)
                 val maxItems = ((this@constraints.maxHeight.value - 20f) / (itemSize.value + 10f)).toInt().coerceIn(2, 4)
                 relatedItems.take(maxItems).forEachIndexed { idx, item ->
@@ -700,7 +730,7 @@ internal fun SphericalRelatedNode(
                 }
             }
         } else {
-            Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = Modifier.fillMaxSize().background(palette.violetSurface).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 relatedItems.take(3).forEachIndexed { idx, item ->
                     val shape = when (idx) { 0 -> CircleShape; 1 -> cloverShape; else -> cookieShape }
                     Box(modifier = Modifier.weight(1f).aspectRatio(1f).clip(shape).background(palette.violetContainer).clickable { onSelectRelated(item) }) {
@@ -712,12 +742,6 @@ internal fun SphericalRelatedNode(
     }
 }
 
-/**
- * 小组件阶梯式评论节点：
- * - Micro（被挤到边缘极小）：退化为一个简洁的 `💬 16` 小组件按钮（点击即拉向中心展开）；
- * - Compact：计数徽标 + 首条评论预览；
- * - Expanded（拖向中心获得大面积）：完整可滚动评论列表（最多 4 行正文）+ 顶部快捷入口。
- */
 @Composable
 internal fun SphericalCommentsNode(
     comments: List<IllustCommentDto>,
