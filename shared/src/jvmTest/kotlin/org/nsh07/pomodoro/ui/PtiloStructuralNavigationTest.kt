@@ -23,7 +23,13 @@ class PtiloStructuralNavigationTest {
         previewUrl = "https://example.com/p.jpg",
         width = 1000,
         height = 1000,
-        pageCount = 1
+        pageCount = 1,
+        totalBookmarks = 0,
+        totalViews = 0,
+        isBookmarked = false,
+        isAi = false,
+        isR18 = false,
+        tags = emptyList()
     )
 
     @Test
@@ -257,7 +263,7 @@ class PtiloStructuralNavigationTest {
 
     @Test
     fun topBarSubPageTitleResolvesAppropriately() {
-        val strings = PtiloStrings()
+        val strings = ptiloStringsFor("zh")
         val titleForWorkspace = resolveTopBarSubPageTitle(
             strings = strings,
             activeTab = PtiloTab.DISCOVER,
