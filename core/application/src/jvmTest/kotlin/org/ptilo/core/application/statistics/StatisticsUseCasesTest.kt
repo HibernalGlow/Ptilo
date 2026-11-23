@@ -14,13 +14,14 @@ import kotlin.test.assertTrue
 
 private class InMemoryStatisticsRepository : StatisticsRepository {
     val events = mutableListOf<BehaviorEvent>()
+    private val clearMarks = mutableMapOf<Long, Long>()
 
     override fun recordEvent(event: BehaviorEvent) {
-        events.add(event)
+        if (events.none { it.eventId == event.eventId }) events.add(event)
     }
 
     override fun recordEvents(events: List<BehaviorEvent>) {
-        this.events.addAll(events)
+        events.forEach(::recordEvent)
     }
 
     override fun listEvents(
@@ -44,14 +45,18 @@ private class InMemoryStatisticsRepository : StatisticsRepository {
     override fun deleteEventsOlderThan(accountId: Long, cutoffEpochMs: Long): Int {
         val before = events.size
         events.removeAll { it.accountId == accountId && it.occurredAt < cutoffEpochMs }
+        clearMarks[accountId] = maxOf(clearMarks[accountId] ?: 0L, cutoffEpochMs)
         return before - events.size
     }
 
     override fun clearEvents(accountId: Long): Int {
         val before = events.size
         events.removeAll { it.accountId == accountId }
+        clearMarks[accountId] = maxOf(clearMarks[accountId] ?: 0L, System.currentTimeMillis())
         return before - events.size
     }
+
+    override fun statisticsClearedThrough(accountId: Long): Long = clearMarks[accountId] ?: 0L
 }
 
 private class FakeAccountRepo(private var activeId: Long) : AccountRepository {

@@ -116,22 +116,54 @@ class SqliteStatisticsRepository : StatisticsRepository {
         }
     }
 
+    private fun raiseClear(accountId: Long, value: Long) {
+        val key = "statistics_cleared_through_$accountId"
+        PtiloDatabase.getConnection().use { conn ->
+            conn.prepareStatement("SELECT pref_value FROM app_preferences WHERE pref_key = ?").use { ps ->
+                ps.setString(1, key)
+                ps.executeQuery().use { rs ->
+                    val old = if (rs.next()) rs.getString(1).toLongOrNull() ?: 0L else 0L
+                    if (value <= old) return
+                }
+            }
+            conn.prepareStatement("INSERT INTO app_preferences(pref_key, pref_value, updated_at) VALUES(?, ?, ?)").use { ps ->
+                ps.setString(1, key)
+                ps.setString(2, value.toString())
+                ps.setLong(3, System.currentTimeMillis())
+                ps.executeUpdate()
+            }
+        }
+    }
+
+    override fun statisticsClearedThrough(accountId: Long): Long {
+        PtiloDatabase.getConnection().use { conn ->
+            conn.prepareStatement("SELECT pref_value FROM app_preferences WHERE pref_key = ?").use { ps ->
+                ps.setString(1, "statistics_cleared_through_$accountId")
+                ps.executeQuery().use { rs -> return if (rs.next()) rs.getString(1).toLongOrNull() ?: 0L else 0L }
+            }
+        }
+    }
+
     override fun deleteEventsOlderThan(accountId: Long, cutoffEpochMs: Long): Int {
         PtiloDatabase.getConnection().use { conn ->
-            conn.prepareStatement("DELETE FROM behavior_events WHERE account_id = ? AND occurred_at < ?").use { ps ->
+            val deleted = conn.prepareStatement("DELETE FROM behavior_events WHERE account_id = ? AND occurred_at < ?").use { ps ->
                 ps.setLong(1, accountId)
                 ps.setLong(2, cutoffEpochMs)
-                return ps.executeUpdate()
+                ps.executeUpdate()
             }
+            raiseClear(accountId, cutoffEpochMs)
+            return deleted
         }
     }
 
     override fun clearEvents(accountId: Long): Int {
         PtiloDatabase.getConnection().use { conn ->
-            conn.prepareStatement("DELETE FROM behavior_events WHERE account_id = ?").use { ps ->
+            val deleted = conn.prepareStatement("DELETE FROM behavior_events WHERE account_id = ?").use { ps ->
                 ps.setLong(1, accountId)
-                return ps.executeUpdate()
+                ps.executeUpdate()
             }
+            raiseClear(accountId, System.currentTimeMillis())
+            return deleted
         }
     }
 
