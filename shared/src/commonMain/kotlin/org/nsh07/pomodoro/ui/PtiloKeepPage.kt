@@ -9,17 +9,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
+import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.FeedProgressRepository
 import org.ptilo.core.domain.FeedProgressStreamKey
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.recall.RecallSessionRequest
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.archive_filled
 import tomato.shared.generated.resources.clear
@@ -46,6 +52,7 @@ fun PtiloKeepPage(
     onQuickDownload: (IllustSummaryDto) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val navigation = LocalNovelNavigation.current
     val entries by PtiloKeepStore.entries.collectAsState()
     val resolvedMap by PtiloKeepStore.resolvedArtworks.collectAsState()
     val accountRepository: AccountRepository = koinInject()
@@ -110,7 +117,12 @@ fun PtiloKeepPage(
         onSelectIllust = onSelectIllust,
         onQuickDownload = onQuickDownload,
         modifier = modifier,
-        progressController = progressController
+        progressController = progressController,
+        recallRequest = navigation?.let {
+            ptiloRecallRequest(PtiloRecallSourceIds.KEEP_WORKS, it.accountId,
+                "ascending" to (sortOrder == KeepSortOrder.OLDEST).toString())
+        },
+        onRecall = navigation?.let { it::openRecall }
     )
 }
 
@@ -129,7 +141,9 @@ internal fun PtiloKeepPageContent(
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
     modifier: Modifier = Modifier,
-    progressController: PtiloFeedProgressController? = null
+    progressController: PtiloFeedProgressController? = null,
+    recallRequest: RecallSessionRequest? = null,
+    onRecall: ((RecallSessionRequest) -> Unit)? = null
 ) {
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -159,6 +173,7 @@ internal fun PtiloKeepPageContent(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -171,7 +186,9 @@ internal fun PtiloKeepPageContent(
                 Text(
                     text = "本地留存",
                     style = typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Surface(
                     shape = CircleShape,
@@ -192,6 +209,13 @@ internal fun PtiloKeepPageContent(
             ) {
                 if (items.isNotEmpty() && windowTier != PtiloWindowTier.PHONE) {
                     PtiloKeepSortButtons(sortOrder, onChangeSort)
+                }
+                if (items.isNotEmpty() && onRecall != null && recallRequest != null) {
+                    PtiloRecallEntryAction(
+                        recallRequest,
+                        onOpen = onRecall,
+                        contentDescription = "回顾本地留存"
+                    )
                 }
                 PtiloFeedLayoutSwitch(FeedLayoutDestination.BOOKMARKS, settings)
                 PtiloExpressiveIconAction(
@@ -279,7 +303,7 @@ private fun PtiloKeepPageEmptyPreview() {
     }
 }
 
-@Preview
+@Preview(widthDp = 360, heightDp = 680)
 @Composable
 private fun PtiloKeepPagePopulatedDarkPreview() {
     val sample = listOf(
@@ -313,7 +337,9 @@ private fun PtiloKeepPagePopulatedDarkPreview() {
                 onRefresh = {},
                 onRemoveKeep = {},
                 onSelectIllust = {},
-                onQuickDownload = {}
+                onQuickDownload = {},
+                recallRequest = ptiloRecallRequest(PtiloRecallSourceIds.KEEP_WORKS, 1L),
+                onRecall = {}
             )
         }
     }
