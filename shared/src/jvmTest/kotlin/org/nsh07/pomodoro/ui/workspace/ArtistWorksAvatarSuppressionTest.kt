@@ -1,6 +1,6 @@
 package org.nsh07.pomodoro.ui.workspace
 
-import org.ptilo.core.domain.CardInformationPreferences
+import org.ptilo.core.domain.ArtworkCardSettings
 import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
 import kotlin.test.Test
@@ -12,7 +12,7 @@ class ArtistWorksAvatarSuppressionTest {
     @Test
     fun artistWorksTabSuppressesAuthorAvatarToSaveSpace() {
         val originalSettings = PtiloSettings(
-            cards = CardInformationPreferences(cardShowAuthorAvatar = true)
+            cards = ArtworkCardSettings(cardShowAuthorAvatar = true)
         )
         assertTrue(originalSettings.cardShowAuthorAvatar, "Globally author avatar is enabled by default")
 
@@ -34,7 +34,7 @@ class ArtistWorksAvatarSuppressionTest {
         assertTrue(isArtistWorkspace)
 
         val settings = PtiloSettings(
-            cards = CardInformationPreferences(cardShowAuthorAvatar = true)
+            cards = ArtworkCardSettings(cardShowAuthorAvatar = true)
         )
         val showAuthorAvatarInDetail = !isArtistWorkspace && settings.cardShowAuthorAvatar
         assertFalse(showAuthorAvatarInDetail, "In artist workspace artwork detail, author avatar should be suppressed to save inspector space")

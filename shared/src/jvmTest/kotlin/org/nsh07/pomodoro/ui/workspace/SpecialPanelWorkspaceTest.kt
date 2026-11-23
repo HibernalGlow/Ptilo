@@ -1,0 +1,144 @@
+package org.nsh07.pomodoro.ui.workspace
+
+import org.ptilo.core.contracts.IllustSummaryDto
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SpecialPanelWorkspaceTest {
+
+    private fun work(id: Long) = IllustSummaryDto(
+        id = id,
+        title = "Work $id",
+        authorId = 1L,
+        authorName = "Artist",
+        width = 800,
+        height = 1200,
+        pageCount = 1,
+        totalBookmarks = 0,
+        totalViews = 0,
+        isBookmarked = false,
+        isAi = false,
+        isR18 = false,
+        tags = emptyList(),
+        previewUrl = "",
+        pageUrls = emptyList()
+    )
+
+    @Test
+    fun singleInstanceReuseForSearchPanel() {
+        val manager = WorkspaceManager()
+        val first = manager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
+
+        assertEquals(WorkspaceKind.SPECIAL_PANEL, first.kind)
+        assertEquals(SpecialPanelKind.SEARCH, first.specialPanelKind)
+        assertEquals("搜索", first.displayTitle)
+        assertTrue(manager.isWorkspaceFocused)
+        assertEquals(first.workspaceId, manager.selectedWorkspaceId)
+        assertEquals(1, manager.workspaces.size)
+
+        // Opening search again should reuse existing instance without creating duplicate
+        val second = manager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
+        assertEquals(first.workspaceId, second.workspaceId)
+        assertEquals(1, manager.workspaces.size)
+        assertEquals(first.workspaceId, manager.selectedWorkspaceId)
+    }
+
+    @Test
+    fun singleInstanceReuseForSettingsPanel() {
+        val manager = WorkspaceManager()
+        val first = manager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
+
+        assertEquals(WorkspaceKind.SPECIAL_PANEL, first.kind)
+        assertEquals(SpecialPanelKind.SETTINGS, first.specialPanelKind)
+        assertEquals("设置", first.displayTitle)
+        assertTrue(manager.isWorkspaceFocused)
+        assertEquals(first.workspaceId, manager.selectedWorkspaceId)
+        assertEquals(1, manager.workspaces.size)
+
+        val second = manager.openSpecialPanel(SpecialPanelKind.SETTINGS, singleInstance = true)
+        assertEquals(first.workspaceId, second.workspaceId)
+        assertEquals(1, manager.workspaces.size)
+    }
+
+    @Test
+    fun backNavigationInSearchPanelClosesLocalDetailBeforeCollapsingToFeed() {
+        val manager = WorkspaceManager()
+        val search = manager.openSpecialPanel(SpecialPanelKind.SEARCH)
+        val dummyWork = work(101L)
+
+        manager.openSpecialPanelWork(search.workspaceId, dummyWork)
+
+        val active = manager.activeWorkspace
+        assertTrue(active != null && active.hasOpenLocalDetail)
+        assertEquals(101L, active?.specialPanelWork?.id)
+
+        // First back: closes the local work detail, stays in the search bubble
+        manager.navigateBackInWorkspace()
+        assertTrue(manager.isWorkspaceFocused)
+        assertEquals(search.workspaceId, manager.selectedWorkspaceId)
+        assertFalse(manager.activeWorkspace?.hasOpenLocalDetail == true)
+        assertNull(manager.activeWorkspace?.specialPanelWork)
+
+        // Second back: collapses to feed
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.isWorkspaceFocused)
+        assertNull(manager.selectedWorkspaceId)
+        // Workspace remains preserved in list
+        assertEquals(1, manager.workspaces.size)
+    }
+
+    @Test
+    fun backNavigationInSettingsPanelCollapsesDirectlyToFeed() {
+        val manager = WorkspaceManager()
+        val settings = manager.openSpecialPanel(SpecialPanelKind.SETTINGS)
+
+        assertFalse(settings.hasOpenLocalDetail)
+
+        // Back collapses directly to feed without extra intermediate detail steps
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.isWorkspaceFocused)
+        assertNull(manager.selectedWorkspaceId)
+        assertEquals(1, manager.workspaces.size)
+    }
+
+    @Test
+    fun dismissalRemovesSpecialPanelWorkspace() {
+        val manager = WorkspaceManager()
+        val search = manager.openSpecialPanel(SpecialPanelKind.SEARCH)
+        val settings = manager.openSpecialPanel(SpecialPanelKind.SETTINGS)
+
+        assertEquals(2, manager.workspaces.size)
+        assertEquals(settings.workspaceId, manager.selectedWorkspaceId)
+
+        manager.dismissWorkspace(search.workspaceId)
+        assertEquals(1, manager.workspaces.size)
+        assertFalse(manager.workspaces.any { it.specialPanelKind == SpecialPanelKind.SEARCH })
+        assertTrue(manager.workspaces.any { it.specialPanelKind == SpecialPanelKind.SETTINGS })
+
+        manager.dismissWorkspace(settings.workspaceId)
+        assertTrue(manager.workspaces.isEmpty())
+        assertFalse(manager.isWorkspaceFocused)
+        assertNull(manager.selectedWorkspaceId)
+    }
+
+    @Test
+    fun openingExistingSpecialPanelWithoutFocusWakesItWithoutStealingFocus() {
+        val manager = WorkspaceManager()
+        val search = manager.openSpecialPanel(SpecialPanelKind.SEARCH)
+        manager.collapseToFeed()
+        assertFalse(manager.isWorkspaceFocused)
+
+        val reopened = manager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true, focus = false)
+        assertEquals(search.workspaceId, reopened.workspaceId)
+        assertFalse(manager.isWorkspaceFocused)
+        assertFalse(manager.workspaces.first { it.workspaceId == search.workspaceId }.dormant)
+
+        // Focus = true selects and focuses it
+        manager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true, focus = true)
+        assertTrue(manager.isWorkspaceFocused)
+        assertEquals(search.workspaceId, manager.selectedWorkspaceId)
+    }
+}

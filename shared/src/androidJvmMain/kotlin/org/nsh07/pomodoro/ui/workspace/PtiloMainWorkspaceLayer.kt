@@ -14,8 +14,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -80,6 +83,7 @@ internal fun PtiloMainWorkspaceLayer(
     topBarToolsExpanded: Boolean = false,
     onTopBarToolsExpandedChange: (Boolean) -> Unit = {},
     backHandlerEnabled: Boolean = true,
+    specialPanelSlots: SpecialPanelContentSlots? = null,
     onUpdateSettings: (PtiloSettings) -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
@@ -103,13 +107,14 @@ internal fun PtiloMainWorkspaceLayer(
     liveWorkspaces.forEach { ws ->
         key(ws.workspaceId) {
             val isForeground = manager.isWorkspaceFocused && manager.selectedWorkspaceId == ws.workspaceId
+            var settingsSubPageActive by remember(ws.workspaceId) { mutableStateOf(false) }
             CompositionLocalProvider(LocalWorkspaceActive provides isForeground) {
                 PtiloKeepAliveWorkspaceSlot(
                     visible = isForeground,
                     modifier = Modifier.fillMaxSize()
                 ) {
                     PtiloPredictiveBackContainer(
-                        enabled = backHandlerEnabled && isForeground,
+                        enabled = backHandlerEnabled && isForeground && !(ws.specialPanelKind == SpecialPanelKind.SETTINGS && settingsSubPageActive),
                         predictiveEnabled = settings.predictiveBackEnabled,
                         // 详情是气泡内部的一层：先关详情回到气泡页，再按一次才收起回 Feed。
                         onBack = { manager.navigateBackInWorkspace() },
@@ -127,6 +132,8 @@ internal fun PtiloMainWorkspaceLayer(
                                 windowTier = windowTier,
                                 selectedIllustId = selectedIllustId,
                                 bottomPadding = 16.dp,
+                                specialPanelSlots = specialPanelSlots,
+                                onSettingsSubPageActiveChange = { settingsSubPageActive = it },
                                 onSelectIllust = onSelectIllust,
                                 onQuickDownload = onQuickDownload,
                                 onShowMessage = { if (isForeground) onShowMessage(it) },

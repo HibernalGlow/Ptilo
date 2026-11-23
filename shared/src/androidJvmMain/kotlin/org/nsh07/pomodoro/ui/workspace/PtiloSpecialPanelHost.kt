@@ -66,6 +66,8 @@ internal fun PtiloSpecialPanelHost(
     windowTier: PtiloWindowTier,
     selectedIllustId: Long?,
     bottomPadding: Dp,
+    specialPanelSlots: SpecialPanelContentSlots? = null,
+    onSettingsSubPageActiveChange: (Boolean) -> Unit = {},
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
     onShowMessage: (String?) -> Unit,
@@ -151,10 +153,10 @@ internal fun PtiloSpecialPanelHost(
             onMessage = onShowMessage,
             onRequireAuth = onRequireAuth,
             onCollapsePlaceholder = { manager.closeSpecialPanelWork(workspace.workspaceId) },
-            spotlightContext = if (workspace.specialPanelKind == SpecialPanelKind.RECOMMENDED_ARTISTS) {
-                DetailSpotlightContext.RECOMMENDED_ARTISTS
-            } else {
-                DetailSpotlightContext.QUICK_REVIEW
+            spotlightContext = when (workspace.specialPanelKind) {
+                SpecialPanelKind.RECOMMENDED_ARTISTS -> DetailSpotlightContext.RECOMMENDED_ARTISTS
+                SpecialPanelKind.SEARCH -> DetailSpotlightContext.SEARCH
+                else -> DetailSpotlightContext.QUICK_REVIEW
             }
         )
     }
@@ -244,6 +246,23 @@ internal fun PtiloSpecialPanelHost(
                                     } else {
                                         null
                                     }
+                                )
+                            }
+
+                            SpecialPanelKind.SEARCH -> {
+                                specialPanelSlots?.searchPanelContent?.invoke(
+                                    panelWork?.id ?: selectedIllustId,
+                                    { illust -> manager.openSpecialPanelWork(workspace.workspaceId, illust) },
+                                    { manager.collapseToFeed() },
+                                    { manager.dismissWorkspace(workspace.workspaceId) }
+                                )
+                            }
+
+                            SpecialPanelKind.SETTINGS -> {
+                                specialPanelSlots?.settingsPanelContent?.invoke(
+                                    { manager.collapseToFeed() },
+                                    { manager.dismissWorkspace(workspace.workspaceId) },
+                                    onSettingsSubPageActiveChange
                                 )
                             }
 
