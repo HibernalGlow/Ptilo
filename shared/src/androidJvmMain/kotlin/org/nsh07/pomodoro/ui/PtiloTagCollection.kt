@@ -70,6 +70,9 @@ internal fun PtiloTagCollection(
     var expanded by remember(resetKey) { mutableStateOf(initialExpanded) }
     var selectionMode by remember(resetKey) { mutableStateOf(initialSelectionMode) }
     var selection by remember(resetKey) { mutableStateOf(initialSelectedTags) }
+    val displayTags = remember(tags, actions.mutedKeys, actions.favoriteKeys) {
+        sortWorkTagsForDisplay(tags, actions.mutedKeys, actions.favoriteKeys) { it.name }
+    }
     val availableTagNames = remember(tags) { tags.map { it.name.trim() }.toSet() }
     val selectedTagNames = selection.filter { it in availableTagNames }
     LaunchedEffect(availableTagNames) { selection = selection.filter { it in availableTagNames } }
@@ -96,7 +99,7 @@ internal fun PtiloTagCollection(
         )
     }
     val tagChips: @Composable () -> Unit = {
-        tags.forEach { tag ->
+        displayTags.forEach { tag ->
             key(tag.name) {
                 val isSelected = selectionMode && tag.name.trim() in selectedTagNames
                 DetailExpressiveTagChip(

@@ -147,10 +147,21 @@ internal fun tagHighlightKind(normalizedKey: String, mutedKeys: Set<String>, fav
     else -> TagHighlightKind.NORMAL
 }
 
-/**
- * 瀑布流标签重排与分类：
- * 展示优先级：屏蔽标签（Blocked） > 收藏标签（Favorite） > 普通标签（Normal）
- */
+/** Sort by preference while preserving the original order within each group. */
+internal fun <T> sortWorkTagsForDisplay(
+    tags: List<T>,
+    mutedKeys: Set<String>,
+    favoriteKeys: Set<String>,
+    tagName: (T) -> String
+): List<T> = tags.sortedBy { tag ->
+    val key = normalizeTagKey(tagName(tag))
+    when (key) {
+        in favoriteKeys -> 0 // A muted favorite still belongs in the first group.
+        in mutedKeys -> 1
+        else -> 2
+    }
+}
+
 internal fun classifyAndSortCardTags(
     tags: List<String>,
     mutedTagKeys: Set<String>,
@@ -162,18 +173,7 @@ internal fun classifyAndSortCardTags(
         .distinctBy { it.lowercase() }
         .toList()
 
-    val blocked = mutableListOf<ClassifiedCardTag>()
-    val favorite = mutableListOf<ClassifiedCardTag>()
-    val normal = mutableListOf<ClassifiedCardTag>()
-
-    for (tag in cleaned) {
-        val kind = tagHighlightKind(normalizeTagKey(tag), mutedTagKeys, favoriteTagKeys)
-        val classified = ClassifiedCardTag(tag, kind)
-        when (kind) {
-            TagHighlightKind.BLOCKED -> blocked += classified
-            TagHighlightKind.FAVORITE -> favorite += classified
-            TagHighlightKind.NORMAL -> normal += classified
-        }
+    return sortWorkTagsForDisplay(cleaned, mutedTagKeys, favoriteTagKeys) { it }.map { tag ->
+        ClassifiedCardTag(tag, tagHighlightKind(normalizeTagKey(tag), mutedTagKeys, favoriteTagKeys))
     }
-    return blocked + favorite + normal
 }

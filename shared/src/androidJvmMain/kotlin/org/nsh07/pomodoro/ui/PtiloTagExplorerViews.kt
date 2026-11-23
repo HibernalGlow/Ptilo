@@ -165,7 +165,23 @@ private fun ExplorerSelectionIndicator(selected: Boolean, tint: Color) {
 }
 
 internal fun LazyListScope.explorerIndex(tags: List<ExplorerTag>, selected: Set<String>, onSelect: (ExplorerTag) -> Unit) {
-    val groups = tags.sortedWith(compareBy({ it.name.lowercase() }, { it.key })).groupBy { explorerIndexKey(it.name) }
+    val (favorites, categories) = tags.sortedWith(compareBy({ it.name.lowercase() }, { it.key }))
+        .partition { !it.official }
+    if (favorites.isNotEmpty()) {
+        item(key = "index:favorites") {
+            Text(
+                "收藏的原始标签",
+                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleSmall
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        items(favorites, key = { it.key }) { tag ->
+            ExplorerIndexRow(tag, tag.key in selected) { onSelect(tag) }
+        }
+    }
+    val groups = categories.groupBy { explorerIndexKey(it.name) }
     for ((letter, entries) in groups.toSortedMap()) {
         item(key = "index:$letter") {
             Text(letter, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
