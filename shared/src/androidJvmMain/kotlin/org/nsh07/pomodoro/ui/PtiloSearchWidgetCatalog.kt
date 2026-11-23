@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.runtime.Composable
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import org.jetbrains.compose.resources.DrawableResource
 import org.nsh07.pomodoro.ui.widgets.*
@@ -107,7 +108,8 @@ internal fun buildSearchWidgetDescriptors(
     trendingTags: List<TrendingTagDto>,
     onSearchTag: (String) -> Unit,
     favoriteTags: List<String>,
-    onSearchFavoriteTags: (String) -> Unit = onSearchTag
+    onSearchFavoriteTags: (String) -> Unit = onSearchTag,
+    officialTagCatalog: @Composable () -> SearchOfficialTags = { SearchOfficialTags() }
 ): Map<String, PtiloWidgetDescriptor> = mapOf(
     SearchWidgetIds.SEARCH_BAR to PtiloWidgetDescriptor(
         id = SearchWidgetIds.SEARCH_BAR,
@@ -225,7 +227,7 @@ internal fun buildSearchWidgetDescriptors(
         }
     },
 
-    SearchWidgetIds.FAVORITE_TAGS to favoriteTagsWidgetDescriptor(favoriteTags, onSearchFavoriteTags),
+    SearchWidgetIds.FAVORITE_TAGS to favoriteTagsWidgetDescriptor(favoriteTags, onSearchFavoriteTags, officialTagCatalog),
     SearchWidgetIds.TRENDING_TAGS to PtiloWidgetDescriptor(
         id = SearchWidgetIds.TRENDING_TAGS,
         title = "热门标签趋势",

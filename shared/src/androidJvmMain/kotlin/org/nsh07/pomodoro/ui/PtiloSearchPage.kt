@@ -301,7 +301,8 @@ internal fun SearchPage(
         searchOptions, isPremium, autocompleteState, windowTier,
         settings.searchPresets, presetCollection?.active?.id, presetCollection?.summaries,
         presetsWithUpdates, checkingPresets, settings.pinnedSearches, settings.searchHistory,
-        trendingTags, favoriteTags, selectedRankingPreset, selectedId, presetCollection?.accountId
+        trendingTags, favoriteTags, selectedRankingPreset, selectedId, presetCollection?.accountId,
+        navigation?.accountId, navigation?.pixiv, resolvedPixivUseCases
     ) {
         buildSearchWidgetDescriptors(
             mode = mode,
@@ -359,6 +360,13 @@ internal fun SearchPage(
             onClearSearchHistory = onClearSearchHistory,
             trendingTags = trendingTags,
             favoriteTags = favoriteTags.values.toList(),
+            officialTagCatalog = {
+                rememberSearchOfficialTags(
+                    pixiv = navigation?.pixiv ?: resolvedPixivUseCases,
+                    account = navigation?.accountId ?: presetCollection?.accountId,
+                    novel = mode == NOVEL_SEARCH_MODE
+                )
+            },
             onSearchFavoriteTags = { tags ->
                 isLocalTab = false
                 showSearchResults = true
