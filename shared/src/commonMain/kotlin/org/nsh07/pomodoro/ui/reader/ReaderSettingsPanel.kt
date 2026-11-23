@@ -159,7 +159,7 @@ private fun ReaderAppearanceSection(
         }
     }
     if (platform.supportsFullscreen) {
-        ReaderSwitchRow("沉浸模式隐藏系统栏", settings.fullscreen) {
+        ReaderSwitchRow("沉浸模式隐藏底部导航栏", settings.fullscreen) {
             update(settings.copy(fullscreen = it))
         }
     }
