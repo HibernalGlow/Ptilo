@@ -138,7 +138,7 @@ private val SETTING_SEARCH_INDEX = listOf(
         "pixiv pipixiv shaft ech quic http/3 传输 连接方式", PtiloSettingSection.NETWORK, 0
     ),
     SettingSearchEntry("网络直连、DoH 与图床镜像", "免翻直连、安全 DNS、5 档图床与代理设置", "network doh proxy image host 直连 代理 图床 诊断", PtiloSettingSection.NETWORK, 3),
-    SettingSearchEntry("屏蔽管理", "标签、画师与作品黑名单", "mute block blacklist 屏蔽 黑名单", PtiloSettingSection.MUTE, 0),
+    SettingSearchEntry("收藏与屏蔽", "Pixiv 收藏标签、已关注画师、已收藏作品与屏蔽规则", "bookmark favorites mute block blacklist 收藏 关注 屏蔽 黑名单", PtiloSettingSection.MUTE, 0),
     SettingSearchEntry("下载目录与并发线程", "下载路径、命名模板与动图格式", "download dir template aria2 下载 目录 并发", PtiloSettingSection.DOWNLOAD, 0),
     SettingSearchEntry("动图保存格式与分类分流", "GIF/WebP/ZIP 格式、R-18 与 AI 分目录保存", "ugoira gif webp r18 ai exif 动图 分流", PtiloSettingSection.DOWNLOAD, 8),
     SettingSearchEntry("多图查看方式与阅读方向", "分页浏览、自适应多图、引擎布局以及左开/右开阅读方向", "reader mode paged adaptive engine ltr rtl 多图 阅读器 翻页 方向", PtiloSettingSection.READER, 0),
@@ -490,7 +490,7 @@ fun PtiloSettingsScreen(
                         onUpdateSettings = onUpdateSettings
                     )
 
-                    PtiloSettingSection.MUTE -> MuteSettingsDetailPane(
+                    PtiloSettingSection.MUTE -> PtiloCollectionManagementPane(
                         settings = settings,
                         bottomPadding = bottomPadding,
                         onBack = compactBack

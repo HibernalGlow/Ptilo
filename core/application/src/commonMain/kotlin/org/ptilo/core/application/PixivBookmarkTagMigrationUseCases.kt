@@ -35,14 +35,23 @@ suspend fun PixivUseCases.listBookmarksByTag(
     limit: Int = 30,
     cursor: String? = null
 ): PtiloResponse<PagedResult<IllustSummaryDto>> {
-    val trimmed = tag.trim()
-    if (trimmed.isEmpty()) return PtiloResponse.failure(ErrorCode.INVALID_ARGUMENT, "收藏标签不能为空")
+    if (tag.isBlank()) return PtiloResponse.failure(ErrorCode.INVALID_ARGUMENT, "收藏标签不能为空")
+    return listOfficialIllustBookmarks(restrict, tag, limit, cursor)
+}
+
+/** List one Pixiv shelf; blank tag means the whole shelf. */
+suspend fun PixivUseCases.listOfficialIllustBookmarks(
+    restrict: String? = null,
+    tag: String = "",
+    limit: Int = 30,
+    cursor: String? = null
+): PtiloResponse<PagedResult<IllustSummaryDto>> {
     val active = accountRepository.getActiveAccount()
         ?: return PtiloResponse.failure(ErrorCode.UNAUTHORIZED, "按标签查看收藏需要先登录 Pixiv 账号")
     val settings = settingsRepository.load()
     val effectiveRestrict = restrict ?: defaultBookmarkRestrict(settings)
     return runCatching {
-        val paged = pixivGateway.getUserBookmarkIllustsByTag(settings, active.userId, effectiveRestrict, trimmed, cursor)
+        val paged = pixivGateway.getUserBookmarkIllustsByTag(settings, active.userId, effectiveRestrict, tag.trim(), cursor)
         PtiloResponse.success(
             data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
             meta = PtiloMeta(command = "bookmarks.list_by_tag", activeUserId = active.userId)
@@ -59,14 +68,23 @@ suspend fun PixivUseCases.listNovelBookmarksByTag(
     limit: Int = 30,
     cursor: String? = null
 ): PtiloResponse<PagedResult<NovelSummaryDto>> {
-    val trimmed = tag.trim()
-    if (trimmed.isEmpty()) return PtiloResponse.failure(ErrorCode.INVALID_ARGUMENT, "收藏标签不能为空")
+    if (tag.isBlank()) return PtiloResponse.failure(ErrorCode.INVALID_ARGUMENT, "收藏标签不能为空")
+    return listOfficialNovelBookmarks(restrict, tag, limit, cursor)
+}
+
+/** List one Pixiv shelf; blank tag means the whole shelf. */
+suspend fun PixivUseCases.listOfficialNovelBookmarks(
+    restrict: String? = null,
+    tag: String = "",
+    limit: Int = 30,
+    cursor: String? = null
+): PtiloResponse<PagedResult<NovelSummaryDto>> {
     val active = accountRepository.getActiveAccount()
         ?: return PtiloResponse.failure(ErrorCode.UNAUTHORIZED, "按标签查看小说收藏需要先登录 Pixiv 账号")
     val settings = settingsRepository.load()
     val effectiveRestrict = restrict ?: defaultBookmarkRestrict(settings)
     return runCatching {
-        val paged = pixivGateway.getUserBookmarkNovelsByTag(settings, active.userId, effectiveRestrict, trimmed, cursor)
+        val paged = pixivGateway.getUserBookmarkNovelsByTag(settings, active.userId, effectiveRestrict, tag.trim(), cursor)
         PtiloResponse.success(
             data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
             meta = PtiloMeta(command = "novel.bookmarks.list_by_tag", activeUserId = active.userId)

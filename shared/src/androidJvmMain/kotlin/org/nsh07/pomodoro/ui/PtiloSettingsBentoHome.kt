@@ -192,8 +192,8 @@ internal fun PtiloSettingsBentoHome(
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 CompactExpressiveBentoTile(
-                    title = "屏蔽管理",
-                    caption = "标签与画师",
+                    title = LocalPtiloStrings.current.catMuteTitle,
+                    caption = "标签、画师与作品",
                     icon = Res.drawable.gavel,
                     badgeShape = TopicShape.COOKIE_7_SIDED,
                     badgePressedShape = TopicShape.FLOWER,

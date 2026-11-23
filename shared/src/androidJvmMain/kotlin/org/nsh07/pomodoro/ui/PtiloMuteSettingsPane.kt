@@ -49,7 +49,8 @@ private val PRESET_MUTE_TAGS = listOf("R-18", "R-18G", "AI", "腐", "猎奇", "B
 fun MuteSettingsDetailPane(
     settings: PtiloSettings = PtiloSettings(),
     bottomPadding: Dp,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    managementHeader: (@Composable () -> Unit)? = null
 ) {
     val orderedCategories = remember(settings.tabOrders) {
         resolveTabOrder(settings, PtiloTabGroups.MUTE_CATEGORY)
@@ -73,11 +74,12 @@ fun MuteSettingsDetailPane(
     val dateFormatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
 
     DetailPaneScaffold(
-        title = "屏蔽管理",
+        title = if (managementHeader == null) "屏蔽管理" else LocalPtiloStrings.current.catMuteTitle,
         subtitle = "过滤不感兴趣的标签、画师或单品插画",
         bottomPadding = bottomPadding,
         onBack = onBack
     ) {
+        if (managementHeader != null) item(key = "management-header") { managementHeader() }
         // 分段导航切换 Tab
         item {
             Column(
