@@ -61,9 +61,10 @@ private fun rememberTagBatchActions(): PtiloTagBatchActions {
     val muted by PtiloMuteStore.mutedTags.collectAsState()
     val mutedByKey = remember(muted) { muted.groupBy { normalizeTagKey(it.tag) } }
     val clipboard = LocalClipboardManager.current
+    val favoriteSource = LocalTagFavoriteSource.current
     return PtiloTagBatchActions(favorites.keys, mutedByKey.keys) { action, tags ->
         when (action) {
-            PtiloTagBatchAction.FAVORITE -> PtiloFavoriteTagStore.setFavorite(tags, true)
+            PtiloTagBatchAction.FAVORITE -> PtiloFavoriteTagStore.setFavorite(tags, true, favoriteSource)
             PtiloTagBatchAction.UNFAVORITE -> PtiloFavoriteTagStore.setFavorite(tags, false)
             PtiloTagBatchAction.MUTE -> tags.forEach(PtiloMuteStore::muteTag)
             PtiloTagBatchAction.UNMUTE -> tags.forEach { tag ->

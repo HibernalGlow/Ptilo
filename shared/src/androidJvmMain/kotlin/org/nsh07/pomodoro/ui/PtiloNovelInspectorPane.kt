@@ -463,13 +463,20 @@ internal fun NovelInspectorPane(
                             val searchableTags = active.tagDetails.distinctBy { it.name }
                             val legacyLabels = if (searchableTags.isEmpty()) active.tags.distinct() else emptyList()
                             if (searchableTags.isNotEmpty()) {
-                                PtiloTagCollection(
-                                    tags = searchableTags,
-                                    onTagClick = onTagClick,
-                                    resetKey = active.id,
-                                    initialExpanded = true,
-                                    sectionTitle = "标签"
-                                )
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    LocalTagFavoriteSource provides TagFavoriteSource(
+                                        org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation.current?.accountId,
+                                        active.tagRepresentative(TagRepresentative.Origin.SAVED_FROM)
+                                    )
+                                ) {
+                                    PtiloTagCollection(
+                                        tags = searchableTags,
+                                        onTagClick = onTagClick,
+                                        resetKey = active.id,
+                                        initialExpanded = true,
+                                        sectionTitle = "标签"
+                                    )
+                                }
                             } else if (legacyLabels.isNotEmpty()) {
                                 Text("标签 (${legacyLabels.size})", style = typography.titleSmallEmphasized, color = colorScheme.onSurface)
                                 FlowRow(
