@@ -96,7 +96,9 @@ internal object PtiloTagRepresentativeStore {
                 ?.items?.firstOrNull()?.tagRepresentative(TagRepresentative.Origin.BOOKMARK)
         } else {
             val hit = trending.value[normalizeTagKey(name)]?.takeIf { it.previewUrl.isNotBlank() }
-            if (hit != null) TagRepresentative(null, hit.tag, hit.previewUrl, false, TagRepresentative.Origin.TRENDING)
+            if (hit != null) TagRepresentative(
+                hit.workId, hit.workTitle.ifBlank { hit.tag }, hit.previewUrl, false, TagRepresentative.Origin.TRENDING
+            )
             else pixiv.searchIllustrations(name, sort = SearchSortType.POPULAR_DESC,
                 searchTarget = SearchTargetType.EXACT_MATCH_FOR_TAGS, limit = 1, filterMuted = true)
                 .data?.items?.firstOrNull()?.tagRepresentative(TagRepresentative.Origin.POPULAR)

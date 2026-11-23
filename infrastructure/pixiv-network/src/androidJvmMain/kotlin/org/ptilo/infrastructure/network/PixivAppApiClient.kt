@@ -557,8 +557,13 @@ class PixivAppApiClient(
             val t = el.jsonObject
             val tag = t["tag"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val translated = t["translated_name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
-            val preview = t["illust"]?.jsonObject?.get("image_urls")?.jsonObject?.get("square_medium")?.jsonPrimitive?.content.orEmpty()
-            org.ptilo.core.contracts.TrendingTagDto(tag = tag, translatedName = translated, previewUrl = preview)
+            val work = t["illust"]?.jsonObject
+            val preview = work?.get("image_urls")?.jsonObject?.get("square_medium")?.jsonPrimitive?.content.orEmpty()
+            org.ptilo.core.contracts.TrendingTagDto(
+                tag = tag, translatedName = translated, previewUrl = preview,
+                workId = work?.get("id")?.jsonPrimitive?.longOrNull,
+                workTitle = work?.get("title")?.jsonPrimitive?.content.orEmpty()
+            )
         }
     }
 

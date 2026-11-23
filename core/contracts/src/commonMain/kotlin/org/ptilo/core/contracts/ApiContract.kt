@@ -244,7 +244,9 @@ data class BrowseHistoryDto(
 data class TrendingTagDto(
     val tag: String,
     val translatedName: String? = null,
-    val previewUrl: String = ""
+    val previewUrl: String = "",
+    val workId: Long? = null,
+    val workTitle: String = ""
 )
 
 @Serializable
