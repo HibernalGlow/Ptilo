@@ -131,7 +131,17 @@ internal fun FloatingCenterIllustInspector(
     ),
     onToggleDefaultSpotlight: (Boolean) -> Unit = {}
 ) {
-    val urls = remember(illust.id, pageUrls) { pageUrls.ifEmpty { listOf(illust.previewUrl) } }
+    val totalCount = maxOf(illust.pageCount, pageUrls.size, 1)
+    val urls = remember(illust.id, pageUrls, totalCount) {
+        if (pageUrls.size >= totalCount) {
+            pageUrls
+        } else {
+            List(totalCount) { index ->
+                pageUrls.getOrNull(index)?.takeIf(String::isNotBlank)
+                    ?: if (index == 0) illust.previewUrl else illust.pageUrls.getOrNull(index)?.takeIf(String::isNotBlank) ?: illust.previewUrl
+            }
+        }
+    }
     val spotlightProfile = settings.artworkDetail.currentSpotlightProfile
     val spotlightProgress = animateSpotlightProgress(spotlightState)
     val defaultSpotlightForContext = spotlightProfile.isDefaultFor(spotlightContext)

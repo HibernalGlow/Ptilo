@@ -81,17 +81,24 @@ internal fun IllustInspectorPane(
     val scope = rememberCoroutineScope()
     val externalOpener = rememberPtiloExternalOpener()
     val motion = motionScheme
+    val initialTotalCount = maxOf(illust.pageCount, illust.pageUrls.size, 1)
     var pageUrls by remember(illust.id) {
         mutableStateOf(
-            when {
-                illust.pageUrls.isNotEmpty() -> illust.pageUrls
-                illust.pageCount > 1 -> List(illust.pageCount) { if (it == 0) illust.previewUrl else "" }
-                else -> listOf(illust.previewUrl)
-            }
+            if (illust.pageUrls.size >= initialTotalCount) illust.pageUrls
+            else List(initialTotalCount) { if (it == 0) illust.previewUrl else illust.pageUrls.getOrNull(it) ?: illust.previewUrl }
         )
+    }
+    LaunchedEffect(illust.id) {
+        PtiloArtworkImageManager.getOrCreateSequenceFlow(illust, pageUrls)
     }
     var activePageIndex by remember(illust.id) {
         mutableIntStateOf(PtiloIllustPageMemory.consume(illust.id) ?: 0)
+    }
+    LaunchedEffect(illust.id, activePageIndex, settings) {
+        PtiloArtworkImageManager.attachDetail(illust.id, activePageIndex, settings)
+    }
+    DisposableEffect(illust.id) {
+        onDispose { PtiloArtworkImageManager.detachDetail(illust.id) }
     }
     LaunchedEffect(illust.id, PtiloIllustPageMemory.tapSequence) {
         val tappedPage = PtiloIllustPageMemory.consumeTap(illust.id)
@@ -188,6 +195,7 @@ internal fun IllustInspectorPane(
             bookmarked = detail.summary.isBookmarked
             detailTags = detail.summary.tagDetails
             detailCaption = detail.caption
+            PtiloArtworkImageManager.updateDetail(illust.id, detail.pageUrls, detail.summary.pageUrls)
             if (detail.pageUrls.isNotEmpty()) {
                 pageUrls = detail.pageUrls
                 activePageIndex = activePageIndex.coerceIn(0, (detail.pageUrls.size - 1).coerceAtLeast(0))

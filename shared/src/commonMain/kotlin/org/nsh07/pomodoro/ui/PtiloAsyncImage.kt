@@ -65,7 +65,7 @@ object PtiloDesktopImageCache {
 
     fun progressOf(url: String): Float? = loadProgress[url]
 
-    private fun cacheFilePath(url: String): String {
+    internal fun cacheFilePath(url: String): String {
         val fs = defaultPlatformFileSystem()
         val dir = fs.ensureDirectory(fs.joinPath(fs.defaultConfigDir(), "image_cache"))
         return fs.joinPath(dir, stableKey(url))
@@ -148,7 +148,7 @@ object PtiloDesktopImageCache {
         return deferred.await()
     }
 
-    private suspend fun putMemory(url: String, bmp: ImageBitmap) {
+    internal suspend fun putMemory(url: String, bmp: ImageBitmap) {
         mapMutex.withLock {
             memory[url] = bmp
             if (memory.size > MAX_MEM) {

@@ -502,10 +502,13 @@ internal fun IllustMediaShowcase(
     val isMultiPage = illust.pageCount > 1 || pageUrls.size > 1
     val totalCount = maxOf(illust.pageCount, pageUrls.size, 1)
     val urls = remember(illust.id, pageUrls, totalCount) {
-        if (pageUrls.isNotEmpty()) {
+        if (pageUrls.size >= totalCount) {
             pageUrls
         } else {
-            List(totalCount) { index -> if (index == 0) illust.previewUrl else "" }
+            List(totalCount) { index ->
+                pageUrls.getOrNull(index)?.takeIf(String::isNotBlank)
+                    ?: if (index == 0) illust.previewUrl else illust.pageUrls.getOrNull(index)?.takeIf(String::isNotBlank) ?: illust.previewUrl
+            }
         }
     }
     val naturalRatio = remember(illust.id, illust.width, illust.height) {

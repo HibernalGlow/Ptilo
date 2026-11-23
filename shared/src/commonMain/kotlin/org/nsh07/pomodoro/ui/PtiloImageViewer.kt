@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -62,6 +63,7 @@ fun PtiloImageViewerOverlay(
     initialPage: Int = 0,
     settings: PtiloSettings,
     isPhone: Boolean = false,
+    pixivUseCases: org.ptilo.core.application.PixivUseCases? = null,
     onClose: () -> Unit,
     onDownload: () -> Unit,
     onBookmark: (() -> Unit)? = null,
@@ -104,12 +106,17 @@ fun PtiloImageViewerOverlay(
         )
     } else {
         key(illust.id) {
-            val urls = remember(illust.id, pageUrls) { pageUrls.ifEmpty { listOf(illust.previewUrl) } }
-            val pagerState = rememberPagerState(
-                initialPage = initialPage.coerceIn(0, (urls.size - 1).coerceAtLeast(0))
-            ) { urls.size }
-            val pageIndex = pagerState.currentPage
             val scope = rememberCoroutineScope()
+            val sequenceFlow = remember(illust.id) {
+                PtiloArtworkImageManager.getOrCreateSequenceFlow(illust, pageUrls)
+            }
+            val sequence by sequenceFlow.collectAsState()
+            val pageCount = sequence.pageCount.coerceAtLeast(1)
+
+            val pagerState = rememberPagerState(
+                initialPage = initialPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+            ) { pageCount }
+            val pageIndex = pagerState.currentPage
 
             var targetScale by remember(illust.id, pageIndex) { mutableFloatStateOf(1f) }
             var offsetX by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
@@ -162,16 +169,25 @@ fun PtiloImageViewerOverlay(
                 return tap.x in (cx - halfW)..(cx + halfW) && tap.y in (cy - halfH)..(cy + halfH)
             }
 
-            LaunchedEffect(illust.id, initialPage) {
-                val target = initialPage.coerceIn(0, (urls.size - 1).coerceAtLeast(0))
+            LaunchedEffect(illust.id, initialPage, pageCount) {
+                val target = initialPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
                 if (pagerState.currentPage != target) {
                     pagerState.scrollToPage(target)
                 }
             }
-            LaunchedEffect(illust.id, pageIndex, urls) {
+            LaunchedEffect(illust.id) {
+                pixivUseCases?.let {
+                    PtiloArtworkImageManager.ensureDetailLoaded(illust.id, it, scope)
+                }
+            }
+            LaunchedEffect(illust.id, pageIndex, settings) {
                 onPageChange?.invoke(pageIndex)
-                val neighbors = listOfNotNull(urls.getOrNull(pageIndex + 1), urls.getOrNull(pageIndex - 1))
-                if (neighbors.isNotEmpty()) PtiloDesktopImageCache.prefetch(neighbors, settings, maxCount = 2)
+                PtiloArtworkImageManager.updateViewerFocus(illust.id, pageIndex, settings)
+            }
+            DisposableEffect(illust.id) {
+                onDispose {
+                    PtiloArtworkImageManager.detachViewer(illust.id)
+                }
             }
             LaunchedEffect(illust.id) {
                 runCatching { focusRequester.requestFocus() }
@@ -194,7 +210,7 @@ fun PtiloImageViewerOverlay(
                                 true
                             }
                             Key.DirectionRight -> {
-                                if (pageIndex < urls.lastIndex) {
+                                if (pageIndex < pageCount - 1) {
                                     scope.launch { pagerState.animateScrollToPage(pageIndex + 1) }
                                 }
                                 true
@@ -224,14 +240,14 @@ fun PtiloImageViewerOverlay(
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .onSizeChanged { viewportSize = it }
-                        .pointerInput(illust.id, pageIndex, urls.size) {
+                        .pointerInput(illust.id, pageIndex, pageCount) {
                             awaitPointerEventScope {
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     if (event.type == PointerEventType.Scroll) {
                                         val delta = event.changes.firstOrNull()?.scrollDelta ?: Offset.Zero
-                                        if (event.keyboardModifiers.isShiftPressed && urls.size > 1) {
-                                            if (delta.y > 0f && pageIndex < urls.lastIndex) {
+                                        if (event.keyboardModifiers.isShiftPressed && pageCount > 1) {
+                                            if (delta.y > 0f && pageIndex < pageCount - 1) {
                                                 scope.launch { pagerState.animateScrollToPage(pageIndex + 1) }
                                             } else if (delta.y < 0f && pageIndex > 0) {
                                                 scope.launch { pagerState.animateScrollToPage(pageIndex - 1) }
@@ -301,18 +317,14 @@ fun PtiloImageViewerOverlay(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        PtiloAsyncImage(
-                            url = urls.getOrElse(page) { "" },
+                        PtiloViewerPageContent(
+                            illust = illust,
+                            pageIndex = page,
+                            pageResource = sequence.pages.getOrNull(page),
                             settings = settings,
-                            contentDescription = illust.title,
-                            contentScale = ContentScale.Fit,
-                            placeholderUrl = if (page == 0) illust.previewUrl else null,
-                            backgroundColor = Color.Transparent,
-                            showProgress = true,
-                            onImageDisplayed = {
-                                if (isCurrent) {
-                                    org.nsh07.pomodoro.ui.quickreview.RememberDisplayedReviewPage(illust.id, page)
-                                }
+                            isCurrent = isCurrent,
+                            onRetry = {
+                                PtiloArtworkImageManager.retryOriginal(illust.id, page, settings)
                             },
                             modifier = Modifier
                                 .fillMaxSize()
@@ -331,20 +343,20 @@ fun PtiloImageViewerOverlay(
 
                 // 多页翻页条：独立于画布，位于底部控制栏上方；图标统一且不再压在图片上。
                 AnimatedVisibility(
-                    visible = showChrome && urls.size > 1,
+                    visible = showChrome && pageCount > 1,
                     enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.fastSpatialSpec()),
                     exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
                 ) {
                     ViewerPageNavigation(
                         pageIndex = pageIndex,
-                        pageCount = urls.size,
+                        pageCount = pageCount,
                         onPrevious = {
                             if (pageIndex > 0) {
                                 scope.launch { pagerState.animateScrollToPage(pageIndex - 1) }
                             }
                         },
                         onNext = {
-                            if (pageIndex < urls.lastIndex) {
+                            if (pageIndex < pageCount - 1) {
                                 scope.launch { pagerState.animateScrollToPage(pageIndex + 1) }
                             }
                         }
@@ -361,7 +373,7 @@ fun PtiloImageViewerOverlay(
                         illust = illust,
                         settings = settings,
                         pageIndex = pageIndex,
-                        pageCount = urls.size,
+                        pageCount = pageCount,
                         scale = targetScale,
                         isBookmarked = isBookmarked,
                         isWatchLater = isWatchLater,
@@ -396,7 +408,7 @@ fun PtiloImageViewerOverlay(
 
             if (showThumbsDialog) {
                 ViewerPageThumbsDialog(
-                    urls = urls,
+                    urls = sequence.pages.map { it.thumbnailUrl },
                     currentIndex = pageIndex,
                     settings = settings,
                     onSelectPage = { idx ->
@@ -410,7 +422,7 @@ fun PtiloImageViewerOverlay(
                 ViewerArtworkInfoDialog(
                     illust = illust,
                     pageIndex = pageIndex,
-                    pageCount = urls.size,
+                    pageCount = pageCount,
                     onOpenArtist = onOpenArtist,
                     onShowMessage = onShowMessage,
                     onDismiss = { showInfoDialog = false }
@@ -502,3 +514,162 @@ private suspend fun PointerInputScope.detectViewerTransformGestures(
         } while (!canceled && event.changes.any { it.pressed })
     }
 }
+
+/**
+ * 查看器单页渲染容器：
+ * - 缩略图即时渲染：直接读取已有的内存或磁盘缩略图缓存，零空白展现；
+ * - 原图自动升级：原图下载就绪后平滑交叉淡入，不重建外层查看器，手势/缩放/平移完全保留；
+ * - 异步进度与重试：下载中显示进度环，下载失败继续保持缩略图底图并提供重试入口。
+ */
+@Composable
+private fun PtiloViewerPageContent(
+    illust: IllustSummaryDto,
+    pageIndex: Int,
+    pageResource: ArtworkPageResource?,
+    settings: PtiloSettings,
+    isCurrent: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val thumbnailUrl = pageResource?.thumbnailUrl?.takeIf(String::isNotBlank)
+        ?: if (pageIndex == 0) illust.previewUrl else ""
+    val originalStatus = pageResource?.originalStatus ?: PageOriginalImageStatus.Idle
+
+    var thumbnailBitmap by remember(thumbnailUrl) {
+        mutableStateOf(if (thumbnailUrl.isNotBlank()) PtiloDesktopImageCache.peek(thumbnailUrl) else null)
+    }
+    LaunchedEffect(thumbnailUrl, settings) {
+        if (thumbnailBitmap == null && thumbnailUrl.isNotBlank()) {
+            thumbnailBitmap = PtiloDesktopImageCache.load(thumbnailUrl, settings)
+        }
+    }
+
+    val readyOriginal = (originalStatus as? PageOriginalImageStatus.Success)?.bitmap
+    val fromCache = (originalStatus as? PageOriginalImageStatus.Success)?.fromCache == true
+
+    val alpha by animateFloatAsState(
+        targetValue = if (readyOriginal != null) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "viewerCrossfade"
+    )
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        // 1. 底层缩略图：在大图完全淡入前始终显示，避免黑块
+        if (readyOriginal == null || (!fromCache && alpha < 1f)) {
+            val thumb = thumbnailBitmap
+            if (thumb != null) {
+                Image(
+                    bitmap = thumb,
+                    contentDescription = "${illust.title} (${pageIndex + 1})",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        if (readyOriginal != null && !fromCache) {
+                            this.alpha = 1f - alpha
+                        }
+                    }
+                )
+            } else if (thumbnailUrl.isNotBlank()) {
+                PtiloAsyncImage(
+                    url = thumbnailUrl,
+                    settings = settings,
+                    contentDescription = "${illust.title} (${pageIndex + 1})",
+                    contentScale = ContentScale.Fit,
+                    backgroundColor = Color.Transparent,
+                    showProgress = false,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        if (readyOriginal != null && !fromCache) {
+                            this.alpha = 1f - alpha
+                        }
+                    }
+                )
+            }
+        }
+
+        // 2. 顶层原图：加载完毕后平滑淡入
+        if (readyOriginal != null) {
+            Image(
+                bitmap = readyOriginal,
+                contentDescription = "${illust.title} (${pageIndex + 1})",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    this.alpha = if (fromCache) 1f else alpha
+                }
+            )
+        }
+
+        // 3. 原图加载中进度或失败重试按钮
+        when (originalStatus) {
+            is PageOriginalImageStatus.Loading -> {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.58f),
+                    contentColor = Color.White
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val progress = originalStatus.progress
+                        if (progress != null) {
+                            CircularProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier.size(44.dp),
+                                color = Color.White,
+                                trackColor = Color.White.copy(alpha = 0.28f),
+                                strokeWidth = 4.dp
+                            )
+                            Text(
+                                text = "${(progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White
+                            )
+                        } else {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(44.dp),
+                                color = Color.White,
+                                trackColor = Color.White.copy(alpha = 0.28f),
+                                strokeWidth = 4.dp
+                            )
+                        }
+                        Text(
+                            text = "加载原图中",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.86f)
+                        )
+                    }
+                }
+            }
+            is PageOriginalImageStatus.Failed -> {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.65f),
+                    contentColor = Color.White
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = originalStatus.error ?: "原图加载失败",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                        TextButton(
+                            onClick = onRetry,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primaryContainer)
+                        ) {
+                            Text("重试", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+}
+

@@ -405,6 +405,7 @@ internal fun PtiloImageViewerLayer(
                     initialPage = viewerInitialPage,
                     settings = settings,
                     isPhone = isPhone,
+                    pixivUseCases = pixivUseCases,
                     onClose = { onClearViewer() },
                     onPageChange = { page -> settings.rememberSocialImagePage(illust.id, page) },
                     onDownload = {
