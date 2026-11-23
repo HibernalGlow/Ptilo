@@ -51,6 +51,7 @@ data class ArtistWorkspace(
     val presentationState: WorkspacePresentationState = WorkspacePresentationState(),
     val lastUsedAt: Long = 0L,
     val dormant: Boolean = false,
+    val backgroundLoading: Boolean = false,
     val kind: WorkspaceKind = WorkspaceKind.ARTIST,
     val novelId: Long? = null,
     val novelTitle: String = "",
@@ -91,23 +92,27 @@ data class ArtistWorkspace(
  * 2. 每个工作区独立持有 [ArtistWorkspace.presentationState] 与 [ArtistWorkspace.artworkTabs]，
  *    切换气泡仅切换宿主工作区，不覆盖各自详情呈现模式。
  * 3. 收起气泡栏（[setBarState]）与返回主 Feed（[collapseToFeed]）只改变视觉容器，不销毁工作区；
- *    只有显式关闭（[dismissWorkspace]）才移除实例。
- * 4. 超过 [LRU_ACTIVE_LIMIT] 个工作区时自动标记较久未用实例为 [ArtistWorkspace.dormant] 休眠，
+ *    非休眠工作区在后台保持存活，允许继续加载并完整保留页面状态与缓存。
+ * 4. 仅在活跃数量超过 [LRU_ACTIVE_LIMIT]、估算缓存预算超限或堆内存占用过高时，
+ *    通过 [computeDormantWorkspaceIds] 将最久未用的后台实例标记为 [ArtistWorkspace.dormant] 回收，
  *    再次切回时自动唤醒。
  */
 @Stable
 class WorkspaceManager(
     initialWorkspaces: List<ArtistWorkspace> = emptyList(),
-    initialSelectedId: String? = null
+    initialSelectedId: String? = null,
+    private val retentionConfig: WorkspaceRetentionConfig = WorkspaceRetentionConfig(),
+    private val memorySnapshotProvider: () -> WorkspaceMemorySnapshot? = { readPlatformMemorySnapshot() }
 ) {
     companion object {
         const val MAX_VISIBLE_EXPANDED = 5
         const val MAX_VISIBLE_COLLAPSED = 2
-        const val LRU_ACTIVE_LIMIT = 4
+        const val LRU_ACTIVE_LIMIT = 6
     }
 
     private var seq = 1L
     private var tick = 1L
+    private val usageById = mutableMapOf<String, WorkspaceResourceUsage>()
 
     // 只记录本次前台导航路径；后台保留的气泡不等于返回目标。
     private val workspaceBackStack = mutableListOf<String>()
@@ -153,13 +158,18 @@ class WorkspaceManager(
         artistName: String,
         avatarUrl: String = "",
         defaultPresentation: WorkspacePresentationState = WorkspacePresentationState(),
-        forceNew: Boolean = false
+        forceNew: Boolean = false,
+        focus: Boolean = true
     ): ArtistWorkspace {
         if (!forceNew) {
             val existing = workspaces.firstOrNull { it.artistId == artistId }
             if (existing != null) {
-                selectWorkspace(existing.workspaceId, collapseBar = true)
-                return activeWorkspace ?: existing
+                if (focus) {
+                    selectWorkspace(existing.workspaceId, collapseBar = true)
+                    return activeWorkspace ?: existing
+                }
+                wakeInBackground(existing.workspaceId)
+                return workspaces.first { it.workspaceId == existing.workspaceId }
             }
         }
         val id = "ws-${seq++}"
@@ -176,12 +186,14 @@ class WorkspaceManager(
             kind = WorkspaceKind.ARTIST
         )
         workspaces.add(0, created)
-        recordWorkspaceSelection(id)
-        selectedWorkspaceId = id
-        isWorkspaceFocused = true
-        barState = BubbleBarVisualState.COLLAPSED
-        overflowOpen = false
-        recomputeLruDormancy()
+        if (focus) {
+            recordWorkspaceSelection(id)
+            selectedWorkspaceId = id
+            isWorkspaceFocused = true
+            barState = BubbleBarVisualState.COLLAPSED
+            overflowOpen = false
+        }
+        recomputeLruDormancy(protectedId = if (focus) id else selectedWorkspaceId)
         return workspaces.first { it.workspaceId == id }
     }
 
@@ -191,7 +203,8 @@ class WorkspaceManager(
         coverUrl: String = "",
         accountId: Long? = null,
         progress: Float = 0f,
-        markerPage: Int? = null
+        markerPage: Int? = null,
+        focus: Boolean = true
     ): ArtistWorkspace {
         val existing = workspaces.firstOrNull {
             it.kind == WorkspaceKind.NOVEL && it.novelId == novelId && it.novelAccountId == accountId
@@ -201,8 +214,12 @@ class WorkspaceManager(
                 val idx = workspaces.indexOfFirst { it.workspaceId == existing.workspaceId }
                 if (idx >= 0) workspaces[idx] = workspaces[idx].copy(novelMarkerPage = markerPage)
             }
-            selectWorkspace(existing.workspaceId, collapseBar = true)
-            return activeWorkspace ?: existing
+            if (focus) {
+                selectWorkspace(existing.workspaceId, collapseBar = true)
+                return activeWorkspace ?: existing
+            }
+            wakeInBackground(existing.workspaceId)
+            return workspaces.first { it.workspaceId == existing.workspaceId }
         }
         val id = "ws-${seq++}"
         val now = ++tick
@@ -222,12 +239,14 @@ class WorkspaceManager(
             novelMarkerPage = markerPage
         )
         workspaces.add(0, created)
-        recordWorkspaceSelection(id)
-        selectedWorkspaceId = id
-        isWorkspaceFocused = true
-        barState = BubbleBarVisualState.COLLAPSED
-        overflowOpen = false
-        recomputeLruDormancy()
+        if (focus) {
+            recordWorkspaceSelection(id)
+            selectedWorkspaceId = id
+            isWorkspaceFocused = true
+            barState = BubbleBarVisualState.COLLAPSED
+            overflowOpen = false
+        }
+        recomputeLruDormancy(protectedId = if (focus) id else selectedWorkspaceId)
         return workspaces.first { it.workspaceId == id }
     }
 
@@ -235,7 +254,8 @@ class WorkspaceManager(
         panelKind: SpecialPanelKind,
         singleInstance: Boolean = true,
         seedUsers: List<UserSummaryDto> = emptyList(),
-        seedCursor: String? = null
+        seedCursor: String? = null,
+        focus: Boolean = true
     ): ArtistWorkspace {
         if (singleInstance) {
             val existingIdx = workspaces.indexOfFirst {
@@ -249,8 +269,12 @@ class WorkspaceManager(
                         recommendedSeedCursor = seedCursor
                     )
                 }
-                selectWorkspace(existing.workspaceId, collapseBar = true)
-                return activeWorkspace ?: workspaces[existingIdx]
+                if (focus) {
+                    selectWorkspace(existing.workspaceId, collapseBar = true)
+                    return activeWorkspace ?: workspaces[existingIdx]
+                }
+                wakeInBackground(existing.workspaceId)
+                return workspaces.first { it.workspaceId == existing.workspaceId }
             }
         }
         val id = "ws-${seq++}"
@@ -268,12 +292,14 @@ class WorkspaceManager(
             recommendedSeedCursor = seedCursor
         )
         workspaces.add(0, created)
-        recordWorkspaceSelection(id)
-        selectedWorkspaceId = id
-        isWorkspaceFocused = true
-        barState = BubbleBarVisualState.COLLAPSED
-        overflowOpen = false
-        recomputeLruDormancy()
+        if (focus) {
+            recordWorkspaceSelection(id)
+            selectedWorkspaceId = id
+            isWorkspaceFocused = true
+            barState = BubbleBarVisualState.COLLAPSED
+            overflowOpen = false
+        }
+        recomputeLruDormancy(protectedId = if (focus) id else selectedWorkspaceId)
         return workspaces.first { it.workspaceId == id }
     }
 
@@ -372,6 +398,7 @@ class WorkspaceManager(
         val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
         if (index < 0) return
         workspaces.removeAt(index)
+        usageById.remove(workspaceId)
         workspaceBackStack.removeAll { id -> workspaces.none { it.workspaceId == id } }
         if (selectedWorkspaceId == workspaceId) {
             val returnId = workspaceBackStack.lastOrNull().takeIf { isWorkspaceFocused }
@@ -473,6 +500,55 @@ class WorkspaceManager(
         lastWakeupMessage = null
     }
 
+    /**
+     * 上报单个活跃工作区的估算缓存占用与后台加载状态。
+     * 仅在缓存预算超限或系统内存压力偏高时触发后台最久未用实例回收。
+     */
+    fun reportWorkspaceUsage(
+        workspaceId: String,
+        estimatedBytes: Long = DEFAULT_WORKSPACE_BASE_BYTES,
+        itemCount: Int = 0,
+        isLoading: Boolean = false
+    ) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        val ws = workspaces[index]
+        if (ws.dormant) return
+        val normalized = WorkspaceResourceUsage(
+            estimatedBytes = estimatedBytes.coerceAtLeast(DEFAULT_WORKSPACE_BASE_BYTES),
+            itemCount = itemCount.coerceAtLeast(0),
+            isLoading = isLoading
+        )
+        val previous = usageById[workspaceId]
+        usageById[workspaceId] = normalized
+        if (ws.backgroundLoading != isLoading) {
+            workspaces[index] = ws.copy(backgroundLoading = isLoading)
+        }
+        if (previous == null || normalized.estimatedBytes > previous.estimatedBytes) {
+            recomputeLruDormancy()
+        }
+    }
+
+    /** 显式检查当前内存占用并在高占用时回收后台最久未用的气泡实例，返回本次新回收数量。 */
+    fun trimUnderMemoryPressure(snapshot: WorkspaceMemorySnapshot? = memorySnapshotProvider()): Int {
+        return recomputeLruDormancy(snapshotOverride = snapshot)
+    }
+
+    fun liveWorkspaceCount(): Int = workspaces.count { !it.dormant }
+
+    fun estimatedRetainedCacheBytes(): Long = workspaces
+        .filterNot { it.dormant }
+        .sumOf { usageById[it.workspaceId]?.estimatedBytes ?: DEFAULT_WORKSPACE_BASE_BYTES }
+
+    private fun wakeInBackground(workspaceId: String) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        val now = ++tick
+        lastTick = now
+        workspaces[index] = workspaces[index].copy(lastUsedAt = now, dormant = false)
+        recomputeLruDormancy(protectedId = selectedWorkspaceId ?: workspaceId)
+    }
+
     private fun recordWorkspaceSelection(workspaceId: String) {
         if (!isWorkspaceFocused) {
             workspaceBackStack.clear()
@@ -487,18 +563,33 @@ class WorkspaceManager(
         workspaceBackStack.add(workspaceId)
     }
 
-    private fun recomputeLruDormancy() {
-        val recentIds = workspaces
-            .sortedByDescending { it.lastUsedAt }
-            .take(LRU_ACTIVE_LIMIT)
-            .map { it.workspaceId }
-            .toSet()
+    private fun recomputeLruDormancy(
+        protectedId: String? = selectedWorkspaceId,
+        snapshotOverride: WorkspaceMemorySnapshot? = null
+    ): Int {
+        val snapshot = snapshotOverride ?: memorySnapshotProvider()
+        val dormantIds = computeDormantWorkspaceIds(
+            workspaces = workspaces,
+            protectedWorkspaceId = protectedId,
+            usageById = usageById,
+            memorySnapshot = snapshot,
+            config = retentionConfig
+        )
+        var newlyRecycled = 0
         for (i in workspaces.indices) {
             val ws = workspaces[i]
-            val shouldDormant = ws.workspaceId !in recentIds
+            val shouldDormant = ws.workspaceId in dormantIds
             if (ws.dormant != shouldDormant) {
-                workspaces[i] = ws.copy(dormant = shouldDormant)
+                if (shouldDormant) {
+                    usageById.remove(ws.workspaceId)
+                    newlyRecycled++
+                }
+                workspaces[i] = ws.copy(
+                    dormant = shouldDormant,
+                    backgroundLoading = if (shouldDormant) false else ws.backgroundLoading
+                )
             }
         }
+        return newlyRecycled
     }
 }

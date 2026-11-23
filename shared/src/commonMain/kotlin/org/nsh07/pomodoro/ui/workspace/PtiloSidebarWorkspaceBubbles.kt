@@ -124,16 +124,21 @@ fun PtiloSidebarWorkspaceBubbles(
                                 WorkspaceKind.SPECIAL_PANEL -> buildString {
                                     append("特殊界面")
                                     if (ws.dormant) append(" · 休眠")
+                                    else if (ws.backgroundLoading) append(" · 加载中")
                                 }
                                 WorkspaceKind.NOVEL -> buildString {
                                     append("小说 ${(ws.novelProgress * 100).toInt().coerceIn(0, 100)}%")
                                     if (ws.dormant) append(" · 休眠")
+                                    else if (ws.backgroundLoading) append(" · 加载中")
                                 }
                                 WorkspaceKind.ARTIST -> buildString {
                                     if (ws.artworkTabs.isNotEmpty()) append("${ws.artworkTabs.size} 作品")
                                     if (ws.dormant) {
                                         if (isNotEmpty()) append(" · ")
                                         append("休眠")
+                                    } else if (ws.backgroundLoading) {
+                                        if (isNotEmpty()) append(" · ")
+                                        append("加载中")
                                     }
                                 }
                             }

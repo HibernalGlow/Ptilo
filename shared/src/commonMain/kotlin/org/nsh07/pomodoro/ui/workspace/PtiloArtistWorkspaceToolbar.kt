@@ -20,7 +20,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.FeedLayoutDestination
 import org.nsh07.pomodoro.ui.PtiloAuthorAvatar
+import org.nsh07.pomodoro.ui.PtiloFeedLayoutSwitch
 import org.nsh07.pomodoro.ui.PtiloMobileTabChip
 import org.nsh07.pomodoro.ui.PtiloMobileTabStrip
 import org.ptilo.core.domain.PtiloSettings
@@ -76,8 +78,18 @@ internal fun ArtistWorkspaceToolbar(
                         2 -> "小说"
                         else -> if (showText) "收藏 ($bookmarkCount)" else "收藏"
                     }
-                    PtiloMobileTabChip(label, selectedTab == tab, onClick = { onSelectTab(tab) })
+                    PtiloMobileTabChip(
+                        label = label,
+                        selected = selectedTab == tab,
+                        onClick = { onSelectTab(tab) },
+                        index = index,
+                        count = tabs.size
+                    )
                 }
+            }
+
+            if (selectedTab != 2) {
+                PtiloFeedLayoutSwitch(FeedLayoutDestination.ARTIST, settings, showLabel = false)
             }
 
             if (showText) {
