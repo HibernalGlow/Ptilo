@@ -92,10 +92,16 @@ class QuickReviewStore(
         if (trackSync && accountId != null) syncDirtyAccount = accountId
     }
 
-    internal fun mergeCloudMarks(accountId: Long, remote: org.ptilo.infrastructure.sync.ReadingMarks): org.ptilo.infrastructure.sync.ReadingMarks {
+    internal fun mergeCloudMarks(
+        accountId: Long,
+        remote: org.ptilo.infrastructure.sync.ReadingMarks,
+        onDelta: ((org.ptilo.infrastructure.sync.MergeDelta) -> Unit)? = null
+    ): org.ptilo.infrastructure.sync.ReadingMarks {
         var result = remote
         updateAccount(accountId, trackSync = false) { account ->
-            result = account.cloudMarks().merge(remote)
+            val local = account.cloudMarks()
+            result = local.merge(remote)
+            onDelta?.invoke(org.ptilo.infrastructure.sync.readingMergeDelta(local, remote))
             account.withCloudMarks(result)
         }
         return result

@@ -84,7 +84,7 @@ class QuickReviewLayoutTest {
                         onOpenNovel = {},
                         onMinimize = { actions += "MINIMIZE" },
                         onClose = { actions += "CLOSE" },
-                        bottomBarTrailingSlot = {
+                        topBarTrailingSlot = {
                             Text("B", modifier = Modifier.testTag("quick_review_bubble_slot"))
                         }
                     )
@@ -99,7 +99,18 @@ class QuickReviewLayoutTest {
         )
 
         onNodeWithTag("quick_review_bottom_bar").assertIsDisplayed()
+        onNodeWithTag("quick_review_settings").assertIsDisplayed()
         onNodeWithTag("quick_review_bubble_slot").assertIsDisplayed()
+        val settingsBounds = onNodeWithTag("quick_review_settings").getBoundsInRoot()
+        val bubbleBounds = onNodeWithTag("quick_review_bubble_slot").getBoundsInRoot()
+        assertTrue(
+            settingsBounds.top >= initialHeaderBounds.top && settingsBounds.bottom <= initialHeaderBounds.bottom,
+            "Quick Review settings action should live inside the header"
+        )
+        assertTrue(
+            bubbleBounds.left >= settingsBounds.right,
+            "Workspace bubble should sit to the right of settings at the top-right corner"
+        )
 
         onNodeWithTag("quick_review_prev_batch").performClick()
         onNodeWithTag("quick_review_next_batch").performClick()

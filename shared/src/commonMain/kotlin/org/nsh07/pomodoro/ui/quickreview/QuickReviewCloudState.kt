@@ -21,13 +21,15 @@ import org.ptilo.infrastructure.sync.SeenWork
 data class QuickReviewSyncMetadata(
     val device: String = "",
     val tick: Long = 0,
+    @SerialName("tc") val counter: Int = 0,
     val started: ReadingStamp = ReadingStamp(),
     val cursor: ReadingStamp = ReadingStamp(),
     @SerialName("pf") val preferences: ReadingStamp? = null,
     val closed: Set<String> = emptySet(),
     val latestStarted: ReadingBatchOrigin? = null,
     val pendingReview: ReadingReviewState? = null,
-    val marksCleared: ReadingStamp = ReadingStamp()
+    val marksCleared: ReadingStamp = ReadingStamp(),
+    @SerialName("vp") val viewport: ReadingStamp = ReadingStamp()
 )
 
 private fun QuickReviewReadState.decision() = when (this) {
@@ -46,26 +48,33 @@ internal fun QuickReviewAccountSnapshot.trackLocalReadingChange(
     var metadata = sync
     fun stamp(): ReadingStamp {
         val device = metadata.device.ifEmpty(newId)
-        val tick = maxOf(metadata.tick + 1, now())
-        metadata = metadata.copy(device = device, tick = tick)
-        return ReadingStamp(tick, device)
+        val next = ReadingStamp(metadata.tick, device, metadata.counter).advance(now())
+        metadata = metadata.copy(device = device, tick = next.tick, counter = next.counter)
+        return next
     }
     val batch = currentBatch
     val previous = old.currentBatch
     if (previous?.id != batch?.id) {
         if (batch != null) {
             val start = stamp()
-            metadata = metadata.copy(started = start, cursor = start, latestStarted = ReadingBatchOrigin(start, batch.id))
+            metadata = metadata.copy(
+                started = start, cursor = start, viewport = start,
+                latestStarted = ReadingBatchOrigin(start, batch.id)
+            )
         }
         if (previous != null) metadata = metadata.copy(
             closed = metadata.closed + previous.id,
             latestStarted = metadata.latestStarted ?: ReadingBatchOrigin(old.sync.started, previous.id)
         )
         metadata = metadata.copy(pendingReview = null)
-    } else if (batch != null && previous != null &&
-        (batch.currentIndex != previous.currentIndex || batch.lastPageByWork != previous.lastPageByWork)
-    ) {
-        metadata = metadata.copy(cursor = stamp())
+    } else if (batch != null && previous != null) {
+        // Position and scroll have independent generations; a scroll-only edit must not win the batch.
+        if (batch.currentIndex != previous.currentIndex || batch.lastPageByWork != previous.lastPageByWork) {
+            metadata = metadata.copy(cursor = stamp())
+        }
+        if (batch.scrollIndex != previous.scrollIndex || batch.scrollOffset != previous.scrollOffset) {
+            metadata = metadata.copy(viewport = stamp())
+        }
     }
     if (preferences != old.preferences) metadata = metadata.copy(preferences = stamp())
 
@@ -86,6 +95,7 @@ internal fun QuickReviewAccountSnapshot.trackLocalReadingChange(
     if (reset != null) {
         val clear = stamp()
         if (reset == QuickReviewResetScope.ACCOUNT) metadata = metadata.copy(marksCleared = clear)
+        metadata = metadata.copy(viewport = clear)
         // An already-cleared row keeps its original tombstone; a fresh reset only stamps new targets.
         fun applyClear(media: QuickReviewMedia): List<QuickReviewWorkState> {
             val before = old.marksFor(media).associateBy { it.workId }
@@ -104,7 +114,7 @@ internal fun QuickReviewAccountSnapshot.trackLocalReadingChange(
         nextWorks = applyClear(QuickReviewMedia.ILLUSTRATIONS)
         nextNovels = applyClear(QuickReviewMedia.NOVELS)
         // Keep the local clock strictly ahead of the SKIP re-stamp above.
-        metadata = metadata.copy(tick = maxOf(metadata.tick, clear.tick + 1))
+        metadata = metadata.copy(tick = clear.tick + 1, counter = 0)
     }
 
     if (decision == null) return copy(works = nextWorks, novels = nextNovels, sync = metadata)
@@ -134,13 +144,13 @@ private fun QuickReviewWorkState.cloudWork(kind: ReadingWorkKind): SeenWork? {
     val pages = seenPages.ifEmpty { if (status == QuickReviewReadState.VIEWED) setOf(0) else emptySet() }
     val decision = decisionVersion ?: status.decision().takeUnless { it == ReadingDecision.AUTOMATIC }
         ?.let { ReadingDecisionVersion(it, ReadingStamp()) }
-    return if (workId > 0 && (pages.isNotEmpty() || decision != null))
-        SeenWork(ReadingWorkRef(kind, workId), pages, decision, version) else null
+    return if (workId > 0 && (pages.isNotEmpty() || decision != null || lastPage > 0))
+        SeenWork(ReadingWorkRef(kind, workId), pages, decision, version, lastPage) else null
 }
 
 internal fun QuickReviewAccountSnapshot.withCloudMarks(marks: ReadingMarks): QuickReviewAccountSnapshot {
-    var tick = sync.tick
-    fun observe(stamp: ReadingStamp) { tick = maxOf(tick, stamp.tick) }
+    var clock = ReadingStamp(sync.tick, sync.device, sync.counter)
+    fun observe(stamp: ReadingStamp) { clock = clock.observe(stamp) }
     marks.works.forEach { row ->
         observe(row.version)
         row.decision?.let { observe(it.version) }
@@ -173,10 +183,12 @@ internal fun QuickReviewAccountSnapshot.withCloudMarks(marks: ReadingMarks): Qui
                 ReadingDecision.SKIP -> QuickReviewReadState.SKIPPED
                 else -> if (row.pages.isEmpty()) QuickReviewReadState.UNREAD else QuickReviewReadState.VIEWED
             }
-            if (state.status != status || state.seenPages != row.pages || state.decisionVersion != row.decision || state.version != row.version) {
+            if (state.status != status || state.seenPages != row.pages || state.decisionVersion != row.decision ||
+                state.version != row.version || state.lastPage != row.lastPage
+            ) {
                 val decisionChanged = state.cloudWork(kind)?.decision != row.decision
                 indexed[row.work.id] = state.copy(
-                    status = status, seenPages = row.pages, decisionVersion = row.decision,
+                    status = status, seenPages = row.pages, decisionVersion = row.decision, lastPage = row.lastPage,
                     version = maxOf(state.version, row.version), ignoreBookmarkRead = false,
                     revision = if (decisionChanged) state.revision + 1 else state.revision
                 )
@@ -188,7 +200,7 @@ internal fun QuickReviewAccountSnapshot.withCloudMarks(marks: ReadingMarks): Qui
     return copy(
         works = apply(applyClear(works, ReadingWorkKind.IMAGE), ReadingWorkKind.IMAGE),
         novels = apply(applyClear(novels, ReadingWorkKind.NOVEL), ReadingWorkKind.NOVEL),
-        sync = sync.copy(tick = tick, marksCleared = maxOf(sync.marksCleared, marks.clearedThrough))
+        sync = sync.copy(tick = clock.tick, counter = clock.counter, marksCleared = maxOf(sync.marksCleared, marks.clearedThrough))
     )
 }
 
@@ -197,7 +209,8 @@ internal fun QuickReviewAccountSnapshot.cloudReview(): ReadingReviewState {
         val kind = if (local.media == QuickReviewMedia.NOVELS) ReadingWorkKind.NOVEL else ReadingWorkKind.IMAGE
         ReadingReviewBatch(local.id, sync.started, sync.cursor, local.createdAt, local.source?.name,
             local.workIds.map { ReadingWorkRef(kind, it) }, local.currentIndex,
-            local.workIds.mapIndexedNotNull { index, id -> local.lastPageByWork[id]?.let { index to it } }.toMap())
+            local.workIds.mapIndexedNotNull { index, id -> local.lastPageByWork[id]?.let { index to it } }.toMap(),
+            viewportVersion = sync.viewport, scrollIndex = local.scrollIndex, scrollOffset = local.scrollOffset)
     }
     val pref = preferences
     val version = sync.preferences ?: ReadingStamp().takeIf { pref != QuickReviewPreferences() }
@@ -223,9 +236,17 @@ internal fun QuickReviewAccountSnapshot.withCloudReview(accountId: Long, cloud: 
     val batch = incoming?.toLocalBatch(accountId, existing)
     val pending = ReadingReviewState(incoming.takeIf { batch == null }, preferences = prefs.takeIf { decodedPrefs == null })
         .takeIf { it.batch != null || it.preferences != null }
+    val observed = listOfNotNull(
+        cloud.latestStarted?.stamp, incoming?.started, incoming?.positionVersion,
+        incoming?.viewportVersion, prefs?.version
+    ).maxOrNull()
+    val clock = ReadingStamp(sync.tick, sync.device, sync.counter).let { base ->
+        observed?.let(base::observe) ?: base
+    }
     return copy(currentBatch = batch, preferences = decodedPrefs ?: preferences, sync = sync.copy(
-        tick = maxOf(sync.tick, cloud.latestStarted?.stamp?.tick ?: 0, incoming?.positionVersion?.tick ?: 0, prefs?.version?.tick ?: 0),
+        tick = clock.tick, counter = clock.counter,
         started = incoming?.started ?: ReadingStamp(), cursor = incoming?.positionVersion ?: ReadingStamp(),
+        viewport = incoming?.viewportVersion ?: sync.viewport,
         preferences = if (decodedPrefs != null) prefs?.version else sync.preferences,
         closed = cloud.closed, latestStarted = cloud.latestStarted, pendingReview = pending
     ))
@@ -239,7 +260,8 @@ private fun ReadingReviewBatch.toLocalBatch(accountId: Long, existing: QuickRevi
     return QuickReviewBatchSnapshot(
         id, accountId, createdAt, order.map { it.id },
         if (kind == ReadingWorkKind.IMAGE) order.map { images[it.id] ?: cloudImagePlaceholder(it.id) } else emptyList(),
-        currentIndex = current, scrollIndex = existing?.scrollIndex ?: current, scrollOffset = existing?.scrollOffset ?: 0,
+        // Values come from the already-merged wire batch; echoing them back keeps sync idempotent.
+        currentIndex = current, scrollIndex = scrollIndex, scrollOffset = scrollOffset,
         lastPageByWork = pages.mapKeys { (index, _) -> order[index].id },
         source = enumOrNull<QuickReviewSource>(source),
         novels = if (kind == ReadingWorkKind.NOVEL) order.map { novels[it.id] ?: cloudNovelPlaceholder(it.id) } else emptyList()

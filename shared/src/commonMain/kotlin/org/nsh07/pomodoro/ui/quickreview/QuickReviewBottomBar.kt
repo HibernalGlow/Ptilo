@@ -27,12 +27,11 @@ import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.keyboard_arrow_right
-import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.stop
 
 /**
  * 快速回顾底部悬浮 MD3E 胶囊操作栏：
- * 对齐画师工作区底栏视觉规范，将收起气泡、上一批、下一批、结束批次、回顾设置、关闭与工作区气泡入口收拢至底部。
+ * 对齐画师工作区底栏视觉规范，将收起气泡、上一批、下一批、本批标为已读、结束批次与关闭收拢至底部。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -45,7 +44,6 @@ internal fun QuickReviewBottomBar(
     onNextBatch: () -> Unit,
     onCompleteBatch: () -> Unit,
     onEndBatch: () -> Unit,
-    onOpenSettings: () -> Unit,
     onMinimize: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     trailingBubbleSlot: (@Composable () -> Unit)? = null,
@@ -146,19 +144,6 @@ internal fun QuickReviewBottomBar(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                }
-
-                FilledTonalIconButton(
-                    onClick = onOpenSettings,
-                    enabled = enabled,
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(actionSize).testTag("quick_review_settings")
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.settings),
-                        contentDescription = "回顾设置",
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
 
                 if (onClose != null) {

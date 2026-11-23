@@ -392,6 +392,33 @@ class QuickReviewStoreTest {
         assertNull(QuickReviewStore(bFs).mergeCloudReview(42, fromA).batch)
     } }
 
+    @Test
+    fun `scroll viewport and lastPage survive two-device merge and stay idempotent`() = withDisk { aFs -> withDisk { bFs ->
+        val emptyReview = org.ptilo.infrastructure.sync.ReadingReviewState()
+        val emptyMarks = org.ptilo.infrastructure.sync.ReadingMarks()
+        val a = QuickReviewStore(aFs, now = { 10 }, newId = { "a" })
+        val b = QuickReviewStore(bFs, now = { 20 }, newId = { "b" })
+        a.startBatch(42, listOf(work(7), work(3)))
+        a.saveProgress(42, 7, 2)
+        a.saveViewport(42, 0, 1, 120)
+
+        val review = a.mergeCloudReview(42, emptyReview)
+        val marks = a.mergeCloudMarks(42, emptyMarks)
+        assertEquals(1, review.batch?.scrollIndex)
+        assertEquals(120, review.batch?.scrollOffset)
+        assertEquals(2, marks.works.single().lastPage)
+
+        b.mergeCloudReview(42, review)
+        b.mergeCloudMarks(42, marks)
+        assertEquals(1, b.currentBatch(42)?.scrollIndex)
+        assertEquals(120, b.currentBatch(42)?.scrollOffset)
+        assertEquals(2, b.state(42, 7).lastPage)
+
+        // Re-exporting must be byte-stable, otherwise every sync would PUT again.
+        assertEquals(review, b.mergeCloudReview(42, review))
+        assertEquals(marks, b.mergeCloudMarks(42, marks))
+    } }
+
     private fun withDisk(block: (PlatformFileSystem) -> Unit) {
         val directory = createTempDirectory("ptilo-quick-review").toFile()
         try {

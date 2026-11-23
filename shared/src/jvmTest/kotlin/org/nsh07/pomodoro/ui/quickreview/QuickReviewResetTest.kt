@@ -70,6 +70,19 @@ class QuickReviewResetTest {
     }
 
     @Test
+    fun `reset clears wire lastPage and review scroll`() = withDisk { fs ->
+        val store = QuickReviewStore(fs, now = { 10 }, newId = { "a" })
+        store.startBatch(1, listOf(work(1)))
+        store.saveProgress(1, 1, 3)
+        store.saveViewport(1, 0, 4, 90)
+        store.resetReadState(1, QuickReviewResetScope.CURRENT_BATCH)
+        val marks = store.mergeCloudMarks(1, org.ptilo.infrastructure.sync.ReadingMarks())
+        val review = store.mergeCloudReview(1, org.ptilo.infrastructure.sync.ReadingReviewState())
+        assertTrue(marks.works.isEmpty() || marks.works.all { it.lastPage == 0 })
+        assertNull(review.batch)
+    }
+
+    @Test
     fun `reset inferred bookmark read marks does not cancel bookmarks and new visits still count`() = withDisk { fs ->
         val store = QuickReviewStore(fs)
         val bookmarked = work(1).copy(isBookmarked = true)

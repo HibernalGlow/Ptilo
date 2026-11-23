@@ -47,6 +47,7 @@ internal fun PtiloQuickReviewRoute(
     onQuickDownload: (IllustSummaryDto) -> Unit = {},
     onMinimize: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
+    topBarTrailingSlot: (@Composable () -> Unit)? = null,
     bottomBarTrailingSlot: (@Composable () -> Unit)? = null,
     onShowMessage: (String) -> Unit,
     onUpdateSettings: (PtiloSettings) -> Unit = {}
@@ -218,6 +219,7 @@ internal fun PtiloQuickReviewRoute(
         onSearchTag = searchTag,
         onMinimize = onMinimize,
         onClose = onClose,
+        topBarTrailingSlot = topBarTrailingSlot,
         bottomBarTrailingSlot = bottomBarTrailingSlot,
         onUpdateSettings = onUpdateSettings
     )
@@ -252,6 +254,8 @@ private fun QuickReviewStore.applyAction(
             val offset = if (action == QuickReviewAction.Previous) -1 else 1
             saveViewport(accountId, batch.currentIndex + offset, batch.scrollIndex, batch.scrollOffset)
         }
+        is QuickReviewCommand.SaveViewport ->
+            saveViewport(accountId, batch.currentIndex, action.index, action.offset)
         is QuickReviewCommand.SelectWork ->
             saveViewport(accountId, action.index, batch.scrollIndex, batch.scrollOffset)
         is QuickReviewCommand.SelectPage -> saveProgress(accountId, work.id, action.index)
@@ -270,7 +274,7 @@ private fun QuickReviewStore.applyAction(
             clearBatch(accountId)
             nextToken = null
         }
-        is QuickReviewCommand.SavePreferences, is QuickReviewCommand.ResetRead,
+        is QuickReviewCommand.SaveViewport, is QuickReviewCommand.SavePreferences, is QuickReviewCommand.ResetRead,
         QuickReviewAction.Start, QuickReviewAction.LoadImages, QuickReviewAction.PreviousBatch, QuickReviewAction.NextBatch,
         QuickReviewAction.CompleteBatch -> error("This command is handled before updating the active work.")
     }
