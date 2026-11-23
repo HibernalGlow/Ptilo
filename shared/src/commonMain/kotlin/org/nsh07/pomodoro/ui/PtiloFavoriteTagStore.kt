@@ -18,7 +18,8 @@ private const val FAVORITE_TAGS_PREF = "ptilo_favorite_tags"
 internal object PtiloFavoriteTagStore {
     private val _tags = MutableStateFlow<Map<String, String>>(emptyMap())
     val tags = _tags.asStateFlow()
-    private val changes = Channel<(Map<String, String>) -> Map<String, String>>(Channel.UNLIMITED)
+    private data class Change(val source: TagFavoriteSource?, val apply: (Map<String, String>) -> Map<String, String>)
+    private val changes = Channel<Change>(Channel.UNLIMITED)
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
@@ -30,22 +31,27 @@ internal object PtiloFavoriteTagStore {
             // Apply single and bulk mutations in order, after the initial load.
             for (change in changes) {
                 val current = _tags.value
-                val next = change(current)
+                val next = change.apply(current)
                 if (next == current) continue
+                runCatching {
+                    change.source?.let { PtiloTagRepresentativeStore.capture(it, next.keys - current.keys) }
+                    val removed = current.keys - next.keys
+                    if (removed.isNotEmpty()) PtiloTagRepresentativeStore.forgetLocal(removed)
+                }
                 _tags.value = next
                 runCatching { preferences?.saveStringPreference(FAVORITE_TAGS_PREF, Json.encodeToString(next.values.toList())) }
             }
         }
     }
 
-    fun toggle(tag: String) {
-        changes.trySend { current ->
+    fun toggle(tag: String, source: TagFavoriteSource? = null) {
+        changes.trySend(Change(source) { current ->
             updateFavoriteTagNames(current, listOf(tag), favorite = normalizeTagKey(tag) !in current)
-        }
+        })
     }
 
-    fun setFavorite(tags: List<String>, favorite: Boolean) {
-        changes.trySend { current -> updateFavoriteTagNames(current, tags, favorite) }
+    fun setFavorite(tags: List<String>, favorite: Boolean, source: TagFavoriteSource? = null) {
+        changes.trySend(Change(source) { current -> updateFavoriteTagNames(current, tags, favorite) })
     }
 }
 

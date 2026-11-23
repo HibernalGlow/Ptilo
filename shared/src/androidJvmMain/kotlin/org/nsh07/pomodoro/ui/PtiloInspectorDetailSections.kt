@@ -60,15 +60,22 @@ internal fun InspectorTagsModule(
     val tags = remember(detailTags, illust.tagDetails, illust.tags) {
         detailTags.ifEmpty { illust.tagDetails }.ifEmpty { illust.tags.map { WorkTagDto(it) } }.distinctBy { it.name }
     }
-    PtiloTagCollection(
-        tags = tags,
-        onTagClick = onTagClick,
-        resetKey = illust.id,
-        modifier = modifier,
-        showTitle = showTitle,
-        initialExpanded = initialExpanded,
-        sectionTitle = "作品标签"
-    )
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalTagFavoriteSource provides TagFavoriteSource(
+            org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation.current?.accountId,
+            illust.tagRepresentative(TagRepresentative.Origin.SAVED_FROM)
+        )
+    ) {
+        PtiloTagCollection(
+            tags = tags,
+            onTagClick = onTagClick,
+            resetKey = illust.id,
+            modifier = modifier,
+            showTitle = showTitle,
+            initialExpanded = initialExpanded,
+            sectionTitle = "作品标签"
+        )
+    }
 }
 
 @Composable

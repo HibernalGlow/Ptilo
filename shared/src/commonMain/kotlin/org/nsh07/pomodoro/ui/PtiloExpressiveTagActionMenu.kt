@@ -51,6 +51,7 @@ fun PtiloTagActionMenu(
 
     val favoriteTags by PtiloFavoriteTagStore.tags.collectAsState()
     val isFavorite = normalizeTagKey(tag) in favoriteTags
+    val favoriteSource = LocalTagFavoriteSource.current
 
     val cleanTag = tag.trim().removePrefix("#")
     val pixivTagUrl = "https://www.pixiv.net/tags/$cleanTag"
@@ -89,6 +90,7 @@ fun PtiloTagActionMenu(
         translatedName,
         isMuted,
         isFavorite,
+        favoriteSource,
         isTagSelected,
         onSearchTag,
         onToggleSelection,
@@ -107,7 +109,7 @@ fun PtiloTagActionMenu(
                             icon = if (isFavorite) Res.drawable.favorite else Res.drawable.favorite_border,
                             isEmphasized = isFavorite,
                             onClick = {
-                                PtiloFavoriteTagStore.toggle(cleanTag)
+                                PtiloFavoriteTagStore.toggle(cleanTag, favoriteSource)
                             }
                         ),
                         PtiloMenuItemData(

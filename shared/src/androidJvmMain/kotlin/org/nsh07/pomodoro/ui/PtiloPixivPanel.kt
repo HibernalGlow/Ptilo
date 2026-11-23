@@ -365,6 +365,7 @@ fun PtiloMainScreen(
         loadDiscover(initialChannel, RankingPeriod.DAY)
         val tags = pixivUseCases.getTrendingTags().data.orEmpty()
         trendingTags = tags
+        PtiloTagRepresentativeStore.rememberTrending(tags)
         PtiloDesktopImageCache.prefetch(tags.map { it.previewUrl }, settings, maxCount = 16)
     }
 
