@@ -14,9 +14,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -42,14 +40,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.contextmenu.ptiloTagMenuClickable
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
@@ -292,11 +294,11 @@ internal fun DetailExpandToggleChip(
 
 /**
  * 作品详情页标签胶囊。交互：
- * - 普通模式：点击 = 搜索该标签（[onClick]）；桌面悬停浮出复制按钮；任意平台长按胶囊直接复制，复制后短暂显示对勾反馈。
+ * - 普通模式：点击 = 搜索该标签（[onClick]）；桌面悬停浮出复制按钮；桌面右键或移动端长按打开标签菜单。
  * - 组合搜索多选模式（[selectable] = true）：点击 = 切换选中态（[selected]），展示对勾与高亮容器色。
  * - 复制内容取 [copyText]（默认即显示文本），调用方可传入不带 `#` 的原始标签名。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DetailExpressiveTagChip(
     tag: String,
@@ -351,22 +353,18 @@ internal fun DetailExpressiveTagChip(
         selectable -> BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
         else -> null
     }
-    val semanticsText = if (selectable) {
-        "标签 $tag，${if (selected) "已选中" else "未选中"}，点击${if (selected) "取消选择" else "加入组合搜索"}，长按打开快捷菜单"
-    } else {
-        "标签 $tag，长按打开操作菜单，点击搜索"
-    }
-
     Box(modifier = modifier) {
         Surface(
             modifier = Modifier
                 .clip(CircleShape)
-                .combinedClickable(
+                .ptiloTagMenuClickable(
                     interactionSource = interactionSource,
                     onClick = onClick,
-                    onLongClick = { showActionMenu = true }
+                    onOpenMenu = { showActionMenu = true },
+                    onClickLabel = if (!selectable) "搜索标签" else if (selected) "取消选择" else "选中标签",
+                    role = if (selectable) Role.Checkbox else Role.Button
                 )
-                .semantics { contentDescription = semanticsText },
+                .then(if (selectable) Modifier.semantics { toggleableState = ToggleableState(selected) } else Modifier),
             shape = CircleShape,
             color = bgColor,
             contentColor = fgColor,

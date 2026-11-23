@@ -3,7 +3,6 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.contextmenu.ptiloTagMenuClickable
 import org.nsh07.pomodoro.data.TopicShape
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
@@ -407,9 +407,9 @@ internal fun PtiloTagPill(
             modifier = Modifier
                 .widthIn(max = maxChipWidth)
                 .clip(shape)
-                .combinedClickable(
+                .ptiloTagMenuClickable(
                     onClick = { onClick?.invoke() },
-                    onLongClick = if (enableContextMenu) { { showMenu = true } } else null
+                    onOpenMenu = if (enableContextMenu) { { showMenu = true } } else null
                 )
         ) {
             Row(
