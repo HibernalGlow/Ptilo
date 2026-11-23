@@ -40,7 +40,8 @@ enum class SpecialPanelKind(val title: String, val subtitle: String) {
 data class WorkspacePresentationState(
     val style: DetailPresentationStyle = DetailPresentationStyle.SIDE_PANEL,
     val sidebarSide: DetailSidebarSide = DetailSidebarSide.RIGHT,
-    val sidebarPinned: Boolean = true
+    val sidebarPinned: Boolean = true,
+    val sidebarWidthDp: Int? = null
 )
 
 data class ArtistWorkspace(
@@ -66,7 +67,8 @@ data class ArtistWorkspace(
     val recommendedSeedUsers: List<UserSummaryDto> = emptyList(),
     val recommendedSeedCursor: String? = null,
     // Special panels keep their own selection instead of opening a detail behind the bubble.
-    val specialPanelDetail: SpecialPanelDetail? = null
+    val specialPanelDetail: SpecialPanelDetail? = null,
+    val hasLocalPresentation: Boolean = false
 ) {
     val activeWork: IllustSummaryDto?
         get() = artworkTabs.firstOrNull { it.id == activeWorkId } ?: artworkTabs.firstOrNull()
@@ -490,8 +492,16 @@ class WorkspaceManager(
                 style = style,
                 sidebarSide = side,
                 sidebarPinned = pinned ?: ws.presentationState.sidebarPinned
-            )
+            ),
+            hasLocalPresentation = true
         )
+    }
+
+    fun updateSidebarWidth(workspaceId: String, widthDp: Int) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        val workspace = workspaces[index]
+        workspaces[index] = workspace.copy(presentationState = workspace.presentationState.copy(sidebarWidthDp = widthDp))
     }
 
     fun updateArtistMeta(workspaceId: String, name: String, avatarUrl: String) {

@@ -59,6 +59,7 @@ import org.nsh07.pomodoro.ui.PtiloTabGroups
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
 import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelFeed
+import org.nsh07.pomodoro.ui.novelfeed.rememberNovelFeedState
 import org.nsh07.pomodoro.ui.resolveTabOrder
 import org.nsh07.pomodoro.ui.showArtworkTabPicker
 import org.ptilo.core.application.DownloadAndTaskUseCases
@@ -97,6 +98,7 @@ internal fun PtiloArtistWorkspaceHost(
     val scope = rememberCoroutineScope()
     val motion = motionScheme
     val novelNavigation = LocalNovelNavigation.current
+    val novelFeed = novelNavigation?.let { rememberNovelFeedState(pixivUseCases, it.accountId) }
 
     var profile by remember(workspace.workspaceId) { mutableStateOf<UserDetailDto?>(null) }
     var works by remember(workspace.workspaceId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
@@ -195,11 +197,7 @@ internal fun PtiloArtistWorkspaceHost(
                 novel = null,
                 settings = settings.copy(
                     cards = settings.cards.copy(cardShowAuthorAvatar = false),
-                    artworkDetail = settings.artworkDetail.copy(
-                        detailPresentationStyle = workspace.presentationState.style,
-                        detailSidebarSide = workspace.presentationState.sidebarSide,
-                        detailSidebarPinned = workspace.presentationState.sidebarPinned,
-                    ),
+                    artworkDetail = workspace.detailSettings(settings.artworkDetail),
                 ),
                 pixivUseCases = pixivUseCases,
                 presentationStyle = style,
@@ -217,10 +215,12 @@ internal fun PtiloArtistWorkspaceHost(
                         pinned = pinned
                     )
                 },
-                onChangeSidebarWidth = { w -> onUpdateSettings(settings.copy(
-                    artworkDetail = settings.artworkDetail.copy(detailSidebarWidthDp = w),
-                )) },
-                onUpdateSettings = onUpdateSettings,
+                onChangeSidebarWidth = { width -> manager.updateSidebarWidth(workspace.workspaceId, width) },
+                onUpdateSettings = { updated ->
+                    onUpdateSettings(updated.withSharedDetailLayout(settings).copy(
+                        cards = updated.cards.copy(cardShowAuthorAvatar = settings.cards.cardShowAuthorAvatar)
+                    ))
+                },
                 onClose = { manager.closeArtworkTab(workspace.workspaceId, activeIllust.id) },
                 onOpenArtist = { target ->
                     if (target.authorId > 0L) {
@@ -361,7 +361,10 @@ internal fun PtiloArtistWorkspaceHost(
                                         pixiv = pixivUseCases,
                                         accountId = novelNavigation.accountId,
                                         bottomPadding = bottomPadding + 84.dp,
-                                        onOpenNovel = { novelNavigation.selectNovel(it) },
+                                        onOpenNovel = { novel ->
+                                            manager.openNovel(novel.id, novel.title, novel.coverUrl, novelNavigation.accountId)
+                                        },
+                                        feedState = novelFeed,
                                         onSearchTag = {
                                             manager.collapseToFeed()
                                             novelNavigation.search(it)

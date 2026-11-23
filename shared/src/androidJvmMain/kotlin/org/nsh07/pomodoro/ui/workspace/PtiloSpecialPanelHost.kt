@@ -87,7 +87,6 @@ internal fun PtiloSpecialPanelHost(
             )
         }
     }
-    val usesSearchSettings = workspace.specialPanelKind == SpecialPanelKind.SEARCH
     val artworkDetail = workspace.detailSettings(settings.artworkDetail)
     val layout = artworkDetail.resolveDetailLayout(isPhone).takeIf { hasDetail }
     val motion = motionScheme
@@ -97,15 +96,7 @@ internal fun PtiloSpecialPanelHost(
     val closeDetail = { manager.closeSpecialPanelWork(workspace.workspaceId) }
 
     fun changePresentation(style: DetailPresentationStyle, side: DetailSidebarSide, pinned: Boolean) {
-        if (usesSearchSettings) {
-            onUpdateSettings(settings.copy(artworkDetail = artworkDetail.copy(
-                detailPresentationStyle = style,
-                detailSidebarSide = side,
-                detailSidebarPinned = pinned,
-            )))
-        } else {
-            manager.updatePresentation(workspace.workspaceId, style, side, pinned)
-        }
+        manager.updatePresentation(workspace.workspaceId, style, side, pinned)
     }
 
     @Composable
@@ -126,20 +117,8 @@ internal fun PtiloSpecialPanelHost(
             onToggleSidebarPinned = { pinned ->
                 changePresentation(artworkDetail.detailPresentationStyle, artworkDetail.detailSidebarSide, pinned)
             },
-            onChangeSidebarWidth = { width ->
-                onUpdateSettings(
-                    settings.copy(
-                        artworkDetail = settings.artworkDetail.copy(detailSidebarWidthDp = width)
-                    )
-                )
-            },
-            onUpdateSettings = { updated ->
-                onUpdateSettings(updated.copy(artworkDetail = updated.artworkDetail.copy(
-                    detailPresentationStyle = settings.detailPresentationStyle,
-                    detailSidebarSide = settings.detailSidebarSide,
-                    detailSidebarPinned = settings.detailSidebarPinned,
-                )))
-            },
+            onChangeSidebarWidth = { width -> manager.updateSidebarWidth(workspace.workspaceId, width) },
+            onUpdateSettings = { onUpdateSettings(it.withSharedDetailLayout(settings)) },
             onClose = closeDetail,
             onOpenArtist = { target ->
                 if (target.authorId > 0L) {

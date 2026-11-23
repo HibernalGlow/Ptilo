@@ -202,10 +202,11 @@ fun PtiloNovelFeed(
     onOpenAuthor: ((Long, String) -> Unit)? = null,
     onSearchTag: ((String) -> Unit)? = null,
     onOpenMarker: ((NovelFeedEntry) -> Unit)? = null,
-    onOpenRanking: (() -> Unit)? = null
+    onOpenRanking: (() -> Unit)? = null,
+    feedState: CursorFeedState<NovelFeedSource, NovelFeedEntry>? = null
 ) {
     val nav = LocalNovelNavigation.current
-    val state = nav?.feedStore?.feedFor(source) ?: rememberNovelFeedState(pixiv, accountId)
+    val state = feedState ?: nav?.feedStore?.feedFor(source) ?: rememberNovelFeedState(pixiv, accountId)
     var lastRefreshKey by remember(state, source) { mutableIntStateOf(refreshKey) }
     LaunchedEffect(state, source, refreshKey) {
         if (refreshKey != lastRefreshKey) {
