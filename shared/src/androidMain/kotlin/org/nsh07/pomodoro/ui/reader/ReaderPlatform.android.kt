@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -182,22 +181,23 @@ internal actual fun ReaderWindowEffect(platform: ReaderPlatform, preferences: Re
         val oldKeep = window?.attributes?.flags?.and(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         val oldBehavior = controller?.systemBarsBehavior
-        val insets = window?.decorView?.let(ViewCompat::getRootWindowInsets)
-        val barsWereVisible = insets?.isVisible(WindowInsetsCompat.Type.systemBars()) ?: true
         if (window != null) {
             if (preferences.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             window.attributes = window.attributes.apply { screenBrightness = preferences.brightness }
             controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (preferences.fullscreen && !chromeVisible) controller?.hide(WindowInsetsCompat.Type.systemBars())
-            else controller?.show(WindowInsetsCompat.Type.systemBars())
+            // 始终保护系统状态栏不进入彻底全屏，沉浸模式仅隐藏底部导航栏
+            controller?.show(WindowInsetsCompat.Type.statusBars())
+            if (preferences.fullscreen && !chromeVisible) controller?.hide(WindowInsetsCompat.Type.navigationBars())
+            else controller?.show(WindowInsetsCompat.Type.navigationBars())
         }
         onDispose {
             if (window != null) {
                 if (oldKeep) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 window.attributes = window.attributes.apply { screenBrightness = oldBrightness ?: -1f }
                 oldBehavior?.let { controller?.systemBarsBehavior = it }
-                if (barsWereVisible) controller?.show(WindowInsetsCompat.Type.systemBars()) else controller?.hide(WindowInsetsCompat.Type.systemBars())
+                controller?.show(WindowInsetsCompat.Type.statusBars())
+                controller?.show(WindowInsetsCompat.Type.navigationBars())
             }
         }
     }
