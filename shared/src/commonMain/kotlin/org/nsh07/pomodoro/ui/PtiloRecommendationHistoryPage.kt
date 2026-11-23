@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.vinceglb.filekit.name
@@ -32,6 +33,10 @@ import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.rememberFilePi
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
 import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelCard
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.application.RecommendationHistoryUseCase
 import org.ptilo.core.application.clearBatchesByType
@@ -48,6 +53,8 @@ import org.ptilo.core.domain.RecommendationHistoryItem
 import org.ptilo.core.domain.RecommendationRetention
 import org.ptilo.core.domain.RecommendationStatus
 import org.ptilo.core.domain.currentTimeMillis
+import org.ptilo.core.domain.recall.RecallContentTypes
+import org.ptilo.core.domain.recall.RecallSessionRequest
 import org.ptilo.infrastructure.storage.SYNCED_RECOMMENDATION_PLACEHOLDER
 import org.nsh07.pomodoro.ui.quickreview.importedRecommendationsRevision
 import org.ptilo.infrastructure.storage.ShaftCacheImportResult
@@ -569,14 +576,10 @@ fun RecommendationHistoryPage(
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { RecommendationBatchIdentity(batch, expanded = true) }
-                                if (batch.recommendationType != RecommendationHistoryUseCase.NOVEL &&
-                                    batch.recommendationType != RecommendationHistoryUseCase.ARTIST
-                                ) {
-                                    PtiloFeedLayoutSwitch(FeedLayoutDestination.RECOMMENDATION_HISTORY, settings)
-                                }
-                            }
+                            val navigation = LocalNovelNavigation.current
+                            RecommendationRecallHeader(
+                                batch, settings, navigation?.let { it::openRecall }
+                            )
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -860,6 +863,52 @@ fun RecommendationHistoryPage(
                 currentTimeMillis()
             )
             loadBatches()
+        }
+    }
+}
+
+@Composable
+private fun RecommendationRecallHeader(
+    batch: RecommendationBatch,
+    settings: PtiloSettings,
+    onRecall: ((RecallSessionRequest) -> Unit)?
+) {
+    val type = when (batch.recommendationType) {
+        RecommendationHistoryUseCase.NOVEL -> RecallContentTypes.NOVEL
+        RecommendationHistoryUseCase.ARTIST -> RecallContentTypes.ARTIST
+        else -> RecallContentTypes.ARTWORK
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { RecommendationBatchIdentity(batch, expanded = true) }
+        if (onRecall != null && batch.itemCount > 0) {
+            PtiloRecallEntryAction(
+                ptiloRecallRequest(
+                    PtiloRecallSourceIds.RECOMMENDATION_BATCH, batch.accountId,
+                    "batchId" to batch.id, "contentType" to type
+                ),
+                onOpen = onRecall,
+                contentDescription = "回顾这个推荐批次"
+            )
+        }
+        if (type == RecallContentTypes.ARTWORK) {
+            PtiloFeedLayoutSwitch(FeedLayoutDestination.RECOMMENDATION_HISTORY, settings)
+        }
+    }
+}
+
+@Preview(name = "推荐历史批次 · 回顾入口 · 360dp", widthDp = 360, heightDp = 112)
+@Composable
+private fun RecommendationRecallHeaderPreview() {
+    TomatoTheme {
+        Surface {
+            CompositionLocalProvider(LocalPtiloUpdateFeedLayout provides { _, _ -> }) {
+                RecommendationRecallHeader(
+                    RecommendationBatch("preview", 1L, RecommendationHistoryUseCase.ILLUST, 0L, 0L, null,
+                        RecommendationStatus.COMPLETE, null, itemCount = 15),
+                    PtiloSettings(),
+                    onRecall = {}
+                )
+            }
         }
     }
 }
