@@ -114,6 +114,7 @@ data class DownloadConfig(
             Bucket.Backup -> DefaultTemplates.BACKUP
             Bucket.UgoiraZip -> DefaultTemplates.UGOIRA_ZIP
             Bucket.UgoiraGif -> DefaultTemplates.UGOIRA_GIF
+            Bucket.UgoiraMp4 -> DefaultTemplates.UGOIRA_MP4
             else -> defaults.template
         }
         // 备份是 JSON 快照，冲突时不能覆盖也不能跳过：强制重命名，避免旧备份被静默替换。
@@ -126,7 +127,7 @@ data class DownloadConfig(
         return ResolvedBucket(
             template = override?.template ?: fallbackTemplate,
             storage = when (bucket) {
-                Bucket.Illust, Bucket.Ugoira, Bucket.UgoiraZip, Bucket.UgoiraGif -> storage
+                Bucket.Illust, Bucket.Ugoira, Bucket.UgoiraZip, Bucket.UgoiraGif, Bucket.UgoiraMp4 -> storage
                 else -> storage.forDownloadsBucket()
             },
             overwrite = overwrite,

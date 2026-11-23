@@ -14,6 +14,7 @@ object DefaultTemplates {
     const val UGOIRA = "ShaftImages/{title}_{id}.gif"
     const val UGOIRA_ZIP = "ShaftImages/{title}_{id}.zip"
     const val UGOIRA_GIF = "ShaftImages/{title}_{id}.gif"
+    const val UGOIRA_MP4 = "ShaftImages/{title}_{id}.mp4"
     const val NOVEL = "ShaftNovels/{title}_ID{id}.txt"
     const val NOVEL_SERIES = "Shaft/Novels/NovelSeries_{id}_Chapter_1~{chapters}_{series}.{ext}"
     const val CAPTION = "ShaftDescriptions/{title}_{id}.txt"
@@ -26,6 +27,7 @@ object DefaultTemplates {
         Bucket.Ugoira to UGOIRA,
         Bucket.UgoiraZip to UGOIRA_ZIP,
         Bucket.UgoiraGif to UGOIRA_GIF,
+        Bucket.UgoiraMp4 to UGOIRA_MP4,
         Bucket.Novel to NOVEL,
         Bucket.NovelSeries to NOVEL_SERIES,
         Bucket.Caption to CAPTION,

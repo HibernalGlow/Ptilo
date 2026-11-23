@@ -79,7 +79,11 @@ object DownloadNaming {
         authorId: Long = 0L,
         ext: String = "gif",
     ): String {
-        val bucket = if (ext.equals("zip", ignoreCase = true)) Bucket.UgoiraZip else Bucket.UgoiraGif
+        val bucket = when (ext.lowercase()) {
+            "zip" -> Bucket.UgoiraZip
+            "mp4" -> Bucket.UgoiraMp4
+            else -> Bucket.UgoiraGif
+        }
         val meta = ItemMeta(
             id = id,
             title = title,
