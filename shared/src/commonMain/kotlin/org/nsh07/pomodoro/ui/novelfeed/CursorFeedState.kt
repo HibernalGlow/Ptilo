@@ -55,6 +55,17 @@ class CursorFeedState<S, T>(
         snapshot = FeedSnapshot()
     }
 
+    internal fun copySnapshotFrom(other: CursorFeedState<S, T>) {
+        reset()
+        val source = other.source ?: return
+        if (account != other.account) return
+        this.source = source
+        snapshot = other.snapshot.copy(loading = false)
+        consumedCursors.addAll(other.consumedCursors)
+        failedAppend = other.failedAppend
+        if (other.snapshot.loading && !snapshot.loaded) load(source)
+    }
+
     fun load(source: S, append: Boolean = false) {
         val account = currentAccount()
         val sameSource = this.source == source && this.account == account

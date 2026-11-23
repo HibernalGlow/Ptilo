@@ -25,6 +25,7 @@ import org.nsh07.pomodoro.ui.novelfeed.*
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.ui.widgets.defaultWidgetColumnsForTier
 import org.nsh07.pomodoro.ui.widgets.resolveWidgetBoard
 import org.nsh07.pomodoro.ui.workspace.PtiloKeepAliveTabSlot
@@ -51,6 +52,7 @@ import tomato.shared.generated.resources.view_day
 internal fun SearchPage(
     mode: Int,
     novelSearch: NovelFeedSource.Search? = null,
+    novelSearchFeed: CursorFeedState<NovelFeedSource, NovelFeedEntry>? = null,
     query: String,
     sort: SearchSortType,
     searchTarget: SearchTargetType = SearchTargetType.PARTIAL_MATCH_FOR_TAGS,
@@ -280,7 +282,7 @@ internal fun SearchPage(
     if (isLocalTab && !localMounted) localMounted = true
 
     PtiloPlatformBackHandler(
-        enabled = !isLocalTab && showSearchResults && hasActiveOnlineResults,
+        enabled = LocalWorkspaceActive.current && !isLocalTab && showSearchResults && hasActiveOnlineResults,
         onBack = { showSearchResults = false }
     )
 
@@ -681,7 +683,9 @@ internal fun SearchPage(
                         // 搜索结果流视图
                         Box(Modifier.fillMaxSize()) {
                             when {
-                                mode == NOVEL_SEARCH_MODE -> PeerNovelSearch(novelSearch, sort, bottomPadding, onSortChange, onSearch)
+                                mode == NOVEL_SEARCH_MODE -> PeerNovelSearch(
+                                    novelSearch, sort, bottomPadding, onSortChange, onSearch, novelSearchFeed
+                                )
                                 isLoading && (if (mode == 0) items.isEmpty() else userItems.isEmpty()) ->
                                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在搜索" })

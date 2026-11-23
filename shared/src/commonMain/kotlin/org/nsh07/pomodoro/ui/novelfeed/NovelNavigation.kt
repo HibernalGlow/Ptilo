@@ -27,10 +27,16 @@ internal class NovelNavigation(
     val open: (Long?, Int?) -> Unit,
     val author: (Long, String) -> Unit,
     val search: (String) -> Unit,
-    val login: () -> Unit
+    val login: () -> Unit,
+    val updateSearchBookmark: (Long, Boolean) -> Unit = { _, _ -> }
 ) {
     fun withSelection(selectNovel: (NovelSummaryDto) -> Unit): NovelNavigation =
-        NovelNavigation(pixiv, accountId, settings, feedStore, selectNovel, open, author, search, login)
+        NovelNavigation(pixiv, accountId, settings, feedStore, selectNovel, open, author, search, login, updateSearchBookmark)
+
+    fun updateBookmark(novel: NovelSummaryDto) {
+        feedStore.updateBookmark(novel.id, novel.isBookmarked)
+        updateSearchBookmark(novel.id, novel.isBookmarked)
+    }
 }
 
 internal val LocalNovelNavigation = staticCompositionLocalOf<NovelNavigation?> { null }
@@ -120,15 +126,19 @@ internal fun PeerNovelSearch(
     sort: SearchSortType,
     bottomPadding: Dp,
     onSortChange: (SearchSortType) -> Unit,
-    onSearch: (String) -> Unit
+    onSearch: (String) -> Unit,
+    searchFeed: CursorFeedState<NovelFeedSource, NovelFeedEntry>? = null
 ) {
     val navigation = LocalNovelNavigation.current ?: return
     if (navigation.accountId == null) {
         ExpressiveEmptyCard("登录后搜索小说", "登录 Pixiv 后可搜索小说和浏览热门标签。", "登录", navigation.login)
         return
     }
-    val feed = if (source != null) navigation.feedStore.feedFor(source) else rememberNovelFeedState(navigation.pixiv, navigation.accountId)
-    LaunchedEffect(feed, source) { if (source != null) feed.loadIfNeeded(source) }
+    val feed = searchFeed ?: if (source != null) navigation.feedStore.feedFor(source)
+        else rememberNovelFeedState(navigation.pixiv, navigation.accountId)
+    if (searchFeed == null) {
+        LaunchedEffect(feed, source) { if (source != null) feed.loadIfNeeded(source) }
+    }
     Column(Modifier.fillMaxSize()) {
         PtiloNovelSearchSort(sort, onSortChange)
         PtiloNovelSearchResults(source?.query.orEmpty(), feed, navigation.pixiv, navigation.accountId, bottomPadding,
