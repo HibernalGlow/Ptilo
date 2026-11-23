@@ -282,11 +282,11 @@ internal fun PtiloExpressiveCardTags(
     modifier: Modifier = Modifier
 ) {
     val mutedTags by PtiloMuteStore.mutedTags.collectAsState()
-    val favoriteTags by PtiloArtistStatusStore.favoriteTags.collectAsState()
+    val favoriteTags by PtiloFavoriteTagStore.tags.collectAsState()
 
     val mutedKeys = remember(mutedTags) { mutedTags.map { normalizeTagKey(it.tag) }.toSet() }
     val classified = remember(illust.tags, mutedKeys, favoriteTags) {
-        classifyAndSortCardTags(illust.tags, mutedKeys, favoriteTags)
+        classifyAndSortCardTags(illust.tags, mutedKeys, favoriteTags.keys)
     }
     if (classified.isEmpty()) return
 

@@ -72,28 +72,29 @@ private fun PreviewTagsNoTitleCollapsed() {
 
 @Preview
 @Composable
-private fun PreviewTagsComboSearchDark() {
-    PreviewTagsComboState(width = 360.dp, dark = true)
+private fun PreviewTagsMultiSelectSearchDark() {
+    PreviewTagsMultiSelectState(width = 360.dp, dark = true)
 }
 
 @Preview
 @Composable
-private fun PreviewTagsComboSearchLight() {
-    PreviewTagsComboState(width = 360.dp, dark = false)
+private fun PreviewTagsMultiSelectSearchLight() {
+    PreviewTagsMultiSelectState(width = 360.dp, dark = false)
 }
 
 @Composable
-private fun PreviewTagsComboState(width: Dp, dark: Boolean) {
+private fun PreviewTagsMultiSelectState(width: Dp, dark: Boolean) {
     TomatoTheme(darkTheme = dark, dynamicColor = false) {
         Surface(Modifier.width(width), color = colorScheme.surfaceContainerLow) {
             Column(Modifier.padding(10.dp)) {
-                InspectorTagCollectionModule(
+                PtiloTagCollection(
                     tags = previewWorks.first().tags.map { org.ptilo.core.contracts.WorkTagDto(it) },
                     onTagClick = {},
-                    resetKey = "preview_combo",
+                    resetKey = "preview_tag_selection",
                     initialExpanded = true,
-                    initialComboMode = true,
-                    initialSelectedTags = listOf("原创插画", "夜空")
+                    initialSelectionMode = true,
+                    initialSelectedTags = listOf("原创插画", "夜空"),
+                    batchActions = PtiloTagBatchActions(setOf("原创插画"), emptySet()) { _, _ -> }
                 )
             }
         }

@@ -216,6 +216,7 @@ internal fun DetailSectionHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
@@ -227,7 +228,9 @@ internal fun DetailSectionHeader(
             Text(
                 text = title,
                 style = typography.titleSmallEmphasized,
-                color = colorScheme.onSurface
+                color = colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Row(
@@ -295,7 +298,7 @@ internal fun DetailExpandToggleChip(
 /**
  * 作品详情页标签胶囊。交互：
  * - 普通模式：点击 = 搜索该标签（[onClick]）；桌面悬停浮出复制按钮；桌面右键或移动端长按打开标签菜单。
- * - 组合搜索多选模式（[selectable] = true）：点击 = 切换选中态（[selected]），展示对勾与高亮容器色。
+ * - 多选模式（[selectable] = true）：点击 = 切换选中态（[selected]），展示对勾与高亮容器色。
  * - 复制内容取 [copyText]（默认即显示文本），调用方可传入不带 `#` 的原始标签名。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -309,7 +312,8 @@ internal fun DetailExpressiveTagChip(
     selected: Boolean = false,
     translatedName: String? = null,
     onSearchTag: ((String) -> Unit)? = null,
-    onToggleCombo: (() -> Unit)? = null
+    onToggleSelection: (() -> Unit)? = null,
+    minHeight: Dp = 0.dp
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -356,6 +360,7 @@ internal fun DetailExpressiveTagChip(
     Box(modifier = modifier) {
         Surface(
             modifier = Modifier
+                .heightIn(min = minHeight)
                 .clip(CircleShape)
                 .ptiloTagMenuClickable(
                     interactionSource = interactionSource,
@@ -440,8 +445,8 @@ internal fun DetailExpressiveTagChip(
             tag = copyText.ifBlank { tag },
             translatedName = translatedName,
             onSearchTag = onSearchTag ?: { onClick() },
-            isComboActive = selectable && selected,
-            onToggleCombo = onToggleCombo,
+            isTagSelected = selectable && selected,
+            onToggleSelection = onToggleSelection,
             onCopiedFeedback = {
                 justCopied = true
             }

@@ -1,0 +1,95 @@
+package org.nsh07.pomodoro.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.contextmenu.ptiloTagMenuClickable
+import org.ptilo.core.contracts.WorkTagDto
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class PtiloTagMultiSelectTest {
+    @Test
+    fun favoriteNamesKeepSearchSpellingAndUseNormalizedKeys() {
+        val saved = updateFavoriteTagNames(emptyMap(), listOf(" #Blue Sky ", "blue sky", "夜空", " # "), true)
+        assertEquals(mapOf("blue sky" to "Blue Sky", "夜空" to "夜空"), saved)
+        assertEquals(mapOf("夜空" to "夜空"), updateFavoriteTagNames(saved, listOf("BLUE SKY"), false))
+    }
+
+    @Test
+    fun mixedSelectionOnlyChangesTagsThatNeedEachAction() {
+        val actions = PtiloTagBatchActions(setOf("blue sky"), setOf("夜空")) { _, _ -> }
+        val selected = listOf("Blue Sky", "夜空")
+        assertEquals(listOf("夜空"), actions.targets(PtiloTagBatchAction.FAVORITE, selected))
+        assertEquals(listOf("Blue Sky"), actions.targets(PtiloTagBatchAction.UNFAVORITE, selected))
+        assertEquals(listOf("Blue Sky"), actions.targets(PtiloTagBatchAction.MUTE, selected))
+        assertEquals(listOf("夜空"), actions.targets(PtiloTagBatchAction.UNMUTE, selected))
+        assertEquals(selected, actions.targets(PtiloTagBatchAction.COPY, selected))
+    }
+
+    @Test
+    fun primaryClickSearchesAndMultiSelectSupportsBatchActionsAndSearchAt360dp() = runComposeUiTest {
+        val searches = mutableListOf<String>()
+        val applied = mutableListOf<Pair<PtiloTagBatchAction, List<String>>>()
+        setContent {
+            MaterialExpressiveTheme {
+                Box(Modifier.size(width = 360.dp, height = 650.dp)) {
+                    PtiloTagCollection(
+                        tags = listOf(WorkTagDto("夜空"), WorkTagDto("星光")),
+                        onTagClick = { searches += it },
+                        initialExpanded = true,
+                        batchActions = PtiloTagBatchActions(emptySet(), emptySet()) { action, tags -> applied += action to tags }
+                    )
+                }
+            }
+        }
+        onNodeWithText("夜空").performClick()
+        runOnIdle { assertEquals(listOf("夜空"), searches) }
+        onNodeWithText("多选").performClick()
+        onNodeWithText("夜空").performClick()
+        onNodeWithText("星光").performClick()
+        for (label in listOf("完成", "清空", "搜索所选", "批量操作")) {
+            val bounds = onNodeWithText(label).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(bounds.left >= 0.dp && bounds.right <= 360.dp)
+        }
+        onNodeWithText("批量操作").performClick()
+        onNodeWithText("收藏标签（2）").performClick()
+        runOnIdle { assertEquals(listOf(PtiloTagBatchAction.FAVORITE to listOf("夜空", "星光")), applied) }
+        onNodeWithText("搜索所选").performClick()
+        runOnIdle { assertEquals(listOf("夜空", "夜空 星光"), searches) }
+    }
+
+    @Test
+    fun desktopSecondaryClickOpensMenuInsteadOfActivatingTag() = runComposeUiTest {
+        val clicks = mutableStateOf(0)
+        val menus = mutableStateOf(0)
+        setContent {
+            MaterialExpressiveTheme {
+                Text("标签", Modifier.ptiloTagMenuClickable(onClick = { clicks.value++ }, onOpenMenu = { menus.value++ }))
+            }
+        }
+        onNodeWithText("标签").performMouseInput {
+            moveTo(center)
+            press(MouseButton.Secondary)
+            release(MouseButton.Secondary)
+        }
+        runOnIdle {
+            assertEquals(0, clicks.value)
+            assertEquals(1, menus.value)
+        }
+    }
+}

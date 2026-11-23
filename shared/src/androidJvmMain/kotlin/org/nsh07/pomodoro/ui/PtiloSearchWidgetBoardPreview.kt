@@ -120,7 +120,8 @@ private fun SearchWidgetsPreviewHost(
             onRemoveHistoryItem = {},
             onClearSearchHistory = {},
             trendingTags = sampleTrending,
-            onSearchTag = {}
+            onSearchTag = {},
+            favoriteTags = listOf("初音ミク", "夜空", "原创插画")
         )
     }
 

@@ -161,8 +161,8 @@ private fun PtiloTagActionMenuPreviewLight() {
                                 ),
                                 PtiloMenuItemData(
                                     id = "combo",
-                                    title = "加入多标签组合搜索",
-                                    subtitle = "合并多个标签精确筛选",
+                                    title = "选中此标签",
+                                    subtitle = "可与其他标签一起操作",
                                     icon = Res.drawable.label,
                                     onClick = {}
                                 )

@@ -105,7 +105,8 @@ internal fun SearchPage(
     onOverwritePresetWithCurrent: (SearchPreset) -> Unit = {},
     onUpdatePreset: (presetId: String, name: String, query: String, filter: ShaftSearchFilterV3, autoCheck: Boolean) -> Unit = { _, _, _, _, _ -> },
     pixivUseCases: PixivUseCases? = null,
-    onUpdateSettings: ((PtiloSettings) -> Unit)? = null
+    onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
+    onSearchFavoriteTags: ((String) -> Unit)? = null
 ) {
     val isCompact = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
@@ -283,13 +284,15 @@ internal fun SearchPage(
         onBack = { showSearchResults = false }
     )
 
+    val favoriteTags by PtiloFavoriteTagStore.tags.collectAsState()
+    val latestFavoriteTagSearch by rememberUpdatedState(onSearchFavoriteTags)
     val descriptors = remember(
         mode, query, searchDraft, searchChips, isLoading,
         orderedSearchModes, activeFilterCount, settings, effectiveFilter,
         searchOptions, isPremium, autocompleteState, windowTier,
         settings.searchPresets, presetCollection?.active?.id, presetCollection?.summaries,
         presetsWithUpdates, checkingPresets, settings.pinnedSearches, settings.searchHistory,
-        trendingTags, selectedRankingPreset, selectedId, presetCollection?.accountId
+        trendingTags, favoriteTags, selectedRankingPreset, selectedId, presetCollection?.accountId
     ) {
         buildSearchWidgetDescriptors(
             mode = mode,
@@ -346,6 +349,14 @@ internal fun SearchPage(
             onRemoveHistoryItem = onRemoveSearchHistoryItem,
             onClearSearchHistory = onClearSearchHistory,
             trendingTags = trendingTags,
+            favoriteTags = favoriteTags.values.toList(),
+            onSearchFavoriteTags = { tags ->
+                isLocalTab = false
+                showSearchResults = true
+                autocompleteState.clear()
+                searchDraft = ""
+                (latestFavoriteTagSearch ?: onSearch)(tags)
+            },
             onSearchTag = { tag ->
                 isLocalTab = false
                 showSearchResults = true

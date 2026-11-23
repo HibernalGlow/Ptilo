@@ -58,9 +58,6 @@ object PtiloArtistStatusStore {
     private val _artistsWithMutedWorks = MutableStateFlow<Set<Long>>(emptySet())
     val artistsWithMutedWorks: StateFlow<Set<Long>> = _artistsWithMutedWorks.asStateFlow()
 
-    private val _favoriteTags = MutableStateFlow<Set<String>>(emptySet())
-    val favoriteTags: StateFlow<Set<String>> = _favoriteTags.asStateFlow()
-
     fun setFollowed(userId: Long, followed: Boolean) {
         if (userId <= 0L) return
         _followedArtistIds.update { current ->
@@ -82,31 +79,6 @@ object PtiloArtistStatusStore {
     fun recordMutedWorkAuthor(authorId: Long) {
         if (authorId <= 0L) return
         _artistsWithMutedWorks.update { it + authorId }
-    }
-
-    fun addFavoriteTag(tag: String) {
-        val normalized = normalizeTagKey(tag)
-        if (normalized.isBlank()) return
-        _favoriteTags.update { it + normalized }
-    }
-
-    fun removeFavoriteTag(tag: String) {
-        val normalized = normalizeTagKey(tag)
-        if (normalized.isBlank()) return
-        _favoriteTags.update { it - normalized }
-    }
-
-    fun toggleFavoriteTag(tag: String) {
-        val normalized = normalizeTagKey(tag)
-        if (normalized.isBlank()) return
-        _favoriteTags.update { current ->
-            if (normalized in current) current - normalized else current + normalized
-        }
-    }
-
-    fun isTagFavorite(tag: String): Boolean {
-        val normalized = normalizeTagKey(tag)
-        return normalized.isNotBlank() && normalized in _favoriteTags.value
     }
 
     fun observeIllustSignals(illust: IllustSummaryDto, isBookmarked: Boolean, isWorkOrTagMuted: Boolean) {
@@ -167,7 +139,7 @@ internal fun rememberArtistStatus(authorId: Long): ArtistStatusSnapshot {
 }
 
 internal fun normalizeTagKey(tag: String): String =
-    tag.trim().trimStart('#').lowercase()
+    tag.trim().trimStart('#').trim().lowercase()
 
 /**
  * 瀑布流标签重排与分类：
