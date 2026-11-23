@@ -666,6 +666,7 @@ internal fun PtiloArtistWorkspaceHost(
                             .clickable {
                                 workspace.activeWorkId?.let { manager.closeArtworkTab(workspace.workspaceId, it) }
                             }
+                            .then(if (isPhone) Modifier.statusBarsPadding() else Modifier)
                             .padding(if (isPhone) 8.dp else 18.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -697,6 +698,7 @@ internal fun PtiloArtistWorkspaceHost(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .fillMaxHeight(if (isPhone) 0.95f else 0.92f)
+                                .then(if (isPhone) Modifier.statusBarsPadding() else Modifier)
                                 .clickable(enabled = false) {}
                         ) {
                             renderWorkspaceDetail(DetailPresentationStyle.DOME_SHEET, !isPhone)

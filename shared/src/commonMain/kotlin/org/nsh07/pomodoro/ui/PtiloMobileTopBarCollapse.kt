@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -364,46 +363,57 @@ fun PtiloMobileCollapsibleTopBarContainer(
         scrollState.clearSettle()
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .clipToBounds()
+    Column(
+        modifier = modifier.fillMaxSize()
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val h = topBarHeightPx.toFloat()
-                    val c = scrollState.collapsePx.coerceIn(0f, h)
-                    translationY = (h - c).coerceAtLeast(0f)
-                }
-        ) {
-            content()
-        }
-
+                .fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                .background(containerColor)
+                .zIndex(10f)
+        )
         Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .zIndex(10f)
-                .onSizeChanged { size ->
-                    if (size.height > 0 && size.height != topBarHeightPx) {
-                        topBarHeightPx = size.height
-                        scrollState.updateTopBarHeight(size.height.toFloat())
-                    }
-                }
-                .graphicsLayer {
-                    val h = topBarHeightPx.toFloat()
-                    val c = scrollState.collapsePx.coerceIn(0f, h)
-                    translationY = -c
-                    val progress = if (h > 0f) (c / h).coerceIn(0f, 1f) else 0f
-                    // 前 72% 保持实体随手指整体滑出，仅在末尾柔和淡出，避免视觉割裂
-                    alpha = if (progress <= 0.72f) 1f else (1f - (progress - 0.72f) / 0.28f).coerceIn(0f, 1f)
-                }
-                .background(containerColor)
+                .weight(1f)
+                .clipToBounds()
         ) {
-            topBar()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val h = topBarHeightPx.toFloat()
+                        val c = scrollState.collapsePx.coerceIn(0f, h)
+                        translationY = (h - c).coerceAtLeast(0f)
+                    }
+            ) {
+                content()
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .zIndex(10f)
+                    .onSizeChanged { size ->
+                        if (size.height > 0 && size.height != topBarHeightPx) {
+                            topBarHeightPx = size.height
+                            scrollState.updateTopBarHeight(size.height.toFloat())
+                        }
+                    }
+                    .graphicsLayer {
+                        val h = topBarHeightPx.toFloat()
+                        val c = scrollState.collapsePx.coerceIn(0f, h)
+                        translationY = -c
+                        val progress = if (h > 0f) (c / h).coerceIn(0f, 1f) else 0f
+                        // 前 72% 保持实体随手指整体滑出，仅在末尾柔和淡出，避免视觉割裂
+                        alpha = if (progress <= 0.72f) 1f else (1f - (progress - 0.72f) / 0.28f).coerceIn(0f, 1f)
+                    }
+                    .background(containerColor)
+            ) {
+                topBar()
+            }
         }
     }
 }

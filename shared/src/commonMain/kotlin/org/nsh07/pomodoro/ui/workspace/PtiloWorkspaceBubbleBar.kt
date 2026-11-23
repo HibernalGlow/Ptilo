@@ -120,8 +120,8 @@ fun PtiloWorkspaceBubbleBarOverlay(
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var dropHot by remember { mutableStateOf(false) }
 
-    // Keep above the workspace (18) but below the detail overlay (20) and viewer (24).
-    BoxWithConstraints(modifier = modifier.fillMaxSize().zIndex(19f)) {
+    // Keep above the detail overlay (20) and foreground workspace (22), but below viewer (24).
+    BoxWithConstraints(modifier = modifier.fillMaxSize().zIndex(23f)) {
         // 展开态外部遮罩：点击空白处收起为 Collapsed，不销毁工作区
         AnimatedVisibility(
             visible = isBarExpanded || isToolsOnlyExpanded,

@@ -49,7 +49,7 @@ internal fun PtiloKeepAliveWorkspaceSlot(
 ) {
     Box(
         modifier = modifier
-            .zIndex(if (visible) 18f else -1f)
+            .zIndex(if (visible) 22f else -1f)
             .layout { measurable, constraints ->
                 if (!visible) {
                     layout(0, 0) {}
