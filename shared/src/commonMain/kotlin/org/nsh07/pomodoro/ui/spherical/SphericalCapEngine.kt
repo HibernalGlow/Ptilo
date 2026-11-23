@@ -490,3 +490,27 @@ internal fun stepSphericalCameraInertia(
     if (abs(nextVelLat) < 0.00008f) nextVelLat = 0f
     return floatArrayOf(nextLon, nextLat, nextVelLon, nextVelLat)
 }
+
+/**
+ * 欠阻尼果冻流体弹簧步进（用于鼠标套索引力聚焦与回弹）：
+ * 具有自然的流体过冲与柔和收敛，无高频抖动。
+ */
+internal fun stepSphericalJellySpring(
+    current: Float,
+    target: Float,
+    velocity: Float,
+    dtSec: Float,
+    stiffness: Float = 135f,
+    damping: Float = 16.5f
+): FloatArray {
+    val dt = dtSec.coerceIn(0.004f, 0.040f)
+    val accel = (target - current) * stiffness - velocity * damping
+    val nextVel = velocity + accel * dt
+    val nextVal = current + nextVel * dt
+    return if (abs(target - nextVal) < 0.0006f && abs(nextVel) < 0.0008f) {
+        floatArrayOf(target, 0f)
+    } else {
+        floatArrayOf(nextVal, nextVel)
+    }
+}
+
