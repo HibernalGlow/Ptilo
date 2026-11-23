@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +46,7 @@ import org.nsh07.pomodoro.ui.rememberInteractiveRoleMorphShape
 import org.ptilo.core.domain.WidgetSpan
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.keyboard_arrow_right
 
 internal val WIDGET_EDIT_TOP_BAR_HEIGHT = 34.dp
@@ -184,7 +187,7 @@ fun PtiloWidgetCardShell(
             verticalArrangement = Arrangement.spacedBy(if (scope.isCompact) 6.dp else 8.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().widgetGridDragHandle(scope.id),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -324,6 +327,8 @@ internal fun PtiloWidgetGhostPlaceholder(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun WidgetEditTopOverlay(
+    widgetTitle: String,
+    moveActions: List<CustomAccessibilityAction>,
     currentSpan: WidgetSpan,
     availableSpans: List<WidgetSpan>,
     isCompactWidth: Boolean,
@@ -346,61 +351,77 @@ internal fun WidgetEditTopOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            if (isCompactWidth && availableSpans.size > 1) {
-                val nextIndex = (availableSpans.indexOf(currentSpan) + 1) % availableSpans.size
-                Surface(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectSpan(availableSpans[nextIndex])
+            Box(
+                modifier = Modifier.width(if (isCompactWidth) 36.dp else 48.dp).fillMaxHeight()
+                    .semantics {
+                        contentDescription = "拖动「$widgetTitle」调整位置"
+                        customActions = moveActions
                     },
-                    shape = CircleShape,
-                    color = colorScheme.primary,
-                    contentColor = colorScheme.onPrimary,
-                    modifier = Modifier.height(22.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 9.dp)
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(Res.drawable.menu),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = colorScheme.onSurfaceVariant
+                )
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                if (isCompactWidth && availableSpans.size > 1) {
+                    val nextIndex = (availableSpans.indexOf(currentSpan) + 1) % availableSpans.size
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectSpan(availableSpans[nextIndex])
+                        },
+                        shape = CircleShape,
+                        color = colorScheme.primary,
+                        contentColor = colorScheme.onPrimary,
+                        modifier = Modifier.height(22.dp)
                     ) {
-                        Text(
-                            text = "${currentSpan.label} ↻",
-                            style = typography.labelSmall,
-                            maxLines = 1
-                        )
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState())
-                        .padding(end = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    availableSpans.forEach { span ->
-                        val selected = span == currentSpan
-                        Surface(
-                            onClick = {
-                                if (!selected) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelectSpan(span)
-                                }
-                            },
-                            shape = CircleShape,
-                            color = if (selected) colorScheme.primary else colorScheme.surfaceContainerHighest,
-                            contentColor = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
-                            modifier = Modifier.height(22.dp)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 9.dp)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 7.dp)
+                            Text(
+                                text = "${currentSpan.label} ↻",
+                                style = typography.labelSmall,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(end = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        availableSpans.forEach { span ->
+                            val selected = span == currentSpan
+                            Surface(
+                                onClick = {
+                                    if (!selected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectSpan(span)
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = if (selected) colorScheme.primary else colorScheme.surfaceContainerHighest,
+                                contentColor = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                                modifier = Modifier.height(22.dp)
                             ) {
-                                Text(
-                                    text = span.label,
-                                    style = typography.labelSmall,
-                                    maxLines = 1
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 7.dp)
+                                ) {
+                                    Text(
+                                        text = span.label,
+                                        style = typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -431,9 +452,7 @@ internal fun WidgetEditTopOverlay(
     }
 }
 
-/**
- * 右下角缩放手柄视觉指示器（拖拽手势由外层不移动的 Grid 画布统一接管，确保丝滑不断触）。
- */
+/** 右下角缩放手柄视觉指示器，外层提供更大的手势区域。 */
 @Composable
 internal fun WidgetResizeCornerVisual(
     isActive: Boolean,

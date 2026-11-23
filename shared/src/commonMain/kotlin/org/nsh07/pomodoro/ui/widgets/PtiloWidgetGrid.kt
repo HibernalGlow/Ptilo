@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -23,9 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -51,7 +53,8 @@ private sealed interface GridInteraction {
         val pointerX: Float,
         val pointerY: Float,
         val cardWidthDp: Dp,
-        val cardHeightDp: Dp
+        val cardHeightDp: Dp,
+        val previewOrder: List<WidgetPlacement>
     ) : GridInteraction
 
     data class Resizing(
@@ -65,7 +68,7 @@ private sealed interface GridInteraction {
 
 /**
  * 通用 Ptilo 响应式小组件网格引擎：
- * - 所有拖拽重排与右下角缩放均由外层静止画布在 Grid 局部坐标系下统一追踪，光标 1:1 严格跟随零漂移；
+ * - 标题栏与右下角分别接收重排和缩放手势，统一使用静止画布的局部坐标；
  * - 拖拽与缩放过程中均实时显示桌面级的半透明虚线落位色块预览（Ghost Placeholder），周围卡片弹性实时避让；
  * - 支持顶部快捷尺寸胶囊 + 右下角直接拉动缩放双模式。
  */
@@ -85,14 +88,14 @@ fun PtiloWidgetGrid(
     headerTitle: String? = null,
     showHeaderBar: Boolean = true
 ) {
-    val visibleItems = remember(placements, descriptors) {
-        placements.filter { it.visible && it.id in descriptors }
+    var interaction by remember(isEditing, placements) { mutableStateOf<GridInteraction>(GridInteraction.Idle) }
+    val displayOrder = (interaction as? GridInteraction.Dragging)?.previewOrder ?: placements
+    val visibleItems = remember(displayOrder, descriptors) {
+        displayOrder.filter { it.visible && it.id in descriptors }
     }
     val hiddenItems = remember(placements, descriptors) {
         placements.filter { !it.visible && it.id in descriptors }
     }
-
-    var interaction by remember { mutableStateOf<GridInteraction>(GridInteraction.Idle) }
 
     val effectiveVisibleItems = remember(visibleItems, interaction) {
         val resizing = interaction as? GridInteraction.Resizing ?: return@remember visibleItems
@@ -103,20 +106,6 @@ fun PtiloWidgetGrid(
 
     val packResult = remember(effectiveVisibleItems, columns) {
         packWidgetSlots(effectiveVisibleItems, columns)
-    }
-
-    fun moveVisibleItem(fromVisibleIdx: Int, toVisibleIdx: Int) {
-        if (fromVisibleIdx == toVisibleIdx) return
-        if (fromVisibleIdx !in visibleItems.indices || toVisibleIdx !in visibleItems.indices) return
-        val fromId = visibleItems[fromVisibleIdx].id
-        val toId = visibleItems[toVisibleIdx].id
-        val mutable = placements.toMutableList()
-        val rawFrom = mutable.indexOfFirst { it.id == fromId }
-        val rawTo = mutable.indexOfFirst { it.id == toId }
-        if (rawFrom < 0 || rawTo < 0 || rawFrom == rawTo) return
-        val moved = mutable.removeAt(rawFrom)
-        mutable.add(rawTo, moved)
-        onPlacementsChange(mutable, false)
     }
 
     fun updateSpan(id: String, span: WidgetSpan) {
@@ -149,7 +138,7 @@ fun PtiloWidgetGrid(
             )
         }
 
-        // 外层静止画布：负责坐标稳定的拖拽重排与右下角缩放手势
+        // 静止画布：所有手柄共用同一坐标系。
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val density = LocalDensity.current
             val haptic = LocalHapticFeedback.current
@@ -159,8 +148,6 @@ fun PtiloWidgetGrid(
             val cellWidthPx = with(density) { cellWidthDp.toPx() }
             val cellHeightPx = with(density) { cellHeight.toPx() }
             val spacingPx = with(density) { spacing.toPx() }
-            val topBarPx = with(density) { WIDGET_EDIT_TOP_BAR_HEIGHT.toPx() }
-            val resizeHitPx = with(density) { WIDGET_RESIZE_HANDLE_HIT_SIZE.toPx() }
 
             val measuredHeights = remember { mutableStateMapOf<String, Float>() }
             val totalRows = packResult.totalRows.coerceAtLeast(1)
@@ -230,338 +217,276 @@ fun PtiloWidgetGrid(
                 return sum
             }
 
-            val latestRects by rememberUpdatedState(packResult.rects)
-            val latestPlacements by rememberUpdatedState(placements)
-            val latestDescriptors by rememberUpdatedState(descriptors)
-            val latestCellW by rememberUpdatedState(cellWidthPx)
-            val latestCellH by rememberUpdatedState(cellHeightPx)
-            val latestSpacing by rememberUpdatedState(spacingPx)
-            val latestCols by rememberUpdatedState(safeCols)
-            val latestCellWidthDp by rememberUpdatedState(cellWidthDp)
-            val latestRowTops by rememberUpdatedState(rowTopsPx)
-            val latestRowHeights by rememberUpdatedState(rowHeightsPx)
-
-            fun slotBoundsPx(rect: WidgetSlotRect): FloatArray {
-                val left = rect.col * (latestCellW + latestSpacing)
-                val top = latestRowTops.getOrElse(rect.row) { rect.row * (latestCellH + latestSpacing) }
-                val w = rect.colSpan * latestCellW + (rect.colSpan - 1) * latestSpacing
-                val h = rectHeightPx(rect, latestRowHeights, latestSpacing)
-                return floatArrayOf(left, top, left + w, top + h, w, h)
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(animatedCanvasHeight)
-                    .then(
-                        if (isEditing) {
-                            Modifier.pointerInput(Unit) {
-                                detectDragGestures(
-                                    onDragStart = { startOffset ->
-                                        val px = startOffset.x
-                                        val py = startOffset.y
-                                        val hit = latestRects.firstOrNull { rect ->
-                                            val b = slotBoundsPx(rect)
-                                            px in b[0]..b[2] && py in b[1]..b[3]
-                                        } ?: return@detectDragGestures
-
-                                        val b = slotBoundsPx(hit)
-                                        val desc = latestDescriptors[hit.id] ?: return@detectDragGestures
-                                        val available = availableSpansForColumns(desc.supportedSpans, latestCols)
-
-                                        // 命中顶部编辑按钮条时不劫持拖拽，让点击尺寸胶囊 / 隐藏按钮顺畅触发
-                                        if (py <= b[1] + topBarPx) return@detectDragGestures
-
-                                        val inResizeCorner = available.size > 1 &&
-                                            px >= b[2] - resizeHitPx &&
-                                            py >= b[3] - resizeHitPx
-
-                                        if (inResizeCorner) {
-                                            val curSpan = WidgetSpan(hit.colSpan, hit.rowSpan)
-                                            interaction = GridInteraction.Resizing(
-                                                id = hit.id,
-                                                originLeft = b[0],
-                                                originTop = b[1],
-                                                startSpan = curSpan,
-                                                previewSpan = curSpan
-                                            )
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        } else {
-                                            val cardW = latestCellWidthDp * hit.colSpan + spacing * (hit.colSpan - 1)
-                                            val cardH = with(density) { b[5].toDp() }
-                                            interaction = GridInteraction.Dragging(
-                                                id = hit.id,
-                                                grabOffsetX = px - b[0],
-                                                grabOffsetY = py - b[1],
-                                                pointerX = px,
-                                                pointerY = py,
-                                                cardWidthDp = cardW,
-                                                cardHeightDp = cardH
-                                            )
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        when (val state = interaction) {
-                                            is GridInteraction.Dragging -> {
-                                                interaction = GridInteraction.Idle
-                                                onPlacementsChange(latestPlacements, true)
-                                            }
-                                            is GridInteraction.Resizing -> {
-                                                interaction = GridInteraction.Idle
-                                                if (state.previewSpan != state.startSpan) {
-                                                    updateSpan(state.id, state.previewSpan)
-                                                }
-                                            }
-                                            GridInteraction.Idle -> Unit
-                                        }
-                                    },
-                                    onDragCancel = {
-                                        interaction = GridInteraction.Idle
-                                    }
-                                ) { change, _ ->
-                                    when (val state = interaction) {
-                                        is GridInteraction.Dragging -> {
-                                            change.consume()
-                                            val px = change.position.x
-                                            val py = change.position.y
-                                            interaction = state.copy(pointerX = px, pointerY = py)
-
-                                            val curRect = latestRects.firstOrNull { it.id == state.id }
-                                                ?: return@detectDragGestures
-                                            val b = slotBoundsPx(curRect)
-                                            val draggedCenterX = (px - state.grabOffsetX) + b[4] * 0.5f
-                                            val draggedCenterY = (py - state.grabOffsetY) + b[5] * 0.5f
-
-                                            val targetIdx = resolveWidgetDragTargetIndex(
-                                                dragCenterX = draggedCenterX,
-                                                dragCenterY = draggedCenterY,
-                                                rects = latestRects,
-                                                cellWidthPx = latestCellW,
-                                                cellHeightPx = latestCellH,
-                                                spacingPx = latestSpacing,
-                                                currentIndex = curRect.index,
-                                                rowTopsPx = latestRowTops,
-                                                rowHeightsPx = latestRowHeights
-                                            )
-                                            if (targetIdx != curRect.index) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                moveVisibleItem(curRect.index, targetIdx)
-                                            }
-                                        }
-
-                                        is GridInteraction.Resizing -> {
-                                            change.consume()
-                                            val desc = latestDescriptors[state.id] ?: return@detectDragGestures
-                                            val available = availableSpansForColumns(desc.supportedSpans, latestCols)
-                                            val stepX = (latestCellW + latestSpacing).coerceAtLeast(48f)
-                                            val stepY = (latestCellH + latestSpacing).coerceAtLeast(48f)
-                                            val desiredCols = ((change.position.x - state.originLeft + latestSpacing * 0.5f) / stepX)
-                                                .coerceAtLeast(0.6f)
-                                            val desiredRows = ((change.position.y - state.originTop + latestSpacing * 0.5f) / stepY)
-                                                .coerceAtLeast(0.6f)
-
-                                            val snapped = available.minByOrNull { candidate ->
-                                                val dc = candidate.cols - desiredCols
-                                                val dr = candidate.rows - desiredRows
-                                                dc * dc + (dr * 1.25f) * (dr * 1.25f)
-                                            } ?: state.startSpan
-
-                                            if (snapped != state.previewSpan) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                interaction = state.copy(previewSpan = snapped)
-                                            }
-                                        }
-
-                                        GridInteraction.Idle -> Unit
-                                    }
-                                }
+            var canvas by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            val dragInput = if (!isEditing) null else WidgetGridDragInput(
+                canvas = { canvas },
+                start = start@{ id, resize, position ->
+                    val rect = packResult.rects.firstOrNull { it.id == id } ?: return@start
+                    val left = rect.col * (cellWidthPx + spacingPx)
+                    val top = rowTopsPx[rect.row]
+                    val span = WidgetSpan(rect.colSpan, rect.rowSpan)
+                    interaction = if (resize) {
+                        GridInteraction.Resizing(id, left, top, span, span)
+                    } else {
+                        val cardHeight = if (descriptors[id]?.flexibleHeight == true && rect.rowSpan >= 2) {
+                            with(density) { rectHeightPx(rect, rowHeightsPx, spacingPx).toDp() }
+                        } else cellHeight * rect.rowSpan + spacing * (rect.rowSpan - 1)
+                        GridInteraction.Dragging(
+                            id, position.x - left, position.y - top, position.x, position.y,
+                            cellWidthDp * rect.colSpan + spacing * (rect.colSpan - 1), cardHeight, placements
+                        )
+                    }
+                    haptic.performHapticFeedback(if (resize) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress)
+                },
+                move = move@{ position ->
+                    when (val state = interaction) {
+                        is GridInteraction.Dragging -> {
+                            val rect = packResult.rects.firstOrNull { it.id == state.id } ?: return@move
+                            val target = resolveWidgetDragTargetIndex(
+                                dragCenterX = position.x - state.grabOffsetX + with(density) { state.cardWidthDp.toPx() } / 2,
+                                dragCenterY = position.y - state.grabOffsetY + with(density) { state.cardHeightDp.toPx() } / 2,
+                                rects = packResult.rects,
+                                cellWidthPx = cellWidthPx, cellHeightPx = cellHeightPx, spacingPx = spacingPx,
+                                currentIndex = rect.index, rowTopsPx = rowTopsPx, rowHeightsPx = rowHeightsPx
+                            )
+                            val order = if (target == rect.index) displayOrder else {
+                                displayOrder.moveWidgetTo(state.id, visibleItems[target].id)
                             }
-                        } else Modifier
-                    )
-            ) {
-                // 1. 落位 / 缩放实时色块预览层（Ghost Placeholder）
-                val activeId = when (val s = interaction) {
-                    is GridInteraction.Dragging -> s.id
-                    is GridInteraction.Resizing -> s.id
-                    GridInteraction.Idle -> null
-                }
-                if (activeId != null) {
-                    val ghostRect = packResult.rects.firstOrNull { it.id == activeId }
-                    if (ghostRect != null) {
-                        val ghostX by animateFloatAsState(
-                            targetValue = ghostRect.col * (cellWidthPx + spacingPx),
-                            animationSpec = motionScheme.defaultSpatialSpec(),
-                            label = "ghost_x"
-                        )
-                        val ghostTargetY = rowTopsPx.getOrElse(ghostRect.row) { ghostRect.row * (cellHeightPx + spacingPx) }
-                        val ghostTargetH = with(density) { rectHeightPx(ghostRect, rowHeightsPx, spacingPx).toDp() }
-                        val ghostY by animateFloatAsState(
-                            targetValue = ghostTargetY,
-                            animationSpec = motionScheme.defaultSpatialSpec(),
-                            label = "ghost_y"
-                        )
-                        val ghostW by animateDpAsState(
-                            targetValue = cellWidthDp * ghostRect.colSpan + spacing * (ghostRect.colSpan - 1),
-                            animationSpec = motionScheme.defaultSpatialSpec(),
-                            label = "ghost_w"
-                        )
-                        val ghostH by animateDpAsState(
-                            targetValue = ghostTargetH,
-                            animationSpec = motionScheme.defaultSpatialSpec(),
-                            label = "ghost_h"
-                        )
-                        PtiloWidgetGhostPlaceholder(
-                            spanLabel = WidgetSpan(ghostRect.colSpan, ghostRect.rowSpan).label,
-                            isResizing = interaction is GridInteraction.Resizing,
-                            modifier = Modifier
-                                .offset { IntOffset(ghostX.roundToInt(), ghostY.roundToInt()) }
-                                .size(width = ghostW, height = ghostH)
-                                .zIndex(1f)
-                        )
+                            if (order != state.previewOrder) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            interaction = state.copy(pointerX = position.x, pointerY = position.y, previewOrder = order)
+                        }
+                        is GridInteraction.Resizing -> {
+                            val desc = descriptors[state.id] ?: return@move
+                            val available = availableSpansForColumns(desc.supportedSpans, safeCols)
+                            val desiredCols = ((position.x - state.originLeft + spacingPx * 0.5f) /
+                                (cellWidthPx + spacingPx).coerceAtLeast(48f)).coerceAtLeast(0.6f)
+                            val desiredRows = ((position.y - state.originTop + spacingPx * 0.5f) /
+                                (cellHeightPx + spacingPx).coerceAtLeast(48f)).coerceAtLeast(0.6f)
+                            val snapped = available.minByOrNull { span ->
+                                val dc = span.cols - desiredCols
+                                val dr = span.rows - desiredRows
+                                dc * dc + dr * dr * 1.25f * 1.25f
+                            } ?: state.startSpan
+                            if (snapped != state.previewSpan) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                interaction = state.copy(previewSpan = snapped)
+                            }
+                        }
+                        GridInteraction.Idle -> Unit
+                    }
+                },
+                finish = { cancelled ->
+                    val state = interaction
+                    interaction = GridInteraction.Idle
+                    if (!cancelled) when (state) {
+                        is GridInteraction.Dragging -> if (state.previewOrder != placements) {
+                            onPlacementsChange(state.previewOrder, true)
+                        }
+                        is GridInteraction.Resizing -> if (state.previewSpan != state.startSpan) {
+                            updateSpan(state.id, state.previewSpan)
+                        }
+                        GridInteraction.Idle -> Unit
                     }
                 }
+            )
 
-                // 2. 实际小组件卡片层
-                packResult.rects.forEach { rect ->
-                    val descriptor = descriptors[rect.id] ?: return@forEach
-                    val placement = effectiveVisibleItems.getOrNull(rect.index) ?: return@forEach
-                    val dragState = (interaction as? GridInteraction.Dragging)?.takeIf { it.id == rect.id }
-                    val resizeState = (interaction as? GridInteraction.Resizing)?.takeIf { it.id == rect.id }
-                    val isDraggingThis = dragState != null
-                    val isResizingThis = resizeState != null
-
-                    val isFlexible = descriptor.flexibleHeight && rect.rowSpan >= 2
-                    val measureKey = "${rect.id}_${rect.colSpan}x${rect.rowSpan}_${safeCols}_${isEditing}"
-                    val targetX = rect.col * (cellWidthPx + spacingPx)
-                    val targetY = rowTopsPx.getOrElse(rect.row) { rect.row * (cellHeightPx + spacingPx) }
-                    val targetW = cellWidthDp * rect.colSpan + spacing * (rect.colSpan - 1)
-                    val minSpanH = cellHeight * rect.rowSpan + spacing * (rect.rowSpan - 1)
-                    // 只有 flexible 组件才吃自适应行高；普通组件保持标称格高。
-                    // 否则当某个 flexible 组件（如 Bento 图片墙）把所在行撑高时，
-                    // 与该行重叠的普通组件（如 2×1 标签胶囊）会被一起拉成同样的高度，
-                    // 出现「内容在底部、上方一大片空白」的拉伸。
-                    val targetH = if (isFlexible) {
-                        with(density) { rectHeightPx(rect, rowHeightsPx, spacingPx).toDp() }
-                    } else {
-                        minSpanH
+            CompositionLocalProvider(LocalWidgetGridDragInput provides dragInput) {
+                Box(modifier = Modifier.fillMaxWidth().height(animatedCanvasHeight).onGloballyPositioned { canvas = it }) {
+                    // 1. 落位 / 缩放实时色块预览层（Ghost Placeholder）
+                    val activeId = when (val s = interaction) {
+                        is GridInteraction.Dragging -> s.id
+                        is GridInteraction.Resizing -> s.id
+                        GridInteraction.Idle -> null
+                    }
+                    if (activeId != null) {
+                        val ghostRect = packResult.rects.firstOrNull { it.id == activeId }
+                        if (ghostRect != null) {
+                            val ghostX by animateFloatAsState(
+                                targetValue = ghostRect.col * (cellWidthPx + spacingPx),
+                                animationSpec = motionScheme.defaultSpatialSpec(),
+                                label = "ghost_x"
+                            )
+                            val ghostTargetY = rowTopsPx.getOrElse(ghostRect.row) { ghostRect.row * (cellHeightPx + spacingPx) }
+                            val ghostTargetH = with(density) { rectHeightPx(ghostRect, rowHeightsPx, spacingPx).toDp() }
+                            val ghostY by animateFloatAsState(
+                                targetValue = ghostTargetY,
+                                animationSpec = motionScheme.defaultSpatialSpec(),
+                                label = "ghost_y"
+                            )
+                            val ghostW by animateDpAsState(
+                                targetValue = cellWidthDp * ghostRect.colSpan + spacing * (ghostRect.colSpan - 1),
+                                animationSpec = motionScheme.defaultSpatialSpec(),
+                                label = "ghost_w"
+                            )
+                            val ghostH by animateDpAsState(
+                                targetValue = ghostTargetH,
+                                animationSpec = motionScheme.defaultSpatialSpec(),
+                                label = "ghost_h"
+                            )
+                            PtiloWidgetGhostPlaceholder(
+                                spanLabel = WidgetSpan(ghostRect.colSpan, ghostRect.rowSpan).label,
+                                isResizing = interaction is GridInteraction.Resizing,
+                                modifier = Modifier
+                                    .offset { IntOffset(ghostX.roundToInt(), ghostY.roundToInt()) }
+                                    .size(width = ghostW, height = ghostH)
+                                    .zIndex(1f)
+                            )
+                        }
                     }
 
-                    val animatedX by animateFloatAsState(
-                        targetValue = targetX,
-                        animationSpec = motionScheme.defaultSpatialSpec(),
-                        label = "widget_x_${rect.id}"
-                    )
-                    val animatedY by animateFloatAsState(
-                        targetValue = targetY,
-                        animationSpec = motionScheme.defaultSpatialSpec(),
-                        label = "widget_y_${rect.id}"
-                    )
-                    val animatedW by animateDpAsState(
-                        targetValue = targetW,
-                        animationSpec = motionScheme.defaultSpatialSpec(),
-                        label = "widget_w_${rect.id}"
-                    )
-                    val animatedH by animateDpAsState(
-                        targetValue = targetH,
-                        animationSpec = motionScheme.defaultSpatialSpec(),
-                        label = "widget_h_${rect.id}"
-                    )
-                    val liftScale by animateFloatAsState(
-                        targetValue = when {
-                            isDraggingThis -> 1.03f
-                            isResizingThis -> 1.015f
-                            else -> 1f
-                        },
-                        animationSpec = motionScheme.fastSpatialSpec(),
-                        label = "widget_lift_${rect.id}"
-                    )
+                    // 2. 实际小组件卡片层
+                    packResult.rects.forEach { rect ->
+                        val descriptor = descriptors[rect.id] ?: return@forEach
+                        val placement = effectiveVisibleItems.getOrNull(rect.index) ?: return@forEach
+                        key(rect.id) {
+                            val dragState = (interaction as? GridInteraction.Dragging)?.takeIf { it.id == rect.id }
+                            val resizeState = (interaction as? GridInteraction.Resizing)?.takeIf { it.id == rect.id }
+                            val isDraggingThis = dragState != null
+                            val isResizingThis = resizeState != null
 
-                    val effectiveSpan = WidgetSpan(rect.colSpan, rect.rowSpan)
-                    val availableSpans = remember(descriptor.supportedSpans, safeCols) {
-                        availableSpansForColumns(descriptor.supportedSpans, safeCols)
-                    }
-                    val drawX = if (dragState != null) dragState.pointerX - dragState.grabOffsetX else animatedX
-                    val drawY = if (dragState != null) dragState.pointerY - dragState.grabOffsetY else animatedY
-                    val drawW = dragState?.cardWidthDp ?: animatedW
-                    val drawH = dragState?.cardHeightDp ?: animatedH
-
-                    val widgetScope = remember(
-                        rect.id,
-                        effectiveSpan,
-                        placement.span,
-                        targetW,
-                        targetH,
-                        isEditing,
-                        isFlexible
-                    ) {
-                        PtiloWidgetScope(
-                            id = rect.id,
-                            effectiveSpan = effectiveSpan,
-                            declaredSpan = placement.span,
-                            sizeClass = resolveWidgetSizeClass(effectiveSpan),
-                            widthDp = targetW,
-                            heightDp = targetH,
-                            isEditing = isEditing,
-                            flexibleHeight = isFlexible
-                        )
-                    }
-
-                    val boxSizeModifier = if (isFlexible && !isDraggingThis) {
-                        Modifier
-                            .width(drawW)
-                            .heightIn(min = cellHeight)
-                            .onSizeChanged { sz ->
-                                val hPx = sz.height.toFloat()
-                                val prev = measuredHeights[measureKey]
-                                if (prev == null || abs(prev - hPx) > 1.5f) {
-                                    measuredHeights[measureKey] = hPx
-                                }
+                            val isFlexible = descriptor.flexibleHeight && rect.rowSpan >= 2
+                            val measureKey = "${rect.id}_${rect.colSpan}x${rect.rowSpan}_${safeCols}_${isEditing}"
+                            val targetX = rect.col * (cellWidthPx + spacingPx)
+                            val targetY = rowTopsPx.getOrElse(rect.row) { rect.row * (cellHeightPx + spacingPx) }
+                            val targetW = cellWidthDp * rect.colSpan + spacing * (rect.colSpan - 1)
+                            val minSpanH = cellHeight * rect.rowSpan + spacing * (rect.rowSpan - 1)
+                            // 只有 flexible 组件才吃自适应行高；普通组件保持标称格高。
+                            // 否则当某个 flexible 组件（如 Bento 图片墙）把所在行撑高时，
+                            // 与该行重叠的普通组件（如 2×1 标签胶囊）会被一起拉成同样的高度，
+                            // 出现「内容在底部、上方一大片空白」的拉伸。
+                            val targetH = if (isFlexible) {
+                                with(density) { rectHeightPx(rect, rowHeightsPx, spacingPx).toDp() }
+                            } else {
+                                minSpanH
                             }
-                    } else {
-                        Modifier.size(width = drawW, height = drawH)
-                    }
 
-                    key(rect.id) {
-                        Box(
-                            modifier = Modifier
-                                .offset { IntOffset(drawX.roundToInt(), drawY.roundToInt()) }
-                                .then(boxSizeModifier)
-                                .zIndex(if (isDraggingThis) 20f else if (isResizingThis) 10f else 2f)
-                                .graphicsLayer {
-                                    scaleX = liftScale
-                                    scaleY = liftScale
-                                    alpha = if (isDraggingThis) 0.94f else if (isResizingThis) 0.86f else 1f
-                                }
-                                .then(
-                                    if (!isEditing) {
-                                        Modifier.pointerInput(rect.id) {
-                                            detectTapGestures(
-                                                onLongPress = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    onEditingChange(true)
-                                                }
-                                            )
+                            val animatedX by animateFloatAsState(
+                                targetValue = targetX,
+                                animationSpec = motionScheme.defaultSpatialSpec(),
+                                label = "widget_x_${rect.id}"
+                            )
+                            val animatedY by animateFloatAsState(
+                                targetValue = targetY,
+                                animationSpec = motionScheme.defaultSpatialSpec(),
+                                label = "widget_y_${rect.id}"
+                            )
+                            val animatedW by animateDpAsState(
+                                targetValue = targetW,
+                                animationSpec = motionScheme.defaultSpatialSpec(),
+                                label = "widget_w_${rect.id}"
+                            )
+                            val animatedH by animateDpAsState(
+                                targetValue = targetH,
+                                animationSpec = motionScheme.defaultSpatialSpec(),
+                                label = "widget_h_${rect.id}"
+                            )
+                            val liftScale by animateFloatAsState(
+                                targetValue = when {
+                                    isDraggingThis -> 1.03f
+                                    isResizingThis -> 1.015f
+                                    else -> 1f
+                                },
+                                animationSpec = motionScheme.fastSpatialSpec(),
+                                label = "widget_lift_${rect.id}"
+                            )
+
+                            val effectiveSpan = WidgetSpan(rect.colSpan, rect.rowSpan)
+                            val availableSpans = remember(descriptor.supportedSpans, safeCols) {
+                                availableSpansForColumns(descriptor.supportedSpans, safeCols)
+                            }
+                            val drawX = if (dragState != null) dragState.pointerX - dragState.grabOffsetX else animatedX
+                            val drawY = if (dragState != null) dragState.pointerY - dragState.grabOffsetY else animatedY
+                            val drawW = dragState?.cardWidthDp ?: animatedW
+                            val drawH = dragState?.cardHeightDp ?: animatedH
+
+                            val widgetScope = remember(
+                                rect.id,
+                                effectiveSpan,
+                                placement.span,
+                                targetW,
+                                targetH,
+                                isEditing,
+                                isFlexible
+                            ) {
+                                PtiloWidgetScope(
+                                    id = rect.id,
+                                    effectiveSpan = effectiveSpan,
+                                    declaredSpan = placement.span,
+                                    sizeClass = resolveWidgetSizeClass(effectiveSpan),
+                                    widthDp = targetW,
+                                    heightDp = targetH,
+                                    isEditing = isEditing,
+                                    flexibleHeight = isFlexible
+                                )
+                            }
+
+                            val boxSizeModifier = if (isFlexible && !isDraggingThis) {
+                                Modifier
+                                    .width(drawW)
+                                    .heightIn(min = cellHeight)
+                                    .onSizeChanged { sz ->
+                                        val hPx = sz.height.toFloat()
+                                        val prev = measuredHeights[measureKey]
+                                        if (prev == null || abs(prev - hPx) > 1.5f) {
+                                            measuredHeights[measureKey] = hPx
                                         }
-                                    } else Modifier
-                                )
-                        ) {
-                            descriptor.content(widgetScope)
+                                    }
+                            } else {
+                                Modifier.size(width = drawW, height = drawH)
+                            }
 
-                            if (isEditing) {
-                                WidgetEditTopOverlay(
-                                    currentSpan = effectiveSpan,
-                                    availableSpans = availableSpans,
-                                    isCompactWidth = effectiveSpan.cols == 1,
-                                    onSelectSpan = { span -> updateSpan(rect.id, span) },
-                                    onHide = { toggleVisibility(rect.id, false) },
-                                    modifier = Modifier.align(Alignment.TopCenter)
-                                )
-                                if (availableSpans.size > 1) {
-                                    WidgetResizeCornerVisual(
-                                        isActive = isResizingThis,
-                                        modifier = Modifier.align(Alignment.BottomEnd)
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(drawX.roundToInt(), drawY.roundToInt()) }
+                                    .then(boxSizeModifier)
+                                    .zIndex(if (isDraggingThis) 20f else if (isResizingThis) 10f else 2f)
+                                    .graphicsLayer {
+                                        scaleX = liftScale
+                                        scaleY = liftScale
+                                        alpha = if (isDraggingThis) 0.94f else if (isResizingThis) 0.86f else 1f
+                                    }
+                                    .then(
+                                        if (!isEditing) {
+                                            Modifier.pointerInput(rect.id) {
+                                                detectTapGestures(
+                                                    onLongPress = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        onEditingChange(true)
+                                                    }
+                                                )
+                                            }
+                                        } else Modifier
                                     )
+                            ) {
+                                descriptor.content(widgetScope)
+
+                                if (isEditing) {
+                                    WidgetEditTopOverlay(
+                                        widgetTitle = descriptor.title,
+                                        moveActions = listOf(-1, 1).mapNotNull { step ->
+                                            val target = visibleItems.getOrNull(rect.index + step) ?: return@mapNotNull null
+                                            CustomAccessibilityAction(if (step < 0) "向前移动" else "向后移动") {
+                                                onPlacementsChange(placements.moveWidgetTo(rect.id, target.id), true)
+                                                true
+                                            }
+                                        },
+                                        currentSpan = effectiveSpan,
+                                        availableSpans = availableSpans,
+                                        isCompactWidth = effectiveSpan.cols == 1,
+                                        onSelectSpan = { span -> updateSpan(rect.id, span) },
+                                        onHide = { toggleVisibility(rect.id, false) },
+                                        modifier = Modifier.align(Alignment.TopCenter).widgetGridDragHandle(rect.id)
+                                    )
+                                    if (availableSpans.size > 1) {
+                                        Box(
+                                            modifier = Modifier.align(Alignment.BottomEnd)
+                                                .size(WIDGET_RESIZE_HANDLE_HIT_SIZE)
+                                                .widgetGridDragHandle(rect.id, resize = true),
+                                            contentAlignment = Alignment.BottomEnd
+                                        ) {
+                                            WidgetResizeCornerVisual(isActive = isResizingThis)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -642,7 +567,7 @@ private fun WidgetGridHeaderBar(
     }
     val editHint: @Composable (Int) -> Unit = { maxLines ->
         Text(
-            text = "拖动排序 · 点击顶部胶囊或拉动右下角改尺寸",
+            text = "按住标题栏拖动排序 · 点尺寸胶囊或拖右下角缩放",
             style = typography.labelSmall,
             color = colorScheme.onSurfaceVariant,
             maxLines = maxLines,
@@ -762,3 +687,9 @@ private fun WidgetGridHeaderBar(
 
 /** 标题、操作提示与两个按钮能排在同一行的最小宽度。 */
 private val WIDGET_HEADER_INLINE_MIN_WIDTH = 560.dp
+
+private fun List<WidgetPlacement>.moveWidgetTo(id: String, targetId: String): List<WidgetPlacement> {
+    val from = indexOfFirst { it.id == id }
+    val to = indexOfFirst { it.id == targetId }
+    return toMutableList().apply { add(to, removeAt(from)) }
+}
