@@ -78,7 +78,10 @@ class QuickReviewLayoutTest {
                         bottomPadding = 0.dp,
                         hasAccount = true,
                         accountId = null,
-                        onAction = { actions += it.toString() },
+                        onAction = { command ->
+                            // 视口保存是布局驱动的簿记命令，不属于底栏动作断言范围。
+                            if (command !is QuickReviewCommand.SaveViewport) actions += command.toString()
+                        },
                         onSelectIllust = {},
                         onQuickDownload = {},
                         onOpenNovel = {},

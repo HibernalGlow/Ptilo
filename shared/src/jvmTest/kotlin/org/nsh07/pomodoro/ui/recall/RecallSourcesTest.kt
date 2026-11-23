@@ -1,0 +1,138 @@
+package org.nsh07.pomodoro.ui.recall.sources
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.application.recall.RecallRegistry
+import org.ptilo.core.contracts.UserSummaryDto
+import org.ptilo.core.domain.AccountRepository
+import org.ptilo.core.domain.AccountSession
+import org.ptilo.core.domain.BrowseHistoryEntry
+import org.ptilo.core.domain.HistoryRepository
+import org.ptilo.core.domain.PagedItems
+import org.ptilo.core.domain.PixivGateway
+import org.ptilo.core.domain.PixivIllust
+import org.ptilo.core.domain.PixivNovel
+import org.ptilo.core.domain.PixivUser
+import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.SearchSortType
+import org.ptilo.core.domain.SearchTargetType
+import org.ptilo.core.domain.SettingsRepository
+import org.ptilo.core.contracts.UserDetailDto
+import org.ptilo.core.domain.recall.RecallContentTypes
+import org.ptilo.core.domain.recall.RecallCursor
+import org.ptilo.core.domain.recall.RecallReadScope
+import org.ptilo.core.domain.recall.RecallSessionRequest
+import org.ptilo.core.domain.statistics.StatisticsRepository
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+private class StubAccountRepo : AccountRepository {
+    override fun getActiveAccount() = AccountSession(1L, "Tester", "tester", "", "a", "r", Long.MAX_VALUE, isActive = true)
+    override fun getAllAccounts() = listOf(getActiveAccount())
+    override fun saveAndActivate(account: AccountSession) = Unit
+    override fun switchAccount(userId: Long) = true
+    override fun updateTokens(userId: Long, accessToken: String, refreshToken: String, expiresAt: Long) = Unit
+    override fun removeAccount(userId: Long) = true
+}
+
+private class StubSettingsRepo : SettingsRepository {
+    override fun load() = PtiloSettings()
+    override fun save(settings: PtiloSettings) = Unit
+}
+
+private class StubHistoryRepo : HistoryRepository {
+    override fun recordVisit(entry: BrowseHistoryEntry) = Unit
+    override fun listRecent(limit: Int) = emptyList<BrowseHistoryEntry>()
+    override fun clearAll() = Unit
+}
+
+private class StubPixivGateway : PixivGateway {
+    private fun illust(id: Long) = PixivIllust(
+        id = id, title = "Art #$id", caption = "",
+        user = PixivUser(10L + id, "Artist $id", "a$id", "avatar-$id"),
+        previewUrl = "p-$id", largeUrl = "l-$id",
+        width = 800, height = 1000, pageCount = 1, totalBookmarks = 100, totalViews = 1000,
+        isBookmarked = false, tags = emptyList()
+    )
+    override suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String?) = PagedItems(emptyList<PixivIllust>(), null)
+    override suspend fun getWalkthroughIllusts(settings: PtiloSettings) = PagedItems(emptyList<PixivIllust>(), null)
+    override suspend fun getIllustRanking(settings: PtiloSettings, mode: String, date: String?, offset: Int, cursor: String?) =
+        PagedItems(listOf(illust(301L)), null)
+    override suspend fun searchIllusts(settings: PtiloSettings, query: String, sort: SearchSortType, offset: Int, cursor: String?) =
+        PagedItems(listOf(illust(401L)), null)
+    override suspend fun searchIllustsAdvanced(settings: PtiloSettings, query: String, sort: SearchSortType, searchTarget: SearchTargetType, startDate: String?, endDate: String?, offset: Int, cursor: String?) =
+        PagedItems(listOf(illust(401L)), null)
+    override suspend fun getIllustDetail(settings: PtiloSettings, illustId: Long) = illust(illustId)
+    override suspend fun getRelatedIllusts(settings: PtiloSettings, illustId: Long, cursor: String?) = PagedItems(emptyList<PixivIllust>(), null)
+    override suspend fun getFollowingIllusts(settings: PtiloSettings, restrict: String, cursor: String?) = PagedItems(emptyList<PixivIllust>(), null)
+    override suspend fun getUserBookmarkIllusts(settings: PtiloSettings, userId: Long, maxBookmarkId: Long?) = PagedItems(emptyList<PixivIllust>(), null)
+    override suspend fun addIllustBookmark(settings: PtiloSettings, illustId: Long, restrict: String) = Unit
+    override suspend fun deleteIllustBookmark(settings: PtiloSettings, illustId: Long) = Unit
+    override suspend fun getUserDetail(settings: PtiloSettings, userId: Long) = UserDetailDto(userId, "U", "u", "")
+    override suspend fun getUserIllusts(settings: PtiloSettings, userId: Long, offset: Int, cursor: String?) =
+        PagedItems(listOf(illust(501L)), null)
+    override suspend fun followUser(settings: PtiloSettings, userId: Long, restrict: String) = Unit
+    override suspend fun unfollowUser(settings: PtiloSettings, userId: Long) = Unit
+    override suspend fun getTrendingIllustTags(settings: PtiloSettings) = emptyList<org.ptilo.core.contracts.TrendingTagDto>()
+    override suspend fun getIllustComments(settings: PtiloSettings, illustId: Long) = emptyList<org.ptilo.core.contracts.IllustCommentDto>()
+    override suspend fun postIllustComment(settings: PtiloSettings, illustId: Long, comment: String) = Unit
+    override suspend fun searchNovels(settings: PtiloSettings, query: String, sort: SearchSortType, offset: Int, cursor: String?) = PagedItems(emptyList<PixivNovel>(), null)
+    override suspend fun searchUsers(settings: PtiloSettings, query: String, offset: Int) =
+        PagedItems(listOf(PixivUser(701L, "Artist 701", "a701", "av701")), null)
+    override suspend fun getNovelDetail(settings: PtiloSettings, novelId: Long) = throw UnsupportedOperationException()
+    override suspend fun getNovelContent(settings: PtiloSettings, novelId: Long) = throw UnsupportedOperationException()
+    override suspend fun getUgoiraMetadata(settings: PtiloSettings, illustId: Long) = throw UnsupportedOperationException()
+    override suspend fun getRecommendedUsers(settings: PtiloSettings, cursor: String?) =
+        PagedItems(listOf(PixivUser(801L, "Ranked Artist", "ra801", "av801")), null)
+
+    override suspend fun getUserFollowing(settings: PtiloSettings, userId: Long, restrict: String, offset: Int, cursor: String?) =
+        PagedItems(emptyList<PixivUser>(), null)
+}
+
+class RecallSourcesTest {
+    @Test
+    fun `registry integrates search ranking and artist ranking heterogeneous sources`() = runBlocking {
+        val pixiv = PixivUseCases(StubPixivGateway(), StubAccountRepo(), StubSettingsRepo(), StubHistoryRepo())
+        val registry: RecallRegistry = createDefaultRecallRegistry(pixiv)
+
+        val searchSource = registry.require(RecallSourceIds.SEARCH_WORKS)
+        val searchSession = searchSource.createSession(
+            RecallSessionRequest(
+                sourceId = RecallSourceIds.SEARCH_WORKS,
+                accountId = 1L,
+                parameters = buildJsonObject {
+                    put("query", JsonPrimitive("landscape"))
+                    put("contentType", JsonPrimitive(RecallContentTypes.ARTWORK))
+                },
+                readScope = RecallReadScope.SESSION
+            )
+        )
+        val searchPage = searchSource.loadPage(searchSession, null)
+        assertEquals(401L, IllustContentResolver.resolve(searchPage.items.single())?.id)
+
+        val rankingSource = registry.require(RecallSourceIds.RANKING_ILLUSTRATIONS)
+        val rankSession = rankingSource.createSession(
+            RecallSessionRequest(
+                sourceId = RecallSourceIds.RANKING_ILLUSTRATIONS,
+                accountId = 1L,
+                parameters = buildJsonObject { put("period", JsonPrimitive("weekly")) }
+            )
+        )
+        val rankPage = rankingSource.loadPage(rankSession, null)
+        assertEquals(301L, IllustContentResolver.resolve(rankPage.items.single())?.id)
+
+        val artistRankSource = registry.require(RecallSourceIds.RANKING_ARTISTS)
+        val artistSession = artistRankSource.createSession(
+            RecallSessionRequest(sourceId = RecallSourceIds.RANKING_ARTISTS, accountId = 1L)
+        )
+        val artistPage = artistRankSource.loadPage(artistSession, null)
+        val resolvedArtist: UserSummaryDto? = ArtistContentResolver.resolve(artistPage.items.single())
+        assertNotNull(resolvedArtist)
+        assertEquals(801L, resolvedArtist.id)
+        assertTrue(registry.all().size >= 7)
+    }
+}
