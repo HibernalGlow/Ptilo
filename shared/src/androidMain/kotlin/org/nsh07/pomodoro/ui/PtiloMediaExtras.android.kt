@@ -1,17 +1,20 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.*
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.tooling.preview.Preview
-import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.nsh07.pomodoro.ui.ugoira.UgoiraControlsOverlay
+import org.nsh07.pomodoro.ui.ugoira.UgoiraPlayerController
+import org.nsh07.pomodoro.ui.ugoira.UgoiraPlayerSurface
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 
@@ -25,14 +28,66 @@ actual fun PtiloUgoiraPlayer(
     onOpenAiEnhance: (() -> Unit)?,
     onOpenExporter: ((List<PtiloUgoiraDecodedFrame>) -> Unit)?
 ) {
-    AndroidUgoiraCover(onClose, onDownload, modifier) { artModifier ->
-        PtiloAsyncImage(
-            url = illust.previewUrl,
+    val scope = rememberCoroutineScope()
+    val controller = remember(illust.id) {
+        UgoiraPlayerController(
+            illustId = illust.id,
             settings = settings,
-            contentDescription = illust.title,
-            contentScale = ContentScale.Fit,
-            modifier = artModifier
+            scope = scope
         )
+    }
+    DisposableEffect(illust.id) {
+        onDispose { controller.release() }
+    }
+
+    var showControls by remember { mutableStateOf(true) }
+    var lastInteractTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(showControls, lastInteractTime, controller.isPlaying) {
+        if (showControls && controller.isPlaying) {
+            delay(3000L)
+            showControls = false
+        }
+    }
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(illust.id) {
+                    detectTapGestures(
+                        onTap = {
+                            showControls = !showControls
+                            lastInteractTime = System.currentTimeMillis()
+                        }
+                    )
+                }
+        ) {
+            UgoiraPlayerSurface(
+                controller = controller,
+                previewUrl = illust.previewUrl,
+                settings = settings,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            UgoiraControlsOverlay(
+                controller = controller,
+                title = illust.title,
+                visible = showControls,
+                onUserInteract = {
+                    showControls = true
+                    lastInteractTime = System.currentTimeMillis()
+                },
+                onClose = onClose,
+                onDownload = onDownload,
+                onOpenExporter = if (onOpenExporter != null) {
+                    { onOpenExporter(emptyList()) }
+                } else null
+            )
+        }
     }
 }
 

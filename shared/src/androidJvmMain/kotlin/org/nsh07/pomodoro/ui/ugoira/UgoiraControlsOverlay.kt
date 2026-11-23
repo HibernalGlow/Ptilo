@@ -1,0 +1,303 @@
+package org.nsh07.pomodoro.ui.ugoira
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.painterResource
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.download
+
+/**
+ * Material 3 Expressive 悬浮播放控制浮层（支持自动隐藏与交互唤醒）。
+ */
+@Composable
+fun UgoiraControlsOverlay(
+    controller: UgoiraPlayerController,
+    title: String,
+    visible: Boolean,
+    onUserInteract: () -> Unit,
+    onClose: () -> Unit,
+    onDownload: () -> Unit,
+    onOpenExporter: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val totalFrames = controller.scheduler?.frameCount ?: 0
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // 顶部 Expressive 悬浮信息工具栏
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it },
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                contentColor = colorScheme.onSurface,
+                tonalElevation = 4.dp,
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .padding(top = 14.dp, start = 16.dp, end = 16.dp)
+                    .height(52.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                ) {
+                    // UGOIRA 动图专属芯片标签
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colorScheme.primaryContainer,
+                        contentColor = colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(start = 4.dp, end = 2.dp)
+                    ) {
+                        Text(
+                            text = "UGOIRA 动图",
+                            style = typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+
+                    Text(
+                        text = title.ifBlank { "无题" },
+                        style = typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = 220.dp)
+                            .padding(horizontal = 4.dp)
+                    )
+
+                    // 帧指示器
+                    if (totalFrames > 0) {
+                        Text(
+                            text = "${controller.currentFrameIndex + 1}/$totalFrames",
+                            style = typography.labelMedium,
+                            color = colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+
+                    // 导出动图入口
+                    if (onOpenExporter != null && totalFrames > 0) {
+                        FilledTonalButton(
+                            onClick = {
+                                onUserInteract()
+                                onOpenExporter()
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text("导出动图", style = typography.labelMedium)
+                        }
+                    }
+
+                    // 下载原图/压缩包
+                    FilledTonalIconButton(
+                        onClick = {
+                            onUserInteract()
+                            onDownload()
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(painterResource(Res.drawable.download), contentDescription = "下载原包")
+                    }
+
+                    // 关闭
+                    FilledTonalIconButton(
+                        onClick = onClose,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
+                    }
+                }
+            }
+        }
+
+        // 底部 Expressive 悬浮播放控制台
+        AnimatedVisibility(
+            visible = visible && totalFrames > 0,
+            enter = fadeIn() + slideInVertically { it },
+            exit = fadeOut() + slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
+                contentColor = colorScheme.onSurface,
+                tonalElevation = 5.dp,
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .padding(bottom = 20.dp, start = 20.dp, end = 20.dp)
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // 进度条与当前帧快速拖拽
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "${controller.currentFrameIndex + 1}",
+                            style = typography.labelSmall,
+                            modifier = Modifier.width(36.dp)
+                        )
+                        Slider(
+                            value = controller.currentFrameIndex.toFloat(),
+                            onValueChange = {
+                                onUserInteract()
+                                controller.seekTo(it.toInt())
+                            },
+                            valueRange = 0f..(totalFrames - 1).coerceAtLeast(0).toFloat(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "$totalFrames 帧",
+                            style = typography.labelSmall,
+                            color = colorScheme.outline,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
+
+                    // 播放控制器（单帧进退、播放/暂停、倍速、循环）
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            // 单帧后退
+                            FilledTonalIconButton(
+                                onClick = {
+                                    onUserInteract()
+                                    controller.stepBackward()
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Text("⏮", style = typography.bodyMedium)
+                            }
+
+                            // 播放 / 暂停
+                            FilledIconButton(
+                                onClick = {
+                                    onUserInteract()
+                                    controller.togglePlay()
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Text(
+                                    text = if (controller.isPlaying) "⏸" else "▶",
+                                    style = typography.titleMedium,
+                                    color = colorScheme.onPrimary
+                                )
+                            }
+
+                            // 单帧前进
+                            FilledTonalIconButton(
+                                onClick = {
+                                    onUserInteract()
+                                    controller.stepForward()
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Text("⏭", style = typography.bodyMedium)
+                            }
+
+                            // 循环切换
+                            FilterChip(
+                                selected = controller.isLooping,
+                                onClick = {
+                                    onUserInteract()
+                                    controller.toggleLoop()
+                                },
+                                label = { Text(if (controller.isLooping) "循环" else "单次") },
+                                modifier = Modifier.height(32.dp)
+                            )
+                        }
+
+                        // 倍速选择
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(0.5f, 1.0f, 1.5f, 2.0f).forEach { speed ->
+                                val isSelected = controller.speedMultiplier == speed
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (isSelected) colorScheme.primary else colorScheme.surfaceContainerHighest,
+                                    contentColor = if (isSelected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                                    onClick = {
+                                        onUserInteract()
+                                        controller.setSpeed(speed)
+                                    },
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text(
+                                        text = "${speed}x",
+                                        style = typography.labelSmall.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
