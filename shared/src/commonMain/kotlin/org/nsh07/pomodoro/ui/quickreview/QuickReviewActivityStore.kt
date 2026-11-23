@@ -19,8 +19,16 @@ internal class QuickReviewActivityStore(
         trackSync: Boolean = true,
         decision: Pair<QuickReviewMedia, Long>? = null,
         reset: QuickReviewResetScope? = null,
+        resetWork: Pair<QuickReviewMedia, Long>? = null,
         transform: (QuickReviewAccountSnapshot) -> QuickReviewAccountSnapshot
-    ) = persistence.updateAccount(accountId, trackSync, decision, reset, transform)
+    ) = persistence.updateAccount(
+        accountId = accountId,
+        trackSync = trackSync,
+        decision = decision,
+        reset = reset,
+        resetWork = resetWork,
+        transform = transform
+    )
 
     internal fun mergeCloudMarks(
         accountId: Long,
@@ -171,6 +179,30 @@ internal class QuickReviewActivityStore(
             putState(account, result, media)
         }
         return result
+    }
+
+    fun markUnread(
+        accountId: Long?,
+        workId: Long,
+        media: QuickReviewMedia = QuickReviewMedia.ILLUSTRATIONS,
+        at: Long = now()
+    ) {
+        updateAccount(accountId, resetWork = media to workId) { account ->
+            val old = account.stateFor(workId, media)
+            putState(
+                account,
+                old.copy(
+                    status = QuickReviewReadState.UNREAD,
+                    lastPage = 0,
+                    seenPages = emptySet(),
+                    ignoreBookmarkRead = true,
+                    decisionVersion = null,
+                    updatedAt = at,
+                    revision = old.revision + 1
+                ),
+                media
+            )
+        }
     }
 
     fun undo(token: QuickReviewUndoToken): Boolean {

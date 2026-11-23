@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.ptilo.core.application.recall.RecallActivityUseCases
+import org.ptilo.core.domain.recall.RecallItemKey
 import org.ptilo.core.application.statistics.StatisticsUseCases
 
 // All accounts share one file. Settings, the timeline and the reviewer must not overwrite each other.
@@ -39,8 +41,11 @@ internal suspend fun <T> quickReviewTransaction(block: (QuickReviewStore) -> T):
 internal suspend fun recordReviewImage(accountId: Long?, workId: Long, page: Int) =
     recordReadVisit(accountId, workId, page, QuickReviewMedia.ILLUSTRATIONS)
 
+private val recallVisits = RecallActivityUseCases(LegacyQuickReviewActivityStoreAdapter())
+
 private suspend fun recordReadVisit(accountId: Long?, workId: Long, page: Int, media: QuickReviewMedia) {
-    quickReviewTransaction { if (it.recordSeenPage(accountId, workId, page, media)) invalidateReviewMarks() }
+    val key = if (media == QuickReviewMedia.NOVELS) RecallItemKey.novel(workId) else RecallItemKey.artwork(workId)
+    recallVisits.recordSeenPage(accountId, key, page)
 }
 
 /** A confirmed bookmark must survive the screen closing immediately after the request. */
@@ -57,10 +62,24 @@ internal fun ObserveReadVisit(
     accountId: Long? = LocalNovelNavigation.current?.accountId,
     onFailure: (String) -> Unit = {}
 ) {
-    if (LocalInspectionMode.current || !LocalWorkspaceActive.current || workId <= 0) return
+    if (workId <= 0) return
+    ObserveReadVisit(
+        if (media == QuickReviewMedia.NOVELS) RecallItemKey.novel(workId) else RecallItemKey.artwork(workId),
+        page, accountId, onFailure
+    )
+}
+
+@Composable
+internal fun ObserveReadVisit(
+    itemKey: RecallItemKey,
+    page: Int = 0,
+    accountId: Long? = LocalNovelNavigation.current?.accountId,
+    onFailure: (String) -> Unit = {}
+) {
+    if (LocalInspectionMode.current || !LocalWorkspaceActive.current) return
     val report by rememberUpdatedState(onFailure)
-    LaunchedEffect(accountId, workId, page, media) {
-        try { recordReadVisit(accountId, workId, page, media) }
+    LaunchedEffect(accountId, itemKey, page) {
+        try { recallVisits.recordSeenPage(accountId, itemKey, page) }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { report("已读状态未能保存") }
     }

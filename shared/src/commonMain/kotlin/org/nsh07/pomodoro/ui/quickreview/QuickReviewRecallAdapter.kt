@@ -15,24 +15,13 @@ import org.ptilo.core.domain.recall.RecallSession
 import org.ptilo.core.domain.recall.RecallSessionStore
 import org.ptilo.core.domain.recall.RecallUndoToken
 
-// 进程级共享状态：适配器实例会被反复重建，作用域状态必须比实例活得更久。
-private val sharedScopedStates = HashMap<String, RecallItemState>()
-private val sharedEventLog = ArrayList<RecallEvent>()
-private val sharedSessions = LinkedHashMap<String, RecallSession>()
-private val sharedBatchesByAccount = HashMap<String, MutableList<RecallBatch>>()
-private val sharedBatchIndexByAccount = HashMap<String, Int>()
-
 /**
  * 复用现有 `QuickReviewStore` 的持久化、云端同步、撤销令牌与 `.bak` 损坏恢复能力，
  * 同时为 `SOURCE` / `SESSION` 作用域与 `artist` 等新内容类型提供独立的活动状态存储。
  *
- * 作用域状态保存在进程级单例中：`RecallEngine` 会按需重建，若每次新建实例，
- * 非 `GLOBAL` 作用域的已读/跳过状态会随实例一起丢失。
+ * 读改写通过同一份快照锁完成，不依赖 Adapter 实例的生命周期。
  */
 internal class LegacyQuickReviewActivityStoreAdapter : RecallActivityStore {
-    private val scopedMutex = Mutex()
-    private val scopedStates: HashMap<String, RecallItemState> = sharedScopedStates
-    private val eventLog: ArrayList<RecallEvent> = sharedEventLog
     private fun scopedBucketKey(
         accountId: Long?,
         itemKey: RecallItemKey,
@@ -88,12 +77,7 @@ internal class LegacyQuickReviewActivityStoreAdapter : RecallActivityStore {
     )
 
     override suspend fun record(event: RecallEvent) {
-        scopedMutex.withLock {
-            eventLog.add(event)
-            if (eventLog.size > 2_000) {
-                eventLog.subList(0, eventLog.size - 2_000).clear()
-            }
-        }
+        quickReviewTransaction { it.appendRecallEvent(event.accountId, event) }
     }
 
     override suspend fun getReadState(
@@ -110,8 +94,8 @@ internal class LegacyQuickReviewActivityStoreAdapter : RecallActivityStore {
                 (store.marks(accountId, media)[id] ?: QuickReviewWorkState(id)).toRecallState(itemKey)
             }
         }
-        return scopedMutex.withLock {
-            scopedStates[scopedBucketKey(accountId, itemKey, scope, sourceId, sessionId)] ?: RecallItemState(itemKey)
+        return quickReviewTransaction {
+            it.recallActivityState(accountId, scopedBucketKey(accountId, itemKey, scope, sourceId, sessionId), itemKey)
         }
     }
 
@@ -133,17 +117,17 @@ internal class LegacyQuickReviewActivityStoreAdapter : RecallActivityStore {
                     art.mapKeys { RecallItemKey.artwork(it.key) } + nov.mapKeys { RecallItemKey.novel(it.key) }
                 }
             } else emptyMap()
-            return scopedMutex.withLock {
+            return quickReviewTransaction { store ->
                 itemKeys.associateWith { key ->
                     legacyMarks[key]?.toRecallState(key)
-                        ?: scopedStates[scopedBucketKey(accountId, key, scope, sourceId, sessionId)]
+                        ?: store.recallActivityState(accountId, scopedBucketKey(accountId, key, scope, sourceId, sessionId), key)
                         ?: RecallItemState(key)
                 }
             }
         }
-        return scopedMutex.withLock {
+        return quickReviewTransaction { store ->
             itemKeys.associateWith { key ->
-                scopedStates[scopedBucketKey(accountId, key, scope, sourceId, sessionId)] ?: RecallItemState(key)
+                store.recallActivityState(accountId, scopedBucketKey(accountId, key, scope, sourceId, sessionId), key)
             }
         }
     }
@@ -165,16 +149,17 @@ internal class LegacyQuickReviewActivityStoreAdapter : RecallActivityStore {
                 changed
             }
         }
-        return scopedMutex.withLock {
+        return quickReviewTransaction { store ->
             val key = scopedBucketKey(accountId, itemKey, scope, sourceId, sessionId)
-            val old = scopedStates[key] ?: RecallItemState(itemKey)
-            if (page < 0 || page in old.seenPages) return@withLock false
-            scopedStates[key] = old.copy(
+            val old = store.recallActivityState(accountId, key, itemKey)
+            if (page < 0 || page in old.seenPages) return@quickReviewTransaction false
+            val updated = old.copy(
                 seenPages = old.seenPages + page,
                 status = if (old.status == RecallReadState.UNREAD) RecallReadState.VIEWED else old.status,
                 updatedAt = currentTimeMillis(),
                 revision = old.revision + 1
             )
+            store.setRecallActivityState(accountId, key, updated)
             true
         }
     }
@@ -202,11 +187,11 @@ internal class LegacyQuickReviewActivityStoreAdapter : RecallActivityStore {
                 expectedRevision = token.expectedRevision
             )
         }
-        return scopedMutex.withLock {
+        return quickReviewTransaction { store ->
             val key = scopedBucketKey(accountId, itemKey, scope, sourceId, sessionId)
-            val old = scopedStates[key] ?: RecallItemState(itemKey)
+            val old = store.recallActivityState(accountId, key, itemKey)
             val next = old.copy(status = RecallReadState.READ, updatedAt = currentTimeMillis(), revision = old.revision + 1)
-            scopedStates[key] = next
+            store.setRecallActivityState(accountId, key, next)
             RecallUndoToken(accountId, itemKey, scope, sourceId, sessionId, old, next.revision)
         }
     }
@@ -225,11 +210,11 @@ internal class LegacyQuickReviewActivityStoreAdapter : RecallActivityStore {
                 store.markSkipped(accountId, id, media = media).also { invalidateReviewMarks() }.toRecallState(itemKey)
             }
         }
-        return scopedMutex.withLock {
+        return quickReviewTransaction { store ->
             val key = scopedBucketKey(accountId, itemKey, scope, sourceId, sessionId)
-            val old = scopedStates[key] ?: RecallItemState(itemKey)
+            val old = store.recallActivityState(accountId, key, itemKey)
             val next = old.copy(status = RecallReadState.SKIPPED, updatedAt = currentTimeMillis(), revision = old.revision + 1)
-            scopedStates[key] = next
+            store.setRecallActivityState(accountId, key, next)
             next
         }
     }
@@ -241,8 +226,27 @@ internal class LegacyQuickReviewActivityStoreAdapter : RecallActivityStore {
         sourceId: String?,
         sessionId: String?
     ) {
-        scopedMutex.withLock {
-            scopedStates.remove(scopedBucketKey(accountId, itemKey, scope, sourceId, sessionId))
+        if (isLegacyGlobalWork(itemKey, scope)) {
+            val id = itemKey.contentId.toLong()
+            val media = itemKey.toLegacyMedia()
+            quickReviewTransaction {
+                it.markUnread(accountId, id, media)
+                invalidateReviewMarks()
+            }
+            return
+        }
+        quickReviewTransaction { store ->
+            val key = scopedBucketKey(accountId, itemKey, scope, sourceId, sessionId)
+            val old = store.recallActivityState(accountId, key, itemKey)
+            val unread = old.copy(
+                status = RecallReadState.UNREAD,
+                lastPage = 0,
+                seenPages = emptySet(),
+                ignoreBookmarkRead = true,
+                updatedAt = currentTimeMillis(),
+                revision = old.revision + 1
+            )
+            store.setRecallActivityState(accountId, key, unread)
         }
     }
 
@@ -261,11 +265,14 @@ internal class LegacyQuickReviewActivityStoreAdapter : RecallActivityStore {
                 store.undo(legacyToken).also { if (it) invalidateReviewMarks() }
             }
         }
-        return scopedMutex.withLock {
+        return quickReviewTransaction { store ->
             val key = scopedBucketKey(token.accountId, token.key, token.scope, token.sourceId, token.sessionId)
-            val current = scopedStates[key] ?: RecallItemState(token.key)
-            if (current.revision != token.expectedRevision) return@withLock false
-            scopedStates[key] = token.previous.copy(revision = current.revision + 1, updatedAt = currentTimeMillis())
+            val current = store.recallActivityState(token.accountId, key, token.key)
+            if (current.revision != token.expectedRevision) return@quickReviewTransaction false
+            store.setRecallActivityState(
+                token.accountId, key,
+                token.previous.copy(revision = current.revision + 1, updatedAt = currentTimeMillis())
+            )
             true
         }
     }
@@ -275,8 +282,8 @@ internal class LegacyQuickReviewActivityStoreAdapter : RecallActivityStore {
         sourceId: String?,
         sessionId: String?,
         limit: Int
-    ): List<RecallEvent> = scopedMutex.withLock {
-        eventLog.asReversed().asSequence()
+    ): List<RecallEvent> = quickReviewTransaction { store ->
+        store.recallEvents(accountId).asReversed().asSequence()
             .filter { it.accountId == accountId }
             .filter { sourceId == null || it.sourceId == sourceId }
             .filter { sessionId == null || it.sessionId == sessionId }
@@ -287,75 +294,31 @@ internal class LegacyQuickReviewActivityStoreAdapter : RecallActivityStore {
 
 internal class LegacyQuickReviewSessionStoreAdapter : RecallSessionStore {
     private val mutex = Mutex()
-    private val sessions: LinkedHashMap<String, RecallSession> = sharedSessions
-    private val batchesByAccount: HashMap<String, MutableList<RecallBatch>> = sharedBatchesByAccount
-    private val batchIndexByAccount: HashMap<String, Int> = sharedBatchIndexByAccount
-    private fun accountBucket(accountId: Long?): String = quickReviewAccountKey(accountId)
 
     override suspend fun saveSession(session: RecallSession) {
-        mutex.withLock { sessions[session.sessionId] = session }
+        mutex.withLock { quickReviewTransaction { it.saveRecallSession(session) } }
     }
 
     override suspend fun getSession(sessionId: String): RecallSession? =
-        mutex.withLock { sessions[sessionId] }
+        mutex.withLock { quickReviewTransaction { it.recallSession(sessionId) } }
 
     override suspend fun listSessions(accountId: Long?, sourceId: String?, limit: Int): List<RecallSession> =
-        mutex.withLock {
-            sessions.values.asSequence()
-                .filter { it.accountId == accountId && (sourceId == null || it.sourceId == sourceId) }
-                .sortedByDescending { it.updatedAt }
-                .take(limit)
-                .toList()
-        }
+        mutex.withLock { quickReviewTransaction { it.recallSessions(accountId, sourceId, limit) } }
 
     override suspend fun saveBatch(batch: RecallBatch) {
-        mutex.withLock {
-            val key = accountBucket(batch.accountId)
-            val list = batchesByAccount.getOrPut(key) { mutableListOf() }
-            val currentIdx = batchIndexByAccount[key] ?: -1
-            if (currentIdx in list.indices && currentIdx < list.lastIndex) {
-                list.subList(currentIdx + 1, list.size).clear()
-            }
-            list.add(batch)
-            if (list.size > 20) list.removeAt(0)
-            batchIndexByAccount[key] = list.lastIndex
-        }
+        mutex.withLock { quickReviewTransaction { it.saveRecallBatch(batch) } }
     }
 
     override suspend fun currentBatch(accountId: Long?, sessionId: String?): RecallBatch? =
-        mutex.withLock {
-            val key = accountBucket(accountId)
-            val list = batchesByAccount[key] ?: return@withLock null
-            val idx = batchIndexByAccount[key] ?: return@withLock null
-            list.getOrNull(idx)?.takeIf { sessionId == null || it.sessionId == sessionId }
-        }
+        mutex.withLock { quickReviewTransaction { it.currentRecallBatch(accountId, sessionId) } }
 
     override suspend fun previousBatch(accountId: Long?, sessionId: String?): RecallBatch? =
-        mutex.withLock {
-            val key = accountBucket(accountId)
-            val list = batchesByAccount[key] ?: return@withLock null
-            val idx = batchIndexByAccount[key] ?: -1
-            val nextIdx = when {
-                idx > 0 -> idx - 1
-                idx == -1 && list.isNotEmpty() -> list.lastIndex
-                else -> return@withLock null
-            }
-            batchIndexByAccount[key] = nextIdx
-            list.getOrNull(nextIdx)?.takeIf { sessionId == null || it.sessionId == sessionId }
-        }
+        mutex.withLock { quickReviewTransaction { it.previousRecallBatch(accountId, sessionId) } }
 
     override suspend fun nextSavedBatch(accountId: Long?, sessionId: String?): RecallBatch? =
-        mutex.withLock {
-            val key = accountBucket(accountId)
-            val list = batchesByAccount[key] ?: return@withLock null
-            val idx = batchIndexByAccount[key] ?: -1
-            if (idx < 0 || idx >= list.lastIndex) return@withLock null
-            val nextIdx = idx + 1
-            batchIndexByAccount[key] = nextIdx
-            list.getOrNull(nextIdx)?.takeIf { sessionId == null || it.sessionId == sessionId }
-        }
+        mutex.withLock { quickReviewTransaction { it.nextRecallBatch(accountId, sessionId) } }
 
     override suspend fun clearCurrentBatch(accountId: Long?, sessionId: String?) {
-        mutex.withLock { batchIndexByAccount[accountBucket(accountId)] = -1 }
+        mutex.withLock { quickReviewTransaction { it.clearRecallBatch(accountId) } }
     }
 }

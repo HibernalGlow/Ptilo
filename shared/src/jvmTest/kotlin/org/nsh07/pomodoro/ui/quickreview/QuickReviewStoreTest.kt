@@ -5,6 +5,17 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.PagedResult
 import org.ptilo.core.domain.PlatformFileSystem
 import org.ptilo.core.domain.defaultPlatformFileSystem
+import org.ptilo.core.domain.recall.RecallBatch
+import org.ptilo.core.domain.recall.RecallContentTypes
+import org.ptilo.core.domain.recall.RecallEvent
+import org.ptilo.core.domain.recall.RecallEventType
+import org.ptilo.core.domain.recall.RecallItem
+import org.ptilo.core.domain.recall.RecallItemKey
+import org.ptilo.core.domain.recall.RecallItemSnapshot
+import org.ptilo.core.domain.recall.RecallItemState
+import org.ptilo.core.domain.recall.RecallReadScope
+import org.ptilo.core.domain.recall.RecallReadState
+import org.ptilo.core.domain.recall.RecallSession
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -418,6 +429,46 @@ class QuickReviewStoreTest {
         assertEquals(review, b.mergeCloudReview(42, review))
         assertEquals(marks, b.mergeCloudMarks(42, marks))
     } }
+
+    @Test
+    fun `recall activities sessions and batches survive reopening per account`() = withDisk { fs ->
+        val key = RecallItemKey.artist(71)
+        val session = RecallSession("session-1", "ranking.artists", 42L)
+        val item = RecallItem("ranking.artists:artist:71", key, RecallItemSnapshot("Artist 71"))
+        val batch = RecallBatch("recall-batch-1", session.sessionId, session.sourceId, 42L, listOf(item))
+        val state = RecallItemState(key, RecallReadState.VIEWED, seenPages = setOf(0), revision = 3)
+        val event = RecallEvent(42L, session.sourceId, session.sessionId, key, RecallEventType.VIEW)
+        val bucket = "42|source:ranking.artists|artist:71"
+
+        val store = QuickReviewStore(fs)
+        store.setRecallActivityState(42L, bucket, state)
+        store.appendRecallEvent(42L, event)
+        store.saveRecallSession(session)
+        store.saveRecallBatch(batch)
+
+        val reopened = QuickReviewStore(fs)
+        assertEquals(state, reopened.recallActivityState(42L, bucket, key))
+        assertEquals(listOf(event), reopened.recallEvents(42L))
+        assertEquals(session, reopened.recallSession(session.sessionId))
+        assertEquals(batch, reopened.currentRecallBatch(42L, session.sessionId))
+        assertEquals(null, reopened.recallActivityState(7L, bucket, key).takeIf { it.status != RecallReadState.UNREAD })
+        assertEquals(RecallContentTypes.ARTIST, reopened.currentRecallBatch(42L, null)?.items?.single()?.key?.contentType)
+    }
+
+    @Test
+    fun `extended recall state uses the existing backup recovery path`() = withDisk { fs ->
+        val first = RecallItemKey.artist(81)
+        val second = RecallItemKey.artist(82)
+        val store = QuickReviewStore(fs)
+        store.setRecallActivityState(1L, "first", RecallItemState(first, RecallReadState.READ))
+        store.setRecallActivityState(1L, "second", RecallItemState(second, RecallReadState.SKIPPED))
+        val statePath = fs.joinPath(fs.joinPath(fs.defaultConfigDir(), "quick-review-v1"), "state.json")
+        fs.writeText(statePath, "{broken")
+
+        val restored = QuickReviewStore(fs)
+        assertEquals(RecallReadState.READ, restored.recallActivityState(1L, "first", first).status)
+        assertEquals(RecallReadState.UNREAD, restored.recallActivityState(1L, "second", second).status)
+    }
 
     private fun withDisk(block: (PlatformFileSystem) -> Unit) {
         val directory = createTempDirectory("ptilo-quick-review").toFile()

@@ -42,6 +42,7 @@ internal fun QuickReviewAccountSnapshot.trackLocalReadingChange(
     old: QuickReviewAccountSnapshot,
     decision: Pair<QuickReviewMedia, Long>?,
     reset: QuickReviewResetScope?,
+    resetWork: Pair<QuickReviewMedia, Long>?,
     now: () -> Long,
     newId: () -> String
 ): QuickReviewAccountSnapshot {
@@ -115,6 +116,20 @@ internal fun QuickReviewAccountSnapshot.trackLocalReadingChange(
         nextNovels = applyClear(QuickReviewMedia.NOVELS)
         // Keep the local clock strictly ahead of the SKIP re-stamp above.
         metadata = metadata.copy(tick = clear.tick + 1, counter = 0)
+    }
+
+    if (resetWork != null) {
+        val clear = stamp()
+        val (media, id) = resetWork
+        fun markCleared(states: List<QuickReviewWorkState>): List<QuickReviewWorkState> = states.map { state ->
+            if (state.workId == id) state.copy(
+                version = clear,
+                clearedStamp = clear,
+                decisionVersion = null
+            ) else state
+        }
+        if (media == QuickReviewMedia.NOVELS) nextNovels = markCleared(nextNovels)
+        else nextWorks = markCleared(nextWorks)
     }
 
     if (decision == null) return copy(works = nextWorks, novels = nextNovels, sync = metadata)
