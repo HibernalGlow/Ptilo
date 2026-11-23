@@ -292,8 +292,8 @@ internal fun DetailExpandToggleChip(
 
 /**
  * 作品详情页标签胶囊。交互：
- * - 点击 = 搜索该标签（[onClick]）。
- * - 桌面悬停浮出复制按钮；任意平台长按胶囊直接复制，复制后短暂显示对勾反馈。
+ * - 普通模式：点击 = 搜索该标签（[onClick]）；桌面悬停浮出复制按钮；任意平台长按胶囊直接复制，复制后短暂显示对勾反馈。
+ * - 组合搜索多选模式（[selectable] = true）：点击 = 切换选中态（[selected]），展示对勾与高亮容器色。
  * - 复制内容取 [copyText]（默认即显示文本），调用方可传入不带 `#` 的原始标签名。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
@@ -302,7 +302,9 @@ internal fun DetailExpressiveTagChip(
     tag: String,
     onClick: () -> Unit,
     copyText: String = tag,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectable: Boolean = false,
+    selected: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -322,15 +324,33 @@ internal fun DetailExpressiveTagChip(
     }
 
     val bgColor by animateColorAsState(
-        targetValue = if (isHovered) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh,
+        targetValue = when {
+            selectable && selected -> colorScheme.primaryContainer
+            isHovered -> colorScheme.primaryContainer
+            else -> colorScheme.surfaceContainerHigh
+        },
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "detail_tag_bg"
     )
     val fgColor by animateColorAsState(
-        targetValue = if (isHovered) colorScheme.onPrimaryContainer else colorScheme.onSurface,
+        targetValue = when {
+            selectable && selected -> colorScheme.onPrimaryContainer
+            isHovered -> colorScheme.onPrimaryContainer
+            else -> colorScheme.onSurface
+        },
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "detail_tag_fg"
     )
+    val border = when {
+        selectable && selected -> BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.72f))
+        selectable -> BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
+        else -> null
+    }
+    val semanticsText = if (selectable) {
+        "标签 $tag，${if (selected) "已选中" else "未选中"}，点击${if (selected) "取消选择" else "加入组合搜索"}"
+    } else {
+        "标签 $tag，长按复制，点击搜索"
+    }
 
     Surface(
         modifier = modifier
@@ -340,21 +360,40 @@ internal fun DetailExpressiveTagChip(
                 onClick = onClick,
                 onLongClick = { copyTag() }
             )
-            .semantics { contentDescription = "标签 $tag，长按复制，点击搜索" },
+            .semantics { contentDescription = semanticsText },
         shape = CircleShape,
         color = bgColor,
-        contentColor = fgColor
+        contentColor = fgColor,
+        border = border
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
         ) {
-            Text(
-                text = "#",
-                style = typography.labelSmall,
-                color = if (isHovered) fgColor else colorScheme.primary
-            )
+            AnimatedContent(
+                targetState = selectable && selected,
+                transitionSpec = {
+                    (fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec(), initialScale = 0.75f))
+                        .togetherWith(fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec(), targetScale = 0.75f))
+                },
+                label = "detail_tag_prefix"
+            ) { isChecked ->
+                if (isChecked) {
+                    Icon(
+                        painter = painterResource(Res.drawable.check),
+                        contentDescription = null,
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                } else {
+                    Text(
+                        text = "#",
+                        style = typography.labelSmall,
+                        color = if (isHovered) fgColor else colorScheme.primary
+                    )
+                }
+            }
             Text(
                 text = tag,
                 modifier = Modifier.widthIn(max = 160.dp),
@@ -363,7 +402,7 @@ internal fun DetailExpressiveTagChip(
                 overflow = TextOverflow.Ellipsis
             )
             AnimatedVisibility(
-                visible = isHovered || justCopied,
+                visible = (!selectable && isHovered) || justCopied,
                 enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
                 exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec())
             ) {
