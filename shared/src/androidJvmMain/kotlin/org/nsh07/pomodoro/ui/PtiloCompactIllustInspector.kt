@@ -577,8 +577,18 @@ internal fun FitInspectorArtwork(
     illust: IllustSummaryDto,
     settings: PtiloSettings,
     modifier: Modifier,
-    placeholderUrl: String? = null
+    placeholderUrl: String? = null,
+    pageIndex: Int = 0
 ) {
+    // 仅有第 1 页参与共享元素：瀑布流卡片只持有封面，翻到后续页时不再强行匹配。
+    val sharedModifier = if (pageIndex == 0) {
+        modifier.ptiloSharedArtwork(
+            artworkId = illust.id,
+            clipShape = shapes.largeIncreased
+        )
+    } else {
+        modifier
+    }
     PtiloAsyncImage(
         url = url.ifBlank { placeholderUrl ?: illust.previewUrl },
         settings = settings,
@@ -587,7 +597,7 @@ internal fun FitInspectorArtwork(
         // previewUrl 是第 1 页的缩略图；仅首页或 URL 为空占位时用作占位
         placeholderUrl = placeholderUrl ?: if (url.isBlank()) illust.previewUrl else null,
         backgroundColor = Color.Transparent,
-        modifier = modifier
+        modifier = sharedModifier
     )
 }
 

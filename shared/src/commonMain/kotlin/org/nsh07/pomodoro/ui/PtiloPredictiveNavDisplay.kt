@@ -1,13 +1,12 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -56,6 +55,8 @@ internal fun <T : Any> PtiloPredictiveNavDisplay(
 ) {
     require(backStack.isNotEmpty()) { "Navigation back stack cannot be empty" }
 
+    val motion = motionScheme
+
     if (!predictiveEnabled) {
         PtiloPlatformBackHandler(
             enabled = backHandlerEnabled && backStack.size > 1,
@@ -66,7 +67,10 @@ internal fun <T : Any> PtiloPredictiveNavDisplay(
             AnimatedContent(
                 targetState = backStack.last(),
                 contentKey = contentKey,
-                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+                transitionSpec = {
+                    fadeIn(motion.defaultEffectsSpec()) togetherWith
+                        fadeOut(motion.fastEffectsSpec())
+                },
                 label = "ptilo_non_predictive_nav",
             ) { current ->
                 entryContent(current)
@@ -75,7 +79,7 @@ internal fun <T : Any> PtiloPredictiveNavDisplay(
         return
     }
 
-    SharedTransitionLayout(modifier = modifier) {
+    PtiloSharedTransitionHost(modifier = modifier) {
         PtiloPredictiveNavDisplayInternal(
             backStack = backStack,
             onBack = onBack,
