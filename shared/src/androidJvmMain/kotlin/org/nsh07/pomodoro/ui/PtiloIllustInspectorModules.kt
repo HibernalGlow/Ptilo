@@ -45,23 +45,33 @@ internal fun InspectorMediaShowcaseModule(
     onOpenViewer: (List<String>, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isMultiPage = illust.pageCount > 1 || urls.size > 1
+    val totalCount = maxOf(illust.pageCount, urls.size, 1)
+    val effectiveUrls = remember(illust.id, urls, totalCount) {
+        if (urls.isNotEmpty()) {
+            urls
+        } else {
+            List(totalCount) { index -> if (index == 0) illust.previewUrl else "" }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shapes.largeIncreased)
     ) {
-        if (urls.size <= 1) {
+        if (!isMultiPage) {
             Surface(
                 shape = shapes.largeIncreased,
                 color = colorScheme.surfaceContainerLowest,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable { onOpenViewer(urls, 0) }
+                    .clickable { onOpenViewer(effectiveUrls, 0) }
             ) {
                 val index = 0
                 val imageModifier = Modifier.fillMaxSize()
                 PtiloAsyncImage(
-                    url = urls[index],
+                    url = effectiveUrls[index],
                     settings = settings,
                     contentDescription = illust.title,
                     contentScale = ContentScale.Fit,
@@ -71,11 +81,10 @@ internal fun InspectorMediaShowcaseModule(
                 )
             }
         } else {
-            // 多图恢复 Material 3 Expressive 浏览条：聚焦页占 84%，相邻图片露出边缘，
-            // 左下角圆点保留页码提示；点露边相邻页先聚焦，再点已聚焦页才查看大图。
+            // 多图恢复 Material 3 Expressive 居中轮播：主图居中大画幅，相邻图片露窄胶囊边
             ExpressiveMediaCarousel(
-                urls = urls,
-                onOpen = { index -> onOpenViewer(urls, index) },
+                urls = effectiveUrls,
+                onOpen = { index -> onOpenViewer(effectiveUrls, index) },
                 onCurrentPageChange = onSelectPage,
                 initialPage = activePageIndex,
                 mode = settings.ptiloExtensions.imageReaderMode.toReaderMode(),
@@ -85,14 +94,15 @@ internal fun InspectorMediaShowcaseModule(
                 radialJson = settings.ptiloExtensions.readerRadialConfigJson,
                 modifier = Modifier.fillMaxSize(),
                 itemShape = shapes.largeIncreased,
+                itemSpacing = 8.dp,
                 itemBackground = colorScheme.surfaceContainerLowest.copy(alpha = 0.55f)
             ) { index, imageModifier ->
                 PtiloAsyncImage(
-                    url = urls[index],
+                    url = effectiveUrls[index].ifBlank { if (index == 0) illust.previewUrl else "" },
                     settings = settings,
-                    contentDescription = "${illust.title} (${index + 1}/${urls.size})",
+                    contentDescription = "${illust.title} (${index + 1}/${effectiveUrls.size})",
                     contentScale = ContentScale.Fit,
-                    placeholderUrl = if (index == 0) illust.previewUrl else null,
+                    placeholderUrl = if (index == 0 || effectiveUrls[index].isBlank()) illust.previewUrl else null,
                     backgroundColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.20f),
                     modifier = imageModifier
                 )

@@ -440,8 +440,14 @@ internal fun IllustMediaShowcase(
     activePageIndex: Int = 0,
     spotlightExpanded: Boolean = false
 ) {
-    val urls = remember(illust.id, pageUrls) {
-        pageUrls.ifEmpty { listOf(illust.previewUrl) }
+    val isMultiPage = illust.pageCount > 1 || pageUrls.size > 1
+    val totalCount = maxOf(illust.pageCount, pageUrls.size, 1)
+    val urls = remember(illust.id, pageUrls, totalCount) {
+        if (pageUrls.isNotEmpty()) {
+            pageUrls
+        } else {
+            List(totalCount) { index -> if (index == 0) illust.previewUrl else "" }
+        }
     }
     val naturalRatio = remember(illust.id, illust.width, illust.height) {
         if (illust.width > 0 && illust.height > 0) {
@@ -449,7 +455,7 @@ internal fun IllustMediaShowcase(
         } else 0.85f
     }
 
-    if (urls.size <= 1) {
+    if (!isMultiPage) {
         LaunchedEffect(illust.id) { onCurrentPageChange(0) }
         val boxModifier = when {
             fillAvailableHeight -> Modifier.fillMaxSize()
@@ -494,14 +500,14 @@ internal fun IllustMediaShowcase(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(pagerHeight)
-                    .clip(shapes.large)
+                    .clip(shapes.largeIncreased)
             ) { index, imageModifier ->
                 PtiloAsyncImage(
-                    url = urls[index],
+                    url = urls[index].ifBlank { if (index == 0) illust.previewUrl else "" },
                     settings = settings,
                     contentDescription = "${illust.title} (${index + 1}/${urls.size})",
                     contentScale = ContentScale.Fit,
-                    placeholderUrl = if (index == 0) illust.previewUrl else null,
+                    placeholderUrl = if (index == 0 || urls[index].isBlank()) illust.previewUrl else null,
                     backgroundColor = Color.Transparent,
                     modifier = imageModifier
                 )
@@ -524,14 +530,16 @@ internal fun IllustMediaShowcase(
                     bindingsJson = settings.ptiloExtensions.readerBindingsJson,
                     radialJson = settings.ptiloExtensions.readerRadialConfigJson,
                     modifier = Modifier.fillMaxSize(),
+                    itemShape = shapes.largeIncreased,
+                    itemSpacing = 8.dp,
                     itemBackground = colorScheme.surfaceContainerLowest.copy(alpha = 0.65f)
                 ) { index, imageModifier ->
                     PtiloAsyncImage(
-                        url = urls[index],
+                        url = urls[index].ifBlank { if (index == 0) illust.previewUrl else "" },
                         settings = settings,
                         contentDescription = "${illust.title} (${index + 1}/${urls.size})",
                         contentScale = ContentScale.Fit,
-                        placeholderUrl = if (index == 0) illust.previewUrl else null,
+                        placeholderUrl = if (index == 0 || urls[index].isBlank()) illust.previewUrl else null,
                         backgroundColor = Color.Transparent,
                         modifier = imageModifier
                     )

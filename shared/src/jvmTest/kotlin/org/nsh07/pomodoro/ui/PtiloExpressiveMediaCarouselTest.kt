@@ -34,9 +34,10 @@ class PtiloExpressiveMediaCarouselTest {
             }
         }
 
-        // The next page only exposes a thin edge, so tap its visible left border.
+        // In M3E Centered Hero Carousel, the peeking page is masked into a capsule.
+        // Tap within its visible masked capsule (around x = 130f).
         onNodeWithTag("media_carousel_page_1").performTouchInput {
-            down(Offset(x = 2f, y = height / 2f))
+            down(Offset(x = 130f, y = height / 2f))
             up()
         }
         waitForIdle()
@@ -63,8 +64,10 @@ class PtiloExpressiveMediaCarouselTest {
             }
         }
 
+        // In M3E Centered Hero Carousel, the peeking page is masked into a capsule.
+        // Tap within its visible masked capsule (around x = 130f).
         onNodeWithTag("media_carousel_page_2").performTouchInput {
-            down(Offset(x = 2f, y = height / 2f))
+            down(Offset(x = 130f, y = height / 2f))
             up()
         }
         waitForIdle()
