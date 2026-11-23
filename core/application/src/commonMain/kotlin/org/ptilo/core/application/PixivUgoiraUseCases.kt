@@ -175,8 +175,8 @@ suspend fun PixivUseCases.exportUgoira(
                     fs.extractZipSafely(tempZipPath, framesDirPath)
                     val rawDelays = meta.frames.map { it.delay }
                     val quantizedDelays = UgoiraTimingQuantizer.quantizeForGif(rawDelays)
-                    val frames = meta.frames.mapIndexed { idx, it ->
-                        UgoiraFrame(file = it.file, delay = quantizedDelays.getOrElse(idx) { it.delay })
+                    val frames = meta.frames.mapIndexed { idx, frame ->
+                        UgoiraFrame(file = frame.file, delay = quantizedDelays.getOrElse(idx) { frame.delay })
                     }
                     val encoded = mediaGateway.encodeGif(framesDirPath, frames, destPath)
                     if (encoded.isFailure) {
