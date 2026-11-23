@@ -468,6 +468,7 @@ object ShaftSettingsCompat {
                 shapeApplyEmptyStates = extObj["shapeApplyEmptyStates"]?.jsonPrimitive?.booleanOrNull ?: true,
                 shapeApplyBadges = extObj["shapeApplyBadges"]?.jsonPrimitive?.booleanOrNull ?: true,
                 shapeApplyMediaAccents = extObj["shapeApplyMediaAccents"]?.jsonPrimitive?.booleanOrNull ?: true,
+                reducedMotion = extObj["reducedMotion"]?.jsonPrimitive?.booleanOrNull ?: false,
                 activeThemePresetId = extObj["activeThemePresetId"]?.jsonPrimitive?.content ?: "preset_lavender",
                 themePresets = extObj["themePresets"]?.let { el ->
                     runCatching { json.decodeFromJsonElement(ListSerializer(ThemePreset.serializer()), el) }.getOrNull()
@@ -825,6 +826,7 @@ object ShaftSettingsCompat {
                     put("shapeApplyEmptyStates", settings.shapeApplyEmptyStates)
                     put("shapeApplyBadges", settings.shapeApplyBadges)
                     put("shapeApplyMediaAccents", settings.shapeApplyMediaAccents)
+                    put("reducedMotion", settings.reducedMotion)
                     settings.mobileDockProfile?.let { put("mobileDockProfile", json.encodeToJsonElement(DockProfile.serializer(), it)) }
                     settings.desktopDockProfile?.let { put("desktopDockProfile", json.encodeToJsonElement(DockProfile.serializer(), it)) }
                     put("workspaceBubblesInBottomDockMobile", settings.workspaceBubblesInBottomDockMobile)

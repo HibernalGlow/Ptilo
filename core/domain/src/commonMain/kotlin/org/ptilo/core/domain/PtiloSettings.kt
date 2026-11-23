@@ -180,6 +180,7 @@ data class PtiloSettings(
     val shapeApplyEmptyStates get() = appearance.shapeApplyEmptyStates
     val shapeApplyBadges get() = appearance.shapeApplyBadges
     val shapeApplyMediaAccents get() = appearance.shapeApplyMediaAccents
+    val reducedMotion get() = appearance.reducedMotion
 
     val bottomBarOrder get() = navigation.bottomBarOrder
     val feedBackToTopFab get() = navigation.feedBackToTopFab

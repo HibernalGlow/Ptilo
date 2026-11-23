@@ -318,7 +318,7 @@ fun LazyListScope.expressiveShapeSystemSection(
 
     // 2. 触发时机选择器
     val timedActive = settings.shapeRandomTrigger == ShapeRandomTrigger.TIMED
-    val mainGroupCount = if (timedActive) 4 else 3
+    val mainGroupCount = if (timedActive) 5 else 4
 
     item {
         SegmentedListItem(
@@ -369,7 +369,7 @@ fun LazyListScope.expressiveShapeSystemSection(
         }
     }
 
-    // 4. 形状变形开关（Spring Polygon Morphing）
+    // 4. 形状变形开关（Spring Polygon Morphing）+ 减弱动态效果
     item {
         ExpressiveSwitchItem(
             checked = settings.shapeMorphEnabled,
@@ -379,6 +379,17 @@ fun LazyListScope.expressiveShapeSystemSection(
             index = if (timedActive) 2 else 1,
             count = mainGroupCount,
             onCheckedChange = { onUpdateSettings(settings.copy(appearance = settings.appearance.copy(shapeMorphEnabled = it))) }
+        )
+    }
+    item {
+        ExpressiveSwitchItem(
+            checked = settings.reducedMotion,
+            icon = Res.drawable.bolt,
+            title = "减弱动态效果 (Reduced Motion)",
+            description = "关闭弹性按压缩放、交错入场与形状形变，将全局动效降级为瞬时切换",
+            index = if (timedActive) 3 else 2,
+            count = mainGroupCount,
+            onCheckedChange = { onUpdateSettings(settings.copy(appearance = settings.appearance.copy(reducedMotion = it))) }
         )
     }
 
@@ -448,7 +459,7 @@ fun LazyListScope.expressiveShapeSystemSection(
                 }
             },
             colors = listItemColors,
-            shapes = if (mainGroupCount == 4) ListItemDefaults.shapes(bottomListItemShape) else segmentedListItemShapes(2, 3)
+            shapes = if (timedActive) ListItemDefaults.shapes(bottomListItemShape) else segmentedListItemShapes(3, 4)
         )
     }
 
