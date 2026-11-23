@@ -6,7 +6,7 @@ import kotlin.test.assertTrue
 class PtiloDetailMediaSpotlightTest {
 
     @Test
-    fun endSpotlightNeverHidesEdgeComponentsOrFillsFullWidth() {
+    fun endSpotlightKeepsPortraitAtTheLargestProportionalFit() {
         val metrics = computeDetailSpotlightMetrics(
             containerWidthDp = 1100f,
             containerHeightDp = 760f,
@@ -17,7 +17,47 @@ class PtiloDetailMediaSpotlightTest {
         )
         assertTrue(metrics.edgePeekDp in 56f..76f, "Edge peek must stay visible and clickable: ${metrics.edgePeekDp}")
         assertTrue(metrics.expandedMediaSizeDp < 1100f - 50f, "Media must not fill 100% of container width")
-        assertTrue(metrics.expandedMediaSizeDp > 640f, "Media should expand beyond normal width")
+        assertTrue(
+            metrics.expandedMediaSizeDp == 640f,
+            "When the image already fits its available height, hover must not enlarge the slot blindly"
+        )
+    }
+
+    @Test
+    fun endSpotlightExpandsLandscapeOnlyToTheAvailableProportionalWidth() {
+        val metrics = computeDetailSpotlightMetrics(
+            containerWidthDp = 1100f,
+            containerHeightDp = 760f,
+            imageAspectRatio = 1.6f,
+            normalMediaSizeDp = 420f,
+            edge = DetailSpotlightEdge.END,
+            gapDp = 12f
+        )
+        assertTrue(metrics.expandedMediaSizeDp > 420f, "Landscape media should grow beyond its normal width")
+        assertTrue(
+            metrics.expandedMediaSizeDp <= 1100f - metrics.edgePeekDp - 12f + 0.01f,
+            "Expanded width must leave the edge strip and gap visible"
+        )
+        assertTrue(
+            metrics.expandedMediaSizeDp <= 760f * 1.6f + 0.01f,
+            "Expanded width must stay within the image's proportional fit"
+        )
+    }
+
+    @Test
+    fun endSpotlightClampsAnOversizedNormalSlotToTheVisibleContainer() {
+        val metrics = computeDetailSpotlightMetrics(
+            containerWidthDp = 360f,
+            containerHeightDp = 420f,
+            imageAspectRatio = 1f,
+            normalMediaSizeDp = 900f,
+            edge = DetailSpotlightEdge.END,
+            gapDp = 8f
+        )
+        assertTrue(
+            metrics.expandedMediaSizeDp <= 360f - metrics.edgePeekDp - 8f + 0.01f,
+            "Spotlight width must never exceed the visible container"
+        )
     }
 
     @Test

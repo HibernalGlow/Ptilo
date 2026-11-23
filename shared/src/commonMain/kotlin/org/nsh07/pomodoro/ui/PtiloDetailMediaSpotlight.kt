@@ -125,16 +125,21 @@ internal fun computeDetailSpotlightMetrics(
         DetailSpotlightEdge.END -> {
             val maxPeek = (safeW * 0.24f).coerceAtLeast(48f)
             val edgePeek = (safeW * 0.09f).coerceIn(56f, 76f).coerceAtMost(maxPeek)
-            val maxExpandedW = (safeW - edgePeek - safeGap).coerceAtLeast(normalMediaSizeDp.coerceAtLeast(120f))
+            val maxExpandedW = (safeW - edgePeek - safeGap).coerceAtLeast(1f)
+            // 横向布局的高度已经受容器限制，图片能安全占用的最大宽度必须先按原图比例反算。
+            // 这样竖图在当前高度已经够用时不会继续把容器无脑撑宽，也不会因超出可视区域而被裁切。
+            val naturalFitW = safeH * ratio
+            val currentW = normalMediaSizeDp.coerceIn(min(120f, maxExpandedW), maxExpandedW)
+            val targetW = max(currentW, min(maxExpandedW, naturalFitW))
             DetailSpotlightMetrics(
                 edgePeekDp = edgePeek,
-                expandedMediaSizeDp = maxExpandedW
+                expandedMediaSizeDp = targetW
             )
         }
         DetailSpotlightEdge.BOTTOM -> {
             val maxPeek = (safeH * 0.22f).coerceAtLeast(48f)
             val edgePeek = (safeH * 0.085f).coerceIn(52f, 68f).coerceAtMost(maxPeek)
-            val maxExpandedH = (safeH - edgePeek - safeGap).coerceAtLeast(120f)
+            val maxExpandedH = (safeH - edgePeek - safeGap).coerceAtLeast(1f)
             val naturalFullWidthH = safeW / ratio
             val targetH = max(
                 normalMediaSizeDp.coerceAtMost(maxExpandedH),
