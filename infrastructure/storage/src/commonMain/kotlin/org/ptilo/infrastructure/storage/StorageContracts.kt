@@ -27,4 +27,5 @@ interface PtiloStorageProvider {
     val recommendationHistoryRepository: org.ptilo.core.domain.RecommendationHistoryRepository
     val presetCollectionRepository: org.ptilo.core.domain.PresetCollectionRepository
     val statisticsRepository: StatisticsRepository
+    val feedProgressRepository: org.ptilo.core.domain.FeedProgressRepository
 }

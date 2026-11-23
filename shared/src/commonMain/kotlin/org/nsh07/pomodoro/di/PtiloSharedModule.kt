@@ -39,6 +39,7 @@ fun ptiloSharedCoreModule(platformName: String) = module {
     single<org.ptilo.core.domain.KeepRepository> { get<PtiloStorageProvider>().keepRepository }
     single<BookmarkStateRepository> { get<PtiloStorageProvider>().bookmarkStateRepository }
     single<org.ptilo.core.domain.RecommendationHistoryRepository> { get<PtiloStorageProvider>().recommendationHistoryRepository }
+    single<org.ptilo.core.domain.FeedProgressRepository> { get<PtiloStorageProvider>().feedProgressRepository }
     single<org.ptilo.core.domain.statistics.StatisticsRepository> { get<PtiloStorageProvider>().statisticsRepository }
     single { org.ptilo.core.application.RecommendationHistoryUseCase(get(), get(), get()) }
     single { org.ptilo.core.application.statistics.StatisticsUseCases(get(), get(), get()) }

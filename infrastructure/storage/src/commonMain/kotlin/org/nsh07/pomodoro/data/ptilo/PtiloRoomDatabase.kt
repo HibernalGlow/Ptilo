@@ -322,13 +322,16 @@ interface PtiloRoomDao {
         PresetSnapshotEntity::class,
         PresetRunEntity::class,
         PresetLeaseEntity::class,
-        PresetRemovalEntity::class
+        PresetRemovalEntity::class,
+        PtiloFeedProgressEntity::class,
+        PtiloFeedProgressTombstoneEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class PtiloRoomDatabase : RoomDatabase() {
     abstract fun ptiloDao(): PtiloRoomDao
+    abstract fun feedProgressDao(): PtiloFeedProgressDao
 }
 
 class RoomPtiloStorageProvider(
@@ -336,6 +339,8 @@ class RoomPtiloStorageProvider(
 ) : PtiloStorageProvider {
 
     private val dao: PtiloRoomDao get() = db.ptiloDao()
+
+    override val feedProgressRepository: org.ptilo.core.domain.FeedProgressRepository = RoomFeedProgressRepository(db)
 
     override val presetCollectionRepository: org.ptilo.core.domain.PresetCollectionRepository = RoomPresetCollectionRepository(db)
 
