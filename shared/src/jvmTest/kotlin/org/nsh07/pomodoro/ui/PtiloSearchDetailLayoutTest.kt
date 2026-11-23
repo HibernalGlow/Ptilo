@@ -90,7 +90,7 @@ class PtiloSearchDetailLayoutTest {
 
         val detail = onNodeWithTag("detail").assertIsDisplayed().getBoundsInRoot()
         val results = onNodeWithTag("results").assertIsDisplayed().getBoundsInRoot()
-        assertEquals(360.dp, detail.width)
+        assertEquals(360.dp, detail.right - detail.left)
         assertEquals(detail.right, results.left)
         onNodeWithTag("results").performTouchInput { click() }
 
@@ -99,7 +99,7 @@ class PtiloSearchDetailLayoutTest {
         val leftResults = onNodeWithTag("results").assertIsDisplayed().getBoundsInRoot()
         assertEquals(leftResults.right, rightDetail.left)
         assertEquals(onNodeWithTag("search-host").getBoundsInRoot().right, rightDetail.right)
-        assertTrue(leftResults.width >= 160.dp, "Even the widest setting must leave room for results")
+        assertTrue(leftResults.right - leftResults.left >= 160.dp, "Even the widest setting must leave room for results")
         onNodeWithTag("results").performTouchInput { click() }
         runOnIdle { assertEquals(2, selectedResults) }
     }
