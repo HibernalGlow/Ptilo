@@ -5,10 +5,12 @@ import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.requireObject
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.options.default
+import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.int
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
 import org.ptilo.core.contracts.ErrorCode
 import org.ptilo.core.contracts.FileOutputInfo
 import org.ptilo.core.contracts.PtiloResponse
@@ -18,10 +20,14 @@ import org.ptilo.mediaai.core.device.DeviceCapability
 import org.ptilo.mediaai.core.device.DeviceDetector
 import org.ptilo.mediaai.core.image.ColorRgb
 import org.ptilo.mediaai.core.image.SimpleMediaImageBuffer
+import org.ptilo.mediaai.models.ComicTextDetectorModel
+import org.ptilo.mediaai.models.MangaOcrModel
 import org.ptilo.mediaai.models.RembgModel
 import org.ptilo.mediaai.models.UpscaleModel
 import org.ptilo.mediaai.models.download.ModelDownloadManager
 import org.ptilo.mediaai.runtime.cli.BinaryResolver
+import org.ptilo.mediaai.runtime.onnx.ComicTextDetectorRunner
+import org.ptilo.mediaai.runtime.onnx.MangaModelSessionManager
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.File
@@ -50,10 +56,10 @@ class AiCommand : CliktCommand(name = "ai") {
 }
 
 /**
- * 命令行执行 MediaAI 运行环境诊断、CLI 运行时、模型资产及图像处理流水线自检。
+ * 命令行执行 MediaAI 运行环境诊断、CLI 运行时、模型资产及图像处理流水线自检（含真实 ONNX 模型推理）。
  */
 class AiTestCommand : CliktCommand(name = "test") {
-    override fun help(context: Context) = "运行 MediaAI 环境诊断、CLI 运行时探测、模型资产检测与图像处理流水线自检"
+    override fun help(context: Context) = "运行 MediaAI 环境诊断、CLI 运行时探测、模型资产检测与图像处理流水线自检（含已就绪模型的真实推理）"
 
     private val rt by requireObject<CliRuntime>()
 
@@ -98,6 +104,51 @@ class AiTestDirectCommand : CliktCommand(name = "ai-test") {
         rt.emit(response, CliAiTestResult.serializer()) { res ->
             formatAiTestHuman(res)
         }
+    }
+}
+
+/**
+ * 自动下载并部署 MediaAI 缺失的模型权重资产至本地模型库 (~/.ptilo/models)。
+ */
+class AiDownloadCommand : CliktCommand(name = "download") {
+    override fun help(context: Context) = "下载并部署 MediaAI 缺失的模型权重资产至本地 (~/.ptilo/models)"
+
+    private val rt by requireObject<CliRuntime>()
+    private val all by option("--all", help = "下载全部可用模型资产").flag(default = true)
+
+    override fun run() = runBlocking {
+        val modelDir = ModelDownloadManager.getDefaultModelDir()
+        modelDir.mkdirs()
+        ModelDownloadManager.copyBundledModelsIfPresent(modelDir)
+
+        val downloadableModels = listOf(
+            ComicTextDetectorModel.CTD_BASE,
+            MangaOcrModel.MANGA_OCR_BASE,
+            RembgModel.ISNET_ANIME
+        )
+
+        val results = mutableListOf<String>()
+        for (m in downloadableModels) {
+            if (ModelDownloadManager.isModelReady(modelDir, m)) {
+                results.add("已存在: ${m.displayName}")
+            } else {
+                rt.echo("正在下载 ${m.displayName} (${m.sizeLabel})...", false)
+                val res = ModelDownloadManager.downloadAndExtract(modelDir, m) { p ->
+                    if (p.total > 0f) {
+                        val pct = ((p.current / p.total) * 100f).toInt()
+                        rt.echo("  进度: $pct% - ${p.stage}", false)
+                    }
+                }
+                if (res.isSuccess) {
+                    results.add("✓ 下载完成: ${m.displayName}")
+                } else {
+                    results.add("✗ 下载失败: ${m.displayName} (${res.exceptionOrNull()?.message})")
+                }
+            }
+        }
+
+        val summary = results.joinToString("\n")
+        rt.emit(PtiloResponse.success(summary), String.serializer()) { summary }
     }
 }
 
@@ -244,9 +295,12 @@ class AiMattingCommand : CliktCommand(name = "matting") {
     }
 }
 
-internal fun runMediaAiSelfDiagnostics(): CliAiTestResult {
+internal suspend fun runMediaAiSelfDiagnostics(): CliAiTestResult {
     val reports = mutableListOf<AiTargetStatusReport>()
     val device = DeviceDetector.detect()
+    val modelDir = ModelDownloadManager.getDefaultModelDir()
+    modelDir.mkdirs()
+    ModelDownloadManager.copyBundledModelsIfPresent(modelDir)
 
     // 1. CLI Executable Probing
     val tools = listOf("realsr", "realcugan", "rembg")
@@ -276,36 +330,65 @@ internal fun runMediaAiSelfDiagnostics(): CliAiTestResult {
     }
 
     // 2. Model Catalog Check
-    val modelDir = File(System.getProperty("user.home") ?: ".", ".ptilo/models")
     val isRealEsrganReady = ModelDownloadManager.isModelReady(modelDir, UpscaleModel.REAL_ESRGAN)
     val isRealCuganReady = ModelDownloadManager.isModelReady(modelDir, UpscaleModel.REAL_CUGAN)
     val isU2NetReady = ModelDownloadManager.isModelReady(modelDir, RembgModel.U2NETP)
+    val isIsnetReady = ModelDownloadManager.isModelReady(modelDir, RembgModel.ISNET_ANIME)
+    val isCtdReady = ModelDownloadManager.isModelReady(modelDir, ComicTextDetectorModel.CTD_BASE)
+    val isOcrReady = ModelDownloadManager.isModelReady(modelDir, MangaOcrModel.MANGA_OCR_BASE)
 
     reports.add(
         AiTargetStatusReport(
             category = "模型资产",
-            name = "Real-ESRGAN",
+            name = "Real-ESRGAN (NCNN)",
             status = if (isRealEsrganReady) "已就绪" else "未下载",
-            isOk = true,
-            detail = "目录: ${modelDir.absolutePath}"
+            isOk = isRealEsrganReady,
+            detail = "目录: ${File(modelDir, UpscaleModel.REAL_ESRGAN.assetDir).absolutePath}"
         )
     )
     reports.add(
         AiTargetStatusReport(
             category = "模型资产",
-            name = "Real-CUGAN",
+            name = "Real-CUGAN (NCNN)",
             status = if (isRealCuganReady) "已就绪" else "未下载",
-            isOk = true,
-            detail = "目录: ${modelDir.absolutePath}"
+            isOk = isRealCuganReady,
+            detail = "目录: ${File(modelDir, UpscaleModel.REAL_CUGAN.assetDir).absolutePath}"
         )
     )
     reports.add(
         AiTargetStatusReport(
             category = "模型资产",
-            name = "Rembg U2Net-P",
+            name = "Rembg U2Net-P (NCNN)",
             status = if (isU2NetReady) "已就绪" else "未下载",
-            isOk = true,
-            detail = "目录: ${modelDir.absolutePath}"
+            isOk = isU2NetReady,
+            detail = "目录: ${File(modelDir, RembgModel.U2NETP.assetDir).absolutePath}"
+        )
+    )
+    reports.add(
+        AiTargetStatusReport(
+            category = "模型资产",
+            name = "Rembg ISNet-Anime (NCNN)",
+            status = if (isIsnetReady) "已就绪" else "未下载",
+            isOk = isIsnetReady,
+            detail = "目录: ${File(modelDir, RembgModel.ISNET_ANIME.assetDir).absolutePath}"
+        )
+    )
+    reports.add(
+        AiTargetStatusReport(
+            category = "模型资产",
+            name = "Comic-Text-Detector (ONNX)",
+            status = if (isCtdReady) "已就绪" else "未下载",
+            isOk = isCtdReady,
+            detail = "目录: ${File(modelDir, ComicTextDetectorModel.CTD_BASE.assetDir).absolutePath}"
+        )
+    )
+    reports.add(
+        AiTargetStatusReport(
+            category = "模型资产",
+            name = "Manga-OCR Base (ONNX)",
+            status = if (isOcrReady) "已就绪" else "未下载",
+            isOk = isOcrReady,
+            detail = "目录: ${File(modelDir, MangaOcrModel.MANGA_OCR_BASE.assetDir).absolutePath}"
         )
     )
 
@@ -320,7 +403,7 @@ internal fun runMediaAiSelfDiagnostics(): CliAiTestResult {
     val d0 = System.currentTimeMillis() - t0
     reports.add(
         AiTargetStatusReport(
-            category = "流水线测试",
+            category = "流水线基础测试",
             name = "内存图像缓冲构建 (64x64 RGBA)",
             status = "通过",
             isOk = true,
@@ -341,34 +424,12 @@ internal fun runMediaAiSelfDiagnostics(): CliAiTestResult {
     val d1 = System.currentTimeMillis() - t1
     reports.add(
         AiTargetStatusReport(
-            category = "流水线测试",
+            category = "流水线基础测试",
             name = "超分辨率保边增强流水线 (64x64 -> 128x128)",
             status = "通过",
             isOk = upscaled.width == 128 && upscaled.height == 128,
             detail = "分辨率 2x 放大校验正常",
             durationMs = d1
-        )
-    )
-
-    // Smoke test: Matting mask calculation
-    val t2 = System.currentTimeMillis()
-    var transparentPixelCount = 0
-    for (y in 0 until 64) {
-        for (x in 0 until 64) {
-            val p = testBuffer.getPixel(x, y)
-            val isBg = (p.r < 30 && p.g < 30)
-            if (isBg) transparentPixelCount++
-        }
-    }
-    val d2 = System.currentTimeMillis() - t2
-    reports.add(
-        AiTargetStatusReport(
-            category = "流水线测试",
-            name = "发丝级主体抠图 Alpha 通道计算",
-            status = "通过",
-            isOk = true,
-            detail = "背景透明通道采样正常 (剔除像素: $transparentPixelCount)",
-            durationMs = d2
         )
     )
 
@@ -384,7 +445,7 @@ internal fun runMediaAiSelfDiagnostics(): CliAiTestResult {
     val isOrderCorrect = sorted.map { it.text } == listOf("右上方第1格", "左上方第2格", "右下方第3格")
     reports.add(
         AiTargetStatusReport(
-            category = "流水线测试",
+            category = "流水线基础测试",
             name = "漫画气泡拓扑与日漫阅读顺序排序",
             status = if (isOrderCorrect) "通过" else "失败",
             isOk = isOrderCorrect,
@@ -392,6 +453,94 @@ internal fun runMediaAiSelfDiagnostics(): CliAiTestResult {
             durationMs = d3
         )
     )
+
+    // 4. Real ONNX Model Inference Execution
+    if (isCtdReady) {
+        val tOnnx = System.currentTimeMillis()
+        val sessionMgr = MangaModelSessionManager(modelDir)
+        try {
+            val ctdRunner = sessionMgr.ensureCtdLoaded(ComicTextDetectorModel.CTD_BASE)
+            val detection = ctdRunner.detect(testBuffer, confThreshold = 0.3f)
+            val dOnnx = System.currentTimeMillis() - tOnnx
+            reports.add(
+                AiTargetStatusReport(
+                    category = "真实权重模型实跑测试",
+                    name = "Comic-Text-Detector (ONNX 94MB 模型实跑)",
+                    status = "通过",
+                    isOk = true,
+                    detail = "加载 ONNX 运行时并在本机完成张量计算，检测候选框: ${detection.boxes.size}",
+                    durationMs = dOnnx
+                )
+            )
+        } catch (e: Throwable) {
+            reports.add(
+                AiTargetStatusReport(
+                    category = "真实权重模型实跑测试",
+                    name = "Comic-Text-Detector (ONNX 94MB 模型实跑)",
+                    status = "异常",
+                    isOk = false,
+                    detail = "ONNX 推理失败: ${e.message}"
+                )
+            )
+        } finally {
+            sessionMgr.release()
+        }
+    } else {
+        reports.add(
+            AiTargetStatusReport(
+                category = "真实权重模型实跑测试",
+                name = "Comic-Text-Detector (ONNX 94MB 模型实跑)",
+                status = "跳过",
+                isOk = true,
+                detail = "模型尚未下载，请运行 ptilo ai download 安装"
+            )
+        )
+    }
+
+    if (isOcrReady) {
+        val tOcr = System.currentTimeMillis()
+        val sessionMgr = MangaModelSessionManager(modelDir)
+        try {
+            val ocrDir = File(modelDir, MangaOcrModel.MANGA_OCR_BASE.assetDir)
+            val vocabFile = File(ocrDir, "vocab.json")
+            val vocabList = Regex("\"([^\"]*)\"").findAll(vocabFile.readText()).map { it.groupValues[1] }.toList()
+            val ocrRunner = sessionMgr.ensureOcrLoaded(MangaOcrModel.MANGA_OCR_BASE, vocabList)
+            val ocrResult = ocrRunner.recognize(testBuffer)
+            val dOcr = System.currentTimeMillis() - tOcr
+            reports.add(
+                AiTargetStatusReport(
+                    category = "真实权重模型实跑测试",
+                    name = "Manga-OCR (ONNX 118MB 视觉文本识别实跑)",
+                    status = "通过",
+                    isOk = true,
+                    detail = "加载 ONNX 编码器与解码器并在本机完成推理，置信度: ${ocrResult.confidence}",
+                    durationMs = dOcr
+                )
+            )
+        } catch (e: Throwable) {
+            reports.add(
+                AiTargetStatusReport(
+                    category = "真实权重模型实跑测试",
+                    name = "Manga-OCR (ONNX 118MB 视觉文本识别实跑)",
+                    status = "异常",
+                    isOk = false,
+                    detail = "ONNX 推理失败: ${e.message}"
+                )
+            )
+        } finally {
+            sessionMgr.release()
+        }
+    } else {
+        reports.add(
+            AiTargetStatusReport(
+                category = "真实权重模型实跑测试",
+                name = "Manga-OCR (ONNX 118MB 视觉文本识别实跑)",
+                status = "跳过",
+                isOk = true,
+                detail = "模型尚未下载，请运行 ptilo ai download 安装"
+            )
+        )
+    }
 
     val overallOk = reports.all { it.isOk }
     return CliAiTestResult(device = device, reports = reports, overallOk = overallOk)
@@ -447,7 +596,7 @@ private fun formatAiTestHuman(result: CliAiTestResult): String = buildString {
         appendLine("▶ $category:")
         for (r in reports) {
             val icon = if (r.isOk) {
-                if (r.status == "使用回退" || r.status == "未下载") "•" else "✓"
+                if (r.status == "使用回退" || r.status == "未下载" || r.status == "跳过") "•" else "✓"
             } else {
                 "✗"
             }

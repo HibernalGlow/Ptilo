@@ -33,7 +33,7 @@ class AiCommandTest {
     }
 
     private fun createRoot() = PtiloRootCommand { JvmPtiloStorageProvider(directory) }.subcommands(
-        AiCommand().subcommands(AiTestCommand(), AiUpscaleCommand(), AiMattingCommand()),
+        AiCommand().subcommands(AiTestCommand(), AiDownloadCommand(), AiUpscaleCommand(), AiMattingCommand()),
         AiTestDirectCommand()
     )
 
@@ -43,7 +43,7 @@ class AiCommandTest {
         val result = root.test("ai test")
         assertEquals(result.output, ExitCodes.SUCCESS, result.statusCode)
         assertTrue(result.output.contains("=== Ptilo MediaAI 诊断与自检 (MediaAI Test) ==="))
-        assertTrue(result.output.contains("流水线测试"))
+        assertTrue(result.output.contains("流水线"))
         assertTrue(result.output.contains("[OK] MediaAI 核心环境与自检功能正常运行"))
     }
 

@@ -14,6 +14,11 @@ import java.util.zip.ZipInputStream
 
 object ModelDownloadManager {
 
+    fun getDefaultModelDir(): File {
+        val home = System.getProperty("user.home") ?: "."
+        return File(home, ".ptilo/models")
+    }
+
     fun isModelReady(baseDir: File, model: DownloadableModel): Boolean {
         val modelDir = File(baseDir, model.assetDir)
         if (!modelDir.exists() || !modelDir.isDirectory) return false
@@ -39,6 +44,30 @@ object ModelDownloadManager {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    /**
+     * 若本地源码或上游中存在打包模型资产，自动同步至 baseDir，避免重复网络下载。
+     */
+    fun copyBundledModelsIfPresent(baseDir: File): Int {
+        val searchRoots = listOf(
+            File("upstream/pixiv-shaft/app/src/main/assets/models"),
+            File("../upstream/pixiv-shaft/app/src/main/assets/models")
+        )
+        var copiedCount = 0
+        for (root in searchRoots) {
+            if (root.exists() && root.isDirectory) {
+                val subDirs = root.listFiles { f -> f.isDirectory } ?: emptyArray()
+                for (sub in subDirs) {
+                    val dest = File(baseDir, sub.name)
+                    if (!dest.exists() || (dest.list()?.isEmpty() == true)) {
+                        sub.copyRecursively(dest, overwrite = false)
+                        copiedCount++
+                    }
+                }
+            }
+        }
+        return copiedCount
+    }
+
     suspend fun downloadAndExtract(
         baseDir: File,
         model: DownloadableModel,
@@ -59,10 +88,28 @@ object ModelDownloadManager {
             val isZip = urlString.endsWith(".zip", ignoreCase = true)
             val tempFile = File(baseDir, "${model.assetDir}_download.part")
 
-            val url = URL(urlString)
-            val connection = url.openConnection() as HttpURLConnection
-            connection.connectTimeout = 15000
-            connection.readTimeout = 30000
+            var currentUrl = urlString
+            var connection: HttpURLConnection
+            var redirectCount = 0
+            while (true) {
+                val url = URL(currentUrl)
+                connection = url.openConnection() as HttpURLConnection
+                connection.setRequestProperty("User-Agent", "Ptilo-MediaAI/1.0")
+                connection.connectTimeout = 15000
+                connection.readTimeout = 30000
+                connection.instanceFollowRedirects = true
+                val responseCode = connection.responseCode
+                if (responseCode in 300..399) {
+                    val location = connection.getHeaderField("Location")
+                        ?: throw IllegalStateException("Redirected with code $responseCode but missing Location header")
+                    currentUrl = location
+                    connection.disconnect()
+                    redirectCount++
+                    if (redirectCount > 5) throw IllegalStateException("Too many redirects: $redirectCount")
+                } else {
+                    break
+                }
+            }
 
             val totalBytes = connection.contentLengthLong
             var downloadedBytes = 0L
