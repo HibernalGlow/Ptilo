@@ -88,10 +88,11 @@ internal fun InspectorRelatedPreview(
     availableHeight: Dp,
     onSelect: (IllustSummaryDto) -> Unit,
     onRetry: () -> Unit,
-    showTitle: Boolean = true
+    showTitle: Boolean = true,
+    initialExpanded: Boolean = false
 ) {
     if (items.isNotEmpty()) {
-        InspectorRelatedPreviewContent(items, availableHeight, onSelect, showTitle) { work ->
+        InspectorRelatedPreviewContent(items, availableHeight, onSelect, showTitle, initialExpanded) { work ->
             PtiloAsyncImage(
                 work.previewUrl, settings, contentDescription = null, contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(), backgroundColor = Color.Transparent

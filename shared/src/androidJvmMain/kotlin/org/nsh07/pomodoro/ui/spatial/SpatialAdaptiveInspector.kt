@@ -46,7 +46,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -83,8 +85,10 @@ import org.nsh07.pomodoro.ui.InspectorTagsModule
 import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarBar
 import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarOverlay
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
+import org.nsh07.pomodoro.ui.ViewerPageThumbsDialog
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
+import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.WorkTagDto
@@ -142,6 +146,7 @@ internal fun SpatialAdaptiveInspector(
     onOpenFileWithProgram: suspend (String?) -> Result<Unit>,
     onMessage: (String?) -> Unit,
     onClose: () -> Unit,
+    pixivUseCases: PixivUseCases? = null,
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER
 ) {
     val scope = rememberCoroutineScope()
@@ -186,12 +191,14 @@ internal fun SpatialAdaptiveInspector(
         label = "spatial_hover_peek_y"
     )
 
+    var showAllPagesGallery by remember(illust.id) { mutableStateOf(false) }
     val bottomScrollState = rememberScrollState()
     val sideScrollState = rememberScrollState()
     LaunchedEffect(illust.id) {
         bottomScrollState.scrollTo(0)
         sideScrollState.scrollTo(0)
     }
+    val artistState = rememberSpatialArtistState(illust, pixivUseCases, onMessage)
 
     fun restoreToFull() {
         scope.launch { expandX.animateTo(0f, spatialSpec) }
@@ -465,7 +472,9 @@ internal fun SpatialAdaptiveInspector(
                             modifier = Modifier.fillMaxSize(),
                             activePageIndex = activePageIndex,
                             // 多图必须保留轮播项底板与描边，这样相邻页面露出边缘才清晰可见
-                            spotlightExpanded = !isMultiPage && geom.stage == ImagePresentationStage.FULL
+                            spotlightExpanded = !isMultiPage && geom.stage == ImagePresentationStage.FULL,
+                            // 空间详情页已配备底部/侧栏缩略图列，隐藏轮播图左下角冗余指示点
+                            showPageDots = false
                         )
                         LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
                     }
@@ -511,88 +520,15 @@ internal fun SpatialAdaptiveInspector(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                             .alpha(geom.thumbnailDockAlpha)
                     ) {
-                        if (isMultiPage) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ExpressiveDetailThumbnailStrip(
-                                    pageUrls = urls,
-                                    activePageIndex = activePageIndex,
-                                    settings = settings,
-                                    onSelectPage = onSelectPage,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                FilledTonalButton(
-                                    onClick = { restoreToFull() },
-                                    shape = CircleShape,
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = colorScheme.primaryContainer,
-                                        contentColor = colorScheme.onPrimaryContainer
-                                    ),
-                                    modifier = Modifier.height(40.dp)
-                                ) {
-                                    Text("展图", style = typography.labelMedium)
-                                }
-                            }
-                        } else {
-                            Surface(
-                                onClick = { restoreToFull() },
-                                shape = CircleShape,
-                                color = colorScheme.surfaceContainer,
-                                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.24f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                    ) {
-                                        PtiloAsyncImage(
-                                            url = urls.first(),
-                                            settings = settings,
-                                            contentDescription = illust.title,
-                                            contentScale = ContentScale.Crop,
-                                            placeholderUrl = illust.previewUrl,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = illust.title.ifBlank { "无题" },
-                                            style = typography.titleSmallEmphasized,
-                                            color = colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "${illust.authorName.ifBlank { "画师 #${illust.authorId}" }} · 点击恢复原图",
-                                            style = typography.labelSmall,
-                                            color = colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = colorScheme.primaryContainer,
-                                        contentColor = colorScheme.onPrimaryContainer
-                                    ) {
-                                        Text(
-                                            text = "恢复",
-                                            style = typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        SpatialThumbnailDockBar(
+                            illust = illust,
+                            urls = urls,
+                            activePageIndex = activePageIndex,
+                            settings = settings,
+                            onSelectPage = onSelectPage,
+                            onRestoreToFull = ::restoreToFull,
+                            onOpenAllPages = { showAllPagesGallery = true }
+                        )
                     }
                 }
 
@@ -665,7 +601,8 @@ internal fun SpatialAdaptiveInspector(
                                         pageUrls = urls,
                                         activePageIndex = activePageIndex,
                                         settings = settings,
-                                        onSelectPage = onSelectPage
+                                        onSelectPage = onSelectPage,
+                                        onOpenAllPages = { showAllPagesGallery = true }
                                     )
                                 }
                             }
@@ -686,6 +623,9 @@ internal fun SpatialAdaptiveInspector(
                                     settings = settings,
                                     spotlightContext = spotlightContext,
                                     showCompactHeader = geom.stage != ImagePresentationStage.THUMBNAIL || isMultiPage,
+                                    artistFollowed = artistState.followed,
+                                    followBusy = artistState.followBusy,
+                                    onToggleFollowArtist = artistState.onToggleFollow,
                                     onOpenArtist = onOpenArtist,
                                     onOpenSeries = onOpenSeries,
                                     onBookmark = onBookmark,
@@ -712,15 +652,30 @@ internal fun SpatialAdaptiveInspector(
                                 }
 
                                 if (expandX.value < 0.25f) {
+                                    val hasAmpleBottomSpace = geom.bottomPanelRect.height >= 340f || geom.stage == ImagePresentationStage.THUMBNAIL
+                                    if (hasAmpleBottomSpace && pixivUseCases != null) {
+                                        PtiloDisableSelection {
+                                            SpatialArtistWorksStrip(
+                                                authorName = illust.authorName,
+                                                works = artistState.works,
+                                                status = artistState.status,
+                                                settings = settings,
+                                                onSelectWork = onSelectRelated,
+                                                onOpenArtist = onOpenArtist,
+                                                onRetry = artistState.onRetryWorks
+                                            )
+                                        }
+                                    }
                                     PtiloDisableSelection {
                                         InspectorRelatedPreview(
                                             items = relatedItems,
                                             status = relatedStatus,
                                             settings = settings,
-                                            availableHeight = 116.dp,
+                                            availableHeight = if (hasAmpleBottomSpace) 260.dp else 116.dp,
                                             onSelect = onSelectRelated,
                                             onRetry = onRetryRelated,
-                                            showTitle = true
+                                            showTitle = true,
+                                            initialExpanded = hasAmpleBottomSpace
                                         )
                                     }
                                     SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
@@ -776,84 +731,16 @@ internal fun SpatialAdaptiveInspector(
 
                             // 窄屏右滑展开时，图片直接变成缩略图条融进侧栏顶部，不单独站在黑边里
                             if (geom.thumbnailMergedIntoSidePanel && geom.thumbnailDockAlpha > 0.05f) {
-                                Box(modifier = Modifier.fillMaxWidth().alpha(geom.thumbnailDockAlpha)) {
-                                    if (isMultiPage) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            ExpressiveDetailThumbnailStrip(
-                                                pageUrls = urls,
-                                                activePageIndex = activePageIndex,
-                                                settings = settings,
-                                                onSelectPage = onSelectPage,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            FilledTonalButton(
-                                                onClick = { restoreToFull() },
-                                                shape = CircleShape,
-                                                colors = ButtonDefaults.filledTonalButtonColors(
-                                                    containerColor = colorScheme.primaryContainer,
-                                                    contentColor = colorScheme.onPrimaryContainer
-                                                ),
-                                                modifier = Modifier.height(40.dp)
-                                            ) {
-                                                Text("展图", style = typography.labelMedium)
-                                            }
-                                        }
-                                    } else {
-                                        Surface(
-                                            onClick = { restoreToFull() },
-                                            shape = CircleShape,
-                                            color = colorScheme.surfaceContainer,
-                                            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.24f)),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                Box(modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))) {
-                                                    PtiloAsyncImage(
-                                                        url = urls.first(),
-                                                        settings = settings,
-                                                        contentDescription = illust.title,
-                                                        contentScale = ContentScale.Crop,
-                                                        placeholderUrl = illust.previewUrl,
-                                                        modifier = Modifier.fillMaxSize()
-                                                    )
-                                                }
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = illust.title.ifBlank { "无题" },
-                                                        style = typography.titleSmallEmphasized,
-                                                        color = colorScheme.onSurface,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = "点击恢复原图",
-                                                        style = typography.labelSmall,
-                                                        color = colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = colorScheme.primaryContainer,
-                                                    contentColor = colorScheme.onPrimaryContainer
-                                                ) {
-                                                    Text(
-                                                        text = "恢复",
-                                                        style = typography.labelSmall,
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                SpatialThumbnailDockBar(
+                                    illust = illust,
+                                    urls = urls,
+                                    activePageIndex = activePageIndex,
+                                    settings = settings,
+                                    onSelectPage = onSelectPage,
+                                    onRestoreToFull = ::restoreToFull,
+                                    onOpenAllPages = { showAllPagesGallery = true },
+                                    modifier = Modifier.alpha(geom.thumbnailDockAlpha)
+                                )
                             }
 
                             SpatialActionAndHeroBlock(
@@ -864,6 +751,9 @@ internal fun SpatialAdaptiveInspector(
                                 settings = settings,
                                 spotlightContext = spotlightContext,
                                 showCompactHeader = true,
+                                artistFollowed = artistState.followed,
+                                followBusy = artistState.followBusy,
+                                onToggleFollowArtist = artistState.onToggleFollow,
                                 onOpenArtist = onOpenArtist,
                                 onOpenSeries = onOpenSeries,
                                 onBookmark = onBookmark,
@@ -873,15 +763,30 @@ internal fun SpatialAdaptiveInspector(
                                 onMessage = onMessage
                             )
 
+                            if (pixivUseCases != null) {
+                                PtiloDisableSelection {
+                                    SpatialArtistWorksStrip(
+                                        authorName = illust.authorName,
+                                        works = artistState.works,
+                                        status = artistState.status,
+                                        settings = settings,
+                                        onSelectWork = onSelectRelated,
+                                        onOpenArtist = onOpenArtist,
+                                        onRetry = artistState.onRetryWorks
+                                    )
+                                }
+                            }
+
                             PtiloDisableSelection {
                                 InspectorRelatedPreview(
                                     items = relatedItems,
                                     status = relatedStatus,
                                     settings = settings,
-                                    availableHeight = 116.dp,
+                                    availableHeight = 280.dp,
                                     onSelect = onSelectRelated,
                                     onRetry = onRetryRelated,
-                                    showTitle = true
+                                    showTitle = true,
+                                    initialExpanded = true
                                 )
                             }
 
@@ -973,5 +878,18 @@ internal fun SpatialAdaptiveInspector(
             }
         }
         LocalDetailSpotlightToolbarBar.current?.invoke()
+    }
+
+    if (showAllPagesGallery && urls.size > 1) {
+        ViewerPageThumbsDialog(
+            urls = urls,
+            currentIndex = activePageIndex,
+            settings = settings,
+            onSelectPage = { idx ->
+                onSelectPage(idx)
+                showAllPagesGallery = false
+            },
+            onDismiss = { showAllPagesGallery = false }
+        )
     }
 }

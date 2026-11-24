@@ -2,6 +2,7 @@ package org.nsh07.pomodoro.ui
 
 import androidx.compose.runtime.Composable
 import org.nsh07.pomodoro.ui.spatial.SpatialAdaptiveInspector
+import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.WorkTagDto
@@ -53,6 +54,7 @@ internal fun FloatingCenterIllustInspector(
     onOpenFileWithProgram: suspend (String?) -> Result<Unit>,
     onMessage: (String?) -> Unit,
     onClose: () -> Unit,
+    pixivUseCases: PixivUseCases? = null,
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
     @Suppress("UNUSED_PARAMETER")
     spotlightState: DetailMediaSpotlightState = rememberDetailMediaSpotlightState(
@@ -99,6 +101,7 @@ internal fun FloatingCenterIllustInspector(
         onOpenFileWithProgram = onOpenFileWithProgram,
         onMessage = onMessage,
         onClose = onClose,
+        pixivUseCases = pixivUseCases,
         spotlightContext = spotlightContext
     )
 }

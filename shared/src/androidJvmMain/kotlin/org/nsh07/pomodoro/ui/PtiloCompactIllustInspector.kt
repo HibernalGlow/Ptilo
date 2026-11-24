@@ -44,11 +44,12 @@ import kotlin.math.min
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
-import org.ptilo.reader.FOCUSED_PAGE_FRACTION
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
+import org.nsh07.pomodoro.ui.danmaku.LocalPtiloDanmakuController
+import org.nsh07.pomodoro.ui.danmaku.PtiloDanmakuOverlay
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 
@@ -284,6 +285,7 @@ internal fun CompactInspectorMedia(
     imageReaderMode: org.ptilo.core.domain.ImageReaderMode = org.ptilo.core.domain.ImageReaderMode.PAGED,
     bindingPreset: org.ptilo.core.domain.ReaderBindingPreset = org.ptilo.core.domain.ReaderBindingPreset.DEFAULT,
     readingDirection: Int = 1,
+    settings: PtiloSettings = PtiloSettings(),
     floatingTitle: @Composable () -> Unit = {},
     floatingActions: @Composable (vertical: Boolean) -> Unit = {},
     image: @Composable (url: String, modifier: Modifier, pageIndex: Int) -> Unit
@@ -426,6 +428,10 @@ internal fun CompactInspectorMedia(
                         MediaLetterboxOverlay.None -> Unit
                     }
                 }
+            }
+
+            LocalPtiloDanmakuController.current?.let { danmaku ->
+                PtiloDanmakuOverlay(controller = danmaku, settings = settings, isViewerScene = false)
             }
         }
     }

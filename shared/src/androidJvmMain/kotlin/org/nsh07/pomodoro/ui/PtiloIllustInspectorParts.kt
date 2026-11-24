@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.contextmenu.ptiloTagMenuClickable
+import org.nsh07.pomodoro.ui.danmaku.LocalPtiloDanmakuController
+import org.nsh07.pomodoro.ui.danmaku.PtiloDanmakuOverlay
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
@@ -496,7 +498,8 @@ internal fun IllustMediaShowcase(
     onCurrentPageChange: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
     activePageIndex: Int = 0,
-    spotlightExpanded: Boolean = false
+    spotlightExpanded: Boolean = false,
+    showPageDots: Boolean = true
 ) {
     val isMultiPage = illust.pageCount > 1 || pageUrls.size > 1
     val totalCount = maxOf(illust.pageCount, pageUrls.size, 1)
@@ -538,15 +541,20 @@ internal fun IllustMediaShowcase(
                 .clip(if (spotlightExpanded) shapes.large else shapes.extraLarge)
                 .clickable { onOpenViewer(urls, 0) }
         ) {
-            PtiloAsyncImage(
-                url = urls.first(),
-                settings = settings,
-                contentDescription = illust.title,
-                contentScale = ContentScale.Fit,
-                placeholderUrl = illust.previewUrl,
-                backgroundColor = Color.Transparent,
-                modifier = Modifier.fillMaxSize()
-            )
+            Box(modifier = Modifier.fillMaxSize()) {
+                PtiloAsyncImage(
+                    url = urls.first(),
+                    settings = settings,
+                    contentDescription = illust.title,
+                    contentScale = ContentScale.Fit,
+                    placeholderUrl = illust.previewUrl,
+                    backgroundColor = Color.Transparent,
+                    modifier = Modifier.fillMaxSize()
+                )
+                LocalPtiloDanmakuController.current?.let { danmaku ->
+                    PtiloDanmakuOverlay(controller = danmaku, settings = settings, isViewerScene = false)
+                }
+            }
         }
     } else {
         // 多图默认始终采用 Material 3 Expressive 轮播图：支持直接触控左右滑动切页、相邻图片自然露边，无需点边缘箭头
@@ -561,7 +569,7 @@ internal fun IllustMediaShowcase(
                     onCurrentPageChange = onCurrentPageChange,
                     initialPage = activePageIndex,
                     // 详情页多图始终固定走原生 M3E HorizontalMultiBrowseCarousel，不被全屏阅读器的 Engine 模式覆盖
-                    mode = org.ptilo.reader.ReaderMode.Paged,
+                    // mode = org.ptilo.reader.ReaderMode.Paged,
                     bindingPreset = settings.ptiloExtensions.readerBindingPreset,
                     readingDirection = settings.ptiloExtensions.readerReadingDirection,
                     bindingsJson = settings.ptiloExtensions.readerBindingsJson,
@@ -569,7 +577,8 @@ internal fun IllustMediaShowcase(
                     modifier = Modifier.fillMaxSize(),
                     itemShape = shapes.extraLarge,
                     itemSpacing = 10.dp,
-                    itemBackground = colorScheme.surfaceContainer
+                    itemBackground = colorScheme.surfaceContainer,
+                    showPageDots = showPageDots
                 ) { index, imageModifier ->
                     PtiloAsyncImage(
                         url = urls[index].ifBlank { if (index == 0) illust.previewUrl else "" },
@@ -580,6 +589,9 @@ internal fun IllustMediaShowcase(
                         backgroundColor = Color.Transparent,
                         modifier = imageModifier
                     )
+                }
+                LocalPtiloDanmakuController.current?.let { danmaku ->
+                    PtiloDanmakuOverlay(controller = danmaku, settings = settings, isViewerScene = false)
                 }
             }
         }
@@ -597,6 +609,7 @@ internal fun ExpressiveDetailThumbnailStrip(
     activePageIndex: Int,
     settings: PtiloSettings,
     onSelectPage: (Int) -> Unit,
+    onOpenAllPages: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (pageUrls.size <= 1) return
@@ -616,18 +629,39 @@ internal fun ExpressiveDetailThumbnailStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.primaryContainer,
-                contentColor = colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(38.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "${safeIndex + 1}/${pageUrls.size}",
-                        style = typography.labelSmall,
-                        maxLines = 1
-                    )
+            if (onOpenAllPages != null) {
+                Surface(
+                    onClick = onOpenAllPages,
+                    shape = CircleShape,
+                    color = colorScheme.primaryContainer,
+                    contentColor = colorScheme.onPrimaryContainer,
+                    border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .semantics { contentDescription = "展开全部 ${pageUrls.size} 页画廊" }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "${safeIndex + 1}/${pageUrls.size}",
+                            style = typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.primaryContainer,
+                    contentColor = colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "${safeIndex + 1}/${pageUrls.size}",
+                            style = typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
             LazyRow(

@@ -894,6 +894,7 @@ fun PtiloMainScreen(
                     onClearViewer = { viewerIllust = null },
                     onRefreshTasks = { tasks = downloadUseCases.listTasks().data?.items.orEmpty() },
                     onShowMessage = { snackbarMessage = it },
+                    onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
                     onSelectFollowingUser = { uid, name -> showFollowingUsers = false; openArtistWs(uid, name) }
                 )
             }

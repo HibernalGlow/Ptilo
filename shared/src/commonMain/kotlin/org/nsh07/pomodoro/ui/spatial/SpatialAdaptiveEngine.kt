@@ -238,18 +238,19 @@ object SpatialAdaptiveEngine {
         } else {
             baseFit.height
         }
+        // 图片贴顶排布，不人为在上方留黑边；横图下方释放的全部高度直接交给底栏展示信息
         val baseImageRect = if (isMultiPage) {
             SpatialRect(left = 0f, top = 0f, width = safeW, height = initialMediaH)
         } else {
             SpatialRect(
                 left = baseFit.left,
-                top = ((baseTopReserve - baseFit.height) * 0.35f).coerceAtLeast(4f),
+                top = 4f,
                 width = baseFit.width,
                 height = baseFit.height
             )
         }
 
-        val minInitialBottomH = (safeH - baseImageRect.bottom - 4f).coerceIn(116f, safeH * 0.48f)
+        val minInitialBottomH = (safeH - baseImageRect.bottom - 4f).coerceAtLeast(116f)
 
         val maxSideW = if (isCompactScreen) {
             safeW
@@ -286,7 +287,8 @@ object SpatialAdaptiveEngine {
                 imageAspectRatio = imageAspectRatio,
                 inset = lerp(6f, 4f, max(effectiveX, effectiveY))
             )
-            fit.copy(left = sideW + fit.left)
+            // 紧贴顶部，避免横图在可用区中间上下各留一条黑边
+            fit.copy(left = sideW + fit.left, top = 4f)
         }
 
         val thumbRect = if (thumbnailMergedIntoSidePanel) {
