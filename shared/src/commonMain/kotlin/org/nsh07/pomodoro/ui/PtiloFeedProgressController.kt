@@ -296,7 +296,7 @@ fun rememberPtiloFeedProgressController(
     streamKey: String,
     items: List<IllustSummaryDto>,
     onRequestMore: (() -> Unit)? = null,
-    scrollToIndex: suspend (index: Int, offsetRatio: Float) -> Unit = { _, _ -> },
+    scrollToIndex: (suspend (index: Int, offsetRatio: Float) -> Unit)? = null,
     repository: FeedProgressRepository? = null,
     accountId: Long? = null,
     settings: PtiloSettings
@@ -310,7 +310,7 @@ fun rememberPtiloFeedProgressController(
             streamKey = streamKey,
             items = items,
             onRequestMore = onRequestMore,
-            scrollToIndex = scrollToIndex,
+            scrollToIndex = scrollToIndex ?: { _, _ -> },
             repository = repo,
             accountId = resolvedAccountId,
             settings = settings,
@@ -320,7 +320,12 @@ fun rememberPtiloFeedProgressController(
 
     controller.items = items
     controller.onRequestMore = onRequestMore
-    controller.scrollToIndex = scrollToIndex
+    // Feed layouts bind the real lazy-state scroller in their own effect.
+    // Do not replace that binding with the composable's default no-op on every
+    // recomposition (the resume banner itself recomposes when it is clicked).
+    if (scrollToIndex != null) {
+        controller.scrollToIndex = scrollToIndex
+    }
 
     LaunchedEffect(streamKey, resolvedAccountId) {
         controller.loadInitialCheckpoint()

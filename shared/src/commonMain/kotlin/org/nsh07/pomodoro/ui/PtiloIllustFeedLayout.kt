@@ -135,19 +135,28 @@ internal fun PtiloIllustFeedLayout(
 
     val effectiveViewportChange: ((Int, Int) -> Unit)? = if (progressController != null || onViewportChange != null) {
         { index, offset ->
-            progressController?.onViewportChanged(index, offset)
+            val actualIndex = if (header != null) (index - 1).coerceAtLeast(0) else index
+            progressController?.onViewportChanged(actualIndex, offset)
             onViewportChange?.invoke(index, offset)
         }
     } else null
+
+    val resolveScrollTarget: (Int, Float) -> Int = { targetIndex, ratio ->
+        if (targetIndex == 0 && ratio == 0f) {
+            0
+        } else {
+            targetIndex + (if (header != null) 1 else 0)
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         when {
             layoutMode == FeedLayoutMode.MASONRY -> {
                 val state = rememberLazyStaggeredGridState(initialViewport.first, initialViewport.second)
-                LaunchedEffect(state, progressController) {
+                LaunchedEffect(state, progressController, header) {
                     if (progressController != null) {
                         progressController.scrollToIndex = { index, offsetRatio ->
-                            state.animateScrollToItem(index, (offsetRatio * 500).toInt())
+                            state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
                         }
                     }
                 }
@@ -199,10 +208,10 @@ internal fun PtiloIllustFeedLayout(
                         GridCells.Fixed(2)
                     }
                     val state = rememberLazyGridState(initialViewport.first, initialViewport.second)
-                    LaunchedEffect(state, progressController) {
+                    LaunchedEffect(state, progressController, header) {
                         if (progressController != null) {
                             progressController.scrollToIndex = { index, offsetRatio ->
-                                state.animateScrollToItem(index, (offsetRatio * 500).toInt())
+                                state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
                             }
                         }
                     }
@@ -232,10 +241,10 @@ internal fun PtiloIllustFeedLayout(
             }
             else -> {
                 val state = rememberLazyListState(initialViewport.first, initialViewport.second)
-                LaunchedEffect(state, progressController) {
+                LaunchedEffect(state, progressController, header) {
                     if (progressController != null) {
                         progressController.scrollToIndex = { index, offsetRatio ->
-                            state.animateScrollToItem(index, (offsetRatio * 500).toInt())
+                            state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
                         }
                     }
                 }
