@@ -39,8 +39,8 @@ import org.ptilo.core.domain.recall.RecallSessionRequest
 import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
 import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
 import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
+import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.clear
 
 /**
@@ -160,13 +160,15 @@ internal fun PtiloRecommendedArtistsContent(
             }
             if (onMinimize != null) {
                 Spacer(Modifier.width(8.dp))
-                FilledTonalIconButton(onClick = onMinimize, shapes = IconButtonDefaults.shapes()) {
-                    Icon(painterResource(Res.drawable.arrow_down), contentDescription = "收起为特殊界面气泡")
+                PtiloSpecialPanelBubbleActions(
+                    onMinimizeBubble = onMinimize,
+                    onCloseBubble = onDismiss
+                )
+            } else {
+                Spacer(Modifier.width(8.dp))
+                FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(Res.drawable.clear), contentDescription = "关闭推荐画师")
                 }
-            }
-            Spacer(Modifier.width(8.dp))
-            FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
-                Icon(painterResource(Res.drawable.clear), contentDescription = "关闭推荐画师")
             }
         }
         if (sections.isEmpty()) {
