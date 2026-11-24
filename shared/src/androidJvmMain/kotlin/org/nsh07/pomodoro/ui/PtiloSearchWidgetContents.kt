@@ -58,11 +58,6 @@ internal fun ColumnScope.SearchBarWidgetContent(
     windowTier: PtiloWindowTier
 ) {
     val isPhone = windowTier == PtiloWindowTier.PHONE
-    val density = LocalDensity.current
-    var searchBarWidthPx by remember { mutableStateOf(0) }
-    val searchBarWidthDp = remember(searchBarWidthPx, density) {
-        with(density) { searchBarWidthPx.toDp() }
-    }
 
     if (widgetScope.isCompact) {
         Spacer(Modifier.weight(1f))
@@ -89,113 +84,41 @@ internal fun ColumnScope.SearchBarWidgetContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { coords -> searchBarWidthPx = coords.size.width }
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight(Alignment.CenterVertically)
-                        .padding(start = 14.dp, end = 6.dp)
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        painterResource(Res.drawable.query_stats),
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        SearchTagInputField(
-                            chips = searchChips,
-                            draft = searchDraft,
-                            onDraftChange = onDraftChange,
-                            onChipsChange = { chips -> onQueryChange(chips.joinToString(" ")) },
-                            placeholder = when (mode) {
-                                NOVEL_SEARCH_MODE -> "搜索小说标题或标签…"
-                                1 -> "搜索画师昵称或账号…"
-                                else -> "搜索标签、作品名或角色…"
-                            },
-                            onSearch = { onSearch(commitSearchDraft()) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (query.isNotEmpty() || searchDraft.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                onDraftChange("")
-                                onQueryChange("")
-                                autocompleteState?.clear()
-                            },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                painterResource(Res.drawable.clear),
-                                contentDescription = "清空",
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                    if (mode == 0 && (query.isNotBlank() || searchDraft.isNotBlank()) && !isPhone) {
-                        FilledTonalButton(
-                            onClick = {
-                                commitSearchDraft()
-                                onSavePresetClick()
-                            },
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier.height(34.dp)
-                        ) {
-                            Text("存预设", style = typography.labelMedium)
-                        }
-                    }
-                    Button(
-                        onClick = { onSearch(commitSearchDraft()) },
-                        enabled = !isLoading && (query.isNotBlank() || searchDraft.isNotBlank()),
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = if (isPhone) 14.dp else 16.dp, vertical = 0.dp),
-                        modifier = Modifier.height(34.dp)
-                    ) {
-                        Text("搜索", style = typography.labelLarge)
-                    }
+        PtiloSearchBar(
+            query = query,
+            searchDraft = searchDraft,
+            searchChips = searchChips,
+            searchType = PtiloSearchType.KEYWORD,
+            mode = mode,
+            isCompact = isPhone,
+            isLoading = isLoading,
+            autocompleteState = autocompleteState,
+            onDraftChange = onDraftChange,
+            onChipsChange = { chips -> onQueryChange(chips.joinToString(" ")) },
+            onClear = {
+                onDraftChange("")
+                onQueryChange("")
+                autocompleteState?.clear()
+            },
+            onSavePreset = if (mode == 0 && (query.isNotBlank() || searchDraft.isNotBlank())) {
+                {
+                    commitSearchDraft()
+                    onSavePresetClick()
                 }
-            }
-
-            if (autocompleteState != null && autocompleteState.isVisible && autocompleteState.candidates.isNotEmpty() && searchBarWidthDp > 0.dp) {
-                PtiloSearchAutocompleteDropdown(
-                    candidates = autocompleteState.candidates,
-                    keyword = searchDraft,
-                    onSelect = { tag ->
-                        val nextChips = if (tag.name in searchChips) searchChips else searchChips + tag.name
-                        val nextQuery = nextChips.joinToString(" ")
-                        onDraftChange("")
-                        onQueryChange(nextQuery)
-                        onSearch(nextQuery)
-                        autocompleteState.dismiss()
-                    },
-                    onAppend = { tag ->
-                        val nextChips = if (tag.name in searchChips) searchChips else searchChips + tag.name
-                        val nextQuery = nextChips.joinToString(" ")
-                        onDraftChange("")
-                        onQueryChange(nextQuery)
-                        autocompleteState.dismiss()
-                    },
-                    modifier = Modifier.width(searchBarWidthDp)
-                )
-            }
-        }
+            } else null,
+            onSearch = { _, nextQuery ->
+                if (nextQuery.isNotBlank()) {
+                    autocompleteState?.clear()
+                    onDraftChange("")
+                    if (nextQuery != query) onQueryChange(nextQuery)
+                    onSearch(nextQuery)
+                } else {
+                    onSearch(commitSearchDraft())
+                }
+            },
+            showTypeSwitcher = false,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // 只有分到 2 行及以上高度才追加分类 Tab 与筛选按钮；
         // 单行（含 4×1 横幅）只保留搜索条，避免内容被卡片高度裁切。
@@ -313,7 +236,8 @@ internal fun ColumnScope.PresetBarWidgetContent(
             onDeletePreset = onDeletePreset,
             onCheckPresetsNow = onCheckPresetsNow,
             windowTier = windowTier,
-            hasActiveResults = hasActiveResults
+            hasActiveResults = false,
+            showHeader = false
         )
     }
 }
@@ -348,12 +272,13 @@ internal fun ColumnScope.HistoryPinnedWidgetContent(
         query = query,
         pinnedSearches = pinnedSearches,
         searchHistory = searchHistory,
-        hasActiveResults = hasActiveResults,
+        hasActiveResults = false,
         isCompact = isCompact,
         onSearch = onSearch,
         onTogglePinQuery = onTogglePinQuery,
         onRemoveHistoryItem = onRemoveHistoryItem,
-        onClearSearchHistory = onClearSearchHistory
+        onClearSearchHistory = onClearSearchHistory,
+        showHeader = false
     )
 }
 

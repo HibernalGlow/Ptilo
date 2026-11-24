@@ -5,6 +5,7 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.PagedResult
 import org.ptilo.core.contracts.PtiloResponse
 import org.ptilo.infrastructure.network.shaft.ShaftDiscoverClient
+import org.ptilo.infrastructure.network.shaft.ShaftWorkPage
 
 /** Keep the browser and recall adapter on the same endpoints, filters, and fallback order. */
 internal class PtiloDiscoverWorkShelf private constructor(
@@ -17,17 +18,41 @@ internal class PtiloDiscoverWorkShelf private constructor(
         limit: Int,
         cursor: String?,
         validateCursor: (String?, String) -> Unit = { _, _ -> },
-        fetchRankings: suspend (String) -> List<IllustSummaryDto> = { ShaftDiscoverClient.fetchRankings(it) }
+        fetchRankings: suspend (String) -> List<IllustSummaryDto> = { ShaftDiscoverClient.fetchRankings(it) },
+        fetchRankingsPage: suspend (String) -> ShaftWorkPage = { ShaftDiscoverClient.fetchRankingsPage(it) }
     ): PtiloResponse<PagedResult<IllustSummaryDto>> {
+        if (cursor != null && cursor.startsWith(SHAFT_CURSOR_PREFIX)) {
+            val nextUrl = cursor.removePrefix(SHAFT_CURSOR_PREFIX)
+            val page = fetchRankingsPage(nextUrl)
+            return PtiloResponse.success(
+                data = PagedResult(
+                    items = page.items.take(limit),
+                    nextCursor = page.nextUrl?.let { "$SHAFT_CURSOR_PREFIX$it" }
+                )
+            )
+        }
         if (cursor == null && shaftPath != null) {
-            val items = fetchRankings(shaftPath)
-            if (items.isNotEmpty()) return PtiloResponse.success(data = PagedResult(items.take(limit)))
+            val page = fetchRankingsPage(shaftPath)
+            if (page.items.isNotEmpty()) {
+                return PtiloResponse.success(
+                    data = PagedResult(
+                        items = page.items.take(limit),
+                        nextCursor = page.nextUrl?.let { "$SHAFT_CURSOR_PREFIX$it" }
+                    )
+                )
+            }
+            val legacyItems = fetchRankings(shaftPath)
+            if (legacyItems.isNotEmpty()) {
+                return PtiloResponse.success(data = PagedResult(legacyItems.take(limit)))
+            }
         }
         validateCursor(cursor, pixivPath)
         return loadPixiv(pixiv, limit, cursor)
     }
 
     companion object {
+        internal const val SHAFT_CURSOR_PREFIX = "shaft-url:"
+
         private fun newWorks(type: String) = PtiloDiscoverWorkShelf("/v1/illust/new") { pixiv, limit, cursor ->
             pixiv.getNewIllusts(contentType = type, limit = limit, cursor = cursor)
         }
@@ -46,16 +71,15 @@ internal class PtiloDiscoverWorkShelf private constructor(
             },
             ShaftDiscoverSubChannel.RECENT_HOT to ranking("api/v1/recent/works", "day"),
             ShaftDiscoverSubChannel.SITE_RECOMMEND to ranking("api/v1/trending/works?window=month", "month", useRankingFeed = true),
-            ShaftDiscoverSubChannel.VIEW_RANK to ranking("api/v1/discover/most-viewed", "day"),
-            ShaftDiscoverSubChannel.BOOKMARK_RANK to ranking("api/v1/discover/most-bookmarked", "week"),
-            ShaftDiscoverSubChannel.AI_RANK to ranking("api/v1/discover/most-bookmarked?ai=only", "day"),
-            ShaftDiscoverSubChannel.YEAR_RANK to ranking("api/v1/discover/most-bookmarked?year=2024", "month"),
-            ShaftDiscoverSubChannel.WALLPAPER_RANK to ranking("api/v1/trending/works?type=illust&window=month", "week_original"),
-            ShaftDiscoverSubChannel.SERIES_RANK to ranking("api/v1/discover/series", "day"),
-            ShaftDiscoverSubChannel.MONTH_RANK to ranking("api/v1/discover/most-bookmarked?window=month", "month"),
-            ShaftDiscoverSubChannel.SFW_RANK to ranking("api/v1/discover/most-bookmarked?r18=exclude", "day"),
+            ShaftDiscoverSubChannel.VIEW_RANK to ranking("api/v1/discover/most-viewed?type=illust", "day"),
+            ShaftDiscoverSubChannel.BOOKMARK_RANK to ranking("api/v1/discover/most-bookmarked?type=illust", "week"),
+            ShaftDiscoverSubChannel.AI_RANK to ranking("api/v1/discover/most-bookmarked?type=illust&ai=only", "day"),
+            ShaftDiscoverSubChannel.YEAR_RANK to ranking("api/v1/discover/most-bookmarked?type=illust", "month"),
+            ShaftDiscoverSubChannel.WALLPAPER_RANK to ranking("api/v1/discover/wallpapers?screen=phone", "week_original"),
+            ShaftDiscoverSubChannel.MONTH_RANK to ranking("api/v1/discover/most-bookmarked?type=illust", "month"),
+            ShaftDiscoverSubChannel.SFW_RANK to ranking("api/v1/discover/most-bookmarked?type=illust&restrict=sfw", "day"),
             ShaftDiscoverSubChannel.UGOIRA_RANK to ranking("api/v1/trending/works?type=ugoira", "day"),
-            ShaftDiscoverSubChannel.TAG_RANK to ranking("api/v1/discover/most-bookmarked", "day")
+            ShaftDiscoverSubChannel.TAG_RANK to ranking("api/v1/discover/most-bookmarked?type=illust", "day")
         )
 
         fun forChannel(channel: ShaftDiscoverSubChannel?): PtiloDiscoverWorkShelf? = shelves[channel]

@@ -74,6 +74,11 @@ internal data class PtiloPixivSearchDelegate(
         onPopOutToBubble: (() -> Unit)? = null,
         onMinimizeBubble: (() -> Unit)? = null,
         onCloseBubble: (() -> Unit)? = null,
+        allowLocalTab: Boolean = true,
+        localRankingPresetId: String? = null,
+        onLocalRankingPresetIdChange: ((String?) -> Unit)? = null,
+        onPopOutLocalRankingToBubble: (() -> Unit)? = null,
+        bottomBarBubbleSlot: (@Composable () -> Unit)? = null,
         onSelectIllust: (IllustSummaryDto) -> Unit
     ) {
         SearchPage(
@@ -97,6 +102,11 @@ internal data class PtiloPixivSearchDelegate(
             onPopOutToBubble = onPopOutToBubble,
             onMinimizeBubble = onMinimizeBubble,
             onCloseBubble = onCloseBubble,
+            allowLocalTab = allowLocalTab,
+            localRankingPresetId = localRankingPresetId,
+            onLocalRankingPresetIdChange = onLocalRankingPresetIdChange,
+            onPopOutLocalRankingToBubble = onPopOutLocalRankingToBubble,
+            bottomBarBubbleSlot = bottomBarBubbleSlot,
             onModeChange = onModeChange,
             onQueryChange = onQueryChange,
             onSearch = onSearch,
@@ -247,20 +257,74 @@ internal data class PtiloPixivSettingsDelegate(
 }
 
 /**
- * 构造特殊界面气泡内容插槽，绑定搜索与设置委托。
+ * 构造特殊界面气泡内容插槽，绑定搜索、本地热度榜与设置委托。
  */
 internal fun createSpecialPanelSlots(
     searchDelegate: @Composable (ArtistWorkspace) -> PtiloPixivSearchDelegate,
-    settingsDelegate: PtiloPixivSettingsDelegate
+    localRankingDelegate: (@Composable (ArtistWorkspace) -> PtiloPixivSearchDelegate)? = null,
+    settingsDelegate: PtiloPixivSettingsDelegate,
+    localRankingPresetId: String? = null,
+    onLocalRankingPresetIdChange: ((String?) -> Unit)? = null
 ): SpecialPanelContentSlots = SpecialPanelContentSlots(
-    searchPanelContent = { workspace, selectedIllustId, onSelectIllust, onMinimize, onClose ->
+    searchPanelContent = { workspace, selectedIllustId, onSelectIllust, onMinimize, onClose, bottomBarBubbleSlot ->
         searchDelegate(workspace).Content(
             selectedId = selectedIllustId,
             bottomPadding = 16.dp,
             onPopOutToBubble = null,
             onMinimizeBubble = onMinimize,
             onCloseBubble = onClose,
+            allowLocalTab = false,
+            bottomBarBubbleSlot = bottomBarBubbleSlot,
             onSelectIllust = onSelectIllust
+        )
+    },
+    localRankingPanelContent = { workspace, selectedIllustId, onSelectIllust, onMinimize, onClose, bottomBarBubbleSlot ->
+        val delegate = (localRankingDelegate ?: searchDelegate)(workspace)
+        PtiloLocalRankingPanel(
+            settings = delegate.settings,
+            windowTier = delegate.windowTier,
+            selectedId = selectedIllustId,
+            bottomPadding = 16.dp,
+            presetCollection = delegate.presetCollection,
+            currentQuery = delegate.query,
+            currentFilter = delegate.filterV3,
+            searchOptions = delegate.searchOptions,
+            isPremium = delegate.isPremium,
+            canOverwriteWithCurrent = delegate.query.isNotBlank(),
+            onOverwritePresetWithCurrent = { target ->
+                val savedFilter = delegate.filterV3.withKeywordBucketFrom(delegate.query)
+                updateSearchPresetInSettings(
+                    delegate.settings, target.id, target.name, delegate.query, savedFilter, target.autoCheckEnabled,
+                    delegate.presetFirstPage?.itemsFor(delegate.activeAccountId, delegate.query, savedFilter)
+                )?.let { (updated, updatedPreset) ->
+                    delegate.onUpdateSettings(updated)
+                    PresetCollectionPlatform.settingsChanged()
+                    delegate.onActivePresetIdChange(updatedPreset.id)
+                    delegate.onShowMessage("已将当前条件更新到预设「${updatedPreset.name}」")
+                }
+            },
+            onUpdatePreset = { presetId, name, presetQuery, filter, autoCheck ->
+                val savedFilter = filter.withKeywordBucketFrom(presetQuery)
+                updateSearchPresetInSettings(
+                    delegate.settings, presetId, name, presetQuery, savedFilter, autoCheck,
+                    delegate.presetFirstPage?.itemsFor(delegate.activeAccountId, presetQuery, savedFilter)
+                )?.let { (updated, updatedPreset) ->
+                    delegate.onUpdateSettings(updated)
+                    PresetCollectionPlatform.settingsChanged()
+                    if (delegate.activePresetId == presetId) {
+                        delegate.onQueryChange(updatedPreset.query)
+                    }
+                    delegate.onShowMessage("已更新搜索预设「${updatedPreset.name}」")
+                }
+            },
+            onSelectIllust = onSelectIllust,
+            onQuickDownload = delegate.onQuickDownload,
+            onMinimizeBubble = onMinimize,
+            onCloseBubble = onClose,
+            onPopOutToBubble = null,
+            bottomBarBubbleSlot = bottomBarBubbleSlot,
+            initialPresetId = localRankingPresetId,
+            onPresetIdChange = onLocalRankingPresetIdChange
         )
     },
     settingsPanelContent = { onMinimize, onClose, onSubPageActiveChange ->

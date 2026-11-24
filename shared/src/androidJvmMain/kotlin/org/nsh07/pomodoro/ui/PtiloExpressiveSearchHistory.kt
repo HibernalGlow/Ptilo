@@ -114,7 +114,8 @@ internal fun PtiloExpressiveSearchHistoryDock(
     onTogglePinQuery: (String) -> Unit,
     onRemoveHistoryItem: (String) -> Unit,
     onClearSearchHistory: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showHeader: Boolean = true
 ) {
     val entries = remember(pinnedSearches, searchHistory, query) {
         buildSearchHistoryEntries(pinnedSearches, searchHistory, query)
@@ -129,126 +130,123 @@ internal fun PtiloExpressiveSearchHistoryDock(
     val compactVisibleCount = if (isCompact) 5 else 8
     val canToggleExpand = entries.size > compactVisibleCount || (hasActiveResults && entries.isNotEmpty())
 
-    Surface(
-        shape = shapes.large,
-        color = colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())
-    ) {
+    val innerContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = if (expanded) 10.dp else 8.dp),
+                .then(if (showHeader) Modifier.padding(horizontal = 12.dp, vertical = if (expanded) 10.dp else 8.dp) else Modifier),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Header row: squircle icon badge + title + count pill + pin current / expand / clear actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            val hasActions = trimmedQuery.isNotEmpty() || canToggleExpand || searchHistory.isNotEmpty()
+            if (showHeader || hasActions) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (showHeader) Arrangement.SpaceBetween else Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(9.dp),
-                        color = colorScheme.secondaryContainer,
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(Res.drawable.clocks),
-                                contentDescription = null,
-                                tint = colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                    Text(
-                        text = "搜索历史",
-                        style = typography.labelLarge,
-                        color = colorScheme.onSurface
-                    )
-                    if (entries.isNotEmpty()) {
-                        Surface(
-                            shape = CircleShape,
-                            color = colorScheme.surfaceContainerHighest
+                    if (showHeader) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "${entries.size}",
-                                style = typography.labelSmall,
-                                color = colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (trimmedQuery.isNotEmpty()) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isCurrentPinned) colorScheme.primaryContainer else colorScheme.secondaryContainer,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { onTogglePinQuery(trimmedQuery) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = colorScheme.secondaryContainer,
+                                modifier = Modifier.size(26.dp)
                             ) {
-                                Icon(
-                                    painter = painterResource(
-                                        if (isCurrentPinned) Res.drawable.bookmark else Res.drawable.bookmark_border
-                                    ),
-                                    contentDescription = null,
-                                    tint = if (isCurrentPinned) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = if (isCurrentPinned) "已置顶" else "置顶当前词",
-                                    style = typography.labelSmall,
-                                    color = if (isCurrentPinned) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(Res.drawable.clocks),
+                                        contentDescription = null,
+                                        tint = colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "搜索历史",
+                                style = typography.labelLarge,
+                                color = colorScheme.onSurface
+                            )
+                            if (entries.isNotEmpty()) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colorScheme.surfaceContainerHighest
+                                ) {
+                                    Text(
+                                        text = "${entries.size}",
+                                        style = typography.labelSmall,
+                                        color = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
                         }
                     }
 
-                    if (canToggleExpand) {
-                        FilledTonalButton(
-                            onClick = { userExpandedOverride = !expanded },
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.height(28.dp)
-                        ) {
-                            Text(
-                                text = if (expanded) "收起" else "展开全部",
-                                style = typography.labelSmall
-                            )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (trimmedQuery.isNotEmpty()) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isCurrentPinned) colorScheme.primaryContainer else colorScheme.secondaryContainer,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { onTogglePinQuery(trimmedQuery) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            if (isCurrentPinned) Res.drawable.bookmark else Res.drawable.bookmark_border
+                                        ),
+                                        contentDescription = null,
+                                        tint = if (isCurrentPinned) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = if (isCurrentPinned) "已置顶" else "置顶当前词",
+                                        style = typography.labelSmall,
+                                        color = if (isCurrentPinned) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    if (searchHistory.isNotEmpty()) {
-                        Surface(
-                            shape = CircleShape,
-                            color = colorScheme.surfaceContainerHigh,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(onClick = onClearSearchHistory)
-                        ) {
-                            Text(
-                                text = "清空",
-                                style = typography.labelSmall,
-                                color = colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
+                        if (canToggleExpand) {
+                            FilledTonalButton(
+                                onClick = { userExpandedOverride = !expanded },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text(
+                                    text = if (expanded) "收起" else "展开全部",
+                                    style = typography.labelSmall
+                                )
+                            }
+                        }
+
+                        if (searchHistory.isNotEmpty()) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onClearSearchHistory)
+                            ) {
+                                Text(
+                                    text = "清空",
+                                    style = typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -309,6 +307,26 @@ internal fun PtiloExpressiveSearchHistoryDock(
                     }
                 }
             }
+        }
+    }
+    if (showHeader) {
+        Surface(
+            shape = shapes.large,
+            color = colorScheme.surfaceContainerLow,
+            tonalElevation = 1.dp,
+            modifier = modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())
+        ) {
+            innerContent()
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())
+        ) {
+            innerContent()
         }
     }
 }
