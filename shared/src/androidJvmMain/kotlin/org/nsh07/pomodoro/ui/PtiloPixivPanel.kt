@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -80,6 +81,7 @@ fun PtiloMainScreen(
 
     // 收藏结论按账号持久化；账号切换后重新载入，避免推荐历史显示上一个账号的收藏态。
     val activeAccountId = authStatus?.activeAccount?.userId
+    var localRankingPresetId by rememberSaveable(activeAccountId) { mutableStateOf<String?>(null) }
     var activeQuickReviewSession by remember(activeAccountId) { mutableStateOf<QuickReviewWorkspaceSession?>(null) }
     val shelfState = rememberDiscoverShelfState(pixivUseCases, activeAccountId)
     LaunchedEffect(activeAccountId) { PtiloBookmarkStore.refresh(activeAccountId) }
@@ -224,7 +226,8 @@ fun PtiloMainScreen(
             val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
             tasks = downloadUseCases.listTasks().data?.items.orEmpty()
             if (res.ok) { val f = res.data?.files?.firstOrNull(); org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordDownloadCompleted(illust, f?.format.orEmpty(), res.data?.totalBytes ?: 0L) }
-            snackbarMessage = if (res.ok) "已下载 #${illust.id}" else res.error?.message
+            val savedName = res.data?.files?.firstOrNull()?.path?.substringAfterLast('/') ?: "#${illust.id}"
+            snackbarMessage = if (res.ok) "已保存: $savedName" else res.error?.message
         }
     }
 
@@ -431,7 +434,10 @@ fun PtiloMainScreen(
                 }
                 searchDelegate(session)
             },
-            settingsDelegate = settingsDelegate
+            localRankingDelegate = { searchDelegate(mainSearch) },
+            settingsDelegate = settingsDelegate,
+            localRankingPresetId = localRankingPresetId,
+            onLocalRankingPresetIdChange = { localRankingPresetId = it }
         )
 
         val effectiveSidebar = dockProfile.styleAt(windowTier) == DockStyle.SIDE_RAIL
@@ -512,6 +518,13 @@ fun PtiloMainScreen(
                 )
                 workspaceManager.closeSpecialPanelWork(workspace.workspaceId)
                 searchSessions.forWorkspace(workspace.workspaceId).copyFrom(mainSearch)
+                if (activeTab !in visibleTabs && quickBackTab != activeTab) activeTab = quickBackTab
+            }) else null
+            val popOutLocalRankingToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) ({
+                val workspace = workspaceManager.openSpecialPanel(
+                    SpecialPanelKind.LOCAL_RANKING, singleInstance = settings.navigation.specialBubbleSingleInstance
+                )
+                workspaceManager.closeSpecialPanelWork(workspace.workspaceId)
                 if (activeTab !in visibleTabs && quickBackTab != activeTab) activeTab = quickBackTab
             }) else null
             val popOutSettingsToBubble: (() -> Unit)? = if (settings.navigation.specialPanelBubblesEnabled) ({
@@ -674,6 +687,9 @@ fun PtiloMainScreen(
                                         selectedId = selectedIllust?.id,
                                         bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
                                         onPopOutToBubble = popOutSearchToBubble,
+                                        localRankingPresetId = localRankingPresetId,
+                                        onLocalRankingPresetIdChange = { localRankingPresetId = it },
+                                        onPopOutLocalRankingToBubble = popOutLocalRankingToBubble,
                                         onSelectIllust = { selectedIllust = it }
                                     )
 
@@ -889,12 +905,18 @@ fun PtiloMainScreen(
                 // 查看器必须位于画师工作区之上，否则从工作区详情打开的大图会被整层遮住。
                 PtiloImageViewerLayer(
                     viewerIllust = viewerIllust, viewerPageUrls = viewerPageUrls, viewerInitialPage = viewerInitialPage,
+                    accountId = activeAccountId,
                     settings = settings, isPhone = isPhone, motion = motion,
                     pixivUseCases = pixivUseCases, downloadUseCases = downloadUseCases,
                     onClearViewer = { viewerIllust = null },
                     onRefreshTasks = { tasks = downloadUseCases.listTasks().data?.items.orEmpty() },
                     onShowMessage = { snackbarMessage = it },
                     onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
+                    onOpenSeriesIllust = { target ->
+                        viewerPageUrls = target.pageUrls.ifEmpty { listOf(target.previewUrl) }
+                        viewerInitialPage = 0
+                        viewerIllust = target
+                    },
                     onSelectFollowingUser = { uid, name -> showFollowingUsers = false; openArtistWs(uid, name) }
                 )
             }

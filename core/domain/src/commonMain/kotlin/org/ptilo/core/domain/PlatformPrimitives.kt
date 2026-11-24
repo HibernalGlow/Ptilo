@@ -53,6 +53,13 @@ interface PlatformFileSystem {
      * 安全解压 ZIP 到目标目录（内置路径穿越 Zip Slip 防护），返回解压总字节数。
      */
     fun extractZipSafely(zipPath: String, targetDirPath: String): Long
+
+    /**
+     * 通知系统媒体扫描器索引新保存的媒体文件（Android 触发 MediaScannerConnection / 广播，Desktop 默认空实现）。
+     */
+    fun notifyMediaScan(path: String, mimeType: String? = null) {
+        // 默认空实现，桌面端不需要
+    }
 }
 
 expect fun defaultPlatformFileSystem(): PlatformFileSystem

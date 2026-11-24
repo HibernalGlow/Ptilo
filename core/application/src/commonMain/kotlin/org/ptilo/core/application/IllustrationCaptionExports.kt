@@ -51,6 +51,7 @@ internal class IllustrationCaptionExports(private val fileSystem: PlatformFileSy
 
 internal fun illustrationDownloadRoot(settings: PtiloSettings, outputDir: String?, fs: PlatformFileSystem): String =
     outputDir?.takeIf { it.isNotBlank() }
+        ?: settings.illustPath.takeIf { it.isNotBlank() }
         ?: settings.desktopDownloadDir.takeIf { it.isNotBlank() }
         ?: fs.defaultDownloadsDir()
 

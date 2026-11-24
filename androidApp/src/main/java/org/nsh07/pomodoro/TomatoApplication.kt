@@ -43,6 +43,7 @@ class TomatoApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        org.ptilo.core.domain.AndroidPlatformPaths.init(this)
         org.ptilo.infrastructure.network.PlatformDirectConnectBridge.init(this)
 
         initializePurchases(this)

@@ -182,6 +182,9 @@ internal class ShaftDownloadAdapter(
             Files.move(part.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
         metadata.delete()
+        runCatching {
+            org.ptilo.core.domain.defaultPlatformFileSystem().notifyMediaScan(destination.absolutePath)
+        }
         onProgress(size, size)
         return size
     }

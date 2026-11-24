@@ -163,6 +163,7 @@ suspend fun PixivUseCases.exportUgoira(
             "zip" -> {
                 val destPath = fs.joinPath(targetDir, "ugoira_${illustId}.zip")
                 val size = fs.copyFile(tempZipPath, destPath)
+                fs.notifyMediaScan(destPath, "application/zip")
                 PtiloResponse.success(
                     data = FileOutputInfo(path = destPath, format = "zip", sizeBytes = size),
                     meta = PtiloMeta(command = "ugoira.export", durationMs = currentTimeMillis() - start)
@@ -182,6 +183,7 @@ suspend fun PixivUseCases.exportUgoira(
                     if (encoded.isFailure) {
                         throw encoded.exceptionOrNull() ?: IllegalStateException("GIF 编码失败")
                     }
+                    fs.notifyMediaScan(destPath, "image/gif")
                     PtiloResponse.success(
                         data = FileOutputInfo(
                             path = destPath,
@@ -204,6 +206,7 @@ suspend fun PixivUseCases.exportUgoira(
                     if (encoded.isFailure) {
                         throw encoded.exceptionOrNull() ?: IllegalStateException("MP4 编码失败")
                     }
+                    fs.notifyMediaScan(destPath, "video/mp4")
                     PtiloResponse.success(
                         data = FileOutputInfo(
                             path = destPath,
@@ -226,6 +229,7 @@ suspend fun PixivUseCases.exportUgoira(
                     if (encoded.isFailure) {
                         throw encoded.exceptionOrNull() ?: IllegalStateException("WebP 编码失败")
                     }
+                    fs.notifyMediaScan(destPath, "image/webp")
                     PtiloResponse.success(
                         data = FileOutputInfo(
                             path = destPath,

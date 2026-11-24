@@ -20,9 +20,18 @@ open class JvmPlatformFileSystem(
     private val userHome: String = System.getProperty("user.home").orEmpty().ifBlank { "." }
 ) : PlatformFileSystem {
 
-    override fun defaultDownloadsDir(): String = File(userHome, "Downloads/PtiloDownloads").absolutePath
-    override fun defaultNovelsDir(): String = File(userHome, "Downloads/PtiloNovels").absolutePath
-    override fun defaultUgoiraDir(illustId: Long): String = File(userHome, "Downloads/PtiloUgoira/$illustId").absolutePath
+    private fun resolveUserDownloadsDir(): File {
+        val home = File(userHome)
+        val standard = File(home, "Downloads")
+        if (standard.exists() && standard.isDirectory) return standard
+        val localizedCn = File(home, "下载")
+        if (localizedCn.exists() && localizedCn.isDirectory) return localizedCn
+        return standard
+    }
+
+    override fun defaultDownloadsDir(): String = File(resolveUserDownloadsDir(), "PtiloDownloads").absolutePath
+    override fun defaultNovelsDir(): String = File(resolveUserDownloadsDir(), "PtiloNovels").absolutePath
+    override fun defaultUgoiraDir(illustId: Long): String = File(resolveUserDownloadsDir(), "PtiloUgoira/$illustId").absolutePath
     override fun defaultPluginsDir(): String = File(userHome, ".ptilo/plugins").absolutePath
     override fun defaultConfigDir(): String = File(userHome, ".ptilo").absolutePath
 

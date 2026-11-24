@@ -85,7 +85,7 @@ val androidModule = module {
 }
 
 private fun createPtiloDatabase(context: Context): PtiloRoomDatabase {
-    AndroidPlatformPaths.appFilesDir = context.applicationContext.filesDir.absolutePath
+    AndroidPlatformPaths.init(context)
     return buildPtiloRoomDatabase(
         Room.databaseBuilder(context.applicationContext, PtiloRoomDatabase::class.java, "ptilo_room.db")
     )

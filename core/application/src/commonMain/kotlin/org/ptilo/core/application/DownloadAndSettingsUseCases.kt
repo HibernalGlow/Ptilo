@@ -114,7 +114,9 @@ class DownloadAndTaskUseCases(
         }
 
         val caption = try {
-            illustrationCaptions.export(illust, settings, outputDir)
+            illustrationCaptions.export(illust, settings, outputDir)?.also { cap ->
+                onDownloadPathIo { fileSystem.notifyMediaScan(cap.path, "text/plain") }
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -167,6 +169,18 @@ class DownloadAndTaskUseCases(
                                         fileSystem.fileSize(path).takeIf { it > 0L } ?: download.getOrThrow()
                                     } else {
                                         download.getOrDefault(0L)
+                                    }
+                                    if (download.isSuccess) {
+                                        onDownloadPathIo {
+                                            val mime = when (page.extension.lowercase()) {
+                                                "jpg", "jpeg" -> "image/jpeg"
+                                                "png" -> "image/png"
+                                                "gif" -> "image/gif"
+                                                "webp" -> "image/webp"
+                                                else -> "image/jpeg"
+                                            }
+                                            fileSystem.notifyMediaScan(path, mime)
+                                        }
                                     }
                                     PageDownloadResult(index, path, page.extension, bytes, download.exceptionOrNull())
                                 }
@@ -232,6 +246,7 @@ class DownloadAndTaskUseCases(
         return try {
             val file = illustrationCaptions.export(illust, settings, outputDir, manual = true)
                 ?: return PtiloResponse.failure(ErrorCode.NOT_FOUND, "作品没有简介", meta = meta)
+            onDownloadPathIo { fileSystem.notifyMediaScan(file.path, "text/plain") }
             PtiloResponse.success(file, meta)
         } catch (cancelled: CancellationException) {
             throw cancelled
