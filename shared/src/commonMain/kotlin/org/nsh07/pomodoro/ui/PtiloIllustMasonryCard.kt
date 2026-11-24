@@ -43,13 +43,31 @@ import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 
-/** 卡片图片宽高比：bento 排布按同一比例分配格子宽度，保证行内图片等高。 */
+internal const val MASONRY_MIN_ASPECT_RATIO = 0.60f
+internal const val MASONRY_MAX_ASPECT_RATIO = 1.25f
+internal const val MASONRY_LANDSCAPE_DAMPING = 0.32f
+internal val MASONRY_CARD_MIN_IMAGE_HEIGHT = 144.dp
+internal val MASONRY_CARD_MIN_SAFE_CLEARANCE = 44.dp
+
+/**
+ * 卡片图片宽高比算法：
+ * - SQUARE: 1:1 固定正方形
+ * - PORTRAIT: 3:4 固定纵向
+ * - LANDSCAPE: 4:3 固定横向
+ * - MASONRY: 瀑布流智能自适应。竖图下限约束在 0.60，横向宽图引入阻尼平滑压缩（最大不超过 1.25）。
+ *   解决横图按原宽高比（16:9 达 1.75）在瀑布流中被严重压缩变矮、导致画面主体被文字和操作按钮完全遮挡的问题。
+ */
 internal fun ptiloIllustAspectRatio(illust: IllustSummaryDto, aspectMode: CardAspectMode): Float = when (aspectMode) {
     CardAspectMode.SQUARE -> 1f
     CardAspectMode.PORTRAIT -> 0.75f
     CardAspectMode.LANDSCAPE -> 1.33f
     CardAspectMode.MASONRY -> if (illust.width > 0 && illust.height > 0) {
-        (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.6f, 1.75f)
+        val raw = illust.width.toFloat() / illust.height.toFloat()
+        if (raw <= 1f) {
+            raw.coerceIn(MASONRY_MIN_ASPECT_RATIO, 1f)
+        } else {
+            (1f + (raw - 1f) * MASONRY_LANDSCAPE_DAMPING).coerceIn(1f, MASONRY_MAX_ASPECT_RATIO)
+        }
     } else 0.85f
 }
 
@@ -181,7 +199,24 @@ internal fun PtiloIllustMasonryCard(
                     )
                 }
             }
-            Box(modifier = Modifier.fillMaxWidth().aspectRatio(ratio)) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(ratio)
+                    .defaultMinSize(minHeight = MASONRY_CARD_MIN_IMAGE_HEIGHT)
+            ) {
+                val containerHeight = maxHeight
+                val isLandscape = ratio > 1.02f
+                val isConstrainedHeight = containerHeight < 168.dp
+                val isTightCard = isLandscape || isConstrainedHeight
+
+                // 预留顶部角标与徽标高度
+                val topReservedHeight = if (settings.cardShowBadges || isKept || multiSelectMode) 30.dp else 0.dp
+                // 保障图片中央最小净空安全距离（不受任何文字与按钮遮挡）
+                val minSafeClearance = maxOf(MASONRY_CARD_MIN_SAFE_CLEARANCE, containerHeight * 0.35f)
+                // 底部浮层最大高度预算，严格避免遮罩漫延到画面上半部
+                val maxOverlayHeight = (containerHeight - topReservedHeight - minSafeClearance).coerceIn(36.dp, containerHeight * 0.50f)
+
                 PtiloAsyncImage(
                     url = illust.previewUrl,
                     settings = settings,
@@ -191,63 +226,70 @@ internal fun PtiloIllustMasonryCard(
                     modifier = Modifier.fillMaxSize().ptiloSharedArtwork(illust.id)
                 )
                 if (settings.cardShowBadges) {
+                    val badgePad = if (isTightCard) 6.dp else 8.dp
+                    val badgeInnerH = if (isTightCard) 5.dp else 7.dp
+                    val badgeInnerV = if (isTightCard) 1.5.dp else 2.dp
+                    val badgeCorner = if (isTightCard) 6.dp else 8.dp
                     Row(
-                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier.align(Alignment.TopStart).padding(badgePad),
+                        horizontalArrangement = Arrangement.spacedBy(if (isTightCard) 3.dp else 4.dp)
                     ) {
                         if (illust.pageCount > 1) {
-                            Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.68f)) {
-                                Text("${illust.pageCount}P", style = typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                            Surface(shape = RoundedCornerShape(badgeCorner), color = Color.Black.copy(alpha = 0.68f)) {
+                                Text("${illust.pageCount}P", style = typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = badgeInnerH, vertical = badgeInnerV))
                             }
                         }
                         if (illust.seriesId != null) {
-                            Surface(shape = RoundedCornerShape(8.dp), color = colorScheme.secondaryContainer) {
-                                Text("系列", style = typography.labelSmall, color = colorScheme.onSecondaryContainer, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                            Surface(shape = RoundedCornerShape(badgeCorner), color = colorScheme.secondaryContainer) {
+                                Text("系列", style = typography.labelSmall, color = colorScheme.onSecondaryContainer, modifier = Modifier.padding(horizontal = badgeInnerH, vertical = badgeInnerV))
                             }
                         }
                         if (illust.isAi) {
-                            Surface(shape = RoundedCornerShape(8.dp), color = colorScheme.tertiaryContainer) {
-                                Text("AI", style = typography.labelSmall, color = colorScheme.onTertiaryContainer, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                            Surface(shape = RoundedCornerShape(badgeCorner), color = colorScheme.tertiaryContainer) {
+                                Text("AI", style = typography.labelSmall, color = colorScheme.onTertiaryContainer, modifier = Modifier.padding(horizontal = badgeInnerH, vertical = badgeInnerV))
                             }
                         }
                         if (illust.isR18) {
-                            Surface(shape = RoundedCornerShape(8.dp), color = colorScheme.errorContainer) {
-                                Text("R-18", style = typography.labelSmall, color = colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                            Surface(shape = RoundedCornerShape(badgeCorner), color = colorScheme.errorContainer) {
+                                Text("R-18", style = typography.labelSmall, color = colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = badgeInnerH, vertical = badgeInnerV))
                             }
                         }
                     }
                 }
                 if (isKept && !multiSelectMode) {
+                    val badgePad = if (isTightCard) 6.dp else 8.dp
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(if (isTightCard) 6.dp else 8.dp),
                         color = colorScheme.secondaryContainer.copy(alpha = 0.92f),
                         contentColor = colorScheme.onSecondaryContainer,
                         tonalElevation = 2.dp,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                        modifier = Modifier.align(Alignment.TopEnd).padding(badgePad)
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = if (isTightCard) 5.dp else 6.dp, vertical = if (isTightCard) 3.dp else 4.dp)
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.archive_filled),
                                 contentDescription = "已留存",
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(if (isTightCard) 12.dp else 13.dp)
                             )
                         }
                     }
                 }
                 if (multiSelectMode) {
                     val checkShape = rememberRoleMorphShape(ExpressiveShapeRole.FEATURE_BADGE, groupKey = "card_multiselect", index = (illust.id % 16L).toInt())
+                    val checkSize = if (isTightCard) 24.dp else 26.dp
+                    val badgePad = if (isTightCard) 6.dp else 8.dp
                     Surface(
-                        shape = if (selected) checkShape else RoundedCornerShape(9.dp),
+                        shape = if (selected) checkShape else RoundedCornerShape(if (isTightCard) 7.dp else 9.dp),
                         color = if (selected) colorScheme.primary else Color.Black.copy(alpha = 0.45f),
                         border = BorderStroke(2.dp, if (selected) colorScheme.primary else Color.White.copy(alpha = 0.85f)),
-                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp)
+                        modifier = Modifier.align(Alignment.TopEnd).padding(badgePad).size(checkSize)
                     ) {
                         if (selected) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(painterResource(Res.drawable.check), contentDescription = "已选中", tint = colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                                Icon(painterResource(Res.drawable.check), contentDescription = "已选中", tint = colorScheme.onPrimary, modifier = Modifier.size(if (isTightCard) 12.dp else 14.dp))
                             }
                         }
                     }
@@ -255,15 +297,33 @@ internal fun PtiloIllustMasonryCard(
 
                 // 底部渐变叠层模式（OVERLAY）
                 if (settings.cardInfoStyle == CardInfoStyle.OVERLAY) {
-                    PtiloCardImageOverlay(information.overlayOpacity, Modifier.align(Alignment.BottomStart)) {
+                    PtiloCardImageOverlay(
+                        opacity = information.overlayOpacity,
+                        compact = isTightCard,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .heightIn(max = maxOverlayHeight)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.Bottom,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                PtiloCardTitle(illust, information, color = Color.White)
-                                if (information.showTags) PtiloCardTags(illust, Color.White)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(if (isTightCard) 2.dp else 3.dp)
+                            ) {
+                                PtiloCardTitle(
+                                    illust = illust,
+                                    information = information,
+                                    color = Color.White,
+                                    maxLines = if (isTightCard) 1 else 3
+                                )
+                                // 确保安全可视距离：紧凑横向卡仅在高度充裕且有余量时才展示紧凑标签，高度吃紧时优先将画面净空还给插画
+                                val showOverlayTags = information.showTags && (!isTightCard || containerHeight >= 165.dp)
+                                if (showOverlayTags) {
+                                    PtiloCardTags(illust, Color.White, compact = isTightCard)
+                                }
                                 if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
                                     PtiloArtistIdentityRow(
                                         authorId = illust.authorId,
@@ -272,9 +332,9 @@ internal fun PtiloIllustMasonryCard(
                                         settings = settings,
                                         showAvatar = settings.cardShowAuthorAvatar,
                                         displayText = subtitleText,
-                                        avatarSize = 20.dp,
+                                        avatarSize = if (isTightCard) 18.dp else 20.dp,
                                         overlay = true,
-                                        textStyle = typography.bodySmall,
+                                        textStyle = if (isTightCard) typography.labelSmall else typography.bodySmall,
                                         onClick = resolvedOpenArtist
                                     )
                                 }
@@ -300,7 +360,7 @@ internal fun PtiloIllustMasonryCard(
                         onDownload = onDownload,
                         onOpenArtist = resolvedOpenArtist,
                         overlay = true,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(if (isTightCard) 6.dp else 8.dp)
                     )
                 }
             }

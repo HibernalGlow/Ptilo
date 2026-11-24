@@ -282,6 +282,7 @@ internal fun PtiloExpressiveCardTags(
     illust: IllustSummaryDto,
     overlay: Boolean = false,
     onSearchTag: ((String) -> Unit)? = null,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val mutedTags by PtiloMuteStore.mutedTags.collectAsState()
@@ -300,10 +301,10 @@ internal fun PtiloExpressiveCardTags(
     var showAllPopover by remember(illust.id) { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val maxVisible = if (maxWidth < 210.dp) 2 else 3
+        val maxVisible = if (compact) 1 else if (maxWidth < 210.dp) 2 else 3
         val visibleTags = classified.take(maxVisible)
         val overflowCount = (classified.size - visibleTags.size).coerceAtLeast(0)
-        val chipMaxWidth = (maxWidth * 0.46f).coerceIn(64.dp, 136.dp)
+        val chipMaxWidth = if (compact) (maxWidth * 0.40f).coerceIn(52.dp, 108.dp) else (maxWidth * 0.46f).coerceIn(64.dp, 136.dp)
 
         Box {
             Row(

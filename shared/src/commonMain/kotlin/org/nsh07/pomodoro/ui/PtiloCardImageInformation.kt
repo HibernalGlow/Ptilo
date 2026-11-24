@@ -19,16 +19,26 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.CardInformationPreferences
 
 @Composable
-internal fun PtiloCardImageOverlay(opacity: Float, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun PtiloCardImageOverlay(
+    opacity: Float,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    content: @Composable () -> Unit
+) {
     // A dark scrim and white text remain legible over either bright or dark artwork.
+    // 在紧凑/横向卡片下，渐变起点下移（从 0.48f 开始过渡），padding 紧致，留出更多图片上方净空。
+    val topStop = if (compact) 0.48f else 0.36f
+    val topPadding = if (compact) 6.dp else 9.dp
+    val bottomPadding = if (compact) 4.dp else 5.dp
+    val horizontalPadding = if (compact) 7.dp else 9.dp
     Box(
         modifier.fillMaxWidth().background(
             Brush.verticalGradient(
                 0f to Color.Transparent,
-                0.36f to Color.Black.copy(alpha = opacity.coerceIn(0.2f, 0.95f).coerceAtLeast(0.48f)),
+                topStop to Color.Black.copy(alpha = opacity.coerceIn(0.2f, 0.95f).coerceAtLeast(0.48f)),
                 1f to Color.Black.copy(alpha = (opacity + 0.21f).coerceIn(0.74f, 1f))
             )
-        ).padding(horizontal = 9.dp).padding(top = 9.dp, bottom = 5.dp)
+        ).padding(horizontal = horizontalPadding).padding(top = topPadding, bottom = bottomPadding)
     ) { content() }
 }
 
@@ -54,9 +64,10 @@ internal fun PtiloCardTitle(
 internal fun PtiloCardTags(
     illust: IllustSummaryDto,
     color: Color = colorScheme.onSurfaceVariant,
-    overlay: Boolean = color == Color.White
+    overlay: Boolean = color == Color.White,
+    compact: Boolean = false
 ) {
-    PtiloExpressiveCardTags(illust = illust, overlay = overlay)
+    PtiloExpressiveCardTags(illust = illust, overlay = overlay, compact = compact)
 }
 
 internal fun cardTagLine(tags: List<String>): String = tags.asSequence()
