@@ -1,13 +1,8 @@
 package org.nsh07.pomodoro.ui.spatial
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -283,9 +278,13 @@ internal fun SpatialAdaptiveInspector(
                     .fillMaxSize()
                     .pointerInput(illust.id, isMultiPage, canvasW, canvasH) {
                         awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             val startDpX = down.position.x / density.density
                             val startDpY = down.position.y / density.density
+                            val startExpandX = expandX.value
+                            val startExpandY = expandY.value
+                            val startFlip = flipProgress.value
+                            val startedAboveBottomPanel = startDpY < latestGeom.bottomPanelRect.top - 4f
                             val startRegion = SpatialAdaptiveEngine.hitTestResidualRegion(
                                 x = startDpX,
                                 y = startDpY,
@@ -299,7 +298,8 @@ internal fun SpatialAdaptiveInspector(
                             var lastDx = 0f
 
                             while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                // 使用 Initial 阶段观察：仅在明确锁定到空间画布轴时才 consume，绝不拦截轮播横向滑与内部列表滚动
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                 if (!change.pressed) break
                                 val delta = change.positionChange()
@@ -311,15 +311,17 @@ internal fun SpatialAdaptiveInspector(
                                 lastDy = delta.y
 
                                 if (lock == SpatialAxisLock.NONE) {
-                                    val inOpenBottomScroll = latestGeom.bottomPanelRect.height > 40f &&
-                                        startDpY >= latestGeom.bottomPanelRect.top &&
-                                        bottomScrollState.value > 0 &&
-                                        abs(accumDy) >= abs(accumDx)
-                                    val inOpenSideScroll = latestGeom.sidePanelRect.width > 40f &&
+                                    val draggingUp = accumDy < 0f
+                                    val inOpenBottom = !startedAboveBottomPanel && (startExpandY > 0.85f || startFlip > 0.85f)
+                                    val shouldLetBottomScroll = inOpenBottom &&
+                                        abs(accumDy) >= abs(accumDx) &&
+                                        (draggingUp || bottomScrollState.value > 0)
+                                    val inOpenSide = latestGeom.sidePanelRect.width > 40f &&
                                         startDpX <= latestGeom.sidePanelRect.right &&
-                                        sideScrollState.value > 0 &&
-                                        abs(accumDy) >= abs(accumDx)
-                                    if (!inOpenBottomScroll && !inOpenSideScroll) {
+                                        startExpandX > 0.85f
+                                    val shouldLetSideScroll = inOpenSide && abs(accumDy) >= abs(accumDx)
+
+                                    if (!shouldLetBottomScroll && !shouldLetSideScroll) {
                                         lock = SpatialAdaptiveEngine.resolveDirectionLock(
                                             startRegion = startRegion,
                                             dx = accumDx / density.density,
@@ -329,7 +331,8 @@ internal fun SpatialAdaptiveInspector(
                                             atLastPage = latestPageIndex >= urls.lastIndex,
                                             expandX = expandX.value,
                                             expandY = expandY.value,
-                                            flipProgress = flipProgress.value
+                                            flipProgress = flipProgress.value,
+                                            startedAboveBottomPanel = startedAboveBottomPanel
                                         )
                                     }
                                 }
@@ -347,17 +350,13 @@ internal fun SpatialAdaptiveInspector(
                                         SpatialAxisLock.VERTICAL_Y -> {
                                             val span = if (isCompact) 210f else (canvasH * 0.54f).coerceAtLeast(220f)
                                             val next = (expandY.value - dyDp / span).coerceIn(0f, 1f)
-                                            scope.launch {
-                                                if (flipProgress.value > 0f && dyDp > 0f) {
-                                                    flipProgress.snapTo((flipProgress.value - dyDp / span).coerceIn(0f, 1f))
-                                                } else {
-                                                    expandY.snapTo(next)
-                                                }
-                                            }
+                                            scope.launch { expandY.snapTo(next) }
                                         }
                                         SpatialAxisLock.FLIP_FOLD -> {
                                             val span = (canvasH * 0.30f).coerceAtLeast(150f)
-                                            val next = (flipProgress.value + dyDp / span).coerceIn(0f, 1f)
+                                            // 未翻折时向下拉推进翻折；已翻折后在底栏顶部向下拉则反向收起回原图
+                                            val sign = if (startFlip > 0.5f && !startedAboveBottomPanel) -1f else 1f
+                                            val next = (flipProgress.value + sign * dyDp / span).coerceIn(0f, 1f)
                                             scope.launch { flipProgress.snapTo(next) }
                                         }
                                         SpatialAxisLock.NONE -> Unit
@@ -370,7 +369,8 @@ internal fun SpatialAdaptiveInspector(
                                     val target = SpatialAdaptiveEngine.snapAxisProgress(
                                         progress = expandX.value,
                                         velocityRatio = (lastDx / density.density) / 20f,
-                                        isCompactScreen = isCompact
+                                        isCompactScreen = isCompact,
+                                        wasExpanded = startExpandX > 0.5f
                                     )
                                     scope.launch { expandX.animateTo(target, spatialSpec) }
                                 }
@@ -378,14 +378,17 @@ internal fun SpatialAdaptiveInspector(
                                     val target = SpatialAdaptiveEngine.snapAxisProgress(
                                         progress = expandY.value,
                                         velocityRatio = (-lastDy / density.density) / 20f,
-                                        isCompactScreen = isCompact
+                                        isCompactScreen = isCompact,
+                                        wasExpanded = startExpandY > 0.5f
                                     )
                                     scope.launch { expandY.animateTo(target, spatialSpec) }
                                 }
                                 SpatialAxisLock.FLIP_FOLD -> {
+                                    val sign = if (startFlip > 0.5f && !startedAboveBottomPanel) -1f else 1f
                                     val target = SpatialAdaptiveEngine.snapFlipProgress(
                                         progress = flipProgress.value,
-                                        velocityRatio = (lastDy / density.density) / 22f
+                                        velocityRatio = (sign * lastDy / density.density) / 20f,
+                                        wasFlipped = startFlip > 0.5f
                                     )
                                     scope.launch { flipProgress.animateTo(target, spatialSpec) }
                                 }
@@ -641,10 +644,12 @@ internal fun SpatialAdaptiveInspector(
                                     modifier = Modifier.size(width = 36.dp, height = 4.dp)
                                 ) {}
                                 Text(
-                                    text = if (geom.showCollapseYButton) "上滑详情" else "上滑更多 ⌃",
+                                    text = if (geom.showUnifiedCollapsePill) "下滑收起 ⌄" else "上滑更多 ⌃",
                                     style = typography.labelSmall,
                                     color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                    modifier = Modifier.clickable { toggleFlipToThumbnail() }
+                                    modifier = Modifier.clickable {
+                                        if (geom.showUnifiedCollapsePill) restoreToFull() else toggleFlipToThumbnail()
+                                    }
                                 )
                             }
 
@@ -886,58 +891,49 @@ internal fun SpatialAdaptiveInspector(
                     }
                 }
 
-                // 层 6：快速收起/恢复原图浮动按钮（底部与最右侧各一个，点击直接恢复原图）
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = geom.showCollapseYButton,
-                    enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
-                    exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec()),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 14.dp, bottom = 14.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = { collapseYAndFlip() },
+                // 层 6：底部居中唯一一颗 Material 3 Expressive 浮动收起胶囊（绝不挡中右侧文字，也不会出现两个收起）
+                // 用 graphicsLayer 的 alpha/scale 动画代替 AnimatedVisibility：本文件处于 ColumnScope 嵌套内，
+                // AnimatedVisibility 在 Kotlin 2.4 下会被解析成 ColumnScope 扩展并触发作用域冲突。
+                val collapsePillAlpha by animateFloatAsState(
+                    targetValue = if (geom.showUnifiedCollapsePill) 1f else 0f,
+                    animationSpec = motionScheme.fastEffectsSpec(),
+                    label = "collapsePillAlpha"
+                )
+                val collapsePillScale by animateFloatAsState(
+                    targetValue = if (geom.showUnifiedCollapsePill) 1f else 0.88f,
+                    animationSpec = motionScheme.fastSpatialSpec(),
+                    label = "collapsePillScale"
+                )
+                if (collapsePillAlpha > 0.01f) {
+                    Surface(
+                        onClick = { restoreToFull() },
                         shape = CircleShape,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colorScheme.primaryContainer,
-                            contentColor = colorScheme.onPrimaryContainer
-                        ),
-                        elevation = ButtonDefaults.filledTonalButtonElevation(defaultElevation = 4.dp)
+                        color = colorScheme.primaryContainer,
+                        contentColor = colorScheme.onPrimaryContainer,
+                        tonalElevation = 6.dp,
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.24f)),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 16.dp)
+                            .graphicsLayer {
+                                alpha = collapsePillAlpha
+                                scaleX = collapsePillScale
+                                scaleY = collapsePillScale
+                            }
                     ) {
-                        Icon(
-                            painterResource(Res.drawable.arrow_down),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("收起回原图", style = typography.labelLarge)
-                    }
-                }
-
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = geom.showCollapseXButton,
-                    enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
-                    exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec()),
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 10.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = { scope.launch { expandX.animateTo(0f, spatialSpec) } },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colorScheme.secondaryContainer,
-                            contentColor = colorScheme.onSecondaryContainer
-                        ),
-                        elevation = ButtonDefaults.filledTonalButtonElevation(defaultElevation = 4.dp)
-                    ) {
-                        Icon(
-                            painterResource(Res.drawable.arrow_back),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("收起", style = typography.labelMedium)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                painterResource(Res.drawable.arrow_down),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text("回到原图", style = typography.labelLarge)
+                        }
                     }
                 }
 
