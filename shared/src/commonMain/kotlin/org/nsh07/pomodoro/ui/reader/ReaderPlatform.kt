@@ -27,6 +27,7 @@ internal interface ReaderPlatform {
     fun updateSpeechPreferences(preferences: ReaderPreferences) {}
     fun stop()
     fun dispose()
+    fun openTtsSettings() {}
 }
 @Composable
 internal expect fun rememberReaderPlatform(): ReaderPlatform
