@@ -39,15 +39,18 @@ actual fun PtiloUgoiraPlayer(
     onOpenExporter: ((List<PtiloUgoiraDecodedFrame>) -> Unit)?
 ) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val pixivGateway = remember {
         runCatching { KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<PixivGateway>() }.getOrNull()
     }
+    val rifeEngine = remember(context) { org.nsh07.pomodoro.ui.ugoira.AndroidShaftRifeEngine(context) }
     val controller = remember(illust.id) {
         UgoiraPlayerController(
             illustId = illust.id,
             settings = settings,
             scope = scope,
-            pixivGateway = pixivGateway
+            pixivGateway = pixivGateway,
+            rifeEngine = rifeEngine
         )
     }
     DisposableEffect(illust.id) {

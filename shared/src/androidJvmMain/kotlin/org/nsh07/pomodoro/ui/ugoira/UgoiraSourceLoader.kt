@@ -137,4 +137,133 @@ object UgoiraSourceLoader {
             frames = meta.frames
         )
     }
+
+    /**
+     * 解析或生成 Ugoira RIFE 补帧动图源。
+     *
+     * 遵循 Shaft 原生补帧缓存与回退策略：
+     * 1. 独立变体缓存（`frames_${id}_rife`），不污染原速帧目录。
+     * 2. 若补帧缓存已命中，直接返回补帧帧序列。
+     * 3. 若未命中：
+     *    - 调用 [rifeEngine] 校验是否值得补帧（worthInterpolating）。
+     *    - 校验/拉取 RIFE 模型。
+     *    - 执行 ProcessBuilder 补帧（含首尾闭环循环缝）。
+     *    - 成功后落盘 `metadata.json` 并返回高帧率变体；异常/取消时安全删除临时文件并回落原速源。
+     */
+    suspend fun resolveRifeSource(
+        originalSource: UgoiraSourceInfo,
+        rifeEngine: UgoiraRifeEngine,
+        fs: PlatformFileSystem = defaultPlatformFileSystem(),
+        isActive: () -> Boolean = { true },
+        onPhase: (phase: String, progress: Float) -> Unit
+    ): UgoiraSourceInfo = withContext(Dispatchers.IO) {
+        val illustId = originalSource.illustId
+        val baseDirStr = fs.ensureDirectory(fs.defaultUgoiraDir(illustId))
+        val rifeDirStr = "${baseDirStr}_rife"
+        val rifeDir = File(rifeDirStr)
+        val rifeMetaFile = File(rifeDir, "metadata.json")
+        val json = Json { ignoreUnknownKeys = true }
+
+        // 1. 检查已有的补帧缓存
+        if (rifeMetaFile.exists()) {
+            onPhase("正在读取 RIFE 补帧缓存...", 0.2f)
+            val cached = runCatching {
+                json.decodeFromString<UgoiraMetadataDto>(rifeMetaFile.readText())
+            }.getOrNull()
+            if (cached != null && cached.frames.isNotEmpty()) {
+                val allExist = cached.frames.all { File(rifeDir, it.file).exists() }
+                if (allExist) {
+                    onPhase("RIFE 补帧缓存就绪", 1.0f)
+                    return@withContext UgoiraSourceInfo(
+                        illustId = illustId,
+                        baseDir = rifeDirStr,
+                        zipUrl = originalSource.zipUrl,
+                        mimeType = originalSource.mimeType,
+                        frames = cached.frames.map { UgoiraFrame(it.file, it.delay) }
+                    )
+                }
+            }
+        }
+
+        // 2. 检查补帧价值与环境就绪状态
+        val originalDelays = originalSource.frames.map { it.delay }
+        if (!rifeEngine.worthInterpolating(originalDelays)) {
+            onPhase("动图帧率已饱和或帧数超限，维持原速播放", 1.0f)
+            return@withContext originalSource
+        }
+
+        // 3. 检查模型并在必要时下载
+        if (!rifeEngine.isModelReady()) {
+            onPhase("正在下载 RIFE v4.6 光流模型...", 0.1f)
+            val downloaded = rifeEngine.downloadModel { read, total ->
+                if (total > 0) {
+                    val p = 0.1f + (read.toFloat() / total) * 0.4f
+                    onPhase("下载模型: ${read / 1024} KB / ${total / 1024} KB", p)
+                }
+            }
+            if (!downloaded || !rifeEngine.isModelReady()) {
+                onPhase("模型下载未就绪，回落原始帧播放", 1.0f)
+                return@withContext originalSource
+            }
+        }
+
+        // 4. 执行 Shaft 原生补帧
+        onPhase("正在执行 AI 补帧运算...", 0.5f)
+        val workRoot = File(rifeDir.parentFile, "work_rife_${illustId}")
+        workRoot.deleteRecursively()
+        workRoot.mkdirs()
+
+        try {
+            val result = rifeEngine.interpolate(
+                unzipFolder = File(originalSource.baseDir),
+                delays = originalDelays,
+                workRoot = workRoot,
+                isActive = isActive,
+                onProgress = { pct ->
+                    val p = 0.5f + (pct / 100f) * 0.45f
+                    onPhase("AI 补帧运算中 $pct%", p)
+                }
+            )
+
+            if (result == null) {
+                onPhase("补帧未完成或已取消，回落原速播放", 1.0f)
+                return@withContext originalSource
+            }
+
+            // 5. 迁移生成帧至持久化目录
+            rifeDir.deleteRecursively()
+            rifeDir.mkdirs()
+
+            val generatedFiles = result.framesDir.listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
+            generatedFiles.forEach { f ->
+                f.copyTo(File(rifeDir, f.name), overwrite = true)
+            }
+
+            val newFrames = result.delaysMs.mapIndexed { idx, delay ->
+                val fName = generatedFiles.getOrNull(idx)?.name ?: "%08d.jpg".format(idx + 1)
+                UgoiraFrame(fName, delay)
+            }
+
+            val rifeMetadataDto = UgoiraMetadataDto(
+                zipUrl = originalSource.zipUrl,
+                frames = newFrames.map { UgoiraFrameDto(it.file, it.delay) }
+            )
+            rifeMetaFile.writeText(json.encodeToString(UgoiraMetadataDto.serializer(), rifeMetadataDto))
+
+            onPhase("AI 补帧完成，已切换为高帧率", 1.0f)
+            return@withContext UgoiraSourceInfo(
+                illustId = illustId,
+                baseDir = rifeDirStr,
+                zipUrl = originalSource.zipUrl,
+                mimeType = originalSource.mimeType,
+                frames = newFrames
+            )
+        } catch (t: Throwable) {
+            rifeDir.deleteRecursively()
+            onPhase("补帧异常，回落原速播放", 1.0f)
+            return@withContext originalSource
+        } finally {
+            workRoot.deleteRecursively()
+        }
+    }
 }

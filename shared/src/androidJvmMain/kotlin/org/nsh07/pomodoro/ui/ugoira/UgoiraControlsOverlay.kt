@@ -181,6 +181,31 @@ fun UgoiraControlsOverlay(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    // RIFE 补帧进度提示
+                    if (controller.isRifeInterpolating && controller.rifePhase.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 2.dp)
+                        ) {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { controller.rifeProgress },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(3.dp)
+                            )
+                            Text(
+                                text = controller.rifePhase,
+                                style = typography.labelSmall,
+                                color = colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
                     // 进度条与当前帧快速拖拽
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -268,6 +293,27 @@ fun UgoiraControlsOverlay(
                                 label = { Text(if (controller.isLooping) "循环" else "单次", style = typography.labelSmall) },
                                 modifier = Modifier.height(30.dp)
                             )
+
+                            // RIFE 补帧切换（直接对接 Shaft 原生算法）
+                            if (controller.isRifeSupported) {
+                                FilterChip(
+                                    selected = controller.isRifeEnabled,
+                                    onClick = {
+                                        onUserInteract()
+                                        controller.toggleRife()
+                                    },
+                                    enabled = !controller.isRifeInterpolating,
+                                    label = {
+                                        val labelText = when {
+                                            controller.isRifeInterpolating -> "补帧中"
+                                            controller.isRifeEnabled -> "RIFE"
+                                            else -> "AI补帧"
+                                        }
+                                        Text(labelText, style = typography.labelSmall)
+                                    },
+                                    modifier = Modifier.height(30.dp)
+                                )
+                            }
                         }
 
                         // 倍速选择

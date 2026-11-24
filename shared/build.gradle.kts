@@ -87,6 +87,33 @@ val syncUpstreamShaftComicReaderSources = tasks.register("syncUpstreamShaftComic
     }
 }
 
+// 直接复用 upstream/pixiv-shaft 的 RIFE 动图补帧核心纯 Kotlin 源码与模型下载器，确保上游更新无缝继承。
+val syncUpstreamShaftRifeSources = tasks.register("syncUpstreamShaftRifeSources") {
+    val upstreamDir = rootProject.file("upstream/pixiv-shaft/app/src/main/java")
+    val filesToSync = listOf(
+        "ceui/pixiv/ui/interpolate/RifeInterpolator.kt",
+        "ceui/pixiv/ui/interpolate/RifeModel.kt",
+        "ceui/pixiv/ui/interpolate/RifeModelManager.kt",
+        "ceui/pixiv/ui/common/DownloadableModel.kt",
+        "ceui/pixiv/ui/common/ModelDownloadManager.kt",
+        "ceui/pixiv/ui/common/ModelArchiveInstaller.kt"
+    )
+    val outputDir = layout.buildDirectory.dir("generated/upstream-shaft-rife/kotlin")
+    inputs.files(filesToSync.map { upstreamDir.resolve(it) })
+    outputs.dir(outputDir)
+    doLast {
+        val out = outputDir.get().asFile
+        filesToSync.forEach { relPath ->
+            val srcFile = upstreamDir.resolve(relPath)
+            check(srcFile.isFile) { "Upstream shaft file missing: $relPath" }
+            val targetFile = out.resolve(relPath)
+            targetFile.parentFile.mkdirs()
+            val content = srcFile.readText()
+            targetFile.writeText("// Synced directly from upstream/pixiv-shaft. Do not edit.\n$content")
+        }
+    }
+}
+
 compose.resources {
     publicResClass = true
     // Keep the historical package so existing `tomato.shared.generated.resources` imports stay valid
@@ -167,6 +194,7 @@ kotlin {
 
         androidMain {
             dependsOn(androidJvmMain)
+            kotlin.srcDir(syncUpstreamShaftRifeSources.map { layout.buildDirectory.dir("generated/upstream-shaft-rife/kotlin").get() })
             dependencies {
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.androidx.core.ktx)
