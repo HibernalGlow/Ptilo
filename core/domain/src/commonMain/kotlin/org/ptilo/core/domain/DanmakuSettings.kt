@@ -1,6 +1,7 @@
 package org.ptilo.core.domain
 
 import kotlinx.serialization.Serializable
+import kotlin.math.roundToInt
 
 @Serializable
 enum class DanmakuSourceType(val displayName: String) {
@@ -34,9 +35,31 @@ enum class DanmakuColorMode(val displayName: String) {
 @Serializable
 enum class DanmakuDisplayArea(val displayName: String) {
     TOP_QUARTER("顶部 25%"),
-    TOP_HALF("上半屏 50%"),
-    EDGE_BANDS("上下避让中心"),
+    TOP_HALF("上半屏"),
+    EDGE_BANDS("避让中心"),
     FULL("全画幅"),
+    CUSTOM("自定义"),
+}
+
+@Serializable
+data class DanmakuCustomRegion(
+    val left: Float = 0f,
+    val top: Float = 0.08f,
+    val right: Float = 1f,
+    val bottom: Float = 0.64f,
+) {
+    fun normalized(): DanmakuCustomRegion {
+        val minW = 0.12f
+        val minH = 0.10f
+        val l = minOf(left, right).coerceIn(0f, 1f - minW)
+        val r = maxOf(left, right).coerceIn(l + minW, 1f)
+        val t = minOf(top, bottom).coerceIn(0f, 1f - minH)
+        val b = maxOf(top, bottom).coerceIn(t + minH, 1f)
+        return DanmakuCustomRegion(left = l, top = t, right = r, bottom = b)
+    }
+
+    fun containsNormalized(x: Float, y: Float): Boolean =
+        x in left..right && y in top..bottom
 }
 
 @Serializable
@@ -102,8 +125,14 @@ data class DanmakuSettings(
     val showInDetail: Boolean = true,
     val showInViewer: Boolean = true,
     val allowInteraction: Boolean = true,
-    val loopPlayback: Boolean = true,
+    val loopPlayback: Boolean = false,
     val displayArea: DanmakuDisplayArea = DanmakuDisplayArea.TOP_HALF,
+    val customAreaStart: Float = 0.08f,
+    val customAreaEnd: Float = 0.64f,
+    val customRegions: List<DanmakuCustomRegion> = emptyList(),
+    val filterSpamComments: Boolean = true,
+    val filterEmptyComments: Boolean = true,
+    val autoTranslateComments: Boolean = true,
     val globalSpeed: Float = 1.0f,
     val globalAlpha: Float = 0.88f,
     val maxOnScreen: Int = 18,
@@ -122,4 +151,46 @@ data class DanmakuSettings(
 
     fun isSourceEnabled(type: DanmakuSourceType): Boolean =
         enabled && channelConfig(type).enabled
+
+    fun normalizedCustomArea(): Pair<Float, Float> {
+        val minSpan = 0.14f
+        val start = customAreaStart.coerceIn(0f, 1f - minSpan)
+        val end = customAreaEnd.coerceIn(start + minSpan, 1f)
+        return start to end
+    }
+
+    fun normalizedCustomRegions(): List<DanmakuCustomRegion> {
+        if (customRegions.isNotEmpty()) {
+            return customRegions.map { it.normalized() }
+        }
+        val (s, e) = normalizedCustomArea()
+        return listOf(DanmakuCustomRegion(left = 0f, top = s, right = 1f, bottom = e).normalized())
+    }
+
+    fun resolvedAreaRegions(): List<DanmakuCustomRegion> = when (displayArea) {
+        DanmakuDisplayArea.TOP_QUARTER -> listOf(DanmakuCustomRegion(0f, 0f, 1f, 0.28f))
+        DanmakuDisplayArea.TOP_HALF -> listOf(DanmakuCustomRegion(0f, 0f, 1f, 0.52f))
+        DanmakuDisplayArea.EDGE_BANDS -> listOf(
+            DanmakuCustomRegion(0f, 0f, 1f, 0.32f),
+            DanmakuCustomRegion(0f, 0.68f, 1f, 1f),
+        )
+        DanmakuDisplayArea.FULL -> listOf(DanmakuCustomRegion(0f, 0f, 1f, 1f))
+        DanmakuDisplayArea.CUSTOM -> normalizedCustomRegions()
+    }
+
+    fun resolvedAreaBands(): List<Pair<Float, Float>> =
+        resolvedAreaRegions().map { it.top to it.bottom }
+
+    fun resolvedAreaSummary(): String = when (displayArea) {
+        DanmakuDisplayArea.CUSTOM -> {
+            val regions = normalizedCustomRegions()
+            if (regions.size == 1) {
+                val r = regions.first()
+                "自定义 ${(r.top * 100).roundToInt()}%~${(r.bottom * 100).roundToInt()}%"
+            } else {
+                "自定义 ${regions.size} 块区域"
+            }
+        }
+        else -> displayArea.displayName
+    }
 }
