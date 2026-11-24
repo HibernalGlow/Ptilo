@@ -140,6 +140,7 @@ internal fun IllustInspectorPane(
         initialCommentId = commentId
         showFullComments = true
     }
+    val closeComments = { showFullComments = false }
     var userTopHeightRatio by remember(illust.id) { mutableStateOf<Float?>(null) }
     val spotlightProfile = settings.artworkDetail.currentSpotlightProfile
     val defaultSpotlightForContext = spotlightProfile.isDefaultFor(spotlightContext)
@@ -253,6 +254,7 @@ internal fun IllustInspectorPane(
         relatedItems = relatedItems,
         danmakuSettings = settings.artworkDetail.danmaku,
         pixivUseCases = pixivUseCases,
+        ptiloSettings = settings,
         onOpenComments = openComments,
         onTagClick = onTagClick,
         onSelectRelated = onSelectRelated,
@@ -303,8 +305,24 @@ internal fun IllustInspectorPane(
                     else colorScheme.outlineVariant.copy(alpha = 0.30f)
                 )
             ) {}
-            Column(modifier = Modifier.fillMaxSize().clip(containerShape)) {
-                if (artworkTabs != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(containerShape)
+                    .then(if (showFullComments) Modifier.inspectorCommentsEscape(closeComments) else Modifier)
+            ) {
+                if (showFullComments) {
+                    PtiloPlatformBackHandler(
+                        enabled = true,
+                        predictiveEnabled = settings.predictiveBackEnabled,
+                        onBack = closeComments
+                    )
+                    InspectorCommentsHeader(
+                        count = displayComments.size,
+                        onBack = closeComments
+                    )
+                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
+                } else if (artworkTabs != null) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                         artworkTabs()
                     }
@@ -379,7 +397,8 @@ internal fun IllustInspectorPane(
                                     postingComment = postingComment,
                                     settings = settings,
                                     onDraftChange = { commentDraft = it },
-                                    onSendComment = { sendComment(illust.id) }
+                                    onSendComment = { sendComment(illust.id) },
+                                    onBack = closeComments
                                 )
                             }
                         }
