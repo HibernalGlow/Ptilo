@@ -186,7 +186,7 @@ fun <T> PtiloConnectedTabGroup(
     checkedContainerColor: Color = colorScheme.primaryContainer,
     checkedContentColor: Color = colorScheme.onPrimaryContainer,
     leadingIcon: ((T) -> DrawableResource?)? = null,
-    adaptiveLabels: Boolean = false
+    adaptiveLabels: Boolean = leadingIcon != null
 ) {
     if (items.isEmpty()) return
 
