@@ -187,23 +187,15 @@ fun PtiloLibraryPage(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (isPhone) {
-                PtiloMobileTabStrip(
-                    selectedIndex = orderedLibraryTabs.indexOf(subTab),
-                    itemCount = orderedLibraryTabs.size,
+                PtiloQuickSwitchTabStrip(
+                    items = orderedLibraryTabs,
+                    selectedItem = subTab,
+                    onSelect = onSelectSubTab,
+                    label = { it.label },
+                    icon = { librarySubTabIcon(it) },
+                    count = countOf,
                     modifier = Modifier.weight(1f)
-                ) {
-                    items(orderedLibraryTabs.size) { index ->
-                        val tab = orderedLibraryTabs[index]
-                        PtiloMobileTabChip(
-                            label = tab.label,
-                            selected = subTab == tab,
-                            onClick = { onSelectSubTab(tab) },
-                            index = index,
-                            count = orderedLibraryTabs.size,
-                            icon = librarySubTabIcon(tab)
-                        )
-                    }
-                }
+                )
             } else {
                 PtiloConnectedTabGroup(
                     items = orderedLibraryTabs,

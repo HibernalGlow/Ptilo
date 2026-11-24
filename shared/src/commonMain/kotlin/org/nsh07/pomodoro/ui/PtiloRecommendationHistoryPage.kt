@@ -420,18 +420,35 @@ fun RecommendationHistoryPage(
                         }
                     }
                 } else {
-                    FilledTonalButton(
-                        onClick = { confirmation = selected!!.id },
-                        enabled = !busy,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colorScheme.errorContainer,
-                            contentColor = colorScheme.onErrorContainer
-                        )
-                    ) {
-                        Icon(painterResource(Res.drawable.delete), contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("删除批次")
+                    if (isPhone) {
+                        FilledTonalIconButton(
+                            onClick = { confirmation = selected!!.id },
+                            enabled = !busy,
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = colorScheme.errorContainer,
+                                contentColor = colorScheme.onErrorContainer
+                            )
+                        ) {
+                            Icon(
+                                painterResource(Res.drawable.delete),
+                                contentDescription = "删除批次"
+                            )
+                        }
+                    } else {
+                        FilledTonalButton(
+                            onClick = { confirmation = selected!!.id },
+                            enabled = !busy,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colorScheme.errorContainer,
+                                contentColor = colorScheme.onErrorContainer
+                            )
+                        ) {
+                            Icon(painterResource(Res.drawable.delete), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("删除批次")
+                        }
                     }
                 }
             }
@@ -565,184 +582,141 @@ fun RecommendationHistoryPage(
                     }
                 }
             } else {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(
-                        shape = shapes.extraLarge,
-                        color = colorScheme.surfaceContainerLow,
-                        tonalElevation = 1.dp,
-                        modifier = Modifier.fillMaxWidth()
+                val novelNav = LocalNovelNavigation.current
+                val headerContent: @Composable () -> Unit = {
+                    BatchDetailHeaderCard(
+                        batch = batch,
+                        settings = settings,
+                        onRecall = novelNav?.let { it::openRecall },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                    )
+                }
+
+                val loader = remember(accountId, batch.id) { SyncedRecommendationLoader() }
+                if (batch.recommendationType == RecommendationHistoryUseCase.NOVEL) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = bottomPadding),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            val navigation = LocalNovelNavigation.current
-                            RecommendationRecallHeader(
-                                batch, settings, navigation?.let { it::openRecall }
+                        item(key = "batch_header") { headerContent() }
+                        items(items, key = { it.id }) { item ->
+                            val novel = if (item.snapshot.type == SYNCED_RECOMMENDATION_PLACEHOLDER) {
+                                val (loaded, loading) = rememberSyncedRecommendation(item.artworkId, loader) { pixiv.getNovelDetail(item.artworkId).data }
+                                if (loaded == null) {
+                                    SyncedRecommendationPlaceholder(item.artworkId, loading)
+                                    return@items
+                                }
+                                loaded
+                            } else item.snapshot.toNovelSummaryFromSnapshot()
+                            PtiloNovelCard(
+                                entry = NovelFeedEntry(novel),
+                                onOpen = { novelNav?.selectNovel?.invoke(novel) },
+                                onOpenAuthor = novelNav?.author,
+                                onSearchTag = novelNav?.search,
+                                settings = settings
                             )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                        }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.Center
                             ) {
-                                BatchMetaPill(
-                                    text = recommendationType(batch),
-                                    containerColor = colorScheme.secondaryContainer,
-                                    contentColor = colorScheme.onSecondaryContainer
-                                )
-                                BatchMetaPill(
-                                    text = if (batch.recommendationType == RecommendationHistoryUseCase.ARTIST) {
-                                        "${batch.itemCount} 位画师"
-                                    } else {
-                                        "${batch.itemCount} 件作品"
-                                    },
-                                    containerColor = colorScheme.primaryContainer,
-                                    contentColor = colorScheme.onPrimaryContainer
-                                )
-                                BatchMetaPill(
-                                    text = recommendationStatus(batch),
-                                    containerColor = if (batch.status == RecommendationStatus.COMPLETE) {
-                                        colorScheme.tertiaryContainer
-                                    } else {
-                                        colorScheme.surfaceContainerHigh
-                                    },
-                                    contentColor = if (batch.status == RecommendationStatus.COMPLETE) {
-                                        colorScheme.onTertiaryContainer
-                                    } else {
-                                        colorScheme.onSurfaceVariant
-                                    }
-                                )
+                                if (items.size < batch.itemCount) {
+                                    FilledTonalButton(
+                                        onClick = { runAction { items = items + history.listItems(accountId, batch.id, items.size) } },
+                                        enabled = !busy,
+                                        shape = CircleShape
+                                    ) { Text("读取更多已保存小说") }
+                                } else if (batch.nextCursor != null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            runAction {
+                                                val res = pixiv.loadNovelRecommendations(
+                                                    cursor = batch.nextCursor,
+                                                    recommendationBatchId = batch.id
+                                                )
+                                                res.page.persistenceWarning?.let { error(it) }
+                                                val refreshed = history.repository.getBatch(accountId, batch.id) ?: error("此批次已被删除")
+                                                val more = history.listItems(accountId, batch.id, items.size)
+                                                items = items + more
+                                                selected = refreshed
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        shape = CircleShape
+                                    ) { Text("尝试联网继续此批次") }
+                                }
                             }
-                            Text(
-                                text = "本地快照按原顺序显示；作品或图片失效不会删除历史。",
-                                style = typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant
-                            )
                         }
                     }
-
-                    val novelNav = LocalNovelNavigation.current
-                    val loader = remember(accountId, batch.id) { SyncedRecommendationLoader() }
-                    if (batch.recommendationType == RecommendationHistoryUseCase.NOVEL) {
-                        LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(bottom = bottomPadding),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(items, key = { it.id }) { item ->
-                                val novel = if (item.snapshot.type == SYNCED_RECOMMENDATION_PLACEHOLDER) {
-                                    val (loaded, loading) = rememberSyncedRecommendation(item.artworkId, loader) { pixiv.getNovelDetail(item.artworkId).data }
-                                    if (loaded == null) {
-                                        SyncedRecommendationPlaceholder(item.artworkId, loading)
-                                        return@items
-                                    }
-                                    loaded
-                                } else item.snapshot.toNovelSummaryFromSnapshot()
-                                PtiloNovelCard(
-                                    entry = NovelFeedEntry(novel),
-                                    onOpen = { novelNav?.selectNovel?.invoke(novel) },
-                                    onOpenAuthor = novelNav?.author,
-                                    onSearchTag = novelNav?.search,
-                                    settings = settings
-                                )
-                            }
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    if (items.size < batch.itemCount) {
-                                        FilledTonalButton(
-                                            onClick = { runAction { items = items + history.listItems(accountId, batch.id, items.size) } },
-                                            enabled = !busy,
-                                            shape = CircleShape
-                                        ) { Text("读取更多已保存小说") }
-                                    } else if (batch.nextCursor != null) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                runAction {
-                                                    val res = pixiv.loadNovelRecommendations(
-                                                        cursor = batch.nextCursor,
-                                                        recommendationBatchId = batch.id
-                                                    )
-                                                    res.page.persistenceWarning?.let { error(it) }
-                                                    val refreshed = history.repository.getBatch(accountId, batch.id) ?: error("此批次已被删除")
-                                                    val more = history.listItems(accountId, batch.id, items.size)
-                                                    items = items + more
-                                                    selected = refreshed
-                                                }
-                                            },
-                                            enabled = !busy,
-                                            shape = CircleShape
-                                        ) { Text("尝试联网继续此批次") }
-                                    }
-                                }
-                            }
-                        }
-                    } else if (batch.recommendationType == RecommendationHistoryUseCase.ARTIST) {
-                        LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(bottom = bottomPadding),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(items, key = { it.id }) { item ->
-                                ArtistRecommendationHistoryRow(
-                                    snapshot = item.snapshot,
-                                    settings = settings,
-                                    onClick = {
-                                        val name = item.snapshot.authorName.ifBlank { item.snapshot.title }
-                                        novelNav?.author?.invoke(item.snapshot.authorId, name)
-                                    }
-                                )
-                            }
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    if (items.size < batch.itemCount) {
-                                        FilledTonalButton(
-                                            onClick = { runAction { items = items + history.listItems(accountId, batch.id, items.size) } },
-                                            enabled = !busy,
-                                            shape = CircleShape
-                                        ) { Text("读取更多已保存画师") }
-                                    } else if (batch.nextCursor != null) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                runAction {
-                                                    val response = pixiv.getRecommendedArtistsPage(
-                                                        cursor = batch.nextCursor,
-                                                        batchId = batch.id
-                                                    )
-                                                    if (!response.ok) error(response.error?.message ?: "继续加载失败，已保存的内容不受影响")
-                                                    response.data?.persistenceWarning?.let { error(it) }
-                                                    val refreshed = history.repository.getBatch(accountId, batch.id) ?: error("此批次已被删除")
-                                                    items = items + history.listItems(accountId, batch.id, items.size)
-                                                    selected = refreshed
-                                                }
-                                            },
-                                            enabled = !busy,
-                                            shape = CircleShape
-                                        ) { Text("尝试联网继续此批次") }
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        key(batch.id) {
-                            val hydrated = remember(accountId, batch.id) { mutableStateMapOf<Long, IllustSummaryDto>() }
-                            val snapshots = items.map { hydrated[it.artworkId] ?: it.snapshot }
-                            PtiloIllustFeedLayout(
-                                items = snapshots,
+                } else if (batch.recommendationType == RecommendationHistoryUseCase.ARTIST) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = bottomPadding),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item(key = "batch_header") { headerContent() }
+                        items(items, key = { it.id }) { item ->
+                            ArtistRecommendationHistoryRow(
+                                snapshot = item.snapshot,
                                 settings = settings,
-                                layoutMode = settings.recommendationHistoryFeedLayout,
-                                selectedId = null,
-                                bottomPadding = bottomPadding,
-                                minCardWidth = gridMinDp,
-                                spacing = spacing,
-                                onSelectIllust = onSelectIllust,
-                                onQuickDownload = onQuickDownload,
-                                modifier = Modifier.weight(1f),
-                                itemKey = { index, _ -> items[index].id },
+                                onClick = {
+                                    val name = item.snapshot.authorName.ifBlank { item.snapshot.title }
+                                    novelNav?.author?.invoke(item.snapshot.authorId, name)
+                                }
+                            )
+                        }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                if (items.size < batch.itemCount) {
+                                    FilledTonalButton(
+                                        onClick = { runAction { items = items + history.listItems(accountId, batch.id, items.size) } },
+                                        enabled = !busy,
+                                        shape = CircleShape
+                                    ) { Text("读取更多已保存画师") }
+                                } else if (batch.nextCursor != null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            runAction {
+                                                val response = pixiv.getRecommendedArtistsPage(
+                                                    cursor = batch.nextCursor,
+                                                    batchId = batch.id
+                                                )
+                                                if (!response.ok) error(response.error?.message ?: "继续加载失败，已保存的内容不受影响")
+                                                response.data?.persistenceWarning?.let { error(it) }
+                                                val refreshed = history.repository.getBatch(accountId, batch.id) ?: error("此批次已被删除")
+                                                items = items + history.listItems(accountId, batch.id, items.size)
+                                                selected = refreshed
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        shape = CircleShape
+                                    ) { Text("尝试联网继续此批次") }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    key(batch.id) {
+                        val hydrated = remember(accountId, batch.id) { mutableStateMapOf<Long, IllustSummaryDto>() }
+                        val snapshots = items.map { hydrated[it.artworkId] ?: it.snapshot }
+                        PtiloIllustFeedLayout(
+                            items = snapshots,
+                            settings = settings,
+                            layoutMode = settings.recommendationHistoryFeedLayout,
+                            selectedId = null,
+                            bottomPadding = bottomPadding,
+                            minCardWidth = gridMinDp,
+                            spacing = spacing,
+                            onSelectIllust = onSelectIllust,
+                            onQuickDownload = onQuickDownload,
+                            modifier = Modifier.fillMaxSize(),
+                            header = headerContent,
+                            itemKey = { index, _ -> items[index].id },
                                 itemContent = { snapshot, card ->
                                     if (snapshot.type != SYNCED_RECOMMENDATION_PLACEHOLDER) card()
                                     else {
@@ -789,7 +763,6 @@ fun RecommendationHistoryPage(
                             )
                         }
                     }
-                }
             }
         }
     }
@@ -863,52 +836,6 @@ fun RecommendationHistoryPage(
                 currentTimeMillis()
             )
             loadBatches()
-        }
-    }
-}
-
-@Composable
-private fun RecommendationRecallHeader(
-    batch: RecommendationBatch,
-    settings: PtiloSettings,
-    onRecall: ((RecallSessionRequest) -> Unit)?
-) {
-    val type = when (batch.recommendationType) {
-        RecommendationHistoryUseCase.NOVEL -> RecallContentTypes.NOVEL
-        RecommendationHistoryUseCase.ARTIST -> RecallContentTypes.ARTIST
-        else -> RecallContentTypes.ARTWORK
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { RecommendationBatchIdentity(batch, expanded = true) }
-        if (onRecall != null && batch.itemCount > 0) {
-            PtiloRecallEntryAction(
-                ptiloRecallRequest(
-                    PtiloRecallSourceIds.RECOMMENDATION_BATCH, batch.accountId,
-                    "batchId" to batch.id, "contentType" to type
-                ),
-                onOpen = onRecall,
-                contentDescription = "回顾这个推荐批次"
-            )
-        }
-        if (type == RecallContentTypes.ARTWORK) {
-            PtiloFeedLayoutSwitch(FeedLayoutDestination.RECOMMENDATION_HISTORY, settings)
-        }
-    }
-}
-
-@Preview(name = "推荐历史批次 · 回顾入口 · 360dp", widthDp = 360, heightDp = 112)
-@Composable
-private fun RecommendationRecallHeaderPreview() {
-    TomatoTheme {
-        Surface {
-            CompositionLocalProvider(LocalPtiloUpdateFeedLayout provides { _, _ -> }) {
-                RecommendationRecallHeader(
-                    RecommendationBatch("preview", 1L, RecommendationHistoryUseCase.ILLUST, 0L, 0L, null,
-                        RecommendationStatus.COMPLETE, null, itemCount = 15),
-                    PtiloSettings(),
-                    onRecall = {}
-                )
-            }
         }
     }
 }
