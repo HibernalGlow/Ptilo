@@ -553,6 +553,7 @@ fun PtiloMainScreen(
                     effectiveSidebar = effectiveSidebar, authStatus = authStatus, snackbarMessage = snackbarMessage,
                     searchQuery = topBarSearch.query, activeDownloadCount = activeDownloadCount, quickSync = quickSync,
                     workspaceManager = workspaceManager,
+                    allowWorkspaceBubbleExpand = !showModalDetail && !(useMobileCollapsibleTopBar && mobileTopBarScrollState.isCollapsed) && reader.target == null && viewerIllust == null,
                     showBackButtonOverride = topBarNavState.showBackButton,
                     subPageTitleOverride = topBarNavState.subPageTitle,
                     onBack = topBarNavState.onBack,
@@ -573,7 +574,7 @@ fun PtiloMainScreen(
                     .then(if (useMobileCollapsibleTopBar) Modifier.nestedScroll(mobileTopBarScrollState.nestedScrollConnection) else Modifier),
                 topBar = { if (!hideTopBar && !useMobileCollapsibleTopBar) renderMainTopBar(true) },
                 bottomBar = {
-                    val hideDockForBubbleBar = shouldHideDockForExpandedBubbles(workspaceManager.workspaces.isNotEmpty(), workspaceManager.barState, dockProfile, isPhone)
+                    val hideDockForBubbleBar = shouldHideDockForExpandedBubbles(workspaceManager.workspaces.isNotEmpty(), workspaceManager.barState, dockProfile, isPhone, topBarCollapsed = useMobileCollapsibleTopBar && mobileTopBarScrollState.isCollapsed)
                     if (!effectiveSidebar && !hideDockForBubbleBar && !showModalDetail) {
                         PtiloBottomDockBar(
                             visibleTabs = visibleTabs, activeTab = activeTab, settings = settings, windowTier = windowTier, onTabSelect = ::handleSelectTab,
