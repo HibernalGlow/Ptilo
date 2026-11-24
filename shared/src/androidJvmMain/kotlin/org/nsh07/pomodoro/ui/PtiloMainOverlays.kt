@@ -269,6 +269,7 @@ internal fun PtiloImageViewerLayer(
     onClearViewer: () -> Unit,
     onRefreshTasks: () -> Unit,
     onShowMessage: (String?) -> Unit,
+    onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
     onSelectFollowingUser: (Long, String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -294,6 +295,7 @@ internal fun PtiloImageViewerLayer(
                     pixivUseCases = pixivUseCases,
                     onClose = { onClearViewer() },
                     onPageChange = { page -> settings.rememberSocialImagePage(illust.id, page) },
+                    onUpdateSettings = onUpdateSettings,
                     onDownload = {
                         scope.launch {
                             onShowMessage("开始下载 #${illust.id}...")
@@ -303,17 +305,10 @@ internal fun PtiloImageViewerLayer(
                         }
                     },
                     onBookmark = {
-                        scope.launch {
-                            val target = !PtiloBookmarkStore.isBookmarked(illust)
-                            val res = if (target) pixivUseCases.addBookmark(illust.id) else pixivUseCases.removeBookmark(illust.id)
-                            if (res.ok) {
-                                PtiloBookmarkStore.recordServerState(illust.id, target)
-                                if (target) recordBookmarkedWork(res.meta?.activeUserId, illust.id)
-                                onShowMessage(if (target) "已收藏 #${illust.id}" else "已取消收藏")
-                            } else {
-                                onShowMessage(res.error?.message)
-                            }
-                        }
+                        PtiloBookmarkStore.toggle(
+                            illust = illust,
+                            onMessage = { onShowMessage(it) }
+                        )
                     },
                     onOpenArtist = if (illust.authorId > 0L) ({
                         onClearViewer()

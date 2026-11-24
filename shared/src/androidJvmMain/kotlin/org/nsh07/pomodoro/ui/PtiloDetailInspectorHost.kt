@@ -131,20 +131,15 @@ internal fun DetailInspectorHost(
         onTagClick = onTagClick,
         onBookmark = {
             val target = !PtiloBookmarkStore.isBookmarked(illust)
-            scope.launch {
-                val res = if (target) pixivUseCases.addBookmark(illust.id)
-                else pixivUseCases.removeBookmark(illust.id)
-                if (res.ok) {
-                    PtiloBookmarkStore.recordServerState(illust.id, target)
-                    if (target) recordBookmarkedWork(res.meta?.activeUserId, illust.id)
-                    if (target) PtiloBookmarkStore.notifyBookmarked(illust.copy(isBookmarked = true))
-                    onBookmarkUpdated(illust.copy(isBookmarked = target))
-                    onMessage(if (target) "已收藏 #${illust.id}" else "已取消收藏")
-                } else {
-                    onMessage(res.error?.message)
-                    if (res.error?.code?.name == "UNAUTHORIZED") onRequireAuth()
+            onBookmarkUpdated(illust.copy(isBookmarked = target))
+            PtiloBookmarkStore.toggle(
+                illust = illust,
+                onMessage = onMessage,
+                onRequireAuth = onRequireAuth,
+                onRollback = {
+                    onBookmarkUpdated(illust.copy(isBookmarked = !target))
                 }
-            }
+            )
         },
         onDownload = { onDownloadRequested(illust) },
         onMessage = onMessage
