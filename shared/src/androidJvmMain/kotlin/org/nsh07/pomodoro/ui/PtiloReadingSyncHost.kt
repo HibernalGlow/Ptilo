@@ -82,16 +82,22 @@ internal fun rememberPtiloQuickSyncController(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val settingsRepository = koinInject<org.ptilo.core.domain.SettingsRepository>()
     val historyRepository = koinInject<org.ptilo.core.domain.HistoryRepository>()
+    val muteRepository = koinInject<org.ptilo.core.domain.MuteRepository>()
+    val watchLaterRepository = koinInject<org.ptilo.core.domain.WatchLaterRepository>()
     val accountRepository = koinInject<AccountRepository>()
     val collectionRepository = koinInject<org.ptilo.core.domain.PresetCollectionRepository>()
         as? org.ptilo.core.domain.PresetCollectionSyncRepository
     val credentialStore = androidx.compose.runtime.remember { createDefaultSyncCredentialStore() }
     val coordinator = androidx.compose.runtime.remember(
-        settingsRepository, historyRepository, credentialStore, accountRepository, collectionRepository
+        settingsRepository, historyRepository, muteRepository, watchLaterRepository, credentialStore, accountRepository, collectionRepository
     ) {
         org.ptilo.infrastructure.sync.PtiloSyncCoordinator(
             settingsRepository = settingsRepository,
             historyRepository = historyRepository,
+            muteRepository = muteRepository,
+            watchLaterRepository = watchLaterRepository,
+            favoriteTagStore = PtiloFavoriteTagStore,
+            onMutesApplied = PtiloMuteStore::reloadAll,
             accountRepository = accountRepository,
             presetCollectionRepository = collectionRepository,
             credentialStore = credentialStore

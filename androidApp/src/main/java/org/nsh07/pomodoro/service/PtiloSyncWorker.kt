@@ -12,6 +12,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import org.nsh07.pomodoro.ui.PtiloFavoriteTagStore
+import org.nsh07.pomodoro.ui.PtiloMuteStore
+import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.HistoryRepository
 import org.ptilo.core.domain.MuteRepository
 import org.ptilo.core.domain.PresetCollectionRepository
@@ -47,6 +50,9 @@ class PtiloSyncWorker(
             historyRepository = historyRepository,
             watchLaterRepository = watchLaterRepository,
             muteRepository = muteRepository,
+            accountRepository = getKoin().get<AccountRepository>(),
+            favoriteTagStore = PtiloFavoriteTagStore,
+            onMutesApplied = PtiloMuteStore::reloadAll,
             presetCollectionRepository = presetCollectionRepository
         )
         val (res, _) = coordinator.syncNow(settings)

@@ -30,7 +30,9 @@ class PtiloSyncCoordinator(
     private val presetCollectionRepository: PresetCollectionSyncRepository? = null,
     val credentialStore: PtiloSyncCredentialStore = createDefaultSyncCredentialStore(),
     private val webDavClient: WebDavSyncClient = WebDavSyncClient(),
-    private val githubClient: GitHubRepoSyncClient = GitHubRepoSyncClient()
+    private val githubClient: GitHubRepoSyncClient = GitHubRepoSyncClient(),
+    private val favoriteTagStore: FavoriteTagSyncStore? = null,
+    private val onMutesApplied: (() -> Unit)? = null
 ) {
 
     fun buildLocalEnvelope(
@@ -95,7 +97,13 @@ class PtiloSyncCoordinator(
                         syncGithubRepo = currentSettings.syncGithubRepo,
                         syncGithubBranch = currentSettings.syncGithubBranch,
                         syncGithubFilePath = currentSettings.syncGithubFilePath,
+                        syncIncludeSettings = currentSettings.syncIncludeSettings,
+                        syncIncludeSearchPresets = currentSettings.syncIncludeSearchPresets,
+                        syncIncludeHistory = currentSettings.syncIncludeHistory,
+                        syncIncludeWatchLater = currentSettings.syncIncludeWatchLater,
+                        syncIncludeMutes = currentSettings.syncIncludeMutes,
                         syncIncludeWidgetLayouts = currentSettings.syncIncludeWidgetLayouts,
+                        syncIncludeCollections = currentSettings.syncIncludeCollections,
                     ),
                 )
             }
@@ -134,6 +142,7 @@ class PtiloSyncCoordinator(
             envelope.mutedTags.forEach { muteRepository.addMuteTag(it.tagName) }
             envelope.mutedUsers.forEach { muteRepository.addMuteUser(it.userId, it.userName) }
             envelope.mutedWorks.forEach { muteRepository.addMuteWork(it.workId, it.workType, it.title) }
+            onMutesApplied?.invoke()
         }
         return nextSettings
     }
@@ -167,6 +176,9 @@ class PtiloSyncCoordinator(
         val accountId = accountRepository?.getActiveAccount()?.userId
         val collectionsEnabled = settings.syncIncludeCollections && presetCollectionRepository != null && accountId != null
         var local = buildLocalEnvelope(settings)
+        if (settings.syncIncludeSettings && favoriteTagStore != null) {
+            local = local.copy(favoriteTags = favoriteTagStore.capture())
+        }
         if (collectionsEnabled) {
             local = local.copy(presetCollections = presetCollectionRepository!!.captureCollectionArchive(accountId!!, now))
         }
@@ -207,7 +219,13 @@ class PtiloSyncCoordinator(
             } else {
                 baseMerged
             }
-            val withCollections = if (mergedCollections != null) m.copy(presetCollections = mergedCollections) else m
+            val withMutes = if (!settings.syncIncludeMutes || muteRepository == null) {
+                m.copy(mutedTags = remoteNormalized.mutedTags, mutedUsers = remoteNormalized.mutedUsers, mutedWorks = remoteNormalized.mutedWorks)
+            } else m
+            val withFavorites = if (!settings.syncIncludeSettings || favoriteTagStore == null) {
+                withMutes.copy(favoriteTags = remoteNormalized.favoriteTags)
+            } else withMutes
+            val withCollections = if (mergedCollections != null) withFavorites.copy(presetCollections = mergedCollections) else withFavorites
             val dir = when (policy) {
                 SyncConflictPolicy.PREFER_LOCAL -> SyncDirection.PUSH
                 SyncConflictPolicy.PREFER_REMOTE -> SyncDirection.PULL
@@ -240,6 +258,9 @@ class PtiloSyncCoordinator(
             return@withContext PtiloSyncResult(false, direction, "推送远端失败：${err.message}", timestamp = now) to settings
         }
 
+        if (settings.syncIncludeSettings && favoriteTagStore != null) {
+            merged.favoriteTags?.let { favoriteTagStore.merge(it) }
+        }
         val applied = applyEnvelopeToLocal(merged, settings)
         val widgetSummary = if (settings.syncIncludeWidgetLayouts) {
             " · 小组件面板 ${merged.widgetBoards.size}"
@@ -276,7 +297,8 @@ class PtiloSyncCoordinator(
             val collections = if (settings.syncIncludeCollections && presetCollectionRepository != null && accountId != null) {
                 presetCollectionRepository.captureCollectionArchive(accountId, now)
             } else null
-            val env = buildLocalEnvelope(settings, includeAccount = settings.syncIncludeAccount, presetCollections = collections)
+            var env = buildLocalEnvelope(settings, includeAccount = settings.syncIncludeAccount, presetCollections = collections)
+            if (settings.syncIncludeSettings && favoriteTagStore != null) env = env.copy(favoriteTags = favoriteTagStore.capture())
             val downloadsDir = if (settings.syncIncludeDownloadsInZip) {
                 if (settings.desktopDownloadDir.isNotBlank()) File(settings.desktopDownloadDir)
                 else File(System.getProperty("user.home"), "Downloads/PtiloDownloads")
@@ -289,6 +311,7 @@ class PtiloSyncCoordinator(
             val restoreDir = if (settings.desktopDownloadDir.isNotBlank()) File(settings.desktopDownloadDir)
             else File(System.getProperty("user.home"), "Downloads/PtiloDownloads")
             PtiloZipBackupEngine.importFromZip(sourceZip, restoreDir).map { env ->
+                if (settings.syncIncludeSettings && favoriteTagStore != null) env.favoriteTags?.let { favoriteTagStore.merge(it) }
                 val applied = applyEnvelopeToLocal(env, settings, restoreAccount = true)
                 val accountId = accountRepository?.getActiveAccount()?.userId
                 val collections = env.presetCollections

@@ -34,6 +34,8 @@ data class PtiloSyncEnvelope(
     val browseHistory: List<BrowseHistoryEntry> = emptyList(),
     val watchLater: List<WatchLaterEntry> = emptyList(),
     val mutedTags: List<MutedTag> = emptyList(),
+    /** Null means the sending client does not support favorite-tag sync. */
+    val favoriteTags: List<SyncedFavoriteTag>? = null,
     val mutedUsers: List<MutedUser> = emptyList(),
     val mutedWorks: List<MutedWork> = emptyList(),
     val pinnedAuthors: List<PinnedAuthor> = emptyList(),
@@ -162,6 +164,7 @@ object PtiloSyncMergeEngine {
         count(local.browseHistory, remote.browseHistory, { it.workId }, { a, b -> if (a.visitedAt >= b.visitedAt) a else b })
         count(local.watchLater, remote.watchLater, { "${it.workType}:${it.workId}" }, { a, b -> if (a.addedAt >= b.addedAt) a else b })
         count(local.searchPresets, remote.searchPresets, { it.id }, { a, b -> if (a.lastCheckedAt >= b.lastCheckedAt) a else b })
+        count(local.favoriteTags.orEmpty(), remote.favoriteTags.orEmpty(), { it.key }, { a, b -> if (a.updatedAt >= b.updatedAt) a else b })
         count(local.mutedTags, remote.mutedTags, { it.tagName.lowercase() }, { a, b -> if (a.createdAt >= b.createdAt) a else b })
         count(local.mutedUsers, remote.mutedUsers, { it.userId }, { a, b -> if (a.createdAt >= b.createdAt) a else b })
         count(local.mutedWorks, remote.mutedWorks, { "${it.workType}:${it.workId}" }, { a, b -> if (a.createdAt >= b.createdAt) a else b })
@@ -253,6 +256,7 @@ object PtiloSyncMergeEngine {
             browseHistory = mergedHistory,
             watchLater = mergedWatchLater,
             mutedTags = mergedMutedTags,
+            favoriteTags = mergeFavoriteTags(local.favoriteTags, remote.favoriteTags),
             mutedUsers = mergedMutedUsers,
             mutedWorks = mergedMutedWorks,
             pinnedAuthors = (local.pinnedAuthors + remote.pinnedAuthors)
