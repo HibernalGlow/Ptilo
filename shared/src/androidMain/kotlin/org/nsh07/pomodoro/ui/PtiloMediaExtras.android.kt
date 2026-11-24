@@ -205,14 +205,12 @@ actual fun PtiloAiEnhanceDialog(
     settings: PtiloSettings,
     previewBitmap: ImageBitmap?,
     onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("AI 画质增强") },
-        text = { Text("本地高倍率超分渲染目前仅在桌面端提供，Android 端可直接浏览与下载官方原图。") },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } }
-    )
-}
+) = PtiloAiEnhanceDialogAndroid(
+    illust = illust,
+    settings = settings,
+    previewBitmap = previewBitmap,
+    onDismiss = onDismiss
+)
 
 @Composable
 actual fun PtiloMangaTranslateDialog(

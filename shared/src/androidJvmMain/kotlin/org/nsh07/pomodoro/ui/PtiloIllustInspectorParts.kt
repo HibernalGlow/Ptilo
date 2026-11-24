@@ -15,6 +15,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -54,6 +55,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.contextmenu.ptiloTagMenuClickable
@@ -62,9 +65,13 @@ import org.nsh07.pomodoro.ui.danmaku.PtiloDanmakuOverlay
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.ThumbnailItemShape
+import org.ptilo.core.domain.ThumbnailPageIndicatorPosition
+import org.ptilo.core.domain.ThumbnailStripContainerStyle
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.check
+import tomato.shared.generated.resources.style
 
 /**
  * 侧栏固定（Pin）/ 悬浮（Floating）一键切换胶囊：
@@ -601,9 +608,11 @@ internal fun IllustMediaShowcase(
 
 /**
  * 吸收并改造自 M3 Expressive 胶囊缩略图列的多页快速跳转条：
- * 左侧圆形页码徽章 + 右侧支持圆角形变（选中态 12dp 超椭圆 / 未选态 22dp 柔圆）的横向缩略图条。
+ * - 支持自定义数字按钮位置（默认居右，符合单手操作习惯）
+ * - 支持缩略图尺寸、滑动窗口数量、容器样式与形状形变
+ * - 支持长按或轻点快捷按钮调出外观与细节自定义面板
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun ExpressiveDetailThumbnailStrip(
     pageUrls: List<String>,
@@ -611,18 +620,64 @@ internal fun ExpressiveDetailThumbnailStrip(
     settings: PtiloSettings,
     onSelectPage: (Int) -> Unit,
     onOpenAllPages: (() -> Unit)? = null,
+    onOpenCustomization: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (pageUrls.size <= 1) return
+    val config = settings.thumbnailBar
     val listState = rememberLazyListState()
     val safeIndex = activePageIndex.coerceIn(0, pageUrls.lastIndex)
-    LaunchedEffect(safeIndex, pageUrls.size) {
-        listState.animateScrollToItem((safeIndex - 1).coerceAtLeast(0))
+
+    val (displayIndices, displayUrls) = remember(pageUrls, safeIndex, config.maxVisibleThumbnails) {
+        if (config.maxVisibleThumbnails in 1 until pageUrls.size) {
+            val count = config.maxVisibleThumbnails
+            val half = count / 2
+            val start = (safeIndex - half).coerceIn(0, pageUrls.size - count)
+            val subIndices = (start until (start + count)).toList()
+            subIndices to subIndices.map { pageUrls[it] }
+        } else {
+            pageUrls.indices.toList() to pageUrls
+        }
     }
+
+    LaunchedEffect(safeIndex, displayUrls.size) {
+        val targetInSub = displayIndices.indexOf(safeIndex)
+        if (targetInSub >= 0) {
+            listState.animateScrollToItem((targetInSub - 1).coerceAtLeast(0))
+        }
+    }
+
+    val (containerShape, containerColor, containerBorder) = when (config.containerStyle) {
+        ThumbnailStripContainerStyle.CAPSULE -> Triple(
+            CircleShape,
+            colorScheme.surfaceContainer,
+            BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f))
+        )
+        ThumbnailStripContainerStyle.ROUNDED_CARD -> Triple(
+            RoundedCornerShape(18.dp),
+            colorScheme.surfaceContainerHigh,
+            BorderStroke(1.dp, colorScheme.outline.copy(alpha = 0.15f))
+        )
+        ThumbnailStripContainerStyle.TRANSLUCENT_GLASS -> Triple(
+            CircleShape,
+            colorScheme.surfaceContainer.copy(alpha = 0.78f),
+            BorderStroke(1.5.dp, colorScheme.outlineVariant.copy(alpha = 0.40f))
+        )
+        ThumbnailStripContainerStyle.SEAMLESS_FLAT -> Triple(
+            RoundedCornerShape(12.dp),
+            Color.Transparent,
+            null
+        )
+    }
+
+    val baseSize = config.thumbnailSizeDp.dp
+    val selectedSize = (config.thumbnailSizeDp + 4).dp
+    val indicatorSize = (config.thumbnailSizeDp - 2).coerceAtLeast(32).dp
+
     Surface(
-        shape = CircleShape,
-        color = colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
+        shape = containerShape,
+        color = containerColor,
+        border = containerBorder,
         modifier = modifier
     ) {
         Row(
@@ -630,76 +685,124 @@ internal fun ExpressiveDetailThumbnailStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (onOpenAllPages != null) {
-                Surface(
-                    onClick = onOpenAllPages,
-                    shape = CircleShape,
-                    color = colorScheme.primaryContainer,
-                    contentColor = colorScheme.onPrimaryContainer,
-                    border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f)),
-                    modifier = Modifier
-                        .size(38.dp)
-                        .semantics { contentDescription = "展开全部 ${pageUrls.size} 页画廊" }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "${safeIndex + 1}/${pageUrls.size}",
-                            style = typography.labelSmall,
-                            maxLines = 1
-                        )
+            val indicatorSlot: @Composable () -> Unit = {
+                if (config.showPageIndicator) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.primaryContainer,
+                            contentColor = colorScheme.onPrimaryContainer,
+                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f)),
+                            modifier = Modifier
+                                .size(indicatorSize)
+                                .combinedClickable(
+                                    onClick = { onOpenAllPages?.invoke() },
+                                    onLongClick = { onOpenCustomization?.invoke() }
+                                )
+                                .semantics {
+                                    contentDescription = "第 ${safeIndex + 1} 页，共 ${pageUrls.size} 页。点击展开全部画廊，长按自定义底栏外观"
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "${safeIndex + 1}/${pageUrls.size}",
+                                    style = typography.labelSmall.copy(
+                                        fontSize = ((config.thumbnailSizeDp * 0.28f).toInt().coerceIn(9, 13)).sp
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        if (onOpenCustomization != null) {
+                            IconButton(
+                                onClick = onOpenCustomization,
+                                modifier = Modifier
+                                    .size((indicatorSize * 0.85f).coerceAtLeast(26.dp))
+                                    .semantics { contentDescription = "自定义底栏外观" }
+                            ) {
+                                Icon(
+                                    painterResource(Res.drawable.style),
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
-                }
-            } else {
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.primaryContainer,
-                    contentColor = colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "${safeIndex + 1}/${pageUrls.size}",
-                            style = typography.labelSmall,
-                            maxLines = 1
+                } else if (onOpenCustomization != null) {
+                    IconButton(
+                        onClick = onOpenCustomization,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            painterResource(Res.drawable.style),
+                            contentDescription = "自定义底栏外观",
+                            tint = colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
+
+            // 数字按钮居左时排在最前
+            if (config.indicatorPosition == ThumbnailPageIndicatorPosition.LEFT) {
+                indicatorSlot()
+            }
+
             LazyRow(
                 state = listState,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f, fill = false)
             ) {
-                itemsIndexed(pageUrls, key = { idx, url -> "$idx:$url" }) { idx, url ->
-                    val selected = idx == safeIndex
+                itemsIndexed(displayUrls, key = { _, url -> url }) { subIdx, url ->
+                    val actualIdx = displayIndices.getOrElse(subIdx) { subIdx }
+                    val selected = actualIdx == safeIndex
+
+                    val targetCorner = when (config.itemShape) {
+                        ThumbnailItemShape.EXPRESSIVE_MORPH -> if (selected) 12.dp else (baseSize / 2)
+                        ThumbnailItemShape.CIRCLE -> baseSize / 2
+                        ThumbnailItemShape.ROUNDED_SQUARE -> 12.dp
+                    }
+
                     val corner by animateDpAsState(
-                        targetValue = if (selected) 12.dp else 20.dp,
-                        animationSpec = motionScheme.fastSpatialSpec(),
-                        label = "detail_thumb_corner_$idx"
+                        targetValue = targetCorner,
+                        animationSpec = if (config.enableSpringMorph) motionScheme.fastSpatialSpec()
+                        else androidx.compose.animation.core.spring(dampingRatio = 1.0f, stiffness = 10000f),
+                        label = "detail_thumb_corner_$actualIdx"
                     )
+
                     Surface(
-                        onClick = { onSelectPage(idx) },
+                        onClick = { onSelectPage(actualIdx) },
                         shape = RoundedCornerShape(corner),
                         color = if (selected) colorScheme.primary else colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.size(if (selected) 44.dp else 40.dp)
+                        modifier = Modifier.size(if (selected) selectedSize else baseSize)
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(if (selected) 2.5.dp else 0.dp)
-                                .clip(RoundedCornerShape((corner - 2.dp).coerceAtLeast(8.dp)))
+                                .clip(RoundedCornerShape((corner - 2.dp).coerceAtLeast(6.dp)))
                         ) {
                             PtiloAsyncImage(
                                 url = url,
                                 settings = settings,
-                                contentDescription = "第 ${idx + 1} 页",
+                                contentDescription = "第 ${actualIdx + 1} 页",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
                     }
                 }
+            }
+
+            // 数字按钮居右（默认推荐）排在最后
+            if (config.indicatorPosition == ThumbnailPageIndicatorPosition.RIGHT) {
+                indicatorSlot()
             }
         }
     }
