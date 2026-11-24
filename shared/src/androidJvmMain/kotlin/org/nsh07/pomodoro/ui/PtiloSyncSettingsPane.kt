@@ -24,6 +24,8 @@ import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.HistoryRepository
+import org.ptilo.core.domain.MuteRepository
+import org.ptilo.core.domain.WatchLaterRepository
 import org.ptilo.core.domain.PresetCollectionRepository
 import org.ptilo.core.domain.PresetCollectionSyncRepository
 import org.ptilo.core.domain.PtiloSettings
@@ -72,16 +74,22 @@ internal fun PtiloSyncSettingsPane(
     onAccountRestored: () -> Unit = {},
     settingsRepository: SettingsRepository = koinInject(),
     historyRepository: HistoryRepository = koinInject(),
+    muteRepository: MuteRepository = koinInject(),
+    watchLaterRepository: WatchLaterRepository = koinInject(),
     accountRepository: AccountRepository = koinInject(),
     presetCollectionRepository: PresetCollectionSyncRepository? = koinInject<PresetCollectionRepository>() as? PresetCollectionSyncRepository
 ) {
     val s = LocalPtiloStrings.current
     val scope = rememberCoroutineScope()
     val credentialStore = remember { createDefaultSyncCredentialStore() }
-    val coordinator = remember(settingsRepository, historyRepository, credentialStore, accountRepository, presetCollectionRepository) {
+    val coordinator = remember(settingsRepository, historyRepository, muteRepository, watchLaterRepository, credentialStore, accountRepository, presetCollectionRepository) {
         PtiloSyncCoordinator(
             settingsRepository = settingsRepository,
             historyRepository = historyRepository,
+            muteRepository = muteRepository,
+            watchLaterRepository = watchLaterRepository,
+            favoriteTagStore = PtiloFavoriteTagStore,
+            onMutesApplied = PtiloMuteStore::reloadAll,
             accountRepository = accountRepository,
             presetCollectionRepository = presetCollectionRepository,
             credentialStore = credentialStore
