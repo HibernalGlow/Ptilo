@@ -62,6 +62,7 @@ data class ArtworkDetailSettings(
     val detailMediaSpotlightSeamlessExit: Boolean = true,
     val mobileSpotlightProfile: DetailSpotlightProfile? = null,
     val desktopSpotlightProfile: DetailSpotlightProfile? = null,
+    val danmaku: DanmakuSettings = DanmakuSettings(),
 ) {
     fun spotlightProfile(platform: DockPlatform): DetailSpotlightProfile = when (platform) {
         DockPlatform.MOBILE -> mobileSpotlightProfile

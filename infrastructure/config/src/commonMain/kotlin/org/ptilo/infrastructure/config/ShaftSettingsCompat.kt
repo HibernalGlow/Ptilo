@@ -28,6 +28,7 @@ import org.ptilo.core.domain.BrowsingSettings
 import org.ptilo.core.domain.CardAspectMode
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.CloudSyncSettings
+import org.ptilo.core.domain.DanmakuSettings
 import org.ptilo.core.domain.DateGroupingMode
 import org.ptilo.core.domain.DateGroupingSource
 import org.ptilo.core.domain.DetailPresentationStyle
@@ -395,6 +396,9 @@ object ShaftSettingsCompat {
                 detailMediaSpotlightSeamlessExit = extObj["detailMediaSpotlightSeamlessExit"]?.jsonPrimitive?.booleanOrNull ?: true,
                 mobileSpotlightProfile = extObj["mobileSpotlightProfile"].spotlightProfileOrNull(),
                 desktopSpotlightProfile = extObj["desktopSpotlightProfile"].spotlightProfileOrNull(),
+                danmaku = extObj["danmaku"]?.let {
+                    runCatching { json.decodeFromJsonElement(DanmakuSettings.serializer(), it) }.getOrNull()
+                } ?: DanmakuSettings(),
             ),
             navigation = NavigationSettings(
                 bottomBarOrder = sanitized["bottomBarOrder"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -875,6 +879,7 @@ object ShaftSettingsCompat {
                     settings.artworkDetail.desktopSpotlightProfile?.let {
                         put("desktopSpotlightProfile", json.encodeToJsonElement(DetailSpotlightProfile.serializer(), it))
                     }
+                    put("danmaku", json.encodeToJsonElement(DanmakuSettings.serializer(), settings.artworkDetail.danmaku))
                     putFeedPresentationSettings(settings)
                     put("cardAspectMode", settings.cardAspectMode.name)
                     put("cardInfoStyle", settings.cardInfoStyle.name)

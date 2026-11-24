@@ -50,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.danmaku.ExpressiveDanmakuIcon
+import org.nsh07.pomodoro.ui.danmaku.PtiloDanmakuConfigDialog
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.DetailSpotlightToolbarDock
 import org.ptilo.core.domain.PtiloSettings
@@ -98,6 +100,7 @@ internal fun ProvideDetailSpotlightToolbar(
     onDownload: () -> Unit,
     onOpenArtist: () -> Unit,
     onOpenViewer: () -> Unit,
+    onUpdateSettings: (PtiloSettings) -> Unit = {},
     onMessage: (String?) -> Unit,
     content: @Composable () -> Unit
 ) {
@@ -126,6 +129,7 @@ internal fun ProvideDetailSpotlightToolbar(
                 onDownload = onDownload,
                 onOpenArtist = onOpenArtist,
                 onOpenViewer = onOpenViewer,
+                onUpdateSettings = onUpdateSettings,
                 onMessage = onMessage,
                 modifier = toolbarModifier
             )
@@ -154,6 +158,7 @@ internal fun ProvideDetailSpotlightToolbar(
                     onDownload = onDownload,
                     onOpenArtist = onOpenArtist,
                     onOpenViewer = onOpenViewer,
+                    onUpdateSettings = onUpdateSettings,
                     onMessage = onMessage
                 )
             }
@@ -191,6 +196,7 @@ internal fun DetailSpotlightQuickToolbar(
     onDownload: () -> Unit,
     onOpenArtist: () -> Unit,
     onOpenViewer: () -> Unit,
+    onUpdateSettings: (PtiloSettings) -> Unit = {},
     onMessage: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -201,6 +207,8 @@ internal fun DetailSpotlightQuickToolbar(
     var showAiEnhanceDialog by remember(illust.id) { mutableStateOf(false) }
     var showReverseSearchDialog by remember(illust.id) { mutableStateOf(false) }
     var showMuteDialog by remember(illust.id) { mutableStateOf(false) }
+    var showDanmakuConfig by remember(illust.id) { mutableStateOf(false) }
+    val danmaku = settings.artworkDetail.danmaku
 
     val isVertical = dock != DetailSpotlightToolbarDock.ABOVE_RESTORE
     val tooltipPosition = when (dock) {
@@ -289,6 +297,22 @@ internal fun DetailSpotlightQuickToolbar(
         )
 
         SpotlightToolbarIconButton(
+            label = if (danmaku.enabled) "关闭弹幕" else "开启弹幕",
+            active = danmaku.enabled,
+            tooltipPosition = tooltipPosition,
+            onClick = {
+                val next = !danmaku.enabled
+                onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(danmaku = danmaku.copy(enabled = next))))
+            }
+        ) {
+            ExpressiveDanmakuIcon(
+                tint = androidx.compose.material3.LocalContentColor.current,
+                enabled = danmaku.enabled,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+
+        SpotlightToolbarIconButton(
             label = "AI 画质增强 / 抠图 / 漫画翻译",
             icon = Res.drawable.bolt,
             tooltipPosition = tooltipPosition,
@@ -325,6 +349,17 @@ internal fun DetailSpotlightQuickToolbar(
                         onClick = { showMoreMenu = false; onOpenArtist() }
                     )
                 }
+                DropdownMenuItem(
+                    text = { Text("弹幕数据源与样式设置") },
+                    leadingIcon = {
+                        ExpressiveDanmakuIcon(
+                            tint = colorScheme.onSurfaceVariant,
+                            enabled = danmaku.enabled,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = { showMoreMenu = false; showDanmakuConfig = true }
+                )
                 DropdownMenuItem(
                     text = { Text("以图搜图 (SauceNAO / Ascii2D)") },
                     leadingIcon = { Icon(painterResource(Res.drawable.globe), null, modifier = Modifier.size(18.dp)) },
@@ -407,6 +442,15 @@ internal fun DetailSpotlightQuickToolbar(
             settings = settings,
             previewBitmap = currentPreviewBitmap,
             onDismiss = { showAiEnhanceDialog = false }
+        )
+    }
+    if (showDanmakuConfig) {
+        PtiloDanmakuConfigDialog(
+            danmaku = danmaku,
+            onUpdate = { next ->
+                onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(danmaku = next)))
+            },
+            onDismiss = { showDanmakuConfig = false }
         )
     }
 }

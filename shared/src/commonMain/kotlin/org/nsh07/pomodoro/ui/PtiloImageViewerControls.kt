@@ -1,11 +1,13 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -27,8 +29,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.danmaku.ExpressiveDanmakuIcon
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
@@ -139,6 +144,9 @@ internal fun ViewerExpressiveBottomBar(
     onOpenMuteDialog: () -> Unit,
     onOpenInfoDialog: () -> Unit,
     onToggleImmersive: () -> Unit,
+    danmakuEnabled: Boolean = false,
+    onToggleDanmaku: () -> Unit = {},
+    onOpenDanmakuConfig: () -> Unit = {},
     onClose: () -> Unit
 ) {
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -265,6 +273,19 @@ internal fun ViewerExpressiveBottomBar(
                     onClick = onDownload
                 )
 
+                // 弹幕开关
+                ViewerCompactActionIcon(
+                    label = if (danmakuEnabled) "关闭弹幕" else "开启弹幕",
+                    active = danmakuEnabled,
+                    onClick = onToggleDanmaku
+                ) {
+                    ExpressiveDanmakuIcon(
+                        tint = LocalContentColor.current,
+                        enabled = danmakuEnabled,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+
                 // AI 画质增强（桌面直接外露）
                 if (!isPhone) {
                     ViewerCompactActionIcon(
@@ -317,6 +338,17 @@ internal fun ViewerExpressiveBottomBar(
                             text = { Text("作品信息 · 复制链接与 ID") },
                             leadingIcon = { Icon(painterResource(Res.drawable.info), null, modifier = Modifier.size(18.dp)) },
                             onClick = { showMoreMenu = false; onOpenInfoDialog() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("弹幕数据源与样式设置") },
+                            leadingIcon = {
+                                ExpressiveDanmakuIcon(
+                                    tint = colorScheme.onSurfaceVariant,
+                                    enabled = danmakuEnabled,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = { showMoreMenu = false; onOpenDanmakuConfig() }
                         )
                         DropdownMenuItem(
                             text = { Text("沉浸全屏预览 (F)") },
@@ -378,7 +410,9 @@ private fun ViewerCompactActionIcon(
 }
 
 /**
- * 对齐 Shaft `ArtworkThumbsSheet`：多页作品缩略图网格快跳面板。
+ * 对齐 Shaft `ArtworkThumbsSheet`：多页作品缩略图网格快跳面板（全屏查看器 / 详情工具条 / 缩略图计数按钮共用同一界面）。
+ * - 针对多图作品最大化展示区（近全屏高占比 + 紧凑顶栏 + 自适应高密度列数），单屏同时呈现更多页面；
+ * - 打开即定位到当前页，并随滚动窗口前瞻批量预热 `PtiloDesktopImageCache`，确保多页也能及时出图。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -389,6 +423,38 @@ internal fun ViewerPageThumbsDialog(
     onSelectPage: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val safeCurrent = currentIndex.coerceIn(0, (urls.lastIndex).coerceAtLeast(0))
+    val scope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = (safeCurrent - 3).coerceAtLeast(0)
+    )
+
+    // 打开即优先预热当前视口及前后缓冲页，随后跟随滚动实时前瞻预加载，避免多图空白等待
+    LaunchedEffect(urls, settings, safeCurrent) {
+        if (urls.isEmpty()) return@LaunchedEffect
+        val initialStart = (safeCurrent - 6).coerceAtLeast(0)
+        val initialEnd = (safeCurrent + 24).coerceAtMost(urls.size)
+        PtiloDesktopImageCache.prefetch(urls.subList(initialStart, initialEnd), settings, maxCount = 28)
+    }
+    LaunchedEffect(gridState, urls, settings) {
+        if (urls.isEmpty()) return@LaunchedEffect
+        snapshotFlow {
+            val layout = gridState.layoutInfo
+            val first = layout.visibleItemsInfo.firstOrNull()?.index ?: 0
+            val last = layout.visibleItemsInfo.lastOrNull()?.index ?: (first + 18)
+            first to last
+        }
+            .distinctUntilChanged()
+            .collect { (first, last) ->
+                val aheadStart = (first - 6).coerceAtLeast(0)
+                val aheadEnd = (last + 24).coerceAtMost(urls.size)
+                if (aheadEnd > aheadStart) {
+                    PtiloDesktopImageCache.prefetch(urls.subList(aheadStart, aheadEnd), settings, maxCount = 28)
+                }
+            }
+    }
+
+    val isLargeGallery = urls.size >= 12
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -398,56 +464,102 @@ internal fun ViewerPageThumbsDialog(
             color = colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
             modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .widthIn(max = 720.dp)
-                .fillMaxHeight(0.75f)
+                .fillMaxWidth(0.96f)
+                .widthIn(max = 1240.dp)
+                .fillMaxHeight(0.92f)
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("全部页面 (${urls.size}P)", style = typography.titleMediumEmphasized)
-                    FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(34.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("全部页面 (${urls.size}P)", style = typography.titleMediumEmphasized)
+                        if (urls.isNotEmpty()) {
+                            Surface(
+                                onClick = {
+                                    scope.launch { gridState.animateScrollToItem((safeCurrent - 3).coerceAtLeast(0)) }
+                                },
+                                shape = CircleShape,
+                                color = colorScheme.primaryContainer,
+                                contentColor = colorScheme.onPrimaryContainer
+                            ) {
+                                Text(
+                                    text = "当前 ${safeCurrent + 1}/${urls.size}",
+                                    style = typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                    FilledTonalIconButton(
+                        onClick = onDismiss,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(32.dp)
+                    ) {
                         Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(16.dp))
                     }
                 }
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 112.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    itemsIndexed(urls) { idx, url ->
-                        val selected = idx == currentIndex
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) colorScheme.primaryContainer else colorScheme.surfaceContainer,
-                            modifier = Modifier
-                                .aspectRatio(0.82f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { onSelectPage(idx) }
-                        ) {
-                            Box(modifier = Modifier.fillMaxSize().padding(if (selected) 3.dp else 0.dp)) {
-                                PtiloAsyncImage(
-                                    url = url,
-                                    settings = settings,
-                                    contentDescription = "第 ${idx + 1} 页",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
-                                )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (selected) colorScheme.primary else colorScheme.scrim.copy(alpha = 0.65f),
-                                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                                ) {
-                                    Text(
-                                        text = "${idx + 1}",
-                                        style = typography.labelSmall,
-                                        color = if (selected) colorScheme.onPrimary else Color.White,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    // 根据可用宽度与页数自适应列宽：手机端 3~4 列，平板/桌面端 6~10+ 列，尽量多图同屏
+                    val minTileWidth = when {
+                        maxWidth < 440.dp -> if (isLargeGallery) 84.dp else 98.dp
+                        maxWidth < 760.dp -> if (isLargeGallery) 96.dp else 112.dp
+                        else -> if (isLargeGallery) 108.dp else 124.dp
+                    }
+                    val tileAspect = if (isLargeGallery) 0.90f else 0.84f
+                    val tileCorner = if (isLargeGallery) 10.dp else 12.dp
+
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Adaptive(minSize = minTileWidth),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        itemsIndexed(
+                            items = urls,
+                            key = { idx, url -> "${idx}_$url" },
+                            contentType = { _, _ -> "page_thumb" }
+                        ) { idx, url ->
+                            val selected = idx == safeCurrent
+                            Surface(
+                                shape = RoundedCornerShape(tileCorner),
+                                color = if (selected) colorScheme.primaryContainer else colorScheme.surfaceContainer,
+                                border = if (selected) BorderStroke(2.dp, colorScheme.primary) else null,
+                                modifier = Modifier
+                                    .aspectRatio(tileAspect)
+                                    .clip(RoundedCornerShape(tileCorner))
+                                    .clickable { onSelectPage(idx) }
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    PtiloAsyncImage(
+                                        url = url,
+                                        settings = settings,
+                                        contentDescription = "第 ${idx + 1} 页",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
                                     )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (selected) colorScheme.primary else colorScheme.scrim.copy(alpha = 0.65f),
+                                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}",
+                                            style = typography.labelSmall,
+                                            color = if (selected) colorScheme.onPrimary else Color.White,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
