@@ -13,12 +13,12 @@ class MangaOcrRunner(
     private val encoderSession: OnnxSessionHandle,
     private val decoderSession: OnnxSessionHandle,
     private val vocab: List<String>,
-    private val imageSize: Int = 384,
-    private val imageMean: FloatArray = floatArrayOf(0.485f, 0.456f, 0.406f),
-    private val imageStd: FloatArray = floatArrayOf(0.229f, 0.224f, 0.225f),
-    private val bosTokenId: Int = 1,
-    private val eosTokenId: Int = 2,
-    private val maxTokens: Int = 120
+    private val imageSize: Int = 224,
+    private val imageMean: FloatArray = floatArrayOf(0.5f, 0.5f, 0.5f),
+    private val imageStd: FloatArray = floatArrayOf(0.5f, 0.5f, 0.5f),
+    private val bosTokenId: Int = 2,
+    private val eosTokenId: Int = 3,
+    private val maxTokens: Int = 300
 ) {
     suspend fun recognize(crop: MediaImageBuffer): MangaOcrResult {
         coroutineContext.ensureActive()
