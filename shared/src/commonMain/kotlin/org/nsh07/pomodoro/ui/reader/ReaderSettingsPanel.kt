@@ -254,6 +254,12 @@ private fun ReaderAssistSection(
             options = listOf("" to "自动/系统", "zh" to "中文", "ja" to "日语", "en" to "英语"),
             update = { update(settings.copy(speechLocale = it)) }
         )
+        TextButton(
+            onClick = { platform.openTtsSettings() },
+            modifier = Modifier.padding(start = 2.dp)
+        ) {
+            Text("打开系统 TTS 语音引擎设置", style = typography.labelMedium, color = colorScheme.primary)
+        }
     }
     ReaderSliderCard("自动滚动速度", "${settings.autoScrollSpeed.roundToInt()} dp/s", settings.autoScrollSpeed, 4f..150f) {
         update(settings.copy(autoScrollSpeed = it))
