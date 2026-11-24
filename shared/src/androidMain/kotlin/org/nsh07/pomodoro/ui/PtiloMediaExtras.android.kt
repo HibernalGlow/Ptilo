@@ -163,3 +163,14 @@ actual fun PtiloAiEnhanceDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } }
     )
 }
+
+@Composable
+actual fun PtiloMangaTranslateDialog(
+    imageUrl: String,
+    settings: PtiloSettings,
+    onDismiss: () -> Unit
+) = PtiloMangaTranslateDialogContent(
+    imageUrl = imageUrl,
+    settings = settings,
+    onDismiss = onDismiss
+)

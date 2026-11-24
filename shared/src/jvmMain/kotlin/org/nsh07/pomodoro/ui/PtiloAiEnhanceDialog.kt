@@ -230,12 +230,23 @@ actual fun PtiloAiEnhanceDialog(
 )
 
 @Composable
+actual fun PtiloMangaTranslateDialog(
+    imageUrl: String,
+    settings: PtiloSettings,
+    onDismiss: () -> Unit
+) = PtiloMangaTranslateDialogContent(
+    imageUrl = imageUrl,
+    settings = settings,
+    onDismiss = onDismiss
+)
+
+@Composable
 fun PtiloAiEnhanceDialogDesktop(
     illust: IllustSummaryDto,
     settings: PtiloSettings,
     previewBitmap: ImageBitmap?,
     onDismiss: () -> Unit,
-    processor: PtiloAiEnhanceProcessor = remember { DefaultPtiloAiEnhanceProcessor() }
+    processor: PtiloAiEnhanceProcessor = remember(settings) { PtiloMediaAiProcessor(settings) }
 ) {
     val coroutineScope = rememberCoroutineScope()
 

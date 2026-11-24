@@ -53,6 +53,7 @@ import tomato.shared.generated.resources.bookmark
 import tomato.shared.generated.resources.bookmark_border
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.dark_mode
+import tomato.shared.generated.resources.language
 import tomato.shared.generated.resources.light_mode
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.pause
@@ -123,6 +124,7 @@ fun PtiloMangaReader(
     var controlsVisible by remember { mutableStateOf(true) }
     var showChapterDrawer by remember { mutableStateOf(false) }
     var showSettingsMenu by remember { mutableStateOf(false) }
+    var showMangaTranslateDialog by remember { mutableStateOf(false) }
     var isAutoScrolling by remember { mutableStateOf(false) }
     var autoScrollSpeed by remember { mutableFloatStateOf(2f) }
 
@@ -379,6 +381,19 @@ fun PtiloMangaReader(
                             )
                         }
 
+                        // AI 漫画翻译
+                        FilledTonalIconButton(
+                            onClick = { showMangaTranslateDialog = true },
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                painterResource(Res.drawable.language),
+                                contentDescription = "AI 漫画翻译",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
                         // 目录抽屉
                         FilledTonalIconButton(
                             onClick = { showChapterDrawer = !showChapterDrawer },
@@ -526,6 +541,16 @@ fun PtiloMangaReader(
                     onOpenChapter(chapter)
                 },
                 onClose = { showChapterDrawer = false }
+            )
+        }
+
+        // AI 漫画翻译弹窗
+        if (showMangaTranslateDialog) {
+            val currentUrl = pageUrls.getOrNull(currentPageIndex) ?: illust.previewUrl
+            PtiloMangaTranslateDialog(
+                imageUrl = currentUrl,
+                settings = settings,
+                onDismiss = { showMangaTranslateDialog = false }
             )
         }
     }

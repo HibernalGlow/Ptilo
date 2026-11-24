@@ -97,10 +97,14 @@ object ModelDownloadManager {
 
             if (isZip) {
                 onProgress(TaskProgress(1f, 1f, "Extracting ${model.displayName}..."))
+                val canonicalTarget = targetDir.canonicalPath
                 ZipInputStream(FileInputStream(tempFile)).use { zis ->
                     var entry = zis.nextEntry
                     while (entry != null) {
                         val outFile = File(targetDir, entry.name)
+                        if (!outFile.canonicalPath.startsWith(canonicalTarget)) {
+                            throw SecurityException("Zip entry is outside target dir: ${entry.name}")
+                        }
                         if (entry.isDirectory) {
                             outFile.mkdirs()
                         } else {

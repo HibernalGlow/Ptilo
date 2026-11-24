@@ -184,7 +184,7 @@ fun PtiloImageFilterBar(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PtiloMangaTranslateDialog(
+fun PtiloMangaTranslateDialogContent(
     imageUrl: String,
     settings: PtiloSettings,
     onDismiss: () -> Unit

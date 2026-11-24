@@ -24,7 +24,22 @@ object BinaryResolver {
         }
 
         val systemPath = System.getenv("PATH") ?: ""
-        val paths = systemPath.split(File.pathSeparatorChar)
+        val paths = mutableListOf<String>()
+        paths.addAll(systemPath.split(File.pathSeparatorChar).filter { it.isNotBlank() })
+        
+        // Add well-known binary directories if not already included
+        val homeDir = System.getProperty("user.home") ?: ""
+        val standardDirs = listOf(
+            "$homeDir/.ptilo/bin",
+            "$homeDir/.local/bin",
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/usr/bin"
+        )
+        for (std in standardDirs) {
+            if (std !in paths) paths.add(std)
+        }
+
         for (p in paths) {
             val f = File(p, exeName)
             if (f.exists() && f.canExecute()) return f

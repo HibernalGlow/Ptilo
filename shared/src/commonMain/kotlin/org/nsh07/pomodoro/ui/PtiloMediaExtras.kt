@@ -37,3 +37,10 @@ expect fun PtiloAiEnhanceDialog(
     previewBitmap: ImageBitmap?,
     onDismiss: () -> Unit
 )
+
+@Composable
+expect fun PtiloMangaTranslateDialog(
+    imageUrl: String,
+    settings: PtiloSettings,
+    onDismiss: () -> Unit
+)
