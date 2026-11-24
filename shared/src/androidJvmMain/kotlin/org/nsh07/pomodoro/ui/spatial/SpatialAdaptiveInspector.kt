@@ -1,8 +1,13 @@
 package org.nsh07.pomodoro.ui.spatial
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -93,18 +98,19 @@ import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_back
+import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.clear
-import tomato.shared.generated.resources.keyboard_arrow_right
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * SpatialAdaptiveInspector（空间自适应多方向作品详情画布）：
  *
- * - **剩余空间分区驱动**：动态计算图片 Fit 边界外的横向/纵向/交汇剩余空间，由滑动方向决定 X 轴（作者/相关）与 Y 轴（评论/操作/标签）独立或组合展开。
- * - **连续图片状态**：`Full → Peek → Dock → Thumbnail` 全程连续动画过渡，保留当前画作上下文。
- * - **一体式下拉翻折**：在图片本体从上往下拉，图片触发 3D 后仰翻折动效并收拢为顶部缩略图列，下方原地展开评论、收藏与标签；点击顶部缩略图条或反推即可恢复。
- * - **桌面端多模态触发**：纵向/横向滚轮连续驱动 + 剩余空间悬停露头（Hover Peek）与单击展开 + `Esc`/方向键快捷键。
+ * - **初见即充分利用空间**：图片以最大 Fit（多图吃满全宽使用 Expressive 露边轮播）展示，下方/侧边剩余空间直接展示标题、画师、快捷操作与标签预览，无大片黑边浪费。
+ * - **手势分区隔离**：图片本体横向滑动 100% 留给多图轮播切页，纵向从上往下拉触发 3D 翻折直达顶部缩略图列与评论；**右滑展开 / 左滑收起 X 轴侧栏**的判定区放在底部信息区。
+ * - **快速一键收起**：无论上滑、右滑或下拉翻折展开，均在底部与最右侧提供悬浮「收起回原图 / 收起侧栏」按钮，点按直接复位。
+ * - **桌面端多模态触发**：滚轮/触控板双指连续驱动、边缘悬停露头单击展开、`Esc`/方向键快捷键。
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -169,13 +175,13 @@ internal fun SpatialAdaptiveInspector(
     val expandY = remember(illust.id) { Animatable(0f) }
     val flipProgress = remember(illust.id) { Animatable(0f) }
 
-    val rightResidualInteraction = remember { MutableInteractionSource() }
+    val leftResidualInteraction = remember { MutableInteractionSource() }
     val bottomResidualInteraction = remember { MutableInteractionSource() }
-    val rightHovered by rightResidualInteraction.collectIsHoveredAsState()
+    val leftHovered by leftResidualInteraction.collectIsHoveredAsState()
     val bottomHovered by bottomResidualInteraction.collectIsHoveredAsState()
 
     val hoverPeekX by animateFloatAsState(
-        targetValue = if (!isPhone && rightHovered && expandX.value < 0.08f) 1f else 0f,
+        targetValue = if (!isPhone && leftHovered && expandX.value < 0.08f) 1f else 0f,
         animationSpec = fastSpatialSpec,
         label = "spatial_hover_peek_x"
     )
@@ -194,6 +200,11 @@ internal fun SpatialAdaptiveInspector(
 
     fun restoreToFull() {
         scope.launch { expandX.animateTo(0f, spatialSpec) }
+        scope.launch { expandY.animateTo(0f, spatialSpec) }
+        scope.launch { flipProgress.animateTo(0f, spatialSpec) }
+    }
+
+    fun collapseYAndFlip() {
         scope.launch { expandY.animateTo(0f, spatialSpec) }
         scope.launch { flipProgress.animateTo(0f, spatialSpec) }
     }
@@ -247,7 +258,8 @@ internal fun SpatialAdaptiveInspector(
             val canvasW = maxWidth.value
             val canvasH = maxHeight.value
             val isCompact = isPhone || canvasW < 600f
-            val thumbnailBarHeight = if (urls.size > 1) 66f else 60f
+            val isMultiPage = urls.size > 1
+            val thumbnailBarHeight = if (isMultiPage) 66f else 60f
 
             val geom = SpatialAdaptiveEngine.computeLayout(
                 canvasWidth = canvasW,
@@ -259,12 +271,12 @@ internal fun SpatialAdaptiveInspector(
                 hoverPeekX = hoverPeekX,
                 hoverPeekY = hoverPeekY,
                 isCompactScreen = isCompact,
+                isMultiPage = isMultiPage,
                 thumbnailBarHeight = thumbnailBarHeight
             )
 
             val latestGeom by rememberUpdatedState(geom)
             val latestPageIndex by rememberUpdatedState(activePageIndex)
-            val isMultiPage = urls.size > 1
 
             Box(
                 modifier = Modifier
@@ -277,7 +289,8 @@ internal fun SpatialAdaptiveInspector(
                             val startRegion = SpatialAdaptiveEngine.hitTestResidualRegion(
                                 x = startDpX,
                                 y = startDpY,
-                                baseImageRect = latestGeom.baseImageRect
+                                baseImageRect = latestGeom.baseImageRect,
+                                bottomPanelTop = latestGeom.bottomPanelRect.top
                             )
                             var lock = SpatialAxisLock.NONE
                             var accumDx = 0f
@@ -298,13 +311,15 @@ internal fun SpatialAdaptiveInspector(
                                 lastDy = delta.y
 
                                 if (lock == SpatialAxisLock.NONE) {
-                                    val inOpenBottom = latestGeom.bottomPanelRect.height > 40f &&
+                                    val inOpenBottomScroll = latestGeom.bottomPanelRect.height > 40f &&
                                         startDpY >= latestGeom.bottomPanelRect.top &&
-                                        bottomScrollState.value > 0
-                                    val inOpenSide = latestGeom.sidePanelRect.width > 40f &&
-                                        startDpX >= latestGeom.sidePanelRect.left &&
-                                        sideScrollState.value > 0
-                                    if (!inOpenBottom && !inOpenSide) {
+                                        bottomScrollState.value > 0 &&
+                                        abs(accumDy) >= abs(accumDx)
+                                    val inOpenSideScroll = latestGeom.sidePanelRect.width > 40f &&
+                                        startDpX <= latestGeom.sidePanelRect.right &&
+                                        sideScrollState.value > 0 &&
+                                        abs(accumDy) >= abs(accumDx)
+                                    if (!inOpenBottomScroll && !inOpenSideScroll) {
                                         lock = SpatialAdaptiveEngine.resolveDirectionLock(
                                             startRegion = startRegion,
                                             dx = accumDx / density.density,
@@ -325,12 +340,12 @@ internal fun SpatialAdaptiveInspector(
                                     val dyDp = delta.y / density.density
                                     when (lock) {
                                         SpatialAxisLock.HORIZONTAL_X -> {
-                                            val span = (canvasW * 0.45f).coerceAtLeast(180f)
-                                            val next = (expandX.value - dxDp / span).coerceIn(0f, 1f)
+                                            val span = if (isCompact) 165f else (canvasW * 0.42f).coerceAtLeast(180f)
+                                            val next = (expandX.value + dxDp / span).coerceIn(0f, 1f)
                                             scope.launch { expandX.snapTo(next) }
                                         }
                                         SpatialAxisLock.VERTICAL_Y -> {
-                                            val span = (canvasH * 0.62f).coerceAtLeast(240f)
+                                            val span = if (isCompact) 210f else (canvasH * 0.54f).coerceAtLeast(220f)
                                             val next = (expandY.value - dyDp / span).coerceIn(0f, 1f)
                                             scope.launch {
                                                 if (flipProgress.value > 0f && dyDp > 0f) {
@@ -341,7 +356,7 @@ internal fun SpatialAdaptiveInspector(
                                             }
                                         }
                                         SpatialAxisLock.FLIP_FOLD -> {
-                                            val span = (canvasH * 0.34f).coerceAtLeast(160f)
+                                            val span = (canvasH * 0.30f).coerceAtLeast(150f)
                                             val next = (flipProgress.value + dyDp / span).coerceIn(0f, 1f)
                                             scope.launch { flipProgress.snapTo(next) }
                                         }
@@ -354,14 +369,16 @@ internal fun SpatialAdaptiveInspector(
                                 SpatialAxisLock.HORIZONTAL_X -> {
                                     val target = SpatialAdaptiveEngine.snapAxisProgress(
                                         progress = expandX.value,
-                                        velocityRatio = (-lastDx / density.density) / 28f
+                                        velocityRatio = (lastDx / density.density) / 20f,
+                                        isCompactScreen = isCompact
                                     )
                                     scope.launch { expandX.animateTo(target, spatialSpec) }
                                 }
                                 SpatialAxisLock.VERTICAL_Y -> {
                                     val target = SpatialAdaptiveEngine.snapAxisProgress(
                                         progress = expandY.value,
-                                        velocityRatio = (-lastDy / density.density) / 28f
+                                        velocityRatio = (-lastDy / density.density) / 20f,
+                                        isCompactScreen = isCompact
                                     )
                                     scope.launch { expandY.animateTo(target, spatialSpec) }
                                 }
@@ -387,11 +404,14 @@ internal fun SpatialAdaptiveInspector(
                                     val posDpX = change.position.x / density.density
                                     val posDpY = change.position.y / density.density
                                     val region = SpatialAdaptiveEngine.hitTestResidualRegion(
-                                        posDpX, posDpY, latestGeom.baseImageRect
+                                        x = posDpX,
+                                        y = posDpY,
+                                        baseImageRect = latestGeom.baseImageRect,
+                                        bottomPanelTop = latestGeom.bottomPanelRect.top
                                     )
                                     if (abs(delta.x) > abs(delta.y) && abs(delta.x) > 0.01f) {
-                                        if (region != ResidualRegion.IMAGE_CORE || !isMultiPage || expandX.value > 0.05f) {
-                                            val nextX = (expandX.value + delta.x * 0.12f).coerceIn(0f, 1f)
+                                        if (region != ResidualRegion.IMAGE_CORE || expandX.value > 0.05f) {
+                                            val nextX = (expandX.value - delta.x * 0.12f).coerceIn(0f, 1f)
                                             scope.launch { expandX.animateTo(nextX, fastSpatialSpec) }
                                         }
                                     } else if (abs(delta.y) > 0.01f) {
@@ -408,7 +428,7 @@ internal fun SpatialAdaptiveInspector(
                         }
                     }
             ) {
-                // 层 1：连续变换图片层（Full -> Peek -> Dock -> Flip/Thumbnail）
+                // 层 1：连续变换图片层（多图始终使用全宽 Expressive 露边轮播）
                 if (geom.mediaContentAlpha > 0.01f) {
                     val mediaW = geom.mediaRect.width.dp
                     val mediaH = geom.mediaRect.height.dp
@@ -441,53 +461,36 @@ internal fun SpatialAdaptiveInspector(
                             onCurrentPageChange = onSelectPage,
                             modifier = Modifier.fillMaxSize(),
                             activePageIndex = activePageIndex,
-                            spotlightExpanded = geom.stage == ImagePresentationStage.FULL
+                            // 多图必须保留轮播项底板与描边，这样相邻页面露出边缘才清晰可见
+                            spotlightExpanded = !isMultiPage && geom.stage == ImagePresentationStage.FULL
                         )
                         LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
                     }
                 }
 
-                // 层 2：多图 Full/Peek 态下的轻量化缩略图条
-                if (isMultiPage && geom.thumbnailDockAlpha < 0.5f && geom.bottomPanelRect.height < 40f) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                            .alpha((1f - geom.thumbnailDockAlpha * 2f).coerceIn(0f, 1f))
-                    ) {
-                        ExpressiveDetailThumbnailStrip(
-                            pageUrls = urls,
-                            activePageIndex = activePageIndex,
-                            settings = settings,
-                            onSelectPage = onSelectPage
-                        )
-                    }
-                }
-
-                // 层 3：桌面端剩余空间悬停露头 & 单击触发区
+                // 层 2：桌面端左侧边缘悬停露头 & 单击展开侧栏
                 if (!isPhone && expandX.value < 0.08f) {
-                    val triggerW = maxOf(((canvasW - geom.baseImageRect.width) * 0.5f).coerceAtMost(84f), 32f).dp
                     Box(
                         modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .width(triggerW)
-                            .fillMaxHeight(0.68f)
-                            .hoverable(rightResidualInteraction)
-                            .clickable(interactionSource = rightResidualInteraction, indication = null) {
+                            .align(Alignment.CenterStart)
+                            .width(36.dp)
+                            .fillMaxHeight(0.65f)
+                            .hoverable(leftResidualInteraction)
+                            .clickable(interactionSource = leftResidualInteraction, indication = null) {
                                 scope.launch { expandX.animateTo(SpatialAdaptiveEngine.SNAP_DOCK, spatialSpec) }
                             },
-                        contentAlignment = Alignment.CenterEnd
+                        contentAlignment = Alignment.CenterStart
                     ) {
-                        if (rightHovered) {
+                        if (leftHovered) {
                             Surface(
                                 shape = CircleShape,
                                 color = colorScheme.secondaryContainer.copy(alpha = 0.92f),
                                 contentColor = colorScheme.onSecondaryContainer,
                                 tonalElevation = 4.dp,
-                                modifier = Modifier.padding(end = 8.dp)
+                                modifier = Modifier.padding(start = 8.dp)
                             ) {
                                 Text(
-                                    text = "作者 · 推荐 ›",
+                                    text = "‹ 作者 · 推荐",
                                     style = typography.labelSmall,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
@@ -496,60 +499,12 @@ internal fun SpatialAdaptiveInspector(
                     }
                 }
 
-                if (!isPhone && expandY.value < 0.08f && flipProgress.value < 0.08f) {
+                // 层 3：顶部停靠缩略图条（Y 轴展开 / 翻折收起态；若已融进侧栏则交由侧栏顶部渲染）
+                if (geom.thumbnailDockAlpha > 0.02f && !geom.thumbnailMergedIntoSidePanel) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(0.55f)
-                            .height(42.dp)
-                            .hoverable(bottomResidualInteraction)
-                            .clickable(interactionSource = bottomResidualInteraction, indication = null) {
-                                scope.launch { expandY.animateTo(SpatialAdaptiveEngine.SNAP_DOCK, spatialSpec) }
-                            },
-                        contentAlignment = Alignment.BottomCenter
-                    ) {
-                        if (bottomHovered) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colorScheme.primaryContainer.copy(alpha = 0.94f),
-                                    contentColor = colorScheme.onPrimaryContainer,
-                                    tonalElevation = 4.dp
-                                ) {
-                                    Text(
-                                        text = "评论 · 收藏 · 标签 ⌃",
-                                        style = typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    )
-                                }
-                                Surface(
-                                    onClick = { toggleFlipToThumbnail() },
-                                    shape = CircleShape,
-                                    color = colorScheme.tertiaryContainer.copy(alpha = 0.94f),
-                                    contentColor = colorScheme.onTertiaryContainer,
-                                    tonalElevation = 4.dp
-                                ) {
-                                    Text(
-                                        text = "翻折收起",
-                                        style = typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 层 4：顶部停靠缩略图条（Thumbnail / 翻折收起态）
-                if (geom.thumbnailDockAlpha > 0.02f) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .width((canvasW - geom.sidePanelRect.width).coerceAtLeast(180f).dp)
+                            .align(Alignment.TopEnd)
+                            .width((if (isCompact) canvasW else canvasW - geom.sidePanelRect.width).coerceAtLeast(180f).dp)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                             .alpha(geom.thumbnailDockAlpha)
                     ) {
@@ -638,7 +593,7 @@ internal fun SpatialAdaptiveInspector(
                     }
                 }
 
-                // 层 5：Y 轴底部信息面板（评论 / 收藏操作 / 标签）
+                // 层 4：Y 轴底部信息面板（初见即利用剩余空间展示，上滑/下拉翻折连续扩张）
                 if (geom.bottomPanelRect.height > 2f) {
                     val panelH = geom.bottomPanelRect.height.dp
                     val panelW = geom.bottomPanelRect.width.dp
@@ -650,7 +605,7 @@ internal fun SpatialAdaptiveInspector(
                     Surface(
                         shape = RoundedCornerShape(topStart = panelCorner, topEnd = panelCorner),
                         color = colorScheme.surfaceContainerLow,
-                        tonalElevation = 4.dp,
+                        tonalElevation = 3.dp,
                         border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.20f)),
                         modifier = Modifier
                             .offset {
@@ -660,23 +615,54 @@ internal fun SpatialAdaptiveInspector(
                                 )
                             }
                             .size(width = panelW, height = panelH)
+                            .hoverable(bottomResidualInteraction)
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            Box(
+                            // 顶部极简握把 + 交互提示（底部区域支持右滑开侧栏、上滑展开更多）
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
                                         if (geom.stage == ImagePresentationStage.THUMBNAIL) restoreToFull()
                                         else scope.launch { expandY.animateTo(1f, spatialSpec) }
                                     }
-                                    .padding(top = 8.dp, bottom = 6.dp),
-                                contentAlignment = Alignment.Center
+                                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
+                                Text(
+                                    text = if (expandX.value < 0.1f) "右滑作者 ›" else "‹ 左滑收起",
+                                    style = typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                )
                                 Surface(
                                     shape = CircleShape,
                                     color = colorScheme.outlineVariant.copy(alpha = 0.55f),
                                     modifier = Modifier.size(width = 36.dp, height = 4.dp)
                                 ) {}
+                                Text(
+                                    text = if (geom.showCollapseYButton) "上滑详情" else "上滑更多 ⌃",
+                                    style = typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    modifier = Modifier.clickable { toggleFlipToThumbnail() }
+                                )
+                            }
+
+                            // 多图未翻折时，缩略图条紧凑嵌在底部信息区顶部，不再浪费屏幕空间
+                            if (isMultiPage && geom.thumbnailDockAlpha < 0.45f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    ExpressiveDetailThumbnailStrip(
+                                        pageUrls = urls,
+                                        activePageIndex = activePageIndex,
+                                        settings = settings,
+                                        onSelectPage = onSelectPage
+                                    )
+                                }
                             }
 
                             Column(
@@ -685,7 +671,7 @@ internal fun SpatialAdaptiveInspector(
                                     .fillMaxWidth()
                                     .verticalScroll(bottomScrollState)
                                     .padding(horizontal = 14.dp, vertical = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 SpatialActionAndHeroBlock(
                                     illust = illust,
@@ -734,28 +720,23 @@ internal fun SpatialAdaptiveInspector(
                                     }
                                     SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
                                 }
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(52.dp))
                             }
                         }
                     }
                 }
 
-                // 层 6：X 轴独立侧边面板（作者 / 相关作品 / 作品属性）
+                // 层 5：X 轴独立侧边面板（窄屏展开直接铺满全宽并将图片缩略图融进顶部，零黑边）
                 if (geom.sidePanelRect.width > 2f) {
                     val sideW = geom.sidePanelRect.width.dp
                     val sideH = geom.sidePanelRect.height.dp
                     Surface(
-                        shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                        shape = if (isCompact && expandX.value > 0.85f) RoundedCornerShape(0.dp) else RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
                         color = colorScheme.surfaceContainerLow,
                         tonalElevation = 5.dp,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
+                        border = if (isCompact && expandX.value > 0.85f) null else BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
                         modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    x = (geom.sidePanelRect.left * density.density).roundToInt(),
-                                    y = 0
-                                )
-                            }
+                            .offset { IntOffset(x = 0, y = 0) }
                             .size(width = sideW, height = sideH)
                     ) {
                         Column(
@@ -781,10 +762,92 @@ internal fun SpatialAdaptiveInspector(
                                     modifier = Modifier.size(30.dp)
                                 ) {
                                     Icon(
-                                        painterResource(Res.drawable.keyboard_arrow_right),
+                                        painterResource(Res.drawable.arrow_back),
                                         contentDescription = "收起侧栏",
                                         modifier = Modifier.size(16.dp)
                                     )
+                                }
+                            }
+
+                            // 窄屏右滑展开时，图片直接变成缩略图条融进侧栏顶部，不单独站在黑边里
+                            if (geom.thumbnailMergedIntoSidePanel && geom.thumbnailDockAlpha > 0.05f) {
+                                Box(modifier = Modifier.fillMaxWidth().alpha(geom.thumbnailDockAlpha)) {
+                                    if (isMultiPage) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            ExpressiveDetailThumbnailStrip(
+                                                pageUrls = urls,
+                                                activePageIndex = activePageIndex,
+                                                settings = settings,
+                                                onSelectPage = onSelectPage,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            FilledTonalButton(
+                                                onClick = { restoreToFull() },
+                                                shape = CircleShape,
+                                                colors = ButtonDefaults.filledTonalButtonColors(
+                                                    containerColor = colorScheme.primaryContainer,
+                                                    contentColor = colorScheme.onPrimaryContainer
+                                                ),
+                                                modifier = Modifier.height(40.dp)
+                                            ) {
+                                                Text("展图", style = typography.labelMedium)
+                                            }
+                                        }
+                                    } else {
+                                        Surface(
+                                            onClick = { restoreToFull() },
+                                            shape = CircleShape,
+                                            color = colorScheme.surfaceContainer,
+                                            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.24f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Box(modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))) {
+                                                    PtiloAsyncImage(
+                                                        url = urls.first(),
+                                                        settings = settings,
+                                                        contentDescription = illust.title,
+                                                        contentScale = ContentScale.Crop,
+                                                        placeholderUrl = illust.previewUrl,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = illust.title.ifBlank { "无题" },
+                                                        style = typography.titleSmallEmphasized,
+                                                        color = colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "点击恢复原图",
+                                                        style = typography.labelSmall,
+                                                        color = colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = colorScheme.primaryContainer,
+                                                    contentColor = colorScheme.onPrimaryContainer
+                                                ) {
+                                                    Text(
+                                                        text = "恢复",
+                                                        style = typography.labelSmall,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -818,12 +881,68 @@ internal fun SpatialAdaptiveInspector(
                             }
 
                             SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
+                            Spacer(Modifier.height(48.dp))
                         }
                     }
                 }
 
+                // 层 6：快速收起/恢复原图浮动按钮（底部与最右侧各一个，点击直接恢复原图）
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = geom.showCollapseYButton,
+                    enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
+                    exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec()),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 14.dp, bottom = 14.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { collapseYAndFlip() },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colorScheme.primaryContainer,
+                            contentColor = colorScheme.onPrimaryContainer
+                        ),
+                        elevation = ButtonDefaults.filledTonalButtonElevation(defaultElevation = 4.dp)
+                    ) {
+                        Icon(
+                            painterResource(Res.drawable.arrow_down),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("收起回原图", style = typography.labelLarge)
+                    }
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = geom.showCollapseXButton,
+                    enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
+                    exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec()),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 10.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { scope.launch { expandX.animateTo(0f, spatialSpec) } },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colorScheme.secondaryContainer,
+                            contentColor = colorScheme.onSecondaryContainer
+                        ),
+                        elevation = ButtonDefaults.filledTonalButtonElevation(defaultElevation = 4.dp)
+                    ) {
+                        Icon(
+                            painterResource(Res.drawable.arrow_back),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("收起", style = typography.labelMedium)
+                    }
+                }
+
                 // 层 7：仅桌面端右上角极简控制（无实体标题栏，手机端零遮挡）
-                if (!isPhone && geom.sidePanelRect.width < 120f) {
+                if (!isPhone) {
                     PtiloDisableSelection {
                         Row(
                             modifier = Modifier
