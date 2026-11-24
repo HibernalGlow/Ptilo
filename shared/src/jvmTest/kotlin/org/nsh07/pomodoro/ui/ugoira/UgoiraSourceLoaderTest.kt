@@ -9,6 +9,7 @@ import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.UgoiraFrame
 import org.ptilo.core.domain.UgoiraMetadata
 import org.ptilo.core.domain.PixivGateway
+import org.ptilo.core.domain.defaultPlatformFileSystem
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -39,15 +40,17 @@ class UgoiraSourceLoaderTest {
         File(workDir, "000000.jpg").writeBytes(ByteArray(10) { 1 })
         File(workDir, "000001.jpg").writeBytes(ByteArray(10) { 2 })
 
-        val mockFs = object : PlatformFileSystem {
+        val mockFs = object : PlatformFileSystem by defaultPlatformFileSystem() {
             override fun ensureDirectory(path: String) = path.also { File(it).mkdirs() }
             override fun defaultUgoiraDir(illustId: Long) = workDir.absolutePath
             override fun exists(path: String) = File(path).exists()
             override fun readBytes(path: String) = File(path).readBytes()
-            override fun writeBytes(path: String, bytes: ByteArray) = File(path).writeBytes(bytes)
+            override fun writeBytes(path: String, bytes: ByteArray): Long {
+                File(path).writeBytes(bytes)
+                return bytes.size.toLong()
+            }
             override fun deleteFile(path: String) = File(path).delete()
             override fun joinPath(parent: String, child: String) = File(parent, child).absolutePath
-            override fun listFiles(dirPath: String) = File(dirPath).list()?.toList() ?: emptyList()
             override fun extractZipSafely(zipPath: String, targetDirPath: String) = 0L
         }
 

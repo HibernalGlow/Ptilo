@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import org.ptilo.core.domain.PlatformFileSystem
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.UgoiraFrame
+import org.ptilo.core.domain.defaultPlatformFileSystem
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -25,16 +26,19 @@ class UgoiraRifePipelineTest {
         tempDir.delete()
         tempDir.mkdirs()
 
-        mockFs = object : PlatformFileSystem {
+        mockFs = object : PlatformFileSystem by defaultPlatformFileSystem() {
             override fun defaultUgoiraDir(illustId: Long): String = File(tempDir, "ugoira_$illustId").absolutePath
             override fun ensureDirectory(path: String): String {
                 File(path).mkdirs()
                 return path
             }
-            override fun extractZipSafely(zipPath: String, targetDir: String) {}
-            override fun fileExists(path: String): Boolean = File(path).exists()
+            override fun extractZipSafely(zipPath: String, targetDirPath: String): Long = 0L
+            override fun exists(path: String): Boolean = File(path).exists()
             override fun readText(path: String): String = File(path).readText()
-            override fun writeText(path: String, content: String) = File(path).writeText(content)
+            override fun writeText(path: String, content: String): Long {
+                File(path).writeText(content)
+                return content.toByteArray().size.toLong()
+            }
         }
     }
 
