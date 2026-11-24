@@ -1,12 +1,15 @@
 package org.nsh07.pomodoro.ui.workspace
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -52,9 +55,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -74,11 +82,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.zIndex
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.add
 import tomato.shared.generated.resources.arrow_down
+import tomato.shared.generated.resources.clear
+import kotlin.math.roundToInt
 
 /**
  * 标题栏气泡工具条原地弹出定位器：
@@ -128,6 +139,7 @@ fun PtiloTopBarInPlaceWorkspaceBubble(
     manager: WorkspaceManager,
     settings: PtiloSettings,
     modifier: Modifier = Modifier,
+    allowInPlaceExpand: Boolean = true,
     onOpenDiscoverFeed: () -> Unit = { manager.collapseToFeed() },
     onSelectWorkspace: (String) -> Unit = { manager.selectWorkspace(it, collapseBar = true) },
     onDismissWorkspace: (String) -> Unit = { manager.dismissWorkspace(it) }
@@ -149,7 +161,7 @@ fun PtiloTopBarInPlaceWorkspaceBubble(
     var dragAccumulatedX by remember { mutableFloatStateOf(0f) }
     var swipeTriggered by remember { mutableStateOf(false) }
 
-    val isExpanded = manager.barState == BubbleBarVisualState.EXPANDED
+    val isExpanded = allowInPlaceExpand && manager.barState == BubbleBarVisualState.EXPANDED
 
     Box(modifier = modifier) {
         // 1. 标题栏常驻紧凑气泡胶囊
@@ -268,6 +280,7 @@ fun PtiloTopBarInPlaceWorkspaceBubble(
  * - 支持水平（Row）与垂直（Column）自适应排版；
  * - 集成溢出后台工作区抽屉卡片。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PtiloTopBarInPlaceWorkspaceBubbleContent(
     manager: WorkspaceManager,
@@ -282,6 +295,85 @@ fun PtiloTopBarInPlaceWorkspaceBubbleContent(
     modifier: Modifier = Modifier
 ) {
     val overflowCount = manager.overflowWorkspaces().size
+    val motion = motionScheme
+    var draggingBubbleId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var dropHot by remember { mutableStateOf(false) }
+    var closeZoneCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    val dragState = TopBarBubbleDragState(
+        draggingBubbleId = draggingBubbleId,
+        dragOffsetX = dragOffsetX,
+        dragOffsetY = dragOffsetY,
+        dropHot = dropHot,
+        closeZoneCoordinates = closeZoneCoordinates,
+        onDragStart = { wsId ->
+            draggingBubbleId = wsId
+            dragOffsetX = 0f
+            dragOffsetY = 0f
+            dropHot = false
+        },
+        onDragDelta = { dx, dy, isHit ->
+            dragOffsetX += dx
+            dragOffsetY += dy
+            dropHot = isHit
+        },
+        onDragEnd = { wsId, shouldDismiss ->
+            draggingBubbleId = null
+            dragOffsetX = 0f
+            dragOffsetY = 0f
+            dropHot = false
+            if (shouldDismiss) onDismissWorkspace(wsId)
+        },
+        onDragCancel = {
+            draggingBubbleId = null
+            dragOffsetX = 0f
+            dragOffsetY = 0f
+            dropHot = false
+        }
+    )
+
+    val deleteZone: @Composable () -> Unit = {
+        AnimatedVisibility(
+            visible = draggingBubbleId != null,
+            enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.85f),
+            exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.85f),
+            modifier = Modifier.zIndex(50f)
+        ) {
+            val zoneContainer by animateColorAsState(if (dropHot) colorScheme.error else colorScheme.errorContainer)
+            val zoneContent by animateColorAsState(if (dropHot) colorScheme.onError else colorScheme.onErrorContainer)
+            val zoneScale by animateFloatAsState(if (dropHot) 1.06f else 1f)
+            Surface(
+                shape = CircleShape,
+                color = zoneContainer,
+                contentColor = zoneContent,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = zoneScale
+                        scaleY = zoneScale
+                    }
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) closeZoneCoordinates = coords
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(painter = painterResource(Res.drawable.clear), contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = if (dropHot) "松手关闭该工作区" else "拖到此处关闭工作区",
+                        style = typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
 
     if (isHorizontal) {
         Column(
@@ -294,11 +386,12 @@ fun PtiloTopBarInPlaceWorkspaceBubbleContent(
                 settings = settings,
                 isHorizontal = true,
                 maxDimension = (screenWidth - 24.dp).coerceAtLeast(180.dp),
+                dragState = dragState,
                 onOpenDiscoverFeed = onOpenDiscoverFeed,
                 onSelectWorkspace = onSelectWorkspace,
-                onDismissWorkspace = onDismissWorkspace,
                 onCollapse = onCollapse
             )
+            deleteZone()
             if (manager.overflowOpen && overflowCount > 0) {
                 PtiloTopBarWorkspaceOverflowCard(
                     manager = manager,
@@ -314,25 +407,116 @@ fun PtiloTopBarInPlaceWorkspaceBubbleContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Top
         ) {
-            if (manager.overflowOpen && overflowCount > 0) {
-                PtiloTopBarWorkspaceOverflowCard(
-                    manager = manager,
-                    settings = settings,
-                    onSelectWorkspace = onSelectWorkspace,
-                    onDismissWorkspace = onDismissWorkspace
-                )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                deleteZone()
+                if (manager.overflowOpen && overflowCount > 0) {
+                    PtiloTopBarWorkspaceOverflowCard(
+                        manager = manager,
+                        settings = settings,
+                        onSelectWorkspace = onSelectWorkspace,
+                        onDismissWorkspace = onDismissWorkspace
+                    )
+                }
             }
             PtiloTopBarInPlaceWorkspaceToolbar(
                 manager = manager,
                 settings = settings,
                 isHorizontal = false,
                 maxDimension = (screenHeight - 120.dp).coerceAtLeast(200.dp),
+                dragState = dragState,
                 onOpenDiscoverFeed = onOpenDiscoverFeed,
                 onSelectWorkspace = onSelectWorkspace,
-                onDismissWorkspace = onDismissWorkspace,
                 onCollapse = onCollapse
             )
         }
+    }
+}
+
+private class TopBarBubbleDragState(
+    val draggingBubbleId: String?,
+    val dragOffsetX: Float,
+    val dragOffsetY: Float,
+    val dropHot: Boolean,
+    val closeZoneCoordinates: LayoutCoordinates?,
+    val onDragStart: (String) -> Unit,
+    val onDragDelta: (Float, Float, Boolean) -> Unit,
+    val onDragEnd: (String, Boolean) -> Unit,
+    val onDragCancel: () -> Unit
+)
+
+@Composable
+private fun DraggableTopBarBubbleTile(
+    ws: ArtistWorkspace,
+    settings: PtiloSettings,
+    selected: Boolean,
+    showInstanceBadge: Boolean,
+    dragState: TopBarBubbleDragState,
+    onSelect: () -> Unit
+) {
+    val density = LocalDensity.current
+    val isBeingDragged = dragState.draggingBubbleId == ws.workspaceId
+    var bubbleBoxCoords by remember(ws.workspaceId) { mutableStateOf<LayoutCoordinates?>(null) }
+    Box(
+        modifier = Modifier
+            .then(
+                if (isBeingDragged) {
+                    Modifier
+                        .offset { IntOffset(dragState.dragOffsetX.roundToInt(), dragState.dragOffsetY.roundToInt()) }
+                        .graphicsLayer {
+                            scaleX = if (dragState.dropHot) 0.90f else 1.08f
+                            scaleY = if (dragState.dropHot) 0.90f else 1.08f
+                            alpha = if (dragState.dropHot) 0.65f else 0.95f
+                        }
+                        .zIndex(60f)
+                } else {
+                    Modifier
+                }
+            )
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached && dragState.draggingBubbleId != ws.workspaceId) {
+                    bubbleBoxCoords = coords
+                }
+            }
+            .pointerInput(ws.workspaceId) {
+                detectDragGestures(
+                    onDragStart = { dragState.onDragStart(ws.workspaceId) },
+                    onDragEnd = { dragState.onDragEnd(ws.workspaceId, dragState.dropHot) },
+                    onDragCancel = { dragState.onDragCancel() },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        val nextX = dragState.dragOffsetX + dragAmount.x
+                        val nextY = dragState.dragOffsetY + dragAmount.y
+                        val closeCoords = dragState.closeZoneCoordinates
+                        val bubbleCoords = bubbleBoxCoords
+                        val isHit = if (closeCoords != null && closeCoords.isAttached && bubbleCoords != null && bubbleCoords.isAttached) {
+                            val closeRect = closeCoords.boundsInRoot()
+                            val bubbleInitialRect = bubbleCoords.boundsInRoot()
+                            val currentBubbleRect = bubbleInitialRect.translate(Offset(nextX, nextY))
+                            val expandedCloseRect = Rect(
+                                left = closeRect.left - with(density) { 18.dp.toPx() },
+                                top = closeRect.top - with(density) { 18.dp.toPx() },
+                                right = closeRect.right + with(density) { 18.dp.toPx() },
+                                bottom = closeRect.bottom + with(density) { 18.dp.toPx() }
+                            )
+                            expandedCloseRect.overlaps(currentBubbleRect)
+                        } else {
+                            false
+                        }
+                        dragState.onDragDelta(dragAmount.x, dragAmount.y, isHit)
+                    }
+                )
+            }
+    ) {
+        BubbleItemTile(
+            workspace = ws,
+            settings = settings,
+            selected = selected,
+            showInstanceBadge = showInstanceBadge,
+            onClick = onSelect
+        )
     }
 }
 
@@ -342,9 +526,9 @@ private fun PtiloTopBarInPlaceWorkspaceToolbar(
     settings: PtiloSettings,
     isHorizontal: Boolean,
     maxDimension: Dp,
+    dragState: TopBarBubbleDragState,
     onOpenDiscoverFeed: () -> Unit,
     onSelectWorkspace: (String) -> Unit,
-    onDismissWorkspace: (String) -> Unit,
     onCollapse: () -> Unit
 ) {
     val visible = manager.visibleExpandedBubbles()
@@ -362,21 +546,20 @@ private fun PtiloTopBarInPlaceWorkspaceToolbar(
                 modifier = Modifier
                     .padding(horizontal = 8.dp, vertical = 6.dp)
                     .widthIn(max = maxDimension)
-                    .horizontalScroll(rememberScrollState()),
+                    .let { if (dragState.draggingBubbleId == null) it.horizontalScroll(rememberScrollState()) else it },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 visible.forEach { ws ->
                     val isSelected = manager.isWorkspaceFocused && ws.workspaceId == manager.selectedWorkspaceId
                     val sameArtistCount = manager.workspaces.count { it.artistId == ws.artistId }
-                    BubbleItemTile(
-                        workspace = ws,
+                    DraggableTopBarBubbleTile(
+                        ws = ws,
                         settings = settings,
                         selected = isSelected,
                         showInstanceBadge = sameArtistCount > 1,
-                        alwaysShowClose = true,
-                        onClick = { onSelectWorkspace(ws.workspaceId) },
-                        onDismiss = { onDismissWorkspace(ws.workspaceId) }
+                        dragState = dragState,
+                        onSelect = { onSelectWorkspace(ws.workspaceId) }
                     )
                 }
 
@@ -424,21 +607,20 @@ private fun PtiloTopBarInPlaceWorkspaceToolbar(
                 modifier = Modifier
                     .padding(horizontal = 6.dp, vertical = 8.dp)
                     .heightIn(max = maxDimension)
-                    .verticalScroll(rememberScrollState()),
+                    .let { if (dragState.draggingBubbleId == null) it.verticalScroll(rememberScrollState()) else it },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 visible.forEach { ws ->
                     val isSelected = manager.isWorkspaceFocused && ws.workspaceId == manager.selectedWorkspaceId
                     val sameArtistCount = manager.workspaces.count { it.artistId == ws.artistId }
-                    BubbleItemTile(
-                        workspace = ws,
+                    DraggableTopBarBubbleTile(
+                        ws = ws,
                         settings = settings,
                         selected = isSelected,
                         showInstanceBadge = sameArtistCount > 1,
-                        alwaysShowClose = true,
-                        onClick = { onSelectWorkspace(ws.workspaceId) },
-                        onDismiss = { onDismissWorkspace(ws.workspaceId) }
+                        dragState = dragState,
+                        onSelect = { onSelectWorkspace(ws.workspaceId) }
                     )
                 }
 
