@@ -138,34 +138,51 @@ object PtiloBookmarkStore {
         seedServerState(illustId, true)
     }
 
-    fun toggle(illust: IllustSummaryDto) {
+    fun toggle(
+        illust: IllustSummaryDto,
+        onMessage: ((String?) -> Unit)? = null,
+        onRequireAuth: (() -> Unit)? = null,
+        onRollback: (() -> Unit)? = null
+    ) {
         val accountId = currentAccountId()
         val previousOverride = _overrides.value[illust.id]
         val target = !(_overrides.value[illust.id] ?: illust.isBookmarked)
-        // 乐观更新
+        // 乐观更新：立刻更新内存覆盖值，UI 毫秒级即刻翻转响应
         _overrides.value = _overrides.value + (illust.id to target)
         scope.launch {
             val useCases = useCases()
             if (useCases == null) {
-                rollback(accountId, illust.id, previousOverride)
+                rollback(accountId, illust.id, target, previousOverride)
+                onRollback?.invoke()
+                onMessage?.invoke("未连接到服务")
                 return@launch
             }
             val res = if (target) useCases.addBookmark(illust.id) else useCases.removeBookmark(illust.id)
             if (!res.ok) {
-                rollback(accountId, illust.id, previousOverride)
+                rollback(accountId, illust.id, target, previousOverride)
+                onRollback?.invoke()
+                onMessage?.invoke(res.error?.message ?: "操作失败，请重试")
+                if (res.error?.code?.name == "UNAUTHORIZED") {
+                    onRequireAuth?.invoke()
+                }
                 return@launch
             }
-            // 服务端确认后再落盘：进程在请求途中被杀时，本地仍保留上一个已确认的状态。
-            accountId?.let { runCatching { bookmarkRepository()?.set(it, illust.id, target) } }
-            if (target) {
-                PtiloArtistStatusStore.recordBookmarkedAuthor(illust.authorId)
-                recordBookmarkedWork(res.meta?.activeUserId, illust.id)
-                _bookmarkedEvents.tryEmit(illust.copy(isBookmarked = true))
+            // 服务端确认后再落盘：若用户未在此期间再次点击翻转，以最新状态为准落盘并通知
+            if (_overrides.value[illust.id] == target) {
+                accountId?.let { runCatching { bookmarkRepository()?.set(it, illust.id, target) } }
+                if (target) {
+                    PtiloArtistStatusStore.recordBookmarkedAuthor(illust.authorId)
+                    recordBookmarkedWork(res.meta?.activeUserId, illust.id)
+                    _bookmarkedEvents.tryEmit(illust.copy(isBookmarked = true))
+                }
             }
+            onMessage?.invoke(if (target) "已收藏 #${illust.id}" else "已取消收藏")
         }
     }
 
-    private suspend fun rollback(accountId: Long?, illustId: Long, previousOverride: Boolean?) {
+    private suspend fun rollback(accountId: Long?, illustId: Long, failedTarget: Boolean, previousOverride: Boolean?) {
+        // 只有当前内存值仍是失败请求所设的目标值时才回滚，避免把用户后续的操作给冲掉
+        if (_overrides.value[illustId] != failedTarget) return
         _overrides.value = if (previousOverride == null) {
             _overrides.value - illustId
         } else {
