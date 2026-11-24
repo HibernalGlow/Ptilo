@@ -66,14 +66,14 @@ class PtiloSearchOfficialTagsTest {
                 }
             }
         }
-        waitUntil(5_000) { onAllNodesWithText("第二页分类").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("第二页分类").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("公开分类").assertIsDisplayed()
         onNodeWithText("非公开分类").assertIsDisplayed().performClick()
         runOnIdle { assertEquals(listOf("非公开分类"), searches) }
 
         privateName.set("重命名后的分类")
         invalidateOfficialTagShelf(OfficialTagShelf(7L, novel = false, "private"))
-        waitUntil(5_000) { onAllNodesWithText("重命名后的分类").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("重命名后的分类").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("非公开分类").assertDoesNotExist()
         onNodeWithText("公开分类").assertIsDisplayed()
     }

@@ -38,6 +38,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.nsh07.pomodoro.ui.theme.CustomColors.topBarColors
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
@@ -264,6 +267,7 @@ private fun SearchHeaderActionMock(
     onClose: () -> Unit
 ) {
     var localRanking by remember { mutableStateOf(false) }
+    var showSearchResults by remember { mutableStateOf(true) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -276,7 +280,35 @@ private fun SearchHeaderActionMock(
             leadingIcon = { if (it) Res.drawable.view_day else Res.drawable.query_stats },
             onSelect = { localRanking = it },
             fillWidth = true,
+            adaptiveLabels = true,
             modifier = Modifier.weight(1f)
+        )
+        if (!localRanking && showSearchResults) {
+            FilledTonalIconButton(
+                onClick = { showSearchResults = !showSearchResults },
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(38.dp)
+            ) {
+                Icon(
+                    painterResource(Res.drawable.arrow_back),
+                    contentDescription = "返回小组件看板"
+                )
+            }
+        }
+        PtiloRecallEntryAction(
+            request = ptiloRecallRequest(
+                if (localRanking) PtiloRecallSourceIds.PRESET_RANKING else PtiloRecallSourceIds.SEARCH_WORKS,
+                1L,
+                "presetId" to "preset-demo",
+                "presetName" to "预设示例",
+                "query" to "示例"
+            ),
+            onOpen = {},
+            contentDescription = if (localRanking) "回顾「预设示例」本地热度榜" else "回顾当前搜索结果",
+            tooltipText = if (localRanking) "回顾「预设示例」本地热度榜" else "回顾当前搜索结果",
+            size = 40.dp,
+            morphGroupKey = "search_actions",
+            morphIndex = 0
         )
         PtiloSpecialPanelBubbleActions(
             onPopOutToBubble = if (!inBubble) onPopOut else null,
