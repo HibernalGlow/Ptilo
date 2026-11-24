@@ -87,8 +87,17 @@ private fun PreviewCompactDetailComments() {
                 InspectorCommentsHeader(compactPreviewComments.size, onBack = {}, requestFocus = false)
                 HorizontalDivider()
                 InspectorFullComments(
-                    compactPreviewComments, InspectorLoadStatus.Ready, 2L, {}, "", false,
-                    PtiloSettings(), {}, {}, Modifier.weight(1f)
+                    comments = compactPreviewComments,
+                    status = InspectorLoadStatus.Ready,
+                    initialCommentId = 2L,
+                    onRetry = {},
+                    commentDraft = "",
+                    postingComment = false,
+                    settings = PtiloSettings(),
+                    onDraftChange = {},
+                    onSendComment = {},
+                    onBack = {},
+                    modifier = Modifier.weight(1f)
                 )
             }
         }

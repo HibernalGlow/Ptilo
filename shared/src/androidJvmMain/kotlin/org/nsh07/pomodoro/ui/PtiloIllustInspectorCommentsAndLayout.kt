@@ -24,10 +24,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.WorkTagDto
 import org.ptilo.core.domain.PtiloSettings
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_back
 
 @Composable
 private fun CommentRowItem(
@@ -89,6 +92,7 @@ internal fun InspectorFullComments(
     settings: PtiloSettings,
     onDraftChange: (String) -> Unit,
     onSendComment: () -> Unit,
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -121,6 +125,19 @@ internal fun InspectorFullComments(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            FilledTonalButton(
+                onClick = onBack,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 12.dp)
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.arrow_back),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("返回", maxLines = 1)
+            }
             OutlinedTextField(
                 value = commentDraft,
                 onValueChange = onDraftChange,
