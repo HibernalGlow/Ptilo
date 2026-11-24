@@ -723,6 +723,7 @@ internal fun IllustInspectorPane(
                                     0.85f
                                 }
                                 val sidebar = presentationStyle == DetailPresentationStyle.SIDE_PANEL
+                                /* 球冠模式暂已注释停用，专注优化当前无感滑动与轮播详情页体验
                                 if (settings.artworkDetail.detailContentLayout == org.ptilo.core.domain.DetailContentLayout.SPHERICAL_CAP) {
                                     org.nsh07.pomodoro.ui.spherical.SphericalCapIllustInspector(
                                         illust = displayIllust, detailTags = displayTags, detailCaption = displayCaption,
@@ -743,7 +744,9 @@ internal fun IllustInspectorPane(
                                         onBookmark = onBookmark, onDownload = onDownload,
                                         onOpenComments = openComments, onClose = onClose
                                     )
-                                } else if (presentationStyle == DetailPresentationStyle.FLOATING_CENTER) {
+                                } else
+                                */
+                                if (presentationStyle == DetailPresentationStyle.FLOATING_CENTER) {
                                     FloatingCenterIllustInspector(
                                         illust = displayIllust,
                                         detailTags = displayTags,

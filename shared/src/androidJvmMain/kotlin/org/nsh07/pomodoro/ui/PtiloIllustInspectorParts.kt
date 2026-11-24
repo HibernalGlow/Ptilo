@@ -19,6 +19,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -534,33 +537,8 @@ internal fun IllustMediaShowcase(
                 modifier = Modifier.fillMaxSize()
             )
         }
-    } else if (spotlightExpanded) {
-        BoxWithConstraints(
-            modifier = if (fillAvailableHeight) modifier.fillMaxSize() else modifier.fillMaxWidth()
-        ) {
-            val pagerHeight = if (fillAvailableHeight) maxHeight else carouselHeightDp
-            DetailSpotlightFullWidthPager(
-                pageCount = urls.size,
-                activePageIndex = activePageIndex,
-                onSelectPage = onCurrentPageChange,
-                onOpenViewer = { index -> onOpenViewer(urls, index) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(pagerHeight)
-                    .clip(shapes.largeIncreased)
-            ) { index, imageModifier ->
-                PtiloAsyncImage(
-                    url = urls[index].ifBlank { if (index == 0) illust.previewUrl else "" },
-                    settings = settings,
-                    contentDescription = "${illust.title} (${index + 1}/${urls.size})",
-                    contentScale = ContentScale.Fit,
-                    placeholderUrl = if (index == 0 || urls[index].isBlank()) illust.previewUrl else null,
-                    backgroundColor = Color.Transparent,
-                    modifier = imageModifier
-                )
-            }
-        }
     } else {
+        // 多图默认始终采用 Material 3 Expressive 轮播图：支持直接触控左右滑动切页、相邻图片自然露边，无需点边缘箭头
         BoxWithConstraints(
             modifier = if (fillAvailableHeight) modifier.fillMaxSize() else modifier.fillMaxWidth()
         ) {
@@ -579,7 +557,7 @@ internal fun IllustMediaShowcase(
                     modifier = Modifier.fillMaxSize(),
                     itemShape = shapes.largeIncreased,
                     itemSpacing = 8.dp,
-                    itemBackground = colorScheme.surfaceContainerLowest.copy(alpha = 0.65f)
+                    itemBackground = if (spotlightExpanded) Color.Transparent else colorScheme.surfaceContainerLowest.copy(alpha = 0.65f)
                 ) { index, imageModifier ->
                     PtiloAsyncImage(
                         url = urls[index].ifBlank { if (index == 0) illust.previewUrl else "" },
@@ -590,6 +568,90 @@ internal fun IllustMediaShowcase(
                         backgroundColor = Color.Transparent,
                         modifier = imageModifier
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 吸收并改造自 M3 Expressive 胶囊缩略图列的多页快速跳转条：
+ * 左侧圆形页码徽章 + 右侧支持圆角形变（选中态 12dp 超椭圆 / 未选态 22dp 柔圆）的横向缩略图条。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ExpressiveDetailThumbnailStrip(
+    pageUrls: List<String>,
+    activePageIndex: Int,
+    settings: PtiloSettings,
+    onSelectPage: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (pageUrls.size <= 1) return
+    val listState = rememberLazyListState()
+    val safeIndex = activePageIndex.coerceIn(0, pageUrls.lastIndex)
+    LaunchedEffect(safeIndex, pageUrls.size) {
+        listState.animateScrollToItem((safeIndex - 1).coerceAtLeast(0))
+    }
+    Surface(
+        shape = CircleShape,
+        color = colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.primaryContainer,
+                contentColor = colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "${safeIndex + 1}/${pageUrls.size}",
+                        style = typography.labelSmall,
+                        maxLines = 1
+                    )
+                }
+            }
+            LazyRow(
+                state = listState,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                itemsIndexed(pageUrls, key = { idx, url -> "$idx:$url" }) { idx, url ->
+                    val selected = idx == safeIndex
+                    val corner by animateDpAsState(
+                        targetValue = if (selected) 12.dp else 20.dp,
+                        animationSpec = motionScheme.fastSpatialSpec(),
+                        label = "detail_thumb_corner_$idx"
+                    )
+                    Surface(
+                        onClick = { onSelectPage(idx) },
+                        shape = RoundedCornerShape(corner),
+                        color = if (selected) colorScheme.primary else colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.size(if (selected) 44.dp else 40.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(if (selected) 2.5.dp else 0.dp)
+                                .clip(RoundedCornerShape((corner - 2.dp).coerceAtLeast(8.dp)))
+                        ) {
+                            PtiloAsyncImage(
+                                url = url,
+                                settings = settings,
+                                contentDescription = "第 ${idx + 1} 页",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
                 }
             }
         }

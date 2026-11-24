@@ -204,8 +204,8 @@ internal fun CompactIllustInspector(
                     val measuredInfo = children[1].measure(
                         Constraints.fixedWidth(width).copy(maxHeight = baseInfoMaxH)
                     )
-                    // 为加载中的推荐/评论区预留稳定最小高度，避免刚进入时信息区偏矮导致图片区被撑成「伪弹开态」再回弹
-                    val stableMinInfoPx = minOf(baseInfoMaxH, 210.dp.roundToPx())
+                    // 初见优先保证大图面积，不再为信息区过度预留高度而压缩主图
+                    val stableMinInfoPx = minOf(baseInfoMaxH, 132.dp.roundToPx())
                     val effectiveInfoHeight = maxOf(measuredInfo.height, stableMinInfoPx)
                     val normalMediaHeight = minOf(
                         naturalMediaHeight.roundToPx(),
@@ -335,17 +335,8 @@ internal fun CompactInspectorMedia(
                 ) {
                     image(urls.first(), Modifier.fillMaxSize(), 0)
                 }
-            } else if (spotlightExpanded) {
-                DetailSpotlightFullWidthPager(
-                    pageCount = urls.size,
-                    activePageIndex = activePageIndex,
-                    onSelectPage = onSelectPage,
-                    onOpenViewer = { index -> onOpenViewer(urls, index) },
-                    modifier = Modifier.fillMaxSize().clip(shapes.largeIncreased)
-                ) { index, imageModifier ->
-                    image(urls[index], imageModifier, index)
-                }
             } else {
+                // 多图默认始终采用 Material 3 Expressive 轮播图（相邻页自然露边 + 直接触控滑动切页，无需点边缘箭头）
                 ExpressiveMediaCarousel(
                     urls = urls,
                     contentDescription = { index -> "${illust.title} (${index + 1}/${urls.size})" },
