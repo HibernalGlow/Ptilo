@@ -560,15 +560,16 @@ internal fun IllustMediaShowcase(
                     onOpen = { index -> onOpenViewer(urls, index) },
                     onCurrentPageChange = onCurrentPageChange,
                     initialPage = activePageIndex,
-                    mode = settings.ptiloExtensions.imageReaderMode.toReaderMode(),
+                    // 详情页多图始终固定走原生 M3E HorizontalMultiBrowseCarousel，不被全屏阅读器的 Engine 模式覆盖
+                    mode = org.ptilo.reader.ReaderMode.Paged,
                     bindingPreset = settings.ptiloExtensions.readerBindingPreset,
                     readingDirection = settings.ptiloExtensions.readerReadingDirection,
                     bindingsJson = settings.ptiloExtensions.readerBindingsJson,
                     radialJson = settings.ptiloExtensions.readerRadialConfigJson,
                     modifier = Modifier.fillMaxSize(),
-                    itemShape = shapes.largeIncreased,
-                    itemSpacing = 8.dp,
-                    itemBackground = if (spotlightExpanded) Color.Transparent else colorScheme.surfaceContainerLowest.copy(alpha = 0.65f)
+                    itemShape = shapes.extraLarge,
+                    itemSpacing = 10.dp,
+                    itemBackground = colorScheme.surfaceContainer
                 ) { index, imageModifier ->
                     PtiloAsyncImage(
                         url = urls[index].ifBlank { if (index == 0) illust.previewUrl else "" },
