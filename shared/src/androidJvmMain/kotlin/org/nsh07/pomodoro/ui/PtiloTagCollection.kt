@@ -44,7 +44,7 @@ internal fun toggleComboSearchTag(selected: List<String>, tagName: String): List
 internal fun buildComboSearchTagQuery(selected: List<String>): String =
     selected.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(" ")
 
-/** Shared by work details and the favorite-tag widget: tap to search, or select tags for bulk actions. */
+/** Shared by work details and the favorite-tag widget: tap a tag to open its action menu, or select tags for bulk actions. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PtiloTagCollection(
