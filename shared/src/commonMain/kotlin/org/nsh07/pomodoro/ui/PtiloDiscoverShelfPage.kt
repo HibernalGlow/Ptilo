@@ -225,7 +225,7 @@ internal fun PtiloDiscoverShelfContent(
     val showLatestFeed = showSocialToggle && !showChannels && shelves.latest.isNotEmpty()
 
     PtiloScrollAwayHeader(
-        enabled = windowTier != PtiloWindowTier.DESKTOP,
+        enabled = windowTier != PtiloWindowTier.DESKTOP && hasAnyShelfData && !isLoading,
         resetKey = Triple(isReordering, showChannels, isLoading),
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
@@ -312,14 +312,15 @@ internal fun PtiloDiscoverShelfContent(
         content = {
             Box(Modifier.fillMaxSize()) {
                 when {
-                    isLoading && !hasAnyShelfData -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    isLoading && !hasAnyShelfData -> PtiloCenteredStatusBox(bottomPadding = bottomPadding) {
                         ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载发现内容" })
                     }
                     error != null && !hasAnyShelfData -> ExpressiveEmptyCard(
                         title = "发现内容加载失败",
                         subtitle = error,
                         actionLabel = if (!isLoggedIn) "登录账号" else "重试",
-                        onAction = if (!isLoggedIn) onOpenLogin else onRefresh
+                        onAction = if (!isLoggedIn) onOpenLogin else onRefresh,
+                        bottomPadding = bottomPadding
                     )
                     showLatestFeed -> PtiloIllustFeedLayout(
                         items = shelves.latest,

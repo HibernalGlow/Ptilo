@@ -170,7 +170,7 @@ fun PtiloLibraryPage(
 
     PtiloScrollAwayHeader(
         // 桌面档同样让页头随内容滚走：固定页头会把瀑布流锁在自己的区域里滚动。
-        enabled = true,
+        enabled = currentItems.isNotEmpty() && !isLoading,
         // 加载与分页不改变当前内容流，不应把已经滚走的页头弹回来。
         resetKey = subTab to lens,
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
@@ -423,7 +423,7 @@ fun PtiloLibraryPage(
                 }
                 (isLoading || (lens != PtiloMediaLens.PICTURES && novelSnapshot.loading)) &&
                     currentItems.isEmpty() && novelSnapshot.items.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    PtiloCenteredStatusBox(bottomPadding = bottomPadding) {
                         ContainedLoadingIndicator(
                             modifier = Modifier.semantics { contentDescription = "正在加载收藏库" }
                         )
@@ -527,7 +527,9 @@ fun ExpressiveEmptyCard(
     title: String,
     subtitle: String,
     actionLabel: String?,
-    onAction: () -> Unit
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+    bottomPadding: Dp = 0.dp
 ) {
     val provider = LocalExpressiveShapeProvider.current
     val emptyShape = rememberRoleMorphShape(
@@ -535,7 +537,7 @@ fun ExpressiveEmptyCard(
         groupKey = "empty_card_${title.hashCode()}",
         index = 0
     )
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    PtiloCenteredStatusBox(modifier = modifier, bottomPadding = bottomPadding) {
         Surface(
             shape = shapes.extraLargeIncreased,
             color = colorScheme.surfaceContainerLow,

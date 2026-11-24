@@ -142,7 +142,7 @@ fun PtiloR18Page(
                 actionLabel = "立即登录",
                 onAction = onOpenLogin
             )
-            isLoading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            isLoading && items.isEmpty() -> PtiloCenteredStatusBox(bottomPadding = bottomPadding) {
                 ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载 R-18 内容" })
             }
             error != null && items.isEmpty() -> ExpressiveEmptyCard(

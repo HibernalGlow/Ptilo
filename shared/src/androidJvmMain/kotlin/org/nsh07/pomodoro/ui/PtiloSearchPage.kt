@@ -34,7 +34,9 @@ import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.ui.widgets.defaultWidgetColumnsForTier
 import org.nsh07.pomodoro.ui.widgets.resolveWidgetBoard
 import org.nsh07.pomodoro.ui.workspace.PtiloKeepAliveTabSlot
-import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
+import org.nsh07.pomodoro.ui.workspace.PtiloWorkspaceContextBottomBar
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import org.koin.compose.koinInject
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -81,6 +83,11 @@ internal fun SearchPage(
     onPopOutToBubble: (() -> Unit)? = null,
     onMinimizeBubble: (() -> Unit)? = null,
     onCloseBubble: (() -> Unit)? = null,
+    allowLocalTab: Boolean = true,
+    localRankingPresetId: String? = null,
+    onLocalRankingPresetIdChange: ((String?) -> Unit)? = null,
+    onPopOutLocalRankingToBubble: (() -> Unit)? = null,
+    bottomBarBubbleSlot: (@Composable () -> Unit)? = null,
     onModeChange: (Int) -> Unit,
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
@@ -186,19 +193,27 @@ internal fun SearchPage(
         endDate = endDate
     )
 
-    var rankingPresetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var internalRankingPresetId by rememberSaveable { mutableStateOf(localRankingPresetId) }
     LaunchedEffect(presetCollection?.active?.id) {
-        presetCollection?.active?.id?.let { rankingPresetId = it }
+        presetCollection?.active?.id?.let { next ->
+            internalRankingPresetId = next
+            onLocalRankingPresetIdChange?.invoke(next)
+        }
+    }
+    val activeRankingPresetId = if (onLocalRankingPresetIdChange != null) {
+        localRankingPresetId
+    } else {
+        internalRankingPresetId
     }
     val selectedRankingPreset = remember(
         settings.searchPresets,
-        rankingPresetId,
+        activeRankingPresetId,
         presetCollection?.active?.id,
         presetCollection?.summaries
     ) {
         resolveRankingPreset(
             presets = settings.searchPresets,
-            selectedId = rankingPresetId,
+            selectedId = activeRankingPresetId,
             activeId = presetCollection?.active?.id,
             summaries = presetCollection?.summaries.orEmpty()
         )
@@ -282,8 +297,9 @@ internal fun SearchPage(
     var showSearchResults by rememberSaveable(hasActiveOnlineResults) {
         mutableStateOf(hasActiveOnlineResults)
     }
-    // 顶部两个大 Tab：「搜索」在线检索与小组件看板 / 「本地」离线热度采集榜单
-    var isLocalTab by rememberSaveable { mutableStateOf(false) }
+    // 顶部两个大 Tab：「搜索」在线检索与小组件看板 / 「本地」离线热度采集榜单（搜索气泡中隐藏本地入口）
+    var isLocalTabState by rememberSaveable { mutableStateOf(false) }
+    val isLocalTab = allowLocalTab && isLocalTabState
     // 首次进入「本地」后保持挂载，切回「搜索」时保留榜单滚动位置与列表状态。
     var localMounted by rememberSaveable { mutableStateOf(isLocalTab) }
     if (isLocalTab && !localMounted) localMounted = true
@@ -312,12 +328,12 @@ internal fun SearchPage(
             searchChips = searchChips,
             onQueryChange = onQueryChange,
             onSearch = { q ->
-                isLocalTab = false
+                isLocalTabState = false
                 showSearchResults = true
                 searchWith(q)
             },
             commitSearchDraft = {
-                isLocalTab = false
+                isLocalTabState = false
                 showSearchResults = true
                 commitSearchDraft()
             },
@@ -342,7 +358,7 @@ internal fun SearchPage(
             presetsWithUpdates = presetsWithUpdates,
             checkingPresets = checkingPresets,
             onApplyPreset = { preset ->
-                isLocalTab = false
+                isLocalTabState = false
                 searchDraft = ""
                 showSearchResults = true
                 onApplyPreset(preset)
@@ -368,242 +384,96 @@ internal fun SearchPage(
                 )
             },
             onSearchFavoriteTags = { tags ->
-                isLocalTab = false
+                isLocalTabState = false
                 showSearchResults = true
                 autocompleteState.clear()
                 searchDraft = ""
                 (latestFavoriteTagSearch ?: onSearch)(tags)
             },
             onSearchTag = { tag ->
-                isLocalTab = false
+                isLocalTabState = false
                 showSearchResults = true
                 searchWith(tag)
             }
         )
     }
 
-    // 搜索栏头部组件供搜索结果态复用
-    val searchBarContent: @Composable (Modifier) -> Unit = { barModifier ->
-        var searchBarWidthPx by remember { mutableStateOf(0) }
-        val density = LocalDensity.current
-        val searchBarWidthDp = remember(searchBarWidthPx, density) {
-            with(density) { searchBarWidthPx.toDp() }
-        }
-
-        Box(
-            modifier = barModifier.onGloballyPositioned { coords -> searchBarWidthPx = coords.size.width }
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth().heightIn(min = if (isCompact) 44.dp else 46.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().wrapContentHeight(Alignment.CenterVertically)
-                        .padding(start = 14.dp, end = 5.dp).padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        painterResource(Res.drawable.query_stats),
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        SearchTagInputField(
-                            chips = searchChips,
-                            draft = searchDraft,
-                            onDraftChange = { searchDraft = it },
-                            onChipsChange = { chips -> onQueryChange(chips.joinToString(" ")) },
-                            placeholder = when (mode) {
-                                NOVEL_SEARCH_MODE -> "搜索小说标题或标签…"
-                                1 -> "搜索画师昵称或账号…"
-                                else -> "搜索标签、作品名或角色…"
-                            },
-                            onSearch = {
-                                showSearchResults = true
-                                onSearch(commitSearchDraft())
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (query.isNotEmpty() || searchDraft.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                searchDraft = ""
-                                onQueryChange("")
-                                autocompleteState.clear()
-                            },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                painterResource(Res.drawable.clear),
-                                contentDescription = "清空",
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                    if (mode == 0 && (query.isNotBlank() || searchDraft.isNotBlank()) && !isCompact) {
-                        FilledTonalButton(
-                            onClick = { commitSearchDraft(); showSavePresetDialog = true },
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier.height(34.dp)
-                        ) {
-                            Text("存为预设", style = typography.labelMedium)
-                        }
-                    }
-                    Button(
-                        onClick = {
-                            showSearchResults = true
-                            onSearch(commitSearchDraft())
-                        },
-                        enabled = !isLoading && (query.isNotBlank() || searchDraft.isNotBlank()),
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = if (isCompact) 14.dp else 16.dp, vertical = 0.dp),
-                        modifier = Modifier.height(34.dp)
-                    ) {
-                        Text("搜索", style = typography.labelLarge)
-                    }
+    // 搜索栏头部组件供搜索结果态复用：统一使用单行 Pill + 下方 FlowRow Chip（最左侧存为预设）+ 下方 Popup 联想
+    val searchBarContent: @Composable (Modifier, (@Composable () -> Unit)?) -> Unit = { barModifier, trailingAccessory ->
+        PtiloSearchBar(
+            query = query,
+            searchDraft = searchDraft,
+            searchChips = searchChips,
+            searchType = PtiloSearchType.KEYWORD,
+            mode = mode,
+            isCompact = isCompact,
+            isLoading = isLoading,
+            autocompleteState = autocompleteState,
+            onDraftChange = { searchDraft = it },
+            onChipsChange = { chips -> onQueryChange(chips.joinToString(" ")) },
+            onClear = {
+                searchDraft = ""
+                onQueryChange("")
+                autocompleteState.clear()
+            },
+            onSavePreset = if (mode == 0 && (query.isNotBlank() || searchDraft.isNotBlank())) {
+                { commitSearchDraft(); showSavePresetDialog = true }
+            } else null,
+            onSearch = { _, nextQuery ->
+                showSearchResults = true
+                val committed = if (nextQuery.isNotBlank()) {
+                    autocompleteState.clear()
+                    searchDraft = ""
+                    if (nextQuery != query) onQueryChange(nextQuery)
+                    nextQuery
+                } else {
+                    commitSearchDraft()
                 }
-            }
-
-            if (autocompleteState.isVisible && autocompleteState.candidates.isNotEmpty() && searchBarWidthDp > 0.dp) {
-                PtiloSearchAutocompleteDropdown(
-                    candidates = autocompleteState.candidates,
-                    keyword = searchDraft,
-                    onSelect = { tag ->
-                        val nextChips = if (tag.name in searchChips) searchChips else searchChips + tag.name
-                        val nextQuery = nextChips.joinToString(" ")
-                        searchDraft = ""
-                        onQueryChange(nextQuery)
-                        onSearch(nextQuery)
-                        showSearchResults = true
-                        autocompleteState.dismiss()
-                    },
-                    onAppend = { tag ->
-                        val nextChips = if (tag.name in searchChips) searchChips else searchChips + tag.name
-                        val nextQuery = nextChips.joinToString(" ")
-                        searchDraft = ""
-                        onQueryChange(nextQuery)
-                        autocompleteState.dismiss()
-                    },
-                    modifier = Modifier.width(searchBarWidthDp)
-                )
-            }
-        }
+                onSearch(committed)
+            },
+            showTypeSwitcher = false,
+            trailingAccessory = trailingAccessory,
+            modifier = barModifier
+        )
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     PtiloScrollAwayHeader(
         // 桌面档同样让页头随内容滚走：固定页头会把结果流锁在自己的区域里滚动。
         enabled = true,
         resetKey = listOf(mode, query, showSearchResults, isLocalTab),
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(bottom = if (isCompact) 8.dp else 10.dp),
-                verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+            val showHeaderColumn = allowLocalTab || (!isLocalTab && showSearchResults && hasActiveOnlineResults)
+            if (showHeaderColumn) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = if (isCompact) 8.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
                 ) {
-                    PtiloConnectedTabGroup(
-                        items = listOf(false, true),
-                        selectedItem = isLocalTab,
-                        label = { if (it) "本地" else "搜索" },
-                        leadingIcon = { if (it) Res.drawable.view_day else Res.drawable.query_stats },
-                        onSelect = { local ->
-                            isLocalTab = local
-                            isEditing = false
-                            autocompleteState.clear()
-                        },
-                        fillWidth = true,
-                        adaptiveLabels = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    // 有搜索结果时在搜索 Tab 下提供「结果 ↔ 看板」一键切换，不再占用一整行 Tab。
-                    if (!isLocalTab && hasActiveOnlineResults) {
-                        FilledTonalIconButton(
-                            onClick = {
-                                showSearchResults = !showSearchResults
+                    if (allowLocalTab) {
+                        PtiloConnectedTabGroup(
+                            items = listOf(false, true),
+                            selectedItem = isLocalTab,
+                            label = { if (it) "本地" else "搜索" },
+                            leadingIcon = { if (it) Res.drawable.view_day else Res.drawable.query_stats },
+                            onSelect = { local ->
+                                isLocalTabState = local
+                                isEditing = false
                                 autocompleteState.clear()
                             },
-                            shapes = IconButtonDefaults.shapes(),
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                painterResource(if (showSearchResults) Res.drawable.arrow_back else Res.drawable.query_stats),
-                                contentDescription = if (showSearchResults) "返回小组件看板" else "查看搜索结果"
-                            )
-                        }
-                    }
-                    if (!isLocalTab && hasActiveOnlineResults && query.isNotBlank() && navigation?.accountId != null) {
-                        val request = ptiloRecallRequest(
-                            PtiloRecallSourceIds.SEARCH_WORKS,
-                            navigation.accountId,
-                            "query" to query,
-                            "contentType" to when (mode) {
-                                1 -> "artist"
-                                NOVEL_SEARCH_MODE -> "novel"
-                                else -> "artwork"
-                            },
-                            "sort" to sort.name,
-                            "aiFilter" to ai.name,
-                            "r18Filter" to r18.name,
-                            "minBookmarks" to minBookmarks.toString()
-                        )
-                        PtiloRecallEntryAction(
-                            request = if (mode == 0) request.copy(
-                                parameters = JsonObject(request.parameters + ("filterV3" to effectiveFilter.toRecallParameters()))
-                            ) else request,
-                            onOpen = navigation::openRecall,
-                            contentDescription = "回顾当前搜索结果",
-                            tooltipText = "回顾当前搜索结果",
-                            size = 40.dp,
-                            morphGroupKey = "search_actions",
-                            morphIndex = 0
-                        )
-                    } else if (isLocalTab && selectedRankingPreset != null && navigation?.accountId != null) {
-                        val request = ptiloRecallRequest(
-                            PtiloRecallSourceIds.PRESET_RANKING,
-                            navigation.accountId,
-                            "presetId" to selectedRankingPreset.id,
-                            "presetName" to selectedRankingPreset.name
-                        )
-                        PtiloRecallEntryAction(
-                            request = request,
-                            onOpen = navigation::openRecall,
-                            contentDescription = "回顾「${selectedRankingPreset.name}」本地热度榜",
-                            tooltipText = "回顾「${selectedRankingPreset.name}」本地热度榜",
-                            size = 40.dp,
-                            morphGroupKey = "search_actions",
-                            morphIndex = 0
+                            fillWidth = true,
+                            adaptiveLabels = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    PtiloSpecialPanelBubbleActions(
-                        onPopOutToBubble = onPopOutToBubble,
-                        onMinimizeBubble = onMinimizeBubble,
-                        onCloseBubble = onCloseBubble
-                    )
-                }
 
                 // 在搜索结果视图下展示常驻搜索条与筛选入口
                 if (!isLocalTab && showSearchResults && hasActiveOnlineResults) {
                     if (isCompact) {
-                        Row(
+                        searchBarContent(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            searchBarContent(Modifier.weight(1f))
-                            if (mode == 0) PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings)
-                        }
+                            if (mode == 0) ({ PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings) }) else null
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -668,7 +538,7 @@ internal fun SearchPage(
                                     }
                                 )
                             },
-                            searchBar = { searchBarContent(Modifier.fillMaxWidth()) },
+                            searchBar = { searchBarContent(Modifier.fillMaxWidth(), null) },
                             actions = {
                                 if (mode == 0) {
                                     Row(
@@ -704,6 +574,7 @@ internal fun SearchPage(
                     }
                 }
             }
+            }
         },
         content = {
             Box(Modifier.fillMaxSize()) {
@@ -718,7 +589,7 @@ internal fun SearchPage(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
-                                .padding(bottom = bottomPadding + 24.dp)
+                                .padding(bottom = bottomPadding + 92.dp)
                         ) {
                             PtiloWidgetGrid(
                                 placements = placements,
@@ -747,7 +618,7 @@ internal fun SearchPage(
                                     novelSearch, sort, bottomPadding, onSortChange, onSearch, novelSearchFeed
                                 )
                                 isLoading && (if (mode == 0) items.isEmpty() else userItems.isEmpty()) ->
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    PtiloCenteredStatusBox(bottomPadding = bottomPadding) {
                                         ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在搜索" })
                                     }
                                 error != null -> ExpressiveEmptyCard(
@@ -816,7 +687,7 @@ internal fun SearchPage(
                                     settings = settings,
                                     layoutMode = settings.searchFeedLayout,
                                     selectedId = selectedId,
-                                    bottomPadding = bottomPadding,
+                                    bottomPadding = bottomPadding + 78.dp,
                                     minCardWidth = gridMinDp,
                                     spacing = spacing,
                                     onSelectIllust = onSelectIllust,
@@ -832,54 +703,117 @@ internal fun SearchPage(
                     }
                 }
 
-                // Tab 2: 本地（本地热度榜专属视图）
-                if (localMounted) {
+                // Tab 2: 本地（本地热度榜专属视图，仅在允许本地标签时挂载）
+                if (allowLocalTab && localMounted) {
                     PtiloKeepAliveTabSlot(
                         visible = isLocalTab,
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        if (selectedRankingPreset == null) {
-                            ExpressiveEmptyCard(
-                                title = "还没有搜索预设",
-                                subtitle = "在「搜索」中输入关键词并保存为预设，即可在此持续采集并查看本地热度榜。",
-                                actionLabel = "前往搜索",
-                                onAction = { isLocalTab = false }
-                            )
-                        } else {
-                            Column(Modifier.fillMaxSize()) {
-                                LocalRankingPresetStrip(
-                                    presets = settings.searchPresets,
-                                    selectedPreset = selectedRankingPreset,
-                                    summaries = presetCollection?.summaries.orEmpty(),
-                                    canOverwriteWithCurrent = query.isNotBlank() || searchDraft.isNotBlank(),
-                                    onSelectPreset = { rankingPresetId = it.id },
-                                    onEditPreset = { editingPreset = it },
-                                    onOverwritePreset = onOverwritePresetWithCurrent,
-                                    windowTier = windowTier
-                                )
-                                Box(Modifier.weight(1f).fillMaxWidth()) {
-                                    PresetRankingHost(
-                                        preset = selectedRankingPreset,
-                                        accountId = presetCollection?.accountId,
-                                        settings = settings,
-                                        windowTier = windowTier,
-                                        selectedId = selectedId,
-                                        bottomPadding = bottomPadding,
-                                        conditions = settings.search.collectionConditions,
-                                        onSelectIllust = onSelectIllust,
-                                        onQuickDownload = onQuickDownload,
-                                        onConfigure = { config, conditions ->
-                                            presetCollection?.configure?.invoke(selectedRankingPreset.id, config, conditions)
-                                        }
-                                    )
-                                }
-                            }
-                        }
+                        PtiloLocalRankingContent(
+                            settings = settings,
+                            windowTier = windowTier,
+                            selectedId = selectedId,
+                            bottomPadding = bottomPadding + 78.dp,
+                            presetCollection = presetCollection,
+                            selectedPresetId = activeRankingPresetId,
+                            onSelectPresetId = { nextId ->
+                                internalRankingPresetId = nextId
+                                onLocalRankingPresetIdChange?.invoke(nextId)
+                            },
+                            currentQuery = query,
+                            currentFilter = effectiveFilter,
+                            searchOptions = searchOptions,
+                            isPremium = isPremium,
+                            canOverwriteWithCurrent = query.isNotBlank() || searchDraft.isNotBlank(),
+                            onOverwritePresetWithCurrent = onOverwritePresetWithCurrent,
+                            onUpdatePreset = onUpdatePreset,
+                            onSelectIllust = onSelectIllust,
+                            onQuickDownload = onQuickDownload,
+                            onGoToSearch = { isLocalTabState = false }
+                        )
                     }
                 }
             }
         }
     )
+
+        val activePopOutToBubble = if (isLocalTab) {
+            onPopOutLocalRankingToBubble ?: onPopOutToBubble
+        } else {
+            onPopOutToBubble
+        }
+        PtiloWorkspaceContextBottomBar(
+            onMinimize = onMinimizeBubble,
+            onPopOutToBubble = activePopOutToBubble,
+            onClose = onCloseBubble,
+            trailingBubbleSlot = bottomBarBubbleSlot,
+            barTestTag = if (isLocalTab) "local_ranking_context_bottom_bar" else "search_context_bottom_bar",
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp)
+                .zIndex(14f)
+        ) {
+            if (!isLocalTab && hasActiveOnlineResults) {
+                FilledTonalIconButton(
+                    onClick = {
+                        showSearchResults = !showSearchResults
+                        autocompleteState.clear()
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(38.dp).testTag("search_toggle_results_widgets")
+                ) {
+                    Icon(
+                        painterResource(if (showSearchResults) Res.drawable.arrow_back else Res.drawable.query_stats),
+                        contentDescription = if (showSearchResults) "返回小组件看板" else "查看搜索结果"
+                    )
+                }
+            }
+            if (!isLocalTab && hasActiveOnlineResults && query.isNotBlank() && navigation?.accountId != null) {
+                val request = ptiloRecallRequest(
+                    PtiloRecallSourceIds.SEARCH_WORKS,
+                    navigation.accountId,
+                    "query" to query,
+                    "contentType" to when (mode) {
+                        1 -> "artist"
+                        NOVEL_SEARCH_MODE -> "novel"
+                        else -> "artwork"
+                    },
+                    "sort" to sort.name,
+                    "aiFilter" to ai.name,
+                    "r18Filter" to r18.name,
+                    "minBookmarks" to minBookmarks.toString()
+                )
+                PtiloRecallEntryAction(
+                    request = if (mode == 0) request.copy(
+                        parameters = JsonObject(request.parameters + ("filterV3" to effectiveFilter.toRecallParameters()))
+                    ) else request,
+                    onOpen = navigation::openRecall,
+                    contentDescription = "回顾当前搜索结果",
+                    tooltipText = "回顾当前搜索结果",
+                    size = 38.dp,
+                    morphGroupKey = "search_bottom_actions",
+                    morphIndex = 0
+                )
+            } else if (isLocalTab && selectedRankingPreset != null && navigation?.accountId != null) {
+                val request = ptiloRecallRequest(
+                    PtiloRecallSourceIds.PRESET_RANKING,
+                    navigation.accountId,
+                    "presetId" to selectedRankingPreset.id,
+                    "presetName" to selectedRankingPreset.name
+                )
+                PtiloRecallEntryAction(
+                    request = request,
+                    onOpen = navigation::openRecall,
+                    contentDescription = "回顾「${selectedRankingPreset.name}」本地热度榜",
+                    tooltipText = "回顾「${selectedRankingPreset.name}」本地热度榜",
+                    size = 38.dp,
+                    morphGroupKey = "local_ranking_bottom_actions",
+                    morphIndex = 0
+                )
+            }
+        }
+    }
 
     // 完整 Expressive 搜索筛选面板（手机端底部抽屉 ModalBottomSheet / 桌面平板端圆角 Dialog）
     selectedFilterDimension?.takeIf { mode == 0 }?.let { dimension ->
