@@ -524,6 +524,7 @@ internal fun SearchPage(
                             autocompleteState.clear()
                         },
                         fillWidth = true,
+                        adaptiveLabels = true,
                         modifier = Modifier.weight(1f)
                     )
                     // 有搜索结果时在搜索 Tab 下提供「结果 ↔ 看板」一键切换，不再占用一整行 Tab。
@@ -544,19 +545,19 @@ internal fun SearchPage(
                     }
                     if (!isLocalTab && hasActiveOnlineResults && query.isNotBlank() && navigation?.accountId != null) {
                         val request = ptiloRecallRequest(
-                                PtiloRecallSourceIds.SEARCH_WORKS,
-                                navigation.accountId,
-                                "query" to query,
-                                "contentType" to when (mode) {
-                                    1 -> "artist"
-                                    NOVEL_SEARCH_MODE -> "novel"
-                                    else -> "artwork"
-                                },
-                                "sort" to sort.name,
-                                "aiFilter" to ai.name,
-                                "r18Filter" to r18.name,
-                                "minBookmarks" to minBookmarks.toString()
-                            )
+                            PtiloRecallSourceIds.SEARCH_WORKS,
+                            navigation.accountId,
+                            "query" to query,
+                            "contentType" to when (mode) {
+                                1 -> "artist"
+                                NOVEL_SEARCH_MODE -> "novel"
+                                else -> "artwork"
+                            },
+                            "sort" to sort.name,
+                            "aiFilter" to ai.name,
+                            "r18Filter" to r18.name,
+                            "minBookmarks" to minBookmarks.toString()
+                        )
                         PtiloRecallEntryAction(
                             request = if (mode == 0) request.copy(
                                 parameters = JsonObject(request.parameters + ("filterV3" to effectiveFilter.toRecallParameters()))
@@ -564,6 +565,22 @@ internal fun SearchPage(
                             onOpen = navigation::openRecall,
                             contentDescription = "回顾当前搜索结果",
                             tooltipText = "回顾当前搜索结果",
+                            size = 40.dp,
+                            morphGroupKey = "search_actions",
+                            morphIndex = 0
+                        )
+                    } else if (isLocalTab && selectedRankingPreset != null && navigation?.accountId != null) {
+                        val request = ptiloRecallRequest(
+                            PtiloRecallSourceIds.PRESET_RANKING,
+                            navigation.accountId,
+                            "presetId" to selectedRankingPreset.id,
+                            "presetName" to selectedRankingPreset.name
+                        )
+                        PtiloRecallEntryAction(
+                            request = request,
+                            onOpen = navigation::openRecall,
+                            contentDescription = "回顾「${selectedRankingPreset.name}」本地热度榜",
+                            tooltipText = "回顾「${selectedRankingPreset.name}」本地热度榜",
                             size = 40.dp,
                             morphGroupKey = "search_actions",
                             morphIndex = 0

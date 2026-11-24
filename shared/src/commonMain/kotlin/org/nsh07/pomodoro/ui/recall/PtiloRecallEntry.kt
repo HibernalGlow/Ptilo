@@ -25,6 +25,7 @@ object PtiloRecallSourceIds {
     const val RECOMMENDED_ARTISTS = "recommended.artists"
     const val RANKING_ARTISTS = "ranking.artists"
     const val ARTIST_WORKS = "artist.works"
+    const val PRESET_RANKING = "preset.ranking"
 }
 
 fun ptiloRecallRequest(

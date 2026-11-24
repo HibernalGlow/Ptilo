@@ -37,9 +37,26 @@ import org.ptilo.core.domain.recall.RecallContentTypes
 import org.ptilo.core.domain.recall.RecallCursor
 import org.ptilo.core.domain.recall.RecallReadScope
 import org.ptilo.core.domain.recall.RecallSessionRequest
+import org.ptilo.core.domain.PresetCollectionRepository
+import org.ptilo.core.domain.PresetRankQuery
+import org.ptilo.core.domain.PresetRankRow
+import org.ptilo.core.domain.CollectedPresetWork
+import org.ptilo.core.domain.PresetCollectionRevision
+import org.ptilo.core.domain.PresetCollectionRun
+import org.ptilo.core.domain.PresetCollectionMode
+import org.ptilo.core.domain.PresetRunStatus
+import org.ptilo.core.domain.PresetWatermark
+import org.ptilo.core.domain.PresetWorkUpdate
+import org.ptilo.core.domain.PresetRankTotals
+import org.ptilo.core.domain.PresetWorkSample
+import org.ptilo.core.domain.PresetRankInsights
+import org.ptilo.core.domain.PresetRankOverlap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private class StubAccountRepo : AccountRepository {
     override fun getActiveAccount() = AccountSession(1L, "Tester", "tester", "", "a", "r", Long.MAX_VALUE, isActive = true)
@@ -121,7 +138,7 @@ private class StubPixivGateway : PixivGateway {
 
 class RecallSourcesTest {
     @Test
-    fun `library review selects active novel markers and saved artwork independently`() = runBlocking {
+    fun `library review selects active novel markers and saved artwork independently`(): Unit = runBlocking {
         val saved = listOf(
             WatchLaterEntry(21L, title = "Saved artwork", coverUrl = "art-cover"),
             WatchLaterEntry(21L, workType = "novel", title = "Saved novel")
@@ -147,7 +164,7 @@ class RecallSourcesTest {
     }
 
     @Test
-    fun `recommendation review loads only the requested batch and retains its content type`() = runBlocking {
+    fun `recommendation review loads only the requested batch and retains its content type`(): Unit = runBlocking {
         val directory = createTempDirectory("ptilo-recommendation-recall").toFile()
         try {
             val provider = JvmPtiloStorageProvider(directory)
@@ -178,7 +195,7 @@ class RecallSourcesTest {
     }
 
     @Test
-    fun `discovery shelf keeps manga filtering across pages and rejects a mismatched cursor`() = runBlocking {
+    fun `discovery shelf keeps manga filtering across pages and rejects a mismatched cursor`(): Unit = runBlocking {
         val gateway = StubPixivGateway()
         val pixiv = PixivUseCases(gateway, StubAccountRepo(), StubSettingsRepo(), StubHistoryRepo())
         val source = createDefaultRecallRegistry(pixiv).require(RecallSourceIds.DISCOVER_WORKS)
@@ -250,5 +267,80 @@ class RecallSourcesTest {
         val recommendationPage = recommendations.loadPage(recommendationSession, null)
         assertEquals(801L, ArtistContentResolver.resolve(recommendationPage.items.single())?.id)
         assertEquals(listOf("avg"), requestedSorts)
+    }
+
+    @Test
+    fun `preset ranking review loads ranked works and supports pagination`() = runBlocking {
+        val pixiv = PixivUseCases(StubPixivGateway(), StubAccountRepo(), StubSettingsRepo(), StubHistoryRepo())
+        val stubPresetRepo = object : PresetCollectionRepository {
+            override suspend fun activate(accountId: Long, presetId: String, fingerprint: String, now: Long): PresetCollectionRevision = error("stub")
+            override suspend fun versions(accountId: Long, presetId: String): List<PresetCollectionRevision> = listOf(
+                PresetCollectionRevision("rev-1", accountId, presetId, "fp", 0L, null, 0L, null)
+            )
+            override suspend fun deleteMissing(accountId: Long, presetIds: Set<String>, now: Long) = Unit
+            override suspend fun markSeen(accountId: Long, revisionId: String, now: Long) = Unit
+            override suspend fun start(run: PresetCollectionRun): PresetCollectionRun = error("stub")
+            override suspend fun lastRun(accountId: Long, revisionId: String, mode: PresetCollectionMode?): PresetCollectionRun? = null
+            override suspend fun claim(run: PresetCollectionRun, token: String, now: Long, expiresAt: Long): Boolean = false
+            override suspend fun renew(run: PresetCollectionRun, token: String, now: Long, expiresAt: Long): Boolean = false
+            override suspend fun manualWorkWaiting(run: PresetCollectionRun): Boolean = false
+            override suspend fun release(run: PresetCollectionRun, token: String) = Unit
+            override suspend fun control(accountId: Long, runId: String, status: PresetRunStatus, now: Long) = Unit
+            override suspend fun linkedIds(run: PresetCollectionRun, ids: Set<Long>): Set<Long> = emptySet()
+            override suspend fun savePage(run: PresetCollectionRun, token: String, works: List<CollectedPresetWork>, capture: Boolean, discover: Boolean): PresetCollectionRun? = null
+            override suspend fun finish(run: PresetCollectionRun, token: String, watermark: PresetWatermark?): Boolean = true
+            override suspend fun pendingWorks(run: PresetCollectionRun, limit: Int, afterId: Long): List<PresetWorkUpdate> = emptyList()
+            override suspend fun totals(accountId: Long, revisionId: String, query: PresetRankQuery): PresetRankTotals = error("stub")
+            override suspend fun samples(accountId: Long, revisionId: String, workId: Long): List<PresetWorkSample> = emptyList()
+            override suspend fun insights(accountId: Long, revisionId: String): PresetRankInsights = error("stub")
+            override suspend fun overlap(accountId: Long, first: String, second: String): PresetRankOverlap = error("stub")
+            override suspend fun rank(accountId: Long, revisionId: String, query: PresetRankQuery, now: Long): List<PresetRankRow> {
+                val works = (1..45).map { i ->
+                    PresetRankRow(
+                        work = CollectedPresetWork(
+                            id = 1000L + i,
+                            title = "Work $i",
+                            authorId = 50L,
+                            author = "Artist",
+                            thumb = "thumb_$i",
+                            tags = listOf("tag1"),
+                            restriction = 0,
+                            aiType = 0,
+                            publishedAt = now,
+                            publishedDay = "2026-11-24",
+                            bookmarks = 1000L - i,
+                            views = 5000L
+                        ),
+                        observedAt = now,
+                        score = 100.0 - i,
+                        sampleFrom = null,
+                        sampleTo = null
+                    )
+                }
+                return works.drop(query.offset).take(query.limit)
+            }
+        }
+
+        val registry = createDefaultRecallRegistry(pixiv, presetRepository = stubPresetRepo)
+        val presetSource = registry.require(RecallSourceIds.PRESET_RANKING)
+        val session = presetSource.createSession(
+            ptiloRecallRequest(
+                RecallSourceIds.PRESET_RANKING,
+                1L,
+                "presetId" to "preset-123",
+                "presetName" to "Hifumi"
+            )
+        )
+        val page1 = presetSource.loadPage(session, null)
+        assertEquals(30, page1.items.size)
+        assertEquals(1001L, IllustContentResolver.resolve(page1.items.first())?.id)
+        assertTrue(page1.hasMore)
+        assertEquals("30", page1.nextCursor?.value)
+
+        val page2 = presetSource.loadPage(session, page1.nextCursor)
+        assertEquals(15, page2.items.size)
+        assertEquals(1031L, IllustContentResolver.resolve(page2.items.first())?.id)
+        assertFalse(page2.hasMore)
+        assertNull(page2.nextCursor)
     }
 }
