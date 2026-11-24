@@ -4,7 +4,9 @@ import org.nsh07.pomodoro.ui.resolveInitialComicV3Mode
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.FullscreenImageViewerMode
 import org.ptilo.core.domain.PlatformFileSystem
+import org.ptilo.core.domain.defaultPlatformFileSystem
 import org.ptilo.core.domain.reader.ComicReaderPreferences
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -31,6 +33,14 @@ class ComicReaderStoreAndModeTest {
             type = type
         )
 
+    private fun tempConfigFs(prefix: String): PlatformFileSystem {
+        val base = defaultPlatformFileSystem()
+        val dir = Files.createTempDirectory(prefix).toFile().absolutePath
+        return object : PlatformFileSystem by base {
+            override fun defaultConfigDir(): String = dir
+        }
+    }
+
     @Test
     fun defaultViewerModeResolvesCorrectly() {
         val single = sampleIllust(pageCount = 1, type = "illust")
@@ -46,54 +56,39 @@ class ComicReaderStoreAndModeTest {
 
     @Test
     fun storePersistsProgressBookmarksAndSyncRoundtrip() {
-        val files = linkedMapOf<String, String>()
-        val fakeFs = object : PlatformFileSystem {
-            override fun defaultConfigDir(): String = "/mem"
-            override fun defaultDownloadsDir(): String = "/mem/dl"
-            override fun joinPath(base: String, child: String): String = "$base/$child"
-            override fun ensureDirectory(path: String): String = path
-            override fun exists(path: String): Boolean = path in files
-            override fun readText(path: String): String = files.getValue(path)
-            override fun writeText(path: String, content: String) { files[path] = content }
-            override fun writeBytes(path: String, bytes: ByteArray) { files[path] = bytes.decodeToString() }
-            override fun readBytes(path: String): ByteArray = files.getValue(path).encodeToByteArray()
-            override fun deleteFile(path: String): Boolean = files.remove(path) != null
-            override fun listFiles(path: String): List<String> = files.keys.filter { it.startsWith(path) }
-            override fun fileSize(path: String): Long = files[path]?.length?.toLong() ?: 0L
+        val fsA = tempConfigFs("comic-store-a-")
+        val fsB = tempConfigFs("comic-store-b-")
+        try {
+            val store = ComicReaderStore(fsA)
+            store.saveProgress(accountId = 42L, illustId = 999L, pageIndex = 5, totalPages = 12, notify = false)
+            val added = store.addBookmark(
+                accountId = 42L,
+                illustId = 999L,
+                pageIndex = 5,
+                totalPages = 12,
+                previewUrl = "https://example.test/p5.jpg",
+                note = "精彩跨页",
+                notify = false
+            )
+            store.savePreferences(ComicReaderPreferences(readingMode = "Webtoon", flipAnim = "Depth"), notifyAccount = 42L)
+
+            assertEquals(5, store.progress(42L, 999L)?.pageIndex)
+            assertEquals(1, added.size)
+            assertEquals("Webtoon", store.preferences().readingMode)
+
+            val archive = store.capture(42L)
+            assertEquals(1, archive.progress.size)
+            assertEquals(1, archive.bookmarks.size)
+            assertEquals("Depth", archive.preferences?.flipAnim)
+
+            val otherStore = ComicReaderStore(fsB)
+            otherStore.apply(42L, archive)
+            assertEquals(5, otherStore.progress(42L, 999L)?.pageIndex)
+            assertEquals("精彩跨页", otherStore.bookmarks(42L, 999L).single().note)
+            assertEquals("Webtoon", otherStore.preferences().readingMode)
+        } finally {
+            fsA.deleteRecursively(fsA.defaultConfigDir())
+            fsB.deleteRecursively(fsB.defaultConfigDir())
         }
-
-        val store = ComicReaderStore(fakeFs)
-        store.saveProgress(accountId = 42L, illustId = 999L, pageIndex = 5, totalPages = 12, notify = false)
-        val added = store.addBookmark(
-            accountId = 42L,
-            illustId = 999L,
-            pageIndex = 5,
-            totalPages = 12,
-            previewUrl = "https://example.test/p5.jpg",
-            note = "精彩跨页",
-            notify = false
-        )
-        store.savePreferences(ComicReaderPreferences(readingMode = "Webtoon", flipAnim = "Depth"), notifyAccount = 42L)
-
-        assertEquals(5, store.progress(42L, 999L)?.pageIndex)
-        assertEquals(1, added.size)
-        assertEquals("Webtoon", store.preferences().readingMode)
-
-        val archive = store.capture(42L)
-        assertEquals(1, archive.progress.size)
-        assertEquals(1, archive.bookmarks.size)
-        assertEquals("Depth", archive.preferences?.flipAnim)
-
-        val otherFiles = linkedMapOf<String, String>()
-        val otherStore = ComicReaderStore(object : PlatformFileSystem by fakeFs {
-            override fun exists(path: String): Boolean = path in otherFiles
-            override fun readText(path: String): String = otherFiles.getValue(path)
-            override fun writeText(path: String, content: String) { otherFiles[path] = content }
-            override fun deleteFile(path: String): Boolean = otherFiles.remove(path) != null
-        })
-        otherStore.apply(42L, archive)
-        assertEquals(5, otherStore.progress(42L, 999L)?.pageIndex)
-        assertEquals("精彩跨页", otherStore.bookmarks(42L, 999L).single().note)
-        assertEquals("Webtoon", otherStore.preferences().readingMode)
     }
 }
