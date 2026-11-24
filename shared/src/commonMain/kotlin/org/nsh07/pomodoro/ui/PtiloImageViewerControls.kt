@@ -147,6 +147,7 @@ internal fun ViewerExpressiveBottomBar(
     danmakuEnabled: Boolean = false,
     onToggleDanmaku: () -> Unit = {},
     onOpenDanmakuConfig: () -> Unit = {},
+    onSwitchToComicReader: (() -> Unit)? = null,
     onClose: () -> Unit
 ) {
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -284,6 +285,16 @@ internal fun ViewerExpressiveBottomBar(
                         enabled = danmakuEnabled,
                         modifier = Modifier.size(18.dp),
                     )
+                }
+
+                // 一键热切到 Shaft 漫画阅读器 V3（保持当前页码）
+                if (onSwitchToComicReader != null) {
+                    ViewerCompactActionIcon(
+                        label = "切换到漫画阅读器 V3",
+                        onClick = onSwitchToComicReader
+                    ) {
+                        Text("V3", style = typography.labelMedium)
+                    }
                 }
 
                 // AI 画质增强（桌面直接外露）

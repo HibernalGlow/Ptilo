@@ -80,7 +80,50 @@ internal fun ReaderSettingsDetailPane(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
             )
         }
-        // 1
+        // 1: 默认全屏图片阅读器（原生 / Shaft 漫画阅读器 V3 / 多图自动进 V3）
+        item {
+            SegmentedListItem(
+                onClick = {},
+                leadingContent = { Icon(painterResource(Res.drawable.bookmark), contentDescription = null) },
+                content = { Text("点开图片默认阅读器") },
+                supportingContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        Text("控制点击大图时默认进入原生查看器还是 Shaft 漫画阅读器 V3（阅读器内随时可一键切换）")
+                        val viewerModes = org.ptilo.core.domain.FullscreenImageViewerMode.entries
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            viewerModes.forEachIndexed { idx, mode ->
+                                SegmentedButton(
+                                    selected = settings.ptiloExtensions.defaultImageViewerMode == mode,
+                                    onClick = {
+                                        onUpdateSettings(
+                                            settings.copy(
+                                                ptiloExtensions = settings.ptiloExtensions.copy(defaultImageViewerMode = mode)
+                                            )
+                                        )
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = viewerModes.size),
+                                    modifier = Modifier.testTag("default_viewer_mode_${mode.name.lowercase()}"),
+                                    label = {
+                                        Text(
+                                            when (mode) {
+                                                org.ptilo.core.domain.FullscreenImageViewerMode.NATIVE -> "原生查看器"
+                                                org.ptilo.core.domain.FullscreenImageViewerMode.COMIC_V3 -> "漫画 V3"
+                                                org.ptilo.core.domain.FullscreenImageViewerMode.AUTO_COMIC_FOR_MULTI_PAGE -> "多图自动 V3"
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                },
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(0, 3)
+            )
+        }
+        // 2
         item {
             SegmentedListItem(
                 onClick = {},
@@ -120,10 +163,10 @@ internal fun ReaderSettingsDetailPane(
                     }
                 },
                 colors = listItemColors,
-                shapes = segmentedListItemShapes(0, 2)
+                shapes = segmentedListItemShapes(1, 3)
             )
         }
-        // 2
+        // 3
         item {
             SegmentedListItem(
                 onClick = {},
@@ -153,7 +196,7 @@ internal fun ReaderSettingsDetailPane(
                     }
                 },
                 colors = listItemColors,
-                shapes = segmentedListItemShapes(1, 2)
+                shapes = segmentedListItemShapes(2, 3)
             )
         }
 

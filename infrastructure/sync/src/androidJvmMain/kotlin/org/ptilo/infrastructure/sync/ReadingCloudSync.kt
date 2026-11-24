@@ -14,6 +14,7 @@ interface ReadingSyncLocal {
     suspend fun mergeReview(accountId: Long, remote: ReadingReviewState): ReadingReviewState
     suspend fun mergeRecommendations(accountId: Long, remote: RecommendationSyncArchive): RecommendationSyncArchive
     suspend fun mergeReader(accountId: Long, remote: ReaderSyncArchive): ReaderSyncArchive
+    suspend fun mergeComicReader(accountId: Long, remote: ComicReaderSyncArchive): ComicReaderSyncArchive = remote
     suspend fun mergeStatistics(accountId: Long, remote: StatisticsSyncArchive): StatisticsSyncArchive
     suspend fun mergeCollections(accountId: Long, remote: PresetCollectionSyncArchive): PresetCollectionSyncArchive = remote
     suspend fun mergeFeedProgress(accountId: Long, remote: FeedProgressSyncArchive): FeedProgressSyncArchive = remote
@@ -67,6 +68,7 @@ class ReadingCloudSync internal constructor(
         syncResource("marks", ReadingMarks.serializer(), ReadingMarks(), local::mergeMarks)
         syncResource("review", ReadingReviewState.serializer(), ReadingReviewState(), local::mergeReview)
         syncResource("reader", ReaderSyncArchive.serializer(), ReaderSyncArchive(), local::mergeReader)
+        syncResource("comic_reader", ComicReaderSyncArchive.serializer(), ComicReaderSyncArchive(), local::mergeComicReader)
         syncResource("statistics", StatisticsSyncArchive.serializer(), StatisticsSyncArchive(), local::mergeStatistics)
         if (recommendations) syncResource("recommendations", RecommendationSyncArchive.serializer(), RecommendationSyncArchive(), local::mergeRecommendations)
         if (collections) syncResource("collections", PresetCollectionSyncArchive.serializer(), PresetCollectionSyncArchive(), local::mergeCollections)

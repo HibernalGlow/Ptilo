@@ -26,6 +26,18 @@ enum class BubbleBarVisualState {
     EXPANDED
 }
 
+/**
+ * 气泡窗口的三态呈现模型（参考 Android 17 Bubbles）：
+ * - [COLLAPSED]: 收起态，退回主界面，气泡缩成小图标/胶囊
+ * - [FLOATING]: 悬浮台（中间态），多气泡工具条与大圆角悬浮窗口共存，支持原地切窗
+ * - [FULLSCREEN]: 独占全屏态，沉浸铺满内容区
+ */
+enum class WorkspaceWindowMode {
+    COLLAPSED,
+    FLOATING,
+    FULLSCREEN
+}
+
 enum class WorkspaceKind {
     ARTIST,
     NOVEL,
@@ -35,7 +47,8 @@ enum class WorkspaceKind {
 enum class SpecialPanelKind(val title: String, val subtitle: String) {
     RECOMMENDED_ARTISTS("推荐画师", "按创作者分组预览作品"),
     QUICK_REVIEW("快速回顾", "补看关注更新与收藏历史"),
-    SEARCH("搜索", "插画、画师、小说与本地热度榜"),
+    SEARCH("搜索", "插画、画师与小说搜索"),
+    LOCAL_RANKING("本地热度榜", "按搜索预设持续采集与排序"),
     SETTINGS("设置", "外观、网络、导航与同步偏好")
 }
 
@@ -141,8 +154,13 @@ class WorkspaceManager(
     var selectedWorkspaceId by mutableStateOf(initialSelectedId)
         private set
 
-    var isWorkspaceFocused by mutableStateOf(initialSelectedId != null)
+    var windowMode by mutableStateOf(
+        if (initialSelectedId != null) WorkspaceWindowMode.FULLSCREEN else WorkspaceWindowMode.COLLAPSED
+    )
         private set
+
+    val isWorkspaceFocused: Boolean
+        get() = windowMode != WorkspaceWindowMode.COLLAPSED && selectedWorkspaceId != null
 
     var barState by mutableStateOf(BubbleBarVisualState.COLLAPSED)
         private set
@@ -204,7 +222,7 @@ class WorkspaceManager(
         if (focus) {
             recordWorkspaceSelection(id)
             selectedWorkspaceId = id
-            isWorkspaceFocused = true
+            windowMode = activeFocusWindowMode()
             barState = BubbleBarVisualState.COLLAPSED
             overflowOpen = false
         }
@@ -257,7 +275,7 @@ class WorkspaceManager(
         if (focus) {
             recordWorkspaceSelection(id)
             selectedWorkspaceId = id
-            isWorkspaceFocused = true
+            windowMode = activeFocusWindowMode()
             barState = BubbleBarVisualState.COLLAPSED
             overflowOpen = false
         }
@@ -315,7 +333,7 @@ class WorkspaceManager(
         if (focus) {
             recordWorkspaceSelection(id)
             selectedWorkspaceId = id
-            isWorkspaceFocused = true
+            windowMode = activeFocusWindowMode()
             barState = BubbleBarVisualState.COLLAPSED
             overflowOpen = false
         }
@@ -376,7 +394,7 @@ class WorkspaceManager(
         workspaces[index] = current.copy(lastUsedAt = now, dormant = false)
         recordWorkspaceSelection(workspaceId)
         selectedWorkspaceId = workspaceId
-        isWorkspaceFocused = true
+        windowMode = activeFocusWindowMode()
         overflowOpen = false
         if (collapseBar) {
             barState = BubbleBarVisualState.COLLAPSED
@@ -385,9 +403,36 @@ class WorkspaceManager(
         lastWakeupMessage = if (wasDormant) "已从后台休眠恢复 ${current.displayTitle}" else null
     }
 
+    @JvmName("applyWindowMode")
+    fun setWindowMode(mode: WorkspaceWindowMode) {
+        if (mode == WorkspaceWindowMode.COLLAPSED) {
+            collapseToFeed()
+            return
+        }
+        val targetId = selectedWorkspaceId ?: workspaces.firstOrNull()?.workspaceId ?: return
+        if (!isWorkspaceFocused) {
+            selectWorkspace(targetId, collapseBar = true)
+        }
+        windowMode = mode
+        overflowOpen = false
+        barState = BubbleBarVisualState.COLLAPSED
+    }
+
+    fun toggleFloatingMode() {
+        when (windowMode) {
+            WorkspaceWindowMode.FLOATING -> setWindowMode(WorkspaceWindowMode.FULLSCREEN)
+            WorkspaceWindowMode.FULLSCREEN -> setWindowMode(WorkspaceWindowMode.FLOATING)
+            WorkspaceWindowMode.COLLAPSED -> setWindowMode(WorkspaceWindowMode.FLOATING)
+        }
+    }
+
+    private fun activeFocusWindowMode(): WorkspaceWindowMode =
+        if (windowMode == WorkspaceWindowMode.FLOATING) WorkspaceWindowMode.FLOATING
+        else WorkspaceWindowMode.FULLSCREEN
+
     fun collapseToFeed() {
         workspaceBackStack.clear()
-        isWorkspaceFocused = false
+        windowMode = WorkspaceWindowMode.COLLAPSED
         overflowOpen = false
         if (barState == BubbleBarVisualState.EXPANDED) {
             barState = BubbleBarVisualState.COLLAPSED

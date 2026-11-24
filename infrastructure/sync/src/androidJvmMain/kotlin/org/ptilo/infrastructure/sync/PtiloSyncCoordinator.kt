@@ -21,6 +21,11 @@ import java.io.File
  * - 将 NeriPlayer 的同步流程完整适配到 Ptilo 的本地数据仓储（Settings / History / WatchLater / Mute）
  * - 支持 WebDAV、GitHub 仓库双向三路合并同步，以及本地 ZIP 完整打包导出/恢复
  */
+interface ComicReaderSyncBridge {
+    fun capture(accountId: Long?): ComicReaderSyncArchive
+    fun apply(accountId: Long?, archive: ComicReaderSyncArchive)
+}
+
 class PtiloSyncCoordinator(
     private val settingsRepository: SettingsRepository,
     private val historyRepository: HistoryRepository? = null,
@@ -32,6 +37,7 @@ class PtiloSyncCoordinator(
     private val webDavClient: WebDavSyncClient = WebDavSyncClient(),
     private val githubClient: GitHubRepoSyncClient = GitHubRepoSyncClient(),
     private val favoriteTagStore: FavoriteTagSyncStore? = null,
+    private val comicReaderSyncBridge: ComicReaderSyncBridge? = null,
     private val onMutesApplied: (() -> Unit)? = null
 ) {
 
@@ -182,6 +188,9 @@ class PtiloSyncCoordinator(
         if (collectionsEnabled) {
             local = local.copy(presetCollections = presetCollectionRepository!!.captureCollectionArchive(accountId!!, now))
         }
+        if (comicReaderSyncBridge != null) {
+            local = local.copy(comicReaderArchive = comicReaderSyncBridge.capture(accountId))
+        }
 
         val pullResult = when (settings.syncProvider) {
             SyncProviderType.WEBDAV -> webDavClient.pull(settings.syncWebDavUrl, settings.syncWebDavRemotePath, creds)
@@ -261,6 +270,9 @@ class PtiloSyncCoordinator(
         if (settings.syncIncludeSettings && favoriteTagStore != null) {
             merged.favoriteTags?.let { favoriteTagStore.merge(it) }
         }
+        if (comicReaderSyncBridge != null) {
+            merged.comicReaderArchive?.let { comicReaderSyncBridge.apply(accountId, it) }
+        }
         val applied = applyEnvelopeToLocal(merged, settings)
         val widgetSummary = if (settings.syncIncludeWidgetLayouts) {
             " · 小组件面板 ${merged.widgetBoards.size}"
@@ -299,6 +311,7 @@ class PtiloSyncCoordinator(
             } else null
             var env = buildLocalEnvelope(settings, includeAccount = settings.syncIncludeAccount, presetCollections = collections)
             if (settings.syncIncludeSettings && favoriteTagStore != null) env = env.copy(favoriteTags = favoriteTagStore.capture())
+            if (comicReaderSyncBridge != null) env = env.copy(comicReaderArchive = comicReaderSyncBridge.capture(accountId))
             val downloadsDir = if (settings.syncIncludeDownloadsInZip) {
                 if (settings.desktopDownloadDir.isNotBlank()) File(settings.desktopDownloadDir)
                 else File(System.getProperty("user.home"), "Downloads/PtiloDownloads")
@@ -314,6 +327,12 @@ class PtiloSyncCoordinator(
                 if (settings.syncIncludeSettings && favoriteTagStore != null) env.favoriteTags?.let { favoriteTagStore.merge(it) }
                 val applied = applyEnvelopeToLocal(env, settings, restoreAccount = true)
                 val accountId = accountRepository?.getActiveAccount()?.userId
+                if (comicReaderSyncBridge != null) {
+                    env.comicReaderArchive?.let { remote ->
+                        val mergedComic = comicReaderSyncBridge.capture(accountId).merge(remote)
+                        comicReaderSyncBridge.apply(accountId, mergedComic)
+                    }
+                }
                 val collections = env.presetCollections
                 if (collections != null && presetCollectionRepository != null && accountId != null) {
                     presetCollectionRepository.mergeCollectionArchive(accountId, collections, System.currentTimeMillis())

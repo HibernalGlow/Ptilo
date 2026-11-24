@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -251,16 +253,38 @@ internal fun PtiloMainOverlays(
     }
 }
 
+internal fun resolveInitialComicV3Mode(
+    mode: org.ptilo.core.domain.FullscreenImageViewerMode,
+    illust: IllustSummaryDto,
+    pageCount: Int
+): Boolean = when (mode) {
+    org.ptilo.core.domain.FullscreenImageViewerMode.NATIVE -> false
+    org.ptilo.core.domain.FullscreenImageViewerMode.COMIC_V3 -> true
+    org.ptilo.core.domain.FullscreenImageViewerMode.AUTO_COMIC_FOR_MULTI_PAGE -> {
+        pageCount > 1 ||
+            illust.pageCount > 1 ||
+            illust.type.equals("manga", ignoreCase = true) ||
+            illust.tags.any { tag ->
+                tag.equals("manga", ignoreCase = true) ||
+                    tag.contains("漫画") ||
+                    tag.contains("漫畫") ||
+                    tag.contains("コミック")
+            }
+    }
+}
+
 /**
  * 全屏图片查看器独立顶层：
  * 画师工作区拥有 `zIndex(18f)`，若把查看器留在详情浮层内，会被工作区整层盖住。
- * 这里在 Scaffold 内容的最上层单独渲染，并用更高 `zIndex` 保证从任何入口打开都可见。
+ * 这里在 Scaffold 内容的最上层单独渲染，并用更高 `zIndex` 保证从任何入口打开都可见；
+ * 同时支持原生默认查看器与 Shaft 漫画阅读器 V3 之间的一键热切换并保持当前页码。
  */
 @Composable
 internal fun PtiloImageViewerLayer(
     viewerIllust: IllustSummaryDto?,
     viewerPageUrls: List<String>,
     viewerInitialPage: Int,
+    accountId: Long? = null,
     settings: PtiloSettings,
     isPhone: Boolean,
     motion: MotionScheme,
@@ -270,6 +294,7 @@ internal fun PtiloImageViewerLayer(
     onRefreshTasks: () -> Unit,
     onShowMessage: (String?) -> Unit,
     onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
+    onOpenSeriesIllust: ((IllustSummaryDto) -> Unit)? = null,
     onSelectFollowingUser: (Long, String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -286,36 +311,88 @@ internal fun PtiloImageViewerLayer(
             exit = fadeOut(motion.defaultEffectsSpec())
         ) {
             viewerIllust?.let { illust ->
-                PtiloImageViewerOverlay(
-                    illust = illust,
-                    pageUrls = viewerPageUrls.ifEmpty { listOf(illust.previewUrl) },
-                    initialPage = viewerInitialPage,
-                    settings = settings,
-                    isPhone = isPhone,
-                    pixivUseCases = pixivUseCases,
-                    onClose = { onClearViewer() },
-                    onPageChange = { page -> settings.rememberSocialImagePage(illust.id, page) },
-                    onUpdateSettings = onUpdateSettings,
-                    onDownload = {
-                        scope.launch {
-                            onShowMessage("开始下载 #${illust.id}...")
-                            val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
-                            onRefreshTasks()
-                            onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
-                        }
-                    },
-                    onBookmark = {
-                        PtiloBookmarkStore.toggle(
+                val resolvedPages = viewerPageUrls.ifEmpty { listOf(illust.previewUrl) }
+                var useComicV3 by androidx.compose.runtime.remember(illust.id, settings.ptiloExtensions.defaultImageViewerMode) {
+                    androidx.compose.runtime.mutableStateOf(
+                        resolveInitialComicV3Mode(
+                            mode = settings.ptiloExtensions.defaultImageViewerMode,
                             illust = illust,
-                            onMessage = { onShowMessage(it) }
+                            pageCount = resolvedPages.size
                         )
-                    },
-                    onOpenArtist = if (illust.authorId > 0L) ({
-                        onClearViewer()
-                        onSelectFollowingUser(illust.authorId, illust.authorName)
-                    }) else null,
-                    onShowMessage = { onShowMessage(it) }
-                )
+                    )
+                }
+                var activePage by androidx.compose.runtime.remember(illust.id, viewerInitialPage) {
+                    androidx.compose.runtime.mutableIntStateOf(viewerInitialPage)
+                }
+
+                val sharedDownload: () -> Unit = {
+                    scope.launch {
+                        onShowMessage("开始下载 #${illust.id}...")
+                        val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                        onRefreshTasks()
+                        onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
+                    }
+                }
+                val sharedBookmark: () -> Unit = {
+                    PtiloBookmarkStore.toggle(
+                        illust = illust,
+                        onMessage = { onShowMessage(it) }
+                    )
+                }
+                val sharedOpenArtist: (() -> Unit)? = if (illust.authorId > 0L) ({
+                    onClearViewer()
+                    onSelectFollowingUser(illust.authorId, illust.authorName)
+                }) else null
+
+                if (useComicV3) {
+                    org.nsh07.pomodoro.ui.comic.PtiloComicReaderV3Overlay(
+                        illust = illust,
+                        pageUrls = resolvedPages,
+                        initialPage = activePage,
+                        accountId = accountId,
+                        settings = settings,
+                        isPhone = isPhone,
+                        pixivUseCases = pixivUseCases,
+                        onClose = { onClearViewer() },
+                        onPageChange = { page ->
+                            activePage = page
+                            settings.rememberSocialImagePage(illust.id, page)
+                        },
+                        onUpdateSettings = onUpdateSettings,
+                        onDownload = sharedDownload,
+                        onBookmark = sharedBookmark,
+                        onOpenArtist = sharedOpenArtist,
+                        onOpenSeriesIllust = onOpenSeriesIllust,
+                        onSwitchToNativeViewer = { page ->
+                            activePage = page
+                            useComicV3 = false
+                        },
+                        onShowMessage = { onShowMessage(it) }
+                    )
+                } else {
+                    PtiloImageViewerOverlay(
+                        illust = illust,
+                        pageUrls = resolvedPages,
+                        initialPage = activePage,
+                        settings = settings,
+                        isPhone = isPhone,
+                        pixivUseCases = pixivUseCases,
+                        onClose = { onClearViewer() },
+                        onPageChange = { page ->
+                            activePage = page
+                            settings.rememberSocialImagePage(illust.id, page)
+                        },
+                        onUpdateSettings = onUpdateSettings,
+                        onDownload = sharedDownload,
+                        onBookmark = sharedBookmark,
+                        onOpenArtist = sharedOpenArtist,
+                        onSwitchToComicReader = { page ->
+                            activePage = page
+                            useComicV3 = true
+                        },
+                        onShowMessage = { onShowMessage(it) }
+                    )
+                }
             }
         }
     }

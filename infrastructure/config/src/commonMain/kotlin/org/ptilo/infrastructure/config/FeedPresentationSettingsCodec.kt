@@ -62,6 +62,7 @@ internal fun PtiloSettings.withFeedPresentationSettings(
             externalImageProgram = (extensions["externalImageProgram"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             externalNovelProgram = (extensions["externalNovelProgram"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             imageReaderMode = extensions.enumSetting("imageReaderMode", ImageReaderMode.ENGINE),
+            defaultImageViewerMode = extensions.enumSetting("defaultImageViewerMode", org.ptilo.core.domain.FullscreenImageViewerMode.NATIVE),
             readerBindingPreset = extensions.enumSetting("readerBindingPreset", ReaderBindingPreset.DEFAULT),
             readerReadingDirection = (extensions["readerReadingDirection"] as? JsonPrimitive)?.intOrNull ?: 1,
             readerBindingsJson = (extensions["readerBindingsJson"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
@@ -98,6 +99,7 @@ internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettin
     put("externalImageProgram", settings.ptiloExtensions.externalImageProgram)
     put("externalNovelProgram", settings.ptiloExtensions.externalNovelProgram)
     put("imageReaderMode", settings.ptiloExtensions.imageReaderMode.name)
+    put("defaultImageViewerMode", settings.ptiloExtensions.defaultImageViewerMode.name)
     put("readerBindingPreset", settings.ptiloExtensions.readerBindingPreset.name)
     put("readerReadingDirection", settings.ptiloExtensions.readerReadingDirection)
     put("readerBindingsJson", settings.ptiloExtensions.readerBindingsJson)

@@ -267,6 +267,8 @@ data class PtiloExtensionSettings(
     val openSocialImageAtPage: Boolean = true,
     // 图片查看器：分页浏览（聚焦 + 露边，原生默认）或自适应多图网格
     val imageReaderMode: ImageReaderMode = ImageReaderMode.PAGED,
+    // 点开图片时默认使用的全屏阅读器：原生默认查看器 / Shaft 漫画阅读器 V3 / 多图或漫画自动进入 V3
+    val defaultImageViewerMode: FullscreenImageViewerMode = FullscreenImageViewerMode.NATIVE,
     // 操作绑定预设：默认 / 右手 / 左手（点击网格左右翻页键位互换）
     val readerBindingPreset: ReaderBindingPreset = ReaderBindingPreset.DEFAULT,
     // 阅读方向：条漫/右开按 LTR 处理，左开(2)为 RTL
@@ -283,6 +285,13 @@ data class PtiloExtensionSettings(
 
 @Serializable
 enum class ImageReaderMode { PAGED, ADAPTIVE, ENGINE }
+
+@Serializable
+enum class FullscreenImageViewerMode(val displayName: String) {
+    NATIVE("原生默认查看器"),
+    COMIC_V3("Shaft 漫画阅读器 V3"),
+    AUTO_COMIC_FOR_MULTI_PAGE("多图/漫画自动用 V3")
+}
 
 @Serializable
 enum class ReaderBindingPreset { DEFAULT, RIGHT_HANDED, LEFT_HANDED }

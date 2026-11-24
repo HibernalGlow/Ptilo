@@ -19,11 +19,13 @@ import org.jetbrains.compose.resources.painterResource
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.detail_dock_bottom
+import tomato.shared.generated.resources.detail_dock_center
 import tomato.shared.generated.resources.open_in_browser
 
 /**
- * 搜索页与设置页共用的特殊气泡动作组：
- * - 位于气泡宿主内时展示「收起为气泡」与「关闭」；
+ * 设置页等顶栏使用的特殊气泡动作组：
+ * - 位于气泡宿主内时展示「悬浮台↔全屏切换」「收起为气泡」与「关闭」；
  * - 位于常规 Tab/子页且开启特殊气泡时展示「转为悬浮气泡」。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -32,6 +34,8 @@ fun PtiloSpecialPanelBubbleActions(
     onPopOutToBubble: (() -> Unit)? = null,
     onMinimizeBubble: (() -> Unit)? = null,
     onCloseBubble: (() -> Unit)? = null,
+    onToggleFloating: (() -> Unit)? = LocalToggleWorkspaceFloating.current,
+    windowMode: WorkspaceWindowMode = LocalWorkspaceWindowMode.current,
     buttonSize: Dp = 38.dp,
     modifier: Modifier = Modifier
 ) {
@@ -44,6 +48,21 @@ fun PtiloSpecialPanelBubbleActions(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (inBubble) {
+            if (onToggleFloating != null) {
+                val isFloating = windowMode == WorkspaceWindowMode.FLOATING
+                FilledTonalIconButton(
+                    onClick = onToggleFloating,
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(buttonSize).testTag("special_panel_toggle_floating")
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (isFloating) Res.drawable.detail_dock_center else Res.drawable.detail_dock_bottom
+                        ),
+                        contentDescription = if (isFloating) "切换为独占全屏" else "切换为悬浮台"
+                    )
+                }
+            }
             if (onMinimizeBubble != null) {
                 FilledTonalIconButton(
                     onClick = onMinimizeBubble,

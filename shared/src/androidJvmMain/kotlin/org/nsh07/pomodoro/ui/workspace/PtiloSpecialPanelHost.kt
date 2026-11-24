@@ -45,9 +45,9 @@ import org.ptilo.core.domain.PtiloSettings
 /**
  * 第三种气泡（特殊界面气泡）宿主容器：
  * 与画师工作区气泡、小说阅读气泡采用同一层级的悬浮圆角容器逻辑，
- * 支持随时收起回主信息流并保留内部状态与进度。
+ * 支持随时收起回主信息流、切换悬浮台并保留内部状态与进度。
  *
- * 推荐画师 / 快速回顾拥有和独立画师页一样的本地详情侧栏，不占用主界面侧栏。
+ * 推荐画师 / 快速回顾 / 搜索 / 本地热度榜均拥有本地详情侧栏，不占用主界面侧栏。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -155,18 +155,26 @@ internal fun PtiloSpecialPanelHost(
             onCollapsePlaceholder = closeDetail,
             spotlightContext = when (workspace.specialPanelKind) {
                 SpecialPanelKind.RECOMMENDED_ARTISTS -> DetailSpotlightContext.RECOMMENDED_ARTISTS
-                SpecialPanelKind.SEARCH -> DetailSpotlightContext.SEARCH
+                SpecialPanelKind.SEARCH, SpecialPanelKind.LOCAL_RANKING -> DetailSpotlightContext.SEARCH
                 else -> DetailSpotlightContext.QUICK_REVIEW
             }
         )
     }
+
+    val inFloatingStage = LocalWorkspaceWindowMode.current == WorkspaceWindowMode.FLOATING
+    val useOuterFrame = !isPhone && !inFloatingStage
+    val showBottomBarBubble = manager.workspaces.isNotEmpty() &&
+        (isPhone || settings.activeDockProfile.workspaceBubblesInBottomDock)
+    val sharedBottomBubbleSlot: (@Composable () -> Unit)? = if (showBottomBarBubble) {
+        { PtiloBottomBarWorkspaceChip(manager = manager, settings = settings) }
+    } else null
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(18f)
             .then(
-                if (!isPhone) {
+                if (useOuterFrame) {
                     Modifier
                         .background(Color.Black.copy(alpha = 0.22f))
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
@@ -180,11 +188,11 @@ internal fun PtiloSpecialPanelHost(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = if (isPhone) RoundedCornerShape(0.dp) else shapes.extraLarge,
+            shape = if (useOuterFrame) shapes.extraLarge else RoundedCornerShape(0.dp),
             color = colorScheme.surface,
-            tonalElevation = if (isPhone) 0.dp else 4.dp,
-            shadowElevation = if (isPhone) 0.dp else 12.dp,
-            border = if (isPhone) null else BorderStroke(1.dp, colorScheme.outlineVariant),
+            tonalElevation = if (useOuterFrame) 4.dp else 0.dp,
+            shadowElevation = if (useOuterFrame) 12.dp else 0.dp,
+            border = if (useOuterFrame) BorderStroke(1.dp, colorScheme.outlineVariant) else null,
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
@@ -197,7 +205,7 @@ internal fun PtiloSpecialPanelHost(
                 ) { contentModifier ->
                     Column(
                         modifier = contentModifier
-                            .then(if (isPhone) Modifier.statusBarsPadding() else Modifier)
+                            .then(if (isPhone && !inFloatingStage) Modifier.statusBarsPadding() else Modifier)
                     ) {
                         when (workspace.specialPanelKind) {
                             SpecialPanelKind.RECOMMENDED_ARTISTS -> {
@@ -224,8 +232,6 @@ internal fun PtiloSpecialPanelHost(
                             }
 
                             SpecialPanelKind.QUICK_REVIEW -> {
-                                val showTopBarBubble = manager.workspaces.isNotEmpty() &&
-                                    (isPhone || settings.activeDockProfile.workspaceBubblesInBottomDock)
                                 CompositionLocalProvider(LocalNovelNavigation provides localNavigation) {
                                     PtiloQuickReviewRoute(
                                         accountId = accountId,
@@ -244,11 +250,8 @@ internal fun PtiloSpecialPanelHost(
                                         onUpdateSettings = onUpdateSettings,
                                         onMinimize = { manager.collapseToFeed() },
                                         onClose = { manager.dismissWorkspace(workspace.workspaceId) },
-                                        topBarTrailingSlot = if (showTopBarBubble) {
-                                            { PtiloBottomBarWorkspaceChip(manager = manager, settings = settings) }
-                                        } else {
-                                            null
-                                        }
+                                        topBarTrailingSlot = if (!inFloatingStage) sharedBottomBubbleSlot else null,
+                                        bottomBarTrailingSlot = sharedBottomBubbleSlot
                                     )
                                 }
                             }
@@ -260,7 +263,21 @@ internal fun PtiloSpecialPanelHost(
                                         panelWork?.id,
                                         { illust -> manager.openSpecialPanelWork(workspace.workspaceId, illust) },
                                         { manager.collapseToFeed() },
-                                        { manager.dismissWorkspace(workspace.workspaceId) }
+                                        { manager.dismissWorkspace(workspace.workspaceId) },
+                                        sharedBottomBubbleSlot
+                                    )
+                                }
+                            }
+
+                            SpecialPanelKind.LOCAL_RANKING -> {
+                                CompositionLocalProvider(LocalNovelNavigation provides localNavigation) {
+                                    specialPanelSlots?.localRankingPanelContent?.invoke(
+                                        workspace,
+                                        panelWork?.id,
+                                        { illust -> manager.openSpecialPanelWork(workspace.workspaceId, illust) },
+                                        { manager.collapseToFeed() },
+                                        { manager.dismissWorkspace(workspace.workspaceId) },
+                                        sharedBottomBubbleSlot
                                     )
                                 }
                             }

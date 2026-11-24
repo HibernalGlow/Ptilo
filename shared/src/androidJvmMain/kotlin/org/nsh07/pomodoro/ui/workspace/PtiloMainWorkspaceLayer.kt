@@ -107,7 +107,11 @@ internal fun PtiloMainWorkspaceLayer(
         key(ws.workspaceId) {
             val isForeground = manager.isWorkspaceFocused && manager.selectedWorkspaceId == ws.workspaceId
             var settingsSubPageActive by remember(ws.workspaceId) { mutableStateOf(false) }
-            CompositionLocalProvider(LocalWorkspaceActive provides isForeground) {
+            CompositionLocalProvider(
+                LocalWorkspaceActive provides isForeground,
+                LocalWorkspaceWindowMode provides manager.windowMode,
+                LocalToggleWorkspaceFloating provides { manager.toggleFloatingMode() }
+            ) {
                 PtiloKeepAliveWorkspaceSlot(
                     visible = isForeground,
                     modifier = Modifier.fillMaxSize()
@@ -117,104 +121,112 @@ internal fun PtiloMainWorkspaceLayer(
                         predictiveEnabled = settings.predictiveBackEnabled,
                         // 详情是气泡内部的一层：先关详情回到气泡页，再按一次才收起回 Feed。
                         onBack = { manager.navigateBackInWorkspace() },
-                        showDestinationScrim = ws.kind != WorkspaceKind.NOVEL || isPhone,
+                        showDestinationScrim = manager.windowMode != WorkspaceWindowMode.FLOATING && (ws.kind != WorkspaceKind.NOVEL || isPhone),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        if (ws.kind == WorkspaceKind.SPECIAL_PANEL) {
-                            PtiloSpecialPanelHost(
-                                workspace = ws,
-                                manager = manager,
-                                accountId = accountId,
-                                settings = settings,
-                                pixivUseCases = pixivUseCases,
-                                isPhone = isPhone,
-                                windowTier = windowTier,
-                                reviewSession = if (ws.specialPanelKind == SpecialPanelKind.QUICK_REVIEW) {
-                                    manager.reviewSessions[ws.workspaceId]
-                                        ?.takeIf { it.belongsTo(accountId, ws.recallSessionRequest) }
-                                        ?: QuickReviewWorkspaceSession(accountId, ws.recallSessionRequest, persistContext = true).also {
-                                            manager.reviewSessions[ws.workspaceId] = it
-                                        }
-                                } else null,
-                                bottomPadding = 16.dp,
-                                specialPanelSlots = specialPanelSlots,
-                                onSettingsSubPageActiveChange = { settingsSubPageActive = it },
-                                onQuickDownload = onQuickDownload,
-                                onShowMessage = { if (isForeground) onShowMessage(it) },
-                                onUpdateSettings = onUpdateSettings,
-                                onOpenSeries = onOpenSeries,
-                                onOpenViewer = onOpenViewer,
-                                onSearchTag = onSearchTag,
-                                onRequireAuth = onRequireAuth
-                            )
-                        } else if (ws.kind == WorkspaceKind.NOVEL) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .then(
-                                        if (!isPhone) {
-                                            Modifier
-                                                .background(Color.Black.copy(alpha = 0.22f))
-                                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                                                    manager.collapseToFeed()
-                                                }
-                                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                                        } else {
-                                            Modifier
-                                        }
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Surface(
-                                    shape = if (isPhone) RoundedCornerShape(0.dp) else shapes.extraLarge,
-                                    color = colorScheme.surface,
-                                    tonalElevation = if (isPhone) 0.dp else 4.dp,
-                                    shadowElevation = if (isPhone) 0.dp else 12.dp,
-                                    border = if (isPhone) null else BorderStroke(1.dp, colorScheme.outlineVariant),
+                        PtiloWorkspaceFloatingStage(
+                            manager = manager,
+                            settings = settings,
+                            isPhone = isPhone
+                        ) {
+                            if (ws.kind == WorkspaceKind.SPECIAL_PANEL) {
+                                PtiloSpecialPanelHost(
+                                    workspace = ws,
+                                    manager = manager,
+                                    accountId = accountId,
+                                    settings = settings,
+                                    pixivUseCases = pixivUseCases,
+                                    isPhone = isPhone,
+                                    windowTier = windowTier,
+                                    reviewSession = if (ws.specialPanelKind == SpecialPanelKind.QUICK_REVIEW) {
+                                        manager.reviewSessions[ws.workspaceId]
+                                            ?.takeIf { it.belongsTo(accountId, ws.recallSessionRequest) }
+                                            ?: QuickReviewWorkspaceSession(accountId, ws.recallSessionRequest, persistContext = true).also {
+                                                manager.reviewSessions[ws.workspaceId] = it
+                                            }
+                                    } else null,
+                                    bottomPadding = 16.dp,
+                                    specialPanelSlots = specialPanelSlots,
+                                    onSettingsSubPageActiveChange = { settingsSubPageActive = it },
+                                    onQuickDownload = onQuickDownload,
+                                    onShowMessage = { if (isForeground) onShowMessage(it) },
+                                    onUpdateSettings = onUpdateSettings,
+                                    onOpenSeries = onOpenSeries,
+                                    onOpenViewer = onOpenViewer,
+                                    onSearchTag = onSearchTag,
+                                    onRequireAuth = onRequireAuth
+                                )
+                            } else if (ws.kind == WorkspaceKind.NOVEL) {
+                                val inFloatingStage = manager.windowMode == WorkspaceWindowMode.FLOATING
+                                val useOuterFrame = !isPhone && !inFloatingStage
+                                Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                                        .then(
+                                            if (useOuterFrame) {
+                                                Modifier
+                                                    .background(Color.Black.copy(alpha = 0.22f))
+                                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                                                        manager.collapseToFeed()
+                                                    }
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    PtiloNovelReader(
-                                        pixivUseCases = pixivUseCases,
-                                        novelId = ws.novelId,
-                                        accountId = ws.novelAccountId,
-                                        settings = settings,
-                                        onClose = { manager.collapseToFeed() },
-                                        onShowMessage = { if (isForeground) onShowMessage(it) },
-                                        initialMarkerPage = ws.novelMarkerPage,
-                                        onProgressChanged = { pct ->
-                                            manager.updateNovelProgress(ws.novelId, ws.novelAccountId, pct)
-                                        },
-                                        onLoadedMeta = { loadedTitle ->
-                                            manager.updateNovelMeta(ws.novelId, ws.novelAccountId, loadedTitle)
-                                        },
-                                        onUsageChanged = { estimatedBytes, isLoading ->
-                                            manager.reportWorkspaceUsage(
-                                                workspaceId = ws.workspaceId,
-                                                estimatedBytes = estimatedBytes,
-                                                isLoading = isLoading
-                                            )
-                                        }
-                                    )
+                                    Surface(
+                                        shape = if (useOuterFrame) shapes.extraLarge else RoundedCornerShape(0.dp),
+                                        color = colorScheme.surface,
+                                        tonalElevation = if (useOuterFrame) 4.dp else 0.dp,
+                                        shadowElevation = if (useOuterFrame) 12.dp else 0.dp,
+                                        border = if (useOuterFrame) BorderStroke(1.dp, colorScheme.outlineVariant) else null,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                                    ) {
+                                        PtiloNovelReader(
+                                            pixivUseCases = pixivUseCases,
+                                            novelId = ws.novelId,
+                                            accountId = ws.novelAccountId,
+                                            settings = settings,
+                                            onClose = { manager.collapseToFeed() },
+                                            onShowMessage = { if (isForeground) onShowMessage(it) },
+                                            initialMarkerPage = ws.novelMarkerPage,
+                                            onProgressChanged = { pct ->
+                                                manager.updateNovelProgress(ws.novelId, ws.novelAccountId, pct)
+                                            },
+                                            onLoadedMeta = { loadedTitle ->
+                                                manager.updateNovelMeta(ws.novelId, ws.novelAccountId, loadedTitle)
+                                            },
+                                            onUsageChanged = { estimatedBytes, isLoading ->
+                                                manager.reportWorkspaceUsage(
+                                                    workspaceId = ws.workspaceId,
+                                                    estimatedBytes = estimatedBytes,
+                                                    isLoading = isLoading
+                                                )
+                                            }
+                                        )
+                                    }
                                 }
+                            } else {
+                                PtiloArtistWorkspaceHost(
+                                    workspace = ws,
+                                    manager = manager,
+                                    settings = settings,
+                                    pixivUseCases = pixivUseCases,
+                                    downloadUseCases = downloadUseCases,
+                                    isPhone = isPhone,
+                                    bottomPadding = 16.dp,
+                                    onUpdateSettings = onUpdateSettings,
+                                    onOpenSeries = onOpenSeries,
+                                    onOpenViewer = onOpenViewer,
+                                    onSearchTag = onSearchTag,
+                                    onShowMessage = { if (isForeground) onShowMessage(it) },
+                                    onRequireAuth = onRequireAuth
+                                )
                             }
-                        } else {
-                            PtiloArtistWorkspaceHost(
-                                workspace = ws,
-                                manager = manager,
-                                settings = settings,
-                                pixivUseCases = pixivUseCases,
-                                downloadUseCases = downloadUseCases,
-                                isPhone = isPhone,
-                                bottomPadding = 16.dp,
-                                onUpdateSettings = onUpdateSettings,
-                                onOpenSeries = onOpenSeries,
-                                onOpenViewer = onOpenViewer,
-                                onSearchTag = onSearchTag,
-                                onShowMessage = { if (isForeground) onShowMessage(it) },
-                                onRequireAuth = onRequireAuth
-                            )
                         }
                     }
                 }
@@ -222,21 +234,26 @@ internal fun PtiloMainWorkspaceLayer(
         }
     }
 
-    val quickReviewHostsBubble = manager.isWorkspaceFocused &&
+    val isFloatingStage = manager.isWorkspaceFocused && manager.windowMode == WorkspaceWindowMode.FLOATING
+    val panelHostsBubble = manager.isWorkspaceFocused &&
         activeWs?.kind == WorkspaceKind.SPECIAL_PANEL &&
-        activeWs.specialPanelKind == SpecialPanelKind.QUICK_REVIEW
+        activeWs.specialPanelKind in setOf(
+            SpecialPanelKind.QUICK_REVIEW,
+            SpecialPanelKind.SEARCH,
+            SpecialPanelKind.LOCAL_RANKING
+        )
     val topBarCollapsed = mobileTopBarScrollState?.isCollapsed ?: (collapsedTopBarActions != null)
     LaunchedEffect(topBarCollapsed) {
         if (!topBarCollapsed && topBarToolsExpanded) onTopBarToolsExpandedChange(false)
     }
     val hasCollapsedTools = isPhone && topBarCollapsed && collapsedTopBarActions != null && collapsedTopBarActions.hasAnyTool
-    if (!hideBubbleBar && (manager.workspaces.isNotEmpty() || hasCollapsedTools)) {
+    if (!hideBubbleBar && !isFloatingStage && (manager.workspaces.isNotEmpty() || hasCollapsedTools)) {
         PtiloWorkspaceBubbleBarOverlay(
             manager = manager,
             settings = settings,
             windowTier = windowTier,
             hasSideRail = hasSideRail,
-            hideCollapsedPhoneBubble = quickReviewHostsBubble || suppressPhoneFloatingBubble,
+            hideCollapsedPhoneBubble = panelHostsBubble || suppressPhoneFloatingBubble,
             collapsedTopBarActions = collapsedTopBarActions,
             topBarCollapsed = topBarCollapsed,
             topBarToolsExpanded = topBarToolsExpanded,
