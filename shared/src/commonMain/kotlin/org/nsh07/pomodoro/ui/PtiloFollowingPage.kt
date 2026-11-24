@@ -250,7 +250,7 @@ fun PtiloFollowingPage(
                 actionLabel = "登录账号",
                 onAction = onOpenLogin
             )
-            bothLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            bothLoading -> PtiloCenteredStatusBox(bottomPadding = bottomPadding) {
                 ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载关注动态" })
             }
             error != null && items.isEmpty() && lens == PtiloMediaLens.PICTURES -> ExpressiveEmptyCard(

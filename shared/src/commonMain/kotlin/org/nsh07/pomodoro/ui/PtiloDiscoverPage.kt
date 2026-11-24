@@ -147,7 +147,7 @@ fun DiscoverPage(
 
     PtiloScrollAwayHeader(
         // 桌面档同样让页头随内容滚走：固定页头会把瀑布流锁在自己的区域里滚动。
-        enabled = true,
+        enabled = items.isNotEmpty() && !isLoading,
         // 加载与分页不改变当前内容流，不应把已经滚走的页头弹回来。
         resetKey = channel to period,
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
@@ -257,14 +257,15 @@ fun DiscoverPage(
         content = {
             Box(Modifier.fillMaxSize()) {
         when {
-            isLoading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            isLoading && items.isEmpty() -> PtiloCenteredStatusBox(bottomPadding = bottomPadding) {
                 ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载发现内容" })
             }
             error != null && items.isEmpty() -> ExpressiveEmptyCard(
                 title = "内容加载失败",
                 subtitle = error,
                 actionLabel = if (!isLoggedIn) "登录账号" else "重试",
-                onAction = if (!isLoggedIn) onOpenLogin else onRefresh
+                onAction = if (!isLoggedIn) onOpenLogin else onRefresh,
+                bottomPadding = bottomPadding
             )
             else -> PtiloIllustFeedLayout(
                 items = items,

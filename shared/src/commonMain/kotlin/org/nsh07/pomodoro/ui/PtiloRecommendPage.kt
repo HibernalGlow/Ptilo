@@ -149,9 +149,11 @@ fun PtiloRecommendPage(
         settings = settings
     )
 
+    val hasRecommendFeedItems = recommendedItems.isNotEmpty() || novelSnapshot.items.isNotEmpty() || rankingPreviewItems.isNotEmpty()
+
     PtiloScrollAwayHeader(
         // 桌面档同样让页头随内容滚走：固定页头会把瀑布流锁在自己的区域里滚动。
-        enabled = true,
+        enabled = hasRecommendFeedItems && !isLoading,
         resetKey = pagerState.currentPage to lens,
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
@@ -297,17 +299,15 @@ fun PtiloRecommendPage(
                     val bothEmptyLoading = (isLoading || (lens != PtiloMediaLens.PICTURES && novelSnapshot.loading)) &&
                         recommendedItems.isEmpty() && novelSnapshot.items.isEmpty() && rankingPreviewItems.isEmpty()
                     when {
-                        bothEmptyLoading -> Box(
-                            Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        bothEmptyLoading -> PtiloCenteredStatusBox(bottomPadding = bottomPadding) {
                             ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载推荐内容" })
                         }
                         error != null && recommendedItems.isEmpty() && lens == PtiloMediaLens.PICTURES -> ExpressiveEmptyCard(
                             title = "推荐内容加载失败",
                             subtitle = error,
                             actionLabel = if (!isLoggedIn) "登录账号" else "重试",
-                            onAction = if (!isLoggedIn) onOpenLogin else onRefresh
+                            onAction = if (!isLoggedIn) onOpenLogin else onRefresh,
+                            bottomPadding = bottomPadding
                         )
                         else -> PtiloUnifiedFeedLayout(
                             lens = if (novelNavigation == null) PtiloMediaLens.PICTURES else lens,
