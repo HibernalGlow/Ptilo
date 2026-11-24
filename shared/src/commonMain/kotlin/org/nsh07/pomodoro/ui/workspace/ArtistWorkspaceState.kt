@@ -84,7 +84,8 @@ data class ArtistWorkspace(
     val recallSessionRequest: RecallSessionRequest? = null,
     // Special panels keep their own selection instead of opening a detail behind the bubble.
     val specialPanelDetail: SpecialPanelDetail? = null,
-    val hasLocalPresentation: Boolean = false
+    val hasLocalPresentation: Boolean = false,
+    val preferredWindowMode: WorkspaceWindowMode = WorkspaceWindowMode.FULLSCREEN
 ) {
     val activeWork: IllustSummaryDto?
         get() = artworkTabs.firstOrNull { it.id == activeWorkId } ?: artworkTabs.firstOrNull()
@@ -155,7 +156,13 @@ class WorkspaceManager(
         private set
 
     var windowMode by mutableStateOf(
-        if (initialSelectedId != null) WorkspaceWindowMode.FULLSCREEN else WorkspaceWindowMode.COLLAPSED
+        if (initialSelectedId != null) {
+            initialWorkspaces.firstOrNull { it.workspaceId == initialSelectedId }?.preferredWindowMode
+                ?.takeIf { it != WorkspaceWindowMode.COLLAPSED }
+                ?: WorkspaceWindowMode.FULLSCREEN
+        } else {
+            WorkspaceWindowMode.COLLAPSED
+        }
     )
         private set
 
@@ -192,11 +199,19 @@ class WorkspaceManager(
         avatarUrl: String = "",
         defaultPresentation: WorkspacePresentationState = WorkspacePresentationState(),
         forceNew: Boolean = false,
-        focus: Boolean = true
+        focus: Boolean = true,
+        initialWindowMode: WorkspaceWindowMode? = null
     ): ArtistWorkspace {
+        val targetMode = activeFocusWindowMode(initialWindowMode)
         if (!forceNew) {
             val existing = workspaces.firstOrNull { it.artistId == artistId }
             if (existing != null) {
+                if (initialWindowMode != null && initialWindowMode != WorkspaceWindowMode.COLLAPSED) {
+                    val idx = workspaces.indexOfFirst { it.workspaceId == existing.workspaceId }
+                    if (idx >= 0) {
+                        workspaces[idx] = workspaces[idx].copy(preferredWindowMode = initialWindowMode)
+                    }
+                }
                 if (focus) {
                     selectWorkspace(existing.workspaceId, collapseBar = true)
                     return activeWorkspace ?: existing
@@ -216,13 +231,14 @@ class WorkspaceManager(
             presentationState = defaultPresentation,
             lastUsedAt = now,
             dormant = false,
-            kind = WorkspaceKind.ARTIST
+            kind = WorkspaceKind.ARTIST,
+            preferredWindowMode = targetMode
         )
         workspaces.add(0, created)
         if (focus) {
             recordWorkspaceSelection(id)
             selectedWorkspaceId = id
-            windowMode = activeFocusWindowMode()
+            windowMode = targetMode
             barState = BubbleBarVisualState.COLLAPSED
             overflowOpen = false
         }
@@ -237,15 +253,24 @@ class WorkspaceManager(
         accountId: Long? = null,
         progress: Float = 0f,
         markerPage: Int? = null,
-        focus: Boolean = true
+        focus: Boolean = true,
+        initialWindowMode: WorkspaceWindowMode? = null
     ): ArtistWorkspace {
+        val targetMode = activeFocusWindowMode(initialWindowMode)
         val existing = workspaces.firstOrNull {
             it.kind == WorkspaceKind.NOVEL && it.novelId == novelId && it.novelAccountId == accountId
         }
         if (existing != null) {
-            if (markerPage != null) {
-                val idx = workspaces.indexOfFirst { it.workspaceId == existing.workspaceId }
-                if (idx >= 0) workspaces[idx] = workspaces[idx].copy(novelMarkerPage = markerPage)
+            val idx = workspaces.indexOfFirst { it.workspaceId == existing.workspaceId }
+            if (idx >= 0) {
+                var updated = workspaces[idx]
+                if (markerPage != null) {
+                    updated = updated.copy(novelMarkerPage = markerPage)
+                }
+                if (initialWindowMode != null && initialWindowMode != WorkspaceWindowMode.COLLAPSED) {
+                    updated = updated.copy(preferredWindowMode = initialWindowMode)
+                }
+                workspaces[idx] = updated
             }
             if (focus) {
                 selectWorkspace(existing.workspaceId, collapseBar = true)
@@ -269,13 +294,14 @@ class WorkspaceManager(
             novelCoverUrl = coverUrl,
             novelAccountId = accountId,
             novelProgress = progress.coerceIn(0f, 1f),
-            novelMarkerPage = markerPage
+            novelMarkerPage = markerPage,
+            preferredWindowMode = targetMode
         )
         workspaces.add(0, created)
         if (focus) {
             recordWorkspaceSelection(id)
             selectedWorkspaceId = id
-            windowMode = activeFocusWindowMode()
+            windowMode = targetMode
             barState = BubbleBarVisualState.COLLAPSED
             overflowOpen = false
         }
@@ -289,22 +315,31 @@ class WorkspaceManager(
         seedUsers: List<UserSummaryDto> = emptyList(),
         seedCursor: String? = null,
         recallSessionRequest: RecallSessionRequest? = null,
-        focus: Boolean = true
+        focus: Boolean = true,
+        initialWindowMode: WorkspaceWindowMode? = null
     ): ArtistWorkspace {
+        val targetMode = activeFocusWindowMode(initialWindowMode)
         if (singleInstance) {
             val existingIdx = workspaces.indexOfFirst {
                 it.kind == WorkspaceKind.SPECIAL_PANEL && it.specialPanelKind == panelKind
             }
             if (existingIdx >= 0) {
                 val existing = workspaces[existingIdx]
+                var updated = existing
                 if (seedUsers.isNotEmpty() && existing.recommendedSeedUsers.isEmpty()) {
-                    workspaces[existingIdx] = existing.copy(
+                    updated = updated.copy(
                         recommendedSeedUsers = seedUsers,
                         recommendedSeedCursor = seedCursor,
                         recallSessionRequest = recallSessionRequest ?: existing.recallSessionRequest
                     )
                 } else if (recallSessionRequest != null && existing.recallSessionRequest != recallSessionRequest) {
-                    workspaces[existingIdx] = existing.copy(recallSessionRequest = recallSessionRequest)
+                    updated = updated.copy(recallSessionRequest = recallSessionRequest)
+                }
+                if (initialWindowMode != null && initialWindowMode != WorkspaceWindowMode.COLLAPSED) {
+                    updated = updated.copy(preferredWindowMode = initialWindowMode)
+                }
+                if (updated != existing) {
+                    workspaces[existingIdx] = updated
                 }
                 if (focus) {
                     selectWorkspace(existing.workspaceId, collapseBar = true)
@@ -327,13 +362,14 @@ class WorkspaceManager(
             specialPanelKind = panelKind,
             recommendedSeedUsers = seedUsers,
             recommendedSeedCursor = seedCursor,
-            recallSessionRequest = recallSessionRequest
+            recallSessionRequest = recallSessionRequest,
+            preferredWindowMode = targetMode
         )
         workspaces.add(0, created)
         if (focus) {
             recordWorkspaceSelection(id)
             selectedWorkspaceId = id
-            windowMode = activeFocusWindowMode()
+            windowMode = targetMode
             barState = BubbleBarVisualState.COLLAPSED
             overflowOpen = false
         }
@@ -394,7 +430,7 @@ class WorkspaceManager(
         workspaces[index] = current.copy(lastUsedAt = now, dormant = false)
         recordWorkspaceSelection(workspaceId)
         selectedWorkspaceId = workspaceId
-        windowMode = activeFocusWindowMode()
+        windowMode = current.preferredWindowMode.takeIf { it != WorkspaceWindowMode.COLLAPSED } ?: WorkspaceWindowMode.FULLSCREEN
         overflowOpen = false
         if (collapseBar) {
             barState = BubbleBarVisualState.COLLAPSED
@@ -414,6 +450,10 @@ class WorkspaceManager(
             selectWorkspace(targetId, collapseBar = true)
         }
         windowMode = mode
+        val idx = workspaces.indexOfFirst { it.workspaceId == targetId }
+        if (idx >= 0) {
+            workspaces[idx] = workspaces[idx].copy(preferredWindowMode = mode)
+        }
         overflowOpen = false
         barState = BubbleBarVisualState.COLLAPSED
     }
@@ -426,9 +466,13 @@ class WorkspaceManager(
         }
     }
 
-    private fun activeFocusWindowMode(): WorkspaceWindowMode =
-        if (windowMode == WorkspaceWindowMode.FLOATING) WorkspaceWindowMode.FLOATING
+    private fun activeFocusWindowMode(preferred: WorkspaceWindowMode? = null): WorkspaceWindowMode {
+        if (preferred != null && preferred != WorkspaceWindowMode.COLLAPSED) {
+            return preferred
+        }
+        return if (windowMode == WorkspaceWindowMode.FLOATING) WorkspaceWindowMode.FLOATING
         else WorkspaceWindowMode.FULLSCREEN
+    }
 
     fun collapseToFeed() {
         workspaceBackStack.clear()
