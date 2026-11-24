@@ -162,6 +162,8 @@ fun PtiloDanmakuLivePreviewStrip(
     danmaku: DanmakuSettings,
     modifier: Modifier = Modifier,
     height: Dp = 144.dp,
+    editableArea: Boolean = false,
+    onUpdate: ((DanmakuSettings) -> Unit)? = null,
 ) {
     val density = LocalDensity.current.density
     var previewPaused by remember { mutableStateOf(false) }
@@ -281,6 +283,13 @@ fun PtiloDanmakuLivePreviewStrip(
                 }
             }
 
+            if (editableArea && onUpdate != null && danmaku.displayArea == org.ptilo.core.domain.DanmakuDisplayArea.CUSTOM) {
+                DanmakuCustomRegionEditorOverlay(
+                    danmaku = danmaku,
+                    onUpdate = onUpdate,
+                )
+            }
+
             // 左下角显示区域提示
             Surface(
                 shape = CircleShape,
@@ -291,7 +300,7 @@ fun PtiloDanmakuLivePreviewStrip(
                     .padding(10.dp),
             ) {
                 Text(
-                    text = "区域：${danmaku.displayArea.displayName}",
+                    text = "区域：${danmaku.resolvedAreaSummary()}",
                     style = typography.labelSmall,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 )
@@ -693,11 +702,43 @@ fun LazyListScope.danmakuSettingsSection(
                     }
                 }
 
-                // 实时滚动预览条
+                // 实时滚动预览条（选中「自定义」区域时可直接拖拽绘制多块显示区域）
                 PtiloDanmakuLivePreviewStrip(
                     danmaku = danmaku,
                     height = 148.dp,
+                    editableArea = true,
+                    onUpdate = updateDanmaku,
                 )
+
+                if (danmaku.displayArea == org.ptilo.core.domain.DanmakuDisplayArea.CUSTOM) {
+                    DanmakuCustomRegionToolbar(
+                        danmaku = danmaku,
+                        onUpdate = updateDanmaku,
+                    )
+                }
+
+                // 显示区域快切（含多块自定义绘制模式）
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "显示区域",
+                        style = typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                    PtiloDisableSelection {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            org.ptilo.core.domain.DanmakuDisplayArea.entries.forEach { area ->
+                                FilterChip(
+                                    selected = danmaku.displayArea == area,
+                                    onClick = { updateDanmaku(danmaku.copy(displayArea = area)) },
+                                    label = { Text(area.displayName, style = typography.labelMedium) },
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // 数据源快捷独立开关
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -730,6 +771,70 @@ fun LazyListScope.danmakuSettingsSection(
                                     } else null,
                                 )
                             }
+                        }
+                    }
+                }
+
+                // 评论过滤与自动翻译
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "评论过滤与自动翻译",
+                        style = typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                    PtiloDisableSelection {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            FilterChip(
+                                selected = danmaku.filterSpamComments,
+                                onClick = {
+                                    updateDanmaku(danmaku.copy(filterSpamComments = !danmaku.filterSpamComments))
+                                },
+                                label = { Text("过滤垃圾评论", style = typography.labelMedium) },
+                                leadingIcon = if (danmaku.filterSpamComments) {
+                                    {
+                                        Icon(
+                                            painterResource(Res.drawable.check),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                } else null,
+                            )
+                            FilterChip(
+                                selected = danmaku.filterEmptyComments,
+                                onClick = {
+                                    updateDanmaku(danmaku.copy(filterEmptyComments = !danmaku.filterEmptyComments))
+                                },
+                                label = { Text("过滤无文字内容（含图片）", style = typography.labelMedium) },
+                                leadingIcon = if (danmaku.filterEmptyComments) {
+                                    {
+                                        Icon(
+                                            painterResource(Res.drawable.check),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                } else null,
+                            )
+                            FilterChip(
+                                selected = danmaku.autoTranslateComments,
+                                onClick = {
+                                    updateDanmaku(danmaku.copy(autoTranslateComments = !danmaku.autoTranslateComments))
+                                },
+                                label = { Text("自动翻译非目标语言评论", style = typography.labelMedium) },
+                                leadingIcon = if (danmaku.autoTranslateComments) {
+                                    {
+                                        Icon(
+                                            painterResource(Res.drawable.check),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                } else null,
+                            )
                         }
                     }
                 }
