@@ -24,7 +24,7 @@ class SpatialAdaptiveEngineTest {
         )
         assertEquals(400f, geom.mediaRect.width)
         assertTrue(geom.bottomPanelRect.height >= 116f)
-        assertFalse(geom.showCollapseYButton)
+        assertFalse(geom.showUnifiedCollapsePill)
 
         val bottomRegion = SpatialAdaptiveEngine.hitTestResidualRegion(
             x = 120f,
@@ -44,7 +44,8 @@ class SpatialAdaptiveEngineTest {
                 atLastPage = false,
                 expandX = 0f,
                 expandY = 0f,
-                flipProgress = 0f
+                flipProgress = 0f,
+                startedAboveBottomPanel = false
             )
         )
 
@@ -59,18 +60,22 @@ class SpatialAdaptiveEngineTest {
                 atLastPage = true,
                 expandX = 0f,
                 expandY = 0f,
-                flipProgress = 0f
+                flipProgress = 0f,
+                startedAboveBottomPanel = true
             )
         )
     }
 
     @Test
-    fun compactScreenSwipeSnapsLightlyAndMergesThumbnailIntoSidePanel() {
-        // 移动端轻轻一滑（16% 位移）即一步展开到 1f，避免卡在半截
-        assertEquals(1f, SpatialAdaptiveEngine.snapAxisProgress(0.16f, isCompactScreen = true))
-        assertEquals(0f, SpatialAdaptiveEngine.snapAxisProgress(0.08f, isCompactScreen = true))
+    fun compactScreenSymmetricSnapOpensAndClosesLightly() {
+        // 展开时：轻滑 16% 即一步展开
+        assertEquals(1f, SpatialAdaptiveEngine.snapAxisProgress(0.16f, isCompactScreen = true, wasExpanded = false))
+        assertEquals(0f, SpatialAdaptiveEngine.snapAxisProgress(0.08f, isCompactScreen = true, wasExpanded = false))
+        // 收起时：反向轻滑 18%（进度降到 0.82）即一步收起回原图
+        assertEquals(0f, SpatialAdaptiveEngine.snapAxisProgress(0.82f, isCompactScreen = true, wasExpanded = true))
+        assertEquals(1f, SpatialAdaptiveEngine.snapAxisProgress(0.92f, isCompactScreen = true, wasExpanded = true))
 
-        // 移动端侧栏展开时直接铺满全宽并将图片缩略图融进侧栏顶部，不留黑边
+        // 移动端侧栏展开时铺满全宽、缩略图融进侧栏，且只显示唯一收起胶囊
         val sideExpanded = SpatialAdaptiveEngine.computeLayout(
             canvasWidth = 400f,
             canvasHeight = 800f,
@@ -83,37 +88,26 @@ class SpatialAdaptiveEngineTest {
         )
         assertEquals(400f, sideExpanded.sidePanelRect.width)
         assertTrue(sideExpanded.thumbnailMergedIntoSidePanel)
-        assertEquals(1f, sideExpanded.thumbnailDockAlpha)
         assertEquals(ImagePresentationStage.THUMBNAIL, sideExpanded.stage)
-        assertTrue(sideExpanded.showCollapseXButton)
+        assertTrue(sideExpanded.showUnifiedCollapsePill)
     }
 
     @Test
-    fun topToBottomSwipeOnImageCoreLocksToFlipFoldAndShowsQuickCollapseButtons() {
+    fun topToBottomSwipeAboveBottomPanelReliablyLocksToFlipFold() {
         val lock = SpatialAdaptiveEngine.resolveDirectionLock(
             startRegion = ResidualRegion.IMAGE_CORE,
             dx = 4f,
-            dy = 28f,
+            dy = 24f,
             isMultiPage = true,
             atFirstPage = true,
             atLastPage = false,
             expandX = 0f,
             expandY = 0f,
-            flipProgress = 0f
+            flipProgress = 0f,
+            startedAboveBottomPanel = true
         )
         assertEquals(SpatialAxisLock.FLIP_FOLD, lock)
-
-        val flipped = SpatialAdaptiveEngine.computeLayout(
-            canvasWidth = 400f,
-            canvasHeight = 800f,
-            imageAspectRatio = 0.75f,
-            expandX = 0f,
-            expandY = 0f,
-            flipProgress = 1f,
-            isMultiPage = true
-        )
-        assertEquals(ImagePresentationStage.THUMBNAIL, flipped.stage)
-        assertTrue(flipped.showCollapseYButton)
-        assertFalse(flipped.showCollapseXButton)
+        assertEquals(1f, SpatialAdaptiveEngine.snapFlipProgress(0.24f, wasFlipped = false))
+        assertEquals(0f, SpatialAdaptiveEngine.snapFlipProgress(0.78f, wasFlipped = true))
     }
 }
