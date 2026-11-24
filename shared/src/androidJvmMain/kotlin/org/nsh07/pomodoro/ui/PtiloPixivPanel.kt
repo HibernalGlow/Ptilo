@@ -134,7 +134,7 @@ fun PtiloMainScreen(
     var selectedNovel by remember { mutableStateOf<NovelSummaryDto?>(null) }
     // 用户点握把条主动收起侧栏后保持收起，直到再次选择作品
     var detailSidebarClosed by remember { mutableStateOf(false) }
-    LaunchedEffect(selectedIllust?.id) { selectedIllust?.let { selectedNovel = null; detailSidebarClosed = false; org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordWorkView(it) } }
+    LaunchedEffect(selectedIllust?.id) { selectedIllust?.let { PtiloDetailHighlightStore.markDetailEntered(it.id); selectedNovel = null; detailSidebarClosed = false; org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordWorkView(it) } }
     LaunchedEffect(selectedNovel?.id) { selectedNovel?.let { selectedIllust = null; detailSidebarClosed = false } }
     var viewerIllust by remember { mutableStateOf<IllustSummaryDto?>(null) }
     var viewerPageUrls by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -180,7 +180,7 @@ fun PtiloMainScreen(
         authStatus = authUseCases.status().data
         accounts = authUseCases.listAccounts().data.orEmpty()
         discoverState.resetAccount()
-        selectedIllust = null; selectedNovel = null
+        selectedIllust = null; selectedNovel = null; PtiloDetailHighlightStore.clear()
         viewerIllust = null
         libraryBookmarksLoaded = false
     }

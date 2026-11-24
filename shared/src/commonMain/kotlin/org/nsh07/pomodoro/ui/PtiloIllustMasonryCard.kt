@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.CardAspectMode
@@ -68,25 +69,49 @@ internal fun PtiloIllustMasonryCard(
     val resolvedOpenArtist: (() -> Unit)? = onOpenArtist ?: if (illust.authorId > 0L && openArtistFromLocal != null) {
         { openArtistFromLocal(illust.authorId, illust.authorName) }
     } else null
+    val highlightedDetailId by PtiloDetailHighlightStore.highlightedIllustId.collectAsState()
+    val isHighlighted = if (multiSelectMode) selected else (selected || illust.id == highlightedDetailId)
+
     val ratio = remember(illust.id, illust.width, illust.height, settings.cardAspectMode) {
         ptiloIllustAspectRatio(illust, settings.cardAspectMode)
     }
     val baseCorner = settings.cardCornerRadiusDp.coerceIn(8, 28)
     val cornerRadius by animateDpAsState(
-        targetValue = if (selected) (baseCorner + 8).coerceAtMost(32).dp else baseCorner.dp,
+        targetValue = if (isHighlighted) (baseCorner + 8).coerceAtMost(32).dp else baseCorner.dp,
         animationSpec = motionScheme.defaultSpatialSpec(),
         label = "cardCorner"
     )
     val isRelatedInsert = illust.recommendedFromIllustId != null
     val cardContainerColor by animateColorAsState(
         targetValue = when {
-            selected -> colorScheme.primaryContainer.copy(alpha = 0.52f)
+            isHighlighted -> colorScheme.primaryContainer.copy(alpha = 0.52f)
             isRelatedInsert -> colorScheme.tertiaryContainer.copy(alpha = 0.24f)
             else -> colorScheme.surfaceBright
         },
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "cardColor"
     )
+    val borderWidth by animateDpAsState(
+        targetValue = when {
+            isHighlighted -> 2.5.dp
+            isRelatedInsert -> 1.2.dp
+            else -> 0.dp
+        },
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "cardBorderWidth"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isHighlighted -> colorScheme.primary
+            isRelatedInsert -> colorScheme.tertiary.copy(alpha = 0.58f)
+            else -> Color.Transparent
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "cardBorderColor"
+    )
+    val cardBorder = remember(borderWidth, borderColor) {
+        if (borderWidth > 0.dp && borderColor.alpha > 0f) BorderStroke(borderWidth, borderColor) else null
+    }
     val cardShape = RoundedCornerShape(cornerRadius)
     val information = remember(settings) { settings.cardInformation(FeedLayoutMode.MASONRY) }
     val subtitleText = remember(illust.authorName, illust.totalBookmarks, settings.cardShowAuthor, settings.cardShowBookmarks) {
@@ -115,12 +140,18 @@ internal fun PtiloIllustMasonryCard(
     Surface(
         shape = cardShape,
         color = cardContainerColor,
-        border = when {
-            selected -> BorderStroke(2.dp, colorScheme.primary)
-            isRelatedInsert -> BorderStroke(1.2.dp, colorScheme.tertiary.copy(alpha = 0.58f))
-            else -> null
-        },
-        modifier = Modifier.fillMaxWidth().clip(cardShape).combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        border = cardBorder,
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(if (isHighlighted) 1f else 0f)
+            .clip(cardShape)
+            .combinedClickable(
+                onClick = {
+                    PtiloDetailHighlightStore.markDetailEntered(illust.id)
+                    onClick()
+                },
+                onLongClick = onLongClick
+            )
     ) {
         Column {
             // 收藏触发插入的相关推荐来源标识条（同时兼容 BELOW / OVERLAY / MINIMAL 与推荐历史）

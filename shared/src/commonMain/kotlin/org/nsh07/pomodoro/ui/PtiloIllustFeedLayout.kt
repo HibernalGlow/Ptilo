@@ -84,8 +84,12 @@ internal fun PtiloIllustFeedLayout(
         HighlightPulseCardContainer(isHighlighted = isHighlighted) {
             itemContent(illust) {
                 val selected = if (multiSelectMode) illust.id in selectedIds else illust.id == selectedId
-                val open = { onSelectIllust(illust) }
+                val open = {
+                    PtiloDetailHighlightStore.markDetailEntered(illust.id)
+                    onSelectIllust(illust)
+                }
                 val openPage = { index: Int ->
+                    PtiloDetailHighlightStore.markDetailEntered(illust.id)
                     if (!multiSelectMode) settings.rememberSocialImagePage(illust.id, index)
                     open()
                 }

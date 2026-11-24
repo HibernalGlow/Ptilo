@@ -28,12 +28,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.CardInfoStyle
@@ -56,28 +59,55 @@ internal fun PtiloSocialIllustPost(
     onSelectPage: (Int) -> Unit = {},
     onLongClick: (() -> Unit)? = null
 ) {
+    val highlightedDetailId by PtiloDetailHighlightStore.highlightedIllustId.collectAsState()
+    val isHighlighted = selected || (illust.id == highlightedDetailId)
+
     val baseCorner = settings.cardCornerRadiusDp.coerceIn(14, 28)
     val cornerRadius by animateDpAsState(
-        targetValue = (baseCorner + if (selected) 4 else 0).dp,
+        targetValue = (baseCorner + if (isHighlighted) 6 else 0).dp,
         animationSpec = motionScheme.defaultSpatialSpec(),
         label = "socialPostCorner"
     )
     val containerColor by animateColorAsState(
-        targetValue = if (selected) colorScheme.secondaryContainer else colorScheme.surfaceContainerLow,
+        targetValue = if (isHighlighted) colorScheme.primaryContainer.copy(alpha = 0.32f) else colorScheme.surfaceContainerLow,
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "socialPostColor"
     )
+    val borderWidth by animateDpAsState(
+        targetValue = if (isHighlighted) 2.5.dp else 0.dp,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "socialPostBorderWidth"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isHighlighted) colorScheme.primary else Color.Transparent,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "socialPostBorderColor"
+    )
+    val postBorder = remember(borderWidth, borderColor) {
+        if (borderWidth > 0.dp && borderColor.alpha > 0f) BorderStroke(borderWidth, borderColor) else null
+    }
     val postShape = RoundedCornerShape(cornerRadius)
+    val handleSelectPage: (Int) -> Unit = { page ->
+        PtiloDetailHighlightStore.markDetailEntered(illust.id)
+        onSelectPage(page)
+    }
     Surface(
         shape = postShape,
         color = containerColor,
-        contentColor = if (selected) colorScheme.onSecondaryContainer else colorScheme.onSurface,
-        border = if (selected) BorderStroke(1.dp, colorScheme.primary) else null,
+        contentColor = if (isHighlighted) colorScheme.onPrimaryContainer else colorScheme.onSurface,
+        border = postBorder,
         modifier = Modifier
             .widthIn(max = SocialFeedMaxWidth)
             .fillMaxWidth()
+            .zIndex(if (isHighlighted) 1f else 0f)
             .clip(postShape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(
+                onClick = {
+                    PtiloDetailHighlightStore.markDetailEntered(illust.id)
+                    onClick()
+                },
+                onLongClick = onLongClick
+            )
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -85,7 +115,7 @@ internal fun PtiloSocialIllustPost(
         ) {
             val information = settings.socialCardInformation
             if (information.style != CardInfoStyle.MINIMAL) SocialPostAuthor(illust, settings, onOpenArtist)
-            SocialPostMedia(illust, settings, onDownload, onOpenArtist, onSelectPage)
+            SocialPostMedia(illust, settings, onDownload, onOpenArtist, handleSelectPage)
             SocialPostCaptionBelow(illust, information)
             SocialPostFooter(illust, information, compact = false, onDownload = onDownload, settings = settings, onOpenArtist = onOpenArtist)
         }
