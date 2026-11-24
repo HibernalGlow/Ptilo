@@ -228,6 +228,7 @@ data class PtiloSettings(
     val detailSidebarWidthDp get() = artworkDetail.detailSidebarWidthDp
     val detailSidebarPlaceholderEnabled get() = artworkDetail.detailSidebarPlaceholderEnabled
     val hideSingleArtworkTab get() = artworkDetail.hideSingleArtworkTab
+    val thumbnailBar get() = artworkDetail.thumbnailBar
 
     val cardAspectMode get() = cards.cardAspectMode
     val cardInfoStyle get() = cards.cardInfoStyle

@@ -35,6 +35,7 @@ import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightProfile
 import org.ptilo.core.domain.DetailSpotlightToolbarDock
+import org.ptilo.core.domain.DetailThumbnailBarSettings
 import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockProfile
 import org.ptilo.core.domain.DockStyle
@@ -400,6 +401,9 @@ object ShaftSettingsCompat {
                 danmaku = extObj["danmaku"]?.let {
                     runCatching { json.decodeFromJsonElement(DanmakuSettings.serializer(), it) }.getOrNull()
                 } ?: DanmakuSettings(),
+                thumbnailBar = extObj["thumbnailBar"]?.let {
+                    runCatching { json.decodeFromJsonElement(DetailThumbnailBarSettings.serializer(), it) }.getOrNull()
+                } ?: DetailThumbnailBarSettings(),
             ),
             navigation = NavigationSettings(
                 bottomBarOrder = sanitized["bottomBarOrder"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -884,6 +888,7 @@ object ShaftSettingsCompat {
                         put("desktopSpotlightProfile", json.encodeToJsonElement(DetailSpotlightProfile.serializer(), it))
                     }
                     put("danmaku", json.encodeToJsonElement(DanmakuSettings.serializer(), settings.artworkDetail.danmaku))
+                    put("thumbnailBar", json.encodeToJsonElement(DetailThumbnailBarSettings.serializer(), settings.artworkDetail.thumbnailBar))
                     putFeedPresentationSettings(settings)
                     put("cardAspectMode", settings.cardAspectMode.name)
                     put("cardInfoStyle", settings.cardInfoStyle.name)

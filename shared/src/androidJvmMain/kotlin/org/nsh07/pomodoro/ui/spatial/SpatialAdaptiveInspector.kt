@@ -85,6 +85,7 @@ import org.nsh07.pomodoro.ui.InspectorTagsModule
 import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarBar
 import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarOverlay
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
+import org.nsh07.pomodoro.ui.PtiloThumbnailBarCustomizeDialog
 import org.nsh07.pomodoro.ui.ViewerPageThumbsDialog
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
@@ -147,7 +148,8 @@ internal fun SpatialAdaptiveInspector(
     onMessage: (String?) -> Unit,
     onClose: () -> Unit,
     pixivUseCases: PixivUseCases? = null,
-    spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER
+    spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
+    showTopControls: Boolean = !isPhone
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -192,6 +194,7 @@ internal fun SpatialAdaptiveInspector(
     )
 
     var showAllPagesGallery by remember(illust.id) { mutableStateOf(false) }
+    var showThumbnailCustomizeDialog by remember(illust.id) { mutableStateOf(false) }
     val bottomScrollState = rememberScrollState()
     val sideScrollState = rememberScrollState()
     LaunchedEffect(illust.id) {
@@ -259,7 +262,7 @@ internal fun SpatialAdaptiveInspector(
         ) {
             val canvasW = maxWidth.value
             val canvasH = maxHeight.value
-            val isCompact = isPhone || canvasW < 600f
+            val isCompact = isPhone || canvasW < 640f
             val isMultiPage = urls.size > 1
             val thumbnailBarHeight = if (isMultiPage) 66f else 60f
 
@@ -283,7 +286,8 @@ internal fun SpatialAdaptiveInspector(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(illust.id, isMultiPage, canvasW, canvasH) {
+                    .pointerInput(illust.id, isMultiPage, canvasW, canvasH, geom.isSideFirstLayout) {
+                        if (geom.isSideFirstLayout) return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             val startDpX = down.position.x / density.density
@@ -403,7 +407,8 @@ internal fun SpatialAdaptiveInspector(
                             }
                         }
                     }
-                    .pointerInput(illust.id, canvasW, canvasH) {
+                    .pointerInput(illust.id, canvasW, canvasH, geom.isSideFirstLayout) {
+                        if (geom.isSideFirstLayout) return@pointerInput
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Final)
@@ -480,8 +485,8 @@ internal fun SpatialAdaptiveInspector(
                     }
                 }
 
-                // 层 2：桌面端左侧边缘悬停露头 & 单击展开侧栏
-                if (!isPhone && expandX.value < 0.08f) {
+                // 层 2：桌面端左侧边缘悬停露头 & 单击展开侧栏（非左右双栏模式时生效）
+                if (!isPhone && !geom.isSideFirstLayout && expandX.value < 0.08f) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
@@ -527,7 +532,8 @@ internal fun SpatialAdaptiveInspector(
                             settings = settings,
                             onSelectPage = onSelectPage,
                             onRestoreToFull = ::restoreToFull,
-                            onOpenAllPages = { showAllPagesGallery = true }
+                            onOpenAllPages = { showAllPagesGallery = true },
+                            onOpenCustomization = { showThumbnailCustomizeDialog = true }
                         )
                     }
                 }
@@ -602,7 +608,8 @@ internal fun SpatialAdaptiveInspector(
                                         activePageIndex = activePageIndex,
                                         settings = settings,
                                         onSelectPage = onSelectPage,
-                                        onOpenAllPages = { showAllPagesGallery = true }
+                                        onOpenAllPages = { showAllPagesGallery = true },
+                                        onOpenCustomization = { showThumbnailCustomizeDialog = true }
                                     )
                                 }
                             }
@@ -686,17 +693,24 @@ internal fun SpatialAdaptiveInspector(
                     }
                 }
 
-                // 层 5：X 轴独立侧边面板（窄屏展开直接铺满全宽并将图片缩略图融进顶部，零黑边）
+                // 层 5：X 轴独立侧边面板（宽屏竖图默认停靠右侧；窄屏右滑展开铺满全宽并融合缩略图）
                 if (geom.sidePanelRect.width > 2f) {
                     val sideW = geom.sidePanelRect.width.dp
                     val sideH = geom.sidePanelRect.height.dp
+                    val sideShape = when {
+                        geom.isSideFirstLayout -> RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
+                        isCompact && expandX.value > 0.85f -> RoundedCornerShape(0.dp)
+                        else -> RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
+                    }
                     Surface(
-                        shape = if (isCompact && expandX.value > 0.85f) RoundedCornerShape(0.dp) else RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                        shape = sideShape,
                         color = colorScheme.surfaceContainerLow,
                         tonalElevation = 5.dp,
-                        border = if (isCompact && expandX.value > 0.85f) null else BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
+                        border = if (!geom.isSideFirstLayout && isCompact && expandX.value > 0.85f) null else BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
                         modifier = Modifier
-                            .offset { IntOffset(x = 0, y = 0) }
+                            .offset {
+                                IntOffset(x = (geom.sidePanelRect.left * density.density).roundToInt(), y = 0)
+                            }
                             .size(width = sideW, height = sideH)
                     ) {
                         Column(
@@ -712,25 +726,68 @@ internal fun SpatialAdaptiveInspector(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "作者与属性",
+                                    text = if (geom.isSideFirstLayout) "作品详情" else "作者与属性",
                                     style = typography.titleSmallEmphasized,
                                     color = colorScheme.onSurface
                                 )
-                                FilledTonalIconButton(
-                                    onClick = { scope.launch { expandX.animateTo(0f, spatialSpec) } },
-                                    shapes = IconButtonDefaults.shapes(),
-                                    modifier = Modifier.size(30.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Icon(
-                                        painterResource(Res.drawable.arrow_back),
-                                        contentDescription = "收起侧栏",
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    if (geom.isSideFirstLayout && showTopControls) {
+                                        PtiloDisableSelection {
+                                            DetailStyleSwitcher(
+                                                presentationStyle = presentationStyle,
+                                                sidebarSide = sidebarSide,
+                                                onChangeStyle = onChangeStyle
+                                            )
+                                        }
+                                    }
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                expandX.animateTo(if (geom.isSideFirstLayout) 1f else 0f, spatialSpec)
+                                            }
+                                        },
+                                        shapes = IconButtonDefaults.shapes(),
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(
+                                            painterResource(Res.drawable.arrow_back),
+                                            contentDescription = "收起侧栏",
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .graphicsLayer { rotationZ = if (geom.isSideFirstLayout) 180f else 0f }
+                                        )
+                                    }
+                                    if (geom.isSideFirstLayout && showTopControls) {
+                                        FilledTonalIconButton(
+                                            onClick = onClose,
+                                            shapes = IconButtonDefaults.shapes(),
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                painterResource(Res.drawable.clear),
+                                                contentDescription = "关闭",
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
-                            // 窄屏右滑展开时，图片直接变成缩略图条融进侧栏顶部，不单独站在黑边里
-                            if (geom.thumbnailMergedIntoSidePanel && geom.thumbnailDockAlpha > 0.05f) {
+                            // 宽屏竖图右侧栏内嵌多图缩略图条（点击 1/N 可直接打开全部页面画廊）
+                            if (geom.isSideFirstLayout && isMultiPage) {
+                                ExpressiveDetailThumbnailStrip(
+                                    pageUrls = urls,
+                                    activePageIndex = activePageIndex,
+                                    settings = settings,
+                                    onSelectPage = onSelectPage,
+                                    onOpenAllPages = { showAllPagesGallery = true },
+                                    onOpenCustomization = { showThumbnailCustomizeDialog = true }
+                                )
+                            } else if (geom.thumbnailMergedIntoSidePanel && geom.thumbnailDockAlpha > 0.05f) {
+                                // 窄屏右滑展开时，图片直接变成缩略图条融进侧栏顶部，不单独站在黑边里
                                 SpatialThumbnailDockBar(
                                     illust = illust,
                                     urls = urls,
@@ -739,6 +796,7 @@ internal fun SpatialAdaptiveInspector(
                                     onSelectPage = onSelectPage,
                                     onRestoreToFull = ::restoreToFull,
                                     onOpenAllPages = { showAllPagesGallery = true },
+                                    onOpenCustomization = { showThumbnailCustomizeDialog = true },
                                     modifier = Modifier.alpha(geom.thumbnailDockAlpha)
                                 )
                             }
@@ -762,6 +820,15 @@ internal fun SpatialAdaptiveInspector(
                                 onOpenFileWithProgram = onOpenFileWithProgram,
                                 onMessage = onMessage
                             )
+
+                            if (geom.isSideFirstLayout) {
+                                PtiloSelectionContainer {
+                                    InspectorTagsModule(illust, detailTags, onTagClick, initialExpanded = true)
+                                }
+                                PtiloSelectionContainer {
+                                    InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
+                                }
+                            }
 
                             if (pixivUseCases != null) {
                                 PtiloDisableSelection {
@@ -842,8 +909,24 @@ internal fun SpatialAdaptiveInspector(
                     }
                 }
 
-                // 层 7：仅桌面端右上角极简控制（无实体标题栏，手机端零遮挡）
-                if (!isPhone) {
+                // 层 7：宽屏双栏收起侧栏后的右侧一键展开胶囊 + 非双栏态桌面右上角控制
+                if (geom.isSideFirstLayout && expandX.value > 0.5f) {
+                    Surface(
+                        onClick = { scope.launch { expandX.animateTo(0f, spatialSpec) } },
+                        shape = CircleShape,
+                        color = colorScheme.primaryContainer.copy(alpha = 0.94f),
+                        contentColor = colorScheme.onPrimaryContainer,
+                        tonalElevation = 6.dp,
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)
+                    ) {
+                        Text(
+                            text = "‹ 展开详情",
+                            style = typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+                if (showTopControls && (!geom.isSideFirstLayout || expandX.value > 0.5f)) {
                     PtiloDisableSelection {
                         Row(
                             modifier = Modifier
@@ -890,6 +973,14 @@ internal fun SpatialAdaptiveInspector(
                 showAllPagesGallery = false
             },
             onDismiss = { showAllPagesGallery = false }
+        )
+    }
+
+    if (showThumbnailCustomizeDialog) {
+        PtiloThumbnailBarCustomizeDialog(
+            settings = settings,
+            onUpdateSettings = onUpdateSettings,
+            onDismiss = { showThumbnailCustomizeDialog = false }
         )
     }
 }

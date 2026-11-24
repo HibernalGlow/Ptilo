@@ -126,7 +126,8 @@ private val SETTING_SEARCH_INDEX = listOf(
         17
     ),
     SettingSearchEntry("作品详情默认展开方式", "左右侧栏停靠、悬浮居中、圆顶展开，侧栏宽度与占位面板", "detail inspector 详情 侧栏 悬浮 圆顶 宽度 占位", PtiloSettingSection.APPEARANCE, 1),
-    SettingSearchEntry("作品弹幕数据源与样式", "实时滚动预览条、评论/标签/作者图/推荐图独立开关与外观样式", "danmaku 弹幕 评论 标签 作者图 推荐图 预览 样式 速度 透明度", PtiloSettingSection.APPEARANCE, 3),
+    SettingSearchEntry("详情页多图缩略图底栏", "数字按钮位置（默认居右）、图片数量与大小、底栏容器风格与形变动效", "thumbnail strip bottom bar indicator 缩略图 底栏 页码 数字按钮 图片数量 图片大小 胶囊 形态", PtiloSettingSection.APPEARANCE, 2),
+    SettingSearchEntry("作品弹幕数据源与样式", "实时滚动预览条、评论/标签/作者图/推荐图独立开关与外观样式", "danmaku 弹幕 评论 标签 作者图 推荐图 预览 样式 速度 透明度", PtiloSettingSection.APPEARANCE, 4),
     SettingSearchEntry("界面语言 (Language)", "切换简体中文、English、日本語", "language zh en ja 语言 中文 英文 日文", PtiloSettingSection.APPEARANCE, 0),
     SettingSearchEntry("WebDAV 云同步", "配置坚果云 / Nextcloud / Alist 双向同步", "webdav sync cloud 坚果云 同步 云同步", PtiloSettingSection.BACKUP, 7),
     SettingSearchEntry("GitHub 仓库同步", "通过 GitHub PAT 同步至私有仓库", "github repo token sync 仓库 同步", PtiloSettingSection.BACKUP, 7),
