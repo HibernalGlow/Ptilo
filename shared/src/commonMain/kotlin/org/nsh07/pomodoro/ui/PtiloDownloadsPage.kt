@@ -591,6 +591,19 @@ private fun DownloadTaskExpressiveCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (task.state == "COMPLETED" && task.destFilePath.isNotBlank()) {
+                        val fs = defaultPlatformFileSystem()
+                        val parent = fs.parentPath(task.destFilePath)
+                        if (!parent.isNullOrBlank()) {
+                            TextButton(
+                                onClick = { openPtiloLocalDirectory(parent) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text("打开目录")
+                            }
+                        }
+                    }
                     TextButton(
                         onClick = onOpen,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),

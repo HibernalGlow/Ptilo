@@ -118,10 +118,19 @@ actual val ptiloNeedsMacTrafficLightInset: Boolean =
 
 actual fun openPtiloLocalDirectory(path: String): Boolean = runCatching {
     val dir = java.io.File(path).also { it.mkdirs() }
-    if (java.awt.Desktop.isDesktopSupported()) {
+    if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.OPEN)) {
         java.awt.Desktop.getDesktop().open(dir)
         true
-    } else false
+    } else {
+        val os = System.getProperty("os.name").orEmpty().lowercase()
+        val command = when {
+            os.contains("mac") -> arrayOf("open", dir.absolutePath)
+            os.contains("win") -> arrayOf("explorer.exe", dir.absolutePath)
+            else -> arrayOf("xdg-open", dir.absolutePath)
+        }
+        Runtime.getRuntime().exec(command)
+        true
+    }
 }.getOrDefault(false)
 
 actual fun pickPtiloTextFile(

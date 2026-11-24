@@ -689,6 +689,35 @@ class DownloadUseCasesTest {
         assertEquals(ErrorCode.IO_ERROR, fixture.useCases.exportIllustrationCaption(42).error?.code)
     }
 
+    @Test
+    fun testNotifyMediaScanInvokedOnDownloadSuccess() = runBlocking {
+        val scannedFiles = mutableListOf<Pair<String, String?>>()
+        val trackingFs = object : PlatformFileSystem by defaultPlatformFileSystem() {
+            override fun notifyMediaScan(path: String, mimeType: String?) {
+                scannedFiles.add(path to mimeType)
+            }
+        }
+        val dir = temporaryFolder.newFolder()
+        val settings = TestSettingsRepo(PtiloSettings(download = DownloadSettings(desktopDownloadDir = dir.path)))
+        val pixiv = TestPixivGateway().apply {
+            illusts[8888] = PixivIllust(
+                id = 8888, title = "扫描测试", user = PixivUser(1, "画师"),
+                pageUrls = listOf("https://example.com/8888_p0.jpg")
+            )
+        }
+        val gateway = object : DownloadGateway {
+            override suspend fun downloadFile(url: String, destPath: String, settings: PtiloSettings, onProgress: (Long, Long) -> Unit): Result<Long> {
+                return Result.success(trackingFs.writeBytes(destPath, ByteArray(256)))
+            }
+        }
+        val useCases = DownloadAndTaskUseCases(pixiv, gateway, TestTaskRepo(), settings, trackingFs)
+        val res = useCases.downloadIllustration(8888)
+        assertTrue(res.ok)
+        assertEquals(1, scannedFiles.size)
+        assertEquals("image/jpeg", scannedFiles.first().second)
+        assertTrue(scannedFiles.first().first.endsWith(".jpg"))
+    }
+
     private inner class CaptionFixture(type: String = "illust", caption: String) {
         private val directory = temporaryFolder.newFolder()
         val captionFile = File(directory, "ShaftDescriptions/作品_42.txt")

@@ -18,6 +18,7 @@ import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.topListItemShape
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.defaultPlatformFileSystem
 import org.ptilo.core.domain.download.DownloadNaming
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
@@ -26,6 +27,7 @@ import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.bookmark
 import tomato.shared.generated.resources.check
+import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.grid_view
@@ -100,10 +102,21 @@ internal fun DownloadSettingsDetailPane(
                 shapes = segmentedListItemShapes(1, 2),
                 content = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                        val defaultDirHint = remember { defaultPlatformFileSystem().defaultDownloadsDir() }
                         OutlinedTextField(
                             value = settings.desktopDownloadDir,
                             onValueChange = { onUpdateSettings(settings.copy(download = settings.download.copy(desktopDownloadDir = it))) },
-                            label = { Text(s.downloadDirLabel) },
+                            label = { Text("保存基础目录（留空为默认）") },
+                            placeholder = { Text(defaultDirHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            trailingIcon = if (settings.desktopDownloadDir.isNotBlank()) {
+                                {
+                                    IconButton(onClick = {
+                                        onUpdateSettings(settings.copy(download = settings.download.copy(desktopDownloadDir = "")))
+                                    }) {
+                                        Icon(painterResource(Res.drawable.clear), "恢复默认目录")
+                                    }
+                                }
+                            } else null,
                             singleLine = true,
                             shape = shapes.large,
                             modifier = Modifier.fillMaxWidth()

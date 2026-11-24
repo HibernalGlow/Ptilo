@@ -1,5 +1,8 @@
 package org.ptilo.core.domain
 
+import android.content.Context
+import android.media.MediaScannerConnection
+import android.os.Environment
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -10,22 +13,109 @@ actual fun currentTimeMillis(): Long = System.currentTimeMillis()
 actual fun randomUuidString(): String = UUID.randomUUID().toString()
 
 /**
- * Android 平台根目录注册器（由 Android Application Composition Root 在启动时注入 `context.filesDir`）。
+ * Android 平台根目录注册器（由 Android Application 在启动时注入上下文与公共存储路径）。
  */
 object AndroidPlatformPaths {
     @Volatile
+    var appContext: Context? = null
+
+    @Volatile
     var appFilesDir: String = "/data/local/tmp/ptilo"
+
+    @Volatile
+    var publicPicturesDir: String? = null
+
+    @Volatile
+    var publicDownloadsDir: String? = null
+
+    fun init(context: Context) {
+        val app = context.applicationContext
+        appContext = app
+        appFilesDir = app.filesDir.absolutePath
+        runCatching {
+            if (Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED) {
+                val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+                publicPicturesDir = File(pictures, "Ptilo").absolutePath
+                val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                publicDownloadsDir = File(downloads, "Ptilo").absolutePath
+            }
+        }
+    }
+
+    fun notifyMediaScan(path: String, mimeType: String? = null) {
+        val ctx = appContext ?: return
+        val file = File(path)
+        if (!file.exists()) return
+        val resolvedMime = mimeType ?: mimeFromName(file.name)
+        runCatching {
+            MediaScannerConnection.scanFile(
+                ctx,
+                arrayOf(file.absolutePath),
+                if (resolvedMime != null) arrayOf(resolvedMime) else null,
+                null
+            )
+        }
+    }
+
+    private fun mimeFromName(name: String): String? {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "bmp" -> "image/bmp"
+            "mp4" -> "video/mp4"
+            "txt" -> "text/plain"
+            "json" -> "application/json"
+            "zip" -> "application/zip"
+            "epub" -> "application/epub+zip"
+            else -> null
+        }
+    }
 }
 
 class AndroidPlatformFileSystem(
     private val baseDirProvider: () -> String = { AndroidPlatformPaths.appFilesDir }
 ) : PlatformFileSystem {
 
-    override fun defaultDownloadsDir(): String = File(baseDirProvider(), "downloads").absolutePath
-    override fun defaultNovelsDir(): String = File(baseDirProvider(), "novels").absolutePath
-    override fun defaultUgoiraDir(illustId: Long): String = File(baseDirProvider(), "ugoira/$illustId").absolutePath
+    override fun defaultDownloadsDir(): String {
+        return AndroidPlatformPaths.publicPicturesDir
+            ?: runCatching {
+                if (Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED) {
+                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Ptilo").absolutePath
+                } else null
+            }.getOrNull()
+            ?: File(baseDirProvider(), "downloads").absolutePath
+    }
+
+    override fun defaultNovelsDir(): String {
+        return AndroidPlatformPaths.publicDownloadsDir?.let { File(it, "Novels").absolutePath }
+            ?: runCatching {
+                if (Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED) {
+                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Ptilo/Novels").absolutePath
+                } else null
+            }.getOrNull()
+            ?: File(baseDirProvider(), "novels").absolutePath
+    }
+
+    override fun defaultUgoiraDir(illustId: Long): String {
+        val base = AndroidPlatformPaths.publicPicturesDir
+            ?: runCatching {
+                if (Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED) {
+                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Ptilo").absolutePath
+                } else null
+            }.getOrNull()
+            ?: baseDirProvider()
+        return File(base, "ugoira/$illustId").absolutePath
+    }
+
     override fun defaultPluginsDir(): String = File(baseDirProvider(), "plugins").absolutePath
     override fun defaultConfigDir(): String = baseDirProvider()
+
+    override fun notifyMediaScan(path: String, mimeType: String?) {
+        AndroidPlatformPaths.notifyMediaScan(path, mimeType)
+    }
 
     override fun ensureDirectory(path: String): String {
         val dir = File(path)
