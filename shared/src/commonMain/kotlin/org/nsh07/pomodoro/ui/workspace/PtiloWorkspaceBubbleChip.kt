@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -78,7 +79,7 @@ fun PtiloBottomBarWorkspaceChip(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val press = PressInteraction.Press(down.position)
-                    interactionSource.emit(press)
+                    interactionSource.tryEmit(press)
 
                     var dragAccumulatedX = 0f
                     var dragAccumulatedY = 0f
@@ -91,15 +92,15 @@ fun PtiloBottomBarWorkspaceChip(
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pointerId }
                         if (change == null || change.isConsumed) {
-                            interactionSource.emit(PressInteraction.Cancel(press))
+                            interactionSource.tryEmit(PressInteraction.Cancel(press))
                             break
                         }
                         if (!change.pressed) {
                             if (!hasSlopPassed && !swipeTriggered) {
-                                interactionSource.emit(PressInteraction.Release(press))
+                                interactionSource.tryEmit(PressInteraction.Release(press))
                                 handleClick()
                             } else {
-                                interactionSource.emit(PressInteraction.Cancel(press))
+                                interactionSource.tryEmit(PressInteraction.Cancel(press))
                             }
                             break
                         }
@@ -112,7 +113,7 @@ fun PtiloBottomBarWorkspaceChip(
                         if (!hasSlopPassed) {
                             if (kotlin.math.abs(dragAccumulatedX) >= touchSlop && kotlin.math.abs(dragAccumulatedX) > kotlin.math.abs(dragAccumulatedY)) {
                                 hasSlopPassed = true
-                                interactionSource.emit(PressInteraction.Cancel(press))
+                                interactionSource.tryEmit(PressInteraction.Cancel(press))
                                 change.consume()
                             }
                         } else {

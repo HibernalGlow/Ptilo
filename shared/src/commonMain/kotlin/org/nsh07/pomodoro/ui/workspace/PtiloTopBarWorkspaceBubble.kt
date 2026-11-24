@@ -62,6 +62,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
@@ -188,7 +189,7 @@ fun PtiloTopBarInPlaceWorkspaceBubble(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val press = PressInteraction.Press(down.position)
-                        interactionSource.emit(press)
+                        interactionSource.tryEmit(press)
 
                         var dragAccumulatedX = 0f
                         var dragAccumulatedY = 0f
@@ -201,15 +202,15 @@ fun PtiloTopBarInPlaceWorkspaceBubble(
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == pointerId }
                             if (change == null || change.isConsumed) {
-                                interactionSource.emit(PressInteraction.Cancel(press))
+                                interactionSource.tryEmit(PressInteraction.Cancel(press))
                                 break
                             }
                             if (!change.pressed) {
                                 if (!hasSlopPassed && !swipeTriggered) {
-                                    interactionSource.emit(PressInteraction.Release(press))
+                                    interactionSource.tryEmit(PressInteraction.Release(press))
                                     handleClick()
                                 } else {
-                                    interactionSource.emit(PressInteraction.Cancel(press))
+                                    interactionSource.tryEmit(PressInteraction.Cancel(press))
                                 }
                                 break
                             }
@@ -222,7 +223,7 @@ fun PtiloTopBarInPlaceWorkspaceBubble(
                             if (!hasSlopPassed) {
                                 if (kotlin.math.abs(dragAccumulatedX) >= touchSlop && kotlin.math.abs(dragAccumulatedX) > kotlin.math.abs(dragAccumulatedY)) {
                                     hasSlopPassed = true
-                                    interactionSource.emit(PressInteraction.Cancel(press))
+                                    interactionSource.tryEmit(PressInteraction.Cancel(press))
                                     change.consume()
                                 }
                             } else {
