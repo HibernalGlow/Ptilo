@@ -81,6 +81,29 @@ import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 import tomato.shared.generated.resources.keyboard_arrow_right
 
+/**
+ * 独立便当卡片（Bento Module）：打破传统一体式实心大底板，
+ * 用 22.dp 大圆角与柔和 tonal surfaceContainer 为每个信息区块提供独立呼吸边界。
+ */
+@Composable
+internal fun SpatialBentoCard(
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.20f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SpatialActionAndHeroBlock(

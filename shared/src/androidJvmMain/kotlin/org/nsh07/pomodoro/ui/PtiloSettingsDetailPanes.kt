@@ -15,7 +15,7 @@ import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
-import org.ptilo.core.domain.DetailSpotlightToolbarDock
+// import org.ptilo.core.domain.DetailSpotlightToolbarDock
 import org.ptilo.core.domain.PtiloSettings
 import org.nsh07.pomodoro.ui.danmaku.danmakuSettingsSection
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
@@ -118,6 +118,7 @@ internal fun AppearanceSettingsDetailPane(
                                 )) }
                             )
                         }
+                        /* 弹出模式（大图弹开与退出方式）设置项已注释停用，统一使用空间自适应滑动详情模式
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             var editedPlatform by remember { mutableStateOf(ptiloDockPlatform) }
                             val editedProfile = settings.artworkDetail.spotlightProfile(editedPlatform)
@@ -292,6 +293,7 @@ internal fun AppearanceSettingsDetailPane(
                                 )
                             }
                         }
+                        */
                         if (settings.detailPresentationStyle == DetailPresentationStyle.SIDE_PANEL) {
                             PtiloDisableSelection {
                                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {

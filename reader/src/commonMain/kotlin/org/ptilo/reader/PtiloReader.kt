@@ -63,7 +63,8 @@ fun PtiloReader(
                 itemShape = shape,
                 itemBackground = tokens.itemBackground,
                 itemSpacing = tokens.itemSpacing,
-                                image = image,
+                showPageDots = tokens.showPageDots,
+                image = image,
             )
 
             ReaderMode.Adaptive -> AdaptiveImageGrid(

@@ -41,10 +41,9 @@ class PtiloReaderTest {
             }
         }
 
-        // In M3E Centered Hero Carousel, the peeking page is masked into a capsule.
-        // Tap within its visible masked capsule (around x = 130f).
+        // Tap within the visible peeking edge of the adjacent page.
         onNodeWithTag("media_carousel_page_1").performTouchInput {
-            down(Offset(x = 130f, y = height / 2f))
+            down(Offset(x = 10f, y = height / 2f))
             up()
         }
         waitForIdle()

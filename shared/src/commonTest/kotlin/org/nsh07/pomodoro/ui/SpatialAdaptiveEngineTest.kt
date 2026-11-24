@@ -110,4 +110,140 @@ class SpatialAdaptiveEngineTest {
         assertEquals(1f, SpatialAdaptiveEngine.snapFlipProgress(0.24f, wasFlipped = false))
         assertEquals(0f, SpatialAdaptiveEngine.snapFlipProgress(0.78f, wasFlipped = true))
     }
+
+    @Test
+    fun desktopSidebarPortraitArtworkFillsWidthWithoutHorizontalBlackBars() {
+        // 420x820 桌面侧栏展示 0.65 比例竖图时，顶部预留高度按自然满宽放开，左右无黑边浪费
+        val geom = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 420f,
+            canvasHeight = 820f,
+            imageAspectRatio = 0.65f,
+            expandX = 0f,
+            expandY = 0f,
+            flipProgress = 0f,
+            isCompactScreen = true,
+            isMultiPage = false
+        )
+        assertFalse(geom.isSideFirstLayout)
+        assertTrue(geom.mediaRect.width >= 400f, "Expected full-width portrait fit, got ${geom.mediaRect.width}")
+        assertTrue(geom.bottomPanelRect.height >= 116f)
+    }
+
+    @Test
+    fun desktopWideCanvasUsesAreaFirstSupportingPaneForPortraitRegularLandscapeAndUltrawide() {
+        // 1. 竖图宽余量：方案 A 左右翼三栏便当，画作居中、左右独立便当翼回收全部余宽
+        val portrait = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f,
+            canvasHeight = 800f,
+            imageAspectRatio = 0.7f,
+            expandX = 0f,
+            expandY = 0f,
+            flipProgress = 0f,
+            isCompactScreen = false,
+            isMultiPage = false
+        )
+        assertTrue(portrait.isSideFirstLayout)
+        assertEquals(org.nsh07.pomodoro.ui.spatial.SpatialBentoTopology.FLANKING_THREE_COLUMN, portrait.bentoTopology)
+        assertEquals(0f, portrait.bottomPanelRect.height)
+        assertTrue(portrait.leftWingPanelRect.width >= 270f)
+        assertTrue(portrait.sidePanelRect.width >= 270f)
+        assertTrue(portrait.mediaRect.height >= 760f)
+        assertTrue(kotlin.math.abs(portrait.mediaRect.centerX - 640f) < 2f)
+
+        // 1b. 收起三栏翼后画作占满画布，左右翼宽度归零
+        val portraitCollapsed = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f,
+            canvasHeight = 800f,
+            imageAspectRatio = 0.7f,
+            expandX = 1f,
+            expandY = 0f,
+            flipProgress = 0f,
+            isCompactScreen = false,
+            isMultiPage = false
+        )
+        assertEquals(0f, portraitCollapsed.leftWingPanelRect.width)
+        assertEquals(0f, portraitCollapsed.sidePanelRect.width)
+
+        // 2. 中等余量方图（1:1）：方案 B 贴左 + 右侧双栏便当，取消 440dp 限宽
+        val square = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f,
+            canvasHeight = 800f,
+            imageAspectRatio = 1.0f,
+            expandX = 0f,
+            expandY = 0f,
+            flipProgress = 0f,
+            isCompactScreen = false,
+            isMultiPage = false
+        )
+        assertTrue(square.isSideFirstLayout)
+        assertEquals(org.nsh07.pomodoro.ui.spatial.SpatialBentoTopology.LEFT_HERO_DUAL_BENTO, square.bentoTopology)
+        assertEquals(0f, square.leftWingPanelRect.width)
+        assertTrue(square.sidePanelRect.width >= 520f)
+        assertTrue(square.mediaRect.left <= 16f)
+
+        // 3. 常规横图（4:3、3:2）：方案 B 贴左 + 右侧单栏独立浮卡
+        for (ratio in listOf(4f / 3f, 1.5f)) {
+            val regularLandscape = SpatialAdaptiveEngine.computeLayout(
+                canvasWidth = 1280f,
+                canvasHeight = 800f,
+                imageAspectRatio = ratio,
+                expandX = 0f,
+                expandY = 0f,
+                flipProgress = 0f,
+                isCompactScreen = false,
+                isMultiPage = false
+            )
+            assertTrue(regularLandscape.isSideFirstLayout, "Expected side-first supporting pane for ratio=$ratio")
+            assertEquals(org.nsh07.pomodoro.ui.spatial.SpatialBentoTopology.LEFT_HERO_SINGLE_BENTO, regularLandscape.bentoTopology)
+            assertEquals(0f, regularLandscape.bottomPanelRect.height)
+            assertTrue(regularLandscape.mediaRect.width >= 800f)
+        }
+
+        // 4. 超宽全景图（2.2:1）：自动切换为上下堆叠，下方释放宽幅无外框双列 Bento 空间
+        val ultrawide = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f,
+            canvasHeight = 800f,
+            imageAspectRatio = 2.2f,
+            expandX = 0f,
+            expandY = 0f,
+            flipProgress = 0f,
+            isCompactScreen = false,
+            isMultiPage = false
+        )
+        assertFalse(ultrawide.isSideFirstLayout)
+        assertEquals(org.nsh07.pomodoro.ui.spatial.SpatialBentoTopology.STACKED_BOTTOM, ultrawide.bentoTopology)
+        assertTrue(ultrawide.bottomPanelRect.height >= 180f)
+        assertTrue(ultrawide.mediaRect.width >= 1200f)
+    }
+
+    @Test
+    fun hoverPeekDoesNotShiftBottomOrSidePanels() {
+        val baseline = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f,
+            canvasHeight = 800f,
+            imageAspectRatio = 2.2f,
+            expandX = 0f,
+            expandY = 0f,
+            flipProgress = 0f,
+            hoverPeekX = 0f,
+            hoverPeekY = 0f,
+            isCompactScreen = false,
+            isMultiPage = false
+        )
+        val hovered = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f,
+            canvasHeight = 800f,
+            imageAspectRatio = 2.2f,
+            expandX = 0f,
+            expandY = 0f,
+            flipProgress = 0f,
+            hoverPeekX = 1f,
+            hoverPeekY = 1f,
+            isCompactScreen = false,
+            isMultiPage = false
+        )
+        assertEquals(baseline.bottomPanelRect, hovered.bottomPanelRect)
+        assertEquals(baseline.sidePanelRect, hovered.sidePanelRect)
+        assertEquals(baseline.mediaRect, hovered.mediaRect)
+    }
 }

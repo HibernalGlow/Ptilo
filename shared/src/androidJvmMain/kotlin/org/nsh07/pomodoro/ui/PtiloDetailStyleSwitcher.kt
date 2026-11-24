@@ -15,12 +15,16 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.domain.DetailContentLayout
@@ -65,6 +69,19 @@ internal fun DetailStyleSwitcher(
     }
     val active = detailStyleOptions[activeIndex]
     var expanded by remember { mutableStateOf(false) }
+    var pendingChange by remember { mutableStateOf<Pair<DetailPresentationStyle, DetailSidebarSide>?>(null) }
+    val latestOnChangeStyle by rememberUpdatedState(onChangeStyle)
+
+    // 先关闭 DropdownMenu 弹层并等待其退出动画（Material 3 OutTransitionDuration = 75ms）
+    // 完全卸载 Skiko Popup 图层后再切换外层详情形态，
+    // 避免桌面端在 Popup 仍挂在 ComposeScene 图层列表时销毁宿主侧栏触发 IndexOutOfBoundsException。
+    LaunchedEffect(pendingChange) {
+        val target = pendingChange ?: return@LaunchedEffect
+        delay(120)
+        withFrameNanos { }
+        pendingChange = null
+        latestOnChangeStyle(target.first, target.second)
+    }
 
     Box {
         FilledTonalIconButton(
@@ -106,8 +123,8 @@ internal fun DetailStyleSwitcher(
                         }
                     },
                     onClick = {
-                        onChangeStyle(option.style, option.side)
                         expanded = false
+                        pendingChange = option.style to option.side
                     }
                 )
             }

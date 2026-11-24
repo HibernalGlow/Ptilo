@@ -82,8 +82,8 @@ import org.nsh07.pomodoro.ui.InspectorCommentStrip
 import org.nsh07.pomodoro.ui.InspectorLoadStatus
 import org.nsh07.pomodoro.ui.InspectorRelatedPreview
 import org.nsh07.pomodoro.ui.InspectorTagsModule
-import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarBar
-import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarOverlay
+// import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarBar
+// import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarOverlay
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
 import org.nsh07.pomodoro.ui.PtiloThumbnailBarCustomizeDialog
 import org.nsh07.pomodoro.ui.ViewerPageThumbsDialog
@@ -178,28 +178,17 @@ internal fun SpatialAdaptiveInspector(
     val flipProgress = remember(illust.id) { Animatable(0f) }
 
     val leftResidualInteraction = remember { MutableInteractionSource() }
-    val bottomResidualInteraction = remember { MutableInteractionSource() }
     val leftHovered by leftResidualInteraction.collectIsHoveredAsState()
-    val bottomHovered by bottomResidualInteraction.collectIsHoveredAsState()
-
-    val hoverPeekX by animateFloatAsState(
-        targetValue = if (!isPhone && leftHovered && expandX.value < 0.08f) 1f else 0f,
-        animationSpec = fastSpatialSpec,
-        label = "spatial_hover_peek_x"
-    )
-    val hoverPeekY by animateFloatAsState(
-        targetValue = if (!isPhone && bottomHovered && expandY.value < 0.08f && flipProgress.value < 0.08f) 1f else 0f,
-        animationSpec = fastSpatialSpec,
-        label = "spatial_hover_peek_y"
-    )
 
     var showAllPagesGallery by remember(illust.id) { mutableStateOf(false) }
     var showThumbnailCustomizeDialog by remember(illust.id) { mutableStateOf(false) }
     val bottomScrollState = rememberScrollState()
     val sideScrollState = rememberScrollState()
+    val leftWingScrollState = rememberScrollState()
     LaunchedEffect(illust.id) {
         bottomScrollState.scrollTo(0)
         sideScrollState.scrollTo(0)
+        leftWingScrollState.scrollTo(0)
     }
     val artistState = rememberSpatialArtistState(illust, pixivUseCases, onMessage)
 
@@ -273,8 +262,8 @@ internal fun SpatialAdaptiveInspector(
                 expandX = expandX.value,
                 expandY = expandY.value,
                 flipProgress = flipProgress.value,
-                hoverPeekX = hoverPeekX,
-                hoverPeekY = hoverPeekY,
+                hoverPeekX = 0f,
+                hoverPeekY = 0f,
                 isCompactScreen = isCompact,
                 isMultiPage = isMultiPage,
                 thumbnailBarHeight = thumbnailBarHeight
@@ -481,7 +470,8 @@ internal fun SpatialAdaptiveInspector(
                             // 空间详情页已配备底部/侧栏缩略图列，隐藏轮播图左下角冗余指示点
                             showPageDots = false
                         )
-                        LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
+                        // 弹出模式快捷工具条覆盖层已注释停用
+                        // LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
                     }
                 }
 
@@ -538,20 +528,27 @@ internal fun SpatialAdaptiveInspector(
                     }
                 }
 
-                // 层 4：Y 轴底部信息面板（初见即利用剩余空间展示，上滑/下拉翻折连续扩张）
+                // 层 4：Y 轴底部便当区（超宽横图在宽屏 >= 680dp 下去掉外层大矩形壳，直接以无外框双列独立浮卡呈现）
                 if (geom.bottomPanelRect.height > 2f) {
                     val panelH = geom.bottomPanelRect.height.dp
                     val panelW = geom.bottomPanelRect.width.dp
+                    val useTwoColumnBento = panelW >= 680.dp
+                    val framelessBottomBento = useTwoColumnBento && !isCompact
                     val panelCorner by animateDpAsState(
-                        targetValue = if (geom.stage == ImagePresentationStage.THUMBNAIL) 24.dp else 28.dp,
+                        targetValue = if (geom.stage == ImagePresentationStage.THUMBNAIL) 24.dp else 26.dp,
                         animationSpec = motionScheme.fastSpatialSpec(),
                         label = "spatial_bottom_corner"
                     )
                     Surface(
-                        shape = RoundedCornerShape(topStart = panelCorner, topEnd = panelCorner),
-                        color = colorScheme.surfaceContainerLow,
-                        tonalElevation = 3.dp,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.20f)),
+                        shape = RoundedCornerShape(
+                            topStart = panelCorner,
+                            topEnd = panelCorner,
+                            bottomStart = if (useTwoColumnBento) 22.dp else 0.dp,
+                            bottomEnd = if (useTwoColumnBento) 22.dp else 0.dp
+                        ),
+                        color = if (framelessBottomBento) Color.Transparent else colorScheme.surfaceContainerLow.copy(alpha = 0.96f),
+                        tonalElevation = if (framelessBottomBento) 0.dp else 3.dp,
+                        border = if (framelessBottomBento) null else BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
                         modifier = Modifier
                             .offset {
                                 IntOffset(
@@ -560,10 +557,9 @@ internal fun SpatialAdaptiveInspector(
                                 )
                             }
                             .size(width = panelW, height = panelH)
-                            .hoverable(bottomResidualInteraction)
+                            .padding(horizontal = if (useTwoColumnBento) 10.dp else 0.dp, vertical = if (useTwoColumnBento) 4.dp else 0.dp)
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // 顶部极简握把 + 交互提示（底部区域支持右滑开侧栏、上滑展开更多）
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -595,12 +591,9 @@ internal fun SpatialAdaptiveInspector(
                                 )
                             }
 
-                            // 多图未翻折时，缩略图条紧凑嵌在底部信息区顶部，不再浪费屏幕空间
                             if (isMultiPage && geom.thumbnailDockAlpha < 0.45f) {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     ExpressiveDetailThumbnailStrip(
@@ -614,78 +607,88 @@ internal fun SpatialAdaptiveInspector(
                                 }
                             }
 
+                            val hasAmpleBottomSpace = geom.bottomPanelRect.height >= 340f || geom.stage == ImagePresentationStage.THUMBNAIL
+                            val heroBlock: @Composable () -> Unit = {
+                                SpatialBentoCard {
+                                    SpatialActionAndHeroBlock(
+                                        illust = illust, bookmarked = bookmarked, isWatchLater = isWatchLater,
+                                        resolvedSeries = resolvedSeries, settings = settings, spotlightContext = spotlightContext,
+                                        showCompactHeader = geom.stage != ImagePresentationStage.THUMBNAIL || isMultiPage,
+                                        artistFollowed = artistState.followed, followBusy = artistState.followBusy,
+                                        onToggleFollowArtist = artistState.onToggleFollow, onOpenArtist = onOpenArtist,
+                                        onOpenSeries = onOpenSeries, onBookmark = onBookmark, onDownload = onDownload,
+                                        onUpdateSettings = onUpdateSettings, onOpenFileWithProgram = onOpenFileWithProgram,
+                                        onMessage = onMessage
+                                    )
+                                }
+                            }
+                            val tagsBlock: @Composable () -> Unit = {
+                                SpatialBentoCard { PtiloSelectionContainer { InspectorTagsModule(illust, detailTags, onTagClick, initialExpanded = true) } }
+                            }
+                            val commentsBlock: @Composable () -> Unit = {
+                                SpatialBentoCard { PtiloSelectionContainer { InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments) } }
+                            }
+                            val artistWorksBlock: @Composable () -> Unit = {
+                                if (pixivUseCases != null) {
+                                    SpatialBentoCard {
+                                        PtiloDisableSelection {
+                                            SpatialArtistWorksStrip(
+                                                authorName = illust.authorName, works = artistState.works, status = artistState.status,
+                                                settings = settings, onSelectWork = onSelectRelated, onOpenArtist = onOpenArtist,
+                                                onRetry = artistState.onRetryWorks
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            val relatedBlock: @Composable () -> Unit = {
+                                SpatialBentoCard {
+                                    PtiloDisableSelection {
+                                        InspectorRelatedPreview(
+                                            items = relatedItems, status = relatedStatus, settings = settings,
+                                            availableHeight = if (hasAmpleBottomSpace) 240.dp else 130.dp,
+                                            onSelect = onSelectRelated, onRetry = onRetryRelated,
+                                            showTitle = true, initialExpanded = hasAmpleBottomSpace
+                                        )
+                                    }
+                                }
+                            }
+
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
                                     .verticalScroll(bottomScrollState)
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                SpatialActionAndHeroBlock(
-                                    illust = illust,
-                                    bookmarked = bookmarked,
-                                    isWatchLater = isWatchLater,
-                                    resolvedSeries = resolvedSeries,
-                                    settings = settings,
-                                    spotlightContext = spotlightContext,
-                                    showCompactHeader = geom.stage != ImagePresentationStage.THUMBNAIL || isMultiPage,
-                                    artistFollowed = artistState.followed,
-                                    followBusy = artistState.followBusy,
-                                    onToggleFollowArtist = artistState.onToggleFollow,
-                                    onOpenArtist = onOpenArtist,
-                                    onOpenSeries = onOpenSeries,
-                                    onBookmark = onBookmark,
-                                    onDownload = onDownload,
-                                    onUpdateSettings = onUpdateSettings,
-                                    onOpenFileWithProgram = onOpenFileWithProgram,
-                                    onMessage = onMessage
-                                )
-
-                                if (flipProgress.value > 0.35f) {
-                                    PtiloSelectionContainer {
-                                        InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
-                                    }
-                                    PtiloSelectionContainer {
-                                        InspectorTagsModule(illust, detailTags, onTagClick, initialExpanded = true)
-                                    }
-                                } else {
-                                    PtiloSelectionContainer {
-                                        InspectorTagsModule(illust, detailTags, onTagClick, initialExpanded = true)
-                                    }
-                                    PtiloSelectionContainer {
-                                        InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
-                                    }
-                                }
-
-                                if (expandX.value < 0.25f) {
-                                    val hasAmpleBottomSpace = geom.bottomPanelRect.height >= 340f || geom.stage == ImagePresentationStage.THUMBNAIL
-                                    if (hasAmpleBottomSpace && pixivUseCases != null) {
-                                        PtiloDisableSelection {
-                                            SpatialArtistWorksStrip(
-                                                authorName = illust.authorName,
-                                                works = artistState.works,
-                                                status = artistState.status,
-                                                settings = settings,
-                                                onSelectWork = onSelectRelated,
-                                                onOpenArtist = onOpenArtist,
-                                                onRetry = artistState.onRetryWorks
-                                            )
+                                if (useTwoColumnBento) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            heroBlock()
+                                            if (expandX.value < 0.25f) {
+                                                SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
+                                                artistWorksBlock()
+                                            }
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            tagsBlock()
+                                            commentsBlock()
+                                            if (expandX.value < 0.25f) relatedBlock()
                                         }
                                     }
-                                    PtiloDisableSelection {
-                                        InspectorRelatedPreview(
-                                            items = relatedItems,
-                                            status = relatedStatus,
-                                            settings = settings,
-                                            availableHeight = if (hasAmpleBottomSpace) 260.dp else 116.dp,
-                                            onSelect = onSelectRelated,
-                                            onRetry = onRetryRelated,
-                                            showTitle = true,
-                                            initialExpanded = hasAmpleBottomSpace
-                                        )
+                                } else {
+                                    heroBlock()
+                                    if (flipProgress.value > 0.35f) { commentsBlock(); tagsBlock() } else { tagsBlock(); commentsBlock() }
+                                    if (expandX.value < 0.25f) {
+                                        if (hasAmpleBottomSpace) artistWorksBlock()
+                                        relatedBlock()
+                                        SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
                                     }
-                                    SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
                                 }
                                 Spacer(Modifier.height(52.dp))
                             }
@@ -693,172 +696,177 @@ internal fun SpatialAdaptiveInspector(
                     }
                 }
 
-                // 层 5：X 轴独立侧边面板（宽屏竖图默认停靠右侧；窄屏右滑展开铺满全宽并融合缩略图）
+                // 层 5：桌面端无外框自适应便当（方案 A 三栏翼式 / 方案 B 贴左双栏与单栏）+ 移动端/紧凑态 X 轴抽屉
+                val sideHeroBlock: @Composable () -> Unit = {
+                    SpatialBentoCard {
+                        SpatialActionAndHeroBlock(
+                            illust = illust, bookmarked = bookmarked, isWatchLater = isWatchLater,
+                            resolvedSeries = resolvedSeries, settings = settings, spotlightContext = spotlightContext,
+                            showCompactHeader = true, artistFollowed = artistState.followed, followBusy = artistState.followBusy,
+                            onToggleFollowArtist = artistState.onToggleFollow, onOpenArtist = onOpenArtist,
+                            onOpenSeries = onOpenSeries, onBookmark = onBookmark, onDownload = onDownload,
+                            onUpdateSettings = onUpdateSettings, onOpenFileWithProgram = onOpenFileWithProgram, onMessage = onMessage
+                        )
+                    }
+                }
+                val sideTagsBlock: @Composable () -> Unit = {
+                    SpatialBentoCard { PtiloSelectionContainer { InspectorTagsModule(illust, detailTags, onTagClick, initialExpanded = true) } }
+                }
+                val sideCommentsBlock: @Composable () -> Unit = {
+                    SpatialBentoCard { PtiloSelectionContainer { InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments) } }
+                }
+                val sideArtistWorksBlock: @Composable () -> Unit = {
+                    if (pixivUseCases != null) {
+                        SpatialBentoCard {
+                            PtiloDisableSelection {
+                                SpatialArtistWorksStrip(
+                                    authorName = illust.authorName, works = artistState.works, status = artistState.status,
+                                    settings = settings, onSelectWork = onSelectRelated, onOpenArtist = onOpenArtist,
+                                    onRetry = artistState.onRetryWorks
+                                )
+                            }
+                        }
+                    }
+                }
+                val sideRelatedBlock: @Composable () -> Unit = {
+                    SpatialBentoCard {
+                        PtiloDisableSelection {
+                            InspectorRelatedPreview(
+                                items = relatedItems, status = relatedStatus, settings = settings,
+                                availableHeight = 280.dp, onSelect = onSelectRelated, onRetry = onRetryRelated,
+                                showTitle = true, initialExpanded = true
+                            )
+                        }
+                    }
+                }
+                val sideMetadataBlock: @Composable () -> Unit = {
+                    SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
+                }
+                val sideMultiPageStrip: (@Composable () -> Unit)? = if (isMultiPage) {
+                    {
+                        SpatialBentoCard {
+                            ExpressiveDetailThumbnailStrip(
+                                pageUrls = urls, activePageIndex = activePageIndex, settings = settings,
+                                onSelectPage = onSelectPage, onOpenAllPages = { showAllPagesGallery = true },
+                                onOpenCustomization = { showThumbnailCustomizeDialog = true }
+                            )
+                        }
+                    }
+                } else null
+
+                // 方案 A 左翼（三栏翼式便当）
+                if (geom.bentoTopology == SpatialBentoTopology.FLANKING_THREE_COLUMN && geom.leftWingPanelRect.width > 2f) {
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(x = (geom.leftWingPanelRect.left * density.density).roundToInt(), y = 0) }
+                            .size(width = geom.leftWingPanelRect.width.dp, height = geom.leftWingPanelRect.height.dp)
+                    ) {
+                        SpatialFlankingLeftWing(
+                            scrollState = leftWingScrollState,
+                            heroBlock = sideHeroBlock,
+                            tagsBlock = sideTagsBlock,
+                            metadataBlock = sideMetadataBlock
+                        )
+                    }
+                }
+
                 if (geom.sidePanelRect.width > 2f) {
                     val sideW = geom.sidePanelRect.width.dp
                     val sideH = geom.sidePanelRect.height.dp
-                    val sideShape = when {
-                        geom.isSideFirstLayout -> RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
-                        isCompact && expandX.value > 0.85f -> RoundedCornerShape(0.dp)
-                        else -> RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
-                    }
-                    Surface(
-                        shape = sideShape,
-                        color = colorScheme.surfaceContainerLow,
-                        tonalElevation = 5.dp,
-                        border = if (!geom.isSideFirstLayout && isCompact && expandX.value > 0.85f) null else BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(x = (geom.sidePanelRect.left * density.density).roundToInt(), y = 0)
-                            }
-                            .size(width = sideW, height = sideH)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(sideScrollState)
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    when (geom.bentoTopology) {
+                        SpatialBentoTopology.FLANKING_THREE_COLUMN -> {
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(x = (geom.sidePanelRect.left * density.density).roundToInt(), y = 0) }
+                                    .size(width = sideW, height = sideH)
                             ) {
-                                Text(
-                                    text = if (geom.isSideFirstLayout) "作品详情" else "作者与属性",
-                                    style = typography.titleSmallEmphasized,
-                                    color = colorScheme.onSurface
+                                SpatialFlankingRightWing(
+                                    scrollState = sideScrollState,
+                                    showTopControls = showTopControls,
+                                    presentationStyle = presentationStyle,
+                                    sidebarSide = sidebarSide,
+                                    onChangeStyle = onChangeStyle,
+                                    onToggleCollapse = { scope.launch { expandX.animateTo(1f, spatialSpec) } },
+                                    onClose = onClose,
+                                    commentsBlock = sideCommentsBlock,
+                                    artistWorksBlock = sideArtistWorksBlock,
+                                    relatedBlock = sideRelatedBlock
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (geom.isSideFirstLayout && showTopControls) {
-                                        PtiloDisableSelection {
-                                            DetailStyleSwitcher(
-                                                presentationStyle = presentationStyle,
-                                                sidebarSide = sidebarSide,
-                                                onChangeStyle = onChangeStyle
-                                            )
-                                        }
-                                    }
-                                    FilledTonalIconButton(
-                                        onClick = {
-                                            scope.launch {
-                                                expandX.animateTo(if (geom.isSideFirstLayout) 1f else 0f, spatialSpec)
-                                            }
-                                        },
-                                        shapes = IconButtonDefaults.shapes(),
-                                        modifier = Modifier.size(30.dp)
-                                    ) {
-                                        Icon(
-                                            painterResource(Res.drawable.arrow_back),
-                                            contentDescription = "收起侧栏",
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .graphicsLayer { rotationZ = if (geom.isSideFirstLayout) 180f else 0f }
+                            }
+                        }
+                        SpatialBentoTopology.LEFT_HERO_DUAL_BENTO -> {
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(x = (geom.sidePanelRect.left * density.density).roundToInt(), y = 0) }
+                                    .size(width = sideW, height = sideH)
+                            ) {
+                                SpatialDualColumnRightBento(
+                                    leftColScrollState = leftWingScrollState,
+                                    rightColScrollState = sideScrollState,
+                                    showTopControls = showTopControls,
+                                    presentationStyle = presentationStyle,
+                                    sidebarSide = sidebarSide,
+                                    onChangeStyle = onChangeStyle,
+                                    onToggleCollapse = { scope.launch { expandX.animateTo(1f, spatialSpec) } },
+                                    onClose = onClose,
+                                    multiPageStripBlock = sideMultiPageStrip,
+                                    heroBlock = sideHeroBlock,
+                                    tagsBlock = sideTagsBlock,
+                                    metadataBlock = sideMetadataBlock,
+                                    commentsBlock = sideCommentsBlock,
+                                    artistWorksBlock = sideArtistWorksBlock,
+                                    relatedBlock = sideRelatedBlock
+                                )
+                            }
+                        }
+                        SpatialBentoTopology.LEFT_HERO_SINGLE_BENTO -> {
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(x = (geom.sidePanelRect.left * density.density).roundToInt(), y = 0) }
+                                    .size(width = sideW, height = sideH)
+                            ) {
+                                SpatialSingleColumnRightBento(
+                                    scrollState = sideScrollState,
+                                    showTopControls = showTopControls,
+                                    presentationStyle = presentationStyle,
+                                    sidebarSide = sidebarSide,
+                                    onChangeStyle = onChangeStyle,
+                                    onToggleCollapse = { scope.launch { expandX.animateTo(1f, spatialSpec) } },
+                                    onClose = onClose,
+                                    multiPageStripBlock = sideMultiPageStrip,
+                                    heroBlock = sideHeroBlock,
+                                    tagsBlock = sideTagsBlock,
+                                    commentsBlock = sideCommentsBlock,
+                                    artistWorksBlock = sideArtistWorksBlock,
+                                    relatedBlock = sideRelatedBlock,
+                                    metadataBlock = sideMetadataBlock
+                                )
+                            }
+                        }
+                        SpatialBentoTopology.STACKED_BOTTOM -> {
+                            SpatialCompactSideDrawer(
+                                scrollState = sideScrollState,
+                                isFullWidth = isCompact && expandX.value > 0.85f,
+                                onCollapse = { scope.launch { expandX.animateTo(0f, spatialSpec) } },
+                                thumbnailHeaderBlock = if (geom.thumbnailMergedIntoSidePanel && geom.thumbnailDockAlpha > 0.05f) {
+                                    {
+                                        SpatialThumbnailDockBar(
+                                            illust = illust, urls = urls, activePageIndex = activePageIndex, settings = settings,
+                                            onSelectPage = onSelectPage, onRestoreToFull = ::restoreToFull,
+                                            onOpenAllPages = { showAllPagesGallery = true },
+                                            onOpenCustomization = { showThumbnailCustomizeDialog = true },
+                                            modifier = Modifier.alpha(geom.thumbnailDockAlpha)
                                         )
                                     }
-                                    if (geom.isSideFirstLayout && showTopControls) {
-                                        FilledTonalIconButton(
-                                            onClick = onClose,
-                                            shapes = IconButtonDefaults.shapes(),
-                                            modifier = Modifier.size(30.dp)
-                                        ) {
-                                            Icon(
-                                                painterResource(Res.drawable.clear),
-                                                contentDescription = "关闭",
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 宽屏竖图右侧栏内嵌多图缩略图条（点击 1/N 可直接打开全部页面画廊）
-                            if (geom.isSideFirstLayout && isMultiPage) {
-                                ExpressiveDetailThumbnailStrip(
-                                    pageUrls = urls,
-                                    activePageIndex = activePageIndex,
-                                    settings = settings,
-                                    onSelectPage = onSelectPage,
-                                    onOpenAllPages = { showAllPagesGallery = true },
-                                    onOpenCustomization = { showThumbnailCustomizeDialog = true }
-                                )
-                            } else if (geom.thumbnailMergedIntoSidePanel && geom.thumbnailDockAlpha > 0.05f) {
-                                // 窄屏右滑展开时，图片直接变成缩略图条融进侧栏顶部，不单独站在黑边里
-                                SpatialThumbnailDockBar(
-                                    illust = illust,
-                                    urls = urls,
-                                    activePageIndex = activePageIndex,
-                                    settings = settings,
-                                    onSelectPage = onSelectPage,
-                                    onRestoreToFull = ::restoreToFull,
-                                    onOpenAllPages = { showAllPagesGallery = true },
-                                    onOpenCustomization = { showThumbnailCustomizeDialog = true },
-                                    modifier = Modifier.alpha(geom.thumbnailDockAlpha)
-                                )
-                            }
-
-                            SpatialActionAndHeroBlock(
-                                illust = illust,
-                                bookmarked = bookmarked,
-                                isWatchLater = isWatchLater,
-                                resolvedSeries = resolvedSeries,
-                                settings = settings,
-                                spotlightContext = spotlightContext,
-                                showCompactHeader = true,
-                                artistFollowed = artistState.followed,
-                                followBusy = artistState.followBusy,
-                                onToggleFollowArtist = artistState.onToggleFollow,
-                                onOpenArtist = onOpenArtist,
-                                onOpenSeries = onOpenSeries,
-                                onBookmark = onBookmark,
-                                onDownload = onDownload,
-                                onUpdateSettings = onUpdateSettings,
-                                onOpenFileWithProgram = onOpenFileWithProgram,
-                                onMessage = onMessage
+                                } else null,
+                                heroBlock = sideHeroBlock,
+                                artistWorksBlock = sideArtistWorksBlock,
+                                relatedBlock = sideRelatedBlock,
+                                metadataBlock = sideMetadataBlock,
+                                modifier = Modifier
+                                    .offset { IntOffset(x = (geom.sidePanelRect.left * density.density).roundToInt(), y = 0) }
+                                    .size(width = sideW, height = sideH)
                             )
-
-                            if (geom.isSideFirstLayout) {
-                                PtiloSelectionContainer {
-                                    InspectorTagsModule(illust, detailTags, onTagClick, initialExpanded = true)
-                                }
-                                PtiloSelectionContainer {
-                                    InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
-                                }
-                            }
-
-                            if (pixivUseCases != null) {
-                                PtiloDisableSelection {
-                                    SpatialArtistWorksStrip(
-                                        authorName = illust.authorName,
-                                        works = artistState.works,
-                                        status = artistState.status,
-                                        settings = settings,
-                                        onSelectWork = onSelectRelated,
-                                        onOpenArtist = onOpenArtist,
-                                        onRetry = artistState.onRetryWorks
-                                    )
-                                }
-                            }
-
-                            PtiloDisableSelection {
-                                InspectorRelatedPreview(
-                                    items = relatedItems,
-                                    status = relatedStatus,
-                                    settings = settings,
-                                    availableHeight = 280.dp,
-                                    onSelect = onSelectRelated,
-                                    onRetry = onRetryRelated,
-                                    showTitle = true,
-                                    initialExpanded = true
-                                )
-                            }
-
-                            SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
-                            Spacer(Modifier.height(48.dp))
                         }
                     }
                 }
@@ -877,36 +885,12 @@ internal fun SpatialAdaptiveInspector(
                     label = "collapsePillScale"
                 )
                 if (collapsePillAlpha > 0.01f) {
-                    Surface(
-                        onClick = { restoreToFull() },
-                        shape = CircleShape,
-                        color = colorScheme.primaryContainer,
-                        contentColor = colorScheme.onPrimaryContainer,
-                        tonalElevation = 6.dp,
-                        shadowElevation = 6.dp,
-                        border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.24f)),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 16.dp)
-                            .graphicsLayer {
-                                alpha = collapsePillAlpha
-                                scaleX = collapsePillScale
-                                scaleY = collapsePillScale
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                painterResource(Res.drawable.arrow_down),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text("回到原图", style = typography.labelLarge)
-                        }
-                    }
+                    SpatialUnifiedCollapsePill(
+                        alpha = collapsePillAlpha,
+                        scale = collapsePillScale,
+                        onRestoreToFull = ::restoreToFull,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
                 }
 
                 // 层 7：宽屏双栏收起侧栏后的右侧一键展开胶囊 + 非双栏态桌面右上角控制
@@ -960,7 +944,8 @@ internal fun SpatialAdaptiveInspector(
                 }
             }
         }
-        LocalDetailSpotlightToolbarBar.current?.invoke()
+        // 弹出模式底部快捷工具条已注释停用
+        // LocalDetailSpotlightToolbarBar.current?.invoke()
     }
 
     if (showAllPagesGallery && urls.size > 1) {
