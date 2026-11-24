@@ -1,6 +1,7 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
@@ -29,13 +30,16 @@ import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.PtiloSettings
@@ -206,19 +210,38 @@ private fun CompactSocialPostTile(
     onOpen: () -> Unit,
     onDownload: () -> Unit
 ) {
+    val highlightedDetailId by PtiloDetailHighlightStore.highlightedIllustId.collectAsState()
+    val isHighlighted = selected || (illust.id == highlightedDetailId)
+
     val mediaUrl = remember(illust.pageUrls, illust.previewUrl) { resolveIllustMediaUrls(illust).firstOrNull().orEmpty() }
     val containerColor by animateColorAsState(
-        targetValue = if (selected) colorScheme.secondaryContainer else colorScheme.surfaceContainerLow,
+        targetValue = if (isHighlighted) colorScheme.primaryContainer.copy(alpha = 0.35f) else colorScheme.surfaceContainerLow,
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "compactTileColor"
     )
+    val borderWidth by animateDpAsState(
+        targetValue = if (isHighlighted) 2.5.dp else 0.dp,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "compactTileBorderWidth"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isHighlighted) colorScheme.primary else Color.Transparent,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "compactTileBorderColor"
+    )
+    val tileBorder = remember(borderWidth, borderColor) {
+        if (borderWidth > 0.dp && borderColor.alpha > 0f) BorderStroke(borderWidth, borderColor) else null
+    }
     Surface(
-        onClick = onOpen,
-        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            PtiloDetailHighlightStore.markDetailEntered(illust.id)
+            onOpen()
+        },
+        modifier = Modifier.fillMaxWidth().zIndex(if (isHighlighted) 1f else 0f),
         shape = shapes.medium,
         color = containerColor,
-        contentColor = if (selected) colorScheme.onSecondaryContainer else colorScheme.onSurface,
-        border = if (selected) BorderStroke(1.dp, colorScheme.primary) else null
+        contentColor = if (isHighlighted) colorScheme.onPrimaryContainer else colorScheme.onSurface,
+        border = tileBorder
     ) {
         Column(
             Modifier.padding(TilePadding),

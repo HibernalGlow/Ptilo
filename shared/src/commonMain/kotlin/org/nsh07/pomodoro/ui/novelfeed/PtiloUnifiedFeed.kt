@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.PtiloAdaptiveSocialFeed
+import org.nsh07.pomodoro.ui.PtiloDetailHighlightStore
 import org.nsh07.pomodoro.ui.PtiloFeedProgressController
 import org.nsh07.pomodoro.ui.PtiloIllustFeedLayout
 import org.nsh07.pomodoro.ui.PtiloResumeProgressBanner
@@ -191,8 +192,12 @@ fun PtiloUnifiedFeedLayout(
 
             val renderIllustCard: @Composable (IllustSummaryDto) -> Unit = { illust ->
                 val selected = illust.id == selectedIllustId
-                val open = { onSelectIllust(illust) }
+                val open = {
+                    PtiloDetailHighlightStore.markDetailEntered(illust.id)
+                    onSelectIllust(illust)
+                }
                 val openPage = { index: Int ->
+                    PtiloDetailHighlightStore.markDetailEntered(illust.id)
                     settings.rememberSocialImagePage(illust.id, index)
                     open()
                 }

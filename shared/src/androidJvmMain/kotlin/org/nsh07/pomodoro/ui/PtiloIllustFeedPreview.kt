@@ -31,6 +31,18 @@ import org.ptilo.core.domain.SocialPostColumnMode
 @Composable
 private fun MasonryFeedPreview() = FeedPreview(FeedLayoutMode.MASONRY)
 
+@Preview(name = "Illustrations · masonry highlight · 360dp narrow", widthDp = 360, heightDp = 800)
+@Composable
+private fun MasonryHighlightNarrowPreview() = FeedPreview(FeedLayoutMode.MASONRY, dark = false)
+
+@Preview(name = "Illustrations · social highlight · 400x890 mobile baseline", widthDp = 400, heightDp = 890)
+@Composable
+private fun SocialHighlightMobilePreview() = FeedPreview(FeedLayoutMode.SOCIAL, dark = false)
+
+@Preview(name = "Illustrations · social highlight · dark", widthDp = 400, heightDp = 890)
+@Composable
+private fun SocialHighlightDarkPreview() = FeedPreview(FeedLayoutMode.SOCIAL, dark = true)
+
 @Preview(name = "Illustrations · grid media · light", widthDp = 412, heightDp = 840)
 @Composable
 private fun SocialGridFeedPreview() = FeedPreview(FeedLayoutMode.SOCIAL, multiFirst = true)
