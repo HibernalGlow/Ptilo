@@ -63,6 +63,7 @@ data class ArtworkDetailSettings(
     val mobileSpotlightProfile: DetailSpotlightProfile? = null,
     val desktopSpotlightProfile: DetailSpotlightProfile? = null,
     val danmaku: DanmakuSettings = DanmakuSettings(),
+    val thumbnailBar: DetailThumbnailBarSettings = DetailThumbnailBarSettings(),
 ) {
     fun spotlightProfile(platform: DockPlatform): DetailSpotlightProfile = when (platform) {
         DockPlatform.MOBILE -> mobileSpotlightProfile
@@ -147,3 +148,36 @@ data class FeedPresentationSettings(
     val mergeSingleImagePosts: Boolean = false,
     val socialFeedMinWidthDp: Int = 460,
 )
+
+@Serializable
+enum class ThumbnailPageIndicatorPosition(val displayName: String) {
+    RIGHT("右侧（默认）"),
+    LEFT("左侧"),
+}
+
+@Serializable
+enum class ThumbnailStripContainerStyle(val displayName: String) {
+    CAPSULE("悬浮胶囊"),
+    ROUNDED_CARD("圆角卡片"),
+    TRANSLUCENT_GLASS("毛玻璃浮层"),
+    SEAMLESS_FLAT("极简无底色"),
+}
+
+@Serializable
+enum class ThumbnailItemShape(val displayName: String) {
+    EXPRESSIVE_MORPH("动态超椭圆形变"),
+    CIRCLE("统一柔圆"),
+    ROUNDED_SQUARE("统一圆角方块"),
+}
+
+@Serializable
+data class DetailThumbnailBarSettings(
+    val indicatorPosition: ThumbnailPageIndicatorPosition = ThumbnailPageIndicatorPosition.RIGHT,
+    val containerStyle: ThumbnailStripContainerStyle = ThumbnailStripContainerStyle.CAPSULE,
+    val itemShape: ThumbnailItemShape = ThumbnailItemShape.EXPRESSIVE_MORPH,
+    val thumbnailSizeDp: Int = 40,
+    val maxVisibleThumbnails: Int = 0,
+    val showPageIndicator: Boolean = true,
+    val enableSpringMorph: Boolean = true,
+)
+

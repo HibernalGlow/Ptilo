@@ -26,6 +26,7 @@ import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.language
 import tomato.shared.generated.resources.palette
+import tomato.shared.generated.resources.style
 import tomato.shared.generated.resources.view_day
 
 // DetailPaneScaffold 与 ExpressiveSwitchItem 已迁入 shared/commonMain/PtiloSettingsComponents.kt 供全端复用。
@@ -45,8 +46,9 @@ internal fun AppearanceSettingsDetailPane(
         listOf(
             SettingJumpSection("界面语言", 0, Res.drawable.language),
             SettingJumpSection("作品详情展开方式", 1, Res.drawable.view_day),
-            SettingJumpSection("弹幕与多源样式", 3, Res.drawable.bolt),
-            SettingJumpSection("Expressive 形状系统", 6, Res.drawable.palette)
+            SettingJumpSection("缩略图底栏外观", 2, Res.drawable.style),
+            SettingJumpSection("弹幕与多源样式", 4, Res.drawable.bolt),
+            SettingJumpSection("Expressive 形状系统", 7, Res.drawable.palette)
         )
     }
     DetailPaneScaffold(
@@ -82,7 +84,7 @@ internal fun AppearanceSettingsDetailPane(
                     }
                 },
                 colors = listItemColors,
-                shapes = segmentedListItemShapes(0, 2)
+                shapes = segmentedListItemShapes(0, 3)
             )
         }
         // 1
@@ -384,7 +386,26 @@ internal fun AppearanceSettingsDetailPane(
                     }
                 },
                 colors = listItemColors,
-                shapes = segmentedListItemShapes(1, 2)
+                shapes = segmentedListItemShapes(1, 3)
+            )
+        }
+        // 2
+        item {
+            SegmentedListItem(
+                onClick = {},
+                leadingContent = { Icon(painterResource(Res.drawable.style), contentDescription = null) },
+                content = { Text("多图缩略图底栏外观与细节") },
+                supportingContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        Text("自定义数字角标位置（默认居右更顺手）、缩略图尺寸与数量、容器与形状形变风格，支持详情页快速调出")
+                        PtiloThumbnailBarSettingsEditor(
+                            settings = settings,
+                            onUpdateSettings = onUpdateSettings
+                        )
+                    }
+                },
+                colors = listItemColors,
+                shapes = segmentedListItemShapes(2, 3)
             )
         }
 

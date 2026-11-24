@@ -558,6 +558,7 @@ internal fun SpatialThumbnailDockBar(
     onSelectPage: (Int) -> Unit,
     onRestoreToFull: () -> Unit,
     onOpenAllPages: (() -> Unit)? = null,
+    onOpenCustomization: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (urls.size > 1) {
@@ -572,6 +573,7 @@ internal fun SpatialThumbnailDockBar(
                 settings = settings,
                 onSelectPage = onSelectPage,
                 onOpenAllPages = onOpenAllPages,
+                onOpenCustomization = onOpenCustomization,
                 modifier = Modifier.weight(1f)
             )
             FilledTonalButton(

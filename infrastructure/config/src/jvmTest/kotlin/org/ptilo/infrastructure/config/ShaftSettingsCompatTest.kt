@@ -120,6 +120,33 @@ class ShaftSettingsCompatTest {
     }
 
     @Test
+    fun testThumbnailBarSettingsRoundTrip() {
+        val custom = PtiloSettings(
+            artworkDetail = ArtworkDetailSettings(
+                thumbnailBar = org.ptilo.core.domain.DetailThumbnailBarSettings(
+                    indicatorPosition = org.ptilo.core.domain.ThumbnailPageIndicatorPosition.RIGHT,
+                    containerStyle = org.ptilo.core.domain.ThumbnailStripContainerStyle.ROUNDED_CARD,
+                    itemShape = org.ptilo.core.domain.ThumbnailItemShape.CIRCLE,
+                    thumbnailSizeDp = 48,
+                    maxVisibleThumbnails = 7,
+                    showPageIndicator = true,
+                    enableSpringMorph = false,
+                )
+            )
+        )
+        val exported = ShaftSettingsCompat.exportToJson(custom)
+        val imported = ShaftSettingsCompat.importFromJson(exported).settings
+        val bar = imported.thumbnailBar
+        assertEquals(org.ptilo.core.domain.ThumbnailPageIndicatorPosition.RIGHT, bar.indicatorPosition)
+        assertEquals(org.ptilo.core.domain.ThumbnailStripContainerStyle.ROUNDED_CARD, bar.containerStyle)
+        assertEquals(org.ptilo.core.domain.ThumbnailItemShape.CIRCLE, bar.itemShape)
+        assertEquals(48, bar.thumbnailSizeDp)
+        assertEquals(7, bar.maxVisibleThumbnails)
+        assertTrue(bar.showPageIndicator)
+        assertFalse(bar.enableSpringMorph)
+    }
+
+    @Test
     fun testBusinessTogglesAndExternalProgramsSurviveRoundTrip() {
         val custom = PtiloSettings(
             browsing = BrowsingSettings(filterMutedInFeeds = true),
