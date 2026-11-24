@@ -62,7 +62,7 @@ internal fun FavoriteTagsWidget(
                     initialSelectionMode = initialSelectedTags.isNotEmpty(),
                     initialSelectedTags = initialSelectedTags,
                     sectionTitle = "收藏标签",
-                    maxExpandedHeight = 162.dp,
+                    maxExpandedHeight = null,
                     batchActions = batchActions
                 )
             }
