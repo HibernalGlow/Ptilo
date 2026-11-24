@@ -420,7 +420,9 @@ class PixivAppApiClient(
             append("$apiHost/v1/user/bookmarks/illust?user_id=$userId&restrict=$restrict")
             if (tag.isNotBlank()) append("&tag=${java.net.URLEncoder.encode(tag, "UTF-8")}")
         }
-        parseIllustList(getJson(settings, url))
+        val response = getJson(settings, url)
+        require(response["illusts"] is JsonArray) { "插画收藏列表缺失" }
+        parseIllustList(response)
     }
 
     override suspend fun getUserBookmarkNovelsByTag(
@@ -434,7 +436,9 @@ class PixivAppApiClient(
             append("$apiHost/v1/user/bookmarks/novel?user_id=$userId&restrict=$restrict")
             if (tag.isNotBlank()) append("&tag=${java.net.URLEncoder.encode(tag, "UTF-8")}")
         }
-        parseNovelList(getJson(settings, url))
+        val response = getJson(settings, url)
+        require(response["novels"] is JsonArray) { "小说收藏列表缺失" }
+        parseNovelList(response)
     }
 
     override suspend fun getNovelMarkers(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {
@@ -751,6 +755,11 @@ class PixivAppApiClient(
                 isRegistered = t["is_registered"]?.jsonPrimitive?.booleanOrNull ?: false
             )
         }
+    }
+
+    override suspend fun getBookmarkSyncState(settings: PtiloSettings, type: String, id: Long) = withContext(Dispatchers.IO) {
+        require(type == "illust" || type == "novel")
+        parseBookmarkSyncState(getJson(settings, "$apiHost/v2/$type/bookmark/detail?${type}_id=$id"))
     }
 
     override suspend fun getWatchlistManga(settings: PtiloSettings, cursor: String?) = withContext(Dispatchers.IO) {

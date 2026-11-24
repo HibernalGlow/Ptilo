@@ -186,6 +186,8 @@ interface PixivGateway {
         emptyList()
     suspend fun getNovelBookmarkDetailTags(settings: PtiloSettings, novelId: Long): List<org.ptilo.core.contracts.BookmarkTagDto> =
         emptyList()
+    suspend fun getBookmarkSyncState(settings: PtiloSettings, type: String, id: Long): BookmarkSyncState =
+        error("当前 Pixiv 网关不支持安全读取收藏状态")
     suspend fun getWatchlistManga(settings: PtiloSettings, cursor: String? = null): PagedItems<org.ptilo.core.contracts.WatchlistSeriesDto> =
         PagedItems(emptyList())
     suspend fun getWatchlistNovel(settings: PtiloSettings, cursor: String? = null): PagedItems<org.ptilo.core.contracts.WatchlistSeriesDto> =

@@ -24,6 +24,8 @@ dependencies {
     implementation(project(":plugins:ptilo-host"))
     implementation(project(":mcp"))
 
+    implementation(libs.filekit.core)
+    implementation(libs.sqlite.jdbc)
     implementation(libs.clikt)
     implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit4)

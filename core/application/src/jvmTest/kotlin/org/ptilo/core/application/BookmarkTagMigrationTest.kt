@@ -9,6 +9,7 @@ import org.ptilo.core.contracts.ErrorCode
 import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.contracts.UserDetailDto
+import org.ptilo.core.domain.BookmarkSyncState
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.AccountSession
 import org.ptilo.core.domain.BrowseHistoryEntry
@@ -17,6 +18,7 @@ import org.ptilo.core.domain.NovelContent
 import org.ptilo.core.domain.PagedItems
 import org.ptilo.core.domain.PixivGateway
 import org.ptilo.core.domain.PixivIllust
+import org.ptilo.core.domain.PixivTag
 import org.ptilo.core.domain.PixivNovel
 import org.ptilo.core.domain.PixivUser
 import org.ptilo.core.domain.PtiloSettings
@@ -36,6 +38,14 @@ class BookmarkTagMigrationTest {
         val writes = mutableListOf<Write>()
         var lastListCall: Pair<String, String>? = null
         var failWriteFor: Long? = null
+        var failList = false
+        var repeatCursor = false
+
+        override suspend fun getBookmarkSyncState(settings: PtiloSettings, type: String, id: Long): BookmarkSyncState {
+            val scope = if (type == "illust") taggedIllusts.entries.first { (_, works) -> works.any { it.id == id } }.key.scope
+                else taggedNovels.entries.first { (_, works) -> works.any { it.id == id } }.key.scope
+            return BookmarkSyncState(scope, detailTags[id].orEmpty().filter { it.isRegistered }.map { it.name })
+        }
 
         fun addIllust(id: Long, scope: String, tag: String, tags: List<String>) {
             taggedIllusts.getOrPut(ByTagKey(scope, tag)) { mutableListOf() }
@@ -52,8 +62,9 @@ class BookmarkTagMigrationTest {
         override suspend fun getUserBookmarkIllustsByTag(
             settings: PtiloSettings, userId: Long, restrict: String, tag: String, cursor: String?
         ): PagedItems<PixivIllust> {
+            if (failList) error("list failed")
             lastListCall = restrict to tag
-            return PagedItems(taggedIllusts[ByTagKey(restrict, tag)].orEmpty())
+            return PagedItems(taggedIllusts[ByTagKey(restrict, tag)].orEmpty(), if (repeatCursor) "loop" else null)
         }
 
         override suspend fun getUserBookmarkNovelsByTag(
@@ -232,4 +243,58 @@ class BookmarkTagMigrationTest {
         assertEquals(ErrorCode.INVALID_ARGUMENT, useCases.migrateBookmarkTag(" ").error?.code)
         assertEquals(ErrorCode.INVALID_ARGUMENT, useCases.migrateBookmarkTag("old", newTag = "old").error?.code)
     }
+    @Test
+    fun favoriteSyncPreviewAndApplyPreserveExistingTagsAcrossScopesAndTypes() = runBlocking {
+        val gateway = MigrationFakeGateway()
+        gateway.taggedIllusts[ByTagKey("public", "")] = mutableListOf(
+            PixivIllust(id = 1, title = "one", tags = listOf(PixivTag("Cat"), PixivTag("night")))
+        )
+        gateway.taggedNovels[ByTagKey("private", "")] = mutableListOf(
+            PixivNovel(id = 2, title = "two", tags = listOf(PixivTag("cat")))
+        )
+        gateway.detailTags[1] = listOf(BookmarkTagDto("keep", isRegistered = true), BookmarkTagDto("night", isRegistered = true), BookmarkTagDto("CAT"))
+        gateway.detailTags[2] = listOf(BookmarkTagDto("other", isRegistered = true))
+        val cases = useCases(gateway)
+        val favorites = listOf(" #CAT ", "night", "unmatched")
+        val preview = cases.syncFavoriteTagsToBookmarks(favorites, "all", "all", false, 0).data!!
+        assertEquals(2, preview.scanned)
+        assertEquals(2, preview.changes.size)
+        assertEquals(listOf("unmatched"), preview.unmatchedTags)
+        assertEquals(listOf("CAT"), preview.changes.first().addTags)
+        assertTrue(gateway.writes.isEmpty())
+        val applied = cases.syncFavoriteTagsToBookmarks(favorites, "all", "all", true, 0)
+        assertTrue(applied.ok)
+        assertEquals(2, applied.data!!.updated)
+        assertEquals(listOf("keep", "night", "CAT"), gateway.writes.first().tags)
+        assertEquals("private", gateway.writes.last().restrict)
+        assertEquals(listOf("other", "CAT"), gateway.writes.last().tags)
+    }
+
+    @Test
+    fun favoriteSyncStopsBeforeWritesOnScanFailureOrCursorCycle() = runBlocking {
+        val gateway = MigrationFakeGateway()
+        gateway.taggedIllusts[ByTagKey("public", "")] = mutableListOf(PixivIllust(id = 1, tags = listOf(PixivTag("cat"))))
+        gateway.failList = true
+        assertTrue(!useCases(gateway).syncFavoriteTagsToBookmarks(listOf("cat"), "all", "all", true, 0).ok)
+        gateway.failList = false
+        gateway.repeatCursor = true
+        assertTrue(!useCases(gateway).syncFavoriteTagsToBookmarks(listOf("cat"), "illust", "public", true, 0).ok)
+        assertTrue(gateway.writes.isEmpty())
+    }
+
+    @Test
+    fun favoriteSyncReportsPartialFailures() = runBlocking {
+        val gateway = MigrationFakeGateway()
+        gateway.taggedIllusts[ByTagKey("public", "")] = mutableListOf(
+            PixivIllust(id = 1, tags = listOf(PixivTag("cat"))),
+            PixivIllust(id = 2, tags = listOf(PixivTag("cat")))
+        )
+        gateway.failWriteFor = 1
+        val response = useCases(gateway).syncFavoriteTagsToBookmarks(listOf("cat"), "illust", "public", true, 0)
+        assertTrue(!response.ok)
+        assertEquals(1, response.data!!.updated)
+        assertEquals(1, response.data!!.failures.size)
+        assertEquals(2L, gateway.writes.single().id)
+    }
+
 }

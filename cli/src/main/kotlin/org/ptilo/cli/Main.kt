@@ -131,7 +131,7 @@ fun buildPtiloCli(storage: () -> PtiloStorageProvider = { JvmPtiloStorageProvide
     BookmarksCommand().subcommands(
         BookmarksListCommand(),
         BookmarksTagsCommand(),
-        BookmarksTagCommand().subcommands(BookmarksTagRenameCommand(), BookmarksTagDeleteCommand()),
+        BookmarksTagCommand().subcommands(BookmarksTagRenameCommand(), BookmarksTagDeleteCommand(), BookmarksTagSyncFavoritesCommand()),
         BookmarksAddCommand(),
         BookmarksRemoveCommand()
     ),
