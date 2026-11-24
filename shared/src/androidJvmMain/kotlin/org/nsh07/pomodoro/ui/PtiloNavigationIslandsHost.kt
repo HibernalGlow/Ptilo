@@ -54,6 +54,10 @@ internal fun PtiloSidebarOverlay(
             { workspaceManager.dismissWorkspace(it) },
         )
     }
+    val pulseHubHost = LocalPulseHubHost.current
+    val pulseHubSlot: (@Composable (Boolean, Modifier) -> Unit)? = pulseHubHost?.let { host ->
+        { expanded, mod -> PtiloDesktopSidebarPulseHub(host = host, expanded = expanded, modifier = mod) }
+    }
     val quickActionsSlot: @Composable (Boolean) -> Unit = { expanded ->
         SidebarQuickActions(
             activeTab = activeTab,
@@ -81,6 +85,7 @@ internal fun PtiloSidebarOverlay(
             onOpenDockCustomize = onOpenDockCustomize,
             workspaceBubbleSlot = workspaceBubbleSlot,
             quickActionsSlot = quickActionsSlot,
+            pulseHubSlot = pulseHubSlot,
             modifier = Modifier.zIndex(8f),
         )
 
@@ -99,6 +104,7 @@ internal fun PtiloSidebarOverlay(
                 onOpenDockCustomize = onOpenDockCustomize,
                 workspaceBubbleSlot = workspaceBubbleSlot,
                 quickActionsSlot = quickActionsSlot,
+                pulseHubSlot = pulseHubSlot,
             )
         }
     }

@@ -227,7 +227,15 @@ fun PtiloMainTopBar(
             }
         }
 
-        if (showTopSearch) {
+        val pulseHubHost = LocalPulseHubHost.current
+        val canHostMobilePulse = isPhone && !effectiveSidebar && !showBackButton && subPageTitle == null
+        val activePulseCard = if (canHostMobilePulse) pulseHubHost?.currentCard() else null
+        val showMobilePulsePill = canHostMobilePulse && activePulseCard != null
+        val collapseSearchToButton = showTopSearch && showMobilePulsePill && settings.navigation.pulseHubMobileCollapseSearchToButton
+        val stackTightButtons = showMobilePulsePill && settings.navigation.pulseHubMobileStackButtonsWhenTight &&
+            (this@BoxWithConstraints.maxWidth < 430.dp || actionCount + (if (hasActiveWorkspaceBubble) 1 else 0) >= 3)
+
+        if (showTopSearch && !collapseSearchToButton) {
             val searchIconShape = rememberRoleMorphShape(
                 role = ExpressiveShapeRole.MEDIA_ACCENT,
                 groupKey = "topbar_search_icon",
@@ -284,7 +292,29 @@ fun PtiloMainTopBar(
                 }
             }
         } else {
-            Spacer(Modifier.weight(1f))
+            if (collapseSearchToButton) {
+                PtiloExpressiveIconAction(
+                    icon = Res.drawable.query_stats,
+                    contentDescription = "搜索",
+                    tooltipText = "搜索",
+                    onClick = onOpenSearchPage,
+                    size = 40.dp,
+                    iconSize = 18.dp,
+                    containerColor = colorScheme.surfaceContainerHigh,
+                    contentColor = colorScheme.onPrimaryContainer,
+                    morphGroupKey = "topbar_search_collapsed"
+                )
+            }
+            if (showMobilePulsePill && pulseHubHost != null && activePulseCard != null) {
+                PtiloMobileTopBarPulsePill(
+                    host = pulseHubHost,
+                    card = activePulseCard,
+                    onOpenSettings = onOpenSettings,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
         }
 
         if (isDesktop && snackbarMessage != null) {
@@ -303,57 +333,79 @@ fun PtiloMainTopBar(
         // 侧栏存在时这些操作已合并进侧栏底部，顶栏不再重复显示。
         val hasGroupedActions = !effectiveSidebar &&
             (settings.navigation.topBarShowQuickReview || settings.navigation.topBarShowSync || settings.topBarShowDownloads || settings.topBarShowSettings)
-        if (hasGroupedActions) {
-            PtiloExpressiveActionGroup {
-                var actionIndex = 0
-                if (settings.navigation.topBarShowQuickReview) {
-                    TopBarExpressiveIconAction(
-                        icon = Res.drawable.play,
-                        label = strings.tabQuickReview,
-                        selected = activeTab == PtiloTab.QUICK_REVIEW,
-                        badgeCount = 0,
-                        morphIndex = actionIndex++,
-                        onClick = onOpenQuickReview
-                    )
-                }
+        val compactActions = if (hasGroupedActions) buildList {
+            if (settings.navigation.topBarShowQuickReview) {
+                add(TopBarCompactActionItem(Res.drawable.play, strings.tabQuickReview, activeTab == PtiloTab.QUICK_REVIEW, 0, onOpenQuickReview))
+            }
+            if (settings.navigation.topBarShowSync) {
+                add(TopBarCompactActionItem(Res.drawable.backup, if (isSyncing) "同步中…" else "立即同步", isSyncing, 0, onTriggerSync))
+            }
+            if (settings.topBarShowDownloads) {
+                add(TopBarCompactActionItem(Res.drawable.download, strings.tabDownloads, activeTab == PtiloTab.DOWNLOADS || activeDownloadCount > 0, activeDownloadCount, onOpenDownloads))
+            }
+            if (settings.topBarShowSettings) {
+                add(TopBarCompactActionItem(if (activeTab == PtiloTab.SETTINGS) Res.drawable.settings_filled else Res.drawable.settings, strings.tabSettings, activeTab == PtiloTab.SETTINGS, 0, onOpenSettings))
+            }
+        } else emptyList()
 
-                if (settings.navigation.topBarShowSync) {
-                    TopBarExpressiveIconAction(
-                        icon = Res.drawable.backup,
-                        label = if (isSyncing) "同步中…" else "立即同步",
-                        selected = isSyncing,
-                        badgeCount = 0,
-                        morphIndex = actionIndex++,
-                        onClick = onTriggerSync
-                    )
-                }
+        if (stackTightButtons && compactActions.isNotEmpty()) {
+            PtiloMobileTopBarStackedActions(
+                actions = compactActions,
+                workspaceBubbleSlot = workspaceBubbleSlot
+            )
+        } else {
+            if (hasGroupedActions) {
+                PtiloExpressiveActionGroup {
+                    var actionIndex = 0
+                    if (settings.navigation.topBarShowQuickReview) {
+                        TopBarExpressiveIconAction(
+                            icon = Res.drawable.play,
+                            label = strings.tabQuickReview,
+                            selected = activeTab == PtiloTab.QUICK_REVIEW,
+                            badgeCount = 0,
+                            morphIndex = actionIndex++,
+                            onClick = onOpenQuickReview
+                        )
+                    }
 
-                if (settings.topBarShowDownloads) {
-                    TopBarExpressiveIconAction(
-                        icon = Res.drawable.download,
-                        label = strings.tabDownloads,
-                        selected = activeTab == PtiloTab.DOWNLOADS || activeDownloadCount > 0,
-                        badgeCount = activeDownloadCount,
-                        morphIndex = actionIndex++,
-                        onClick = onOpenDownloads
-                    )
-                }
+                    if (settings.navigation.topBarShowSync) {
+                        TopBarExpressiveIconAction(
+                            icon = Res.drawable.backup,
+                            label = if (isSyncing) "同步中…" else "立即同步",
+                            selected = isSyncing,
+                            badgeCount = 0,
+                            morphIndex = actionIndex++,
+                            onClick = onTriggerSync
+                        )
+                    }
 
-                if (settings.topBarShowSettings) {
-                    TopBarExpressiveIconAction(
-                        icon = if (activeTab == PtiloTab.SETTINGS) Res.drawable.settings_filled else Res.drawable.settings,
-                        label = strings.tabSettings,
-                        selected = activeTab == PtiloTab.SETTINGS,
-                        badgeCount = 0,
-                        morphIndex = actionIndex++,
-                        onClick = onOpenSettings
-                    )
+                    if (settings.topBarShowDownloads) {
+                        TopBarExpressiveIconAction(
+                            icon = Res.drawable.download,
+                            label = strings.tabDownloads,
+                            selected = activeTab == PtiloTab.DOWNLOADS || activeDownloadCount > 0,
+                            badgeCount = activeDownloadCount,
+                            morphIndex = actionIndex++,
+                            onClick = onOpenDownloads
+                        )
+                    }
+
+                    if (settings.topBarShowSettings) {
+                        TopBarExpressiveIconAction(
+                            icon = if (activeTab == PtiloTab.SETTINGS) Res.drawable.settings_filled else Res.drawable.settings,
+                            label = strings.tabSettings,
+                            selected = activeTab == PtiloTab.SETTINGS,
+                            badgeCount = 0,
+                            morphIndex = actionIndex++,
+                            onClick = onOpenSettings
+                        )
+                    }
                 }
             }
-        }
 
-        if (workspaceBubbleSlot != null) {
-            workspaceBubbleSlot()
+            if (workspaceBubbleSlot != null) {
+                workspaceBubbleSlot()
+            }
         }
 
         if (settings.topBarShowAccount) {

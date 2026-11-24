@@ -330,8 +330,11 @@ fun rememberPtiloFeedProgressController(
         controller.loadInitialCheckpoint()
     }
 
-    DisposableEffect(controller) {
+    val pulseHubHost = LocalPulseHubHost.current
+    DisposableEffect(controller, pulseHubHost) {
+        pulseHubHost?.registerProgressController(controller)
         onDispose {
+            pulseHubHost?.unregisterProgressController(controller)
             controller.flushImmediately()
         }
     }

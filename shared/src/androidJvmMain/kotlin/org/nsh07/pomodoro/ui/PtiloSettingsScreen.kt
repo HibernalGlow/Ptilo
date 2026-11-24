@@ -60,6 +60,7 @@ internal enum class PtiloSettingSection(
     THEME(Res.drawable.palette),
     APPEARANCE(Res.drawable.view_day),
     NAVIGATION(Res.drawable.menu),
+    PULSE_HUB(Res.drawable.refresh),
     CARDS(Res.drawable.grid_view),
     READER(Res.drawable.bolt),
     BROWSE(Res.drawable.bookmark),
@@ -75,6 +76,7 @@ internal enum class PtiloSettingSection(
         THEME -> s.catThemeTitle
         APPEARANCE -> "外观与详情"
         NAVIGATION -> "导航与气泡"
+        PULSE_HUB -> "通知与脉搏中枢"
         CARDS -> "画框与卡片"
         READER -> "阅读器与操作"
         BROWSE -> "浏览与过滤"
@@ -91,6 +93,7 @@ internal enum class PtiloSettingSection(
         THEME -> s.catThemeSub
         APPEARANCE -> "界面语言、作品详情展开方式与 Expressive 形状动效"
         NAVIGATION -> "Dock 布局、Tab 排序、顶部标题栏、第三种气泡与手势"
+        PULSE_HUB -> "桌面侧栏中部通知、移动端顶栏微胶囊、搜索收拢与轮播卡片"
         CARDS -> "画框尺寸、信息元素、裁剪比例与推荐画师配置"
         READER -> "多图查看引擎、阅读方向、九宫格/轮盘操作绑定与小说阅读器"
         BROWSE -> "足迹历史、私密收藏与关注、已收藏过滤、瀑布流进度记忆、小说字数与评论过滤"
@@ -118,6 +121,7 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("自定义种子色 (HEX) 与配色风格", "自定义 HEX、MaterialKolor 风格与对比度", "hex seed color palette contrast 种子色 对比度", PtiloSettingSection.THEME, 9),
     SettingSearchEntry("精细画框与插画卡片设置", "瀑布流和信息流的卡片样式、标题、标签和叠层，以及画框尺寸与推荐画师刷新", "frame card tag overlay 画框 卡片 瀑布流 信息流 标题 标签 叠层 描边 间距 圆角 阴影 密度 推荐画师 刷新 缓存", PtiloSettingSection.CARDS, 0),
     SettingSearchEntry("Dock 与顶栏布局", "底部悬浮 Dock、左侧栏、Tab 排序与顶栏图标", "dock sidebar topbar 导航 侧栏 顶栏", PtiloSettingSection.NAVIGATION, 0),
+    SettingSearchEntry("通知与脉搏中枢", "桌面侧栏中部通知、移动端顶栏微胶囊、轮播时间与启用的组件开关", "pulse hub carousel interval widget sidebar topbar 通知 轮播 轮播时间 间隔 启用组件 组件 脉搏 侧栏 顶栏 恢复进度 堆叠", PtiloSettingSection.PULSE_HUB, 0),
     SettingSearchEntry(
         "第三种气泡（特殊界面）",
         "推荐画师、快速回顾、搜索与设置以特殊气泡打开及单实例复用",
@@ -450,6 +454,13 @@ fun PtiloSettingsScreen(
                         initialJumpItemIndex = pendingJumpIndex,
                         onUpdateSettings = onUpdateSettings,
                         onOpenDockCustomize = onOpenDockCustomize
+                    )
+
+                    PtiloSettingSection.PULSE_HUB -> PulseHubSettingsDetailPane(
+                        settings = settings,
+                        bottomPadding = bottomPadding,
+                        onBack = compactBack,
+                        onUpdateSettings = onUpdateSettings
                     )
 
                     PtiloSettingSection.CARDS -> CardsSettingsDetailPane(

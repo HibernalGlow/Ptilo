@@ -47,4 +47,17 @@ data class NavigationSettings(
     val specialBubbleSingleInstance: Boolean = true,
     val tagSearchInBubble: Boolean = true,
     val tagBubbleWindowMode: TagBubbleWindowMode = TagBubbleWindowMode.FLOATING,
+    // 通知与轮播中枢（桌面侧栏中部 + 移动端顶栏微胶囊）
+    val pulseHubEnabled: Boolean = true,
+    val pulseHubDesktopSidebarEnabled: Boolean = true,
+    val pulseHubMobileTopBarEnabled: Boolean = true,
+    val pulseHubMobileCollapseSearchToButton: Boolean = true,
+    val pulseHubMobileStackButtonsWhenTight: Boolean = true,
+    val pulseHubAutoCarousel: Boolean = true,
+    val pulseHubShowResumeProgressCard: Boolean = true,
+    val pulseHubShowSyncCard: Boolean = true,
+    val pulseHubShowPresetUpdatesCard: Boolean = true,
+    val pulseHubShowRankingAndFollowingCard: Boolean = true,
+    val pulseHubShowStatsCard: Boolean = true,
+    val pulseHubCarouselIntervalSeconds: Int = 6,
 )

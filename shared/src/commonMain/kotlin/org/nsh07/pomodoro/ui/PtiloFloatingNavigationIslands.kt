@@ -49,6 +49,7 @@ fun PtiloFloatingNavigationIslands(
     onOpenDockCustomize: () -> Unit,
     workspaceBubbleSlot: (@Composable (Boolean) -> Unit)? = null,
     quickActionsSlot: (@Composable (Boolean) -> Unit)? = null,
+    pulseHubSlot: (@Composable (Boolean, Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalPtiloStrings.current
@@ -106,6 +107,18 @@ fun PtiloFloatingNavigationIslands(
                             )
                         }
                     }
+                }
+            }
+
+            if (pulseHubSlot != null) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .width(animatedWidth)
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    pulseHubSlot(expanded, Modifier.fillMaxSize())
                 }
             }
 

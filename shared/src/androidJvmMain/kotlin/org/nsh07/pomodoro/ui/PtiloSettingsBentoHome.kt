@@ -55,6 +55,7 @@ import tomato.shared.generated.resources.bookmark
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.gavel
 import tomato.shared.generated.resources.globe
+import tomato.shared.generated.resources.refresh
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -145,7 +146,17 @@ internal fun PtiloSettingsBentoHome(
             }
         }
 
-        // Row 4: 快速回顾（大圆角胶囊感通栏横幅）
+        // Row 4: 通知与脉搏中枢（专用 Bento 入口）
+        item(key = "bento-pulse-hub-banner") {
+            PulseHubBannerBentoTile(
+                settings = settings,
+                selected = isSelected(PtiloSettingSection.PULSE_HUB),
+                onClick = { onSelectSection(PtiloSettingSection.PULSE_HUB) },
+                modifier = Modifier.fillMaxWidth().height(80.dp)
+            )
+        }
+
+        // Row 5: 快速回顾（大圆角胶囊感通栏横幅）
         item(key = "bento-quick-review-banner") {
             QuickReviewBannerBentoTile(
                 settings = settings,
@@ -610,6 +621,80 @@ private fun AboutBentoTile(
                     color = colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PulseHubBannerBentoTile(
+    settings: PtiloSettings,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val nav = settings.navigation
+    val statusBadge = if (!nav.pulseHubEnabled) {
+        "已关闭"
+    } else if (nav.pulseHubAutoCarousel) {
+        "轮播中 · ${nav.pulseHubCarouselIntervalSeconds}s"
+    } else {
+        "已开启"
+    }
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 26.dp,
+        containerColor = colorScheme.surfaceContainerHigh,
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(TopicShape.SUNNY.toShape())
+                    .background(colorScheme.secondaryContainer)
+            ) {
+                Icon(
+                    painterResource(Res.drawable.refresh),
+                    contentDescription = null,
+                    tint = colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "通知与脉搏中枢",
+                    style = typography.titleMediumEmphasized,
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "桌面侧栏中部通知 · 移动端顶栏微胶囊与按钮堆叠",
+                    style = typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = if (nav.pulseHubEnabled) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest
+            ) {
+                Text(
+                    text = statusBadge,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (nav.pulseHubEnabled) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                 )
             }
         }
