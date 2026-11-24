@@ -124,4 +124,95 @@ class PtiloTopBarWorkspaceBubbleTest {
         assertTrue(position.x in marginPx..maxX)
         assertTrue(position.y in marginPx..maxY)
     }
+
+    @Test
+    fun collapsedTopBarBubbleClick_wakesWorkspaceDirectlyIntoPreferredWindowMode() {
+        val manager = WorkspaceManager()
+        val ws = manager.openArtist(artistId = 1001L, authorName = "Artist 1", initialWindowMode = WorkspaceWindowMode.FLOATING)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+        assertTrue(manager.isWorkspaceFocused)
+
+        // 收起到发现流
+        manager.collapseToFeed()
+        assertFalse(manager.isWorkspaceFocused)
+        assertEquals(WorkspaceWindowMode.COLLAPSED, manager.windowMode)
+
+        // 模拟收起态顶栏气泡点击（无论是单气泡还是多气泡，无论 allowInPlaceExpand 为何值）
+        // 核心契约：收起态点击必须直接唤醒并聚焦目标工作区，恢复其 preferredWindowMode
+        val targetId = manager.selectedWorkspaceId ?: manager.workspaces.firstOrNull()?.workspaceId
+        targetId?.let { manager.selectWorkspace(it, collapseBar = true) }
+
+        assertTrue(manager.isWorkspaceFocused)
+        assertEquals(ws.workspaceId, manager.selectedWorkspaceId)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+        assertEquals(BubbleBarVisualState.COLLAPSED, manager.barState)
+    }
+
+    @Test
+    fun collapsedTopBarBubbleClick_withMultipleWorkspacesAndAllowInPlaceExpandFalse_wakesWorkspace() {
+        val manager = WorkspaceManager()
+        val ws1 = manager.openArtist(artistId = 1001L, authorName = "Artist 1", initialWindowMode = WorkspaceWindowMode.FLOATING)
+        val ws2 = manager.openArtist(artistId = 1002L, authorName = "Artist 2", initialWindowMode = WorkspaceWindowMode.FULLSCREEN)
+        assertEquals(2, manager.workspaces.size)
+
+        // 收起
+        manager.collapseToFeed()
+        assertFalse(manager.isWorkspaceFocused)
+
+        // 模拟 allowInPlaceExpand = false 下点击收起态气泡
+        val allowInPlaceExpand = false
+        val isExpanded = allowInPlaceExpand && manager.barState == BubbleBarVisualState.EXPANDED
+        if (!manager.isWorkspaceFocused) {
+            val targetId = manager.selectedWorkspaceId ?: manager.workspaces.firstOrNull()?.workspaceId
+            targetId?.let { manager.selectWorkspace(it, collapseBar = true) }
+        } else {
+            if (allowInPlaceExpand) {
+                val nextState = if (isExpanded) BubbleBarVisualState.COLLAPSED else BubbleBarVisualState.EXPANDED
+                manager.setBarState(nextState)
+            }
+        }
+
+        assertTrue(manager.isWorkspaceFocused)
+        assertEquals(ws2.workspaceId, manager.selectedWorkspaceId)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+    }
+
+    @Test
+    fun focusedTopBarBubbleClick_withAllowInPlaceExpandTrue_togglesExpandedState() {
+        val manager = WorkspaceManager()
+        manager.openArtist(artistId = 1001L, authorName = "Artist 1")
+        assertTrue(manager.isWorkspaceFocused)
+        assertEquals(BubbleBarVisualState.COLLAPSED, manager.barState)
+
+        val allowInPlaceExpand = true
+        var isExpanded = allowInPlaceExpand && manager.barState == BubbleBarVisualState.EXPANDED
+
+        // 已聚焦时点击：切换原地工具条展开/收起
+        val nextState1 = if (isExpanded) BubbleBarVisualState.COLLAPSED else BubbleBarVisualState.EXPANDED
+        manager.setBarState(nextState1)
+        assertEquals(BubbleBarVisualState.EXPANDED, manager.barState)
+
+        isExpanded = allowInPlaceExpand && manager.barState == BubbleBarVisualState.EXPANDED
+        val nextState2 = if (isExpanded) BubbleBarVisualState.COLLAPSED else BubbleBarVisualState.EXPANDED
+        manager.setBarState(nextState2)
+        assertEquals(BubbleBarVisualState.COLLAPSED, manager.barState)
+    }
+
+    @Test
+    fun collapsedBottomBarChipClick_wakesTargetWorkspace() {
+        val manager = WorkspaceManager()
+        manager.openArtist(artistId = 1001L, authorName = "Artist 1", initialWindowMode = WorkspaceWindowMode.FLOATING)
+        manager.openArtist(artistId = 1002L, authorName = "Artist 2", initialWindowMode = WorkspaceWindowMode.FULLSCREEN)
+        manager.collapseToFeed()
+        assertFalse(manager.isWorkspaceFocused)
+
+        // PtiloBottomBarWorkspaceChip 点击逻辑：当 !isWorkspaceFocused 时，直接聚焦目标工作区
+        if (!manager.isWorkspaceFocused) {
+            val targetId = manager.selectedWorkspaceId ?: manager.workspaces.firstOrNull()?.workspaceId
+            targetId?.let { manager.selectWorkspace(it, collapseBar = true) }
+        }
+
+        assertTrue(manager.isWorkspaceFocused)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+    }
 }

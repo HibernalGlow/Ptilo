@@ -9,9 +9,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +73,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -94,108 +97,6 @@ import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.clear
 import kotlin.math.roundToInt
 
-/**
- * 标题栏气泡工具条原地弹出定位器：
- * - 紧贴标题栏气泡下边缘展开（TopEnd 对齐）；
- * - 保证在窄屏（360dp~400dp）与宽屏下均完整受控在屏幕内，不超出左右与上下安全边距。
- */
-internal class TopBarBubbleToolbarPositionProvider(
-    private val density: Density,
-    private val gapDp: Dp = 6.dp,
-    private val marginDp: Dp = 8.dp
-) : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize
-    ): IntOffset {
-        val gapPx = with(density) { gapDp.roundToPx() }
-        val marginPx = with(density) { marginDp.roundToPx() }
-
-        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
-        val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
-
-        // 右边缘对齐气泡右边缘（使工具条向左/下就地展开）
-        val targetX = anchorBounds.right - popupContentSize.width
-        val targetY = anchorBounds.bottom + gapPx
-
-        return IntOffset(
-            x = targetX.coerceIn(marginPx, maxX),
-            y = targetY.coerceIn(marginPx, maxY)
-        )
-    }
-}
-
-@Stable
-internal class TopBarBubbleDragState {
-    var draggingWorkspace by mutableStateOf<ArtistWorkspace?>(null)
-    var dragOriginInOverlay by mutableStateOf(Offset.Zero)
-    var dragOriginInRoot by mutableStateOf(Rect.Zero)
-    var dragOffsetX by mutableFloatStateOf(0f)
-    var dragOffsetY by mutableFloatStateOf(0f)
-    var dropHot by mutableStateOf(false)
-    var overlayCoordinates by mutableStateOf<LayoutCoordinates?>(null)
-    var closeZoneCoordinates by mutableStateOf<LayoutCoordinates?>(null)
-
-    val draggingBubbleId: String?
-        get() = draggingWorkspace?.workspaceId
-
-    fun startDrag(ws: ArtistWorkspace, bubbleCoords: LayoutCoordinates?) {
-        draggingWorkspace = ws
-        dragOffsetX = 0f
-        dragOffsetY = 0f
-        dropHot = false
-        if (bubbleCoords != null && bubbleCoords.isAttached) {
-            dragOriginInRoot = bubbleCoords.boundsInRoot()
-            val overlay = overlayCoordinates
-            dragOriginInOverlay = if (overlay != null && overlay.isAttached) {
-                overlay.localPositionOf(bubbleCoords, Offset.Zero)
-            } else {
-                dragOriginInRoot.topLeft
-            }
-        }
-    }
-
-    fun updateDrag(dx: Float, dy: Float, isHorizontal: Boolean, density: Density) {
-        dragOffsetX += dx
-        dragOffsetY += dy
-        val closeCoords = closeZoneCoordinates
-        dropHot = if (closeCoords != null && closeCoords.isAttached && dragOriginInRoot != Rect.Zero) {
-            val closeRect = closeCoords.boundsInRoot()
-            val currentBubbleRect = dragOriginInRoot.translate(Offset(dragOffsetX, dragOffsetY))
-            val padPx = with(density) { 20.dp.toPx() }
-            val expandedCloseRect = Rect(
-                left = closeRect.left - padPx,
-                top = closeRect.top - padPx,
-                right = closeRect.right + padPx,
-                bottom = closeRect.bottom + padPx
-            )
-            expandedCloseRect.overlaps(currentBubbleRect)
-        } else {
-            val threshold = with(density) { 48.dp.toPx() }
-            if (isHorizontal) dragOffsetY >= threshold else dragOffsetX <= -threshold
-        }
-    }
-
-    fun finishDrag(onDismiss: (String) -> Unit) {
-        val targetId = draggingWorkspace?.workspaceId
-        val shouldDismiss = dropHot && targetId != null
-        reset()
-        if (shouldDismiss && targetId != null) {
-            onDismiss(targetId)
-        }
-    }
-
-    fun reset() {
-        draggingWorkspace = null
-        dragOriginInOverlay = Offset.Zero
-        dragOriginInRoot = Rect.Zero
-        dragOffsetX = 0f
-        dragOffsetY = 0f
-        dropHot = false
-    }
-}
 
 /**
  * 标题栏工作区气泡入口（支持原地自适应展开）：
@@ -233,11 +134,31 @@ fun PtiloTopBarInPlaceWorkspaceBubble(
     val visible = manager.visibleCollapsedBubbles()
     val extra = (manager.workspaces.size - visible.size).coerceAtLeast(0)
 
-    var dragAccumulatedX by remember { mutableFloatStateOf(0f) }
-    var swipeTriggered by remember { mutableStateOf(false) }
     var anchorBounds by remember { mutableStateOf(IntRect.Zero) }
 
     val isExpanded = allowInPlaceExpand && manager.barState == BubbleBarVisualState.EXPANDED
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val handleClick = {
+        if (!manager.isWorkspaceFocused) {
+            val targetId = manager.selectedWorkspaceId ?: manager.workspaces.firstOrNull()?.workspaceId
+            if (targetId != null) {
+                onSelectWorkspace(targetId)
+            }
+        } else {
+            if (allowInPlaceExpand) {
+                val nextState = if (isExpanded) BubbleBarVisualState.COLLAPSED else BubbleBarVisualState.EXPANDED
+                manager.setBarState(nextState)
+            } else {
+                if (manager.workspaces.size == 1) {
+                    onOpenDiscoverFeed()
+                } else {
+                    val nextState = if (manager.barState == BubbleBarVisualState.EXPANDED) BubbleBarVisualState.COLLAPSED else BubbleBarVisualState.EXPANDED
+                    manager.setBarState(nextState)
+                }
+            }
+        }
+    }
 
     Box(
         modifier = modifier.onGloballyPositioned { coords ->
@@ -256,46 +177,84 @@ fun PtiloTopBarInPlaceWorkspaceBubble(
         Row(
             modifier = Modifier
                 .height(40.dp)
-                .pointerInput(manager.workspaces.size, manager.selectedWorkspaceId, manager.isWorkspaceFocused) {
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            dragAccumulatedX = 0f
-                            swipeTriggered = false
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            if (swipeTriggered) return@detectHorizontalDragGestures
-                            dragAccumulatedX += dragAmount
-                            if (kotlin.math.abs(dragAccumulatedX) >= swipeThresholdPx) {
-                                swipeTriggered = true
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val list = manager.workspaces
-                                if (list.size > 1) {
-                                    val currentIdx = list.indexOfFirst { it.workspaceId == manager.selectedWorkspaceId }.coerceAtLeast(0)
-                                    val step = if (dragAccumulatedX < 0f) 1 else -1
-                                    val nextIdx = (currentIdx + step + list.size) % list.size
-                                    manager.selectWorkspace(list[nextIdx].workspaceId, collapseBar = true)
-                                } else if (list.size == 1) {
-                                    if (manager.isWorkspaceFocused) manager.collapseToFeed()
-                                    else manager.selectWorkspace(list.first().workspaceId, collapseBar = true)
+                .indication(interactionSource, ripple(bounded = false, radius = 22.dp))
+                .pointerInput(
+                    manager.workspaces.size,
+                    manager.selectedWorkspaceId,
+                    manager.isWorkspaceFocused,
+                    allowInPlaceExpand,
+                    isExpanded
+                ) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val press = PressInteraction.Press(down.position)
+                        interactionSource.emit(press)
+
+                        var dragAccumulatedX = 0f
+                        var dragAccumulatedY = 0f
+                        var hasSlopPassed = false
+                        var swipeTriggered = false
+                        val touchSlop = viewConfiguration.touchSlop
+                        val pointerId = down.id
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId }
+                            if (change == null || change.isConsumed) {
+                                interactionSource.emit(PressInteraction.Cancel(press))
+                                break
+                            }
+                            if (!change.pressed) {
+                                if (!hasSlopPassed && !swipeTriggered) {
+                                    interactionSource.emit(PressInteraction.Release(press))
+                                    handleClick()
+                                } else {
+                                    interactionSource.emit(PressInteraction.Cancel(press))
+                                }
+                                break
+                            }
+
+                            val dx = change.positionChange().x
+                            val dy = change.positionChange().y
+                            dragAccumulatedX += dx
+                            dragAccumulatedY += dy
+
+                            if (!hasSlopPassed) {
+                                if (kotlin.math.abs(dragAccumulatedX) >= touchSlop && kotlin.math.abs(dragAccumulatedX) > kotlin.math.abs(dragAccumulatedY)) {
+                                    hasSlopPassed = true
+                                    interactionSource.emit(PressInteraction.Cancel(press))
+                                    change.consume()
+                                }
+                            } else {
+                                change.consume()
+                                if (!swipeTriggered && kotlin.math.abs(dragAccumulatedX) >= swipeThresholdPx) {
+                                    swipeTriggered = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val list = manager.workspaces
+                                    if (list.size > 1) {
+                                        val currentIdx = list.indexOfFirst { it.workspaceId == manager.selectedWorkspaceId }.coerceAtLeast(0)
+                                        val step = if (dragAccumulatedX < 0f) 1 else -1
+                                        val nextIdx = (currentIdx + step + list.size) % list.size
+                                        manager.selectWorkspace(list[nextIdx].workspaceId, collapseBar = true)
+                                    } else if (list.size == 1) {
+                                        if (manager.isWorkspaceFocused) manager.collapseToFeed()
+                                        else manager.selectWorkspace(list.first().workspaceId, collapseBar = true)
+                                    }
                                 }
                             }
                         }
-                    )
-                }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(bounded = false, radius = 22.dp),
-                    role = Role.Button
-                ) {
-                    val nextState = if (isExpanded) BubbleBarVisualState.COLLAPSED else BubbleBarVisualState.EXPANDED
-                    manager.setBarState(nextState)
+                    }
                 }
                 .semantics {
                     role = Role.Button
                     contentDescription = if (manager.workspaces.size == 1) {
-                        "画师工作区入口（点击原地展开工具条，滑动切换）：${manager.workspaces.first().displayTitle}"
+                        if (!manager.isWorkspaceFocused) "返回画师工作区：${manager.workspaces.first().displayTitle}"
+                        else "画师工作区入口（点击原地展开工具条，滑动切换）：${manager.workspaces.first().displayTitle}"
                     } else "画师工作区入口（点击原地展开工具条，滑动切换），共 ${manager.workspaces.size} 个"
+                    onClick {
+                        handleClick()
+                        true
+                    }
                 }
                 .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -608,254 +567,3 @@ internal fun PtiloTopBarInPlaceWorkspaceBubbleContent(
     }
 }
 
-@Composable
-private fun DraggableTopBarBubbleTile(
-    ws: ArtistWorkspace,
-    settings: PtiloSettings,
-    selected: Boolean,
-    showInstanceBadge: Boolean,
-    isHorizontal: Boolean,
-    dragState: TopBarBubbleDragState,
-    onSelect: () -> Unit,
-    onDismiss: (String) -> Unit
-) {
-    val density = LocalDensity.current
-    val isBeingDragged = dragState.draggingBubbleId == ws.workspaceId
-    var bubbleBoxCoords by remember(ws.workspaceId) { mutableStateOf<LayoutCoordinates?>(null) }
-    Box(
-        modifier = Modifier
-            .alpha(if (isBeingDragged) 0.25f else 1f)
-            .onGloballyPositioned { coords ->
-                if (coords.isAttached) {
-                    bubbleBoxCoords = coords
-                }
-            }
-            .pointerInput(ws.workspaceId, isHorizontal) {
-                detectDragGestures(
-                    onDragStart = { dragState.startDrag(ws, bubbleBoxCoords) },
-                    onDragEnd = { dragState.finishDrag(onDismiss) },
-                    onDragCancel = { dragState.reset() },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        dragState.updateDrag(dragAmount.x, dragAmount.y, isHorizontal, density)
-                    }
-                )
-            }
-    ) {
-        BubbleItemTile(
-            workspace = ws,
-            settings = settings,
-            selected = selected,
-            showInstanceBadge = showInstanceBadge,
-            onClick = onSelect
-        )
-    }
-}
-
-@Composable
-private fun PtiloTopBarInPlaceWorkspaceToolbar(
-    manager: WorkspaceManager,
-    settings: PtiloSettings,
-    isHorizontal: Boolean,
-    maxDimension: Dp,
-    dragState: TopBarBubbleDragState,
-    onOpenDiscoverFeed: () -> Unit,
-    onSelectWorkspace: (String) -> Unit,
-    onDismissWorkspace: (String) -> Unit,
-    onCollapse: () -> Unit
-) {
-    val visible = manager.visibleExpandedBubbles()
-    val overflowCount = manager.overflowWorkspaces().size
-
-    Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = colorScheme.surfaceContainerHigh,
-        tonalElevation = 8.dp,
-        shadowElevation = 12.dp,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.5f))
-    ) {
-        if (isHorizontal) {
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                    .widthIn(max = maxDimension),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                visible.forEach { ws ->
-                    val isSelected = manager.isWorkspaceFocused && ws.workspaceId == manager.selectedWorkspaceId
-                    val sameArtistCount = manager.workspaces.count { it.artistId == ws.artistId }
-                    DraggableTopBarBubbleTile(
-                        ws = ws,
-                        settings = settings,
-                        selected = isSelected,
-                        showInstanceBadge = sameArtistCount > 1,
-                        isHorizontal = true,
-                        dragState = dragState,
-                        onSelect = { onSelectWorkspace(ws.workspaceId) },
-                        onDismiss = onDismissWorkspace
-                    )
-                }
-
-                if (overflowCount > 0) {
-                    FilledTonalIconButton(
-                        onClick = { manager.toggleOverflow() },
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Text("+$overflowCount", style = typography.labelMedium, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                VerticalDivider(
-                    color = colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    modifier = Modifier.height(28.dp).padding(horizontal = 2.dp)
-                )
-
-                FilledTonalIconButton(
-                    onClick = onOpenDiscoverFeed,
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.add),
-                        contentDescription = "返回发现流打开新画师",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                FilledTonalIconButton(
-                    onClick = onCollapse,
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.arrow_down),
-                        contentDescription = "收起工作区工具条",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .padding(horizontal = 6.dp, vertical = 8.dp)
-                    .heightIn(max = maxDimension),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                visible.forEach { ws ->
-                    val isSelected = manager.isWorkspaceFocused && ws.workspaceId == manager.selectedWorkspaceId
-                    val sameArtistCount = manager.workspaces.count { it.artistId == ws.artistId }
-                    DraggableTopBarBubbleTile(
-                        ws = ws,
-                        settings = settings,
-                        selected = isSelected,
-                        showInstanceBadge = sameArtistCount > 1,
-                        isHorizontal = false,
-                        dragState = dragState,
-                        onSelect = { onSelectWorkspace(ws.workspaceId) },
-                        onDismiss = onDismissWorkspace
-                    )
-                }
-
-                if (overflowCount > 0) {
-                    FilledTonalIconButton(
-                        onClick = { manager.toggleOverflow() },
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Text("+$overflowCount", style = typography.labelMedium, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                HorizontalDivider(
-                    color = colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    modifier = Modifier.width(32.dp).padding(vertical = 2.dp)
-                )
-
-                FilledTonalIconButton(
-                    onClick = onOpenDiscoverFeed,
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.add),
-                        contentDescription = "返回发现流打开新画师",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                FilledTonalIconButton(
-                    onClick = onCollapse,
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.arrow_down),
-                        contentDescription = "收起工作区工具条",
-                        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = 180f }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PtiloTopBarWorkspaceOverflowCard(
-    manager: WorkspaceManager,
-    settings: PtiloSettings,
-    onSelectWorkspace: (String) -> Unit,
-    onDismissWorkspace: (String) -> Unit
-) {
-    val overflowItems = manager.overflowWorkspaces()
-    Surface(
-        shape = shapes.large,
-        color = colorScheme.surfaceContainer,
-        tonalElevation = 8.dp,
-        shadowElevation = 12.dp,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
-        modifier = Modifier.widthIn(min = 200.dp, max = 260.dp).heightIn(max = 240.dp)
-    ) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = "更多后台工作区 (${overflowItems.size})",
-                style = typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(overflowItems, key = { it.workspaceId }) { ws ->
-                    Surface(
-                        shape = shapes.medium,
-                        color = colorScheme.surfaceContainerHigh,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(shapes.medium)
-                            .clickable { onSelectWorkspace(ws.workspaceId) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            BubbleAvatarImage(workspace = ws, settings = settings, selected = false, sizeDp = 28.dp)
-                            Text(
-                                text = ws.displayTitle,
-                                style = typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = { onDismissWorkspace(ws.workspaceId) }) {
-                                Text("关闭", color = colorScheme.error, style = typography.labelSmall)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
