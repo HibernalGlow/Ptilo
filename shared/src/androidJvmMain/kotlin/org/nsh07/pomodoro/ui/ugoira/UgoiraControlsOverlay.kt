@@ -107,7 +107,7 @@ fun UgoiraControlsOverlay(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .widthIn(max = 220.dp)
+                            .weight(1f)
                             .padding(horizontal = 4.dp)
                     )
 
@@ -173,13 +173,13 @@ fun UgoiraControlsOverlay(
                 tonalElevation = 5.dp,
                 shadowElevation = 10.dp,
                 modifier = Modifier
-                    .padding(bottom = 20.dp, start = 20.dp, end = 20.dp)
-                    .widthIn(max = 680.dp)
+                    .padding(bottom = 16.dp, start = 12.dp, end = 12.dp)
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     // 进度条与当前帧快速拖拽
                     Row(
@@ -189,7 +189,7 @@ fun UgoiraControlsOverlay(
                         Text(
                             text = "${controller.currentFrameIndex + 1}",
                             style = typography.labelSmall,
-                            modifier = Modifier.width(36.dp)
+                            modifier = Modifier.width(32.dp)
                         )
                         Slider(
                             value = controller.currentFrameIndex.toFloat(),
@@ -204,7 +204,7 @@ fun UgoiraControlsOverlay(
                             text = "$totalFrames 帧",
                             style = typography.labelSmall,
                             color = colorScheme.outline,
-                            modifier = Modifier.padding(start = 8.dp)
+                            modifier = Modifier.padding(start = 6.dp)
                         )
                     }
 
@@ -216,7 +216,7 @@ fun UgoiraControlsOverlay(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             // 单帧后退
                             FilledTonalIconButton(
@@ -225,9 +225,9 @@ fun UgoiraControlsOverlay(
                                     controller.stepBackward()
                                 },
                                 shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(34.dp)
                             ) {
-                                Text("⏮", style = typography.bodyMedium)
+                                Text("⏮", style = typography.bodySmall)
                             }
 
                             // 播放 / 暂停
@@ -237,11 +237,11 @@ fun UgoiraControlsOverlay(
                                     controller.togglePlay()
                                 },
                                 shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.size(42.dp)
+                                modifier = Modifier.size(38.dp)
                             ) {
                                 Text(
                                     text = if (controller.isPlaying) "⏸" else "▶",
-                                    style = typography.titleMedium,
+                                    style = typography.titleSmall,
                                     color = colorScheme.onPrimary
                                 )
                             }
@@ -253,9 +253,9 @@ fun UgoiraControlsOverlay(
                                     controller.stepForward()
                                 },
                                 shapes = IconButtonDefaults.shapes(),
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(34.dp)
                             ) {
-                                Text("⏭", style = typography.bodyMedium)
+                                Text("⏭", style = typography.bodySmall)
                             }
 
                             // 循环切换
@@ -265,15 +265,15 @@ fun UgoiraControlsOverlay(
                                     onUserInteract()
                                     controller.toggleLoop()
                                 },
-                                label = { Text(if (controller.isLooping) "循环" else "单次") },
-                                modifier = Modifier.height(32.dp)
+                                label = { Text(if (controller.isLooping) "循环" else "单次", style = typography.labelSmall) },
+                                modifier = Modifier.height(30.dp)
                             )
                         }
 
                         // 倍速选择
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             listOf(0.5f, 1.0f, 1.5f, 2.0f).forEach { speed ->
                                 val isSelected = controller.speedMultiplier == speed
@@ -285,12 +285,12 @@ fun UgoiraControlsOverlay(
                                         onUserInteract()
                                         controller.setSpeed(speed)
                                     },
-                                    modifier = Modifier.height(28.dp)
+                                    modifier = Modifier.height(26.dp)
                                 ) {
                                     Text(
                                         text = "${speed}x",
-                                        style = typography.labelSmall.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        style = typography.labelSmall.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, fontSize = 10.sp),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                     )
                                 }
                             }

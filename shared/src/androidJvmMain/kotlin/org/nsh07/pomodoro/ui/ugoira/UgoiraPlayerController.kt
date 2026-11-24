@@ -21,7 +21,8 @@ import org.ptilo.core.domain.media.UgoiraFrameScheduler
 class UgoiraPlayerController(
     val illustId: Long,
     private val settings: PtiloSettings,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val pixivGateway: org.ptilo.core.domain.PixivGateway? = null
 ) {
     // 播放核心状态
     var currentFrameIndex by mutableIntStateOf(0)
@@ -74,6 +75,7 @@ class UgoiraPlayerController(
                 val info = UgoiraSourceLoader.resolveSource(
                     illustId = illustId,
                     settings = settings,
+                    pixivGateway = pixivGateway,
                     onPhase = { phase, progress ->
                         loadingPhase = phase
                         downloadProgress = progress

@@ -58,11 +58,15 @@ actual fun PtiloUgoiraPlayer(
     onOpenExporter: ((List<PtiloUgoiraDecodedFrame>) -> Unit)?
 ) {
     val scope = rememberCoroutineScope()
+    val pixivGateway = remember {
+        runCatching { org.koin.mp.KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<org.ptilo.core.domain.PixivGateway>() }.getOrNull()
+    }
     val controller = remember(illust.id) {
         UgoiraPlayerController(
             illustId = illust.id,
             settings = settings,
-            scope = scope
+            scope = scope,
+            pixivGateway = pixivGateway
         )
     }
 
