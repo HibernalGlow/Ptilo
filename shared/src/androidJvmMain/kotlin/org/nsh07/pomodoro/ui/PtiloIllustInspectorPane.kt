@@ -141,6 +141,7 @@ internal fun IllustInspectorPane(
         showFullComments = true
     }
     val closeComments = { showFullComments = false }
+    /* 最早的完整显示模式与大图弹开（Spotlight）模式已注释停用，统一保留空间自适应滑动模式
     var userTopHeightRatio by remember(illust.id) { mutableStateOf<Float?>(null) }
     val spotlightProfile = settings.artworkDetail.currentSpotlightProfile
     val defaultSpotlightForContext = spotlightProfile.isDefaultFor(spotlightContext)
@@ -158,6 +159,7 @@ internal fun IllustInspectorPane(
             artworkDetail = settings.artworkDetail.withMediaSpotlightForContext(spotlightContext, enabled, ptiloDockPlatform)
         ))
     }
+    */
     var pendingDanmakuComment by remember(illust.id) { mutableStateOf<IllustCommentDto?>(null) }
     val sendComment: (Long) -> Unit = { targetId ->
         if (commentDraft.isNotBlank() && !postingComment) {
@@ -290,7 +292,8 @@ internal fun IllustInspectorPane(
         LocalPtiloTranslateAction provides translateAction,
         LocalPtiloDanmakuController provides danmakuController,
     ) {
-        val spotlightProgress = animateSpotlightProgress(spotlightState)
+        // 大图弹开（Spotlight）进度已注释停用
+        // val spotlightProgress = animateSpotlightProgress(spotlightState)
         Box(modifier = Modifier.ptiloDetailPaneSize(presentationStyle, liveSidebarWidthDp.dp)) {
             // 面板容器层：详情内容本身不再铺底色，容器负责不透明底板、圆角、描边与浮层阴影。
             Surface(
@@ -336,9 +339,11 @@ internal fun IllustInspectorPane(
                             onChangeStyle = onChangeStyle,
                             onToggleSidebarPinned = onToggleSidebarPinned,
                             onClose = onClose,
+                            /* 大图弹开（Spotlight）开关已注释停用
                             defaultSpotlightExpanded = defaultSpotlightForContext,
                             spotlightContextLabel = spotlightContext.displayName,
                             onToggleDefaultSpotlight = onToggleDefaultSpotlight,
+                            */
                             contentLayout = settings.artworkDetail.detailContentLayout,
                             onChangeContentLayout = { nextLayout ->
                                 onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailContentLayout = nextLayout)))
@@ -347,6 +352,7 @@ internal fun IllustInspectorPane(
                     }
                 }
 
+                /* 最早的完整显示模式（DomeSheet 元数据块）已注释停用
                 @Composable
                 fun MetadataAndActionsContent(
                     targetIllust: IllustSummaryDto,
@@ -382,6 +388,7 @@ internal fun IllustInspectorPane(
                         modifier = modifier,
                     )
                 }
+                */
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     InspectorDetailBody(
@@ -403,6 +410,7 @@ internal fun IllustInspectorPane(
                             }
                         }
                     ) {
+                        /* 弹出模式（大图弹开 Spotlight 快捷工具条）已注释停用，避免与空间自适应模式冲突
                         val isFusedDetail = (isPhone || spotlightProfile.seamlessExit) &&
                             presentationStyle == DetailPresentationStyle.FLOATING_CENTER
                         ProvideDetailSpotlightToolbar(
@@ -432,6 +440,7 @@ internal fun IllustInspectorPane(
                             onUpdateSettings = onUpdateSettings,
                             onMessage = onMessage
                         ) {
+                        */
                         AnimatedContent(
                             targetState = illust,
                             contentKey = { it.id },
@@ -444,12 +453,14 @@ internal fun IllustInspectorPane(
                         ) { activeIllust ->
                             CompositionLocalProvider(LocalPtiloSharedVisibilityScope provides this@AnimatedContent) {
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                /* 最早的完整显示模式布局参数已注释停用
                                 val imageRatio = if (activeIllust.width > 0 && activeIllust.height > 0) {
                                     activeIllust.width.toFloat() / activeIllust.height.toFloat()
                                 } else {
                                     0.85f
                                 }
                                 val sidebar = presentationStyle == DetailPresentationStyle.SIDE_PANEL
+                                */
                                 /* 球冠模式暂已注释停用，专注优化当前无感滑动与轮播详情页体验
                                 if (settings.artworkDetail.detailContentLayout == org.ptilo.core.domain.DetailContentLayout.SPHERICAL_CAP) {
                                     org.nsh07.pomodoro.ui.spherical.SphericalCapIllustInspector(
@@ -473,8 +484,8 @@ internal fun IllustInspectorPane(
                                     )
                                 } else
                                 */
-                                if (presentationStyle == DetailPresentationStyle.FLOATING_CENTER) {
-                                    FloatingCenterIllustInspector(
+                                // 仅保留最新的空间自适应滑动模式（支持上滑与左/右滑展示信息）
+                                org.nsh07.pomodoro.ui.spatial.SpatialAdaptiveInspector(
                                         illust = displayIllust,
                                         detailTags = displayTags,
                                         detailCaption = displayCaption,
@@ -508,7 +519,7 @@ internal fun IllustInspectorPane(
                                             val url = pageUrls.getOrElse(activePageIndex) { activeIllust.previewUrl }
                                                 .ifBlank { activeIllust.previewUrl }
                                             val bytes = fetchPtiloImageBytes(url, settings)
-                                                ?: return@FloatingCenterIllustInspector Result.failure(
+                                                ?: return@SpatialAdaptiveInspector Result.failure(
                                                     IllegalStateException("未能获取图片数据")
                                                 )
                                             val (ext, mime) = detectImageExtensionAndMime(bytes, url)
@@ -523,10 +534,9 @@ internal fun IllustInspectorPane(
                                         onClose = onClose,
                                         pixivUseCases = pixivUseCases,
                                         spotlightContext = spotlightContext,
-                                        spotlightState = spotlightState,
-                                        onToggleDefaultSpotlight = onToggleDefaultSpotlight
+                                        showTopControls = !isPhone && presentationStyle == DetailPresentationStyle.FLOATING_CENTER
                                     )
-                                } else {
+                                /* 最早的完整显示模式与弹出模式（CompactIllustInspector / ScrollableSidebarInspectorContent / DomeSheetResponsiveInspectorBody）已注释停用
                                 val compactPlacement = if (sidebar && maxHeight >= 480.dp && maxWidth >= 300.dp) null
                                 else compactInspectorPlacement(maxWidth.value, maxHeight.value, isPhone)
                                 if (compactPlacement != null) {
@@ -695,10 +705,9 @@ internal fun IllustInspectorPane(
                                         }
                                     )
                                 }
-                                }
+                                */
                             }
                             }
-                        }
                         }
                     }
                 }

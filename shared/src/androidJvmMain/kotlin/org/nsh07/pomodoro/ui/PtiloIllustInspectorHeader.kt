@@ -84,6 +84,7 @@ internal fun IllustInspectorHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            /* 弹出模式（默认弹开大图）顶栏开关已注释停用
             if (onToggleDefaultSpotlight != null) {
                 DetailSpotlightDefaultToggleButton(
                     defaultExpanded = defaultSpotlightExpanded,
@@ -92,6 +93,7 @@ internal fun IllustInspectorHeader(
                     compactIconOnly = true
                 )
             }
+            */
             /* 球冠模式暂已注释停用
             if (onChangeContentLayout != null) {
                 DetailContentLayoutToggleButton(

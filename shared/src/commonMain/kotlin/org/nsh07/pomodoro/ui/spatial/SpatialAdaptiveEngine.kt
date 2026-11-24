@@ -61,6 +61,20 @@ data class SpatialRect(
 }
 
 /**
+ * 桌面端与宽画布下的自适应便当拓扑：
+ * - [FLANKING_THREE_COLUMN]：竖图/方图在宽余量下画作居中，左右两侧各浮一列无外框独立便当卡片（方案 A）；
+ * - [LEFT_HERO_DUAL_BENTO]：中等宽余量或宽屏多图时画作贴左，右侧释放全部剩余宽度排两列独立便当卡片（方案 B 双栏）；
+ * - [LEFT_HERO_SINGLE_BENTO]：常规横图（4:3 / 3:2）或较窄桌面窗口时画作贴左，右侧单列独立便当浮卡（方案 B 单栏）；
+ * - [STACKED_BOTTOM]：超宽横图或移动端/紧凑侧栏时主图置顶，下方展开双列/单列便当信息区。
+ */
+enum class SpatialBentoTopology {
+    STACKED_BOTTOM,
+    FLANKING_THREE_COLUMN,
+    LEFT_HERO_DUAL_BENTO,
+    LEFT_HERO_SINGLE_BENTO
+}
+
+/**
  * 空间画布单帧几何布局解算结果。
  */
 data class SpatialCanvasGeometry(
@@ -78,7 +92,13 @@ data class SpatialCanvasGeometry(
     /** 任意方向展开（上滑、右滑或下拉翻折）时统一显示底部居中唯一一颗 Expressive 浮动收起胶囊。 */
     val showUnifiedCollapsePill: Boolean,
     /** 缩略图条是否已融进 X 轴侧栏顶部。 */
-    val thumbnailMergedIntoSidePanel: Boolean
+    val thumbnailMergedIntoSidePanel: Boolean,
+    /** 桌面宽屏 + 竖图/方图/常规横图时自动采用侧边便当模式，不占用下方高度。 */
+    val isSideFirstLayout: Boolean = false,
+    /** 三栏翼式便当模式下的左侧独立便当列区域（非三栏模式时宽度为 0）。 */
+    val leftWingPanelRect: SpatialRect = SpatialRect(0f, 0f, 0f, 0f),
+    /** 当前生效的便当拓扑模式。 */
+    val bentoTopology: SpatialBentoTopology = SpatialBentoTopology.STACKED_BOTTOM
 )
 
 /**
@@ -223,18 +243,172 @@ object SpatialAdaptiveEngine {
         val clampedY = expandY.coerceIn(0f, 1f)
         val clampedFlip = flipProgress.coerceIn(0f, 1f)
 
-        val effectiveX = max(clampedX, (hoverPeekX.coerceIn(0f, 1f) * 0.14f))
-        val effectiveY = max(clampedY, max(clampedFlip, hoverPeekY.coerceIn(0f, 1f) * 0.10f))
+        val ratioClamped = imageAspectRatio.coerceIn(0.32f, 2.5f)
 
-        val baseTopReserve = if (isCompactScreen) (safeH * 0.64f).coerceIn(240f, safeH - 138f) else safeH * 0.72f
+        // 桌面宽屏 Supporting Pane 面积优先判定：
+        // 比较「左右分栏的主窗格画作面积」与「上下堆叠的画作面积」；
+        // 只要左右分栏面积 >= 上下堆叠面积 * 0.88f（覆盖竖图、方图及 4:3 / 3:2 常规横图），
+        // 一律采用左主画布 + 右浮动便当辅助窗格；仅 16:9 / 2:1+ 超宽横图走上下堆叠（底栏切换 2 列 Bento）。
+        val defaultSideW = (safeW * 0.34f).coerceIn(min(340f, safeW * 0.44f), 440f)
+        val isSideFirstLayout = if (!isCompactScreen && safeW >= 720f) {
+            val sideAvailableW = (safeW - defaultSideW).coerceAtLeast(160f)
+            val sideFit = computeBaseImageRect(
+                canvasWidth = sideAvailableW,
+                canvasHeight = safeH,
+                imageAspectRatio = ratioClamped,
+                inset = if (isMultiPage) 8f else 12f
+            )
+            val stackedReserveH = (safeH * 0.70f).coerceAtLeast(240f)
+            val stackedFit = computeBaseImageRect(
+                canvasWidth = safeW,
+                canvasHeight = stackedReserveH,
+                imageAspectRatio = ratioClamped,
+                inset = if (isMultiPage) 0f else 6f
+            )
+            val sideArea = sideFit.width * sideFit.height
+            val stackedArea = stackedFit.width * stackedFit.height
+            sideArea >= stackedArea * 0.88f
+        } else {
+            false
+        }
+
+        if (isSideFirstLayout) {
+            // 按画布高度反算画作自然渲染宽度，优先回收左右/右侧剩余空间，不再硬限宽 440dp
+            val naturalFitH = (safeH - 24f).coerceAtLeast(160f)
+            val naturalFitW = (naturalFitH * ratioClamped).coerceAtMost(safeW)
+            val rawResidualW = (safeW - naturalFitW - 16f).coerceAtLeast(0f)
+            val collapseFactor = 1f - clampedX
+
+            // 方案 A（左右翼三栏便当）：单图且总剩余宽度 >= 540dp（每侧 >= 270dp），画作居中、左右独立便当翼
+            if (!isMultiPage && safeW >= 960f && rawResidualW >= 540f) {
+                val targetWingW = (rawResidualW * 0.5f).coerceIn(270f, 380f)
+                val leftW = targetWingW * collapseFactor
+                val rightW = targetWingW * collapseFactor
+                val centerAvailW = (safeW - leftW - rightW).coerceAtLeast(160f)
+                val centerFit = computeBaseImageRect(
+                    canvasWidth = centerAvailW,
+                    canvasHeight = safeH,
+                    imageAspectRatio = ratioClamped,
+                    inset = 12f
+                )
+                val mediaRect = centerFit.copy(left = leftW + centerFit.left)
+                return SpatialCanvasGeometry(
+                    canvasWidth = safeW,
+                    canvasHeight = safeH,
+                    baseImageRect = mediaRect,
+                    mediaRect = mediaRect,
+                    sidePanelRect = SpatialRect(left = safeW - rightW, top = 0f, width = rightW, height = safeH),
+                    bottomPanelRect = SpatialRect(left = leftW, top = safeH, width = centerAvailW, height = 0f),
+                    thumbnailDockAlpha = 0f,
+                    mediaContentAlpha = 1f,
+                    flipTiltDegrees = 0f,
+                    stage = ImagePresentationStage.FULL,
+                    isDualAxisActive = false,
+                    showUnifiedCollapsePill = false,
+                    thumbnailMergedIntoSidePanel = false,
+                    isSideFirstLayout = true,
+                    leftWingPanelRect = SpatialRect(left = 0f, top = 0f, width = leftW, height = safeH),
+                    bentoTopology = SpatialBentoTopology.FLANKING_THREE_COLUMN
+                )
+            }
+
+            // 方案 B 双栏（画作贴左 + 右侧释放全部剩余宽做双栏便当）：中等余量方图/竖图或宽屏多图
+            val canDualRightBento = (!isMultiPage && safeW >= 960f && rawResidualW >= 460f) ||
+                (isMultiPage && safeW >= 1080f)
+            if (canDualRightBento) {
+                val targetSideW = if (isMultiPage) {
+                    (safeW * 0.48f).coerceIn(520f, 640f)
+                } else {
+                    max(rawResidualW, 520f).coerceIn(520f, min(680f, safeW * 0.58f))
+                }
+                val sideW = targetSideW * collapseFactor
+                val availableW = (safeW - sideW).coerceAtLeast(160f)
+                val baseFit = computeBaseImageRect(
+                    canvasWidth = availableW,
+                    canvasHeight = safeH,
+                    imageAspectRatio = ratioClamped,
+                    inset = if (isMultiPage) 8f else 12f
+                )
+                val mediaRect = if (isMultiPage) {
+                    SpatialRect(left = 0f, top = 8f, width = availableW, height = (safeH - 16f).coerceAtLeast(160f))
+                } else {
+                    baseFit.copy(left = lerp(12f, baseFit.left, clampedX))
+                }
+                return SpatialCanvasGeometry(
+                    canvasWidth = safeW,
+                    canvasHeight = safeH,
+                    baseImageRect = mediaRect,
+                    mediaRect = mediaRect,
+                    sidePanelRect = SpatialRect(left = safeW - sideW, top = 0f, width = sideW, height = safeH),
+                    bottomPanelRect = SpatialRect(left = 0f, top = safeH, width = availableW, height = 0f),
+                    thumbnailDockAlpha = 0f,
+                    mediaContentAlpha = 1f,
+                    flipTiltDegrees = 0f,
+                    stage = ImagePresentationStage.FULL,
+                    isDualAxisActive = false,
+                    showUnifiedCollapsePill = false,
+                    thumbnailMergedIntoSidePanel = false,
+                    isSideFirstLayout = true,
+                    bentoTopology = SpatialBentoTopology.LEFT_HERO_DUAL_BENTO
+                )
+            }
+
+            // 方案 B 单栏（常规横图 4:3 / 3:2 或较窄桌面窗口）：画作贴左 + 右侧单列无外框独立浮卡
+            val sideW = defaultSideW * collapseFactor
+            val availableW = (safeW - sideW).coerceAtLeast(160f)
+            val baseFit = computeBaseImageRect(
+                canvasWidth = availableW,
+                canvasHeight = safeH,
+                imageAspectRatio = ratioClamped,
+                inset = if (isMultiPage) 8f else 12f
+            )
+            val mediaRect = if (isMultiPage) {
+                SpatialRect(left = 0f, top = 8f, width = availableW, height = (safeH - 16f).coerceAtLeast(160f))
+            } else {
+                baseFit
+            }
+            return SpatialCanvasGeometry(
+                canvasWidth = safeW,
+                canvasHeight = safeH,
+                baseImageRect = mediaRect,
+                mediaRect = mediaRect,
+                sidePanelRect = SpatialRect(left = safeW - sideW, top = 0f, width = sideW, height = safeH),
+                bottomPanelRect = SpatialRect(left = 0f, top = safeH, width = availableW, height = 0f),
+                thumbnailDockAlpha = 0f,
+                mediaContentAlpha = 1f,
+                flipTiltDegrees = 0f,
+                stage = ImagePresentationStage.FULL,
+                isDualAxisActive = false,
+                showUnifiedCollapsePill = false,
+                thumbnailMergedIntoSidePanel = false,
+                isSideFirstLayout = true,
+                bentoTopology = SpatialBentoTopology.LEFT_HERO_SINGLE_BENTO
+            )
+        }
+
+        // 禁用悬停自动露头偏移，避免鼠标移入边缘/底栏准备点击时面板弹跳造成误触
+        val effectiveX = clampedX
+        val effectiveY = max(clampedY, clampedFlip)
+
+        // 紧凑画布（移动端 / 桌面侧栏）按图幅自然满宽高度动态放开顶部预留，消除竖图左右黑边；
+        // 横图与超宽图只占用自然高度，把下方剩余高度完整释放给便当信息区。
+        val baseInset = if (isMultiPage) 0f else 6f
+        val naturalFullWidthH = ((safeW - baseInset * 2f).coerceAtLeast(1f) / ratioClamped) + baseInset * 2f
+        val maxTopReserve = if (isCompactScreen) {
+            (safeH - 132f).coerceAtLeast(240f)
+        } else {
+            (safeH - 180f).coerceAtLeast(safeH * 0.56f)
+        }
+        val minTopReserve = min(if (isCompactScreen) 220f else 240f, maxTopReserve)
+        val baseTopReserve = naturalFullWidthH.coerceIn(minTopReserve, maxTopReserve)
         val baseFit = computeBaseImageRect(
             canvasWidth = safeW,
             canvasHeight = baseTopReserve,
-            imageAspectRatio = imageAspectRatio,
-            inset = if (isMultiPage) 0f else 6f
+            imageAspectRatio = ratioClamped,
+            inset = baseInset
         )
         val initialMediaH = if (isMultiPage) {
-            min(baseTopReserve, (safeW * 0.80f / imageAspectRatio.coerceIn(0.45f, 2.2f)).coerceIn(220f, baseTopReserve))
+            min(baseTopReserve, (safeW * 0.80f / ratioClamped.coerceIn(0.45f, 2.2f)).coerceIn(220f, baseTopReserve))
         } else {
             baseFit.height
         }
