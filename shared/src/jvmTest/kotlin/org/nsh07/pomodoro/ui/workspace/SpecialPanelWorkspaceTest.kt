@@ -178,4 +178,122 @@ class SpecialPanelWorkspaceTest {
         assertFalse(manager.activeWorkspace?.hasOpenLocalDetail == true)
         assertNull(manager.activeWorkspace?.specialPanelWork)
     }
+
+    @Test
+    fun collapsedBubbleRestoresFloatingModeWhenReopened() {
+        val manager = WorkspaceManager()
+        val search = manager.openSpecialPanel(SpecialPanelKind.SEARCH)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.activeWorkspace?.preferredWindowMode)
+
+        manager.setWindowMode(WorkspaceWindowMode.FLOATING)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.activeWorkspace?.preferredWindowMode)
+
+        // Collapsing to feed enters COLLAPSED mode without losing preferredWindowMode
+        manager.collapseToFeed()
+        assertEquals(WorkspaceWindowMode.COLLAPSED, manager.windowMode)
+        assertFalse(manager.isWorkspaceFocused)
+        assertEquals(
+            WorkspaceWindowMode.FLOATING,
+            manager.workspaces.first { it.workspaceId == search.workspaceId }.preferredWindowMode
+        )
+
+        // Clicking / selecting the bubble restores FLOATING mode rather than defaulting to FULLSCREEN
+        manager.selectWorkspace(search.workspaceId)
+        assertTrue(manager.isWorkspaceFocused)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.activeWorkspace?.preferredWindowMode)
+    }
+
+    @Test
+    fun multiBubbleIndependentWindowModesArePreserved() {
+        val manager = WorkspaceManager()
+        val bubbleA = manager.openSpecialPanel(
+            SpecialPanelKind.SEARCH,
+            singleInstance = false,
+            initialWindowMode = WorkspaceWindowMode.FLOATING
+        )
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+        assertEquals(WorkspaceWindowMode.FLOATING, bubbleA.preferredWindowMode)
+
+        val bubbleB = manager.openSpecialPanel(
+            SpecialPanelKind.SETTINGS,
+            singleInstance = false,
+            initialWindowMode = WorkspaceWindowMode.FULLSCREEN
+        )
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, bubbleB.preferredWindowMode)
+
+        // Switching back to bubble A restores FLOATING
+        manager.selectWorkspace(bubbleA.workspaceId)
+        assertEquals(bubbleA.workspaceId, manager.selectedWorkspaceId)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+
+        // Switching back to bubble B restores FULLSCREEN
+        manager.selectWorkspace(bubbleB.workspaceId)
+        assertEquals(bubbleB.workspaceId, manager.selectedWorkspaceId)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+
+        // Collapse to feed: both retain their own preferred mode
+        manager.collapseToFeed()
+        assertEquals(WorkspaceWindowMode.COLLAPSED, manager.windowMode)
+
+        manager.selectWorkspace(bubbleA.workspaceId)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+
+        manager.selectWorkspace(bubbleB.workspaceId)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+    }
+
+    @Test
+    fun toggleFloatingModeUpdatesPreferredWindowMode() {
+        val manager = WorkspaceManager()
+        val artist = manager.openArtist(1001L, "Artist One")
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.activeWorkspace?.preferredWindowMode)
+
+        // Toggle to floating
+        manager.toggleFloatingMode()
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.activeWorkspace?.preferredWindowMode)
+
+        // Collapse and re-select verifies floating restored
+        manager.collapseToFeed()
+        manager.selectWorkspace(artist.workspaceId)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+
+        // Toggle back to fullscreen
+        manager.toggleFloatingMode()
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.activeWorkspace?.preferredWindowMode)
+
+        manager.collapseToFeed()
+        manager.selectWorkspace(artist.workspaceId)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+    }
+
+    @Test
+    fun openNovelAndArtistSupportInitialWindowMode() {
+        val manager = WorkspaceManager()
+        val novel = manager.openNovel(
+            novelId = 501L,
+            novelTitle = "Test Novel",
+            initialWindowMode = WorkspaceWindowMode.FLOATING
+        )
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+        assertEquals(WorkspaceWindowMode.FLOATING, novel.preferredWindowMode)
+
+        val artist = manager.openArtist(
+            artistId = 2002L,
+            artistName = "Artist Two",
+            initialWindowMode = WorkspaceWindowMode.FULLSCREEN
+        )
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, artist.preferredWindowMode)
+
+        // Switching back to novel restores FLOATING
+        manager.selectWorkspace(novel.workspaceId)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+    }
 }
