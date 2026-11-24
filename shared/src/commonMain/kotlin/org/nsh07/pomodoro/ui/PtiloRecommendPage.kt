@@ -46,6 +46,9 @@ import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLensMenuButton
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.domain.FeedMediaSurface
@@ -171,7 +174,9 @@ fun PtiloRecommendPage(
                     fillWidth = true
                 )
                 PtiloExpressiveActionGroup {
-                    if (pagerState.currentPage == 0 && lens != PtiloMediaLens.NOVELS) {
+                    val onRecommendPage = pages.getOrNull(pagerState.currentPage) == "推荐内容"
+                    val onR18Page = pagerState.currentPage == r18PageIndex
+                    if (onRecommendPage && lens != PtiloMediaLens.NOVELS) {
                         PtiloFeedLayoutSwitch(FeedLayoutDestination.RECOMMENDATIONS, settings)
                     }
                     if (novelNavigation != null) {
@@ -180,7 +185,39 @@ fun PtiloRecommendPage(
                             onSelect = selectLens
                         )
                     }
-                    val onR18Page = pagerState.currentPage == r18PageIndex
+                    val hasRecommendItems = recommendedItems.isNotEmpty() || (lens != PtiloMediaLens.PICTURES && novelSnapshot.items.isNotEmpty())
+                    if (onRecommendPage && hasRecommendItems && novelNavigation?.accountId != null) {
+                        val contentType = if (lens == PtiloMediaLens.NOVELS) "novel" else "artwork"
+                        PtiloRecallEntryAction(
+                            request = ptiloRecallRequest(
+                                PtiloRecallSourceIds.DISCOVER_WORKS,
+                                novelNavigation.accountId,
+                                "contentType" to contentType,
+                                "channel" to "RECOMMENDED"
+                            ),
+                            onOpen = novelNavigation::openRecall,
+                            contentDescription = if (lens == PtiloMediaLens.NOVELS) "回顾推荐小说" else "回顾推荐内容",
+                            tooltipText = if (lens == PtiloMediaLens.NOVELS) "回顾推荐小说" else "回顾推荐内容",
+                            size = 44.dp,
+                            morphGroupKey = "recommend_header_actions",
+                            morphIndex = 0
+                        )
+                    } else if (onR18Page && r18Items.isNotEmpty() && novelNavigation?.accountId != null) {
+                        PtiloRecallEntryAction(
+                            request = ptiloRecallRequest(
+                                PtiloRecallSourceIds.RANKING_ILLUSTRATIONS,
+                                novelNavigation.accountId,
+                                "contentType" to "artwork",
+                                "period" to r18Mode.apiMode
+                            ),
+                            onOpen = novelNavigation::openRecall,
+                            contentDescription = "回顾 R-18 榜单",
+                            tooltipText = "回顾 R-18 榜单",
+                            size = 44.dp,
+                            morphGroupKey = "recommend_header_actions",
+                            morphIndex = 0
+                        )
+                    }
                     PtiloExpressiveIconAction(
                         icon = Res.drawable.r18_badge,
                         contentDescription = "R-18 专区",
@@ -209,12 +246,12 @@ fun PtiloRecommendPage(
                         icon = Res.drawable.refresh,
                         contentDescription = "刷新",
                         tooltipText = "刷新推荐内容",
-                        enabled = if (pages.getOrNull(pagerState.currentPage) == "R-18") !r18Loading else !(isLoading || novelSnapshot.loading),
+                        enabled = if (onR18Page) !r18Loading else !(isLoading || novelSnapshot.loading),
                         size = 44.dp,
                         morphGroupKey = "recommend_header_actions",
                         morphIndex = 2,
                         onClick = {
-                            if (pages.getOrNull(pagerState.currentPage) == "R-18") {
+                            if (onR18Page) {
                                 onRefreshR18()
                             } else {
                                 if (lens != PtiloMediaLens.NOVELS) onRefresh()
