@@ -1,5 +1,10 @@
 package org.ptilo.reader
 
+/*
+ * Kototoro / Operation bindings 注释停用，目前暂时用不上。
+ */
+/*
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -108,3 +113,5 @@ fun nearestPageOrigin(scene: MutableReaderScene, current: Float, extentPx: Float
     }
     return best
 }
+
+*/

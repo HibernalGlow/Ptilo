@@ -68,6 +68,7 @@ private fun PtiloReaderAdaptivePreview() {
     }
 }
 
+/*
 @Preview(showBackground = true, widthDp = 840, heightDp = 620)
 @Composable
 private fun PtiloReaderEnginePreview() {
@@ -82,6 +83,7 @@ private fun PtiloReaderEnginePreview() {
         }
     }
 }
+*/
 
 @Preview(showBackground = true, widthDp = 400, heightDp = 720)
 @Composable

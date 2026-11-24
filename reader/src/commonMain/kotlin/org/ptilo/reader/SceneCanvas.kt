@@ -1,5 +1,10 @@
 package org.ptilo.reader
 
+/*
+ * Kototoro / Operation bindings 注释停用，目前暂时用不上。
+ */
+/*
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -90,3 +95,5 @@ fun SceneCanvas(
         }
     }
 }
+
+*/

@@ -1,5 +1,10 @@
 package org.ptilo.reader
 
+/*
+ * Kototoro / Operation bindings 注释停用，目前暂时用不上。
+ */
+/*
+
 import org.ptilo.reader.bindings.ReadingDirection
 import org.ptilo.reader.bindings.ReaderEngine
 import org.ptilo.reader.bindings.toSceneDirection
@@ -73,3 +78,5 @@ class ScenePlacementTest {
     }
 }
 
+
+*/

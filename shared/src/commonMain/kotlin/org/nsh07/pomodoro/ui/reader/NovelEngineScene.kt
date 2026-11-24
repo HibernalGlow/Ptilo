@@ -1,5 +1,8 @@
 package org.nsh07.pomodoro.ui.reader
 
+/*
+ * Kototoro novel engine scene - 注释停用，目前暂时用不上。
+ *
 import org.ptilo.reader.kototoro.core.MutableReaderScene
 import org.ptilo.reader.kototoro.core.PageGeometryHint
 import org.ptilo.reader.kototoro.core.PageId
@@ -54,3 +57,4 @@ internal fun buildNovelScene(
         )
     }
 }
+*/
