@@ -61,12 +61,14 @@ actual fun PtiloUgoiraPlayer(
     val pixivGateway = remember {
         runCatching { org.koin.mp.KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<org.ptilo.core.domain.PixivGateway>() }.getOrNull()
     }
+    val rifeEngine = remember { org.nsh07.pomodoro.ui.ugoira.JvmUgoiraRifeEngine() }
     val controller = remember(illust.id) {
         UgoiraPlayerController(
             illustId = illust.id,
             settings = settings,
             scope = scope,
-            pixivGateway = pixivGateway
+            pixivGateway = pixivGateway,
+            rifeEngine = rifeEngine
         )
     }
 

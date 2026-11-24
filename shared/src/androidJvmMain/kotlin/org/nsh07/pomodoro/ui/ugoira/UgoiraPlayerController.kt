@@ -22,7 +22,8 @@ class UgoiraPlayerController(
     val illustId: Long,
     private val settings: PtiloSettings,
     private val scope: CoroutineScope,
-    private val pixivGateway: org.ptilo.core.domain.PixivGateway? = null
+    private val pixivGateway: org.ptilo.core.domain.PixivGateway? = null,
+    val rifeEngine: UgoiraRifeEngine? = null
 ) {
     // 播放核心状态
     var currentFrameIndex by mutableIntStateOf(0)
@@ -35,6 +36,19 @@ class UgoiraPlayerController(
         private set
     var isLooping by mutableStateOf(true)
         private set
+
+    // RIFE 补帧状态
+    var isRifeEnabled by mutableStateOf(false)
+        private set
+    var isRifeInterpolating by mutableStateOf(false)
+        private set
+    var rifePhase by mutableStateOf("")
+        private set
+    var rifeProgress by mutableFloatStateOf(0f)
+        private set
+
+    val isRifeSupported: Boolean get() = rifeEngine?.isSupported == true
+    val isRifeModelReady: Boolean get() = rifeEngine?.isModelReady() == true
 
     // 加载状态
     var isLoading by mutableStateOf(true)
@@ -53,6 +67,9 @@ class UgoiraPlayerController(
     var sourceInfo: UgoiraSourceInfo? = null
         private set
 
+    private var originalSourceInfo: UgoiraSourceInfo? = null
+    private var rifeSourceInfo: UgoiraSourceInfo? = null
+    private var rifeJob: Job? = null
     private var loopJob: Job? = null
     private var loadJob: Job? = null
     private var startNanos: Long = 0L
@@ -81,6 +98,7 @@ class UgoiraPlayerController(
                         downloadProgress = progress
                     }
                 )
+                originalSourceInfo = info
                 sourceInfo = info
                 val sched = UgoiraFrameScheduler(info.frames)
                 scheduler = sched
@@ -221,9 +239,104 @@ class UgoiraPlayerController(
         isLooping = !isLooping
     }
 
+    /**
+     * 切换 AI 补帧（对齐 Shaft 原版机制）。
+     * - 关闭：立即中止后台补帧任务并热切换回原速帧序列；
+     * - 开启：若补帧已就绪立即热切换；否则在后台拉取模型并执行插帧，完毕后平滑替换当前画面。
+     */
+    fun toggleRife(enable: Boolean? = null) {
+        val target = enable ?: !isRifeEnabled
+        if (target == isRifeEnabled && !isRifeInterpolating) return
+        val engine = rifeEngine ?: return
+        val orig = originalSourceInfo ?: sourceInfo ?: return
+
+        if (!target) {
+            rifeJob?.cancel()
+            isRifeInterpolating = false
+            isRifeEnabled = false
+            rifePhase = ""
+            hotSwapSource(orig)
+            return
+        }
+
+        isRifeEnabled = true
+        val readyRife = rifeSourceInfo
+        if (readyRife != null) {
+            hotSwapSource(readyRife)
+            return
+        }
+
+        rifeJob?.cancel()
+        isRifeInterpolating = true
+        rifePhase = "正在准备 RIFE 补帧..."
+        rifeProgress = 0f
+
+        rifeJob = scope.launch(Dispatchers.Main) {
+            try {
+                val rifeSource = UgoiraSourceLoader.resolveRifeSource(
+                    originalSource = orig,
+                    rifeEngine = engine,
+                    isActive = { isActive && isRifeEnabled },
+                    onPhase = { phase, prog ->
+                        rifePhase = phase
+                        rifeProgress = prog
+                    }
+                )
+                rifeSourceInfo = rifeSource
+                isRifeInterpolating = false
+                if (isRifeEnabled && rifeSource.baseDir != orig.baseDir) {
+                    hotSwapSource(rifeSource)
+                }
+            } catch (e: CancellationException) {
+                isRifeInterpolating = false
+            } catch (e: Exception) {
+                isRifeInterpolating = false
+                rifePhase = "补帧失败: ${e.message}"
+            }
+        }
+    }
+
+    private fun hotSwapSource(newSource: UgoiraSourceInfo) {
+        val oldDec = decoder
+        val currentMs = if (isPlaying) {
+            val now = System.nanoTime()
+            ((now - startNanos) / 1_000_000L * speedMultiplier).toLong()
+        } else {
+            pausedElapsedScaledMs
+        }
+
+        val newSched = UgoiraFrameScheduler(newSource.frames)
+        val newDec = UgoiraBoundedDecoder(newSource.baseDir, scope = scope)
+
+        sourceInfo = newSource
+        scheduler = newSched
+        decoder = newDec
+
+        scope.launch(Dispatchers.Default) {
+            oldDec?.clear()
+        }
+
+        if (!newSched.isEmpty) {
+            val targetIdx = newSched.frameIndexAt(currentMs, isLooping = isLooping)
+            currentFrameIndex = targetIdx
+            val fName = newSched.frames.getOrNull(targetIdx)?.file
+            if (fName != null) {
+                scope.launch(Dispatchers.Default) {
+                    val bmp = newDec.getFrameBitmap(fName)
+                    if (bmp != null) currentBitmap = bmp
+                }
+                newDec.prefetch(listOfNotNull(
+                    newSched.frames.getOrNull((targetIdx + 1) % newSched.frameCount)?.file,
+                    newSched.frames.getOrNull((targetIdx + 2) % newSched.frameCount)?.file
+                ))
+            }
+        }
+    }
+
     fun release() {
         loadJob?.cancel()
         loopJob?.cancel()
+        rifeJob?.cancel()
         scope.launch(Dispatchers.Default) {
             decoder?.clear()
         }
