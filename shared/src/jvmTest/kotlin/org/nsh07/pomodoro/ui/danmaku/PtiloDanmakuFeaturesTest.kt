@@ -120,9 +120,9 @@ class PtiloDanmakuFeaturesTest {
         assertEquals(1, translatedCalls.size)
         assertEquals(listOf("とても綺麗です", "Lovely style"), translatedCalls.first())
 
-        // Advance frames and confirm translated comment text appears on screen
-        repeat(6) {
-            controller.stepFrame(300_000_000L)
+        // 每帧最多推进 100ms，需足够帧数让第三条弹幕完成 220ms 发射冷却后入场
+        repeat(12) {
+            controller.stepFrame(100_000_000L)
         }
         val renderedTexts = controller.activeItems
             .mapNotNull { (it.item.payload as? DanmakuPayload.Comment)?.text }
