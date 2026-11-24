@@ -3,6 +3,9 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
@@ -11,9 +14,13 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
+import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
+import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.FeedLayoutMode
+import org.ptilo.core.domain.FeedPresentationSettings
 import org.ptilo.core.domain.FeedProgressCheckpoint
 import org.ptilo.core.domain.FeedProgressRepository
 import org.ptilo.core.domain.FeedProgressSyncArchive
@@ -62,6 +69,19 @@ class PtiloFeedProgressResumeUiTest {
         isR18 = false,
         tags = emptyList(),
         previewUrl = "https://example.com/$id.jpg"
+    )
+
+    private fun novel(id: Long): org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry = org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry(
+        novel = org.ptilo.core.contracts.NovelSummaryDto(
+            id = id,
+            title = "小说$id",
+            authorId = 2L,
+            authorName = "作者",
+            textLength = 5000,
+            totalBookmarks = 5,
+            isBookmarked = false,
+            tags = emptyList()
+        )
     )
 
     private fun checkpoint(anchorId: Long, index: Int) = FeedProgressCheckpoint(
@@ -152,11 +172,11 @@ class PtiloFeedProgressResumeUiTest {
                 )
                 controller = created
                 Box(Modifier.size(400.dp, 800.dp)) {
-                    org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout(
-                        lens = org.ptilo.core.domain.PtiloMediaLens.ALL,
+                    PtiloUnifiedFeedLayout(
+                        lens = PtiloMediaLens.ALL,
                         illustItems = items,
-                        novelSnapshot = org.ptilo.core.contracts.FeedSnapshot(),
-                        settings = PtiloSettings(feedPresentation = org.ptilo.core.domain.FeedPresentationSettings(followingFeedLayout = FeedLayoutMode.SOCIAL)),
+                        novelSnapshot = FeedSnapshot(),
+                        settings = PtiloSettings(feedPresentation = FeedPresentationSettings(followingFeedLayout = FeedLayoutMode.SOCIAL)),
                         layoutMode = FeedLayoutMode.SOCIAL,
                         selectedIllustId = null,
                         bottomPadding = 0.dp,
@@ -167,6 +187,7 @@ class PtiloFeedProgressResumeUiTest {
                         onLoadMoreIllusts = {},
                         onSelectIllust = {},
                         onQuickDownload = {},
+                        onOpenNovel = {},
                         progressController = created
                     )
                 }
@@ -182,6 +203,59 @@ class PtiloFeedProgressResumeUiTest {
 
         assertTrue(controller?.showUndoTop == true, "动态页点击继续后应进入已定位状态")
         onNodeWithText("作品25").assertExists("动态恢复后目标作品应进入视口")
+        onNodeWithText("作品0").assertDoesNotExist()
+    }
+
+    @Test
+    fun unifiedFeedMasonryWithNovelsResumeScrollsToCheckpoint() = runComposeUiTest {
+        val items = (0L until 40L).map(::illust)
+        val novels = (100L until 110L).map(::novel)
+        val repo = FakeRepo(checkpoint(anchorId = 25L, index = 25))
+        var controller: PtiloFeedProgressController? = null
+
+        setContent {
+            TomatoTheme(darkTheme = false, dynamicColor = false) {
+                val created = rememberPtiloFeedProgressController(
+                    streamKey = "following:all:all",
+                    items = items,
+                    onRequestMore = null,
+                    repository = repo,
+                    accountId = 1L,
+                    settings = PtiloSettings()
+                )
+                controller = created
+                Box(Modifier.size(400.dp, 800.dp)) {
+                    PtiloUnifiedFeedLayout(
+                        lens = PtiloMediaLens.ALL,
+                        illustItems = items,
+                        novelSnapshot = FeedSnapshot(items = novels),
+                        settings = PtiloSettings(),
+                        layoutMode = FeedLayoutMode.MASONRY,
+                        selectedIllustId = null,
+                        bottomPadding = 0.dp,
+                        minCardWidth = 160.dp,
+                        spacing = 8.dp,
+                        illustHasMore = false,
+                        illustLoading = false,
+                        onLoadMoreIllusts = {},
+                        onSelectIllust = {},
+                        onQuickDownload = {},
+                        onOpenNovel = {},
+                        progressController = created
+                    )
+                }
+            }
+        }
+
+        waitForIdle()
+        onNodeWithText("继续").assertExists("关注动态恢复胶囊应出现")
+        onNodeWithText("作品0").assertExists("初始应停在顶部")
+
+        onNodeWithText("继续").performClick()
+        waitForIdle()
+
+        assertTrue(controller?.showUndoTop == true, "混排动态点击继续后应进入已定位状态")
+        onNodeWithText("作品25").assertExists("混排恢复后目标作品应进入视口")
         onNodeWithText("作品0").assertDoesNotExist()
     }
 

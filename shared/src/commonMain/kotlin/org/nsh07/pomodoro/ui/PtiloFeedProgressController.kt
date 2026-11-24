@@ -302,9 +302,8 @@ fun rememberPtiloFeedProgressController(
     settings: PtiloSettings
 ): PtiloFeedProgressController {
     val scope = rememberCoroutineScope()
-    val repo = repository ?: koinInject<FeedProgressRepository>()
-    val accountRepo = koinInject<AccountRepository>()
-    val resolvedAccountId = accountId ?: remember(accountRepo) { accountRepo.getActiveAccount()?.userId } ?: 0L
+    val repo = if (repository != null) repository else koinInject<FeedProgressRepository>()
+    val resolvedAccountId = if (accountId != null) accountId else (koinInject<AccountRepository>().getActiveAccount()?.userId ?: 0L)
     val controller = remember(streamKey, resolvedAccountId) {
         PtiloFeedProgressController(
             streamKey = streamKey,
