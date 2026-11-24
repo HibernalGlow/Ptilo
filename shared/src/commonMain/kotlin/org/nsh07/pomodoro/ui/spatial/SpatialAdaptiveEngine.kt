@@ -8,13 +8,13 @@ import kotlin.math.min
  * 图片在空间画布中的连续展示阶段（由展开进度连续推导，而非硬切档位）。
  */
 enum class ImagePresentationStage {
-    /** 完整图片，最大 Fit 显示。 */
+    /** 完整图片最大化 Fit 显示，剩余空间自然填充基础信息（零黑边浪费）。 */
     FULL,
     /** 保留大部分画面并露出边缘，信息区同步扩张。 */
     PEEK,
     /** 图片进一步缩小并停靠在画布可用角落。 */
     DOCK,
-    /** 图片翻折/收拢为顶部可恢复缩略图条，主体空间完整让给评论与操作。 */
+    /** 图片翻折/收拢为缩略图条并融进当前面板，主体空间完整让给信息与操作。 */
     THUMBNAIL
 }
 
@@ -22,13 +22,13 @@ enum class ImagePresentationStage {
  * 基于“图片边界 vs 画布边界”实时计算出的剩余空间几何分区。
  */
 enum class ResidualRegion {
-    /** 图片本体区域：横向优先切图（多图），向下拉触发翻折收起，向上推可渐进展开。 */
+    /** 图片本体区域：横向完全留给多图轮播翻页，向下拉触发翻折收起，向上推可渐进展开。 */
     IMAGE_CORE,
-    /** 左右横向剩余空间：允许 X 轴侧栏展开。 */
+    /** 左右横向剩余空间：允许触发收起/展开。 */
     HORIZONTAL_RESIDUAL,
-    /** 上下纵向剩余空间：允许 Y 轴底栏展开。 */
+    /** 底部信息/剩余空间区域：支持上滑展开 Y 轴，以及右滑展开 / 左滑收起 X 轴侧栏。 */
     VERTICAL_RESIDUAL,
-    /** 横纵剩余空间交汇区：由手势方向锁定决定展开 X 轴还是 Y 轴。 */
+    /** 横纵剩余空间交汇区：由手势方向锁定决定展开方向。 */
     INTERSECTION
 }
 
@@ -66,28 +66,30 @@ data class SpatialRect(
 data class SpatialCanvasGeometry(
     val canvasWidth: Float,
     val canvasHeight: Float,
-    /** Full 态下的最大 Fit 基准图片区域（用于剩余空间分区命中判定）。 */
+    /** Full 态下的基准图片区域（用于剩余空间分区命中判定）。 */
     val baseImageRect: SpatialRect,
-    /** 当前展开进度下的实时图片容器区域（Full → Peek → Dock → Thumbnail 连续过渡）。 */
+    /** 当前展开进度下的实时图片容器区域。 */
     val mediaRect: SpatialRect,
-    /** X 轴侧边信息区（作者 / 相关推荐 / 作品属性），width == 0 表示收起。 */
+    /** X 轴侧边信息区（在窄屏展开时铺满全宽并将图片融进顶部缩略图，零黑边）。 */
     val sidePanelRect: SpatialRect,
-    /** Y 轴底部信息区（评论 / 收藏操作 / 标签），height == 0 表示收起。 */
+    /** Y 轴底部信息区（初见即利用剩余空间展示标题/操作/标签，上滑或翻折后继续扩张）。 */
     val bottomPanelRect: SpatialRect,
-    /** 顶部停靠缩略图条可见度（0f..1f，在接近 Thumbnail 或翻折态时平滑浮现）。 */
+    /** 顶部停靠缩略图条可见度（0f..1f）。 */
     val thumbnailDockAlpha: Float,
-    /** 图片本体可见度（在完全翻折为缩略图条后淡出，避免重叠）。 */
+    /** 图片本体可见度（完全融进面板缩略图后淡出）。 */
     val mediaContentAlpha: Float,
-    /** 下拉翻折动效中的 3D 后仰透视角（单位：度，前段后仰，收拢时回正）。 */
+    /** 下拉翻折动效中的 3D 后仰透视角（单位：度）。 */
     val flipTiltDegrees: Float,
     /** 当前连续展示阶段。 */
     val stage: ImagePresentationStage,
     /** 当前是否处于 X + Y 组合展开态。 */
     val isDualAxisActive: Boolean,
-    /** 左右是否有可感知的横向剩余空间（用于桌面悬停露头提示）。 */
-    val hasHorizontalResidual: Boolean,
-    /** 上下是否有可感知的纵向剩余空间（用于桌面悬停露头提示）。 */
-    val hasVerticalResidual: Boolean
+    /** 是否显示“收起回原图”快速浮动按钮（Y 轴展开或翻折态时显示在底部）。 */
+    val showCollapseYButton: Boolean,
+    /** 是否显示“收起侧栏”快速浮动按钮（X 轴侧栏展开时显示在最右侧）。 */
+    val showCollapseXButton: Boolean,
+    /** 缩略图条是否已融进 X 轴侧栏顶部（窄屏侧滑展开时为 true，避免单独站在黑边里）。 */
+    val thumbnailMergedIntoSidePanel: Boolean
 )
 
 /**
@@ -100,9 +102,6 @@ object SpatialAdaptiveEngine {
     const val SNAP_DOCK = 0.68f
     const val SNAP_THUMBNAIL = 1f
 
-    /**
-     * 计算图片在 Full 态下的最大 Fit 居中矩形（预留极小呼吸边距）。
-     */
     fun computeBaseImageRect(
         canvasWidth: Float,
         canvasHeight: Float,
@@ -130,15 +129,14 @@ object SpatialAdaptiveEngine {
         )
     }
 
-    /**
-     * 依据图片基准边界与画布边界，动态判定落点 (x, y) 属于哪个剩余空间分区。
-     */
     fun hitTestResidualRegion(
         x: Float,
         y: Float,
         baseImageRect: SpatialRect,
-        edgeTolerance: Float = 18f
+        bottomPanelTop: Float = Float.MAX_VALUE,
+        edgeTolerance: Float = 16f
     ): ResidualRegion {
+        if (y >= bottomPanelTop - 4f) return ResidualRegion.VERTICAL_RESIDUAL
         val inHorizontalBand = x < baseImageRect.left + edgeTolerance || x > baseImageRect.right - edgeTolerance
         val inVerticalBand = y < baseImageRect.top + edgeTolerance || y > baseImageRect.bottom - edgeTolerance
         return when {
@@ -149,16 +147,13 @@ object SpatialAdaptiveEngine {
         }
     }
 
-    /**
-     * 结合起始空间区域、滑动矢量与多图轮播边界，决定本次手势锁定的控制轴。
-     */
     fun resolveDirectionLock(
         startRegion: ResidualRegion,
         dx: Float,
         dy: Float,
-        isMultiPage: Boolean,
-        atFirstPage: Boolean,
-        atLastPage: Boolean,
+        @Suppress("UNUSED_PARAMETER") isMultiPage: Boolean,
+        @Suppress("UNUSED_PARAMETER") atFirstPage: Boolean,
+        @Suppress("UNUSED_PARAMETER") atLastPage: Boolean,
         expandX: Float,
         expandY: Float,
         flipProgress: Float,
@@ -172,43 +167,33 @@ object SpatialAdaptiveEngine {
         val verticalDominant = absY > absX * 1.15f
 
         return when (startRegion) {
+            ResidualRegion.VERTICAL_RESIDUAL, ResidualRegion.INTERSECTION -> {
+                when {
+                    horizontalDominant && (dx > 0f || expandX > 0.04f) -> SpatialAxisLock.HORIZONTAL_X
+                    verticalDominant -> SpatialAxisLock.VERTICAL_Y
+                    else -> SpatialAxisLock.NONE
+                }
+            }
             ResidualRegion.HORIZONTAL_RESIDUAL -> {
-                if (horizontalDominant || absX >= absY) SpatialAxisLock.HORIZONTAL_X
-                else SpatialAxisLock.VERTICAL_Y
-            }
-            ResidualRegion.VERTICAL_RESIDUAL -> {
-                if (verticalDominant || absY >= absX) SpatialAxisLock.VERTICAL_Y
-                else SpatialAxisLock.HORIZONTAL_X
-            }
-            ResidualRegion.INTERSECTION -> {
-                if (horizontalDominant) SpatialAxisLock.HORIZONTAL_X else SpatialAxisLock.VERTICAL_Y
+                when {
+                    horizontalDominant && (dx > 0f || expandX > 0.04f) -> SpatialAxisLock.HORIZONTAL_X
+                    verticalDominant -> SpatialAxisLock.VERTICAL_Y
+                    else -> SpatialAxisLock.NONE
+                }
             }
             ResidualRegion.IMAGE_CORE -> {
                 when {
-                    // 图片本体从上往下滑：若当前尚未展开底栏（Full/Peek），触发“下拉翻折 → 缩略图列 + 评论/操作”
                     verticalDominant && dy > 0f && expandY < 0.15f && flipProgress < 0.95f ->
                         SpatialAxisLock.FLIP_FOLD
-                    // 已经在翻折态向上推回：反向解开翻折
                     verticalDominant && dy < 0f && flipProgress > 0.05f ->
                         SpatialAxisLock.FLIP_FOLD
-                    // 向上推：渐进驱动 Y 轴展开（Full → Peek → Dock → Thumbnail）
                     verticalDominant -> SpatialAxisLock.VERTICAL_Y
-                    // 横向滑动：单图，或侧栏已展开，或多图已滑到边缘继续越界拖时，交由 X 轴侧栏接管
-                    horizontalDominant && (
-                        !isMultiPage ||
-                            expandX > 0.05f ||
-                            (dx < 0f && atLastPage) ||
-                            (dx > 0f && atFirstPage && expandX > 0f)
-                        ) -> SpatialAxisLock.HORIZONTAL_X
                     else -> SpatialAxisLock.NONE
                 }
             }
         }
     }
 
-    /**
-     * 综合 X 轴展开、Y 轴展开、下拉翻折进度与桌面悬停露头，解算整张画布的连续布局。
-     */
     fun computeLayout(
         canvasWidth: Float,
         canvasHeight: Float,
@@ -219,6 +204,7 @@ object SpatialAdaptiveEngine {
         hoverPeekX: Float = 0f,
         hoverPeekY: Float = 0f,
         isCompactScreen: Boolean = canvasWidth < 600f,
+        isMultiPage: Boolean = false,
         thumbnailBarHeight: Float = 66f
     ): SpatialCanvasGeometry {
         val safeW = max(canvasWidth, 1f)
@@ -228,43 +214,88 @@ object SpatialAdaptiveEngine {
         val clampedFlip = flipProgress.coerceIn(0f, 1f)
 
         val effectiveX = max(clampedX, (hoverPeekX.coerceIn(0f, 1f) * 0.14f))
-        val effectiveY = max(clampedY, max(clampedFlip, hoverPeekY.coerceIn(0f, 1f) * 0.12f))
+        val effectiveY = max(clampedY, max(clampedFlip, hoverPeekY.coerceIn(0f, 1f) * 0.10f))
 
-        val baseImage = computeBaseImageRect(safeW, safeH, imageAspectRatio)
-        val hasHorizontalResidual = (safeW - baseImage.width) * 0.5f >= 28f
-        val hasVerticalResidual = (safeH - baseImage.height) * 0.5f >= 28f
+        val baseTopReserve = if (isCompactScreen) (safeH * 0.64f).coerceIn(240f, safeH - 138f) else safeH * 0.72f
+        val baseFit = computeBaseImageRect(
+            canvasWidth = safeW,
+            canvasHeight = baseTopReserve,
+            imageAspectRatio = imageAspectRatio,
+            inset = if (isMultiPage) 0f else 6f
+        )
+        val initialMediaH = if (isMultiPage) {
+            min(baseTopReserve, (safeW * 0.84f / imageAspectRatio.coerceIn(0.45f, 2.2f)).coerceIn(220f, baseTopReserve))
+        } else {
+            baseFit.height
+        }
+        val baseImageRect = if (isMultiPage) {
+            SpatialRect(left = 0f, top = 0f, width = safeW, height = initialMediaH)
+        } else {
+            SpatialRect(
+                left = baseFit.left,
+                top = ((baseTopReserve - baseFit.height) * 0.35f).coerceAtLeast(4f),
+                width = baseFit.width,
+                height = baseFit.height
+            )
+        }
 
-        // 1) X 轴侧栏尺寸：宽屏最多占 42%（上限 440），窄屏最多占 78%
+        val minInitialBottomH = (safeH - baseImageRect.bottom - 4f).coerceIn(116f, safeH * 0.48f)
+
+        // 在窄屏/移动端：侧栏展开直接铺满全宽（100%），图片融进侧栏顶部缩略图条，绝不留大黑边！
         val maxSideW = if (isCompactScreen) {
-            (safeW * 0.78f).coerceAtMost(360f)
+            safeW
         } else {
             (safeW * 0.42f).coerceIn(min(300f, safeW * 0.48f), 440f)
         }
         val sideW = maxSideW * effectiveX
 
-        // 2) Y 轴底栏尺寸：Thumbnail / Flip 态时让出顶部缩略图条高度，其余全部交给评论/收藏/标签
-        val maxBottomH = (safeH - thumbnailBarHeight - 8f).coerceAtLeast(safeH * 0.62f)
-        val bottomH = maxBottomH * effectiveY
+        val maxBottomH = (safeH - thumbnailBarHeight - 8f).coerceAtLeast(safeH * 0.65f)
+        val bottomH = lerp(minInitialBottomH, maxBottomH, effectiveY)
 
-        // 3) 连续计算图片在剩余空间里的目标区域（Full → Peek → Dock → Thumbnail）
+        // 图片与缩略图融合：窄屏时无论是右滑开侧栏（X）还是上滑/翻折（Y/Flip），图片都直接收拢融进面板缩略图
+        val dominantCollapse = if (isCompactScreen) {
+            max(clampedX, max(clampedY, clampedFlip))
+        } else {
+            max(clampedY, clampedFlip)
+        }
+        val thumbBlend = ((dominantCollapse - 0.56f) / 0.32f).coerceIn(0f, 1f)
+        val thumbnailMergedIntoSidePanel = isCompactScreen && clampedX > max(clampedY, clampedFlip) && clampedX > 0.28f
+
         val availableW = (safeW - sideW).coerceAtLeast(72f)
         val availableH = (safeH - bottomH).coerceAtLeast(thumbnailBarHeight)
 
-        // 当有效展开接近 Thumbnail 态时，图片平滑收拢到顶部缩略图条位置
-        val thumbBlend = ((max(clampedY, clampedFlip) - 0.72f) / 0.28f).coerceIn(0f, 1f)
-        val dockedFit = computeBaseImageRect(
-            canvasWidth = availableW,
-            canvasHeight = availableH,
-            imageAspectRatio = imageAspectRatio,
-            inset = lerp(8f, 4f, max(effectiveX, effectiveY))
-        )
+        val dockedFit = if (isMultiPage) {
+            SpatialRect(
+                left = sideW,
+                top = 4f,
+                width = availableW,
+                height = (availableH - 8f).coerceAtLeast(120f)
+            )
+        } else {
+            val fit = computeBaseImageRect(
+                canvasWidth = availableW,
+                canvasHeight = availableH,
+                imageAspectRatio = imageAspectRatio,
+                inset = lerp(6f, 4f, max(effectiveX, effectiveY))
+            )
+            fit.copy(left = sideW + fit.left)
+        }
 
-        val thumbRect = SpatialRect(
-            left = 12f,
-            top = 6f,
-            width = (availableW - 24f).coerceAtLeast(64f),
-            height = thumbnailBarHeight - 8f
-        )
+        val thumbRect = if (thumbnailMergedIntoSidePanel) {
+            SpatialRect(
+                left = 14f,
+                top = 48f,
+                width = (sideW - 28f).coerceAtLeast(64f),
+                height = thumbnailBarHeight - 8f
+            )
+        } else {
+            SpatialRect(
+                left = if (isCompactScreen) 12f else sideW + 12f,
+                top = 6f,
+                width = ((if (isCompactScreen) safeW else availableW) - 24f).coerceAtLeast(64f),
+                height = thumbnailBarHeight - 8f
+            )
+        }
 
         val mediaRect = SpatialRect(
             left = lerp(dockedFit.left, thumbRect.left, thumbBlend),
@@ -274,26 +305,24 @@ object SpatialAdaptiveEngine {
         )
 
         val sidePanelRect = SpatialRect(
-            left = safeW - sideW,
+            left = 0f,
             top = 0f,
             width = sideW,
             height = safeH
         )
 
-        // 当 X + Y 同时展开时，底栏宽度自动适配左侧剩余宽度（宽屏）或全宽（窄屏翻折）
         val bottomPanelW = if (!isCompactScreen && clampedX > 0.05f) {
             (safeW - sideW).coerceAtLeast(safeW * 0.48f)
         } else {
-            safeW
+            max(safeW - sideW, 0f)
         }
         val bottomPanelRect = SpatialRect(
-            left = 0f,
+            left = sideW,
             top = safeH - bottomH,
             width = bottomPanelW,
             height = bottomH
         )
 
-        // 翻折 3D 后仰曲线：前 55% 快速后仰至 ~26°，后 45% 回正贴合为顶部缩略图条
         val flipTilt = if (clampedFlip <= 0.001f) {
             0f
         } else if (clampedFlip < 0.55f) {
@@ -302,18 +331,18 @@ object SpatialAdaptiveEngine {
             ((1f - clampedFlip) / 0.45f) * 26f
         }
 
-        val combinedDominant = max(clampedY, max(clampedFlip, clampedX * 0.72f))
+        val combinedDominant = max(clampedY, max(clampedFlip, clampedX * 0.9f))
         val stage = when {
-            clampedFlip >= 0.78f || clampedY >= 0.84f -> ImagePresentationStage.THUMBNAIL
-            combinedDominant >= 0.52f -> ImagePresentationStage.DOCK
-            combinedDominant >= 0.16f -> ImagePresentationStage.PEEK
+            dominantCollapse >= 0.72f -> ImagePresentationStage.THUMBNAIL
+            combinedDominant >= 0.48f -> ImagePresentationStage.DOCK
+            combinedDominant >= 0.14f -> ImagePresentationStage.PEEK
             else -> ImagePresentationStage.FULL
         }
 
         return SpatialCanvasGeometry(
             canvasWidth = safeW,
             canvasHeight = safeH,
-            baseImageRect = baseImage,
+            baseImageRect = baseImageRect,
             mediaRect = mediaRect,
             sidePanelRect = sidePanelRect,
             bottomPanelRect = bottomPanelRect,
@@ -321,16 +350,27 @@ object SpatialAdaptiveEngine {
             mediaContentAlpha = (1f - thumbBlend * 1.15f).coerceIn(0f, 1f),
             flipTiltDegrees = flipTilt,
             stage = stage,
-            isDualAxisActive = clampedX > 0.15f && (clampedY > 0.15f || clampedFlip > 0.15f),
-            hasHorizontalResidual = hasHorizontalResidual,
-            hasVerticalResidual = hasVerticalResidual
+            isDualAxisActive = !isCompactScreen && clampedX > 0.15f && (clampedY > 0.15f || clampedFlip > 0.15f),
+            showCollapseYButton = clampedY > 0.12f || clampedFlip > 0.12f,
+            showCollapseXButton = clampedX > 0.12f,
+            thumbnailMergedIntoSidePanel = thumbnailMergedIntoSidePanel
         )
     }
 
     /**
-     * 松手后根据当前进度与甩动速度，吸附到最自然的连续语义档位（Full / Peek / Dock / Thumbnail）。
+     * 松手吸附：
+     * - 移动端（isCompactScreen = true）：轻轻一滑（位移 >= 14% 或带轻微速度）直接一步到位展开到 1f（融进缩略图），不卡在半截。
+     * - 桌面宽屏：保留 Full / Peek / Dock / Thumbnail 四档连续停靠。
      */
-    fun snapAxisProgress(progress: Float, velocityRatio: Float = 0f): Float {
+    fun snapAxisProgress(
+        progress: Float,
+        velocityRatio: Float = 0f,
+        isCompactScreen: Boolean = false
+    ): Float {
+        if (isCompactScreen) {
+            val projected = (progress + velocityRatio * 0.24f).coerceIn(0f, 1f)
+            return if (projected >= 0.14f) 1f else 0f
+        }
         val projected = (progress + velocityRatio * 0.16f).coerceIn(0f, 1f)
         val stops = floatArrayOf(SNAP_FULL, SNAP_PEEK, SNAP_DOCK, SNAP_THUMBNAIL)
         var best = SNAP_FULL
@@ -345,12 +385,9 @@ object SpatialAdaptiveEngine {
         return best
     }
 
-    /**
-     * 下拉翻折松手吸附：过 28% 或带明显向下初速度即直达 Thumbnail（1f），否则弹回 Full（0f）。
-     */
     fun snapFlipProgress(progress: Float, velocityRatio: Float = 0f): Float {
-        val projected = (progress + velocityRatio * 0.22f).coerceIn(0f, 1f)
-        return if (projected >= 0.28f) 1f else 0f
+        val projected = (progress + velocityRatio * 0.24f).coerceIn(0f, 1f)
+        return if (projected >= 0.22f) 1f else 0f
     }
 
     private fun lerp(start: Float, end: Float, fraction: Float): Float =

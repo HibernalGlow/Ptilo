@@ -6,97 +6,90 @@ import org.nsh07.pomodoro.ui.spatial.SpatialAdaptiveEngine
 import org.nsh07.pomodoro.ui.spatial.SpatialAxisLock
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SpatialAdaptiveEngineTest {
 
     @Test
-    fun residualHitTestSeparatesHorizontalVerticalAndIntersectionRegions() {
-        // 竖图在宽屏画布下两侧有大面积横向剩余空间
-        val basePortrait = SpatialAdaptiveEngine.computeBaseImageRect(
-            canvasWidth = 1000f,
-            canvasHeight = 700f,
-            imageAspectRatio = 0.6f
-        )
-        assertEquals(
-            ResidualRegion.HORIZONTAL_RESIDUAL,
-            SpatialAdaptiveEngine.hitTestResidualRegion(50f, 350f, basePortrait)
-        )
-        assertEquals(
-            ResidualRegion.IMAGE_CORE,
-            SpatialAdaptiveEngine.hitTestResidualRegion(500f, 350f, basePortrait)
-        )
-        assertEquals(
-            ResidualRegion.INTERSECTION,
-            SpatialAdaptiveEngine.hitTestResidualRegion(20f, 10f, basePortrait)
-        )
-
-        // 横图在竖屏画布下上下有大面积纵向剩余空间
-        val baseLandscape = SpatialAdaptiveEngine.computeBaseImageRect(
+    fun residualHitTestRoutesBottomAreaForRightSwipeAndKeepsImageCoreForCarousel() {
+        val geom = SpatialAdaptiveEngine.computeLayout(
             canvasWidth = 400f,
             canvasHeight = 800f,
-            imageAspectRatio = 1.8f
+            imageAspectRatio = 0.7f,
+            expandX = 0f,
+            expandY = 0f,
+            flipProgress = 0f,
+            isMultiPage = true
         )
+        assertEquals(400f, geom.mediaRect.width)
+        assertTrue(geom.bottomPanelRect.height >= 116f)
+        assertFalse(geom.showCollapseYButton)
+
+        val bottomRegion = SpatialAdaptiveEngine.hitTestResidualRegion(
+            x = 120f,
+            y = geom.bottomPanelRect.top + 30f,
+            baseImageRect = geom.baseImageRect,
+            bottomPanelTop = geom.bottomPanelRect.top
+        )
+        assertEquals(ResidualRegion.VERTICAL_RESIDUAL, bottomRegion)
         assertEquals(
-            ResidualRegion.VERTICAL_RESIDUAL,
-            SpatialAdaptiveEngine.hitTestResidualRegion(200f, 740f, baseLandscape)
+            SpatialAxisLock.HORIZONTAL_X,
+            SpatialAdaptiveEngine.resolveDirectionLock(
+                startRegion = bottomRegion,
+                dx = 40f,
+                dy = 4f,
+                isMultiPage = true,
+                atFirstPage = true,
+                atLastPage = false,
+                expandX = 0f,
+                expandY = 0f,
+                flipProgress = 0f
+            )
+        )
+
+        assertEquals(
+            SpatialAxisLock.NONE,
+            SpatialAdaptiveEngine.resolveDirectionLock(
+                startRegion = ResidualRegion.IMAGE_CORE,
+                dx = -45f,
+                dy = 3f,
+                isMultiPage = true,
+                atFirstPage = false,
+                atLastPage = true,
+                expandX = 0f,
+                expandY = 0f,
+                flipProgress = 0f
+            )
         )
     }
 
     @Test
-    fun continuousStagesProgressFromFullToThumbnailAndSupportDualAxis() {
-        val full = SpatialAdaptiveEngine.computeLayout(
-            canvasWidth = 960f,
-            canvasHeight = 720f,
-            imageAspectRatio = 0.75f,
-            expandX = 0f,
-            expandY = 0f,
-            flipProgress = 0f
-        )
-        assertEquals(ImagePresentationStage.FULL, full.stage)
-        assertEquals(0f, full.sidePanelRect.width)
-        assertEquals(0f, full.bottomPanelRect.height)
+    fun compactScreenSwipeSnapsLightlyAndMergesThumbnailIntoSidePanel() {
+        // 移动端轻轻一滑（16% 位移）即一步展开到 1f，避免卡在半截
+        assertEquals(1f, SpatialAdaptiveEngine.snapAxisProgress(0.16f, isCompactScreen = true))
+        assertEquals(0f, SpatialAdaptiveEngine.snapAxisProgress(0.08f, isCompactScreen = true))
 
-        val peek = SpatialAdaptiveEngine.computeLayout(
-            canvasWidth = 960f,
-            canvasHeight = 720f,
-            imageAspectRatio = 0.75f,
-            expandX = 0f,
-            expandY = 0.34f,
-            flipProgress = 0f
-        )
-        assertEquals(ImagePresentationStage.PEEK, peek.stage)
-        assertTrue(peek.mediaRect.height < full.mediaRect.height)
-        assertTrue(peek.bottomPanelRect.height > 100f)
-
-        val dual = SpatialAdaptiveEngine.computeLayout(
-            canvasWidth = 960f,
-            canvasHeight = 720f,
-            imageAspectRatio = 0.75f,
-            expandX = 0.68f,
-            expandY = 0.68f,
-            flipProgress = 0f
-        )
-        assertEquals(ImagePresentationStage.DOCK, dual.stage)
-        assertTrue(dual.isDualAxisActive)
-        assertTrue(dual.sidePanelRect.width > 150f)
-        assertTrue(dual.bottomPanelRect.height > 200f)
-
-        val flipped = SpatialAdaptiveEngine.computeLayout(
+        // 移动端侧栏展开时直接铺满全宽并将图片缩略图融进侧栏顶部，不留黑边
+        val sideExpanded = SpatialAdaptiveEngine.computeLayout(
             canvasWidth = 400f,
             canvasHeight = 800f,
-            imageAspectRatio = 0.75f,
-            expandX = 0f,
+            imageAspectRatio = 1.5f,
+            expandX = 1f,
             expandY = 0f,
-            flipProgress = 1f
+            flipProgress = 0f,
+            isCompactScreen = true,
+            isMultiPage = false
         )
-        assertEquals(ImagePresentationStage.THUMBNAIL, flipped.stage)
-        assertEquals(1f, flipped.thumbnailDockAlpha)
-        assertEquals(0f, flipped.flipTiltDegrees)
+        assertEquals(400f, sideExpanded.sidePanelRect.width)
+        assertTrue(sideExpanded.thumbnailMergedIntoSidePanel)
+        assertEquals(1f, sideExpanded.thumbnailDockAlpha)
+        assertEquals(ImagePresentationStage.THUMBNAIL, sideExpanded.stage)
+        assertTrue(sideExpanded.showCollapseXButton)
     }
 
     @Test
-    fun topToBottomSwipeOnImageCoreLocksToFlipFoldAndMidFlipHas3DTilt() {
+    fun topToBottomSwipeOnImageCoreLocksToFlipFoldAndShowsQuickCollapseButtons() {
         val lock = SpatialAdaptiveEngine.resolveDirectionLock(
             startRegion = ResidualRegion.IMAGE_CORE,
             dx = 4f,
@@ -110,16 +103,17 @@ class SpatialAdaptiveEngineTest {
         )
         assertEquals(SpatialAxisLock.FLIP_FOLD, lock)
 
-        val midFlip = SpatialAdaptiveEngine.computeLayout(
+        val flipped = SpatialAdaptiveEngine.computeLayout(
             canvasWidth = 400f,
             canvasHeight = 800f,
             imageAspectRatio = 0.75f,
             expandX = 0f,
             expandY = 0f,
-            flipProgress = 0.5f
+            flipProgress = 1f,
+            isMultiPage = true
         )
-        assertTrue(midFlip.flipTiltDegrees > 15f)
-        assertEquals(1f, SpatialAdaptiveEngine.snapFlipProgress(0.32f))
-        assertEquals(0f, SpatialAdaptiveEngine.snapFlipProgress(0.15f))
+        assertEquals(ImagePresentationStage.THUMBNAIL, flipped.stage)
+        assertTrue(flipped.showCollapseYButton)
+        assertFalse(flipped.showCollapseXButton)
     }
 }
