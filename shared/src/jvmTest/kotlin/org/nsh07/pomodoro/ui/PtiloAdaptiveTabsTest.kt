@@ -44,6 +44,13 @@ class PtiloAdaptiveTabsTest {
     }
 
     @Test
+    fun searchAndLocalTabsDropLabelsWhenSqueezedByActionButtons() {
+        // 搜索/本地双 Tab 在被结果切换、回顾、气泡控制按钮挤压时（可用宽度 ~130px）退化为纯图标
+        assertFalse(show(width = 130f, count = 2))
+        assertTrue(show(width = 400f, count = 2))
+    }
+
+    @Test
     fun forceIconOnlyAlwaysHidesLabels() {
         assertFalse(show(width = 1200f, count = 2, forceIconOnly = true))
     }
