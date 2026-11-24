@@ -1,5 +1,10 @@
 package org.ptilo.reader.bindings
 
+/*
+ * Kototoro / Operation bindings 注释停用，目前暂时用不上。
+ */
+/*
+
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -76,3 +81,5 @@ fun tapGridArea(x: Float, y: Float, width: Float, height: Float): String {
     val cols = arrayOf("left", "center", "right")
     return "${rows[row]}-${cols[col]}"
 }
+
+*/

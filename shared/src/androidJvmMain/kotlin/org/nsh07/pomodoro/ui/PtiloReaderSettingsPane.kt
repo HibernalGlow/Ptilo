@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.settingsScreen.components.SliderListItem
-import org.nsh07.pomodoro.ui.settingsScreen.readerBindings.ReaderBindingsEditorHost
+// import org.nsh07.pomodoro.ui.settingsScreen.readerBindings.ReaderBindingsEditorHost
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.topListItemShape
@@ -58,14 +58,14 @@ internal fun ReaderSettingsDetailPane(
     val jumpSections = remember {
         listOf(
             SettingJumpSection("多图阅读与翻页", 0, Res.drawable.grid_view),
-            SettingJumpSection("操作绑定与九宫格轮盘", 4, Res.drawable.bolt),
-            SettingJumpSection("小说阅读器", 8, Res.drawable.mobile_text)
+            // SettingJumpSection("操作绑定与九宫格轮盘", 4, Res.drawable.bolt),
+            SettingJumpSection("小说阅读器", 4, Res.drawable.mobile_text)
         )
     }
 
     DetailPaneScaffold(
         title = "阅读器与操作",
-        subtitle = "多图查看引擎、阅读方向、九宫格/轮盘操作绑定与小说阅读偏好",
+        subtitle = "多图查看方式、阅读方向与小说阅读偏好",
         bottomPadding = bottomPadding,
         onBack = onBack,
         sections = jumpSections,
@@ -89,8 +89,9 @@ internal fun ReaderSettingsDetailPane(
                 supportingContent = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         Text("控制作品详情与画廊中的多图浏览引擎与排版方式")
+                        val readerModes = listOf(ImageReaderMode.PAGED, ImageReaderMode.ADAPTIVE)
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            ImageReaderMode.entries.forEachIndexed { idx, mode ->
+                            readerModes.forEachIndexed { idx, mode ->
                                 SegmentedButton(
                                     selected = settings.ptiloExtensions.imageReaderMode == mode,
                                     onClick = {
@@ -100,7 +101,7 @@ internal fun ReaderSettingsDetailPane(
                                             )
                                         )
                                     },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = ImageReaderMode.entries.size),
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = readerModes.size),
                                     modifier = Modifier.testTag("reader_mode_${mode.name.lowercase()}"),
                                     label = {
                                         Text(
@@ -159,6 +160,9 @@ internal fun ReaderSettingsDetailPane(
         // 3
         item { Spacer(Modifier.height(14.dp)) }
 
+        /*
+         * 操作绑定系统暂时停用，保留源码以备后续恢复。
+         * Operation binding system commented out for now.
         // 4: 分区 2 — 操作绑定与九宫格/轮盘
         item {
             Text(
@@ -233,8 +237,9 @@ internal fun ReaderSettingsDetailPane(
 
         // 7
         item { Spacer(Modifier.height(14.dp)) }
+        */
 
-        // 8: 分区 3 — 小说阅读器
+        // 4: 分区 2 — 小说阅读器
         item {
             Text(
                 text = "小说阅读器",
@@ -353,6 +358,7 @@ internal fun ReaderSettingsDetailPane(
         }
     }
 
+    /*
     if (showBindingEditor) {
         ReaderBindingsEditorHost(
             settings = settings,
@@ -361,4 +367,5 @@ internal fun ReaderSettingsDetailPane(
             isPhone = onBack != null
         )
     }
+    */
 }

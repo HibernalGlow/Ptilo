@@ -1,5 +1,10 @@
 package org.ptilo.reader.bindings
 
+/*
+ * Kototoro / Operation bindings 注释停用，目前暂时用不上。
+ */
+/*
+
 /** Human labels for every reader action id, used by the binding editor and radial slot editor. */
 
 private val labels: Map<String, String> = mapOf(
@@ -34,3 +39,5 @@ fun readerActionLabel(actionId: String): String = labels[actionId] ?: actionId
 /** Stable option list for editor dropdowns, covering all known reader actions. */
 val readerActionOptions: List<Pair<String, String>> =
     ReaderActions.all.sorted().map { it to readerActionLabel(it) }
+
+*/
