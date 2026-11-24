@@ -245,19 +245,36 @@ fun PtiloUnifiedFeedLayout(
 
             val effectiveViewportChange: ((Int, Int) -> Unit)? = if (progressController != null || onViewportChange != null) {
                 { index, offset ->
-                    progressController?.onViewportChanged(index, offset)
+                    val actualIndex = if (header != null) (index - 1).coerceAtLeast(0) else index
+                    val illustIndex = when (val item = merged.getOrNull(actualIndex)) {
+                        is PtiloUnifiedFeedItem.IllustItem -> illustItems.indexOfFirst { it.id == item.illust.id }.takeIf { it != -1 }
+                        else -> null
+                    } ?: actualIndex
+                    progressController?.onViewportChanged(illustIndex, offset)
                     onViewportChange?.invoke(index, offset)
                 }
             } else null
+
+            val resolveScrollTarget: (Int, Float) -> Int = { targetIllustIndex, ratio ->
+                if (targetIllustIndex == 0 && ratio == 0f) {
+                    0
+                } else {
+                    val targetWorkId = illustItems.getOrNull(targetIllustIndex)?.id
+                    val mergedIndex = if (targetWorkId != null) {
+                        merged.indexOfFirst { (it as? PtiloUnifiedFeedItem.IllustItem)?.illust?.id == targetWorkId }
+                    } else -1
+                    (if (mergedIndex != -1) mergedIndex else targetIllustIndex) + (if (header != null) 1 else 0)
+                }
+            }
 
             Box(modifier = modifier.fillMaxSize()) {
             when {
                 layoutMode == FeedLayoutMode.MASONRY -> {
                     val state = rememberLazyStaggeredGridState(initialViewport.first, initialViewport.second)
-                    LaunchedEffect(state, progressController) {
+                    LaunchedEffect(state, progressController, merged, illustItems, header) {
                         if (progressController != null) {
                             progressController.scrollToIndex = { index, offsetRatio ->
-                                state.animateScrollToItem(index, (offsetRatio * 500).toInt())
+                                state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
                             }
                         }
                     }
@@ -334,7 +351,14 @@ fun PtiloUnifiedFeedLayout(
                             GridCells.Fixed(2)
                         }
                         val state = rememberLazyGridState(initialViewport.first, initialViewport.second)
-                        ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
+                        LaunchedEffect(state, progressController, merged, illustItems, header) {
+                            if (progressController != null) {
+                                progressController.scrollToIndex = { index, offsetRatio ->
+                                    state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
+                                }
+                            }
+                        }
+                        ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, effectiveViewportChange)
                         UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
                             val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
                             last != null && last >= state.layoutInfo.totalItemsCount - 6
@@ -369,7 +393,14 @@ fun PtiloUnifiedFeedLayout(
                 }
                 else -> {
                     val state = rememberLazyListState(initialViewport.first, initialViewport.second)
-                    ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
+                    LaunchedEffect(state, progressController, merged, illustItems, header) {
+                        if (progressController != null) {
+                            progressController.scrollToIndex = { index, offsetRatio ->
+                                state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
+                            }
+                        }
+                    }
+                    ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, effectiveViewportChange)
                     UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
                         val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
                         last != null && last >= state.layoutInfo.totalItemsCount - 6
