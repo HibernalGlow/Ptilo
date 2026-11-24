@@ -200,10 +200,10 @@ object PixivNetworkFactory {
         override fun intercept(chain: Interceptor.Chain): Response {
             val req = chain.request()
             val resp = chain.proceed(req)
-            if (resp.code != 400) return resp
+            if (resp.code != 400 && resp.code != 401) return resp
 
             val body = runCatching { resp.peekBody(16 * 1024).string() }.getOrDefault("")
-            if (body.contains("Error occurred at the OAuth process")) {
+            if (body.contains("Error occurred at the OAuth process") || body.contains("OAuth") || resp.code == 401) {
                 val refreshed = onRefreshToken()
                 if (!refreshed.isNullOrBlank()) {
                     resp.close()

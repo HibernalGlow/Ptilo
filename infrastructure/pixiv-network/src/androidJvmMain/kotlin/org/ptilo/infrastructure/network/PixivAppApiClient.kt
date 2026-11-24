@@ -136,20 +136,8 @@ class PixivAppApiClient(
         parseIllust(obj["illust"]?.jsonObject ?: throw IOException("Illust #$illustId not found"))
     }
 
-    override suspend fun getUgoiraMetadata(settings: PtiloSettings, illustId: Long) = withContext(Dispatchers.IO) {
-        val obj = getJson(settings, "$apiHost/v1/ugoira/metadata?illust_id=$illustId")
-        val meta = obj["ugoira_metadata"]?.jsonObject
-            ?: throw IOException("Ugoira metadata for illust #$illustId not found")
-        val zipUrl = meta["zip_urls"]?.jsonObject?.get("medium")?.jsonPrimitive?.content.orEmpty()
-        val framesArray = meta["frames"]?.jsonArray ?: JsonArray(emptyList())
-        val frames = framesArray.mapNotNull { el ->
-            val f = el.jsonObject
-            val file = f["file"]?.jsonPrimitive?.content ?: return@mapNotNull null
-            val delay = f["delay"]?.jsonPrimitive?.intOrNull ?: 60
-            org.ptilo.core.domain.UgoiraFrame(file = file, delay = delay)
-        }
-        org.ptilo.core.domain.UgoiraMetadata(zipUrl = zipUrl, frames = frames)
-    }
+    override suspend fun getUgoiraMetadata(settings: PtiloSettings, illustId: Long) =
+        PixivUgoiraMetadataLoader.fetch(settings, illustId) { getJson(settings, it) }
 
     override suspend fun searchIllusts(
         settings: PtiloSettings,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
 import org.ptilo.core.domain.PtiloSettings
@@ -111,6 +113,27 @@ fun UgoiraPlayerSurface(
             }
         }
 
+        // 暂停时的中心播放指示（对齐 PiPixiv 视觉交互）
+        if (!controller.isPlaying && !controller.isLoading && controller.errorMessage == null && controller.currentBitmap != null) {
+            Surface(
+                shape = androidx.compose.foundation.shape.CircleShape,
+                color = Color.Black.copy(alpha = 0.45f),
+                contentColor = Color.White,
+                tonalElevation = 4.dp,
+                shadowElevation = 8.dp,
+                onClick = { controller.togglePlay() },
+                modifier = Modifier.size(68.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = "▶",
+                        style = typography.headlineMedium.copy(fontSize = 28.sp),
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
         // 错误重试浮层
         if (controller.errorMessage != null) {
             Surface(
@@ -118,7 +141,10 @@ fun UgoiraPlayerSurface(
                 color = colorScheme.errorContainer.copy(alpha = 0.96f),
                 contentColor = colorScheme.onErrorContainer,
                 tonalElevation = 6.dp,
-                modifier = Modifier.padding(16.dp)
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .padding(16.dp)
+                    .widthIn(max = 340.dp)
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -126,7 +152,8 @@ fun UgoiraPlayerSurface(
                 ) {
                     Text(
                         text = controller.errorMessage ?: "加载失败",
-                        style = typography.bodyMedium
+                        style = typography.bodyMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                     Spacer(Modifier.height(10.dp))
                     FilledTonalButton(

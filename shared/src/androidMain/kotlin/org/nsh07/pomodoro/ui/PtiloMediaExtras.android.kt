@@ -1,9 +1,12 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.tooling.preview.Preview
@@ -11,15 +14,18 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import org.koin.mp.KoinPlatformTools
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.nsh07.pomodoro.ui.ugoira.UgoiraControlsOverlay
 import org.nsh07.pomodoro.ui.ugoira.UgoiraPlayerController
 import org.nsh07.pomodoro.ui.ugoira.UgoiraPlayerSurface
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.PixivGateway
 import org.ptilo.core.domain.PtiloSettings
 
 @Composable
@@ -33,16 +39,30 @@ actual fun PtiloUgoiraPlayer(
     onOpenExporter: ((List<PtiloUgoiraDecodedFrame>) -> Unit)?
 ) {
     val scope = rememberCoroutineScope()
+    val pixivGateway = remember {
+        runCatching { KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<PixivGateway>() }.getOrNull()
+    }
     val controller = remember(illust.id) {
         UgoiraPlayerController(
             illustId = illust.id,
             settings = settings,
-            scope = scope
+            scope = scope,
+            pixivGateway = pixivGateway
         )
     }
     DisposableEffect(illust.id) {
         onDispose { controller.release() }
     }
+
+    var targetScale by remember(illust.id) { mutableFloatStateOf(1f) }
+    var offsetX by remember(illust.id) { mutableFloatStateOf(0f) }
+    var offsetY by remember(illust.id) { mutableFloatStateOf(0f) }
+
+    val animatedScale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "ugoiraScale"
+    )
 
     var showControls by remember { mutableStateOf(true) }
     var lastInteractTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -62,9 +82,32 @@ actual fun PtiloUgoiraPlayer(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(illust.id) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        targetScale = (targetScale * zoom).coerceIn(0.85f, 5f)
+                        if (targetScale > 1.01f) {
+                            offsetX += pan.x
+                            offsetY += pan.y
+                        } else {
+                            offsetX = 0f
+                            offsetY = 0f
+                        }
+                    }
+                }
+                .pointerInput(illust.id) {
                     detectTapGestures(
                         onTap = {
                             showControls = !showControls
+                            lastInteractTime = System.currentTimeMillis()
+                        },
+                        onDoubleTap = {
+                            if (targetScale > 1.05f) {
+                                targetScale = 1f
+                                offsetX = 0f
+                                offsetY = 0f
+                            } else {
+                                targetScale = 2.2f
+                            }
+                            showControls = true
                             lastInteractTime = System.currentTimeMillis()
                         }
                     )
@@ -74,7 +117,14 @@ actual fun PtiloUgoiraPlayer(
                 controller = controller,
                 previewUrl = illust.previewUrl,
                 settings = settings,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = animatedScale
+                        scaleY = animatedScale
+                        translationX = offsetX
+                        translationY = offsetY
+                    }
             )
 
             UgoiraControlsOverlay(
