@@ -624,7 +624,7 @@ object ShaftSettingsCompat {
         )
 
         return SettingsImportResult(
-            settings = settings.withFeedPresentationSettings(extObj, JsonObject(sanitized)),
+            settings = settings.withFeedPresentationSettings(extObj, JsonObject(sanitized)).withPulseHubSettings(extObj),
             preservedUnknownFields = unknownCount,
             strippedSensitiveKeys = strippedCount,
             account = account
@@ -954,6 +954,7 @@ object ShaftSettingsCompat {
                     put("specialBubbleSingleInstance", settings.navigation.specialBubbleSingleInstance)
                     put("tagSearchInBubble", settings.navigation.tagSearchInBubble)
                     put("tagBubbleWindowMode", settings.navigation.tagBubbleWindowMode.name)
+                    putPulseHubSettings(settings)
                 })
             }
 

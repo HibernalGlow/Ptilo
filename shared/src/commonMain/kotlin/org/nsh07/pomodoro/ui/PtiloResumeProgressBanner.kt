@@ -59,7 +59,9 @@ fun PtiloResumeProgressBanner(
     controller: PtiloFeedProgressController,
     modifier: Modifier = Modifier
 ) {
-    val visible = controller.shouldShowBanner || controller.isLocating || controller.showUndoTop
+    val pulseHubHost = LocalPulseHubHost.current
+    val suppressedByHub = pulseHubHost?.shouldSuppressFloatingBanner(controller) == true
+    val visible = !suppressedByHub && (controller.shouldShowBanner || controller.isLocating || controller.showUndoTop)
 
     AnimatedVisibility(
         visible = visible,

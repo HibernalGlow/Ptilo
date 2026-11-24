@@ -23,6 +23,8 @@ object PtiloStatsTracker {
     var currentSearchQuery: String = ""
 
     private val seenImpressions = HashSet<String>()
+    val sessionViewCount = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val sessionBookmarkCount = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     fun bind(statisticsUseCases: StatisticsUseCases) {
         useCases = statisticsUseCases
@@ -71,6 +73,7 @@ object PtiloStatsTracker {
         durationMs: Long = 0L,
         tracking: RecallTrackingContext? = null
     ) {
+        sessionViewCount.value = sessionViewCount.value + 1
         val uc = useCases ?: return
         val effectiveSource = tracking?.discoverySource ?: source
         val q = tracking?.queryText?.takeIf { it.isNotBlank() }
@@ -114,6 +117,7 @@ object PtiloStatsTracker {
         source: DiscoverySource = currentSource,
         tracking: RecallTrackingContext? = null
     ) {
+        if (bookmarked) sessionBookmarkCount.value = sessionBookmarkCount.value + 1
         val uc = useCases ?: return
         val effectiveSource = tracking?.discoverySource ?: source
         val q = tracking?.queryText?.takeIf { it.isNotBlank() }

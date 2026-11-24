@@ -91,6 +91,7 @@ fun PtiloNavigationRailBar(
     onOpenDockCustomize: () -> Unit,
     workspaceBubbleSlot: (@Composable (Boolean) -> Unit)? = null,
     quickActionsSlot: (@Composable (Boolean) -> Unit)? = null,
+    pulseHubSlot: (@Composable (Boolean, Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalPtiloStrings.current
@@ -137,6 +138,7 @@ fun PtiloNavigationRailBar(
                     )
                 }
             }
+            pulseHubSlot?.invoke(expanded, Modifier.padding(horizontal = 8.dp, vertical = 6.dp).heightIn(max = 148.dp))
             quickActionsSlot?.invoke(expanded)
             workspaceBubbleSlot?.invoke(expanded)
             Box(

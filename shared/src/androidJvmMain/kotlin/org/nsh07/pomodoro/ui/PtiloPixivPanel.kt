@@ -554,6 +554,19 @@ fun PtiloMainScreen(
             }) else null
             val openTopBarAccount = { if (authStatus?.authenticated == true && authStatus?.activeAccount != null) showPersonalProfile = true else showAuthDialog = true }
             val quickSync = rememberPtiloQuickSyncController(activeAccountId, settings, { settings = it; settingsRepository.save(it) }, { snackbarMessage = it })
+            val pulseHubHost = rememberPtiloPulseHubHostForScreen(
+                activeAccountId = activeAccountId,
+                settings = settings,
+                effectiveSidebar = effectiveSidebar,
+                hideTopBar = hideTopBar,
+                isSyncing = quickSync.isSyncing,
+                rankingPreviewCount = recommendRankingPreview.size,
+                activeDownloadCount = activeDownloadCount,
+                onTriggerSync = quickSync.triggerSync,
+                onOpenPresets = { navigateToSearch(forceTab = true) },
+                onOpenRanking = { handleSelectTab(PtiloTab.RANKING) },
+                onOpenStats = { handleSelectTab(PtiloTab.STATS) }
+            )
             val collapsedTopBarActions = if (useMobileCollapsibleTopBar) buildCollapsedTopBarActions(activeTab, settings, activeDownloadCount, authStatus, openTopBarSearch, openTopBarQuickReview, openTopBarDownloads, openTopBarSettings, openTopBarAccount, quickSync.isSyncing, quickSync.triggerSync) { mobileTopBarScrollState.expand(); Unit } else null
             val modalOverlaysState = remember(showAuthDialog, showPersonalProfile, showFollowingUsers, showCardCustomize, showDockCustomize, seriesTarget, artistTarget) {
                 PtiloModalOverlaysState(
@@ -597,6 +610,7 @@ fun PtiloMainScreen(
                 )
             }
 
+            CompositionLocalProvider(LocalPulseHubHost provides pulseHubHost) {
             Box(modifier = Modifier.fillMaxSize()) {
             PtiloSharedTransitionHost {
             Scaffold(
@@ -942,6 +956,7 @@ fun PtiloMainScreen(
                     },
                     onSelectFollowingUser = { uid, name -> showFollowingUsers = false; openArtistWs(uid, name) }
                 )
+            }
             }
             }
             }
