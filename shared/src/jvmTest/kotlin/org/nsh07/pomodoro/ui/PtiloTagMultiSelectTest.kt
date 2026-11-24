@@ -45,7 +45,7 @@ class PtiloTagMultiSelectTest {
     }
 
     @Test
-    fun primaryClickSearchesAndMultiSelectSupportsBatchActionsAndSearchAt360dp() = runComposeUiTest {
+    fun primaryClickOpensTagMenuAndMultiSelectSupportsBatchActionsAt360dp() = runComposeUiTest {
         val searches = mutableListOf<String>()
         val applied = mutableListOf<Pair<PtiloTagBatchAction, List<String>>>()
         setContent {
@@ -60,7 +60,9 @@ class PtiloTagMultiSelectTest {
                 }
             }
         }
+        // 单击标签不再直接搜索，而是打开标签操作菜单；搜索从菜单里触发。
         onNodeWithText("夜空").performClick()
+        onNodeWithText("搜索此标签").assertIsDisplayed().performClick()
         runOnIdle { assertEquals(listOf("夜空"), searches) }
         onNodeWithText("多选").performClick()
         onNodeWithText("夜空").performClick()
@@ -74,6 +76,24 @@ class PtiloTagMultiSelectTest {
         runOnIdle { assertEquals(listOf(PtiloTagBatchAction.FAVORITE to listOf("夜空", "星光")), applied) }
         onNodeWithText("搜索所选").performClick()
         runOnIdle { assertEquals(listOf("夜空", "夜空 星光"), searches) }
+    }
+
+    @Test
+    fun desktopPrimaryClickOpensCardTagMenu() = runComposeUiTest {
+        val searches = mutableStateOf(0)
+        setContent {
+            MaterialExpressiveTheme {
+                PtiloTagPill(
+                    tag = ClassifiedCardTag("Blue Sky", TagHighlightKind.NORMAL),
+                    overlay = false,
+                    maxChipWidth = 200.dp,
+                    onClick = { searches.value++ }
+                )
+            }
+        }
+        onNodeWithText("#Blue Sky").performClick()
+        onNodeWithText("复制标签原名").assertIsDisplayed()
+        runOnIdle { assertEquals(0, searches.value) }
     }
 
     @Test

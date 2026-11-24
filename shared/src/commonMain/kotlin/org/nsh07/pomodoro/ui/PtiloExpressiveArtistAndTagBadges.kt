@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.contextmenu.ptiloTagMenuClickable
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.data.TopicShape
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
@@ -363,6 +364,8 @@ internal fun PtiloExpressiveCardTags(
                                 overlay = false,
                                 maxChipWidth = 240.dp,
                                 favoriteSource = favoriteSource,
+                                // 「全部标签」本身就是标签选择器：点选即搜索并关闭，避免在弹层里再叠一层菜单。
+                                enableContextMenu = false,
                                 onClick = {
                                     showAllPopover = false
                                     onSearchTag?.invoke(tag.name)
@@ -376,6 +379,11 @@ internal fun PtiloExpressiveCardTags(
     }
 }
 
+/**
+ * 卡片上的标签胶囊。交互：
+ * - 可打开菜单时：单击（触屏）/ 长按（触屏）/ 右键（桌面）都直接打开标签操作菜单，搜索、收藏、屏蔽都在菜单里完成。
+ * - 关闭菜单时：单击执行调用方给出的 [onClick]。
+ */
 @Composable
 internal fun PtiloTagPill(
     tag: ClassifiedCardTag,
@@ -401,47 +409,54 @@ internal fun PtiloTagPill(
     val contentColor = if (overlay && tag.kind == TagHighlightKind.NORMAL) Color.White.copy(alpha = 0.90f) else palette.content
     val border = if (tag.kind == TagHighlightKind.BLOCKED) BorderStroke(1.dp, palette.accent) else null
 
-    Box {
-        Surface(
-            shape = shape,
-            color = containerColor,
-            border = border,
-            modifier = Modifier
-                .widthIn(max = maxChipWidth)
-                .clip(shape)
-                .ptiloTagMenuClickable(
-                    onClick = { onClick?.invoke() },
-                    onOpenMenu = if (enableContextMenu) { { showMenu = true } } else null
-                )
-                .semantics { stateDescription = tag.kind.statusLabel }
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+    PtiloDisableSelection {
+        Box {
+            Surface(
+                shape = shape,
+                color = containerColor,
+                border = border,
+                modifier = Modifier
+                    .widthIn(max = maxChipWidth)
+                    .clip(shape)
+                    .ptiloTagMenuClickable(
+                        onClick = if (enableContextMenu) {
+                            { showMenu = true }
+                        } else {
+                            { onClick?.invoke() }
+                        },
+                        onOpenMenu = if (enableContextMenu) { { showMenu = true } } else null,
+                        onClickLabel = if (enableContextMenu) "打开标签菜单" else null
+                    )
+                    .semantics { stateDescription = tag.kind.statusLabel }
             ) {
-                TagStatusMark(tag.kind, contentColor, 10.dp, showHash = false)
-                Text(
-                    text = "#${tag.name}",
-                    style = typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        fontWeight = if (tag.kind == TagHighlightKind.NORMAL) FontWeight.Normal else FontWeight.Medium
-                    ),
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    TagStatusMark(tag.kind, contentColor, 10.dp, showHash = false)
+                    Text(
+                        text = "#${tag.name}",
+                        style = typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = if (tag.kind == TagHighlightKind.NORMAL) FontWeight.Normal else FontWeight.Medium
+                        ),
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-        }
 
-        if (enableContextMenu && showMenu) {
-            CompositionLocalProvider(LocalTagFavoriteSource provides (favoriteSource ?: LocalTagFavoriteSource.current)) {
-                PtiloTagActionMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                    tag = tag.name,
-                    onSearchTag = onClick?.let { search -> { search() } }
-                )
+            if (enableContextMenu && showMenu) {
+                CompositionLocalProvider(LocalTagFavoriteSource provides (favoriteSource ?: LocalTagFavoriteSource.current)) {
+                    PtiloTagActionMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        tag = tag.name,
+                        onSearchTag = onClick?.let { search -> { search() } }
+                    )
+                }
             }
         }
     }

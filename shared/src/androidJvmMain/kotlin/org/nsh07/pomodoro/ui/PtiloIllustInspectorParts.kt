@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.contextmenu.ptiloTagMenuClickable
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
@@ -302,8 +303,10 @@ internal fun DetailExpandToggleChip(
 
 /**
  * 作品详情页标签胶囊。交互：
- * - 普通模式：点击 = 搜索该标签（[onClick]）；桌面悬停浮出复制按钮；桌面右键或移动端长按打开标签菜单。
- * - 多选模式（[selectable] = true）：点击 = 切换选中态（[selected]），增加对勾、描边和形状反馈，保留收藏或屏蔽标记。
+ * - 普通模式：单击打开标签操作菜单（搜索 / 收藏 / 屏蔽 / 复制都在菜单内）；移动端长按、桌面右键同样打开菜单；
+ *   桌面悬停浮出复制按钮。
+ * - 多选模式（[selectable] = true）：点击 = 切换选中态（[selected]），增加对勾、描边和形状反馈，保留收藏或屏蔽标记；
+ *   移动端长按、桌面右键仍可打开标签菜单。
  * - 复制内容取 [copyText]（默认即显示文本），调用方可传入不带 `#` 的原始标签名。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -353,89 +356,97 @@ internal fun DetailExpressiveTagChip(
         selectable -> BorderStroke(1.dp, colorScheme.outlineVariant)
         else -> null
     }
-    Box(modifier = modifier) {
-        Surface(
-            modifier = Modifier
-                .heightIn(min = minHeight)
-                .clip(shape)
-                .ptiloTagMenuClickable(
-                    interactionSource = interactionSource,
-                    onClick = onClick,
-                    onOpenMenu = { showActionMenu = true },
-                    onClickLabel = if (!selectable) "搜索标签" else if (selected) "取消选择" else "选中标签",
-                    role = if (selectable) Role.Checkbox else Role.Button
-                )
-                .semantics {
-                    if (selectable) toggleableState = ToggleableState(selected)
-                    val selectionLabel = if (!selectable) "" else if (checked) "，已选中" else "，未选中"
-                    stateDescription = highlight.statusLabel + selectionLabel
-                },
-            shape = shape,
-            color = bgColor,
-            contentColor = palette.content,
-            border = border
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-            ) {
-                TagStatusMark(highlight, palette.content, 13.dp)
-                Text(
-                    text = tag,
-                    modifier = Modifier.widthIn(max = 160.dp),
-                    style = typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                AnimatedVisibility(
-                    visible = checked,
-                    enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
-                    exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec())
-                ) {
-                    Icon(painterResource(Res.drawable.check), contentDescription = null, modifier = Modifier.size(13.dp))
-                }
-                AnimatedVisibility(
-                    visible = (!selectable && isHovered) || justCopied,
-                    enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
-                    exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec())
-                ) {
-                    val feedbackColor = if (justCopied) palette.accent else palette.content
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .clickable { copyTag() }
-                            .semantics { contentDescription = "复制标签 $tag" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (justCopied) {
-                            Icon(
-                                painter = painterResource(Res.drawable.check),
-                                contentDescription = null,
-                                tint = feedbackColor,
-                                modifier = Modifier.size(13.dp)
-                            )
+    // 单击（触屏）/ 长按（触屏）/ 右键（桌面）都打开标签菜单；多选模式下单击只切换选中，菜单仍走长按或右键。
+    val openMenu: () -> Unit = { showActionMenu = true }
+    PtiloDisableSelection {
+        Box(modifier = modifier) {
+            Surface(
+                modifier = Modifier
+                    .heightIn(min = minHeight)
+                    .clip(shape)
+                    .ptiloTagMenuClickable(
+                        interactionSource = interactionSource,
+                        onClick = if (selectable) onClick else openMenu,
+                        onOpenMenu = openMenu,
+                        onClickLabel = if (selectable) {
+                            if (selected) "取消选择" else "选中标签"
                         } else {
-                            DetailCopyIcon(color = feedbackColor, modifier = Modifier.size(13.dp))
+                            "打开标签菜单"
+                        },
+                        role = if (selectable) Role.Checkbox else Role.Button
+                    )
+                    .semantics {
+                        if (selectable) toggleableState = ToggleableState(selected)
+                        val selectionLabel = if (!selectable) "" else if (checked) "，已选中" else "，未选中"
+                        stateDescription = highlight.statusLabel + selectionLabel
+                    },
+                shape = shape,
+                color = bgColor,
+                contentColor = palette.content,
+                border = border
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                ) {
+                    TagStatusMark(highlight, palette.content, 13.dp)
+                    Text(
+                        text = tag,
+                        modifier = Modifier.widthIn(max = 160.dp),
+                        style = typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    AnimatedVisibility(
+                        visible = checked,
+                        enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
+                        exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec())
+                    ) {
+                        Icon(painterResource(Res.drawable.check), contentDescription = null, modifier = Modifier.size(13.dp))
+                    }
+                    AnimatedVisibility(
+                        visible = (!selectable && isHovered) || justCopied,
+                        enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(motionScheme.fastSpatialSpec()),
+                        exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.fastSpatialSpec())
+                    ) {
+                        val feedbackColor = if (justCopied) palette.accent else palette.content
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .clickable { copyTag() }
+                                .semantics { contentDescription = "复制标签 $tag" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (justCopied) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.check),
+                                    contentDescription = null,
+                                    tint = feedbackColor,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            } else {
+                                DetailCopyIcon(color = feedbackColor, modifier = Modifier.size(13.dp))
+                            }
                         }
                     }
                 }
             }
-        }
 
-        PtiloTagActionMenu(
-            expanded = showActionMenu,
-            onDismissRequest = { showActionMenu = false },
-            tag = copyText.ifBlank { tag },
-            translatedName = translatedName,
-            onSearchTag = onSearchTag ?: { onClick() },
-            isTagSelected = selectable && selected,
-            onToggleSelection = onToggleSelection,
-            onCopiedFeedback = {
-                justCopied = true
-            }
-        )
+            PtiloTagActionMenu(
+                expanded = showActionMenu,
+                onDismissRequest = { showActionMenu = false },
+                tag = copyText.ifBlank { tag },
+                translatedName = translatedName,
+                onSearchTag = onSearchTag ?: { onClick() },
+                isTagSelected = selectable && selected,
+                onToggleSelection = onToggleSelection,
+                onCopiedFeedback = {
+                    justCopied = true
+                }
+            )
+        }
     }
 }
 

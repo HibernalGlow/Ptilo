@@ -21,6 +21,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 
+/**
+ * 桌面端实现（与 Android 的 `combinedClickable` 对齐）：
+ * - 主键单击 = [onClick]。标签胶囊现在把“打开标签菜单”作为主操作传进来，所以桌面端同样是单击打开菜单，
+ *   多选模式下调用方仍传“切换选中”，保持单击语义可预期。
+ * - 右键 = [onOpenMenu]，保留为桌面快捷入口（对应移动端长按）。
+ * - `Shift + F10` 与无障碍自定义操作等价于右键，保证键盘与读屏用户可打开菜单。
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal actual fun Modifier.ptiloTagMenuClickable(
@@ -31,18 +38,26 @@ internal actual fun Modifier.ptiloTagMenuClickable(
     role: Role?
 ): Modifier {
     val openMenu by rememberUpdatedState(onOpenMenu)
-    val withKeyboardMenu = if (onOpenMenu == null) this else onPreviewKeyEvent { event ->
-        if (event.type == KeyEventType.KeyDown && event.key == Key.F10 && event.isShiftPressed) {
-            openMenu?.invoke()
-            true
-        } else false
-    }.semantics {
-        customActions = listOf(CustomAccessibilityAction("打开标签菜单") {
-            openMenu?.invoke()
-            true
-        })
+    val withMenuShortcuts = if (onOpenMenu == null) {
+        this
+    } else {
+        onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == Key.F10 && event.isShiftPressed) {
+                openMenu?.invoke()
+                true
+            } else {
+                false
+            }
+        }.semantics {
+            customActions = listOf(
+                CustomAccessibilityAction("打开标签菜单") {
+                    openMenu?.invoke()
+                    true
+                }
+            )
+        }
     }
-    val clickable = withKeyboardMenu.clickable(
+    val clickable = withMenuShortcuts.clickable(
         interactionSource = interactionSource,
         onClick = onClick,
         onClickLabel = onClickLabel,
@@ -53,7 +68,8 @@ internal actual fun Modifier.ptiloTagMenuClickable(
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent()
-                if (event.type == PointerEventType.Press && event.button == PointerButton.Secondary &&
+                if (event.type == PointerEventType.Press &&
+                    event.button == PointerButton.Secondary &&
                     event.changes.any { !it.isConsumed }
                 ) {
                     event.changes.forEach { it.consume() }
