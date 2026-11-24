@@ -1,6 +1,5 @@
 package org.nsh07.pomodoro.ui.danmaku
 
-import org.ptilo.core.domain.DanmakuDisplayArea
 import org.ptilo.core.domain.DanmakuLaneZone
 import org.ptilo.core.domain.DanmakuSettings
 import org.ptilo.core.domain.DanmakuSourceType
@@ -10,10 +9,18 @@ import kotlin.math.max
 /**
  * 跨平台纯 Kotlin 弹幕轨道调度引擎：
  * - 双轨道池（紧凑文字轨道 + 富媒体浮卡轨道），避免图文混排高度不一致导致的错位或重叠；
+ * - 支持多块 2D 自定义显示区域（每块区域独立计算水平进出边界与轨道）；
  * - 发射前执行尾部间隙校验 + 追尾预测校验，确保同轨弹幕零重叠；
  * - 无视频时间轴，支持按权重混合多数据源、循环播发、紧急插队（刚发评论）与单条悬停暂停。
  */
 class DanmakuScheduler {
+
+    private data class RegionLane(
+        val laneIndex: Int,
+        val yOffsetPx: Float,
+        val leftPx: Float,
+        val rightPx: Float,
+    )
 
     private var viewportWidthPx: Float = 0f
     private var viewportHeightPx: Float = 0f
@@ -61,8 +68,20 @@ class DanmakuScheduler {
         val activeSourcesChanged = DanmakuSourceType.entries.any {
             prev.isSourceEnabled(it) != next.isSourceEnabled(it)
         }
-        if (activeSourcesChanged || prev.displayArea != next.displayArea) {
+        val areaChanged = prev.displayArea != next.displayArea ||
+            prev.customAreaStart != next.customAreaStart ||
+            prev.customAreaEnd != next.customAreaEnd ||
+            prev.customRegions != next.customRegions
+        if (activeSourcesChanged || areaChanged) {
             activeList.removeAll { !next.isSourceEnabled(it.item.sourceType) }
+            if (areaChanged && viewportHeightPx > 1f && viewportWidthPx > 1f) {
+                val allowedRegions = next.resolvedAreaRegions()
+                activeList.removeAll { entry ->
+                    val normX = ((entry.xPx + entry.widthPx * 0.5f) / viewportWidthPx).coerceIn(0f, 1f)
+                    val normY = ((entry.yOffsetPx + entry.heightPx * 0.5f) / viewportHeightPx).coerceIn(0f, 1f)
+                    allowedRegions.none { region -> region.containsNormalized(normX, normY) }
+                }
+            }
             rebuildPendingQueue()
         }
     }
@@ -125,7 +144,7 @@ class DanmakuScheduler {
                     continue
                 }
                 val nextX = entry.xPx - entry.speedPxPerSec * dt
-                if (nextX + entry.widthPx < -horizontalGapPx) {
+                if (nextX + entry.widthPx < entry.regionLeftPx - horizontalGapPx) {
                     activeList.removeAt(i)
                 } else {
                     activeList[i] = entry.copy(xPx = nextX, isPaused = false)
@@ -193,12 +212,12 @@ class DanmakuScheduler {
         val cfg = settings.channelConfig(item.sourceType)
         val isMedia = item.isMediaCard
         val laneH = if (isMedia) mediaLaneHeightPx else textLaneHeightPx * cfg.fontScale.coerceIn(0.75f, 1.5f)
-        val candidateYOffsets = computeCandidateLanes(
+        val candidateLanes = computeCandidateLanes(
             laneHeight = laneH,
             zone = cfg.laneZone,
             isMedia = isMedia,
         )
-        if (candidateYOffsets.isEmpty()) return null
+        if (candidateLanes.isEmpty()) return null
 
         val estWidth = measuredWidths[item.id] ?: estimateWidthPx(item, cfg.fontScale)
         val speed = baseSpeedPxPerSec *
@@ -206,18 +225,20 @@ class DanmakuScheduler {
             cfg.speedMultiplier.coerceIn(0.5f, 2.0f) *
             (if (isMedia) 0.9f else 1.0f)
 
-        for ((laneIdx, yOffset) in candidateYOffsets) {
-            if (canFitInLane(yOffset, laneH, estWidth, speed)) {
+        for (lane in candidateLanes) {
+            if (canFitInLane(lane.yOffsetPx, laneH, lane.leftPx, lane.rightPx, estWidth, speed)) {
                 return ActiveDanmaku(
                     item = item,
-                    laneIndex = laneIdx,
+                    laneIndex = lane.laneIndex,
                     isMediaLane = isMedia,
-                    yOffsetPx = yOffset,
-                    xPx = viewportWidthPx + 12f,
+                    yOffsetPx = lane.yOffsetPx,
+                    xPx = lane.rightPx + 12f,
                     widthPx = estWidth,
                     heightPx = laneH,
                     speedPxPerSec = speed,
                     isPaused = pausedIds.contains(item.id),
+                    regionLeftPx = lane.leftPx,
+                    regionRightPx = lane.rightPx,
                 )
             }
         }
@@ -227,21 +248,26 @@ class DanmakuScheduler {
     private fun canFitInLane(
         yOffset: Float,
         laneHeight: Float,
+        regionLeftPx: Float,
+        regionRightPx: Float,
         newWidth: Float,
         newSpeed: Float,
     ): Boolean {
         val yEnd = yOffset + laneHeight
         val sameBand = activeList.filter { entry ->
             val eEnd = entry.yOffsetPx + entry.heightPx
-            !(eEnd <= yOffset + 2f || entry.yOffsetPx >= yEnd - 2f)
+            val yOverlaps = !(eEnd <= yOffset + 2f || entry.yOffsetPx >= yEnd - 2f)
+            val xRegionOverlaps = !(entry.regionRightPx <= regionLeftPx + 2f || entry.regionLeftPx >= regionRightPx - 2f)
+            yOverlaps && xRegionOverlaps
         }
         if (sameBand.isEmpty()) return true
         val tail = sameBand.maxByOrNull { it.xPx + it.widthPx } ?: return true
         val tailRight = tail.xPx + tail.widthPx
-        if (tailRight + horizontalGapPx > viewportWidthPx) return false
+        if (tailRight + horizontalGapPx > regionRightPx) return false
         if (newSpeed > tail.speedPxPerSec && !tail.isPaused) {
-            val tailExitSec = tailRight / max(tail.speedPxPerSec, 1f)
-            val catchUpDistance = (viewportWidthPx - tailRight - horizontalGapPx).coerceAtLeast(0f)
+            val travelDist = (tailRight - regionLeftPx).coerceAtLeast(0f)
+            val tailExitSec = travelDist / max(tail.speedPxPerSec, 1f)
+            val catchUpDistance = (regionRightPx - tailRight - horizontalGapPx).coerceAtLeast(0f)
             val relativeSpeed = newSpeed - tail.speedPxPerSec
             if (relativeSpeed * tailExitSec >= catchUpDistance) return false
         }
@@ -252,24 +278,26 @@ class DanmakuScheduler {
         laneHeight: Float,
         zone: DanmakuLaneZone,
         isMedia: Boolean,
-    ): List<Pair<Int, Float>> {
-        val bands = when (settings.displayArea) {
-            DanmakuDisplayArea.TOP_QUARTER -> listOf(0f to viewportHeightPx * 0.28f)
-            DanmakuDisplayArea.TOP_HALF -> listOf(0f to viewportHeightPx * 0.52f)
-            DanmakuDisplayArea.EDGE_BANDS -> listOf(
-                0f to viewportHeightPx * 0.32f,
-                viewportHeightPx * 0.68f to viewportHeightPx,
-            )
-            DanmakuDisplayArea.FULL -> listOf(0f to viewportHeightPx)
-        }
-
-        val allLanes = mutableListOf<Pair<Int, Float>>()
+    ): List<RegionLane> {
+        val regions = settings.resolvedAreaRegions()
+        val allLanes = mutableListOf<RegionLane>()
         var idx = 0
-        for ((startY, endY) in bands) {
+        for (region in regions) {
+            val leftPx = (viewportWidthPx * region.left).coerceIn(0f, viewportWidthPx)
+            val rightPx = (viewportWidthPx * region.right).coerceIn(leftPx, viewportWidthPx)
+            if (rightPx - leftPx < laneHeight * 1.4f) continue
+
+            val startY = viewportHeightPx * region.top
+            val endY = viewportHeightPx * region.bottom
             val span = (endY - startY).coerceAtLeast(0f)
             val count = floor(span / laneHeight).toInt().coerceAtLeast(0)
-            for (i in 0 until count) {
-                allLanes.add(idx++ to (startY + i * laneHeight))
+            if (count > 0) {
+                for (i in 0 until count) {
+                    allLanes.add(RegionLane(idx++, startY + i * laneHeight, leftPx, rightPx))
+                }
+            } else if (span >= laneHeight * 0.45f) {
+                val clampedY = startY.coerceIn(0f, (viewportHeightPx - laneHeight).coerceAtLeast(0f))
+                allLanes.add(RegionLane(idx++, clampedY, leftPx, rightPx))
             }
         }
         if (allLanes.isEmpty()) return emptyList()

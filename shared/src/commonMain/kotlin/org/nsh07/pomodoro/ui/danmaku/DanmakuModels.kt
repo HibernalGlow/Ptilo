@@ -44,6 +44,8 @@ data class ActiveDanmaku(
     val heightPx: Float,
     val speedPxPerSec: Float,
     val isPaused: Boolean = false,
+    val regionLeftPx: Float = 0f,
+    val regionRightPx: Float = Float.POSITIVE_INFINITY,
 )
 
 sealed interface DanmakuAction {

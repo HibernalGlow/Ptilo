@@ -81,11 +81,20 @@ fun PtiloDanmakuConfigDialog(
                     )
                 }
 
-                // 弹窗内实时滚动预览条，调节各源外观、色彩、速度与透明度即时可见
+                // 弹窗内实时滚动预览条，调节各源外观、色彩、速度与透明度即时可见（自定义区域可直接画框）
                 PtiloDanmakuLivePreviewStrip(
                     danmaku = danmaku,
-                    height = 104.dp,
+                    height = 120.dp,
+                    editableArea = true,
+                    onUpdate = onUpdate,
                 )
+
+                if (danmaku.displayArea == DanmakuDisplayArea.CUSTOM) {
+                    DanmakuCustomRegionToolbar(
+                        danmaku = danmaku,
+                        onUpdate = onUpdate,
+                    )
+                }
 
                 // 场景与交互开关
                 FlowRow(
@@ -112,6 +121,31 @@ fun PtiloDanmakuConfigDialog(
                         onClick = { onUpdate(danmaku.copy(loopPlayback = !danmaku.loopPlayback)) },
                         label = { Text("循环滚动", style = typography.labelSmall) },
                     )
+                }
+
+                // 评论过滤与自动翻译开关
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("评论过滤与自动翻译", style = typography.labelMedium, color = colorScheme.onSurfaceVariant)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChip(
+                            selected = danmaku.filterSpamComments,
+                            onClick = { onUpdate(danmaku.copy(filterSpamComments = !danmaku.filterSpamComments)) },
+                            label = { Text("过滤垃圾评论", style = typography.labelSmall) },
+                        )
+                        FilterChip(
+                            selected = danmaku.filterEmptyComments,
+                            onClick = { onUpdate(danmaku.copy(filterEmptyComments = !danmaku.filterEmptyComments)) },
+                            label = { Text("过滤无文字（含图片）", style = typography.labelSmall) },
+                        )
+                        FilterChip(
+                            selected = danmaku.autoTranslateComments,
+                            onClick = { onUpdate(danmaku.copy(autoTranslateComments = !danmaku.autoTranslateComments)) },
+                            label = { Text("自动翻译评论", style = typography.labelSmall) },
+                        )
+                    }
                 }
 
                 // 全局显示区域
