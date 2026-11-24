@@ -17,10 +17,12 @@ import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightToolbarDock
 import org.ptilo.core.domain.PtiloSettings
+import org.nsh07.pomodoro.ui.danmaku.danmakuSettingsSection
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import kotlin.math.roundToInt
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.language
 import tomato.shared.generated.resources.palette
@@ -43,12 +45,13 @@ internal fun AppearanceSettingsDetailPane(
         listOf(
             SettingJumpSection("界面语言", 0, Res.drawable.language),
             SettingJumpSection("作品详情展开方式", 1, Res.drawable.view_day),
-            SettingJumpSection("Expressive 形状系统", 3, Res.drawable.palette)
+            SettingJumpSection("弹幕与多源样式", 3, Res.drawable.bolt),
+            SettingJumpSection("Expressive 形状系统", 6, Res.drawable.palette)
         )
     }
     DetailPaneScaffold(
         title = "外观与详情",
-        subtitle = "界面语言、作品详情展开方式、侧栏停靠与 Expressive 形状动效",
+        subtitle = "界面语言、作品详情展开方式、弹幕多源样式与 Expressive 形状动效",
         bottomPadding = bottomPadding,
         onBack = onBack,
         sections = jumpSections,
@@ -384,6 +387,11 @@ internal fun AppearanceSettingsDetailPane(
                 shapes = segmentedListItemShapes(1, 2)
             )
         }
+
+        danmakuSettingsSection(
+            settings = settings,
+            onUpdateSettings = onUpdateSettings
+        )
 
         expressiveShapeSystemSection(
             settings = settings,

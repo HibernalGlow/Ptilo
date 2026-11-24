@@ -81,6 +81,12 @@ fun PtiloDanmakuConfigDialog(
                     )
                 }
 
+                // 弹窗内实时滚动预览条，调节各源外观、色彩、速度与透明度即时可见
+                PtiloDanmakuLivePreviewStrip(
+                    danmaku = danmaku,
+                    height = 104.dp,
+                )
+
                 // 场景与交互开关
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
