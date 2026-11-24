@@ -45,4 +45,6 @@ data class NavigationSettings(
     val searchInBubble: Boolean = true,
     val settingsInBubble: Boolean = true,
     val specialBubbleSingleInstance: Boolean = true,
+    val tagSearchInBubble: Boolean = true,
+    val tagBubbleWindowMode: TagBubbleWindowMode = TagBubbleWindowMode.FLOATING,
 )

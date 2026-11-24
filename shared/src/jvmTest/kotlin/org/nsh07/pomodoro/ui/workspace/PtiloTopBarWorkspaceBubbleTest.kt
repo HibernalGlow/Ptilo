@@ -128,7 +128,7 @@ class PtiloTopBarWorkspaceBubbleTest {
     @Test
     fun collapsedTopBarBubbleClick_wakesWorkspaceDirectlyIntoPreferredWindowMode() {
         val manager = WorkspaceManager()
-        val ws = manager.openArtist(artistId = 1001L, authorName = "Artist 1", initialWindowMode = WorkspaceWindowMode.FLOATING)
+        val ws = manager.openArtist(artistId = 1001L, artistName = "Artist 1", initialWindowMode = WorkspaceWindowMode.FLOATING)
         assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
         assertTrue(manager.isWorkspaceFocused)
 
@@ -151,8 +151,8 @@ class PtiloTopBarWorkspaceBubbleTest {
     @Test
     fun collapsedTopBarBubbleClick_withMultipleWorkspacesAndAllowInPlaceExpandFalse_wakesWorkspace() {
         val manager = WorkspaceManager()
-        val ws1 = manager.openArtist(artistId = 1001L, authorName = "Artist 1", initialWindowMode = WorkspaceWindowMode.FLOATING)
-        val ws2 = manager.openArtist(artistId = 1002L, authorName = "Artist 2", initialWindowMode = WorkspaceWindowMode.FULLSCREEN)
+        val ws1 = manager.openArtist(artistId = 1001L, artistName = "Artist 1", initialWindowMode = WorkspaceWindowMode.FLOATING)
+        val ws2 = manager.openArtist(artistId = 1002L, artistName = "Artist 2", initialWindowMode = WorkspaceWindowMode.FULLSCREEN)
         assertEquals(2, manager.workspaces.size)
 
         // 收起
@@ -180,7 +180,7 @@ class PtiloTopBarWorkspaceBubbleTest {
     @Test
     fun focusedTopBarBubbleClick_withAllowInPlaceExpandTrue_togglesExpandedState() {
         val manager = WorkspaceManager()
-        manager.openArtist(artistId = 1001L, authorName = "Artist 1")
+        manager.openArtist(artistId = 1001L, artistName = "Artist 1")
         assertTrue(manager.isWorkspaceFocused)
         assertEquals(BubbleBarVisualState.COLLAPSED, manager.barState)
 
@@ -201,8 +201,8 @@ class PtiloTopBarWorkspaceBubbleTest {
     @Test
     fun collapsedBottomBarChipClick_wakesTargetWorkspace() {
         val manager = WorkspaceManager()
-        manager.openArtist(artistId = 1001L, authorName = "Artist 1", initialWindowMode = WorkspaceWindowMode.FLOATING)
-        manager.openArtist(artistId = 1002L, authorName = "Artist 2", initialWindowMode = WorkspaceWindowMode.FULLSCREEN)
+        manager.openArtist(artistId = 1001L, artistName = "Artist 1", initialWindowMode = WorkspaceWindowMode.FLOATING)
+        manager.openArtist(artistId = 1002L, artistName = "Artist 2", initialWindowMode = WorkspaceWindowMode.FULLSCREEN)
         manager.collapseToFeed()
         assertFalse(manager.isWorkspaceFocused)
 

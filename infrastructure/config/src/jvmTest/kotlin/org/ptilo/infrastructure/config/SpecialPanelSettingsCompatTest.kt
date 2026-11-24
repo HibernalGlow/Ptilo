@@ -2,6 +2,7 @@ package org.ptilo.infrastructure.config
 
 import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.TagBubbleWindowMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -18,6 +19,8 @@ class SpecialPanelSettingsCompatTest {
         assertTrue(imported.navigation.searchInBubble)
         assertTrue(imported.navigation.settingsInBubble)
         assertTrue(imported.navigation.specialBubbleSingleInstance)
+        assertTrue(imported.navigation.tagSearchInBubble)
+        assertEquals(TagBubbleWindowMode.FLOATING, imported.navigation.tagBubbleWindowMode)
     }
 
     @Test
@@ -30,7 +33,9 @@ class SpecialPanelSettingsCompatTest {
                 "quickReviewInBubble": false,
                 "searchInBubble": false,
                 "settingsInBubble": false,
-                "specialBubbleSingleInstance": false
+                "specialBubbleSingleInstance": false,
+                "tagSearchInBubble": false,
+                "tagBubbleWindowMode": "FULLSCREEN"
               }
             }
         """.trimIndent()
@@ -41,6 +46,8 @@ class SpecialPanelSettingsCompatTest {
         assertFalse(imported.navigation.searchInBubble)
         assertFalse(imported.navigation.settingsInBubble)
         assertFalse(imported.navigation.specialBubbleSingleInstance)
+        assertFalse(imported.navigation.tagSearchInBubble)
+        assertEquals(TagBubbleWindowMode.FULLSCREEN, imported.navigation.tagBubbleWindowMode)
     }
 
     @Test
@@ -52,12 +59,16 @@ class SpecialPanelSettingsCompatTest {
                 quickReviewInBubble = false,
                 searchInBubble = false,
                 settingsInBubble = true,
-                specialBubbleSingleInstance = false
+                specialBubbleSingleInstance = false,
+                tagSearchInBubble = false,
+                tagBubbleWindowMode = TagBubbleWindowMode.FULLSCREEN
             )
         )
         val exported = ShaftSettingsCompat.exportToJson(custom)
         assertTrue(exported.contains("\"searchInBubble\": false"))
         assertTrue(exported.contains("\"settingsInBubble\": true"))
+        assertTrue(exported.contains("\"tagSearchInBubble\": false"))
+        assertTrue(exported.contains("\"tagBubbleWindowMode\": \"FULLSCREEN\""))
 
         val imported = ShaftSettingsCompat.importFromJson(exported).settings
         assertTrue(imported.navigation.specialPanelBubblesEnabled)
@@ -66,6 +77,8 @@ class SpecialPanelSettingsCompatTest {
         assertFalse(imported.navigation.searchInBubble)
         assertTrue(imported.navigation.settingsInBubble)
         assertFalse(imported.navigation.specialBubbleSingleInstance)
+        assertFalse(imported.navigation.tagSearchInBubble)
+        assertEquals(TagBubbleWindowMode.FULLSCREEN, imported.navigation.tagBubbleWindowMode)
     }
 
     @Test
