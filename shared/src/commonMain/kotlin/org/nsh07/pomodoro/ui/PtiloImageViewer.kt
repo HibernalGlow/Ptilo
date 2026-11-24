@@ -45,7 +45,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.ui.danmaku.DanmakuAction
+import org.nsh07.pomodoro.ui.danmaku.PtiloDanmakuConfigDialog
+import org.nsh07.pomodoro.ui.danmaku.PtiloDanmakuOverlay
+import org.nsh07.pomodoro.ui.danmaku.rememberPtiloDanmakuController
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.DanmakuSourceType
 import org.ptilo.core.domain.PtiloSettings
 
 /**
@@ -69,6 +74,7 @@ fun PtiloImageViewerOverlay(
     onBookmark: (() -> Unit)? = null,
     onOpenArtist: (() -> Unit)? = null,
     onPageChange: ((Int) -> Unit)? = null,
+    onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
     onShowMessage: (String) -> Unit = {}
 ) {
     var showAiEnhanceDialog by remember { mutableStateOf(false) }
@@ -78,6 +84,7 @@ fun PtiloImageViewerOverlay(
     var showReverseSearchDialog by remember { mutableStateOf(false) }
     var showThumbsDialog by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
+    var showDanmakuConfig by remember { mutableStateOf(false) }
 
     val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
     val isWatchLater = remember(watchLaterItems, illust.id) {
@@ -229,16 +236,46 @@ fun PtiloImageViewerOverlay(
                         }
                     }
             ) {
+                val danmakuSettings = settings.artworkDetail.danmaku
+                val viewerDanmakuController = rememberPtiloDanmakuController(
+                    artworkKey = "viewer:${illust.id}",
+                    danmakuSettings = danmakuSettings,
+                ) { action ->
+                    when (action) {
+                        is DanmakuAction.OpenComment -> onShowMessage("评论详情请在作品页查看")
+                        is DanmakuAction.SearchTag -> onShowMessage("标签 #${action.tag}")
+                        is DanmakuAction.OpenArtwork -> onShowMessage("${action.illust.title} (#${action.illust.id})")
+                    }
+                }
+                LaunchedEffect(illust.id, danmakuSettings.enabled, danmakuSettings.showInViewer) {
+                    if (danmakuSettings.enabled && danmakuSettings.showInViewer) {
+                        viewerDanmakuController.updateTags(illust.tagDetails, illust.tags)
+                        pixivUseCases?.let { uc ->
+                            if (danmakuSettings.isSourceEnabled(DanmakuSourceType.COMMENTS)) {
+                                val res = uc.getIllustComments(illust.id)
+                                if (res.ok) viewerDanmakuController.updateComments(res.data.orEmpty())
+                            }
+                            if (danmakuSettings.isSourceEnabled(DanmakuSourceType.RELATED_WORKS)) {
+                                val res = uc.getRelatedIllustrations(illust.id, limit = 12)
+                                if (res.ok) viewerDanmakuController.updateRelatedWorks(res.data?.items.orEmpty())
+                            }
+                            if (danmakuSettings.isSourceEnabled(DanmakuSourceType.ARTIST_WORKS) && illust.authorId > 0L) {
+                                val res = uc.getUserIllustrations(illust.authorId, limit = 16)
+                                if (res.ok) viewerDanmakuController.updateArtistWorks(res.data?.items.orEmpty(), excludeIllustId = illust.id)
+                            }
+                        }
+                    }
+                }
+
                 // 主画布：支持触控左右滑动翻页（HorizontalPager），与双击缩放、平移手势平滑共存
+                Box(modifier = Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
                 HorizontalPager(
                     state = pagerState,
                     userScrollEnabled = (targetScale <= 1.01f && rotationDeg % 360f == 0f),
                     beyondViewportPageCount = 1,
                     pageSpacing = 16.dp,
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .statusBarsPadding()
+                        .fillMaxSize()
                         .onSizeChanged { viewportSize = it }
                         .pointerInput(illust.id, pageIndex, pageCount) {
                             awaitPointerEventScope {
@@ -316,29 +353,36 @@ fun PtiloImageViewerOverlay(
                                 }
                             ),
                         contentAlignment = Alignment.Center
-                    ) {
-                        PtiloViewerPageContent(
-                            illust = illust,
-                            pageIndex = page,
-                            pageResource = sequence.pages.getOrNull(page),
-                            settings = settings,
-                            isCurrent = isCurrent,
-                            onRetry = {
-                                PtiloArtworkImageManager.retryOriginal(illust.id, page, settings)
-                            },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    if (isCurrent) {
-                                        scaleX = animatedScale * animatedMirrorX
-                                        scaleY = animatedScale
-                                        rotationZ = animatedRotation
-                                        translationX = offsetX
-                                        translationY = offsetY
+                        ) {
+                            PtiloViewerPageContent(
+                                illust = illust,
+                                pageIndex = page,
+                                pageResource = sequence.pages.getOrNull(page),
+                                settings = settings,
+                                isCurrent = isCurrent,
+                                onRetry = {
+                                    PtiloArtworkImageManager.retryOriginal(illust.id, page, settings)
+                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        if (isCurrent) {
+                                            scaleX = animatedScale * animatedMirrorX
+                                            scaleY = animatedScale
+                                            rotationZ = animatedRotation
+                                            translationX = offsetX
+                                            translationY = offsetY
+                                        }
                                     }
-                                }
-                        )
-                    }
+                            )
+                        }
+                }
+                PtiloDanmakuOverlay(
+                    controller = viewerDanmakuController,
+                    settings = settings,
+                    isViewerScene = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 }
 
                 // 多页翻页条：独立于画布，位于底部控制栏上方；图标统一且不再压在图片上。
@@ -401,6 +445,12 @@ fun PtiloImageViewerOverlay(
                         onOpenMuteDialog = { showMuteDialog = true },
                         onOpenInfoDialog = { showInfoDialog = true },
                         onToggleImmersive = { showChrome = false },
+                        danmakuEnabled = danmakuSettings.enabled && danmakuSettings.showInViewer,
+                        onToggleDanmaku = {
+                            val next = danmakuSettings.copy(enabled = !danmakuSettings.enabled)
+                            onUpdateSettings?.invoke(settings.copy(artworkDetail = settings.artworkDetail.copy(danmaku = next)))
+                        },
+                        onOpenDanmakuConfig = { showDanmakuConfig = true },
                         onClose = onClose
                     )
                 }
@@ -433,6 +483,15 @@ fun PtiloImageViewerOverlay(
             }
             if (showReverseSearchDialog) {
                 PtiloReverseSearchDialog(illust = illust, settings = settings, onDismiss = { showReverseSearchDialog = false })
+            }
+            if (showDanmakuConfig) {
+                PtiloDanmakuConfigDialog(
+                    danmaku = settings.artworkDetail.danmaku,
+                    onUpdate = { next ->
+                        onUpdateSettings?.invoke(settings.copy(artworkDetail = settings.artworkDetail.copy(danmaku = next)))
+                    },
+                    onDismiss = { showDanmakuConfig = false },
+                )
             }
         }
     }
