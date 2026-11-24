@@ -54,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -130,11 +131,13 @@ fun PtiloWorkspaceBubbleBarOverlay(
     if (!showBubbleHost) return
 
     val density = LocalDensity.current
-    var draggingBubbleId by remember { mutableStateOf<String?>(null) }
+    var draggingWorkspace by remember { mutableStateOf<ArtistWorkspace?>(null) }
+    var dragOriginInOverlay by remember { mutableStateOf(Offset.Zero) }
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var dropHot by remember { mutableStateOf(false) }
     var barHeightDp by remember { mutableStateOf(58.dp) }
+    var overlayCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var closeZoneCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     // 定位策略：
@@ -151,7 +154,12 @@ fun PtiloWorkspaceBubbleBarOverlay(
     val barBottomPadding = if (isPhoneCollapsed) 80.dp else if (isPhone) 16.dp else 18.dp
 
     // Keep above the detail overlay (20) and foreground workspace (22), but below viewer (24).
-    BoxWithConstraints(modifier = modifier.fillMaxSize().zIndex(23f)) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .zIndex(23f)
+            .onGloballyPositioned { coords -> if (coords.isAttached) overlayCoordinates = coords }
+    ) {
         // 展开态外部遮罩：点击空白处收起为 Collapsed，不销毁工作区
         AnimatedVisibility(
             visible = isBarExpanded || isToolsOnlyExpanded,
@@ -175,7 +183,7 @@ fun PtiloWorkspaceBubbleBarOverlay(
         // 拖拽关闭目标区域：悬浮在工具条的正上方（外部），留出清晰舒适的间距，绝不叠在工具条内部，且避免手指遮挡
         val closeZoneBottomPadding = barBottomPadding + barHeightDp + 14.dp
         AnimatedVisibility(
-            visible = draggingBubbleId != null,
+            visible = draggingWorkspace != null,
             enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.85f),
             exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.85f),
             modifier = Modifier
@@ -481,49 +489,45 @@ fun PtiloWorkspaceBubbleBarOverlay(
                             ) {
                                 visible.forEach { ws ->
                                     val isSelected = manager.isWorkspaceFocused && ws.workspaceId == manager.selectedWorkspaceId
-                                    val isBeingDragged = draggingBubbleId == ws.workspaceId
+                                    val isBeingDragged = draggingWorkspace?.workspaceId == ws.workspaceId
                                     val sameArtistCount = manager.workspaces.count { it.artistId == ws.artistId }
                                     var bubbleBoxCoords by remember(ws.workspaceId) { mutableStateOf<LayoutCoordinates?>(null) }
                                     Box(
                                         modifier = Modifier
-                                            .then(
-                                                if (isBeingDragged) {
-                                                    Modifier
-                                                        .offset { IntOffset(dragOffsetX.roundToInt(), dragOffsetY.roundToInt()) }
-                                                        .graphicsLayer {
-                                                            scaleX = if (dropHot) 0.90f else 1.08f
-                                                            scaleY = if (dropHot) 0.90f else 1.08f
-                                                            alpha = if (dropHot) 0.65f else 0.95f
-                                                        }
-                                                        .zIndex(60f)
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
+                                            .alpha(if (isBeingDragged) 0.25f else 1f)
                                             .onGloballyPositioned { coords ->
-                                                if (coords.isAttached && draggingBubbleId != ws.workspaceId) {
+                                                if (coords.isAttached) {
                                                     bubbleBoxCoords = coords
                                                 }
                                             }
                                             .pointerInput(ws.workspaceId) {
                                                 detectDragGestures(
                                                     onDragStart = {
-                                                        draggingBubbleId = ws.workspaceId
+                                                        draggingWorkspace = ws
                                                         dragOffsetX = 0f
                                                         dragOffsetY = 0f
                                                         dropHot = false
+                                                        val bCoords = bubbleBoxCoords
+                                                        val oCoords = overlayCoordinates
+                                                        if (bCoords != null && bCoords.isAttached) {
+                                                            dragOriginInOverlay = if (oCoords != null && oCoords.isAttached) {
+                                                                oCoords.localPositionOf(bCoords, Offset.Zero)
+                                                            } else {
+                                                                bCoords.boundsInRoot().topLeft
+                                                            }
+                                                        }
                                                     },
                                                     onDragEnd = {
                                                         val shouldDismiss = dropHot
                                                         val targetId = ws.workspaceId
-                                                        draggingBubbleId = null
+                                                        draggingWorkspace = null
                                                         dragOffsetX = 0f
                                                         dragOffsetY = 0f
                                                         dropHot = false
                                                         if (shouldDismiss) onDismissWorkspace(targetId)
                                                     },
                                                     onDragCancel = {
-                                                        draggingBubbleId = null
+                                                        draggingWorkspace = null
                                                         dragOffsetX = 0f
                                                         dragOffsetY = 0f
                                                         dropHot = false
@@ -600,6 +604,35 @@ fun PtiloWorkspaceBubbleBarOverlay(
                     }
                 }
             }
+            }
+        }
+
+        // 拖拽中的浮动气泡幻影：置于最顶层，避免被工具条圆角 Surface 裁剪
+        draggingWorkspace?.let { draggingWs ->
+            val isSelected = manager.isWorkspaceFocused && draggingWs.workspaceId == manager.selectedWorkspaceId
+            val sameArtistCount = manager.workspaces.count { it.artistId == draggingWs.artistId }
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            x = (dragOriginInOverlay.x + dragOffsetX).roundToInt(),
+                            y = (dragOriginInOverlay.y + dragOffsetY).roundToInt()
+                        )
+                    }
+                    .graphicsLayer {
+                        scaleX = if (dropHot) 0.90f else 1.12f
+                        scaleY = if (dropHot) 0.90f else 1.12f
+                        alpha = if (dropHot) 0.72f else 0.96f
+                    }
+                    .zIndex(60f)
+            ) {
+                BubbleItemTile(
+                    workspace = draggingWs,
+                    settings = settings,
+                    selected = isSelected,
+                    showInstanceBadge = sameArtistCount > 1,
+                    onClick = {}
+                )
             }
         }
     }

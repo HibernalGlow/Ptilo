@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.nsh07.pomodoro.ui.danmaku.LocalPtiloDanmakuController
+import org.nsh07.pomodoro.ui.danmaku.PtiloDanmakuOverlay
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import tomato.shared.generated.resources.Res
@@ -110,6 +112,9 @@ internal fun InspectorMediaShowcaseModule(
                     modifier = imageModifier
                 )
             }
+        }
+        LocalPtiloDanmakuController.current?.let { danmaku ->
+            PtiloDanmakuOverlay(controller = danmaku, settings = settings, isViewerScene = false)
         }
         LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
     }

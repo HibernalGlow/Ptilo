@@ -5,16 +5,25 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
@@ -25,18 +34,34 @@ import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.BookmarkArtistCuePlacement
 import org.nsh07.pomodoro.ui.DetailExternalOpenMenuButton
+import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.DetailMetricPill
+import org.nsh07.pomodoro.ui.DetailSectionHeader
+import org.nsh07.pomodoro.ui.ExpressiveDetailThumbnailStrip
 import org.nsh07.pomodoro.ui.ExpressiveShapeRole
+import org.nsh07.pomodoro.ui.InspectorLoadStatus
+import org.nsh07.pomodoro.ui.PtiloAsyncImage
 import org.nsh07.pomodoro.ui.PtiloAuthorAvatar
 import org.nsh07.pomodoro.ui.PtiloBookmarkArtistAnchor
 import org.nsh07.pomodoro.ui.PtiloTranslateActionSlot
@@ -44,6 +69,7 @@ import org.nsh07.pomodoro.ui.PtiloWatchLaterStore
 import org.nsh07.pomodoro.ui.rememberInteractiveRoleMorphShape
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
+import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
@@ -65,6 +91,9 @@ internal fun SpatialActionAndHeroBlock(
     settings: PtiloSettings,
     spotlightContext: DetailSpotlightContext,
     showCompactHeader: Boolean,
+    artistFollowed: Boolean? = null,
+    followBusy: Boolean = false,
+    onToggleFollowArtist: (() -> Unit)? = null,
     onOpenArtist: () -> Unit,
     onOpenSeries: (Long, String) -> Unit,
     onBookmark: () -> Unit,
@@ -92,7 +121,7 @@ internal fun SpatialActionAndHeroBlock(
             if (showCompactHeader) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically
                 ) {
@@ -145,6 +174,35 @@ internal fun SpatialActionAndHeroBlock(
                                     contentDescription = null,
                                     tint = if (authorHovered) colorScheme.primary else colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(15.dp).offset(x = authorArrowShift)
+                                )
+                            }
+                        }
+                    }
+
+                    // 一键关注画师胶囊（Material 3 Expressive 形状形变切换按钮）
+                    if (artistFollowed != null && onToggleFollowArtist != null) {
+                        PtiloDisableSelection {
+                            ToggleButton(
+                                checked = artistFollowed,
+                                onCheckedChange = { onToggleFollowArtist() },
+                                enabled = !followBusy,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                colors = ToggleButtonDefaults.colors(
+                                    containerColor = colorScheme.primaryContainer,
+                                    contentColor = colorScheme.onPrimaryContainer,
+                                    checkedContainerColor = colorScheme.tertiaryContainer,
+                                    checkedContentColor = colorScheme.onTertiaryContainer
+                                ),
+                                shapes = ToggleButtonShapes(
+                                    shape = shapes.medium,
+                                    pressedShape = shapes.small,
+                                    checkedShape = CircleShape
+                                ),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text(
+                                    text = if (artistFollowed) "已关注 ✓" else "+ 关注",
+                                    style = typography.labelMedium
                                 )
                             }
                         }
@@ -275,6 +333,77 @@ internal fun SpatialActionAndHeroBlock(
     }
 }
 
+/**
+ * 画师近期作品预览列：在底栏、侧栏或横图释放出的空间充足时自动展示，支持点击直达作品或跳转画师主页。
+ */
+@Composable
+internal fun SpatialArtistWorksStrip(
+    authorName: String,
+    works: List<IllustSummaryDto>,
+    status: InspectorLoadStatus,
+    settings: PtiloSettings,
+    onSelectWork: (IllustSummaryDto) -> Unit,
+    onOpenArtist: () -> Unit,
+    onRetry: () -> Unit
+) {
+    if (status == InspectorLoadStatus.Ready && works.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        DetailSectionHeader(
+            title = if (authorName.isNotBlank()) "$authorName 的更多作品" else "画师更多作品",
+            badgeText = if (works.isNotEmpty()) "${works.size}" else "…",
+            accentColor = colorScheme.primary,
+            trailingAction = {
+                TextButton(
+                    onClick = onOpenArtist,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(26.dp)
+                ) {
+                    Text("主页 ›", style = typography.labelSmall)
+                }
+            }
+        )
+        when {
+            works.isNotEmpty() -> {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(works, key = { "artist_work_${it.id}" }) { work ->
+                        Surface(
+                            onClick = { onSelectWork(work) },
+                            shape = shapes.medium,
+                            color = colorScheme.surfaceContainerHighest,
+                            modifier = Modifier.size(68.dp)
+                        ) {
+                            Box(Modifier.fillMaxSize().padding(3.dp).clip(shapes.small)) {
+                                PtiloAsyncImage(
+                                    url = work.previewUrl,
+                                    settings = settings,
+                                    contentDescription = work.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            status == InspectorLoadStatus.Loading -> {
+                Text(
+                    text = "正在加载画师作品预览…",
+                    style = typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant
+                )
+            }
+            else -> {
+                TextButton(onClick = onRetry) {
+                    Text("画师作品加载失败 · 重试", style = typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SpatialMetadataCard(
@@ -352,6 +481,159 @@ internal fun SpatialMetadataCard(
                         color = colorScheme.onSurfaceVariant,
                         maxLines = 5,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal class SpatialArtistState(
+    val followed: Boolean?,
+    val followBusy: Boolean,
+    val works: List<IllustSummaryDto>,
+    val status: InspectorLoadStatus,
+    val onToggleFollow: () -> Unit,
+    val onRetryWorks: () -> Unit
+)
+
+@Composable
+internal fun rememberSpatialArtistState(
+    illust: IllustSummaryDto,
+    pixivUseCases: PixivUseCases?,
+    onMessage: (String?) -> Unit
+): SpatialArtistState {
+    val scope = rememberCoroutineScope()
+    var followed by remember(illust.authorId) { mutableStateOf<Boolean?>(null) }
+    var followBusy by remember(illust.authorId) { mutableStateOf(false) }
+    var works by remember(illust.authorId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
+    var status by remember(illust.authorId) { mutableStateOf(InspectorLoadStatus.Loading) }
+    var refresh by remember(illust.authorId) { mutableIntStateOf(0) }
+
+    LaunchedEffect(illust.authorId, refresh, pixivUseCases) {
+        if (pixivUseCases == null || illust.authorId <= 0L) {
+            status = InspectorLoadStatus.Ready
+            return@LaunchedEffect
+        }
+        status = InspectorLoadStatus.Loading
+        val profile = pixivUseCases.getUserProfile(illust.authorId).data
+        if (profile != null) followed = profile.isFollowed
+        val worksRes = pixivUseCases.getUserIllustrations(illust.authorId, limit = 12)
+        if (worksRes.ok) works = worksRes.data?.items.orEmpty().filter { it.id != illust.id }
+        status = if (worksRes.ok) InspectorLoadStatus.Ready else InspectorLoadStatus.Failed
+    }
+
+    return SpatialArtistState(
+        followed = followed,
+        followBusy = followBusy,
+        works = works,
+        status = status,
+        onToggleFollow = {
+            val uc = pixivUseCases ?: return@SpatialArtistState
+            val current = followed ?: return@SpatialArtistState
+            if (followBusy) return@SpatialArtistState
+            followBusy = true
+            scope.launch {
+                val res = if (current) uc.unfollowUser(illust.authorId) else uc.followUser(illust.authorId)
+                if (res.ok) {
+                    followed = !current
+                    onMessage(if (!current) "已关注 ${illust.authorName.ifBlank { "画师" }}" else "已取消关注")
+                } else {
+                    onMessage(res.error?.message ?: "关注操作失败")
+                }
+                followBusy = false
+            }
+        },
+        onRetryWorks = { refresh++ }
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SpatialThumbnailDockBar(
+    illust: IllustSummaryDto,
+    urls: List<String>,
+    activePageIndex: Int,
+    settings: PtiloSettings,
+    onSelectPage: (Int) -> Unit,
+    onRestoreToFull: () -> Unit,
+    onOpenAllPages: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    if (urls.size > 1) {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ExpressiveDetailThumbnailStrip(
+                pageUrls = urls,
+                activePageIndex = activePageIndex,
+                settings = settings,
+                onSelectPage = onSelectPage,
+                onOpenAllPages = onOpenAllPages,
+                modifier = Modifier.weight(1f)
+            )
+            FilledTonalButton(
+                onClick = onRestoreToFull,
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = colorScheme.primaryContainer,
+                    contentColor = colorScheme.onPrimaryContainer
+                ),
+                modifier = Modifier.height(40.dp)
+            ) {
+                Text("展图", style = typography.labelMedium)
+            }
+        }
+    } else {
+        Surface(
+            onClick = onRestoreToFull,
+            shape = CircleShape,
+            color = colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.24f)),
+            modifier = modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))) {
+                    PtiloAsyncImage(
+                        url = urls.first(),
+                        settings = settings,
+                        contentDescription = illust.title,
+                        contentScale = ContentScale.Crop,
+                        placeholderUrl = illust.previewUrl,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = illust.title.ifBlank { "无题" },
+                        style = typography.titleSmallEmphasized,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${illust.authorName.ifBlank { "画师 #${illust.authorId}" }} · 点击恢复原图",
+                        style = typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.primaryContainer,
+                    contentColor = colorScheme.onPrimaryContainer
+                ) {
+                    Text(
+                        text = "恢复",
+                        style = typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
             }
