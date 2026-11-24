@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +21,7 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.CarouselDefaults
-import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,13 +50,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-/** Focused page width as a fraction of the viewport; the rest peeks on both sides. */
-const val FOCUSED_PAGE_FRACTION = 0.84f
+/** Focused page width as a fraction of the viewport; the rest peeks on the trailing edge. */
+const val FOCUSED_PAGE_FRACTION = 0.80f
 
 /**
- * Material 3 Expressive Centered Hero Carousel:
- * 主图居中占大画幅并带 28.dp 大圆角遮罩（maskClip），左右相邻页以紧凑间距（8.dp）缩成窄圆角胶囊露边，
- * 滑动时按 M3E 弹簧物理特性平滑伸缩形变；并降低单页切换门槛，轻轻一拨即可翻页。
+ * Material 3 Expressive Multi-Browse Carousel:
+ * 使用原生 [HorizontalMultiBrowseCarousel] 多尺寸露边轮播，主图占约 80% 宽画幅，右侧自然露出下一张圆角边缘卡片，
+ * 并内置低门槛轻拨助推（横向轻滑 22dp 即平滑翻页），无需大幅度从屏幕最右拖到最左。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,7 +69,7 @@ internal fun PagedImageStrip(
     onCurrentPageChange: (Int) -> Unit = {},
     itemShape: Shape = RoundedCornerShape(28.dp),
     itemBackground: Color = Color.Transparent,
-    itemSpacing: Dp = 8.dp,
+    itemSpacing: Dp = 10.dp,
     image: @Composable (index: Int, modifier: Modifier) -> Unit,
 ) {
     if (pages.isEmpty()) return
@@ -98,10 +99,16 @@ internal fun PagedImageStrip(
             }
     }
 
-    Box(
+    val resolvedCardBg = if (itemBackground == Color.Transparent) {
+        colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+    } else {
+        itemBackground
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            // 轻量级翻页助推：不消费底层 Carousel 拖拽，只在松手时若水平位移超过 32dp 且尚未切页则自动平滑切到上一/下一张
+            // 低门槛轻拨助推：水平轻滑超过 22dp（且为水平主导）若底层轮播未切页，自动平滑切到上一/下一张
             .pointerInput(pages.size) {
                 if (pages.size <= 1) return@pointerInput
                 awaitEachGesture {
@@ -119,7 +126,7 @@ internal fun PagedImageStrip(
                     }
                     val dxDp = totalDx / density.density
                     val dyDp = totalDy / density.density
-                    if (abs(dxDp) >= 32f && abs(dxDp) > abs(dyDp) * 1.15f && carouselState.currentItem == startItem) {
+                    if (abs(dxDp) >= 22f && abs(dxDp) > abs(dyDp) * 1.1f && carouselState.currentItem == startItem) {
                         val nextPage = if (dxDp < 0f) {
                             (startItem + 1).coerceAtMost(pages.lastIndex)
                         } else {
@@ -136,12 +143,19 @@ internal fun PagedImageStrip(
                 }
             }
     ) {
-        HorizontalCenteredHeroCarousel(
+        val preferredWidth = if (pages.size == 1) {
+            maxWidth
+        } else {
+            (maxWidth * FOCUSED_PAGE_FRACTION).coerceAtLeast(180.dp)
+        }
+
+        HorizontalMultiBrowseCarousel(
             state = carouselState,
+            preferredItemWidth = preferredWidth,
             modifier = Modifier.fillMaxSize(),
             itemSpacing = itemSpacing,
-            flingBehavior = CarouselDefaults.singleAdvanceFlingBehavior(carouselState),
-            contentPadding = PaddingValues(0.dp),
+            flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(carouselState),
+            contentPadding = PaddingValues(horizontal = 12.dp),
         ) { pageIndex ->
             val desc = contentDescription(pageIndex)
             val isFocused = pageIndex == focusedPage
@@ -150,8 +164,8 @@ internal fun PagedImageStrip(
                 modifier = Modifier
                     .fillMaxSize()
                     .maskClip(itemShape)
-                    .maskBorder(BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.20f)), itemShape)
-                    .background(itemBackground)
+                    .maskBorder(BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.28f)), itemShape)
+                    .background(resolvedCardBg)
                     .testTag("media_carousel_page_$pageIndex")
                     .semantics { if (desc.isNotBlank()) this.contentDescription = desc }
                     .clickable(
@@ -186,7 +200,7 @@ internal fun PagedImageStrip(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = 12.dp)
+                    .padding(start = 20.dp, bottom = 12.dp)
             )
         }
     }
