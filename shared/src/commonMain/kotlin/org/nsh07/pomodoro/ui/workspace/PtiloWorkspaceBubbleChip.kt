@@ -1,8 +1,10 @@
 package org.nsh07.pomodoro.ui.workspace
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,11 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -30,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,58 +55,96 @@ fun PtiloBottomBarWorkspaceChip(
     val visible = manager.visibleCollapsedBubbles()
     val extra = (manager.workspaces.size - visible.size).coerceAtLeast(0)
 
-    var dragAccumulatedX by remember { mutableFloatStateOf(0f) }
-    var swipeTriggered by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val handleClick = {
+        if (!manager.isWorkspaceFocused) {
+            val targetId = manager.selectedWorkspaceId ?: manager.workspaces.firstOrNull()?.workspaceId
+            if (targetId != null) {
+                manager.selectWorkspace(targetId, collapseBar = true)
+            }
+        } else if (manager.workspaces.size == 1) {
+            manager.collapseToFeed()
+        } else {
+            val nextState = if (manager.barState == BubbleBarVisualState.EXPANDED) BubbleBarVisualState.COLLAPSED else BubbleBarVisualState.EXPANDED
+            manager.setBarState(nextState)
+        }
+    }
 
     Row(
         modifier = modifier
             .height(40.dp)
+            .indication(interactionSource, ripple(bounded = false, radius = 22.dp))
             .pointerInput(manager.workspaces.size, manager.selectedWorkspaceId, manager.isWorkspaceFocused) {
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        dragAccumulatedX = 0f
-                        swipeTriggered = false
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        if (swipeTriggered) return@detectHorizontalDragGestures
-                        dragAccumulatedX += dragAmount
-                        if (kotlin.math.abs(dragAccumulatedX) >= swipeThresholdPx) {
-                            swipeTriggered = true
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            val list = manager.workspaces
-                            if (list.size > 1) {
-                                val currentIdx = list.indexOfFirst { it.workspaceId == manager.selectedWorkspaceId }.coerceAtLeast(0)
-                                val step = if (dragAccumulatedX < 0f) 1 else -1
-                                val nextIdx = (currentIdx + step + list.size) % list.size
-                                manager.selectWorkspace(list[nextIdx].workspaceId, collapseBar = true)
-                            } else if (list.size == 1) {
-                                if (manager.isWorkspaceFocused) manager.collapseToFeed()
-                                else manager.selectWorkspace(list.first().workspaceId, collapseBar = true)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val press = PressInteraction.Press(down.position)
+                    interactionSource.emit(press)
+
+                    var dragAccumulatedX = 0f
+                    var dragAccumulatedY = 0f
+                    var hasSlopPassed = false
+                    var swipeTriggered = false
+                    val touchSlop = viewConfiguration.touchSlop
+                    val pointerId = down.id
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId }
+                        if (change == null || change.isConsumed) {
+                            interactionSource.emit(PressInteraction.Cancel(press))
+                            break
+                        }
+                        if (!change.pressed) {
+                            if (!hasSlopPassed && !swipeTriggered) {
+                                interactionSource.emit(PressInteraction.Release(press))
+                                handleClick()
+                            } else {
+                                interactionSource.emit(PressInteraction.Cancel(press))
+                            }
+                            break
+                        }
+
+                        val dx = change.positionChange().x
+                        val dy = change.positionChange().y
+                        dragAccumulatedX += dx
+                        dragAccumulatedY += dy
+
+                        if (!hasSlopPassed) {
+                            if (kotlin.math.abs(dragAccumulatedX) >= touchSlop && kotlin.math.abs(dragAccumulatedX) > kotlin.math.abs(dragAccumulatedY)) {
+                                hasSlopPassed = true
+                                interactionSource.emit(PressInteraction.Cancel(press))
+                                change.consume()
+                            }
+                        } else {
+                            change.consume()
+                            if (!swipeTriggered && kotlin.math.abs(dragAccumulatedX) >= swipeThresholdPx) {
+                                swipeTriggered = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val list = manager.workspaces
+                                if (list.size > 1) {
+                                    val currentIdx = list.indexOfFirst { it.workspaceId == manager.selectedWorkspaceId }.coerceAtLeast(0)
+                                    val step = if (dragAccumulatedX < 0f) 1 else -1
+                                    val nextIdx = (currentIdx + step + list.size) % list.size
+                                    manager.selectWorkspace(list[nextIdx].workspaceId, collapseBar = true)
+                                } else if (list.size == 1) {
+                                    if (manager.isWorkspaceFocused) manager.collapseToFeed()
+                                    else manager.selectWorkspace(list.first().workspaceId, collapseBar = true)
+                                }
                             }
                         }
                     }
-                )
-            }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = false, radius = 22.dp),
-                role = Role.Button
-            ) {
-                if (manager.workspaces.size == 1) {
-                    val only = manager.workspaces.first()
-                    if (manager.isWorkspaceFocused) manager.collapseToFeed()
-                    else manager.selectWorkspace(only.workspaceId, collapseBar = true)
-                } else {
-                    val nextState = if (manager.barState == BubbleBarVisualState.EXPANDED) BubbleBarVisualState.COLLAPSED else BubbleBarVisualState.EXPANDED
-                    manager.setBarState(nextState)
                 }
             }
             .semantics {
                 role = Role.Button
                 contentDescription = if (manager.workspaces.size == 1) {
-                    "点击返回 ${manager.workspaces.first().displayTitle}"
+                    if (manager.isWorkspaceFocused) "返回发现流（当前：${manager.workspaces.first().displayTitle}）"
+                    else "返回 ${manager.workspaces.first().displayTitle}"
                 } else "画师工作区入口（点击展开，左右滑动切换），当前共 ${manager.workspaces.size} 个"
+                onClick {
+                    handleClick()
+                    true
+                }
             }
             .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically
