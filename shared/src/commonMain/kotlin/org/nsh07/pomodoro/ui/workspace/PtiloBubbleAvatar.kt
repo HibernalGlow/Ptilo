@@ -36,7 +36,6 @@ import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.mobile_text
 import tomato.shared.generated.resources.play
 import tomato.shared.generated.resources.query_stats
@@ -44,7 +43,8 @@ import tomato.shared.generated.resources.recommend
 import tomato.shared.generated.resources.settings
 
 /**
- * 展开气泡栏中的单个工作区气泡：头像 + 类型/数量角标 + 选中时的关闭按钮。
+ * 展开气泡栏中的单个工作区气泡：头像 + 类型/数量角标。
+ * 关闭操作统一通过拖拽气泡到删除区完成。
  */
 @Composable
 internal fun BubbleItemTile(
@@ -52,9 +52,7 @@ internal fun BubbleItemTile(
     settings: PtiloSettings,
     selected: Boolean,
     showInstanceBadge: Boolean,
-    onClick: () -> Unit,
-    onDismiss: () -> Unit,
-    alwaysShowClose: Boolean = false
+    onClick: () -> Unit
 ) {
     Box(modifier = Modifier.size(46.dp)) {
         Box(
@@ -120,24 +118,6 @@ internal fun BubbleItemTile(
                     style = typography.labelSmall,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                 )
-            }
-        }
-
-        if (selected || alwaysShowClose) {
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.error,
-                contentColor = colorScheme.onError,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onDismiss)
-                    .semantics { contentDescription = "关闭 ${workspace.displayTitle} 工作区" }
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(painter = painterResource(Res.drawable.clear), contentDescription = null, modifier = Modifier.size(11.dp))
-                }
             }
         }
     }

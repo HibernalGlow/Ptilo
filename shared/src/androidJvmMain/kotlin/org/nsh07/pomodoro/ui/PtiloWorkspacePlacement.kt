@@ -39,12 +39,19 @@ internal fun shouldHideDockForExpandedBubbles(
     workspacesNotEmpty: Boolean,
     barState: BubbleBarVisualState,
     profile: DockProfile,
-    isPhone: Boolean
-): Boolean = workspacesNotEmpty && barState == BubbleBarVisualState.EXPANDED && (!isPhone || profile.mobileBubblePlacement != MobileBubblePlacement.IN_TOP_BAR)
+    isPhone: Boolean,
+    topBarCollapsed: Boolean = false
+): Boolean = workspacesNotEmpty && barState == BubbleBarVisualState.EXPANDED &&
+    (!isPhone || profile.mobileBubblePlacement != MobileBubblePlacement.IN_TOP_BAR || topBarCollapsed)
 
 /** Top-bar workspace bubble chip, used when the phone places bubbles in the title bar (with in-place expansion). */
 @Composable
-internal fun PtiloTopBarWorkspaceBubble(manager: WorkspaceManager, settings: PtiloSettings, placement: MobileBubblePlacement) {
+internal fun PtiloTopBarWorkspaceBubble(
+    manager: WorkspaceManager,
+    settings: PtiloSettings,
+    placement: MobileBubblePlacement,
+    allowInPlaceExpand: Boolean = true
+) {
     if (placement != MobileBubblePlacement.IN_TOP_BAR || manager.workspaces.isEmpty()) return
-    PtiloTopBarInPlaceWorkspaceBubble(manager, settings)
+    PtiloTopBarInPlaceWorkspaceBubble(manager, settings, allowInPlaceExpand = allowInPlaceExpand)
 }

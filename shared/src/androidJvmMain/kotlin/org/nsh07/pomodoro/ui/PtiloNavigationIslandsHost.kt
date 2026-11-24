@@ -122,6 +122,7 @@ internal fun PtiloMainTopBarSlot(
     activeDownloadCount: Int,
     quickSync: PtiloQuickSyncController,
     workspaceManager: WorkspaceManager,
+    allowWorkspaceBubbleExpand: Boolean = true,
     showBackButtonOverride: Boolean? = null,
     subPageTitleOverride: String? = null,
     onBack: () -> Unit,
@@ -161,7 +162,7 @@ internal fun PtiloMainTopBarSlot(
         onOpenSettings = onOpenSettings,
         onAccountClick = onAccountClick,
         hasActiveWorkspaceBubble = dockProfile.mobileBubblePlacement == MobileBubblePlacement.IN_TOP_BAR && workspaceManager.workspaces.isNotEmpty(),
-        workspaceBubbleSlot = { PtiloTopBarWorkspaceBubble(workspaceManager, settings, dockProfile.mobileBubblePlacement) },
+        workspaceBubbleSlot = { PtiloTopBarWorkspaceBubble(workspaceManager, settings, dockProfile.mobileBubblePlacement, allowWorkspaceBubbleExpand) },
     )
 }
 
