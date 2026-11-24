@@ -155,6 +155,8 @@ fun buildPtiloCli(storage: () -> PtiloStorageProvider = { JvmPtiloStorageProvide
         SettingsDirectTestCommand()
     ),
     SettingsDirectTestCommand(),
+    AiCommand().subcommands(AiTestCommand(), AiUpscaleCommand(), AiMattingCommand()),
+    AiTestDirectCommand(),
     TasksCommand().subcommands(TasksListCommand(), TasksStatusCommand(), TasksCancelCommand(), TasksRetryCommand()),
     UgoiraCommand().subcommands(UgoiraExportCommand()),
     MuteCommand().subcommands(MuteListCommand(), MuteAddCommand(), MuteRemoveCommand()),
