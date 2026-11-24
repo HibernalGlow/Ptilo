@@ -46,7 +46,7 @@ fun PtiloRecallEntryAction(
     onOpen: (RecallSessionRequest) -> Unit,
     contentDescription: String = "打开快速回顾",
     tooltipText: String = contentDescription,
-    size: Dp = 48.dp,
+    size: Dp = 44.dp,
     morphGroupKey: String = "recall_entry",
     morphIndex: Int = 0
 ) {
@@ -55,7 +55,7 @@ fun PtiloRecallEntryAction(
         contentDescription = contentDescription,
         tooltipText = tooltipText,
         onClick = { onOpen(request) },
-        size = size.coerceAtLeast(48.dp),
+        size = size.coerceAtLeast(40.dp),
         morphGroupKey = morphGroupKey,
         morphIndex = morphIndex
     )
