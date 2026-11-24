@@ -58,7 +58,8 @@ internal fun PtiloTagCollection(
     initialSelectedTags: List<String> = emptyList(),
     sectionTitle: String = "作品标签",
     maxExpandedHeight: Dp? = null,
-    batchActions: PtiloTagBatchActions? = null
+    batchActions: PtiloTagBatchActions? = null,
+    onMenuSearchTag: ((String) -> Unit)? = null
 ) {
     if (tags.isEmpty()) return
 
@@ -103,7 +104,7 @@ internal fun PtiloTagCollection(
             key(tag.name) {
                 val isSelected = selectionMode && tag.name.trim() in selectedTagNames
                 DetailExpressiveTagChip(
-                    minHeight = if (selectionMode || maxExpandedHeight != null) 48.dp else 0.dp,
+                    minHeight = if (selectionMode) 40.dp else 0.dp,
                     tag = tag.displayName,
                     copyText = tag.name,
                     translatedName = tag.translatedName,
@@ -117,7 +118,7 @@ internal fun PtiloTagCollection(
                             onTagClick(tag.name)
                         }
                     },
-                    onSearchTag = onTagClick,
+                    onSearchTag = onMenuSearchTag,
                     onToggleSelection = {
                         selectionMode = true
                         selection = toggleComboSearchTag(selectedTagNames, tag.name)
@@ -159,14 +160,6 @@ internal fun PtiloTagCollection(
                     }
                 }
             )
-        } else if (showFlowGrid || maxExpandedHeight != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                actionChips()
-            }
         }
 
         if (showFlowGrid) {
@@ -176,7 +169,12 @@ internal fun PtiloTagCollection(
                 } else Modifier,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) { tagChips() }
+            ) {
+                if (!showTitle) {
+                    actionChips()
+                }
+                tagChips()
+            }
         } else if (!showTitle && maxExpandedHeight == null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

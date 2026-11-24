@@ -57,6 +57,7 @@ import org.ptilo.core.domain.ShaftNativeSettings
 import org.ptilo.core.domain.ShapeRandomTrigger
 import org.ptilo.core.domain.SyncConflictPolicy
 import org.ptilo.core.domain.SyncProviderType
+import org.ptilo.core.domain.TagBubbleWindowMode
 import org.ptilo.core.domain.ThemePaletteStyle
 import org.ptilo.core.domain.ThemePreset
 import org.ptilo.core.domain.TranslateEngineType
@@ -452,6 +453,9 @@ object ShaftSettingsCompat {
                 searchInBubble = extObj["searchInBubble"]?.jsonPrimitive?.booleanOrNull ?: true,
                 settingsInBubble = extObj["settingsInBubble"]?.jsonPrimitive?.booleanOrNull ?: true,
                 specialBubbleSingleInstance = extObj["specialBubbleSingleInstance"]?.jsonPrimitive?.booleanOrNull ?: true,
+                tagSearchInBubble = extObj["tagSearchInBubble"]?.jsonPrimitive?.booleanOrNull ?: true,
+                tagBubbleWindowMode = extObj["tagBubbleWindowMode"]?.jsonPrimitive?.content
+                    ?.let { name -> TagBubbleWindowMode.entries.find { it.name == name } } ?: TagBubbleWindowMode.FLOATING,
             ),
             appearance = AppearanceSettings(
                 legacyShaftAppLanguage = sanitized["appLanguage"]?.jsonPrimitive?.content.orEmpty(),
@@ -943,6 +947,8 @@ object ShaftSettingsCompat {
                     put("searchInBubble", settings.navigation.searchInBubble)
                     put("settingsInBubble", settings.navigation.settingsInBubble)
                     put("specialBubbleSingleInstance", settings.navigation.specialBubbleSingleInstance)
+                    put("tagSearchInBubble", settings.navigation.tagSearchInBubble)
+                    put("tagBubbleWindowMode", settings.navigation.tagBubbleWindowMode.name)
                 })
             }
 

@@ -449,12 +449,13 @@ internal fun PtiloTagPill(
             }
 
             if (enableContextMenu && showMenu) {
+                val tagRouter = LocalTagSearchRouter.current
                 CompositionLocalProvider(LocalTagFavoriteSource provides (favoriteSource ?: LocalTagFavoriteSource.current)) {
                     PtiloTagActionMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
                         tag = tag.name,
-                        onSearchTag = onClick?.let { search -> { search() } }
+                        onSearchTag = tagRouter?.let { r -> { r.onMenuSearchTag(tag.name) } } ?: onClick?.let { search -> { search() } }
                     )
                 }
             }

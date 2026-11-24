@@ -159,6 +159,12 @@ enum class MobileBubblePlacement(val displayName: String) {
 }
 
 @Serializable
+enum class TagBubbleWindowMode(val displayName: String) {
+    FLOATING("悬浮台"),
+    FULLSCREEN("全屏沉浸")
+}
+
+@Serializable
 enum class DockLabelMode(val displayName: String) {
     SELECTED_ONLY("仅选中展开"),
     ALWAYS("始终显示"),

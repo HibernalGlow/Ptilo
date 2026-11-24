@@ -65,6 +65,7 @@ import org.ptilo.core.domain.DockStyle
 import org.ptilo.core.domain.MobileBubblePlacement
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SidebarStyle
+import org.ptilo.core.domain.TagBubbleWindowMode
 import org.ptilo.core.domain.dockProfile
 import org.ptilo.core.domain.withDockProfile
 import tomato.shared.generated.resources.Res
@@ -75,6 +76,7 @@ import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.globe
 import tomato.shared.generated.resources.info
+import tomato.shared.generated.resources.label
 import tomato.shared.generated.resources.palette
 import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
@@ -491,8 +493,11 @@ private fun SpecialBubblesPage(
         BentoToggleSpec("快速回顾以气泡打开", "切回主界面保留批次", Res.drawable.refresh, TopicShape.SUNNY, nav.quickReviewInBubble) {
             onUpdateSettings(settings.copy(navigation = nav.copy(quickReviewInBubble = it)))
         },
-        BentoToggleSpec("非 Dock 搜索气泡", "顶栏/标签点击检索挂起", Res.drawable.query_stats, TopicShape.CLOVER_4_LEAF, nav.searchInBubble) {
+        BentoToggleSpec("非 Dock 搜索气泡", "顶栏未收纳搜索挂起", Res.drawable.query_stats, TopicShape.CLOVER_4_LEAF, nav.searchInBubble) {
             onUpdateSettings(settings.copy(navigation = nav.copy(searchInBubble = it)))
+        },
+        BentoToggleSpec("点击标签以气泡打开", "作品详情等标签跳转挂起", Res.drawable.label, TopicShape.COOKIE_12_SIDED, nav.tagSearchInBubble) {
+            onUpdateSettings(settings.copy(navigation = nav.copy(tagSearchInBubble = it)))
         },
         BentoToggleSpec("非 Dock 设置气泡", "随时切回主界面看图", Res.drawable.settings, TopicShape.COOKIE_9_SIDED, nav.settingsInBubble) {
             onUpdateSettings(settings.copy(navigation = nav.copy(settingsInBubble = it)))
@@ -534,6 +539,45 @@ private fun SpecialBubblesPage(
                             )
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+
+            if (nav.tagSearchInBubble) {
+                item(key = "tag-bubble-mode") {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "标签气泡默认形态",
+                                    style = typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.primary
+                                )
+                                Text(
+                                    "点击标签弹出气泡时的呈现形态（在「更多」操作菜单中搜索通常保持悬浮）",
+                                    style = typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                TagBubbleWindowMode.entries.forEachIndexed { idx, mode ->
+                                    SegmentedButton(
+                                        selected = nav.tagBubbleWindowMode == mode,
+                                        onClick = { onUpdateSettings(settings.copy(navigation = nav.copy(tagBubbleWindowMode = mode))) },
+                                        shape = SegmentedButtonDefaults.itemShape(idx, TagBubbleWindowMode.entries.size),
+                                        label = { Text(mode.displayName) }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -436,12 +436,13 @@ internal fun DetailExpressiveTagChip(
                 }
             }
 
+            val tagRouter = LocalTagSearchRouter.current
             PtiloTagActionMenu(
                 expanded = showActionMenu,
                 onDismissRequest = { showActionMenu = false },
                 tag = copyText.ifBlank { tag },
                 translatedName = translatedName,
-                onSearchTag = onSearchTag ?: { onClick() },
+                onSearchTag = onSearchTag ?: tagRouter?.let { r -> { r.onMenuSearchTag(copyText.ifBlank { tag }) } } ?: { onClick() },
                 isTagSelected = selectable && selected,
                 onToggleSelection = onToggleSelection,
                 onCopiedFeedback = {
