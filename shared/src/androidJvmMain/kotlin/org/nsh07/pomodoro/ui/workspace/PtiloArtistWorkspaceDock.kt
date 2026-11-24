@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
@@ -28,6 +29,8 @@ import tomato.shared.generated.resources.add
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.detail_dock_bottom
+import tomato.shared.generated.resources.detail_dock_center
 import tomato.shared.generated.resources.download
 
 @Composable
@@ -42,6 +45,8 @@ internal fun ArtistWorkspaceDock(
     onDownload: () -> Unit,
     onOpenAnother: () -> Unit,
     onDismiss: () -> Unit,
+    onToggleFloating: (() -> Unit)? = LocalToggleWorkspaceFloating.current,
+    windowMode: WorkspaceWindowMode = LocalWorkspaceWindowMode.current,
     modifier: Modifier = Modifier,
     workspaceBubbles: @Composable () -> Unit = {}
 ) {
@@ -89,10 +94,21 @@ internal fun ArtistWorkspaceDock(
             if (multiSelectMode) {
                 ArtistWorkspaceDockIcon(Res.drawable.clear, "退出多选", onExitSelection)
             } else {
+                if (onToggleFloating != null) {
+                    val isFloating = windowMode == WorkspaceWindowMode.FLOATING
+                    ArtistWorkspaceDockIcon(
+                        icon = if (isFloating) Res.drawable.detail_dock_center else Res.drawable.detail_dock_bottom,
+                        label = if (isFloating) "切换为独占全屏" else "切换为悬浮台",
+                        onClick = onToggleFloating,
+                        modifier = Modifier.testTag("artist_dock_toggle_floating")
+                    )
+                }
                 ArtistWorkspaceDockIcon(Res.drawable.add, "同画师新开独立工作区", onOpenAnother)
                 ArtistWorkspaceDockIcon(Res.drawable.clear, "关闭当前工作区", onDismiss, destructive = true)
             }
-            workspaceBubbles()
+            if (windowMode != WorkspaceWindowMode.FLOATING) {
+                workspaceBubbles()
+            }
         }
     }
 }
@@ -104,7 +120,8 @@ private fun ArtistWorkspaceDockIcon(
     label: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    destructive: Boolean = false
+    destructive: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     FilledTonalIconButton(
         onClick = onClick,
@@ -118,7 +135,7 @@ private fun ArtistWorkspaceDockIcon(
         } else {
             IconButtonDefaults.filledTonalIconButtonColors()
         },
-        modifier = Modifier.size(48.dp)
+        modifier = modifier.size(48.dp)
     ) {
         Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(18.dp))
     }

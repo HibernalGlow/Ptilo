@@ -75,6 +75,7 @@ fun PtiloImageViewerOverlay(
     onOpenArtist: (() -> Unit)? = null,
     onPageChange: ((Int) -> Unit)? = null,
     onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
+    onSwitchToComicReader: ((Int) -> Unit)? = null,
     onShowMessage: (String) -> Unit = {}
 ) {
     var showAiEnhanceDialog by remember { mutableStateOf(false) }
@@ -240,6 +241,7 @@ fun PtiloImageViewerOverlay(
                 val viewerDanmakuController = rememberPtiloDanmakuController(
                     artworkKey = "viewer:${illust.id}",
                     danmakuSettings = danmakuSettings,
+                    ptiloSettings = settings,
                 ) { action ->
                     when (action) {
                         is DanmakuAction.OpenComment -> onShowMessage("评论详情请在作品页查看")
@@ -451,6 +453,7 @@ fun PtiloImageViewerOverlay(
                             onUpdateSettings?.invoke(settings.copy(artworkDetail = settings.artworkDetail.copy(danmaku = next)))
                         },
                         onOpenDanmakuConfig = { showDanmakuConfig = true },
+                        onSwitchToComicReader = onSwitchToComicReader?.let { switchFn -> { switchFn(pageIndex) } },
                         onClose = onClose
                     )
                 }
@@ -581,18 +584,20 @@ private suspend fun PointerInputScope.detectViewerTransformGestures(
  * - 异步进度与重试：下载中显示进度环，下载失败继续保持缩略图底图并提供重试入口。
  */
 @Composable
-private fun PtiloViewerPageContent(
+internal fun PtiloViewerPageContent(
     illust: IllustSummaryDto,
     pageIndex: Int,
     pageResource: ArtworkPageResource?,
     settings: PtiloSettings,
     isCurrent: Boolean,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Fit,
+    preferOriginal: Boolean = true
 ) {
     val thumbnailUrl = pageResource?.thumbnailUrl?.takeIf(String::isNotBlank)
         ?: if (pageIndex == 0) illust.previewUrl else ""
-    val originalStatus = pageResource?.originalStatus ?: PageOriginalImageStatus.Idle
+    val originalStatus = if (preferOriginal) (pageResource?.originalStatus ?: PageOriginalImageStatus.Idle) else PageOriginalImageStatus.Idle
 
     var thumbnailBitmap by remember(thumbnailUrl) {
         mutableStateOf(if (thumbnailUrl.isNotBlank()) PtiloDesktopImageCache.peek(thumbnailUrl) else null)
@@ -623,7 +628,7 @@ private fun PtiloViewerPageContent(
                 Image(
                     bitmap = thumb,
                     contentDescription = "${illust.title} (${pageIndex + 1})",
-                    contentScale = ContentScale.Fit,
+                    contentScale = contentScale,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         if (readyOriginal != null && !fromCache) {
                             this.alpha = 1f - alpha
@@ -635,7 +640,7 @@ private fun PtiloViewerPageContent(
                     url = thumbnailUrl,
                     settings = settings,
                     contentDescription = "${illust.title} (${pageIndex + 1})",
-                    contentScale = ContentScale.Fit,
+                    contentScale = contentScale,
                     backgroundColor = Color.Transparent,
                     showProgress = false,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -652,7 +657,7 @@ private fun PtiloViewerPageContent(
             Image(
                 bitmap = readyOriginal,
                 contentDescription = "${illust.title} (${pageIndex + 1})",
-                contentScale = ContentScale.Fit,
+                contentScale = contentScale,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
                     this.alpha = if (fromCache) 1f else alpha
                 }

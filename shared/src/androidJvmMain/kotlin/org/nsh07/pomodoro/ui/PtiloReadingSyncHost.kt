@@ -28,6 +28,8 @@ import org.nsh07.pomodoro.ui.quickreview.importedRecommendationsRevision
 import org.nsh07.pomodoro.ui.quickreview.invalidateReviewMarks
 import org.nsh07.pomodoro.ui.quickreview.localReadingRevision
 import org.nsh07.pomodoro.ui.quickreview.quickReviewTransaction
+import org.nsh07.pomodoro.ui.comic.ComicReaderStore
+import org.nsh07.pomodoro.ui.comic.comicReaderSyncRevision
 import org.nsh07.pomodoro.ui.reader.ReaderStore
 import org.nsh07.pomodoro.ui.reader.importedReaderRevision
 import org.nsh07.pomodoro.ui.reader.readerSyncRevision
@@ -47,6 +49,7 @@ import org.ptilo.core.domain.RecommendationSyncArchive
 import org.ptilo.core.domain.RecommendationSyncRepository
 import org.ptilo.core.domain.currentTimeMillis
 import org.ptilo.core.domain.statistics.StatisticsRepository
+import org.ptilo.infrastructure.sync.ComicReaderSyncArchive
 import org.ptilo.infrastructure.sync.ReadingCloudSync
 import org.ptilo.infrastructure.sync.ReadingMarks
 import org.ptilo.infrastructure.sync.ReadingReviewState
@@ -97,6 +100,7 @@ internal fun rememberPtiloQuickSyncController(
             muteRepository = muteRepository,
             watchLaterRepository = watchLaterRepository,
             favoriteTagStore = PtiloFavoriteTagStore,
+            comicReaderSyncBridge = ComicReaderStore(),
             onMutesApplied = PtiloMuteStore::reloadAll,
             accountRepository = accountRepository,
             presetCollectionRepository = collectionRepository,
@@ -196,7 +200,7 @@ private fun PtiloReadingSyncHost(accountId: Long?, url: String, path: String) {
                         val historyChanges = if (credentials.readingSyncRecommendations) repository?.recommendationSyncChanges else null
                         val collectionChanges = if (credentials.readingSyncCollections) collectionRepository?.presetCollectionSyncChanges else null
                         val feedProgressChanges = if (credentials.readingSyncFeedProgress) feedProgressRepository.feedProgressChanges else null
-                        merge(localReadingRevision, historyChanges ?: emptyFlow(), collectionChanges ?: emptyFlow(), readerSyncRevision, feedProgressChanges ?: emptyFlow()).filter { it == accountId }
+                        merge(localReadingRevision, historyChanges ?: emptyFlow(), collectionChanges ?: emptyFlow(), readerSyncRevision, comicReaderSyncRevision, feedProgressChanges ?: emptyFlow()).filter { it == accountId }
                             .debounce(5_000L).collect { signals.trySend(Unit) }
                     }
                     for (signal in signals) {
@@ -242,6 +246,7 @@ private class ReadingSyncLocalState(
     private var lastFeedProgress: FeedProgressSyncArchive? = null
     private val readerStore = ReaderStore()
     private var lastReader: ReaderSyncArchive? = null
+    private val comicReaderStore = ComicReaderStore()
     private val statisticsAdapter = StatisticsSyncAdapter(statisticsRepository)
     private var lastStatistics: StatisticsSyncArchive? = null
     private var pendingDelta = org.ptilo.infrastructure.sync.MergeDelta()
@@ -270,6 +275,12 @@ private class ReadingSyncLocalState(
         readerStore.apply(accountId, result)
         if (remote != ReaderSyncArchive() && lastReader != result) importedReaderRevision.update { it + 1 }
         lastReader = result
+        return result
+    }
+
+    override suspend fun mergeComicReader(accountId: Long, remote: ComicReaderSyncArchive): ComicReaderSyncArchive {
+        val result = comicReaderStore.capture(accountId).merge(remote)
+        comicReaderStore.apply(accountId, result)
         return result
     }
 

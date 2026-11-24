@@ -3,6 +3,7 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,18 +12,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
+import org.nsh07.pomodoro.ui.workspace.LocalToggleWorkspaceFloating
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceWindowMode
 import org.nsh07.pomodoro.ui.workspace.PtiloKeepAliveTabSlot
 import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
+import org.nsh07.pomodoro.ui.workspace.PtiloWorkspaceContextBottomBar
+import org.nsh07.pomodoro.ui.workspace.PtiloWorkspaceFloatingStage
+import org.nsh07.pomodoro.ui.workspace.SpecialPanelKind
+import org.nsh07.pomodoro.ui.workspace.WorkspaceManager
+import org.nsh07.pomodoro.ui.workspace.WorkspaceWindowMode
+import org.ptilo.core.domain.PtiloSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PtiloSearchSettingsBubbleTest {
 
@@ -121,5 +135,77 @@ class PtiloSearchSettingsBubbleTest {
         assertEquals(1, onlineLoads)
         assertEquals(1, rankingLoads)
         assertFalse(rankingDisposed)
+    }
+
+    @Test
+    fun workspaceWindowModeTransitionsAndSearchLocalRankingSeparation() {
+        val manager = WorkspaceManager()
+        val localRanking = manager.openSpecialPanel(SpecialPanelKind.LOCAL_RANKING)
+        val search = manager.openSpecialPanel(SpecialPanelKind.SEARCH)
+
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+        assertTrue(manager.isWorkspaceFocused)
+
+        // Switching to FLOATING keeps workspace focused while allowing strip + window coexistence.
+        manager.toggleFloatingMode()
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+        assertTrue(manager.isWorkspaceFocused)
+
+        // Collapsing preserves preferred focus mode (FLOATING) on re-open.
+        manager.collapseToFeed()
+        assertEquals(WorkspaceWindowMode.COLLAPSED, manager.windowMode)
+        assertFalse(manager.isWorkspaceFocused)
+
+        manager.selectWorkspace(search.workspaceId)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+
+        // Closing Search bubble leaves Local Ranking bubble intact and independent.
+        manager.dismissWorkspace(search.workspaceId)
+        assertNull(manager.workspaces.firstOrNull { it.workspaceId == search.workspaceId })
+        assertNotNull(manager.workspaces.firstOrNull { it.workspaceId == localRanking.workspaceId })
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun floatingStageCoexistsWithBubbleStripAndContextBottomBarHidesChipInFloatingMode() = runComposeUiTest {
+        val manager = WorkspaceManager().apply {
+            openSpecialPanel(SpecialPanelKind.SEARCH)
+            setWindowMode(WorkspaceWindowMode.FLOATING)
+        }
+
+        setContent {
+            TomatoTheme(darkTheme = false, dynamicColor = false) {
+                CompositionLocalProvider(
+                    LocalWorkspaceWindowMode provides manager.windowMode,
+                    LocalToggleWorkspaceFloating provides { manager.toggleFloatingMode() }
+                ) {
+                    PtiloWorkspaceFloatingStage(
+                        manager = manager,
+                        settings = PtiloSettings(),
+                        isPhone = true
+                    ) {
+                        PtiloWorkspaceContextBottomBar(
+                            onMinimize = { manager.collapseToFeed() },
+                            onClose = {},
+                            trailingBubbleSlot = { Text("bubble-chip-slot") }
+                        )
+                    }
+                }
+            }
+        }
+
+        waitForIdle()
+        onNodeWithTag("workspace_floating_stage").assertIsDisplayed()
+        onNodeWithTag("workspace_floating_bubble_strip").assertIsDisplayed()
+        onNodeWithTag("workspace_floating_window").assertIsDisplayed()
+        onNodeWithTag("workspace_toggle_floating_mode").assertIsDisplayed()
+        // In FLOATING mode the top strip already displays all bubbles, so bottom chip slot is hidden.
+        onAllNodesWithTag("bubble-chip-slot").assertCountEquals(0)
+
+        // Toggle back to FULLSCREEN: bottom chip slot becomes visible.
+        onNodeWithTag("workspace_toggle_floating_mode").performClick()
+        waitForIdle()
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+        onNodeWithText("bubble-chip-slot").assertIsDisplayed()
     }
 }

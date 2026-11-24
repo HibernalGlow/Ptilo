@@ -30,6 +30,11 @@ import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.ExpressiveShapeRole
 import org.nsh07.pomodoro.ui.ptiloNeedsMacTrafficLightInset
 import org.nsh07.pomodoro.ui.rememberRoleMorphShape
+import org.nsh07.pomodoro.ui.workspace.LocalToggleWorkspaceFloating
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceWindowMode
+import org.nsh07.pomodoro.ui.workspace.WorkspaceWindowMode
+import tomato.shared.generated.resources.detail_dock_bottom
+import tomato.shared.generated.resources.detail_dock_center
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.reader.ReaderMark
 import org.ptilo.core.domain.reader.ReaderPreferences
@@ -119,6 +124,29 @@ internal fun ReaderFloatingHeaderPill(
                         color = colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        val onToggleFloating = LocalToggleWorkspaceFloating.current
+        if (onToggleFloating != null) {
+            val isFloating = LocalWorkspaceWindowMode.current == WorkspaceWindowMode.FLOATING
+            Surface(
+                onClick = onToggleFloating,
+                shape = backBadgeShape,
+                color = if (isFloating) colorScheme.secondaryContainer else colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                contentColor = if (isFloating) colorScheme.onSecondaryContainer else colorScheme.onSurface,
+                shadowElevation = 10.dp,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(
+                            if (isFloating) Res.drawable.detail_dock_center else Res.drawable.detail_dock_bottom
+                        ),
+                        contentDescription = if (isFloating) "切换为独占全屏" else "切换为悬浮台",
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

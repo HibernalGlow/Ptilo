@@ -1,0 +1,739 @@
+package org.nsh07.pomodoro.ui.comic
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key as composeKey
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key as keyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import ceui.pixiv.ui.comic.reader.ComicPagePrefetcher
+import ceui.pixiv.ui.comic.reader.ComicReaderSettings
+import ceui.pixiv.ui.comic.reader.ComicReaderV3ViewModel
+import ceui.pixiv.ui.comic.reader.ComicStatsRepository
+import ceui.pixiv.ui.comic.reader.ComicStatsTracker
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.ui.PtiloAiEnhanceDialog
+import org.nsh07.pomodoro.ui.PtiloArtworkImageManager
+import org.nsh07.pomodoro.ui.PtiloBookmarkStore
+import org.nsh07.pomodoro.ui.PtiloDesktopImageCache
+import org.nsh07.pomodoro.ui.PtiloMuteDialog
+import org.nsh07.pomodoro.ui.PtiloReverseSearchDialog
+import org.nsh07.pomodoro.ui.PtiloUgoiraDecodedFrame
+import org.nsh07.pomodoro.ui.PtiloUgoiraExportDialog
+import org.nsh07.pomodoro.ui.PtiloUgoiraPlayer
+import org.nsh07.pomodoro.ui.PtiloViewerPageContent
+import org.nsh07.pomodoro.ui.PtiloWatchLaterStore
+import org.nsh07.pomodoro.ui.ViewerArtworkInfoDialog
+import org.nsh07.pomodoro.ui.ViewerPageThumbsDialog
+import org.nsh07.pomodoro.ui.danmaku.DanmakuAction
+import org.nsh07.pomodoro.ui.danmaku.PtiloDanmakuConfigDialog
+import org.nsh07.pomodoro.ui.danmaku.PtiloDanmakuOverlay
+import org.nsh07.pomodoro.ui.danmaku.rememberPtiloDanmakuController
+import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.DanmakuSourceType
+import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.reader.ComicReaderPreferences
+
+/**
+ * 移植自 `upstream/pixiv-shaft` 的全屏漫画/长图阅读器 V3（Compose Multiplatform）：
+ * - 直接复用上游同步的 [ComicReaderSettings] 枚举、[ComicPagePrefetcher] 与 [ComicStatsTracker]；
+ * - 与原生默认查看器共用 [PtiloArtworkImageManager]、[PtiloViewerPageContent]、收藏、下载、缩略图、弹幕与工具弹窗；
+ * - 支持一键热切换回原生默认查看器并保留当前页码，阅读进度与页内书签自动落盘并参与云端同步。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PtiloComicReaderV3Overlay(
+    illust: IllustSummaryDto,
+    pageUrls: List<String>,
+    initialPage: Int,
+    accountId: Long?,
+    settings: PtiloSettings,
+    isPhone: Boolean,
+    pixivUseCases: PixivUseCases? = null,
+    onClose: () -> Unit,
+    onDownload: () -> Unit,
+    onBookmark: (() -> Unit)? = null,
+    onOpenArtist: (() -> Unit)? = null,
+    onOpenSeriesIllust: ((IllustSummaryDto) -> Unit)? = null,
+    onPageChange: ((Int) -> Unit)? = null,
+    onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
+    onSwitchToNativeViewer: ((Int) -> Unit)? = null,
+    onShowMessage: (String) -> Unit = {}
+) {
+    val isUgoira = remember(illust.id) {
+        illust.isUgoira || illust.type.equals("ugoira", ignoreCase = true) || illust.tags.any {
+            it.contains("うごイラ") || it.equals("ugoira", ignoreCase = true) || it.contains("动图") || it.contains("動图")
+        }
+    }
+    var showAiEnhanceDialog by remember { mutableStateOf(false) }
+    var showUgoiraExportDialog by remember { mutableStateOf(false) }
+    var exportFrames by remember { mutableStateOf<List<PtiloUgoiraDecodedFrame>>(emptyList()) }
+
+    if (isUgoira) {
+        PtiloUgoiraPlayer(
+            illust = illust,
+            settings = settings,
+            onClose = onClose,
+            onDownload = onDownload,
+            onOpenAiEnhance = { showAiEnhanceDialog = true },
+            onOpenExporter = { frames ->
+                exportFrames = frames
+                showUgoiraExportDialog = true
+            }
+        )
+        if (showUgoiraExportDialog && exportFrames.isNotEmpty()) {
+            PtiloUgoiraExportDialog(illust = illust, frames = exportFrames, onDismiss = { showUgoiraExportDialog = false })
+        }
+        if (showAiEnhanceDialog) {
+            PtiloAiEnhanceDialog(
+                illust = illust,
+                settings = settings,
+                previewBitmap = PtiloDesktopImageCache.peek(illust.previewUrl),
+                onDismiss = { showAiEnhanceDialog = false }
+            )
+        }
+        return
+    }
+
+    val store = remember { ComicReaderStore() }
+    val importedRevision by importedComicReaderRevision.collectAsState()
+    var prefs by remember(importedRevision) { mutableStateOf(store.preferences()) }
+    var bookmarks by remember(illust.id, accountId, importedRevision) {
+        mutableStateOf(store.bookmarks(accountId, illust.id))
+    }
+
+    fun updatePrefs(next: ComicReaderPreferences) {
+        val normalized = next.normalized()
+        prefs = normalized
+        store.savePreferences(normalized, notifyAccount = accountId)
+    }
+
+    LaunchedEffect(prefs.preloadAhead, prefs.loadOriginal) {
+        ComicReaderSettings.preloadAhead = prefs.preloadAhead
+        ComicReaderSettings.loadOriginal = prefs.loadOriginal
+    }
+
+    val readingMode = remember(prefs.readingMode) {
+        runCatching { ComicReaderSettings.ReadingMode.valueOf(prefs.readingMode) }
+            .getOrDefault(ComicReaderSettings.ReadingMode.Paged)
+    }
+    val pageDirection = remember(prefs.pageDirection) {
+        runCatching { ComicReaderSettings.PageDirection.valueOf(prefs.pageDirection) }
+            .getOrDefault(ComicReaderSettings.PageDirection.LTR)
+    }
+    val fitMode = remember(prefs.fitMode) {
+        runCatching { ComicReaderSettings.FitMode.valueOf(prefs.fitMode) }
+            .getOrDefault(ComicReaderSettings.FitMode.FitWidth)
+    }
+    val flipAnim = remember(prefs.flipAnim) {
+        runCatching { ComicReaderSettings.FlipAnim.valueOf(prefs.flipAnim) }
+            .getOrDefault(ComicReaderSettings.FlipAnim.Slide)
+    }
+    val capabilities = rememberComicReaderPlatformCapabilities()
+
+    composeKey(illust.id) {
+        val scope = rememberCoroutineScope()
+        val sequenceFlow = remember(illust.id) {
+            PtiloArtworkImageManager.getOrCreateSequenceFlow(illust, pageUrls)
+        }
+        val sequence by sequenceFlow.collectAsState()
+        val pageCount = sequence.pageCount.coerceAtLeast(1)
+
+        val resolvedStartPage = remember(illust.id, accountId) {
+            val saved = store.progress(accountId, illust.id)?.pageIndex ?: 0
+            val candidate = if (initialPage > 0) initialPage else saved
+            candidate.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        }
+
+        var currentPage by remember(illust.id) { mutableIntStateOf(resolvedStartPage) }
+        val pagerState = rememberPagerState(initialPage = resolvedStartPage) { pageCount }
+        val webtoonListState = rememberLazyListState(initialFirstVisibleItemIndex = resolvedStartPage)
+
+        var showChrome by remember(illust.id) { mutableStateOf(true) }
+        var chromeAutoHidePending by remember(illust.id) { mutableStateOf(true) }
+        var showSettingsSheet by remember { mutableStateOf(false) }
+        var showBookmarksSheet by remember { mutableStateOf(false) }
+        var showSeriesSheet by remember { mutableStateOf(false) }
+        var showThumbsDialog by remember { mutableStateOf(false) }
+        var showInfoDialog by remember { mutableStateOf(false) }
+        var showMuteDialog by remember { mutableStateOf(false) }
+        var showReverseSearchDialog by remember { mutableStateOf(false) }
+        var showDanmakuConfig by remember { mutableStateOf(false) }
+
+        var targetScale by remember(illust.id, currentPage) { mutableFloatStateOf(1f) }
+        var offsetX by remember(illust.id, currentPage) { mutableFloatStateOf(0f) }
+        var offsetY by remember(illust.id, currentPage) { mutableFloatStateOf(0f) }
+        var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+        val focusRequester = remember { FocusRequester() }
+
+        val animatedScale by animateFloatAsState(
+            targetValue = targetScale,
+            animationSpec = motionScheme.fastSpatialSpec(),
+            label = "comicV3Scale"
+        )
+
+        val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
+        val isBookmarked = bookmarkOverrides[illust.id] ?: illust.isBookmarked
+        val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
+        val isWatchLater = remember(watchLaterItems, illust.id) { watchLaterItems.any { it.id == illust.id } }
+
+        val upstreamPrefetcher = remember(illust.id) { ComicPagePrefetcher(scope) }
+        val upstreamStatsTracker = remember(illust.id, accountId) {
+            ComicStatsTracker(
+                illustId = illust.id,
+                repo = ComicStatsRepository { id, page, total, _, _, _ ->
+                    store.saveProgress(accountId, id, page, total, notify = true)
+                }
+            )
+        }
+
+        DisposableEffect(illust.id) {
+            upstreamStatsTracker.start()
+            onDispose {
+                upstreamStatsTracker.flush(currentPage, pageCount)
+                PtiloArtworkImageManager.detachViewer(illust.id)
+            }
+        }
+
+        LaunchedEffect(illust.id) {
+            pixivUseCases?.let { PtiloArtworkImageManager.ensureDetailLoaded(illust.id, it, scope) }
+            runCatching { focusRequester.requestFocus() }
+        }
+
+        LaunchedEffect(illust.id, chromeAutoHidePending, showChrome) {
+            if (chromeAutoHidePending && showChrome) {
+                delay(3_000L)
+                if (chromeAutoHidePending) {
+                    chromeAutoHidePending = false
+                    showChrome = false
+                }
+            }
+        }
+
+        fun cancelAutoHide() { chromeAutoHidePending = false }
+
+        LaunchedEffect(readingMode, pageCount) {
+            val safe = currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+            if (readingMode == ComicReaderSettings.ReadingMode.Paged) {
+                if (pagerState.currentPage != safe) pagerState.scrollToPage(safe)
+            } else {
+                if (webtoonListState.firstVisibleItemIndex != safe) webtoonListState.scrollToItem(safe)
+            }
+        }
+
+        LaunchedEffect(pagerState, readingMode) {
+            if (readingMode != ComicReaderSettings.ReadingMode.Paged) return@LaunchedEffect
+            snapshotFlow { pagerState.currentPage }.distinctUntilChanged().collect { page ->
+                if (page != currentPage) {
+                    currentPage = page
+                    upstreamStatsTracker.recordFlip()
+                }
+            }
+        }
+
+        LaunchedEffect(webtoonListState, readingMode) {
+            if (readingMode != ComicReaderSettings.ReadingMode.Webtoon) return@LaunchedEffect
+            snapshotFlow { webtoonListState.firstVisibleItemIndex }.distinctUntilChanged().collect { page ->
+                val clamped = page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+                if (clamped != currentPage) {
+                    currentPage = clamped
+                    upstreamStatsTracker.recordFlip()
+                }
+            }
+        }
+
+        LaunchedEffect(illust.id, currentPage, pageCount, prefs.preloadAhead, prefs.loadOriginal, settings) {
+            onPageChange?.invoke(currentPage)
+            store.saveProgress(accountId, illust.id, currentPage, pageCount, notify = true)
+            PtiloArtworkImageManager.updateViewerFocus(illust.id, currentPage, settings)
+            val comicPages = sequence.pages.mapIndexed { idx, res ->
+                ComicReaderV3ViewModel.ComicPage(
+                    index = idx,
+                    previewUrl = res.thumbnailUrl,
+                    originalUrl = res.originalUrl?.takeIf { it.isNotBlank() } ?: res.thumbnailUrl
+                )
+            }
+            upstreamPrefetcher.prefetchAround(comicPages, currentPage) { _, url ->
+                if (url.isNotBlank()) {
+                    PtiloDesktopImageCache.prefetch(listOf(url), settings, maxCount = 1)
+                }
+            }
+        }
+
+        fun jumpToPage(target: Int, animated: Boolean = false) {
+            val clamped = target.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+            currentPage = clamped
+            targetScale = 1f
+            offsetX = 0f
+            offsetY = 0f
+            scope.launch {
+                if (readingMode == ComicReaderSettings.ReadingMode.Paged) {
+                    if (animated) pagerState.animateScrollToPage(clamped) else pagerState.scrollToPage(clamped)
+                } else {
+                    if (animated) webtoonListState.animateScrollToItem(clamped) else webtoonListState.scrollToItem(clamped)
+                }
+            }
+        }
+
+        fun stepPage(forward: Boolean) {
+            val next = if (forward) currentPage + 1 else currentPage - 1
+            if (next in 0 until pageCount) jumpToPage(next, animated = true)
+        }
+
+        fun handleTapAt(tap: Offset, isLandscape: Boolean) {
+            if (readingMode == ComicReaderSettings.ReadingMode.Webtoon) {
+                cancelAutoHide(); showChrome = !showChrome; return
+            }
+            if (showChrome) {
+                cancelAutoHide(); showChrome = false; return
+            }
+            if (!prefs.landscapeTapFlip && isLandscape) {
+                cancelAutoHide(); showChrome = true; return
+            }
+            val vw = viewportSize.width.toFloat().coerceAtLeast(1f)
+            val ratio = tap.x / vw
+            val zone = when {
+                ratio < 0.30f -> -1
+                ratio > 0.70f -> 1
+                else -> 0
+            }
+            if (zone == 0) {
+                cancelAutoHide(); showChrome = true
+            } else {
+                val rtlFlip = pageDirection == ComicReaderSettings.PageDirection.RTL
+                val reversed = prefs.tapZoneReversed xor rtlFlip
+                stepPage(forward = if (reversed) zone < 0 else zone > 0)
+            }
+        }
+
+        ComicReaderWindowEffect(
+            preferences = prefs,
+            chromeVisible = showChrome,
+            imageWidth = illust.width,
+            imageHeight = illust.height
+        )
+
+        val canvasBg = if (prefs.backgroundDark) Color(0xFF0B0D0A) else Color(0xFFF6F6F4)
+        val contentScale = when (fitMode) {
+            ComicReaderSettings.FitMode.FitWidth -> ContentScale.FillWidth
+            ComicReaderSettings.FitMode.FitScreen -> ContentScale.Fit
+            ComicReaderSettings.FitMode.FitOriginal -> ContentScale.Inside
+        }
+
+        val danmakuSettings = settings.artworkDetail.danmaku
+        val viewerDanmakuController = rememberPtiloDanmakuController(
+            artworkKey = "comicv3:${illust.id}",
+            danmakuSettings = danmakuSettings,
+        ) { action ->
+            when (action) {
+                is DanmakuAction.OpenComment -> onShowMessage("评论详情请在作品页查看")
+                is DanmakuAction.SearchTag -> onShowMessage("标签 #${action.tag}")
+                is DanmakuAction.OpenArtwork -> onShowMessage("${action.illust.title} (#${action.illust.id})")
+            }
+        }
+        LaunchedEffect(illust.id, danmakuSettings.enabled, danmakuSettings.showInViewer) {
+            if (danmakuSettings.enabled && danmakuSettings.showInViewer) {
+                viewerDanmakuController.updateTags(illust.tagDetails, illust.tags)
+                pixivUseCases?.let { uc ->
+                    if (danmakuSettings.isSourceEnabled(DanmakuSourceType.COMMENTS)) {
+                        val res = uc.getIllustComments(illust.id)
+                        if (res.ok) viewerDanmakuController.updateComments(res.data.orEmpty())
+                    }
+                }
+            }
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(canvasBg)
+                .onSizeChanged { viewportSize = it }
+                .focusRequester(focusRequester)
+                .focusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val isRtl = pageDirection == ComicReaderSettings.PageDirection.RTL
+                    when (keyEvent.keyCode) {
+                        Key.Escape -> { onClose(); true }
+                        Key.DirectionLeft -> { stepPage(forward = isRtl); true }
+                        Key.DirectionRight -> { stepPage(forward = !isRtl); true }
+                        Key.PageUp, Key.DirectionUp -> { stepPage(forward = false); true }
+                        Key.PageDown, Key.DirectionDown, Key.Spacebar -> { stepPage(forward = true); true }
+                        Key.F -> { cancelAutoHide(); showChrome = !showChrome; true }
+                        Key.B -> { showBookmarksSheet = true; true }
+                        Key.S -> { showSettingsSheet = true; true }
+                        Key.T -> { showThumbsDialog = true; true }
+                        Key.V -> { onSwitchToNativeViewer?.invoke(currentPage); true }
+                        Key.VolumeDown -> if (prefs.volumeKeyFlip) { stepPage(forward = true); true } else false
+                        Key.VolumeUp -> if (prefs.volumeKeyFlip) { stepPage(forward = false); true } else false
+                        else -> false
+                    }
+                }
+        ) {
+            val isLandscape = maxWidth > maxHeight
+
+            if (readingMode == ComicReaderSettings.ReadingMode.Paged) {
+                HorizontalPager(
+                    state = pagerState,
+                    reverseLayout = pageDirection == ComicReaderSettings.PageDirection.RTL,
+                    userScrollEnabled = targetScale <= 1.01f,
+                    beyondViewportPageCount = prefs.preloadAhead.coerceIn(1, 3),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(illust.id, currentPage, pageCount) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.type == PointerEventType.Scroll) {
+                                        val delta = event.changes.firstOrNull()?.scrollDelta ?: Offset.Zero
+                                        if (event.keyboardModifiers.isShiftPressed || targetScale <= 1.01f) {
+                                            if (delta.y > 0f) stepPage(forward = true)
+                                            else if (delta.y < 0f) stepPage(forward = false)
+                                        } else if (delta.y != 0f) {
+                                            val factor = (1f - delta.y * 0.14f).coerceIn(0.7f, 1.35f)
+                                            targetScale = (targetScale * factor).coerceIn(1f, 5f)
+                                            if (targetScale <= 1.01f) { offsetX = 0f; offsetY = 0f }
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
+                            }
+                        }
+                ) { page ->
+                    val isCurrent = page == pagerState.currentPage
+                    val pageOffset by remember(pagerState, page) {
+                        derivedStateOf { (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { applyComicFlipAnimation(flipAnim, -pageOffset, size.width) }
+                            .then(
+                                if (isCurrent) {
+                                    Modifier
+                                        .pointerInput(illust.id, page) {
+                                            detectComicTransformGestures(
+                                                canPan = { targetScale > 1.01f },
+                                                onTransform = { pan, zoom ->
+                                                    val next = (targetScale * zoom).coerceIn(1f, 5f)
+                                                    targetScale = next
+                                                    if (next > 1.01f) { offsetX += pan.x; offsetY += pan.y }
+                                                    else { offsetX = 0f; offsetY = 0f }
+                                                }
+                                            )
+                                        }
+                                        .pointerInput(illust.id, page, isLandscape, prefs.tapZoneReversed, prefs.landscapeTapFlip, pageDirection) {
+                                            detectTapGestures(
+                                                onTap = { tap -> handleTapAt(tap, isLandscape) },
+                                                onDoubleTap = { tap ->
+                                                    if (targetScale > 1.15f) {
+                                                        targetScale = 1f; offsetX = 0f; offsetY = 0f
+                                                    } else {
+                                                        targetScale = prefs.doubleTapZoomLevel
+                                                        offsetX = (viewportSize.width / 2f - tap.x) * 0.85f
+                                                        offsetY = (viewportSize.height / 2f - tap.y) * 0.85f
+                                                    }
+                                                }
+                                            )
+                                        }
+                                } else Modifier
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PtiloViewerPageContent(
+                            illust = illust,
+                            pageIndex = page,
+                            pageResource = sequence.pages.getOrNull(page),
+                            settings = settings,
+                            isCurrent = isCurrent,
+                            preferOriginal = prefs.loadOriginal,
+                            contentScale = contentScale,
+                            onRetry = { PtiloArtworkImageManager.retryOriginal(illust.id, page, settings) },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (isCurrent) {
+                                        scaleX = animatedScale
+                                        scaleY = animatedScale
+                                        translationX = offsetX
+                                        translationY = offsetY
+                                    }
+                                }
+                        )
+                    }
+                }
+            } else {
+                val fallbackAspect = remember(illust.width, illust.height) {
+                    if (illust.width > 0 && illust.height > 0) {
+                        (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.35f, 2.2f)
+                    } else 0.72f
+                }
+                LazyColumn(
+                    state = webtoonListState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(illust.id, readingMode) {
+                            detectTapGestures(onTap = { cancelAutoHide(); showChrome = !showChrome })
+                        }
+                ) {
+                    items(count = pageCount, key = { idx -> "${illust.id}_webtoon_$idx" }) { page ->
+                        Box(
+                            modifier = Modifier.fillMaxWidth().aspectRatio(fallbackAspect),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PtiloViewerPageContent(
+                                illust = illust,
+                                pageIndex = page,
+                                pageResource = sequence.pages.getOrNull(page),
+                                settings = settings,
+                                isCurrent = page == currentPage,
+                                preferOriginal = prefs.loadOriginal,
+                                contentScale = ContentScale.FillWidth,
+                                onRetry = { PtiloArtworkImageManager.retryOriginal(illust.id, page, settings) },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+            }
+
+            PtiloDanmakuOverlay(
+                controller = viewerDanmakuController,
+                settings = settings,
+                isViewerScene = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            if (prefs.warmFilterStrength > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFFFF9800).copy(alpha = (prefs.warmFilterStrength * 0.45f).coerceIn(0f, 0.35f)))
+                )
+            }
+
+            if (prefs.showPageNumber && pageCount > 1 && !showChrome) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.56f),
+                    contentColor = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, end = 14.dp)
+                ) {
+                    Text(
+                        text = "${currentPage + 1} / $pageCount",
+                        style = typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = showChrome,
+                enter = fadeIn(motionScheme.fastEffectsSpec()) + slideInVertically(motionScheme.fastSpatialSpec()) { -it },
+                exit = fadeOut(motionScheme.fastEffectsSpec()) + slideOutVertically(motionScheme.fastSpatialSpec()) { -it },
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                ComicReaderV3TopBar(
+                    illust = illust,
+                    settings = settings,
+                    readingMode = readingMode,
+                    pageDirection = pageDirection,
+                    currentPage = currentPage,
+                    pageCount = pageCount,
+                    bookmarkCount = bookmarks.size,
+                    isBookmarked = isBookmarked,
+                    isWatchLater = isWatchLater,
+                    isPhone = isPhone,
+                    onInteract = ::cancelAutoHide,
+                    onClose = onClose,
+                    onSwitchToNativeViewer = onSwitchToNativeViewer?.let { fn -> { fn(currentPage) } },
+                    onToggleBookmark = { onBookmark?.invoke() },
+                    onOpenArtist = onOpenArtist,
+                    onOpenBookmarks = { showBookmarksSheet = true },
+                    onDownload = onDownload,
+                    onToggleWatchLater = {
+                        PtiloWatchLaterStore.toggle(illust)
+                        onShowMessage(if (isWatchLater) "已移出稍后再看" else "已加入稍后再看")
+                    },
+                    onOpenAiEnhance = { showAiEnhanceDialog = true },
+                    onOpenReverseSearch = { showReverseSearchDialog = true },
+                    onOpenInfo = { showInfoDialog = true },
+                    onOpenMute = { showMuteDialog = true }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showChrome,
+                enter = fadeIn(motionScheme.fastEffectsSpec()) + slideInVertically(motionScheme.fastSpatialSpec()) { it },
+                exit = fadeOut(motionScheme.fastEffectsSpec()) + slideOutVertically(motionScheme.fastSpatialSpec()) { it },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                ComicReaderV3BottomBar(
+                    currentPage = currentPage,
+                    pageCount = pageCount,
+                    bookmarkCount = bookmarks.size,
+                    currentPageBookmarked = bookmarks.any { it.pageIndex == currentPage },
+                    hasSeries = (illust.seriesId ?: 0L) > 0L,
+                    backgroundDark = prefs.backgroundDark,
+                    onInteract = ::cancelAutoHide,
+                    onJumpPage = { jumpToPage(it, animated = false) },
+                    onOpenThumbs = { showThumbsDialog = true },
+                    onOpenBookmarks = { showBookmarksSheet = true },
+                    onOpenSeries = { showSeriesSheet = true },
+                    onToggleTheme = { updatePrefs(prefs.copy(backgroundDark = !prefs.backgroundDark)) },
+                    onOpenSettings = { showSettingsSheet = true }
+                )
+            }
+        }
+
+        if (showSettingsSheet) {
+            ComicReaderV3SettingsSheet(
+                preferences = prefs,
+                capabilities = capabilities,
+                onUpdate = ::updatePrefs,
+                onDismiss = { showSettingsSheet = false }
+            )
+        }
+        if (showBookmarksSheet) {
+            ComicReaderV3BookmarksSheet(
+                bookmarks = bookmarks,
+                currentPage = currentPage,
+                totalPages = pageCount,
+                settings = settings,
+                onAddBookmark = { note ->
+                    val previewUrl = sequence.pages.getOrNull(currentPage)?.thumbnailUrl
+                        ?.ifBlank { illust.previewUrl }
+                        ?: illust.previewUrl
+                    bookmarks = store.addBookmark(
+                        accountId = accountId,
+                        illustId = illust.id,
+                        pageIndex = currentPage,
+                        totalPages = pageCount,
+                        previewUrl = previewUrl,
+                        note = note,
+                        notify = true
+                    )
+                    onShowMessage("已添加第 ${currentPage + 1} 页书签（将同步至云端）")
+                },
+                onJumpBookmark = { entry -> jumpToPage(entry.pageIndex, animated = false); showBookmarksSheet = false },
+                onDeleteBookmark = { entry -> bookmarks = store.removeBookmark(accountId, illust.id, entry.id, notify = true) },
+                onDismiss = { showBookmarksSheet = false }
+            )
+        }
+        if (showSeriesSheet) {
+            ComicReaderV3SeriesSheet(
+                seriesId = illust.seriesId ?: 0L,
+                seriesTitle = illust.seriesTitle,
+                currentIllustId = illust.id,
+                pixivUseCases = pixivUseCases,
+                onSelectIllust = { target ->
+                    showSeriesSheet = false
+                    onOpenSeriesIllust?.invoke(target) ?: onShowMessage("已选择《${target.title}》")
+                },
+                onDismiss = { showSeriesSheet = false }
+            )
+        }
+        if (showThumbsDialog) {
+            ViewerPageThumbsDialog(
+                urls = sequence.pages.map { it.thumbnailUrl },
+                currentIndex = currentPage,
+                settings = settings,
+                onSelectPage = { idx -> jumpToPage(idx, animated = false); showThumbsDialog = false },
+                onDismiss = { showThumbsDialog = false }
+            )
+        }
+        if (showInfoDialog) {
+            ViewerArtworkInfoDialog(
+                illust = illust,
+                pageIndex = currentPage,
+                pageCount = pageCount,
+                onOpenArtist = onOpenArtist,
+                onShowMessage = onShowMessage,
+                onDismiss = { showInfoDialog = false }
+            )
+        }
+        if (showMuteDialog) {
+            PtiloMuteDialog(illust = illust, settings = settings, onDismiss = { showMuteDialog = false })
+        }
+        if (showReverseSearchDialog) {
+            PtiloReverseSearchDialog(illust = illust, settings = settings, onDismiss = { showReverseSearchDialog = false })
+        }
+        if (showAiEnhanceDialog) {
+            PtiloAiEnhanceDialog(
+                illust = illust,
+                settings = settings,
+                previewBitmap = PtiloDesktopImageCache.peek(illust.previewUrl),
+                onDismiss = { showAiEnhanceDialog = false }
+            )
+        }
+        if (showDanmakuConfig) {
+            PtiloDanmakuConfigDialog(
+                danmaku = settings.artworkDetail.danmaku,
+                onUpdate = { next ->
+                    onUpdateSettings?.invoke(settings.copy(artworkDetail = settings.artworkDetail.copy(danmaku = next)))
+                },
+                onDismiss = { showDanmakuConfig = false }
+            )
+        }
+    }
+}

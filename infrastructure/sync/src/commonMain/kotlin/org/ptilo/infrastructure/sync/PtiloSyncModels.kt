@@ -41,6 +41,8 @@ data class PtiloSyncEnvelope(
     val pinnedAuthors: List<PinnedAuthor> = emptyList(),
     /** Plain (gzip) collection archive; merged item-wise by the repository, not by this engine. */
     val presetCollections: PresetCollectionSyncArchive? = null,
+    /** Comic reader V3 progress, bookmarks, and preferences archive. */
+    val comicReaderArchive: ComicReaderSyncArchive? = null,
     val deletedWatchLaterKeys: List<String> = emptyList(),
     val deletedHistoryIds: List<Long> = emptyList()
 )
@@ -266,6 +268,11 @@ object PtiloSyncMergeEngine {
                 .sortedByDescending { it.pinnedAt }
                 .take(60),
             presetCollections = local.presetCollections ?: remote.presetCollections,
+            comicReaderArchive = when {
+                local.comicReaderArchive == null -> remote.comicReaderArchive
+                remote.comicReaderArchive == null -> local.comicReaderArchive
+                else -> local.comicReaderArchive.merge(remote.comicReaderArchive)
+            },
             deletedWatchLaterKeys = deletedWatchLaterSet.toList(),
             deletedHistoryIds = deletedHistorySet.toList()
         )

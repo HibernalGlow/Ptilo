@@ -49,6 +49,44 @@ koinCompiler {
     compileSafety.set(false)
 }
 
+// 直接复用 upstream/pixiv-shaft 的漫画阅读器核心纯 Kotlin 源码（预取器、会话统计追踪器）
+// 并从上游 ComicReaderSettings.kt 实时提取核心枚举，确保 git submodule update --remote 可自动同步上游更新。
+val syncUpstreamShaftComicReaderSources = tasks.register("syncUpstreamShaftComicReaderSources") {
+    val upstreamDir = rootProject.file("upstream/pixiv-shaft/app/src/main/java/ceui/pixiv/ui/comic/reader")
+    val pureFiles = listOf("ComicStatsTracker.kt", "ComicPagePrefetcher.kt")
+    val settingsFile = upstreamDir.resolve("ComicReaderSettings.kt")
+    val outputDir = layout.buildDirectory.dir("generated/upstream-shaft-comic/kotlin/ceui/pixiv/ui/comic/reader")
+    inputs.files(pureFiles.map { upstreamDir.resolve(it) } + settingsFile)
+    outputs.dir(outputDir)
+    doLast {
+        val out = outputDir.get().asFile
+        out.mkdirs()
+        pureFiles.forEach { name ->
+            val src = upstreamDir.resolve(name).readText()
+            out.resolve(name).writeText("// Synced directly from upstream/pixiv-shaft. Do not edit.\n$src")
+        }
+        val settingsSrc = settingsFile.readText()
+        val enumLines = settingsSrc.lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith("enum class ") }
+            .toList()
+        check(enumLines.size >= 4) { "Expected ReadingMode/PageDirection/FitMode/FlipAnim enums in upstream ComicReaderSettings.kt" }
+        val shim = buildString {
+            appendLine("// Generated enums from upstream/pixiv-shaft ComicReaderSettings.kt. Do not edit.")
+            appendLine("package ceui.pixiv.ui.comic.reader")
+            appendLine()
+            appendLine("/** 跨平台桥接单例：保留上游 ComicReaderSettings 的枚举定义与预取器所需的实时参数读取。 */")
+            appendLine("object ComicReaderSettings {")
+            enumLines.forEach { appendLine("    $it") }
+            appendLine()
+            appendLine("    @Volatile var preloadAhead: Int = 2")
+            appendLine("    @Volatile var loadOriginal: Boolean = true")
+            appendLine("}")
+        }
+        out.resolve("ComicReaderSettings.kt").writeText(shim)
+    }
+}
+
 compose.resources {
     publicResClass = true
     // Keep the historical package so existing `tomato.shared.generated.resources` imports stay valid
@@ -124,6 +162,7 @@ kotlin {
 
         val androidJvmMain by creating {
             dependsOn(commonMain.get())
+            kotlin.srcDir(syncUpstreamShaftComicReaderSources.map { layout.buildDirectory.dir("generated/upstream-shaft-comic/kotlin").get() })
         }
 
         androidMain {
