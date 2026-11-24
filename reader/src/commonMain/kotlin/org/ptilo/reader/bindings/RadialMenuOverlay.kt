@@ -1,5 +1,10 @@
 package org.ptilo.reader.bindings
 
+/*
+ * Kototoro / Operation bindings 注释停用，目前暂时用不上。
+ */
+/*
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -188,3 +193,5 @@ internal fun RadialMenuOverlay(
     )
 }
 
+
+*/

@@ -1,5 +1,10 @@
 package org.ptilo.reader.bindings
 
+/*
+ * Kototoro / Operation bindings 注释停用，目前暂时用不上。
+ */
+/*
+
 import org.ptilo.core.inputbindings.OperationBindings
 import org.ptilo.core.inputbindings.model.InputBinding
 import org.ptilo.core.inputbindings.model.InputBindingsConfig
@@ -82,3 +87,5 @@ class ReaderActionDispatcher(
         }
     }
 }
+
+*/

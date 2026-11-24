@@ -1,3 +1,7 @@
+/*
+ * 操作绑定系统暂时停用，保留源码以备后续恢复。
+ * Operation binding system commented out for now.
+ */
 package org.ptilo.core.inputbindings
 
 import kotlinx.serialization.encodeToString

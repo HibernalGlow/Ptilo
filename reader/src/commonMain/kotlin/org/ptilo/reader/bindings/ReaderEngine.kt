@@ -1,5 +1,10 @@
 package org.ptilo.reader.bindings
 
+/*
+ * Kototoro / Operation bindings 注释停用，目前暂时用不上。
+ */
+/*
+
 import org.ptilo.core.inputbindings.model.InputDescriptor
 import org.ptilo.reader.ReaderPage
 import org.ptilo.reader.kototoro.core.PageGeometryHint
@@ -83,3 +88,5 @@ fun ReadingDirection.toSceneDirection(): SceneReadingDirection = when (this) {
 
 /** Resolve one input into a command using the supplied dispatcher (binding engine + direction). */
 fun ReaderActionDispatcher.commandFor(input: InputDescriptor): List<ReaderCommand> = dispatch(input)
+
+*/
