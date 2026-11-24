@@ -1,6 +1,8 @@
 package org.nsh07.pomodoro.ui.recall
 
+import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonPrimitive
@@ -47,6 +49,8 @@ fun PtiloRecallEntryAction(
     contentDescription: String = "打开快速回顾",
     tooltipText: String = contentDescription,
     size: Dp = 44.dp,
+    containerColor: Color = colorScheme.surfaceContainerHighest,
+    contentColor: Color = colorScheme.onSurfaceVariant,
     morphGroupKey: String = "recall_entry",
     morphIndex: Int = 0
 ) {
@@ -55,7 +59,9 @@ fun PtiloRecallEntryAction(
         contentDescription = contentDescription,
         tooltipText = tooltipText,
         onClick = { onOpen(request) },
-        size = size.coerceAtLeast(40.dp),
+        size = size.coerceAtLeast(38.dp),
+        containerColor = containerColor,
+        contentColor = contentColor,
         morphGroupKey = morphGroupKey,
         morphIndex = morphIndex
     )
