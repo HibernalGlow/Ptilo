@@ -123,12 +123,15 @@ private fun ReaderAppearanceSection(
         update = { update(settings.copy(mode = it)) }
     )
 
+    /*
+     * Kototoro 排版引擎暂时停用，保留源码以备后续恢复。
     ReaderPillOptions(
         label = "排版引擎",
         selected = if (settings.engineLayout) "engine" else "classic",
         options = listOf("classic" to "经典布局", "engine" to "引擎布局"),
         tagPrefix = "novel_reader_engine",
     ) { value -> update(settings.copy(engineLayout = value == "engine")) }
+    */
 
     if (settings.mode == "paged") {
         ReaderSwitchRow("从右向左翻页（日式排版）", settings.rightToLeft) {

@@ -117,8 +117,8 @@ internal fun ReaderViewport(
                     session.selection = null
                     return@readerSingleTap
                 }
-                // Engine mode handles its own taps inside NovelEngineViewport.
-                if (preferences.engineLayout) return@readerSingleTap
+                // Kototoro engine mode commented out for now.
+                // if (preferences.engineLayout) return@readerSingleTap
                 val handler = pagedTapHandler
                 if (preferences.mode == "paged" && handler != null) handler(tap, widthPx)
                 else onToggleChrome()
@@ -148,6 +148,8 @@ internal fun ReaderViewport(
                 ?: session.content?.title.orEmpty()
         }
         val viewport = Modifier.width(width).fillMaxHeight().padding(horizontal = preferences.horizontalMargin.dp, vertical = preferences.verticalMargin.dp)
+        // Kototoro engine layout commented out for now:
+        /*
         if (preferences.engineLayout) {
             NovelEngineViewport(
                 layout = current,
@@ -158,8 +160,6 @@ internal fun ReaderViewport(
                 speech = speech,
                 innerWidthPx = innerWidth,
                 innerHeightPx = innerHeight,
-                // The padded content box equals innerWidth × innerHeight; the scene's page size
-                // must match the viewport SceneCanvas is given, or pages misalign.
                 viewportWidthPx = innerWidth.toFloat(),
                 viewportHeightPx = innerHeight.toFloat(),
                 autoScroll = autoScroll,
@@ -167,7 +167,9 @@ internal fun ReaderViewport(
                 onMessage = onMessage,
                 modifier = viewport,
             )
-        } else if (preferences.mode == "paged") {
+        } else
+        */
+        if (preferences.mode == "paged") {
             val pager = rememberPagerState(initialPage = current.pageAt(session.offset), pageCount = { current.pages.size })
             var restoring by remember { mutableStateOf(true) }
             LaunchedEffect(layoutRevision, session.seekRevision) {

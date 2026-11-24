@@ -9,42 +9,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.ptilo.core.inputbindings.OperationBindings
-import org.ptilo.core.inputbindings.radial.RadialConfig
-import org.ptilo.core.inputbindings.radial.decodeRadialConfig
-import org.ptilo.core.inputbindings.radial.defaultRadialConfig
-import org.ptilo.core.inputbindings.radial.isRadialConfigValid
 import org.ptilo.core.domain.ImageReaderMode
 import org.ptilo.core.domain.ReaderBindingPreset
 import org.ptilo.reader.PtiloReader
 import org.ptilo.reader.ReaderMode
 import org.ptilo.reader.ReaderPage
 import org.ptilo.reader.ReaderTokens
-import org.ptilo.reader.bindings.ReaderActionDispatcher
-import org.ptilo.reader.bindings.ReaderBindingDefaults
-import org.ptilo.reader.bindings.ReaderCommand
-import org.ptilo.reader.bindings.ReadingDirection
 import org.ptilo.reader.rememberReaderState
 
 internal fun ImageReaderMode.toReaderMode(): ReaderMode = when (this) {
     ImageReaderMode.PAGED -> ReaderMode.Paged
     ImageReaderMode.ADAPTIVE -> ReaderMode.Adaptive
-    ImageReaderMode.ENGINE -> ReaderMode.Engine
+    ImageReaderMode.ENGINE -> ReaderMode.Paged // Kototoro engine commented out; fallback to default Paged
 }
 
-internal fun ReaderBindingPreset.toReaderPreset() = when (this) {
-    ReaderBindingPreset.DEFAULT -> org.ptilo.reader.bindings.ReaderBindingPreset.Default
-    ReaderBindingPreset.RIGHT_HANDED -> org.ptilo.reader.bindings.ReaderBindingPreset.RightHanded
-    ReaderBindingPreset.LEFT_HANDED -> org.ptilo.reader.bindings.ReaderBindingPreset.LeftHanded
-}
+internal fun ReaderBindingPreset.toReaderPreset(): Any? = null
+
+/** 聚焦页宽度占可视宽度的比例；左右各留出空间给相邻页露边。 */
+const val FOCUSED_PAGE_FRACTION = 0.80f
 
 /**
- * Compatibility adapter for the reusable [PtiloReader].
- *
- * The reader itself lives in the independent `:reader` module. This wrapper keeps
- * the original call-site signature (URL list + index-based image slot) so existing
- * inspectors do not need to change, and maps the app's [ReaderMode] preference to
- * the reader component.
+ * 默认多图浏览条：
+ * - 详情页多图使用原生 M3E HorizontalMultiBrowseCarousel 降低切页门槛；
+ * - Kototoro 阅读器引擎与 Rossi 操作绑定系统已注释停用。
  */
 @Composable
 internal fun ExpressiveMediaCarousel(
@@ -58,11 +45,12 @@ internal fun ExpressiveMediaCarousel(
     itemShape: Shape = shapes.largeIncreased,
     itemBackground: Color = Color.Transparent,
     itemSpacing: Dp = 8.dp,
+    showPageDots: Boolean = true,
     bindingPreset: ReaderBindingPreset = ReaderBindingPreset.DEFAULT,
     readingDirection: Int = 1,
     bindingsJson: String = "",
     radialJson: String = "",
-    onCommand: (ReaderCommand) -> Unit = {},
+    onCommand: ((Any) -> Unit)? = null,
     image: @Composable (index: Int, modifier: Modifier) -> Unit
 ) {
     if (urls.isEmpty()) return
@@ -73,24 +61,10 @@ internal fun ExpressiveMediaCarousel(
     val state = rememberReaderState(initialMode = mode, initialFocusedPage = initialPage)
     LaunchedEffect(mode) { state.setMode(mode) }
 
-    // Operation bindings: a custom JSON package wins; blank/invalid falls back to the preset.
-    val dispatcher = remember(bindingPreset, readingDirection, bindingsJson) {
-        val config = if (bindingsJson.isBlank()) {
-            ReaderBindingDefaults.config(bindingPreset.toReaderPreset())
-        } else {
-            runCatching { OperationBindings.decode(bindingsJson).also(OperationBindings::validate) }
-                .getOrElse { ReaderBindingDefaults.config(bindingPreset.toReaderPreset()) }
-        }
-        ReaderActionDispatcher(
-            config = config,
-            readingDirection = ReadingDirection.fromReadMode(readingDirection),
-        )
-    }
-    val radialConfig: RadialConfig = remember(radialJson) {
-        if (radialJson.isBlank()) defaultRadialConfig()
-        else runCatching { decodeRadialConfig(radialJson).takeIf(::isRadialConfigValid) }
-            .getOrNull() ?: defaultRadialConfig()
-    }
+    /*
+     * 操作绑定系统与轮盘快捷键已注释停用：
+     * ReaderActionDispatcher / RadialMenuOverlay commented out.
+     */
 
     PtiloReader(
         pages = pages,
@@ -104,11 +78,9 @@ internal fun ExpressiveMediaCarousel(
             itemShape = itemShape,
             itemBackground = itemBackground,
             itemSpacing = itemSpacing,
+            showPageDots = showPageDots,
         ),
         onCurrentPageChange = onCurrentPageChange,
-        dispatcher = dispatcher,
-        onCommand = onCommand,
         readingDirection = readingDirection,
-        radialConfig = radialConfig,
     )
 }

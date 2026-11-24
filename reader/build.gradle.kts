@@ -17,6 +17,7 @@ tasks.withType<Test> {
 // sources, rewriting its package so it cannot collide with Ptilo or other upstreams.
 val generatedKototoro = layout.buildDirectory.dir("generated/kototoro")
 val kototoroStaging = layout.buildDirectory.dir("kototoro-staging")
+/*
 val syncKototoroReaderCore = tasks.register<Sync>("syncKototoroReaderCore") {
     val upstreamRoot = rootProject.layout.projectDirectory.dir("upstream/kototoro")
     val coreRoot = upstreamRoot.dir("reader-core/src/commonMain")
@@ -56,6 +57,7 @@ val finalizeKototoroSources = tasks.register<Sync>("finalizeKototoroSources") {
         }
     }
 }
+*/
 
 kotlin {
     android {
@@ -80,9 +82,9 @@ kotlin {
 
     sourceSets {
         commonMain {
-            kotlin.srcDir(finalizeKototoroSources.map { it.destinationDir })
+            // kotlin.srcDir(finalizeKototoroSources.map { it.destinationDir })
             dependencies {
-                api(project(":core:input-bindings"))
+                // api(project(":core:input-bindings"))
                 implementation(libs.compose.ui)
                 implementation(libs.compose.ui.graphics)
                 implementation(libs.androidx.material3)

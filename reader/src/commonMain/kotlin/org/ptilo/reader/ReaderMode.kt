@@ -8,6 +8,8 @@ enum class ReaderMode {
     /** An adaptive grid: several pages shown at once, sized from viewport and aspect ratio, with gaps between them. */
     Adaptive,
 
+    /*
     /** Kototoro engine-driven placement: scenes compute pixel rects that are rendered directly. */
     Engine,
+    */
 }

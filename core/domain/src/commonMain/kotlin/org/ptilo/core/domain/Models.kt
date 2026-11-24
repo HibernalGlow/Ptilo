@@ -265,8 +265,8 @@ data class PtiloExtensionSettings(
     val quickReviewFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     // 信息流多图帖：点击具体图片时直接进入详情页对应页码
     val openSocialImageAtPage: Boolean = true,
-    // 图片查看器：分页浏览（聚焦 + 露边）或自适应多图网格
-    val imageReaderMode: ImageReaderMode = ImageReaderMode.ENGINE,
+    // 图片查看器：分页浏览（聚焦 + 露边，原生默认）或自适应多图网格
+    val imageReaderMode: ImageReaderMode = ImageReaderMode.PAGED,
     // 操作绑定预设：默认 / 右手 / 左手（点击网格左右翻页键位互换）
     val readerBindingPreset: ReaderBindingPreset = ReaderBindingPreset.DEFAULT,
     // 阅读方向：条漫/右开按 LTR 处理，左开(2)为 RTL

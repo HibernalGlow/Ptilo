@@ -1,5 +1,10 @@
 package org.ptilo.reader
 
+/*
+ * Kototoro / Operation bindings 注释停用，目前暂时用不上。
+ */
+/*
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -85,3 +90,5 @@ private fun reportActivePage(frame: ReaderFrame, scene: org.ptilo.reader.kototor
     val index = scene.indexOf(id)
     if (index in 0 until count) out(index)
 }
+
+*/
