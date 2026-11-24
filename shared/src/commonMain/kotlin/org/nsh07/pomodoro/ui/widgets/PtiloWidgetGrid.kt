@@ -156,7 +156,7 @@ fun PtiloWidgetGrid(
             packResult.rects.forEach { rect ->
                 val desc = descriptors[rect.id] ?: return@forEach
                 val endRow = (rect.row + rect.rowSpan).coerceAtMost(totalRows)
-                if (desc.flexibleHeight && rect.rowSpan >= 2) {
+                if (desc.flexibleHeight) {
                     val mKey = "${rect.id}_${rect.colSpan}x${rect.rowSpan}_${safeCols}_${isEditing}"
                     if (measuredHeights[mKey] != null) {
                         for (r in rect.row until endRow) rowHasMeasuredFlexible[r] = true
@@ -170,7 +170,7 @@ fun PtiloWidgetGrid(
             }
             packResult.rects.forEach { rect ->
                 val desc = descriptors[rect.id] ?: return@forEach
-                if (desc.flexibleHeight && rect.rowSpan >= 2) {
+                if (desc.flexibleHeight) {
                     val mKey = "${rect.id}_${rect.colSpan}x${rect.rowSpan}_${safeCols}_${isEditing}"
                     val measured = measuredHeights[mKey]?.coerceAtLeast(cellHeightPx)
                     if (measured != null) {
@@ -228,7 +228,7 @@ fun PtiloWidgetGrid(
                     interaction = if (resize) {
                         GridInteraction.Resizing(id, left, top, span, span)
                     } else {
-                        val cardHeight = if (descriptors[id]?.flexibleHeight == true && rect.rowSpan >= 2) {
+                        val cardHeight = if (descriptors[id]?.flexibleHeight == true) {
                             with(density) { rectHeightPx(rect, rowHeightsPx, spacingPx).toDp() }
                         } else cellHeight * rect.rowSpan + spacing * (rect.rowSpan - 1)
                         GridInteraction.Dragging(
@@ -344,7 +344,7 @@ fun PtiloWidgetGrid(
                             val isDraggingThis = dragState != null
                             val isResizingThis = resizeState != null
 
-                            val isFlexible = descriptor.flexibleHeight && rect.rowSpan >= 2
+                            val isFlexible = descriptor.flexibleHeight
                             val measureKey = "${rect.id}_${rect.colSpan}x${rect.rowSpan}_${safeCols}_${isEditing}"
                             val targetX = rect.col * (cellWidthPx + spacingPx)
                             val targetY = rowTopsPx.getOrElse(rect.row) { rect.row * (cellHeightPx + spacingPx) }
