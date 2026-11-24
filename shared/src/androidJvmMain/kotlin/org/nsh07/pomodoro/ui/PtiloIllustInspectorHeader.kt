@@ -92,12 +92,14 @@ internal fun IllustInspectorHeader(
                     compactIconOnly = true
                 )
             }
+            /* 球冠模式暂已注释停用
             if (onChangeContentLayout != null) {
                 DetailContentLayoutToggleButton(
                     contentLayout = contentLayout,
                     onChangeContentLayout = onChangeContentLayout
                 )
             }
+            */
             if (!isPhone && presentationStyle == DetailPresentationStyle.SIDE_PANEL) {
                 DetailSidebarPinButton(
                     pinned = sidebarPinned,

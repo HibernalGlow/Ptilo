@@ -1,0 +1,862 @@
+package org.nsh07.pomodoro.ui.spatial
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.DetailStyleSwitcher
+import org.nsh07.pomodoro.ui.ExpressiveDetailThumbnailStrip
+import org.nsh07.pomodoro.ui.IllustMediaShowcase
+import org.nsh07.pomodoro.ui.InspectorCommentStrip
+import org.nsh07.pomodoro.ui.InspectorLoadStatus
+import org.nsh07.pomodoro.ui.InspectorRelatedPreview
+import org.nsh07.pomodoro.ui.InspectorTagsModule
+import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarBar
+import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarOverlay
+import org.nsh07.pomodoro.ui.PtiloAsyncImage
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
+import org.ptilo.core.contracts.IllustCommentDto
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.WorkTagDto
+import org.ptilo.core.domain.DetailPresentationStyle
+import org.ptilo.core.domain.DetailSidebarSide
+import org.ptilo.core.domain.DetailSpotlightContext
+import org.ptilo.core.domain.PtiloSettings
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.keyboard_arrow_right
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * SpatialAdaptiveInspector（空间自适应多方向作品详情画布）：
+ *
+ * - **剩余空间分区驱动**：动态计算图片 Fit 边界外的横向/纵向/交汇剩余空间，由滑动方向决定 X 轴（作者/相关）与 Y 轴（评论/操作/标签）独立或组合展开。
+ * - **连续图片状态**：`Full → Peek → Dock → Thumbnail` 全程连续动画过渡，保留当前画作上下文。
+ * - **一体式下拉翻折**：在图片本体从上往下拉，图片触发 3D 后仰翻折动效并收拢为顶部缩略图列，下方原地展开评论、收藏与标签；点击顶部缩略图条或反推即可恢复。
+ * - **桌面端多模态触发**：纵向/横向滚轮连续驱动 + 剩余空间悬停露头（Hover Peek）与单击展开 + `Esc`/方向键快捷键。
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SpatialAdaptiveInspector(
+    illust: IllustSummaryDto,
+    detailTags: List<WorkTagDto>,
+    detailCaption: String,
+    pageUrls: List<String>,
+    activePageIndex: Int,
+    resolvedSeries: Pair<Long, String>?,
+    relatedItems: List<IllustSummaryDto>,
+    relatedStatus: InspectorLoadStatus,
+    comments: List<IllustCommentDto>,
+    commentsStatus: InspectorLoadStatus,
+    bookmarked: Boolean,
+    isWatchLater: Boolean,
+    settings: PtiloSettings,
+    isPhone: Boolean,
+    presentationStyle: DetailPresentationStyle,
+    sidebarSide: DetailSidebarSide,
+    artworkTabs: (@Composable () -> Unit)? = null,
+    onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
+    onSelectPage: (Int) -> Unit,
+    onOpenViewer: (List<String>, Int) -> Unit,
+    onOpenArtist: () -> Unit,
+    onOpenSeries: (Long, String) -> Unit,
+    onSelectRelated: (IllustSummaryDto) -> Unit,
+    onRetryRelated: () -> Unit,
+    onTagClick: (String) -> Unit,
+    onBookmark: () -> Unit,
+    onDownload: () -> Unit,
+    onOpenComments: (Long?) -> Unit,
+    onUpdateSettings: (PtiloSettings) -> Unit,
+    onOpenFileWithProgram: suspend (String?) -> Result<Unit>,
+    onMessage: (String?) -> Unit,
+    onClose: () -> Unit,
+    spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER
+) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val spatialSpec = motionScheme.defaultSpatialSpec<Float>()
+    val fastSpatialSpec = motionScheme.fastSpatialSpec<Float>()
+
+    val totalCount = maxOf(illust.pageCount, pageUrls.size, 1)
+    val urls = remember(illust.id, pageUrls, totalCount) {
+        if (pageUrls.size >= totalCount) {
+            pageUrls
+        } else {
+            List(totalCount) { index ->
+                pageUrls.getOrNull(index)?.takeIf(String::isNotBlank)
+                    ?: if (index == 0) illust.previewUrl else illust.pageUrls.getOrNull(index)?.takeIf(String::isNotBlank) ?: illust.previewUrl
+            }
+        }
+    }
+    val imageRatio = remember(illust.id, illust.width, illust.height) {
+        if (illust.width > 0 && illust.height > 0) {
+            (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.32f, 2.4f)
+        } else 0.85f
+    }
+
+    val expandX = remember(illust.id) { Animatable(0f) }
+    val expandY = remember(illust.id) { Animatable(0f) }
+    val flipProgress = remember(illust.id) { Animatable(0f) }
+
+    val rightResidualInteraction = remember { MutableInteractionSource() }
+    val bottomResidualInteraction = remember { MutableInteractionSource() }
+    val rightHovered by rightResidualInteraction.collectIsHoveredAsState()
+    val bottomHovered by bottomResidualInteraction.collectIsHoveredAsState()
+
+    val hoverPeekX by animateFloatAsState(
+        targetValue = if (!isPhone && rightHovered && expandX.value < 0.08f) 1f else 0f,
+        animationSpec = fastSpatialSpec,
+        label = "spatial_hover_peek_x"
+    )
+    val hoverPeekY by animateFloatAsState(
+        targetValue = if (!isPhone && bottomHovered && expandY.value < 0.08f && flipProgress.value < 0.08f) 1f else 0f,
+        animationSpec = fastSpatialSpec,
+        label = "spatial_hover_peek_y"
+    )
+
+    val bottomScrollState = rememberScrollState()
+    val sideScrollState = rememberScrollState()
+    LaunchedEffect(illust.id) {
+        bottomScrollState.scrollTo(0)
+        sideScrollState.scrollTo(0)
+    }
+
+    fun restoreToFull() {
+        scope.launch { expandX.animateTo(0f, spatialSpec) }
+        scope.launch { expandY.animateTo(0f, spatialSpec) }
+        scope.launch { flipProgress.animateTo(0f, spatialSpec) }
+    }
+
+    fun toggleFlipToThumbnail() {
+        val target = if (flipProgress.value > 0.5f || expandY.value > 0.8f) 0f else 1f
+        scope.launch {
+            if (target == 0f) expandY.animateTo(0f, spatialSpec)
+            flipProgress.animateTo(target, spatialSpec)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(colorScheme.surfaceContainerLowest)) {
+        if (artworkTabs != null) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                artworkTabs()
+            }
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clipToBounds()
+                .focusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (keyEvent.key) {
+                        Key.Escape -> {
+                            if (expandX.value > 0.02f || expandY.value > 0.02f || flipProgress.value > 0.02f) {
+                                restoreToFull()
+                                true
+                            } else false
+                        }
+                        Key.DirectionDown -> {
+                            if (expandY.value < 0.1f && flipProgress.value < 0.5f) {
+                                scope.launch { flipProgress.animateTo(1f, spatialSpec) }
+                                true
+                            } else false
+                        }
+                        Key.DirectionUp -> {
+                            if (flipProgress.value > 0.5f) {
+                                scope.launch { flipProgress.animateTo(0f, spatialSpec) }
+                                true
+                            } else false
+                        }
+                        else -> false
+                    }
+                }
+        ) {
+            val canvasW = maxWidth.value
+            val canvasH = maxHeight.value
+            val isCompact = isPhone || canvasW < 600f
+            val thumbnailBarHeight = if (urls.size > 1) 66f else 60f
+
+            val geom = SpatialAdaptiveEngine.computeLayout(
+                canvasWidth = canvasW,
+                canvasHeight = canvasH,
+                imageAspectRatio = imageRatio,
+                expandX = expandX.value,
+                expandY = expandY.value,
+                flipProgress = flipProgress.value,
+                hoverPeekX = hoverPeekX,
+                hoverPeekY = hoverPeekY,
+                isCompactScreen = isCompact,
+                thumbnailBarHeight = thumbnailBarHeight
+            )
+
+            val latestGeom by rememberUpdatedState(geom)
+            val latestPageIndex by rememberUpdatedState(activePageIndex)
+            val isMultiPage = urls.size > 1
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(illust.id, isMultiPage, canvasW, canvasH) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val startDpX = down.position.x / density.density
+                            val startDpY = down.position.y / density.density
+                            val startRegion = SpatialAdaptiveEngine.hitTestResidualRegion(
+                                x = startDpX,
+                                y = startDpY,
+                                baseImageRect = latestGeom.baseImageRect
+                            )
+                            var lock = SpatialAxisLock.NONE
+                            var accumDx = 0f
+                            var accumDy = 0f
+                            var lastDy = 0f
+                            var lastDx = 0f
+
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                val delta = change.positionChange()
+                                if (delta.x == 0f && delta.y == 0f) continue
+
+                                accumDx += delta.x
+                                accumDy += delta.y
+                                lastDx = delta.x
+                                lastDy = delta.y
+
+                                if (lock == SpatialAxisLock.NONE) {
+                                    val inOpenBottom = latestGeom.bottomPanelRect.height > 40f &&
+                                        startDpY >= latestGeom.bottomPanelRect.top &&
+                                        bottomScrollState.value > 0
+                                    val inOpenSide = latestGeom.sidePanelRect.width > 40f &&
+                                        startDpX >= latestGeom.sidePanelRect.left &&
+                                        sideScrollState.value > 0
+                                    if (!inOpenBottom && !inOpenSide) {
+                                        lock = SpatialAdaptiveEngine.resolveDirectionLock(
+                                            startRegion = startRegion,
+                                            dx = accumDx / density.density,
+                                            dy = accumDy / density.density,
+                                            isMultiPage = isMultiPage,
+                                            atFirstPage = latestPageIndex <= 0,
+                                            atLastPage = latestPageIndex >= urls.lastIndex,
+                                            expandX = expandX.value,
+                                            expandY = expandY.value,
+                                            flipProgress = flipProgress.value
+                                        )
+                                    }
+                                }
+
+                                if (lock != SpatialAxisLock.NONE) {
+                                    change.consume()
+                                    val dxDp = delta.x / density.density
+                                    val dyDp = delta.y / density.density
+                                    when (lock) {
+                                        SpatialAxisLock.HORIZONTAL_X -> {
+                                            val span = (canvasW * 0.45f).coerceAtLeast(180f)
+                                            val next = (expandX.value - dxDp / span).coerceIn(0f, 1f)
+                                            scope.launch { expandX.snapTo(next) }
+                                        }
+                                        SpatialAxisLock.VERTICAL_Y -> {
+                                            val span = (canvasH * 0.62f).coerceAtLeast(240f)
+                                            val next = (expandY.value - dyDp / span).coerceIn(0f, 1f)
+                                            scope.launch {
+                                                if (flipProgress.value > 0f && dyDp > 0f) {
+                                                    flipProgress.snapTo((flipProgress.value - dyDp / span).coerceIn(0f, 1f))
+                                                } else {
+                                                    expandY.snapTo(next)
+                                                }
+                                            }
+                                        }
+                                        SpatialAxisLock.FLIP_FOLD -> {
+                                            val span = (canvasH * 0.34f).coerceAtLeast(160f)
+                                            val next = (flipProgress.value + dyDp / span).coerceIn(0f, 1f)
+                                            scope.launch { flipProgress.snapTo(next) }
+                                        }
+                                        SpatialAxisLock.NONE -> Unit
+                                    }
+                                }
+                            }
+
+                            when (lock) {
+                                SpatialAxisLock.HORIZONTAL_X -> {
+                                    val target = SpatialAdaptiveEngine.snapAxisProgress(
+                                        progress = expandX.value,
+                                        velocityRatio = (-lastDx / density.density) / 28f
+                                    )
+                                    scope.launch { expandX.animateTo(target, spatialSpec) }
+                                }
+                                SpatialAxisLock.VERTICAL_Y -> {
+                                    val target = SpatialAdaptiveEngine.snapAxisProgress(
+                                        progress = expandY.value,
+                                        velocityRatio = (-lastDy / density.density) / 28f
+                                    )
+                                    scope.launch { expandY.animateTo(target, spatialSpec) }
+                                }
+                                SpatialAxisLock.FLIP_FOLD -> {
+                                    val target = SpatialAdaptiveEngine.snapFlipProgress(
+                                        progress = flipProgress.value,
+                                        velocityRatio = (lastDy / density.density) / 22f
+                                    )
+                                    scope.launch { flipProgress.animateTo(target, spatialSpec) }
+                                }
+                                SpatialAxisLock.NONE -> Unit
+                            }
+                        }
+                    }
+                    .pointerInput(illust.id, canvasW, canvasH) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Final)
+                                if (event.type == PointerEventType.Scroll) {
+                                    val change = event.changes.firstOrNull() ?: continue
+                                    if (change.isConsumed) continue
+                                    val delta = change.scrollDelta
+                                    val posDpX = change.position.x / density.density
+                                    val posDpY = change.position.y / density.density
+                                    val region = SpatialAdaptiveEngine.hitTestResidualRegion(
+                                        posDpX, posDpY, latestGeom.baseImageRect
+                                    )
+                                    if (abs(delta.x) > abs(delta.y) && abs(delta.x) > 0.01f) {
+                                        if (region != ResidualRegion.IMAGE_CORE || !isMultiPage || expandX.value > 0.05f) {
+                                            val nextX = (expandX.value + delta.x * 0.12f).coerceIn(0f, 1f)
+                                            scope.launch { expandX.animateTo(nextX, fastSpatialSpec) }
+                                        }
+                                    } else if (abs(delta.y) > 0.01f) {
+                                        if (flipProgress.value > 0.05f && delta.y < 0f) {
+                                            val nextFlip = (flipProgress.value + delta.y * 0.16f).coerceIn(0f, 1f)
+                                            scope.launch { flipProgress.animateTo(nextFlip, fastSpatialSpec) }
+                                        } else {
+                                            val nextY = (expandY.value + delta.y * 0.14f).coerceIn(0f, 1f)
+                                            scope.launch { expandY.animateTo(nextY, fastSpatialSpec) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+            ) {
+                // 层 1：连续变换图片层（Full -> Peek -> Dock -> Flip/Thumbnail）
+                if (geom.mediaContentAlpha > 0.01f) {
+                    val mediaW = geom.mediaRect.width.dp
+                    val mediaH = geom.mediaRect.height.dp
+                    Box(
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    x = (geom.mediaRect.left * density.density).roundToInt(),
+                                    y = (geom.mediaRect.top * density.density).roundToInt()
+                                )
+                            }
+                            .size(width = mediaW, height = mediaH)
+                            .graphicsLayer {
+                                alpha = geom.mediaContentAlpha
+                                rotationX = -geom.flipTiltDegrees
+                                cameraDistance = 14f * density.density
+                                transformOrigin = TransformOrigin(0.5f, 0.08f)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        IllustMediaShowcase(
+                            illust = illust,
+                            pageUrls = urls,
+                            settings = settings,
+                            fillAvailableHeight = true,
+                            isPhone = isPhone,
+                            maxHeightDp = mediaH,
+                            carouselHeightDp = mediaH,
+                            onOpenViewer = onOpenViewer,
+                            onCurrentPageChange = onSelectPage,
+                            modifier = Modifier.fillMaxSize(),
+                            activePageIndex = activePageIndex,
+                            spotlightExpanded = geom.stage == ImagePresentationStage.FULL
+                        )
+                        LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
+                    }
+                }
+
+                // 层 2：多图 Full/Peek 态下的轻量化缩略图条
+                if (isMultiPage && geom.thumbnailDockAlpha < 0.5f && geom.bottomPanelRect.height < 40f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .alpha((1f - geom.thumbnailDockAlpha * 2f).coerceIn(0f, 1f))
+                    ) {
+                        ExpressiveDetailThumbnailStrip(
+                            pageUrls = urls,
+                            activePageIndex = activePageIndex,
+                            settings = settings,
+                            onSelectPage = onSelectPage
+                        )
+                    }
+                }
+
+                // 层 3：桌面端剩余空间悬停露头 & 单击触发区
+                if (!isPhone && expandX.value < 0.08f) {
+                    val triggerW = maxOf(((canvasW - geom.baseImageRect.width) * 0.5f).coerceAtMost(84f), 32f).dp
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(triggerW)
+                            .fillMaxHeight(0.68f)
+                            .hoverable(rightResidualInteraction)
+                            .clickable(interactionSource = rightResidualInteraction, indication = null) {
+                                scope.launch { expandX.animateTo(SpatialAdaptiveEngine.SNAP_DOCK, spatialSpec) }
+                            },
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        if (rightHovered) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colorScheme.secondaryContainer.copy(alpha = 0.92f),
+                                contentColor = colorScheme.onSecondaryContainer,
+                                tonalElevation = 4.dp,
+                                modifier = Modifier.padding(end = 8.dp)
+                            ) {
+                                Text(
+                                    text = "作者 · 推荐 ›",
+                                    style = typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (!isPhone && expandY.value < 0.08f && flipProgress.value < 0.08f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(0.55f)
+                            .height(42.dp)
+                            .hoverable(bottomResidualInteraction)
+                            .clickable(interactionSource = bottomResidualInteraction, indication = null) {
+                                scope.launch { expandY.animateTo(SpatialAdaptiveEngine.SNAP_DOCK, spatialSpec) }
+                            },
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        if (bottomHovered) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colorScheme.primaryContainer.copy(alpha = 0.94f),
+                                    contentColor = colorScheme.onPrimaryContainer,
+                                    tonalElevation = 4.dp
+                                ) {
+                                    Text(
+                                        text = "评论 · 收藏 · 标签 ⌃",
+                                        style = typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                                Surface(
+                                    onClick = { toggleFlipToThumbnail() },
+                                    shape = CircleShape,
+                                    color = colorScheme.tertiaryContainer.copy(alpha = 0.94f),
+                                    contentColor = colorScheme.onTertiaryContainer,
+                                    tonalElevation = 4.dp
+                                ) {
+                                    Text(
+                                        text = "翻折收起",
+                                        style = typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 层 4：顶部停靠缩略图条（Thumbnail / 翻折收起态）
+                if (geom.thumbnailDockAlpha > 0.02f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .width((canvasW - geom.sidePanelRect.width).coerceAtLeast(180f).dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .alpha(geom.thumbnailDockAlpha)
+                    ) {
+                        if (isMultiPage) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ExpressiveDetailThumbnailStrip(
+                                    pageUrls = urls,
+                                    activePageIndex = activePageIndex,
+                                    settings = settings,
+                                    onSelectPage = onSelectPage,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilledTonalButton(
+                                    onClick = { restoreToFull() },
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = colorScheme.primaryContainer,
+                                        contentColor = colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier.height(40.dp)
+                                ) {
+                                    Text("展图", style = typography.labelMedium)
+                                }
+                            }
+                        } else {
+                            Surface(
+                                onClick = { restoreToFull() },
+                                shape = CircleShape,
+                                color = colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.24f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                    ) {
+                                        PtiloAsyncImage(
+                                            url = urls.first(),
+                                            settings = settings,
+                                            contentDescription = illust.title,
+                                            contentScale = ContentScale.Crop,
+                                            placeholderUrl = illust.previewUrl,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = illust.title.ifBlank { "无题" },
+                                            style = typography.titleSmallEmphasized,
+                                            color = colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${illust.authorName.ifBlank { "画师 #${illust.authorId}" }} · 点击恢复原图",
+                                            style = typography.labelSmall,
+                                            color = colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colorScheme.primaryContainer,
+                                        contentColor = colorScheme.onPrimaryContainer
+                                    ) {
+                                        Text(
+                                            text = "恢复",
+                                            style = typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 层 5：Y 轴底部信息面板（评论 / 收藏操作 / 标签）
+                if (geom.bottomPanelRect.height > 2f) {
+                    val panelH = geom.bottomPanelRect.height.dp
+                    val panelW = geom.bottomPanelRect.width.dp
+                    val panelCorner by animateDpAsState(
+                        targetValue = if (geom.stage == ImagePresentationStage.THUMBNAIL) 24.dp else 28.dp,
+                        animationSpec = motionScheme.fastSpatialSpec(),
+                        label = "spatial_bottom_corner"
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(topStart = panelCorner, topEnd = panelCorner),
+                        color = colorScheme.surfaceContainerLow,
+                        tonalElevation = 4.dp,
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.20f)),
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    x = (geom.bottomPanelRect.left * density.density).roundToInt(),
+                                    y = (geom.bottomPanelRect.top * density.density).roundToInt()
+                                )
+                            }
+                            .size(width = panelW, height = panelH)
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (geom.stage == ImagePresentationStage.THUMBNAIL) restoreToFull()
+                                        else scope.launch { expandY.animateTo(1f, spatialSpec) }
+                                    }
+                                    .padding(top = 8.dp, bottom = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.size(width = 36.dp, height = 4.dp)
+                                ) {}
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(bottomScrollState)
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                SpatialActionAndHeroBlock(
+                                    illust = illust,
+                                    bookmarked = bookmarked,
+                                    isWatchLater = isWatchLater,
+                                    resolvedSeries = resolvedSeries,
+                                    settings = settings,
+                                    spotlightContext = spotlightContext,
+                                    showCompactHeader = geom.stage != ImagePresentationStage.THUMBNAIL || isMultiPage,
+                                    onOpenArtist = onOpenArtist,
+                                    onOpenSeries = onOpenSeries,
+                                    onBookmark = onBookmark,
+                                    onDownload = onDownload,
+                                    onUpdateSettings = onUpdateSettings,
+                                    onOpenFileWithProgram = onOpenFileWithProgram,
+                                    onMessage = onMessage
+                                )
+
+                                if (flipProgress.value > 0.35f) {
+                                    PtiloSelectionContainer {
+                                        InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
+                                    }
+                                    PtiloSelectionContainer {
+                                        InspectorTagsModule(illust, detailTags, onTagClick, initialExpanded = true)
+                                    }
+                                } else {
+                                    PtiloSelectionContainer {
+                                        InspectorTagsModule(illust, detailTags, onTagClick, initialExpanded = true)
+                                    }
+                                    PtiloSelectionContainer {
+                                        InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments)
+                                    }
+                                }
+
+                                if (expandX.value < 0.25f) {
+                                    PtiloDisableSelection {
+                                        InspectorRelatedPreview(
+                                            items = relatedItems,
+                                            status = relatedStatus,
+                                            settings = settings,
+                                            availableHeight = 116.dp,
+                                            onSelect = onSelectRelated,
+                                            onRetry = onRetryRelated,
+                                            showTitle = true
+                                        )
+                                    }
+                                    SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
+                                }
+                                Spacer(Modifier.height(12.dp))
+                            }
+                        }
+                    }
+                }
+
+                // 层 6：X 轴独立侧边面板（作者 / 相关作品 / 作品属性）
+                if (geom.sidePanelRect.width > 2f) {
+                    val sideW = geom.sidePanelRect.width.dp
+                    val sideH = geom.sidePanelRect.height.dp
+                    Surface(
+                        shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                        color = colorScheme.surfaceContainerLow,
+                        tonalElevation = 5.dp,
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.22f)),
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    x = (geom.sidePanelRect.left * density.density).roundToInt(),
+                                    y = 0
+                                )
+                            }
+                            .size(width = sideW, height = sideH)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(sideScrollState)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "作者与属性",
+                                    style = typography.titleSmallEmphasized,
+                                    color = colorScheme.onSurface
+                                )
+                                FilledTonalIconButton(
+                                    onClick = { scope.launch { expandX.animateTo(0f, spatialSpec) } },
+                                    shapes = IconButtonDefaults.shapes(),
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        painterResource(Res.drawable.keyboard_arrow_right),
+                                        contentDescription = "收起侧栏",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+
+                            SpatialActionAndHeroBlock(
+                                illust = illust,
+                                bookmarked = bookmarked,
+                                isWatchLater = isWatchLater,
+                                resolvedSeries = resolvedSeries,
+                                settings = settings,
+                                spotlightContext = spotlightContext,
+                                showCompactHeader = true,
+                                onOpenArtist = onOpenArtist,
+                                onOpenSeries = onOpenSeries,
+                                onBookmark = onBookmark,
+                                onDownload = onDownload,
+                                onUpdateSettings = onUpdateSettings,
+                                onOpenFileWithProgram = onOpenFileWithProgram,
+                                onMessage = onMessage
+                            )
+
+                            PtiloDisableSelection {
+                                InspectorRelatedPreview(
+                                    items = relatedItems,
+                                    status = relatedStatus,
+                                    settings = settings,
+                                    availableHeight = 116.dp,
+                                    onSelect = onSelectRelated,
+                                    onRetry = onRetryRelated,
+                                    showTitle = true
+                                )
+                            }
+
+                            SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
+                        }
+                    }
+                }
+
+                // 层 7：仅桌面端右上角极简控制（无实体标题栏，手机端零遮挡）
+                if (!isPhone && geom.sidePanelRect.width < 120f) {
+                    PtiloDisableSelection {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            DetailStyleSwitcher(
+                                presentationStyle = presentationStyle,
+                                sidebarSide = sidebarSide,
+                                onChangeStyle = onChangeStyle
+                            )
+                            FilledTonalIconButton(
+                                onClick = onClose,
+                                shapes = IconButtonDefaults.shapes(),
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = Color.Black.copy(alpha = 0.44f),
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    painterResource(Res.drawable.clear),
+                                    contentDescription = "关闭",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        LocalDetailSpotlightToolbarBar.current?.invoke()
+    }
+}
