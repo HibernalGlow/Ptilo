@@ -1,22 +1,27 @@
 package org.nsh07.pomodoro.ui
 
-import org.ptilo.infrastructure.network.shaft.*
-
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.contracts.PrimeTagIndexItem
 import org.ptilo.core.contracts.PrimeTagsParser
 import org.ptilo.core.contracts.ShaftDiscoverShelvesDto
 import org.ptilo.core.contracts.SpotlightArticleDto
 import org.ptilo.core.contracts.UserSummaryDto
+import org.ptilo.infrastructure.network.shaft.ShaftArtistRankItem
 import org.ptilo.infrastructure.network.shaft.ShaftDiscoverClient
+import org.ptilo.infrastructure.network.shaft.ShaftMonthBucket
+import org.ptilo.infrastructure.network.shaft.ShaftSeriesRankItem
+import org.ptilo.infrastructure.network.shaft.ShaftTagBucket
+import org.ptilo.infrastructure.network.shaft.ShaftYearBucket
 import tomato.shared.generated.resources.Res
 
 class PtiloDiscoverShelfState(
@@ -33,13 +38,32 @@ class PtiloDiscoverShelfState(
     // Sub-channel drilldown state
     val activeSubChannel = mutableStateOf<ShaftDiscoverSubChannel?>(null)
     val subChannelItems = mutableStateOf<List<IllustSummaryDto>>(emptyList())
+    val subChannelNovels = mutableStateOf<List<NovelSummaryDto>>(emptyList())
     val subChannelArticles = mutableStateOf<List<SpotlightArticleDto>>(emptyList())
     val subChannelUsers = mutableStateOf<List<UserSummaryDto>>(emptyList())
+    val subChannelArtistRanks = mutableStateOf<List<ShaftArtistRankItem>>(emptyList())
+    val subChannelSeriesRanks = mutableStateOf<List<ShaftSeriesRankItem>>(emptyList())
     val subChannelNextCursor = mutableStateOf<String?>(null)
     val subChannelLoading = mutableStateOf(false)
     val subChannelError = mutableStateOf<String?>(null)
-    private var subChannelRecommendationBatchId: String? = null
+    val subChannelNotice = mutableStateOf<String?>(null)
 
+    // Shaft 12-dimension filter & picker state
+    val subChannelWorkType = mutableStateOf("illust")
+    val subChannelWallpaperScreen = mutableStateOf("phone")
+    val subChannelYears = mutableStateOf<List<ShaftYearBucket>>(emptyList())
+    val subChannelSelectedYear = mutableStateOf<String?>(null)
+    val subChannelMonths = mutableStateOf<List<ShaftMonthBucket>>(emptyList())
+    val subChannelSelectedMonth = mutableStateOf<String?>(null)
+    val subChannelTags = mutableStateOf<List<ShaftTagBucket>>(emptyList())
+    val subChannelSelectedTag = mutableStateOf<String?>(null)
+    val subChannelTagQuery = mutableStateOf("")
+    val subChannelTagsLoading = mutableStateOf(false)
+    val subChannelBookmarkQuery = mutableStateOf("")
+
+    private var subChannelRecommendationBatchId: String? = null
+    private var activeSubChannelJob: Job? = null
+    private var tagSearchJob: Job? = null
     private var hasLoaded = false
 
     fun start() {
@@ -56,7 +80,6 @@ class PtiloDiscoverShelfState(
 
         scope.launch {
             try {
-                // 1. Load Prime Tags from local bundled assets
                 if (primeTags.value.isEmpty() || forceRefresh) {
                     val rawJson = withContext(Dispatchers.IO) {
                         try {
@@ -78,7 +101,6 @@ class PtiloDiscoverShelfState(
                     }
                 }
 
-                // 2. Parallel fetch for shelves
                 val latestDeferred = async {
                     runCatching {
                         val resp = pixiv.getNewIllusts(limit = 12)
@@ -103,7 +125,6 @@ class PtiloDiscoverShelfState(
                 val spotlight = spotlightDeferred.await()
                 val (shaftSite, shaftRecent) = shaftDiscoverDeferred.await()
 
-                // If Shaft server is unreachable or offline, provide graceful fallback
                 val finalSite = if (shaftSite.isNotEmpty()) shaftSite else {
                     val fallback = pixiv.getRankingFeed(mode = "month", limit = 12)
                     if (fallback.ok) fallback.data?.items.orEmpty() else emptyList()
@@ -114,17 +135,14 @@ class PtiloDiscoverShelfState(
                     if (fallback.ok) fallback.data?.items.orEmpty() else emptyList()
                 }
 
-                val result = ShaftDiscoverShelvesDto(
+                shelves.value = ShaftDiscoverShelvesDto(
                     siteRecommend = finalSite,
                     recentHot = finalRecent,
                     latest = latest,
                     spotlightArticles = spotlight,
                     primeTags = railPrimeTags.value
                 )
-                shelves.value = result
-
-                val allIllusts = (finalSite + finalRecent + latest).distinctBy { it.id }
-                prefetch(allIllusts)
+                prefetch((finalSite + finalRecent + latest).distinctBy { it.id })
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -136,24 +154,111 @@ class PtiloDiscoverShelfState(
     }
 
     fun openSubChannel(channel: ShaftDiscoverSubChannel) {
+        activeSubChannelJob?.cancel()
+        tagSearchJob?.cancel()
         activeSubChannel.value = channel
-        subChannelItems.value = emptyList()
-        subChannelArticles.value = emptyList()
-        subChannelUsers.value = emptyList()
-        subChannelNextCursor.value = null
-        subChannelError.value = null
-        subChannelRecommendationBatchId = null
+        clearSubChannelContent()
+        subChannelWorkType.value = if (channel == ShaftDiscoverSubChannel.SERIES_RANK) "manga" else "illust"
+        subChannelWallpaperScreen.value = "phone"
+        subChannelYears.value = emptyList()
+        subChannelSelectedYear.value = null
+        subChannelMonths.value = emptyList()
+        subChannelSelectedMonth.value = null
+        subChannelTags.value = emptyList()
+        subChannelSelectedTag.value = null
+        subChannelTagQuery.value = ""
+        subChannelBookmarkQuery.value = ""
         loadSubChannelPage(channel, append = false)
     }
 
     fun closeSubChannel() {
+        activeSubChannelJob?.cancel()
+        tagSearchJob?.cancel()
         activeSubChannel.value = null
-        subChannelItems.value = emptyList()
-        subChannelArticles.value = emptyList()
-        subChannelUsers.value = emptyList()
-        subChannelNextCursor.value = null
-        subChannelError.value = null
-        subChannelRecommendationBatchId = null
+        clearSubChannelContent()
+    }
+
+    fun selectSubChannelWorkType(type: String) {
+        val channel = activeSubChannel.value ?: return
+        if (subChannelWorkType.value == type) return
+        activeSubChannelJob?.cancel()
+        subChannelWorkType.value = type
+        clearSubChannelContent()
+        if (channel == ShaftDiscoverSubChannel.YEAR_RANK) {
+            subChannelYears.value = emptyList()
+            subChannelSelectedYear.value = null
+        } else if (channel == ShaftDiscoverSubChannel.MONTH_RANK) {
+            subChannelMonths.value = emptyList()
+            subChannelSelectedMonth.value = null
+        } else if (channel == ShaftDiscoverSubChannel.TAG_RANK) {
+            subChannelTags.value = emptyList()
+            subChannelSelectedTag.value = null
+        }
+        loadSubChannelPage(channel, append = false)
+    }
+
+    fun selectWallpaperScreen(screen: String) {
+        val channel = activeSubChannel.value ?: return
+        if (subChannelWallpaperScreen.value == screen) return
+        activeSubChannelJob?.cancel()
+        subChannelWallpaperScreen.value = screen
+        clearSubChannelContent()
+        loadSubChannelPage(channel, append = false)
+    }
+
+    fun selectYear(year: String) {
+        val channel = activeSubChannel.value ?: return
+        if (subChannelSelectedYear.value == year) return
+        activeSubChannelJob?.cancel()
+        subChannelSelectedYear.value = year
+        clearSubChannelContent()
+        loadSubChannelPage(channel, append = false)
+    }
+
+    fun selectMonth(month: String) {
+        val channel = activeSubChannel.value ?: return
+        if (subChannelSelectedMonth.value == month) return
+        activeSubChannelJob?.cancel()
+        subChannelSelectedMonth.value = month
+        clearSubChannelContent()
+        loadSubChannelPage(channel, append = false)
+    }
+
+    fun selectTag(tag: String) {
+        val channel = activeSubChannel.value ?: return
+        if (subChannelSelectedTag.value == tag) return
+        activeSubChannelJob?.cancel()
+        subChannelSelectedTag.value = tag
+        clearSubChannelContent()
+        loadSubChannelPage(channel, append = false)
+    }
+
+    fun searchTags(query: String) {
+        subChannelTagQuery.value = query
+        tagSearchJob?.cancel()
+        tagSearchJob = scope.launch {
+            subChannelTagsLoading.value = true
+            try {
+                subChannelTags.value = ShaftDiscoverClient.fetchDiscoverTags(
+                    type = subChannelWorkType.value,
+                    limit = 50,
+                    query = query.trim().ifBlank { null }
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } finally {
+                subChannelTagsLoading.value = false
+            }
+        }
+    }
+
+    fun searchBookmarkRank(query: String) {
+        val channel = activeSubChannel.value ?: return
+        if (subChannelBookmarkQuery.value == query) return
+        activeSubChannelJob?.cancel()
+        subChannelBookmarkQuery.value = query
+        clearSubChannelContent()
+        loadSubChannelPage(channel, append = false)
     }
 
     fun loadMoreSubChannel() {
@@ -162,18 +267,26 @@ class PtiloDiscoverShelfState(
         loadSubChannelPage(channel, append = true)
     }
 
+    private fun clearSubChannelContent() {
+        subChannelItems.value = emptyList()
+        subChannelNovels.value = emptyList()
+        subChannelArticles.value = emptyList()
+        subChannelUsers.value = emptyList()
+        subChannelArtistRanks.value = emptyList()
+        subChannelSeriesRanks.value = emptyList()
+        subChannelNextCursor.value = null
+        subChannelError.value = null
+        subChannelNotice.value = null
+        subChannelRecommendationBatchId = null
+    }
+
     private fun loadSubChannelPage(channel: ShaftDiscoverSubChannel, append: Boolean) {
         val cursor = if (append) subChannelNextCursor.value else null
         subChannelLoading.value = true
         subChannelError.value = null
 
-        scope.launch {
+        activeSubChannelJob = scope.launch {
             try {
-                val workShelf = PtiloDiscoverWorkShelf.forChannel(channel)
-                if (workShelf != null) {
-                    handleIllustResponse(workShelf.load(pixiv, limit = 30, cursor = cursor), append)
-                    return@launch
-                }
                 when (channel) {
                     ShaftDiscoverSubChannel.PIVISION -> {
                         val resp = pixiv.getSpotlightArticles(category = "illust", limit = 20, cursor = cursor)
@@ -183,20 +296,63 @@ class PtiloDiscoverShelfState(
                             subChannelNextCursor.value = data.nextCursor
                         } else subChannelError.value = resp.error?.message
                     }
-                    ShaftDiscoverSubChannel.TRENDING_ARTISTS -> {
-                        val users = ShaftDiscoverClient.fetchArtistRankings(sort = "total", limit = 30)
-                        subChannelUsers.value = if (append) subChannelUsers.value + users else users
-                        subChannelNextCursor.value = null
-                    }
-                    ShaftDiscoverSubChannel.ARTIST_RANK -> {
-                        val users = ShaftDiscoverClient.fetchArtistRankings(sort = "total", limit = 30)
-                        subChannelUsers.value = if (append) subChannelUsers.value + users else users
-                        subChannelNextCursor.value = null
-                    }
+                    ShaftDiscoverSubChannel.ARTIST_RANK,
                     ShaftDiscoverSubChannel.ARTIST_AVG_RANK -> {
-                        val users = ShaftDiscoverClient.fetchArtistRankings(sort = "avg", limit = 30)
-                        subChannelUsers.value = if (append) subChannelUsers.value + users else users
-                        subChannelNextCursor.value = null
+                        val sort = if (channel == ShaftDiscoverSubChannel.ARTIST_AVG_RANK) "avg" else "total"
+                        val page = ShaftDiscoverClient.fetchArtistRankingsPage(sort = sort, limit = 30, nextUrl = cursor)
+                        val merged = if (append) {
+                            (subChannelArtistRanks.value + page.items).distinctBy { it.user.id }
+                        } else {
+                            page.items
+                        }
+                        subChannelArtistRanks.value = merged
+                        subChannelUsers.value = merged.map { it.user }
+                        subChannelNextCursor.value = page.nextUrl
+                        prefetch(page.items.flatMap { it.previews })
+                        if (!append && merged.isEmpty()) {
+                            subChannelError.value = "暂未获取到画师榜单数据"
+                        }
+                    }
+                    ShaftDiscoverSubChannel.TRENDING_ARTISTS -> {
+                        val page = ShaftDiscoverClient.fetchArtistRankingsPage(sort = "total", limit = 30, nextUrl = cursor)
+                        subChannelArtistRanks.value = if (append) {
+                            (subChannelArtistRanks.value + page.items).distinctBy { it.user.id }
+                        } else {
+                            page.items
+                        }
+                        subChannelUsers.value = subChannelArtistRanks.value.map { it.user }
+                        subChannelNextCursor.value = page.nextUrl
+                    }
+                    ShaftDiscoverSubChannel.SERIES_RANK -> {
+                        val page = ShaftDiscoverClient.fetchDiscoverSeries(
+                            type = subChannelWorkType.value,
+                            limit = 30,
+                            nextUrl = cursor
+                        )
+                        subChannelSeriesRanks.value = if (append) {
+                            (subChannelSeriesRanks.value + page.items).distinctBy { "${it.type}:${it.seriesId}" }
+                        } else {
+                            page.items
+                        }
+                        subChannelNextCursor.value = page.nextUrl
+                        if (!append) {
+                            subChannelNotice.value = if (!page.complete && page.items.isNotEmpty()) {
+                                "榜单统计中，部分系列仍在回填"
+                            } else null
+                            if (page.items.isEmpty()) {
+                                subChannelError.value = "暂未获取到系列榜数据"
+                            }
+                        }
+                    }
+                    ShaftDiscoverSubChannel.VIEW_RANK,
+                    ShaftDiscoverSubChannel.BOOKMARK_RANK,
+                    ShaftDiscoverSubChannel.AI_RANK,
+                    ShaftDiscoverSubChannel.YEAR_RANK,
+                    ShaftDiscoverSubChannel.TAG_RANK,
+                    ShaftDiscoverSubChannel.WALLPAPER_RANK,
+                    ShaftDiscoverSubChannel.MONTH_RANK,
+                    ShaftDiscoverSubChannel.SFW_RANK -> {
+                        loadShaftWorkOrNovelRank(channel, append, cursor)
                     }
                     ShaftDiscoverSubChannel.WALKTHROUGH -> {
                         val resp = pixiv.getHomeFeed(mode = "walkthrough", limit = 30, cursor = cursor)
@@ -212,13 +368,18 @@ class PtiloDiscoverShelfState(
                         handleIllustResponse(resp, append)
                     }
                     else -> {
-                        val resp = pixiv.getHomeFeed(
-                            mode = "recommended",
-                            limit = 30,
-                            cursor = cursor,
-                            recommendationBatchId = subChannelRecommendationBatchId.takeIf { append }
-                        )
-                        handleIllustResponse(resp, append)
+                        val workShelf = PtiloDiscoverWorkShelf.forChannel(channel)
+                        if (workShelf != null) {
+                            handleIllustResponse(workShelf.load(pixiv, limit = 30, cursor = cursor), append)
+                        } else {
+                            val resp = pixiv.getHomeFeed(
+                                mode = "recommended",
+                                limit = 30,
+                                cursor = cursor,
+                                recommendationBatchId = subChannelRecommendationBatchId.takeIf { append }
+                            )
+                            handleIllustResponse(resp, append)
+                        }
                     }
                 }
             } catch (ce: CancellationException) {
@@ -228,6 +389,115 @@ class PtiloDiscoverShelfState(
             } finally {
                 subChannelLoading.value = false
             }
+        }
+    }
+
+    private suspend fun loadShaftWorkOrNovelRank(
+        channel: ShaftDiscoverSubChannel,
+        append: Boolean,
+        cursor: String?
+    ) {
+        val type = subChannelWorkType.value
+        val path = cursor ?: when (channel) {
+            ShaftDiscoverSubChannel.VIEW_RANK ->
+                "api/v1/discover/most-viewed?type=$type&limit=30"
+            ShaftDiscoverSubChannel.WALLPAPER_RANK ->
+                "api/v1/discover/wallpapers?screen=${subChannelWallpaperScreen.value}&limit=30"
+            ShaftDiscoverSubChannel.BOOKMARK_RANK ->
+                ShaftDiscoverClient.buildMostBookmarkedPath(
+                    type = type,
+                    q = subChannelBookmarkQuery.value.trim().ifBlank { null }
+                )
+            ShaftDiscoverSubChannel.AI_RANK ->
+                ShaftDiscoverClient.buildMostBookmarkedPath(type = type, ai = "only")
+            ShaftDiscoverSubChannel.SFW_RANK ->
+                ShaftDiscoverClient.buildMostBookmarkedPath(type = type, restrict = "sfw")
+            ShaftDiscoverSubChannel.YEAR_RANK -> {
+                if (subChannelYears.value.isEmpty()) {
+                    subChannelYears.value = ShaftDiscoverClient.fetchDiscoverYears(type = type)
+                }
+                val year = subChannelSelectedYear.value ?: subChannelYears.value.firstOrNull()?.year
+                subChannelSelectedYear.value = year
+                if (year == null) {
+                    subChannelError.value = "暂无年份分布数据"
+                    return
+                }
+                ShaftDiscoverClient.buildMostBookmarkedPath(type = type, year = year)
+            }
+            ShaftDiscoverSubChannel.MONTH_RANK -> {
+                if (subChannelMonths.value.isEmpty()) {
+                    subChannelMonths.value = ShaftDiscoverClient.fetchDiscoverMonths(type = type)
+                }
+                val month = subChannelSelectedMonth.value ?: subChannelMonths.value.firstOrNull()?.month
+                subChannelSelectedMonth.value = month
+                if (month == null) {
+                    subChannelError.value = "暂无月份分布数据"
+                    return
+                }
+                ShaftDiscoverClient.buildMostBookmarkedPath(type = type, month = month)
+            }
+            ShaftDiscoverSubChannel.TAG_RANK -> {
+                if (subChannelTags.value.isEmpty()) {
+                    subChannelTags.value = ShaftDiscoverClient.fetchDiscoverTags(
+                        type = type,
+                        limit = 50,
+                        query = subChannelTagQuery.value.trim().ifBlank { null }
+                    )
+                }
+                val tag = subChannelSelectedTag.value ?: subChannelTags.value.firstOrNull()?.tag
+                subChannelSelectedTag.value = tag
+                if (tag == null) {
+                    subChannelError.value = "暂无热门标签数据"
+                    return
+                }
+                ShaftDiscoverClient.buildMostBookmarkedPath(type = type, tag = tag)
+            }
+            else -> return
+        }
+
+        if (type == "novel") {
+            val page = ShaftDiscoverClient.fetchNovelRankingsPage(path)
+            subChannelNovels.value = if (append) {
+                (subChannelNovels.value + page.items).distinctBy { it.id }
+            } else {
+                page.items
+            }
+            subChannelNextCursor.value = page.nextUrl
+            if (!append) {
+                subChannelNotice.value = if (!page.complete && page.items.isNotEmpty()) {
+                    "榜单统计中，部分作品仍在回填"
+                } else null
+                if (page.items.isEmpty()) {
+                    subChannelError.value = "暂无符合条件的小说作品"
+                }
+            }
+            return
+        }
+
+        val page = ShaftDiscoverClient.fetchRankingsPage(path)
+        if (page.items.isNotEmpty()) {
+            subChannelItems.value = if (append) {
+                (subChannelItems.value + page.items).distinctBy { it.id }
+            } else {
+                page.items
+            }
+            subChannelNextCursor.value = page.nextUrl
+            prefetch(page.items)
+            if (!append) {
+                subChannelNotice.value = if (!page.complete) "榜单统计中，部分作品仍在回填" else null
+            }
+            return
+        }
+
+        if (!append && subChannelBookmarkQuery.value.isBlank() && channel != ShaftDiscoverSubChannel.TAG_RANK) {
+            val fallbackShelf = PtiloDiscoverWorkShelf.forChannel(channel)
+            if (fallbackShelf != null) {
+                handleIllustResponse(fallbackShelf.load(pixiv, limit = 30, cursor = null), append = false)
+                return
+            }
+        }
+        if (!append) {
+            subChannelError.value = "暂无符合条件的作品"
         }
     }
 

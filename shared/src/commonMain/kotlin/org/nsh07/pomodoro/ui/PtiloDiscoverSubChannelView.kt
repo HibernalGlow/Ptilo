@@ -11,7 +11,11 @@ import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -24,16 +28,22 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
+import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
+import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelFeedList
 import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
 import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
 import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
-import org.ptilo.core.domain.recall.RecallContentTypes
-import org.ptilo.core.domain.recall.RecallSessionRequest
+import org.ptilo.core.application.DownloadAndTaskUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.SpotlightArticleDto
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.recall.RecallContentTypes
+import org.ptilo.core.domain.recall.RecallSessionRequest
+import org.ptilo.infrastructure.network.shaft.ShaftSeriesRankItem
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 
@@ -55,9 +65,39 @@ fun DiscoverSubChannelView(
 ) {
     val navigation = LocalNovelNavigation.current
     val openArtistFromLocal = LocalPtiloOpenArtist.current
+    val downloadUseCases: DownloadAndTaskUseCases = koinInject()
+    var activeSeriesDialog by remember(channel) { mutableStateOf<ShaftSeriesRankItem?>(null) }
+
+    val isNovelMode = channel != ShaftDiscoverSubChannel.SERIES_RANK && shelfState.subChannelWorkType.value == "novel"
     val isEmpty = shelfState.subChannelItems.value.isEmpty() &&
+        shelfState.subChannelNovels.value.isEmpty() &&
         shelfState.subChannelArticles.value.isEmpty() &&
-        shelfState.subChannelUsers.value.isEmpty()
+        shelfState.subChannelUsers.value.isEmpty() &&
+        shelfState.subChannelArtistRanks.value.isEmpty() &&
+        shelfState.subChannelSeriesRanks.value.isEmpty()
+
+    activeSeriesDialog?.let { series ->
+        if (series.type == "novel" && navigation != null) {
+            PtiloNovelSeriesDialog(
+                seriesId = series.seriesId,
+                initialTitle = series.title,
+                pixivUseCases = navigation.pixiv,
+                onOpenNovel = { novelId -> navigation.open(novelId, null) },
+                onDismiss = { activeSeriesDialog = null }
+            )
+        } else if (navigation != null) {
+            PtiloIllustSeriesDialog(
+                seriesId = series.seriesId,
+                initialTitle = series.title,
+                settings = settings,
+                pixivUseCases = navigation.pixiv,
+                downloadUseCases = downloadUseCases,
+                onSelectIllust = onSelectIllust,
+                onShowMessage = {},
+                onDismiss = { activeSeriesDialog = null }
+            )
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = horizontalPad),
@@ -79,11 +119,13 @@ fun DiscoverSubChannelView(
             recallRequest = recallRequest,
             onRecall = { navigation?.openRecall(it) },
             trailing = {
-                if (!channel.isArticle && !channel.isUser) {
+                if (!channel.isArticle && !channel.isUser && channel != ShaftDiscoverSubChannel.SERIES_RANK && !isNovelMode) {
                     PtiloFeedLayoutSwitch(FeedLayoutDestination.DISCOVER, settings)
                 }
             }
         )
+
+        DiscoverRankFilterBar(channel = channel, shelfState = shelfState)
 
         when {
             shelfState.subChannelLoading.value && isEmpty -> {
@@ -118,6 +160,30 @@ fun DiscoverSubChannelView(
                         )
                     }
                 }
+            }
+            channel == ShaftDiscoverSubChannel.SERIES_RANK -> {
+                DiscoverSeriesRankList(
+                    items = shelfState.subChannelSeriesRanks.value,
+                    settings = settings,
+                    bottomPadding = bottomPadding,
+                    hasMore = shelfState.subChannelNextCursor.value != null,
+                    isLoading = shelfState.subChannelLoading.value,
+                    onLoadMore = { shelfState.loadMoreSubChannel() },
+                    onOpenSeries = { activeSeriesDialog = it },
+                    onOpenAuthor = { uid, name -> openArtistFromLocal?.invoke(uid, name) }
+                )
+            }
+            channel.isUser && shelfState.subChannelArtistRanks.value.isNotEmpty() -> {
+                DiscoverArtistRankList(
+                    items = shelfState.subChannelArtistRanks.value,
+                    settings = settings,
+                    bottomPadding = bottomPadding,
+                    hasMore = shelfState.subChannelNextCursor.value != null,
+                    isLoading = shelfState.subChannelLoading.value,
+                    onLoadMore = { shelfState.loadMoreSubChannel() },
+                    onOpenArtist = { uid, name -> openArtistFromLocal?.invoke(uid, name) },
+                    onSelectIllust = onSelectIllust
+                )
             }
             channel.isUser -> {
                 LazyVerticalStaggeredGrid(
@@ -169,8 +235,27 @@ fun DiscoverSubChannelView(
                     }
                 }
             }
+            isNovelMode -> {
+                val novels = shelfState.subChannelNovels.value
+                PtiloNovelFeedList(
+                    snapshot = FeedSnapshot(
+                        items = novels.map { NovelFeedEntry(it) },
+                        nextCursor = shelfState.subChannelNextCursor.value,
+                        loading = shelfState.subChannelLoading.value,
+                        loaded = !shelfState.subChannelLoading.value,
+                        error = shelfState.subChannelError.value
+                    ),
+                    bottomPadding = bottomPadding + 20.dp,
+                    onRefresh = { shelfState.openSubChannel(channel) },
+                    onRetry = { shelfState.openSubChannel(channel) },
+                    onLoadMore = { shelfState.loadMoreSubChannel() },
+                    onOpenNovel = { novel -> navigation?.selectNovel?.invoke(novel) },
+                    onOpenAuthor = { uid, name -> openArtistFromLocal?.invoke(uid, name) },
+                    onSearchTag = { tag -> navigation?.search?.invoke(tag) }
+                )
+            }
             else -> {
-                key(channel) {
+                key(channel, shelfState.subChannelWorkType.value) {
                     PtiloIllustFeedLayout(
                         items = shelfState.subChannelItems.value,
                         settings = settings,

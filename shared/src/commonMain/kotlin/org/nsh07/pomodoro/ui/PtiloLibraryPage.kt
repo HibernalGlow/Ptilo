@@ -168,9 +168,10 @@ fun PtiloLibraryPage(
         }
     }
 
+    val hasLibraryFeedItems = bookmarkItems.isNotEmpty() || historyItems.isNotEmpty() || watchLaterItems.isNotEmpty() || novelSnapshot.items.isNotEmpty()
     PtiloScrollAwayHeader(
         // 桌面档同样让页头随内容滚走：固定页头会把瀑布流锁在自己的区域里滚动。
-        enabled = currentItems.isNotEmpty() && !isLoading,
+        enabled = hasLibraryFeedItems && !isLoading,
         // 加载与分页不改变当前内容流，不应把已经滚走的页头弹回来。
         resetKey = subTab to lens,
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),

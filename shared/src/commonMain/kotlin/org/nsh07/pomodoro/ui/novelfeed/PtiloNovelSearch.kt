@@ -86,9 +86,9 @@ internal fun PtiloNovelTrendingTags(
         Text("小说热门标签", style = MaterialTheme.typography.titleMedium)
         if (loading && tags.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error != null && tags.isEmpty()) {
-            ExpressiveEmptyCard("小说热门标签加载失败", error, "重试") { retry++ }
+            ExpressiveEmptyCard("小说热门标签加载失败", error, "重试", onAction = { retry++ })
         } else if (!loading && tags.isEmpty()) {
-            ExpressiveEmptyCard("暂无小说热门标签", "", "刷新") { retry++ }
+            ExpressiveEmptyCard("暂无小说热门标签", "", "刷新", onAction = { retry++ })
         } else {
             androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding)) {
                 items(tags.size, key = { tags[it].tag }) { index ->

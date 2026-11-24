@@ -161,6 +161,7 @@ internal fun buildSearchWidgetDescriptors(
         subtitle = "保存的条件组合与更新提醒",
         defaultSpan = WidgetSpan.WIDE_2X1,
         supportedSpans = SEARCH_BAR_SPANS,
+        flexibleHeight = true,
         accentRole = PtiloWidgetAccentRole.SECONDARY
     ) {
         val widgetScope = this
@@ -200,6 +201,7 @@ internal fun buildSearchWidgetDescriptors(
         subtitle = "置顶词与历史搜索记录",
         defaultSpan = WidgetSpan.WIDE_2X1,
         supportedSpans = SEARCH_BAR_SPANS,
+        flexibleHeight = true,
         accentRole = PtiloWidgetAccentRole.TERTIARY
     ) {
         val widgetScope = this
