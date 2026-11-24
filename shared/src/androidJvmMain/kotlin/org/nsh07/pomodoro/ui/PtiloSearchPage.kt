@@ -742,6 +742,7 @@ internal fun SearchPage(
         } else {
             onPopOutToBubble
         }
+        val isBubble = onMinimizeBubble != null || onCloseBubble != null
         PtiloWorkspaceContextBottomBar(
             onMinimize = onMinimizeBubble,
             onPopOutToBubble = activePopOutToBubble,
@@ -751,7 +752,7 @@ internal fun SearchPage(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .padding(bottom = if (isBubble) 16.dp else bottomPadding.coerceAtLeast(16.dp))
                 .zIndex(14f)
         ) {
             if (!isLocalTab && hasActiveOnlineResults) {

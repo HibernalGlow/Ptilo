@@ -29,13 +29,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
+import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
+import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.domain.PresetRankTotals
 import org.ptilo.core.domain.SearchPreset
 import org.ptilo.core.domain.ShaftSortType
+import org.ptilo.core.domain.recall.RecallSessionRequest
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.bookmark
@@ -428,11 +435,16 @@ internal fun LocalRankingPresetStrip(
     onEditPreset: (SearchPreset) -> Unit,
     onOverwritePreset: (SearchPreset) -> Unit,
     windowTier: PtiloWindowTier = PtiloWindowTier.DESKTOP,
+    accountId: Long? = null,
+    onOpenRecall: ((RecallSessionRequest) -> Unit)? = null,
 ) {
     val motion = motionScheme
     val haptic = LocalHapticFeedback.current
     val provider = LocalExpressiveShapeProvider.current
     val isPhone = windowTier == PtiloWindowTier.PHONE
+    val navigation = LocalNovelNavigation.current
+    val effectiveAccountId = accountId ?: navigation?.accountId
+    val effectiveOnOpenRecall = onOpenRecall ?: navigation?.let { nav -> { req: RecallSessionRequest -> nav.openRecall(req) } }
     var showPicker by remember { mutableStateOf(false) }
     var inlineExpanded by remember(isPhone, presets.size) {
         mutableStateOf(!isPhone && presets.size in 2..6)
@@ -549,6 +561,25 @@ internal fun LocalRankingPresetStrip(
 
             PtiloExpressiveActionGroup {
                 var actionIdx = 0
+                if (effectiveOnOpenRecall != null && effectiveAccountId != null) {
+                    val recallRequest = ptiloRecallRequest(
+                        PtiloRecallSourceIds.PRESET_RANKING,
+                        effectiveAccountId,
+                        "presetId" to selectedPreset.id,
+                        "presetName" to selectedPreset.name
+                    )
+                    PtiloRecallEntryAction(
+                        request = recallRequest,
+                        onOpen = effectiveOnOpenRecall,
+                        contentDescription = "回顾「${selectedPreset.name}」本地热度榜",
+                        tooltipText = "回顾「${selectedPreset.name}」本地热度榜",
+                        size = 38.dp,
+                        containerColor = colorScheme.primaryContainer,
+                        contentColor = colorScheme.onPrimaryContainer,
+                        morphGroupKey = "ranking_preset_actions",
+                        morphIndex = actionIdx++
+                    )
+                }
                 if (presets.size > 1) {
                     PtiloExpressiveIconAction(
                         icon = Res.drawable.grid_view,
@@ -700,5 +731,50 @@ internal fun LocalRankingPresetStrip(
             onOverwritePreset = onOverwritePreset,
             onEditPreset = onEditPreset
         )
+    }
+}
+
+@Preview(name = "本地热榜预设条 · 手机基准 360dp", widthDp = 360)
+@Preview(name = "本地热榜预设条 · 手机高分 400dp", widthDp = 400)
+@Composable
+private fun LocalRankingPresetStripPreview() {
+    val samplePreset = SearchPreset(
+        id = "p1",
+        name = "スー(エ...",
+        query = "スー(アークナイツ)",
+        minBookmarks = 1000,
+        unreadNewCount = 5
+    )
+    val presets = listOf(
+        samplePreset,
+        SearchPreset(id = "p2", name = "白面鸮 · 1000+", query = "フィリオプシス")
+    )
+    val summaries = mapOf(
+        "p1" to PresetRankTotals(
+            count = 1496,
+            measured = 1496,
+            medianBookmarks = 420.0,
+            totalViews = 25000,
+            lastObservedAt = 1_795_219_200_000L,
+            unread = 5
+        )
+    )
+    TomatoTheme(darkTheme = true, dynamicColor = false) {
+        Surface(color = colorScheme.surface) {
+            Box(Modifier.padding(12.dp)) {
+                LocalRankingPresetStrip(
+                    presets = presets,
+                    selectedPreset = samplePreset,
+                    summaries = summaries,
+                    canOverwriteWithCurrent = true,
+                    onSelectPreset = {},
+                    onEditPreset = {},
+                    onOverwritePreset = {},
+                    windowTier = PtiloWindowTier.PHONE,
+                    accountId = 10001L,
+                    onOpenRecall = {}
+                )
+            }
+        }
     }
 }

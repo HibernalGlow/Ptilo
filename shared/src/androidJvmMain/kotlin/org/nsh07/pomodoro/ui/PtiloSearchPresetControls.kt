@@ -59,6 +59,7 @@ internal fun SearchPresetBar(
     onCheckPresetsNow: () -> Unit,
     windowTier: PtiloWindowTier = PtiloWindowTier.DESKTOP,
     hasActiveResults: Boolean = false,
+    showHeader: Boolean = true,
 ) {
     val provider = LocalExpressiveShapeProvider.current
     val isCompact = windowTier == PtiloWindowTier.PHONE
@@ -93,58 +94,55 @@ internal fun SearchPresetBar(
         RoundedCornerShape(9.dp)
     }
 
-    Surface(
-        shape = shapes.large,
-        color = colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())
-    ) {
+    val innerContent: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (showHeader) Modifier.padding(horizontal = 12.dp, vertical = 9.dp) else Modifier),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = if (showHeader) Arrangement.SpaceBetween else Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(headerBadgeShape)
-                            .background(colorScheme.primaryContainer)
+                if (showHeader) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.bookmark),
-                            contentDescription = null,
-                            tint = colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    Text("搜索预设", style = typography.labelLarge, color = colorScheme.onSurface)
-                    Surface(shape = CircleShape, color = colorScheme.surfaceContainerHighest) {
-                        Text(
-                            text = "${presets.size}",
-                            style = typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
-                    }
-                    if (presetsWithUpdates > 0) {
-                        Surface(shape = CircleShape, color = colorScheme.tertiaryContainer) {
-                            Text(
-                                text = "$presetsWithUpdates 项更新",
-                                style = typography.labelSmall,
-                                color = colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(headerBadgeShape)
+                                .background(colorScheme.primaryContainer)
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.bookmark),
+                                contentDescription = null,
+                                tint = colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(14.dp)
                             )
+                        }
+                        Text("搜索预设", style = typography.labelLarge, color = colorScheme.onSurface)
+                        Surface(shape = CircleShape, color = colorScheme.surfaceContainerHighest) {
+                            Text(
+                                text = "${presets.size}",
+                                style = typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                        if (presetsWithUpdates > 0) {
+                            Surface(shape = CircleShape, color = colorScheme.tertiaryContainer) {
+                                Text(
+                                    text = "$presetsWithUpdates 项更新",
+                                    style = typography.labelSmall,
+                                    color = colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -230,6 +228,26 @@ internal fun SearchPresetBar(
                     }
                 }
             }
+        }
+    }
+    if (showHeader) {
+        Surface(
+            shape = shapes.large,
+            color = colorScheme.surfaceContainerLow,
+            tonalElevation = 1.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())
+        ) {
+            innerContent()
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())
+        ) {
+            innerContent()
         }
     }
 
@@ -708,7 +726,9 @@ private fun SearchPresetBarLightPreview() {
                     canOverwriteWithCurrent = true,
                     onSelectPreset = {},
                     onEditPreset = {},
-                    onOverwritePreset = {}
+                    onOverwritePreset = {},
+                    accountId = 10001L,
+                    onOpenRecall = {}
                 )
             }
         }
