@@ -144,6 +144,7 @@ data class FeedPresentationSettings(
     val r18FeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     val artistFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     val multiImageLayoutMode: MultiImageLayoutMode = MultiImageLayoutMode.GRID,
+    val masonryMultiImageCarousel: Boolean = true,
     val socialPostColumnMode: SocialPostColumnMode = SocialPostColumnMode.SINGLE,
     val mergeSingleImagePosts: Boolean = false,
     val socialFeedMinWidthDp: Int = 460,

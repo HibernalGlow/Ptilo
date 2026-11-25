@@ -85,6 +85,9 @@ internal fun PtiloFeedPresentationSettings(
                 valueRange = SOCIAL_MIN_WIDTH_MIN.toFloat()..SOCIAL_MIN_WIDTH_MAX.toFloat()
             )
         }
+        MasonryMultiImageCarouselSetting(settings.feedPresentation.masonryMultiImageCarousel) {
+            onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(masonryMultiImageCarousel = it)))
+        }
         EnumChoiceRow(
             label = "多图排列",
             selected = settings.multiImageLayoutMode,
@@ -107,6 +110,26 @@ internal fun PtiloFeedPresentationSettings(
                 onSelected = { onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(socialPostColumnMode = it))) }
             )
         }
+    }
+}
+
+@Composable
+internal fun MasonryMultiImageCarouselSetting(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("瀑布流多图轮播", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "开启后多图作品在瀑布流卡片内使用 Expressive 轮播图滑动预览；关闭则仅显示第一张图。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

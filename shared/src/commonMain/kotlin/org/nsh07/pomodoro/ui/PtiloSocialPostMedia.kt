@@ -95,7 +95,7 @@ internal fun SocialPostMedia(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            itemsIndexed(urls, key = { _, url -> url }) { index, url ->
+            itemsIndexed(urls, key = { index, url -> "${index}_$url" }) { index, url ->
                 SocialPostImage(
                     url = url,
                     settings = settings,

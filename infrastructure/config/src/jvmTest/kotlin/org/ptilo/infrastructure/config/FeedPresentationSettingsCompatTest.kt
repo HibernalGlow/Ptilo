@@ -29,6 +29,7 @@ class FeedPresentationSettingsCompatTest {
                 r18FeedLayout = SOCIAL,
                 artistFeedLayout = SOCIAL,
                 multiImageLayoutMode = TILED,
+                masonryMultiImageCarousel = false,
                 socialPostColumnMode = DOUBLE,
                 mergeSingleImagePosts = true,
                 socialFeedMinWidthDp = 360,
@@ -49,6 +50,7 @@ class FeedPresentationSettingsCompatTest {
                 historyFeedLayout = MASONRY,
                 r18FeedLayout = MASONRY,
                 artistFeedLayout = MASONRY,
+                masonryMultiImageCarousel = true,
                 mergeSingleImagePosts = false,
                 socialFeedMinWidthDp = 620,
             ),
@@ -74,6 +76,7 @@ class FeedPresentationSettingsCompatTest {
             assertEquals(settings.r18FeedLayout, restored.r18FeedLayout)
             assertEquals(settings.artistFeedLayout, restored.artistFeedLayout)
             assertEquals(settings.multiImageLayoutMode, restored.multiImageLayoutMode)
+            assertEquals(settings.feedPresentation.masonryMultiImageCarousel, restored.feedPresentation.masonryMultiImageCarousel)
             assertEquals(settings.socialPostColumnMode, restored.socialPostColumnMode)
             assertEquals(settings.mergeSingleImagePosts, restored.mergeSingleImagePosts)
             assertEquals(settings.socialFeedMinWidthDp, restored.socialFeedMinWidthDp)
@@ -98,6 +101,7 @@ class FeedPresentationSettingsCompatTest {
         assertEquals(MASONRY, restored.artistFeedLayout)
         assertEquals(760, restored.socialFeedMinWidthDp)
         assertEquals(GRID, restored.multiImageLayoutMode)
+        assertEquals(true, restored.feedPresentation.masonryMultiImageCarousel)
         assertEquals(SINGLE, restored.socialPostColumnMode)
         assertEquals(false, restored.mergeSingleImagePosts)
         assertEquals(MASONRY, restored.ptiloExtensions.recommendedArtistsFeedLayout)

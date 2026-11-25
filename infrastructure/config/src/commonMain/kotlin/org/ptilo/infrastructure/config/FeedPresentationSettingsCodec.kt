@@ -44,6 +44,7 @@ internal fun PtiloSettings.withFeedPresentationSettings(
             r18FeedLayout = extensions.enumSetting("r18FeedLayout", FeedLayoutMode.MASONRY),
             artistFeedLayout = extensions.enumSetting("artistFeedLayout", FeedLayoutMode.MASONRY),
             multiImageLayoutMode = extensions.enumSetting("multiImageLayoutMode", MultiImageLayoutMode.GRID),
+            masonryMultiImageCarousel = (extensions["masonryMultiImageCarousel"] as? JsonPrimitive)?.booleanOrNull ?: true,
             socialPostColumnMode = extensions.enumSetting("socialPostColumnMode", SocialPostColumnMode.SINGLE),
             mergeSingleImagePosts = (extensions["mergeSingleImagePosts"] as? JsonPrimitive)?.booleanOrNull ?: false,
             socialFeedMinWidthDp = (extensions["socialFeedMinWidthDp"] as? JsonPrimitive)?.intOrNull
@@ -88,6 +89,7 @@ internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettin
     put("r18FeedLayout", settings.r18FeedLayout.name)
     put("artistFeedLayout", settings.artistFeedLayout.name)
     put("multiImageLayoutMode", settings.multiImageLayoutMode.name)
+    put("masonryMultiImageCarousel", settings.feedPresentation.masonryMultiImageCarousel)
     put("socialPostColumnMode", settings.socialPostColumnMode.name)
     put("mergeSingleImagePosts", settings.mergeSingleImagePosts)
     put("socialFeedMinWidthDp", settings.socialFeedMinWidthDp)

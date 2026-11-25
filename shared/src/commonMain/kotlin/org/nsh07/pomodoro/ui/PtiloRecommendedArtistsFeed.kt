@@ -106,7 +106,11 @@ internal fun PtiloRecommendedArtistsFeed(
                             settings = settings,
                             selected = illust.id == selectedId,
                             onClick = { onSelectIllust(illust) },
-                            onDownload = { onQuickDownload(illust) }
+                            onDownload = { onQuickDownload(illust) },
+                            onSelectPage = { index ->
+                                settings.rememberSocialImagePage(illust.id, index)
+                                onSelectIllust(illust)
+                            }
                         )
                     }
                 }

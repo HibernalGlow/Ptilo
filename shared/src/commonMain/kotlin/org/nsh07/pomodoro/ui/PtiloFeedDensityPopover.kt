@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -20,15 +23,18 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
+import org.ptilo.core.domain.CardAspectMode
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
@@ -66,6 +72,13 @@ internal fun socialDensityTierLabel(widthDp: Int): String = when {
     widthDp <= 380 -> "紧凑"
     widthDp <= 540 -> "适中"
     else -> "宽松"
+}
+
+private fun CardAspectMode.compactLabel(): String = when (this) {
+    CardAspectMode.MASONRY -> "原比例"
+    CardAspectMode.SQUARE -> "1:1"
+    CardAspectMode.PORTRAIT -> "3:4"
+    CardAspectMode.LANDSCAPE -> "4:3"
 }
 
 /**
@@ -114,7 +127,11 @@ internal fun PtiloFeedDensityPanelContent(
     val socialArrangement = settings.currentSocialArrangement()
 
     Column(
-        modifier = modifier.width(308.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = modifier
+            .width(308.dp)
+            .heightIn(max = 560.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
@@ -123,7 +140,7 @@ internal fun PtiloFeedDensityPanelContent(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "形态与显示密度",
+                text = "形态与显示样式",
                 style = typography.titleSmallEmphasized,
                 color = colorScheme.onSurface
             )
@@ -132,10 +149,12 @@ internal fun PtiloFeedDensityPanelContent(
                     onUpdateSettings(
                         settings.copy(
                             cards = settings.cards.copy(
+                                cardAspectMode = CardAspectMode.MASONRY,
                                 cardMinWidthDp = WATERFALL_MIN_WIDTH_DEFAULT,
                                 cardGridSpacingDp = WATERFALL_SPACING_DEFAULT
                             ),
                             feedPresentation = settings.feedPresentation.copy(
+                                masonryMultiImageCarousel = true,
                                 socialFeedMinWidthDp = SOCIAL_MIN_WIDTH_DEFAULT,
                                 socialPostColumnMode = SocialPostColumnMode.SINGLE,
                                 mergeSingleImagePosts = false
@@ -168,7 +187,7 @@ internal fun PtiloFeedDensityPanelContent(
         }
 
         DensitySectionCard(
-            title = "瀑布流密度",
+            title = "瀑布流样式与密度",
             active = currentMode == FeedLayoutMode.MASONRY
         ) {
             DensitySliderRow(
@@ -193,6 +212,58 @@ internal fun PtiloFeedDensityPanelContent(
                     )
                 }
             )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("画幅宽高比", style = typography.bodySmall, color = colorScheme.onSurface)
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    CardAspectMode.entries.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = settings.cardAspectMode == mode,
+                            onClick = {
+                                onUpdateSettings(
+                                    settings.copy(cards = settings.cards.copy(cardAspectMode = mode))
+                                )
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = CardAspectMode.entries.size
+                            ),
+                            label = { Text(mode.compactLabel(), maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .toggleable(
+                        value = settings.feedPresentation.masonryMultiImageCarousel,
+                        role = Role.Switch,
+                        onValueChange = { enabled ->
+                            onUpdateSettings(
+                                settings.copy(
+                                    feedPresentation = settings.feedPresentation.copy(
+                                        masonryMultiImageCarousel = enabled
+                                    )
+                                )
+                            )
+                        }
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("多图轮播预览", style = typography.bodySmall, color = colorScheme.onSurface)
+                    Text(
+                        "多图作品使用 Expressive 轮播展示",
+                        style = typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Switch(checked = settings.feedPresentation.masonryMultiImageCarousel, onCheckedChange = null)
+            }
         }
 
         DensitySectionCard(

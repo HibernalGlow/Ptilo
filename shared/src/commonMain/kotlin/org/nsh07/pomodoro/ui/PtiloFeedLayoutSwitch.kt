@@ -86,7 +86,7 @@ private fun FeedLayoutSwitch(
     val iconRes = if (target == FeedLayoutMode.SOCIAL) Res.drawable.view_day else Res.drawable.grid_view
     val currentLayout = Modifier.semantics { stateDescription = "当前：${current.displayName}" }
     val tip = if (onUpdateSettings != null) {
-        "当前：${current.displayName} · 切换为${target.displayName}（长按调密度）"
+        "当前：${current.displayName} · 切换为${target.displayName}（长按调样式与密度）"
     } else {
         "当前：${current.displayName} · 切换为${target.displayName}"
     }
