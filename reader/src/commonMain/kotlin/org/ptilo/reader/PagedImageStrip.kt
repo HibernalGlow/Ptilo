@@ -7,22 +7,23 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.carousel.CarouselDefaults
+import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -50,17 +50,17 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.absoluteValue
 
-/** Focused page width as a fraction of the viewport; the rest peeks symmetrically on both sides. */
+/** Focused page width as a fraction of the viewport; kept for layout callers and tests. */
 const val FOCUSED_PAGE_FRACTION = 0.80f
 
 /**
  * Material 3 Expressive 居中多图轮播条：
- * 使用 [HorizontalPager] + [PageSize.Fixed] + 对称 [contentPadding]，确保当前聚焦页始终在视口水平正中，
- * 第一页、中间页与最后一页两侧空间完全对称，两侧自然露出相邻卡片并配合焦点缩放与透明度渐变（0.94x ~ 1.0x）。
- * 同时支持原生滑动、点击快速聚焦、以及低门槛轻拨翻页助推。
+ * - 直接采用官方 [HorizontalCenteredHeroCarousel] + [maskClip] / [maskBorder]，让相邻页自然形变为完整的胶囊/椭圆长条，而非传统 Pager 的硬截断；
+ * - 通过在首尾各插入 1 个透明虚拟占位项（`virtualIndex = 0` 与 `pages.size + 1`），让第 1 页与最后 1 页同样命中官方居中 Hero 关键线并自动回弹越界滑动，
+ *   确保首页、中间页与尾页全部严格居中且相邻页完整呈现圆角长条。
  */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PagedImageStrip(
     pages: List<ReaderPage>,
@@ -77,47 +77,81 @@ internal fun PagedImageStrip(
 ) {
     if (pages.isEmpty()) return
 
-    val scope = rememberCoroutineScope()
-    val motion = motionScheme
-    val density = LocalDensity.current
-    val startPage = initialPage.coerceIn(pages.indices)
-    val pagerState = rememberPagerState(
-        initialPage = startPage,
-        pageCount = { pages.size }
-    )
-    var focusedPage by remember(startPage) { mutableIntStateOf(startPage) }
-
-    LaunchedEffect(startPage) {
-        if (pagerState.currentPage != startPage && !pagerState.isScrollInProgress) {
-            pagerState.scrollToPage(startPage)
-            focusedPage = startPage
-        }
-    }
-
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }
-            .distinctUntilChanged()
-            .collect { page ->
-                focusedPage = page
-                onCurrentPageChange(page)
-            }
-    }
-
     val resolvedCardBg = if (itemBackground == Color.Transparent) {
         colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
     } else {
         itemBackground
     }
 
-    BoxWithConstraints(
+    if (pages.size == 1) {
+        val desc = contentDescription(0)
+        Surface(
+            shape = itemShape,
+            color = resolvedCardBg,
+            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.28f)),
+            modifier = modifier
+                .fillMaxSize()
+                .clip(itemShape)
+                .testTag("media_carousel_page_0")
+                .semantics { if (desc.isNotBlank()) this.contentDescription = desc }
+                .clickable(role = Role.Button, onClickLabel = "查看大图") { onOpen(0) }
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                image(0, Modifier.fillMaxSize())
+            }
+        }
+        return
+    }
+
+    val scope = rememberCoroutineScope()
+    val motion = motionScheme
+    val density = LocalDensity.current
+    val startPage = initialPage.coerceIn(pages.indices)
+    // 首尾各插 1 个透明虚拟项，使真实首/尾页在 HorizontalCenteredHeroCarousel 中始终位于居中 Hero 槽位
+    val totalVirtualCount = pages.size + 2
+    val firstRealVirtual = 1
+    val lastRealVirtual = pages.size
+    val carouselState = rememberCarouselState(
+        initialItem = startPage + 1,
+        itemCount = { totalVirtualCount }
+    )
+    var focusedPage by remember(startPage, pages.size) { mutableIntStateOf(startPage) }
+
+    LaunchedEffect(startPage, pages.size) {
+        val targetVirtual = startPage + 1
+        if (carouselState.currentItem != targetVirtual && !carouselState.isScrollInProgress) {
+            carouselState.scrollToItem(targetVirtual)
+            focusedPage = startPage
+        }
+    }
+
+    // 监听当前聚焦项：将真实索引同步给外部，并在滑到虚拟首/尾占位项松手后自动回弹至真实首/尾页
+    LaunchedEffect(carouselState, pages.size) {
+        snapshotFlow { carouselState.currentItem to carouselState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { (virtualItem, scrolling) ->
+                val clampedReal = (virtualItem - 1).coerceIn(0, pages.lastIndex)
+                if (focusedPage != clampedReal) {
+                    focusedPage = clampedReal
+                    onCurrentPageChange(clampedReal)
+                }
+                if (!scrolling && (virtualItem < firstRealVirtual || virtualItem > lastRealVirtual)) {
+                    carouselState.animateScrollToItem(
+                        item = virtualItem.coerceIn(firstRealVirtual, lastRealVirtual),
+                        animationSpec = motion.defaultSpatialSpec()
+                    )
+                }
+            }
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            // 低门槛轻拨助推：水平轻滑超过 22dp（且为水平主导）若底层轮播未切页，自动平滑切到上一/下一张
+            // 低门槛轻拨助推：水平轻滑超过 22dp（且为水平主导）若底层轮播未切页，自动平滑切到上一/下一张真实页面
             .pointerInput(pages.size) {
-                if (pages.size <= 1) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val startItem = pagerState.currentPage
+                    val startReal = (carouselState.currentItem - 1).coerceIn(0, pages.lastIndex)
                     var totalDx = 0f
                     var totalDy = 0f
                     while (true) {
@@ -130,65 +164,52 @@ internal fun PagedImageStrip(
                     }
                     val dxDp = totalDx / density.density
                     val dyDp = totalDy / density.density
-                    if (abs(dxDp) >= 22f && abs(dxDp) > abs(dyDp) * 1.1f && pagerState.currentPage == startItem) {
-                        val nextPage = if (dxDp < 0f) {
-                            (startItem + 1).coerceAtMost(pages.lastIndex)
+                    val currentReal = (carouselState.currentItem - 1).coerceIn(0, pages.lastIndex)
+                    if (abs(dxDp) >= 22f && abs(dxDp) > abs(dyDp) * 1.1f && currentReal == startReal) {
+                        val nextReal = if (dxDp < 0f) {
+                            (startReal + 1).coerceAtMost(pages.lastIndex)
                         } else {
-                            (startItem - 1).coerceAtLeast(0)
+                            (startReal - 1).coerceAtLeast(0)
                         }
-                        if (nextPage != startItem) {
+                        if (nextReal != startReal) {
                             scope.launch {
-                                pagerState.animateScrollToPage(
-                                    page = nextPage,
+                                carouselState.animateScrollToItem(
+                                    item = nextReal + 1,
                                     animationSpec = motion.defaultSpatialSpec()
                                 )
-                                focusedPage = nextPage
-                                onCurrentPageChange(nextPage)
+                                focusedPage = nextReal
+                                onCurrentPageChange(nextReal)
                             }
                         }
                     }
                 }
             }
     ) {
-        val focusedWidth = if (pages.size == 1) {
-            maxWidth
-        } else {
-            (maxWidth * FOCUSED_PAGE_FRACTION).coerceAtLeast(180.dp)
-        }
-        val horizontalPadding = if (pages.size == 1) {
-            0.dp
-        } else {
-            ((maxWidth - focusedWidth) / 2f).coerceAtLeast(0.dp)
-        }
+        val cardBorder = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.28f))
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            HorizontalPager(
-                state = pagerState,
-                pageSize = PageSize.Fixed(focusedWidth),
-                contentPadding = PaddingValues(horizontal = horizontalPadding),
-                pageSpacing = itemSpacing,
-                modifier = Modifier.fillMaxSize()
-            ) { pageIndex ->
-                val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
-                    .absoluteValue
-                    .coerceIn(0f, 1f)
-                val scale = 0.94f + 0.06f * (1f - pageOffset)
-                val alpha = 0.82f + 0.18f * (1f - pageOffset)
+        HorizontalCenteredHeroCarousel(
+            state = carouselState,
+            modifier = Modifier.fillMaxSize(),
+            itemSpacing = itemSpacing,
+            minSmallItemWidth = 36.dp,
+            maxSmallItemWidth = 52.dp,
+            contentPadding = PaddingValues(horizontal = 6.dp),
+            flingBehavior = CarouselDefaults.singleAdvanceFlingBehavior(state = carouselState)
+        ) { virtualIndex ->
+            if (virtualIndex == 0 || virtualIndex == totalVirtualCount - 1) {
+                // 虚拟首尾占位项：完全透明且不可交互，仅用于维持真实首尾页的居中 Hero 关键线
+                Box(modifier = Modifier.fillMaxSize())
+            } else {
+                val pageIndex = virtualIndex - 1
                 val desc = contentDescription(pageIndex)
                 val isFocused = pageIndex == focusedPage
 
-                Surface(
-                    shape = itemShape,
-                    color = resolvedCardBg,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            this.alpha = alpha
-                        }
-                        .clip(itemShape)
+                        .maskClip(itemShape)
+                        .maskBorder(cardBorder, itemShape)
+                        .background(resolvedCardBg)
                         .testTag("media_carousel_page_$pageIndex")
                         .semantics { if (desc.isNotBlank()) this.contentDescription = desc }
                         .clickable(
@@ -199,8 +220,8 @@ internal fun PagedImageStrip(
                                 onOpen(pageIndex)
                             } else {
                                 scope.launch {
-                                    pagerState.animateScrollToPage(
-                                        page = pageIndex,
+                                    carouselState.animateScrollToItem(
+                                        item = virtualIndex,
                                         animationSpec = motion.defaultSpatialSpec()
                                     )
                                     focusedPage = pageIndex
@@ -209,31 +230,29 @@ internal fun PagedImageStrip(
                             }
                         }
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        image(pageIndex, Modifier.fillMaxSize())
-                    }
+                    image(pageIndex, Modifier.fillMaxSize())
                 }
             }
+        }
 
-            if (showPageDots && pages.size > 1) {
-                PageDots(
-                    current = focusedPage,
-                    count = pages.size,
-                    onSelect = { index ->
-                        scope.launch {
-                            pagerState.animateScrollToPage(
-                                page = index,
-                                animationSpec = motion.defaultSpatialSpec()
-                            )
-                            focusedPage = index
-                            onCurrentPageChange(index)
-                        }
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 20.dp, bottom = 12.dp)
-                )
-            }
+        if (showPageDots) {
+            PageDots(
+                current = focusedPage,
+                count = pages.size,
+                onSelect = { index ->
+                    scope.launch {
+                        carouselState.animateScrollToItem(
+                            item = index + 1,
+                            animationSpec = motion.defaultSpatialSpec()
+                        )
+                        focusedPage = index
+                        onCurrentPageChange(index)
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 20.dp, bottom = 12.dp)
+            )
         }
     }
 }

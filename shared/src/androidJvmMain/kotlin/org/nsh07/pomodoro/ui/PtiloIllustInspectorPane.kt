@@ -210,9 +210,18 @@ internal fun IllustInspectorPane(
         }
     }
 
+    var resolvedType by remember(illust.id) { mutableStateOf(illust.type) }
+    var resolvedTagStrings by remember(illust.id) { mutableStateOf(illust.tags) }
+
     LaunchedEffect(illust.id) {
         pixivUseCases.getIllustrationDetail(illust.id).data?.let { detail ->
             PtiloBookmarkStore.seedServerState(detail.summary.id, detail.summary.isBookmarked)
+            if (detail.summary.type.isNotBlank()) {
+                resolvedType = detail.summary.type
+            }
+            if (detail.summary.tags.isNotEmpty()) {
+                resolvedTagStrings = detail.summary.tags
+            }
             detailTags = detail.summary.tagDetails
             detailCaption = detail.caption
             PtiloArtworkImageManager.updateDetail(illust.id, detail.pageUrls, detail.summary.pageUrls)
@@ -244,7 +253,11 @@ internal fun IllustInspectorPane(
     LaunchedEffect(detailTags, comments, detailCaption) {
         if (translation.state == TranslationDisplayState.Translated) runTranslation()
     }
-    val displayIllust = illust.withTranslatedText(translation)
+    val effectiveIllust = remember(illust, resolvedType, resolvedTagStrings) {
+        if (resolvedType == illust.type && resolvedTagStrings == illust.tags) illust
+        else illust.copy(type = resolvedType, tags = resolvedTagStrings)
+    }
+    val displayIllust = effectiveIllust.withTranslatedText(translation)
     val displayTags = detailTags.map { it.withTranslatedText(translation) }
     val displayComments = comments.map { it.withTranslatedText(translation) }
     val displayCaption = translation.translated(fieldKeyCaption(illust.id), detailCaption)

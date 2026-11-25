@@ -154,24 +154,16 @@ internal fun PtiloDesktopSidebarPulseHub(
                         verticalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 14.dp)
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(badgeShape)
-                                .background(
-                                    if (current.isPriorityInterrupt) colorScheme.primary
-                                    else colorScheme.primaryContainer
-                                )
-                                .clickable { current.onPrimaryAction() }
-                        ) {
-                            Icon(
-                                painterResource(current.icon),
-                                contentDescription = current.title,
-                                tint = if (current.isPriorityInterrupt) colorScheme.onPrimary else colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        RhythmExpressiveShapeBadge(
+                            icon = current.icon,
+                            contentDescription = current.title,
+                            containerColor = if (current.isPriorityInterrupt) colorScheme.primary else colorScheme.primaryContainer,
+                            contentColor = if (current.isPriorityInterrupt) colorScheme.onPrimary else colorScheme.onPrimaryContainer,
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                            seedIndex = current.kind.ordinal,
+                            modifier = Modifier.clickable { current.onPrimaryAction() }
+                        )
 
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -214,16 +206,34 @@ internal fun PtiloDesktopSidebarPulseHub(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
-                            if (current.onDismiss != null) {
-                                IconButton(
-                                    onClick = current.onDismiss,
-                                    modifier = Modifier.size(20.dp)
+                            if (current.onDismiss != null || current.onMuteForSession != null) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        painterResource(Res.drawable.clear),
-                                        contentDescription = "忽略",
-                                        modifier = Modifier.size(12.dp)
-                                    )
+                                    if (current.onMuteForSession != null) {
+                                        IconButton(
+                                            onClick = current.onMuteForSession,
+                                            modifier = Modifier.size(22.dp)
+                                        ) {
+                                            ExpressiveBellDndIcon(
+                                                tint = contentColor.copy(alpha = 0.85f),
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                    if (current.onDismiss != null) {
+                                        IconButton(
+                                            onClick = current.onDismiss,
+                                            modifier = Modifier.size(22.dp)
+                                        ) {
+                                            Icon(
+                                                painterResource(Res.drawable.clear),
+                                                contentDescription = "关闭",
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             } else if (host.carouselCards.size > 1) {
                                 PulseCarouselDots(
@@ -243,23 +253,15 @@ internal fun PtiloDesktopSidebarPulseHub(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(badgeShape)
-                                    .background(
-                                        if (current.isPriorityInterrupt) colorScheme.primary
-                                        else colorScheme.primaryContainer
-                                    )
-                            ) {
-                                Icon(
-                                    painterResource(current.icon),
-                                    contentDescription = null,
-                                    tint = if (current.isPriorityInterrupt) colorScheme.onPrimary else colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            RhythmExpressiveShapeBadge(
+                                icon = current.icon,
+                                contentDescription = null,
+                                containerColor = if (current.isPriorityInterrupt) colorScheme.primary else colorScheme.primaryContainer,
+                                contentColor = if (current.isPriorityInterrupt) colorScheme.onPrimary else colorScheme.onPrimaryContainer,
+                                size = 30.dp,
+                                iconSize = 16.dp,
+                                seedIndex = current.kind.ordinal
+                            )
                             Text(
                                 text = current.title,
                                 style = typography.titleSmall,
@@ -268,6 +270,17 @@ internal fun PtiloDesktopSidebarPulseHub(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
+                            if (current.onMuteForSession != null) {
+                                IconButton(
+                                    onClick = current.onMuteForSession,
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    ExpressiveBellDndIcon(
+                                        tint = contentColor.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
                             if (current.onDismiss != null) {
                                 IconButton(
                                     onClick = current.onDismiss,
@@ -275,7 +288,7 @@ internal fun PtiloDesktopSidebarPulseHub(
                                 ) {
                                     Icon(
                                         painterResource(Res.drawable.clear),
-                                        contentDescription = "忽略",
+                                        contentDescription = "关闭",
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
