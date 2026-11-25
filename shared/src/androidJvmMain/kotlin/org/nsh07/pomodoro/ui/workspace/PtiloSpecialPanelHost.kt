@@ -35,6 +35,7 @@ import org.nsh07.pomodoro.ui.activeDockProfile
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession
 import org.nsh07.pomodoro.ui.resolveDetailLayout
+import org.nsh07.pomodoro.ui.shouldShowQuickReviewBottomBarBubble
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
@@ -163,11 +164,17 @@ internal fun PtiloSpecialPanelHost(
 
     val inFloatingStage = LocalWorkspaceWindowMode.current == WorkspaceWindowMode.FLOATING
     val useOuterFrame = !isPhone && !inFloatingStage
-    val showBottomBarBubble = manager.workspaces.isNotEmpty() &&
-        (isPhone || settings.activeDockProfile.workspaceBubblesInBottomDock)
-    val sharedBottomBubbleSlot: (@Composable () -> Unit)? = if (showBottomBarBubble) {
+    val profile = settings.activeDockProfile
+    val hasWorkspaces = manager.workspaces.isNotEmpty()
+    val sharedBottomBubbleSlot: (@Composable () -> Unit)? = if (
+        hasWorkspaces && (isPhone || profile.workspaceBubblesInBottomDock)
+    ) {
         { PtiloBottomBarWorkspaceChip(manager = manager, settings = settings) }
     } else null
+    // 手机端气泡已放在面板标题栏时，回顾底栏不再重复渲染同一个气泡入口。
+    val quickReviewBottomBubbleSlot = sharedBottomBubbleSlot?.takeIf {
+        shouldShowQuickReviewBottomBarBubble(hasWorkspaces, isPhone, profile)
+    }
 
     Box(
         modifier = Modifier
@@ -251,7 +258,7 @@ internal fun PtiloSpecialPanelHost(
                                         onMinimize = { manager.collapseToFeed() },
                                         onClose = { manager.dismissWorkspace(workspace.workspaceId) },
                                         topBarTrailingSlot = if (!inFloatingStage) sharedBottomBubbleSlot else null,
-                                        bottomBarTrailingSlot = sharedBottomBubbleSlot
+                                        bottomBarTrailingSlot = quickReviewBottomBubbleSlot
                                     )
                                 }
                             }

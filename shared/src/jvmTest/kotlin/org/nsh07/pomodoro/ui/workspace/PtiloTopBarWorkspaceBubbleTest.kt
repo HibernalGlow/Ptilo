@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.shouldHideDockForExpandedBubbles
+import org.nsh07.pomodoro.ui.shouldShowQuickReviewBottomBarBubble
 import org.ptilo.core.domain.DockProfile
 import org.ptilo.core.domain.MobileBubblePlacement
 import kotlin.test.Test
@@ -73,6 +74,23 @@ class PtiloTopBarWorkspaceBubbleTest {
                 isPhone = true
             )
         )
+    }
+
+    @Test
+    fun quickReviewBottomBubble_hiddenOnPhoneWhenBubbleLivesInTopBar() {
+        val topBar = DockProfile(mobileBubblePlacement = MobileBubblePlacement.IN_TOP_BAR)
+        assertFalse(shouldShowQuickReviewBottomBarBubble(true, true, topBar))
+        assertFalse(shouldShowQuickReviewBottomBarBubble(false, true, topBar))
+
+        // 另外两种手机放置方式仍保留回顾底栏里的气泡入口，行为不变。
+        assertTrue(shouldShowQuickReviewBottomBarBubble(true, true, DockProfile(mobileBubblePlacement = MobileBubblePlacement.IN_BOTTOM_DOCK)))
+        assertTrue(shouldShowQuickReviewBottomBarBubble(true, true, DockProfile(mobileBubblePlacement = MobileBubblePlacement.FLOATING_ABOVE_DOCK)))
+    }
+
+    @Test
+    fun quickReviewBottomBubble_desktopFollowsBottomDockSetting() {
+        assertTrue(shouldShowQuickReviewBottomBarBubble(true, false, DockProfile(workspaceBubblesInBottomDock = true)))
+        assertFalse(shouldShowQuickReviewBottomBarBubble(true, false, DockProfile(workspaceBubblesInBottomDock = false)))
     }
 
     @Test
