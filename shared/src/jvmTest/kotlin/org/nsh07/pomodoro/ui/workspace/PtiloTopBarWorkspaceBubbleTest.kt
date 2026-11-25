@@ -215,4 +215,26 @@ class PtiloTopBarWorkspaceBubbleTest {
         assertTrue(manager.isWorkspaceFocused)
         assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
     }
+
+    @Test
+    fun topBarBubbleOwnership_yieldsToOverlayWhenWorkspaceIsFocused() {
+        // 主信息流未聚焦工作区时，标题栏模式由主顶栏原地接管气泡展开
+        assertTrue(
+            shouldTopBarHandleExpandedBubble(
+                isPhone = true,
+                placement = MobileBubblePlacement.IN_TOP_BAR,
+                hideCollapsedPhoneBubble = true,
+                isWorkspaceFocused = false
+            )
+        )
+        // 进入回顾/搜索等全屏工作区后，主顶栏被遮挡，必须交由 zIndex(23) 气泡浮层展开
+        assertFalse(
+            shouldTopBarHandleExpandedBubble(
+                isPhone = true,
+                placement = MobileBubblePlacement.IN_TOP_BAR,
+                hideCollapsedPhoneBubble = true,
+                isWorkspaceFocused = true
+            )
+        )
+    }
 }

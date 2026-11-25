@@ -85,6 +85,16 @@ import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.clear
 import kotlin.math.roundToInt
 
+internal fun shouldTopBarHandleExpandedBubble(
+    isPhone: Boolean,
+    placement: MobileBubblePlacement,
+    hideCollapsedPhoneBubble: Boolean,
+    isWorkspaceFocused: Boolean
+): Boolean = isPhone &&
+    placement == MobileBubblePlacement.IN_TOP_BAR &&
+    hideCollapsedPhoneBubble &&
+    !isWorkspaceFocused
+
 /**
  * Workspace Bubble Bar 浮层：
  * - 桌面/平板启用左侧栏（[hasSideRail] = true）时，平时收纳在左侧栏内；仅当展开悬浮态时浮出在**侧栏右侧旁边**（BottomStart）；
@@ -121,9 +131,14 @@ fun PtiloWorkspaceBubbleBarOverlay(
     // 手机端配置为标题栏气泡时，展开由顶栏原地接管，底栏不弹出。
     val mergeInBottomBar = settings.activeDockProfile.workspaceBubblesInBottomDock
     val inTopBarMode = isPhone && settings.activeDockProfile.mobileBubblePlacement == MobileBubblePlacement.IN_TOP_BAR
-    // 仅当顶栏实际接管气泡（手机悬浮胶囊被抑制）时，才跳过底部浮层展开；
-    // 详情页弹窗遮盖顶栏或顶栏折叠时，由底部浮层接管展开态，避免顶栏与底栏同时展开。
-    val topBarHandlesBubble = inTopBarMode && hideCollapsedPhoneBubble
+    // 仅当顶栏实际接管气泡（手机悬浮胶囊被抑制且当前未处于全屏工作区覆盖主顶栏）时，才跳过底部浮层展开；
+    // 全屏工作区聚焦、详情页弹窗遮盖顶栏或顶栏折叠时，由底部浮层（zIndex=23）接管展开态，避免点击气泡按钮无响应。
+    val topBarHandlesBubble = shouldTopBarHandleExpandedBubble(
+        isPhone = isPhone,
+        placement = settings.activeDockProfile.mobileBubblePlacement,
+        hideCollapsedPhoneBubble = hideCollapsedPhoneBubble,
+        isWorkspaceFocused = manager.isWorkspaceFocused
+    )
     val isBarExpanded = hasWorkspaces && manager.barState == BubbleBarVisualState.EXPANDED && !topBarHandlesBubble
     val isToolsOnlyExpanded = !hasWorkspaces && hasCollapsedTools && topBarToolsExpanded
     val showCollapsedPhoneBubble = isPhone && !hideCollapsedPhoneBubble
