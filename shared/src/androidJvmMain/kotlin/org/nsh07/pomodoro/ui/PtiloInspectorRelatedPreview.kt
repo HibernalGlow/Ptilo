@@ -59,20 +59,24 @@ internal fun inspectorRelatedTiles(
     widthDp: Float,
     heightDp: Float,
     itemCount: Int,
-    expanded: Boolean = false
+    expanded: Boolean = false,
+    preferLargerTiles: Boolean = false
 ): InspectorRelatedTiles {
-    val safeWidth = widthDp.coerceAtLeast(MIN_THUMBNAIL_SIZE)
-    val columns = floor((safeWidth + THUMBNAIL_GAP) / (MIN_THUMBNAIL_SIZE + THUMBNAIL_GAP)).toInt().coerceIn(1, 5)
+    val minTile = if (preferLargerTiles) 86f else MIN_THUMBNAIL_SIZE
+    val maxCols = if (preferLargerTiles) 3 else 5
+    val maxExpandedSize = if (preferLargerTiles) 136f else EXPANDED_MAX_THUMBNAIL_SIZE
+    val safeWidth = widthDp.coerceAtLeast(minTile)
+    val columns = floor((safeWidth + THUMBNAIL_GAP) / (minTile + THUMBNAIL_GAP)).toInt().coerceIn(1, maxCols)
     val sizeFromWidth = (safeWidth - (columns - 1) * THUMBNAIL_GAP) / columns
     return if (!expanded) {
         val maxSingleRowSize = minOf(
-            SINGLE_ROW_MAX_THUMBNAIL_SIZE,
-            heightDp.coerceAtLeast(MIN_THUMBNAIL_SIZE)
+            if (preferLargerTiles) 96f else SINGLE_ROW_MAX_THUMBNAIL_SIZE,
+            heightDp.coerceAtLeast(minTile)
         )
-        val size = minOf(sizeFromWidth, maxSingleRowSize).coerceAtLeast(MIN_THUMBNAIL_SIZE)
+        val size = minOf(sizeFromWidth, maxSingleRowSize).coerceAtLeast(minTile)
         InspectorRelatedTiles(columns = columns, rows = 1, sizeDp = size)
     } else {
-        val size = sizeFromWidth.coerceIn(MIN_THUMBNAIL_SIZE, EXPANDED_MAX_THUMBNAIL_SIZE)
+        val size = sizeFromWidth.coerceIn(minTile, maxExpandedSize)
         val rowsByCount = ceil(itemCount.coerceAtLeast(1).toFloat() / columns).toInt().coerceAtLeast(1)
         val rowsByHeight = floor((heightDp + THUMBNAIL_GAP) / (size + THUMBNAIL_GAP)).toInt().coerceAtLeast(1)
         val rows = minOf(rowsByCount, rowsByHeight)
@@ -89,12 +93,14 @@ internal fun InspectorRelatedPreview(
     onSelect: (IllustSummaryDto) -> Unit,
     onRetry: () -> Unit,
     showTitle: Boolean = true,
-    initialExpanded: Boolean = false
+    initialExpanded: Boolean = false,
+    preferLargerTiles: Boolean = false
 ) {
     if (items.isNotEmpty()) {
-        InspectorRelatedPreviewContent(items, availableHeight, onSelect, showTitle, initialExpanded) { work ->
+        InspectorRelatedPreviewContent(items, availableHeight, onSelect, showTitle, initialExpanded, preferLargerTiles) { work ->
             PtiloAsyncImage(
-                work.previewUrl, settings, contentDescription = null, contentScale = ContentScale.Fit,
+                work.previewUrl, settings, contentDescription = null,
+                contentScale = if (preferLargerTiles) ContentScale.Crop else ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(), backgroundColor = Color.Transparent
             )
         }
@@ -116,6 +122,7 @@ internal fun InspectorRelatedPreviewContent(
     onSelect: (IllustSummaryDto) -> Unit,
     showTitle: Boolean = true,
     initialExpanded: Boolean = false,
+    preferLargerTiles: Boolean = false,
     image: @Composable (IllustSummaryDto) -> Unit
 ) {
     var expanded by remember(items.firstOrNull()?.id, items.size, initialExpanded) {
@@ -132,7 +139,8 @@ internal fun InspectorRelatedPreviewContent(
             widthDp = maxWidth.value,
             heightDp = availableHeight.value - titleHeight,
             itemCount = items.size,
-            expanded = expanded
+            expanded = expanded,
+            preferLargerTiles = preferLargerTiles
         )
         val canExpand = items.size > plan.columns || expanded
 

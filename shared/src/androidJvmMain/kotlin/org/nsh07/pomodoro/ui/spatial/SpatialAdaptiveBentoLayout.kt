@@ -108,7 +108,8 @@ internal fun SpatialFramelessBentoHeader(
 }
 
 /**
- * 方案 A（左右翼三栏便当）左翼：无外层大矩形，直接将「作者操作卡 + 标签卡 + 元数据卡」作为独立浮卡排列。
+ * 方案 A（左右翼三栏便当）左翼：无外层大矩形，将「作者操作 + 标签 + 元数据 + 画师更多作品」
+ * 错开承接高内容量模块，自然填满左翼下方剩余空间。
  */
 @Composable
 internal fun SpatialFlankingLeftWing(
@@ -116,6 +117,7 @@ internal fun SpatialFlankingLeftWing(
     heroBlock: @Composable () -> Unit,
     tagsBlock: @Composable () -> Unit,
     metadataBlock: @Composable () -> Unit,
+    artistWorksBlock: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -128,11 +130,13 @@ internal fun SpatialFlankingLeftWing(
         heroBlock()
         tagsBlock()
         metadataBlock()
+        artistWorksBlock()
     }
 }
 
 /**
- * 方案 A（左右翼三栏便当）右翼：无外层大矩形，放置轻控制条 + 「评论/AI + 画师更多作品 + 相关推荐」。
+ * 方案 A（左右翼三栏便当）右翼：无外层大矩形，放置轻控制条 + 「多条可滚动评论列表 + 大尺寸相关作品推荐」，
+ * 与左翼的「画师更多作品」错开分列，两边都有充裕的展示与呼吸空间。
  */
 @Composable
 internal fun SpatialFlankingRightWing(
@@ -144,7 +148,6 @@ internal fun SpatialFlankingRightWing(
     onToggleCollapse: () -> Unit,
     onClose: () -> Unit,
     commentsBlock: @Composable () -> Unit,
-    artistWorksBlock: @Composable () -> Unit,
     relatedBlock: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -165,7 +168,6 @@ internal fun SpatialFlankingRightWing(
             onClose = onClose
         )
         commentsBlock()
-        artistWorksBlock()
         relatedBlock()
     }
 }
@@ -219,7 +221,7 @@ internal fun SpatialDualColumnRightBento(
         ) {
             Column(
                 modifier = Modifier
-                    .weight(0.47f)
+                    .weight(0.48f)
                     .fillMaxHeight()
                     .verticalScroll(leftColScrollState),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -227,16 +229,16 @@ internal fun SpatialDualColumnRightBento(
                 heroBlock()
                 tagsBlock()
                 metadataBlock()
+                artistWorksBlock()
             }
             Column(
                 modifier = Modifier
-                    .weight(0.53f)
+                    .weight(0.52f)
                     .fillMaxHeight()
                     .verticalScroll(rightColScrollState),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 commentsBlock()
-                artistWorksBlock()
                 relatedBlock()
             }
         }

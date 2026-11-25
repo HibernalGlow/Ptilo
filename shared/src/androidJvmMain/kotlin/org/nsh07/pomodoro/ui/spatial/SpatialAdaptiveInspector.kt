@@ -712,8 +712,21 @@ internal fun SpatialAdaptiveInspector(
                 val sideTagsBlock: @Composable () -> Unit = {
                     SpatialBentoCard { PtiloSelectionContainer { InspectorTagsModule(illust, detailTags, onTagClick, initialExpanded = true) } }
                 }
+                val isSpaciousBento = geom.bentoTopology == SpatialBentoTopology.FLANKING_THREE_COLUMN ||
+                    geom.bentoTopology == SpatialBentoTopology.LEFT_HERO_DUAL_BENTO
                 val sideCommentsBlock: @Composable () -> Unit = {
-                    SpatialBentoCard { PtiloSelectionContainer { InspectorCommentStrip(comments, commentsStatus, settings, onOpenComments) } }
+                    SpatialBentoCard {
+                        PtiloSelectionContainer {
+                            InspectorCommentStrip(
+                                comments = comments,
+                                status = commentsStatus,
+                                settings = settings,
+                                onOpenComments = onOpenComments,
+                                expandedList = isSpaciousBento,
+                                maxListHeight = if (geom.bentoTopology == SpatialBentoTopology.FLANKING_THREE_COLUMN) 260.dp else 220.dp
+                            )
+                        }
+                    }
                 }
                 val sideArtistWorksBlock: @Composable () -> Unit = {
                     if (pixivUseCases != null) {
@@ -722,7 +735,8 @@ internal fun SpatialAdaptiveInspector(
                                 SpatialArtistWorksStrip(
                                     authorName = illust.authorName, works = artistState.works, status = artistState.status,
                                     settings = settings, onSelectWork = onSelectRelated, onOpenArtist = onOpenArtist,
-                                    onRetry = artistState.onRetryWorks
+                                    onRetry = artistState.onRetryWorks,
+                                    gridMode = isSpaciousBento
                                 )
                             }
                         }
@@ -733,8 +747,10 @@ internal fun SpatialAdaptiveInspector(
                         PtiloDisableSelection {
                             InspectorRelatedPreview(
                                 items = relatedItems, status = relatedStatus, settings = settings,
-                                availableHeight = 280.dp, onSelect = onSelectRelated, onRetry = onRetryRelated,
-                                showTitle = true, initialExpanded = true
+                                availableHeight = if (isSpaciousBento) 440.dp else 280.dp,
+                                onSelect = onSelectRelated, onRetry = onRetryRelated,
+                                showTitle = true, initialExpanded = true,
+                                preferLargerTiles = isSpaciousBento
                             )
                         }
                     }
@@ -754,7 +770,7 @@ internal fun SpatialAdaptiveInspector(
                     }
                 } else null
 
-                // 方案 A 左翼（三栏翼式便当）
+                // 方案 A 左翼（三栏翼式便当：作者操作 + 标签 + 元数据 + 画师更多作品）
                 if (geom.bentoTopology == SpatialBentoTopology.FLANKING_THREE_COLUMN && geom.leftWingPanelRect.width > 2f) {
                     Box(
                         modifier = Modifier
@@ -765,7 +781,8 @@ internal fun SpatialAdaptiveInspector(
                             scrollState = leftWingScrollState,
                             heroBlock = sideHeroBlock,
                             tagsBlock = sideTagsBlock,
-                            metadataBlock = sideMetadataBlock
+                            metadataBlock = sideMetadataBlock,
+                            artistWorksBlock = sideArtistWorksBlock
                         )
                     }
                 }
@@ -789,7 +806,6 @@ internal fun SpatialAdaptiveInspector(
                                     onToggleCollapse = { scope.launch { expandX.animateTo(1f, spatialSpec) } },
                                     onClose = onClose,
                                     commentsBlock = sideCommentsBlock,
-                                    artistWorksBlock = sideArtistWorksBlock,
                                     relatedBlock = sideRelatedBlock
                                 )
                             }
