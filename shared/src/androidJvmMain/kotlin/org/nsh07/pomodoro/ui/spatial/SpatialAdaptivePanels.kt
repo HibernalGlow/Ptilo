@@ -367,10 +367,11 @@ internal fun SpatialArtistWorksStrip(
     settings: PtiloSettings,
     onSelectWork: (IllustSummaryDto) -> Unit,
     onOpenArtist: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    gridMode: Boolean = false
 ) {
     if (status == InspectorLoadStatus.Ready && works.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DetailSectionHeader(
             title = if (authorName.isNotBlank()) "$authorName 的更多作品" else "画师更多作品",
             badgeText = if (works.isNotEmpty()) "${works.size}" else "…",
@@ -386,6 +387,40 @@ internal fun SpatialArtistWorksStrip(
             }
         )
         when {
+            works.isNotEmpty() && gridMode -> {
+                val columns = 3
+                val displayWorks = works.take(9)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    displayWorks.chunked(columns).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { work ->
+                                Surface(
+                                    onClick = { onSelectWork(work) },
+                                    shape = shapes.medium,
+                                    color = colorScheme.surfaceContainerHighest,
+                                    modifier = Modifier.weight(1f).height(94.dp)
+                                ) {
+                                    Box(Modifier.fillMaxSize().padding(3.dp).clip(shapes.small)) {
+                                        PtiloAsyncImage(
+                                            url = work.previewUrl,
+                                            settings = settings,
+                                            contentDescription = work.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(columns - rowItems.size) {
+                                Box(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
             works.isNotEmpty() -> {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
