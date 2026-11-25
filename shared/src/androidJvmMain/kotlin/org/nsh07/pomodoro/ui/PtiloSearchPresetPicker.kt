@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -51,6 +52,7 @@ import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.edit
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.menu
+import tomato.shared.generated.resources.open_in_browser
 import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
 
@@ -437,6 +439,7 @@ internal fun LocalRankingPresetStrip(
     windowTier: PtiloWindowTier = PtiloWindowTier.DESKTOP,
     accountId: Long? = null,
     onOpenRecall: ((RecallSessionRequest) -> Unit)? = null,
+    onPopOutToBubble: (() -> Unit)? = null,
 ) {
     val motion = motionScheme
     val haptic = LocalHapticFeedback.current
@@ -578,6 +581,21 @@ internal fun LocalRankingPresetStrip(
                         contentColor = colorScheme.onPrimaryContainer,
                         morphGroupKey = "ranking_preset_actions",
                         morphIndex = actionIdx++
+                    )
+                }
+                if (onPopOutToBubble != null) {
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.open_in_browser,
+                        contentDescription = "在气泡中打开",
+                        tooltipText = "在气泡中打开",
+                        onClick = onPopOutToBubble,
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        containerColor = colorScheme.surfaceContainerHigh,
+                        contentColor = colorScheme.onSurfaceVariant,
+                        morphGroupKey = "ranking_preset_actions",
+                        morphIndex = actionIdx++,
+                        modifier = Modifier.testTag("special_panel_pop_out_bubble")
                     )
                 }
                 if (presets.size > 1) {
@@ -772,7 +790,8 @@ private fun LocalRankingPresetStripPreview() {
                     onOverwritePreset = {},
                     windowTier = PtiloWindowTier.PHONE,
                     accountId = 10001L,
-                    onOpenRecall = {}
+                    onOpenRecall = {},
+                    onPopOutToBubble = {}
                 )
             }
         }
