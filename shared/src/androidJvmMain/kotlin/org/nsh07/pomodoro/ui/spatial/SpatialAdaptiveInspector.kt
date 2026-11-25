@@ -85,8 +85,6 @@ import org.nsh07.pomodoro.ui.InspectorTagsModule
 // import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarBar
 // import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarOverlay
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
-import org.nsh07.pomodoro.ui.PtiloThumbnailBarCustomizeDialog
-import org.nsh07.pomodoro.ui.ViewerPageThumbsDialog
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import org.ptilo.core.application.PixivUseCases
@@ -176,6 +174,7 @@ internal fun SpatialAdaptiveInspector(
     val expandX = remember(illust.id) { Animatable(0f) }
     val expandY = remember(illust.id) { Animatable(0f) }
     val flipProgress = remember(illust.id) { Animatable(0f) }
+    val viewerSwipeProgress = remember(illust.id) { Animatable(0f) }
 
     val leftResidualInteraction = remember { MutableInteractionSource() }
     val leftHovered by leftResidualInteraction.collectIsHoveredAsState()
@@ -198,10 +197,7 @@ internal fun SpatialAdaptiveInspector(
         scope.launch { flipProgress.animateTo(0f, spatialSpec) }
     }
 
-    fun collapseYAndFlip() {
-        scope.launch { expandY.animateTo(0f, spatialSpec) }
-        scope.launch { flipProgress.animateTo(0f, spatialSpec) }
-    }
+
 
     fun toggleFlipToThumbnail() {
         val target = if (flipProgress.value > 0.5f || expandY.value > 0.8f) 0f else 1f
@@ -332,7 +328,8 @@ internal fun SpatialAdaptiveInspector(
                                             expandX = expandX.value,
                                             expandY = expandY.value,
                                             flipProgress = flipProgress.value,
-                                            startedAboveBottomPanel = startedAboveBottomPanel
+                                            startedAboveBottomPanel = startedAboveBottomPanel,
+                                            canRightSwipeOpenViewer = latestGeom.canRightSwipeOpenViewer
                                         )
                                     }
                                 }
@@ -354,10 +351,13 @@ internal fun SpatialAdaptiveInspector(
                                         }
                                         SpatialAxisLock.FLIP_FOLD -> {
                                             val span = (canvasH * 0.30f).coerceAtLeast(150f)
-                                            // 未翻折时向下拉推进翻折；已翻折后在底栏顶部向下拉则反向收起回原图
                                             val sign = if (startFlip > 0.5f && !startedAboveBottomPanel) -1f else 1f
                                             val next = (flipProgress.value + sign * dyDp / span).coerceIn(0f, 1f)
                                             scope.launch { flipProgress.snapTo(next) }
+                                        }
+                                        SpatialAxisLock.OPEN_VIEWER -> {
+                                            val next = (viewerSwipeProgress.value + dxDp / 135f).coerceIn(0f, 1f)
+                                            scope.launch { viewerSwipeProgress.snapTo(next) }
                                         }
                                         SpatialAxisLock.NONE -> Unit
                                     }
@@ -391,6 +391,13 @@ internal fun SpatialAdaptiveInspector(
                                         wasFlipped = startFlip > 0.5f
                                     )
                                     scope.launch { flipProgress.animateTo(target, spatialSpec) }
+                                }
+                                SpatialAxisLock.OPEN_VIEWER -> {
+                                    val trigger = SpatialAdaptiveEngine.shouldTriggerOpenViewer(viewerSwipeProgress.value, (lastDx / density.density) / 20f)
+                                    scope.launch {
+                                        if (trigger) { viewerSwipeProgress.snapTo(0f); onOpenViewer(urls, latestPageIndex) }
+                                        else viewerSwipeProgress.animateTo(0f, fastSpatialSpec)
+                                    }
                                 }
                                 SpatialAxisLock.NONE -> Unit
                             }
@@ -572,7 +579,11 @@ internal fun SpatialAdaptiveInspector(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = if (expandX.value < 0.1f) "右滑作者 ›" else "‹ 左滑收起",
+                                    text = when {
+                                        expandX.value >= 0.1f -> "‹ 左滑收起"
+                                        geom.canRightSwipeOpenViewer -> "右滑进阅读器 ›"
+                                        else -> "右滑作者 ›"
+                                    },
                                     style = typography.labelSmall,
                                     color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                                 )
@@ -909,6 +920,7 @@ internal fun SpatialAdaptiveInspector(
                     )
                 }
 
+                SpatialRightSwipeViewerCue(viewerSwipeProgress.value, Modifier.align(Alignment.CenterStart))
                 // 层 7：宽屏双栏收起侧栏后的右侧一键展开胶囊 + 非双栏态桌面右上角控制
                 if (geom.isSideFirstLayout && expandX.value > 0.5f) {
                     Surface(
@@ -964,24 +976,15 @@ internal fun SpatialAdaptiveInspector(
         // LocalDetailSpotlightToolbarBar.current?.invoke()
     }
 
-    if (showAllPagesGallery && urls.size > 1) {
-        ViewerPageThumbsDialog(
-            urls = urls,
-            currentIndex = activePageIndex,
-            settings = settings,
-            onSelectPage = { idx ->
-                onSelectPage(idx)
-                showAllPagesGallery = false
-            },
-            onDismiss = { showAllPagesGallery = false }
-        )
-    }
-
-    if (showThumbnailCustomizeDialog) {
-        PtiloThumbnailBarCustomizeDialog(
-            settings = settings,
-            onUpdateSettings = onUpdateSettings,
-            onDismiss = { showThumbnailCustomizeDialog = false }
-        )
-    }
+    SpatialAdaptiveInspectorDialogs(
+        showAllPagesGallery = showAllPagesGallery,
+        urls = urls,
+        activePageIndex = activePageIndex,
+        settings = settings,
+        onSelectPage = onSelectPage,
+        onDismissGallery = { showAllPagesGallery = false },
+        showThumbnailCustomizeDialog = showThumbnailCustomizeDialog,
+        onUpdateSettings = onUpdateSettings,
+        onDismissCustomize = { showThumbnailCustomizeDialog = false }
+    )
 }
