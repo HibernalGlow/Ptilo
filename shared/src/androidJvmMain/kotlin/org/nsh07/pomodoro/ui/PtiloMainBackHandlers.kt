@@ -32,11 +32,10 @@ internal fun PtiloMainBackHandlers(
 ) {
     val strings = LocalPtiloStrings.current
     val isInMeSub = activeTab == PtiloTab.ME && meSubDest != MeSubDestination.ROOT
-    val isInTopBarPage = (activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.DOWNLOADS || activeTab == PtiloTab.SETTINGS) &&
-        activeTab !in visibleTabs
+    val isInTopBarPage = isQuickTopBarTab(activeTab, visibleTabs)
 
     PtiloPlatformBackHandler(
-        enabled = isInTopBarPage && !hasNestedSubPage,
+        enabled = isInTopBarPage && !hasNestedSubPage && !hasModalOverlay,
         predictiveEnabled = settings.predictiveBackEnabled,
         onBack = onPopQuickTopBarPage
     )

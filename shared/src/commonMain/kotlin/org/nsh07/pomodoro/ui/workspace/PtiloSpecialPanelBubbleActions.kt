@@ -113,18 +113,23 @@ fun PtiloKeepAliveTabSlot(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Box(
-        modifier = modifier.layout { measurable, constraints ->
-            if (!visible) {
-                layout(0, 0) {}
-            } else {
-                val placeable = measurable.measure(constraints)
-                layout(placeable.width, placeable.height) {
-                    placeable.place(0, 0)
+    val parentActive = LocalWorkspaceActive.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalWorkspaceActive provides (parentActive && visible)
+    ) {
+        Box(
+            modifier = modifier.layout { measurable, constraints ->
+                if (!visible) {
+                    layout(0, 0) {}
+                } else {
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) {
+                        placeable.place(0, 0)
+                    }
                 }
             }
+        ) {
+            content()
         }
-    ) {
-        content()
     }
 }

@@ -266,6 +266,49 @@ class WorkspaceReturnNavigationTest {
     }
 
     @Test
+    fun backFromArtistOpenedInsideQuickReviewReturnsToQuickReviewBeforeFeed() {
+        val manager = WorkspaceManager()
+        val review = manager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW)
+        manager.openSpecialPanelWork(review.workspaceId, work(701L))
+        val artist = manager.openArtist(42L, "回顾中点开的画师")
+        manager.openArtworkInWorkspace(artist.workspaceId, work(702L))
+
+        // 1. 先关闭画师气泡内作品详情，留在画师工作区
+        manager.navigateBackInWorkspace()
+        assertFocused(manager, artist.workspaceId)
+        assertNull(manager.activeWorkspace?.activeWork)
+
+        // 2. 再返回：退回到打开它的「快速回顾」气泡，而不是直接跳回主信息流
+        manager.navigateBackInWorkspace()
+        assertFocused(manager, review.workspaceId)
+        assertEquals(701L, manager.activeWorkspace?.specialPanelWork?.id)
+
+        // 3. 再返回：关闭「快速回顾」内的作品详情，留在快速回顾列表
+        manager.navigateBackInWorkspace()
+        assertFocused(manager, review.workspaceId)
+        assertNull(manager.activeWorkspace?.specialPanelWork)
+
+        // 4. 再返回：收起回主信息流
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.isWorkspaceFocused)
+    }
+
+    @Test
+    fun backFromNestedSpecialPanelReturnsToPreviousWorkspaceWithoutLooping() {
+        val manager = WorkspaceManager()
+        val review = manager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW)
+        val search = manager.openSpecialPanel(SpecialPanelKind.SEARCH)
+
+        manager.navigateBackInWorkspace()
+        assertFocused(manager, review.workspaceId)
+
+        // 再次返回直接回到主信息流，不会再跳回 search 形成循环
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.isWorkspaceFocused)
+        assertEquals(2, manager.workspaces.size)
+    }
+
+    @Test
     fun reusedNovelUsesItsLatestOpeningOrigin() {
         val manager = WorkspaceManager()
         val novel = manager.openNovel(1L, accountId = 10L)
