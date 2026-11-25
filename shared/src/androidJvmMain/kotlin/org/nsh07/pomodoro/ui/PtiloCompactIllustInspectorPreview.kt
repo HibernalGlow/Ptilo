@@ -179,7 +179,7 @@ private fun CompactInspectorPreview(
                         onSelect = {},
                         showTitle = showTitle
                     ) { related -> SyntheticArtwork(related, Modifier.fillMaxSize()) }
-                    InspectorCommentStrip(compactPreviewComments, InspectorLoadStatus.Ready, settings) {}
+                    InspectorCommentStrip(compactPreviewComments, InspectorLoadStatus.Ready, settings, onOpenComments = { _ -> })
                 }
             )
         }
