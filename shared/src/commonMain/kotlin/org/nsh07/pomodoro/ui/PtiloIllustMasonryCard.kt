@@ -313,16 +313,28 @@ internal fun PtiloIllustMasonryCard(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(if (isTightCard) 2.dp else 3.dp)
                             ) {
+                                val allowTwoTagLines = !isTightCard && containerHeight >= 220.dp
+                                val maxOverlayTitleLines = when {
+                                    isTightCard -> 1
+                                    containerHeight < 250.dp -> 1
+                                    containerHeight < 300.dp -> 2
+                                    else -> 3
+                                }
                                 PtiloCardTitle(
                                     illust = illust,
                                     information = information,
                                     color = Color.White,
-                                    maxLines = if (isTightCard) 1 else 3
+                                    maxLines = maxOverlayTitleLines
                                 )
                                 // 确保安全可视距离：紧凑横向卡仅在高度充裕且有余量时才展示紧凑标签，高度吃紧时优先将画面净空还给插画
                                 val showOverlayTags = information.showTags && (!isTightCard || containerHeight >= 165.dp)
                                 if (showOverlayTags) {
-                                    PtiloCardTags(illust, Color.White, compact = isTightCard)
+                                    PtiloCardTags(
+                                        illust = illust,
+                                        color = Color.White,
+                                        compact = isTightCard,
+                                        maxLines = if (allowTwoTagLines) 2 else 1
+                                    )
                                 }
                                 if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
                                     PtiloArtistIdentityRow(

@@ -18,6 +18,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -25,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -273,9 +276,10 @@ internal fun PtiloArtistStateAvatar(
 }
 
 /**
- * 瀑布流单行标签条（MD3E 形状与语义高亮）：
+ * 瀑布流自适应标签条（MD3E 形状与语义高亮）：
  * - 按 收藏标签 > 仅屏蔽标签 > 普通标签 排序；收藏且屏蔽的标签保留警示样式
- * - 根据卡片宽度自动展示 2~3 个标签 + `+N` 原地弹出全部标签与快捷收藏/屏蔽操作
+ * - 默认支持动态 1~2 行换行（空间够时 1 行展示，挤满时自动换到第 2 行），紧凑卡保持 1 行；
+ * - 溢出时为 `+N` 徽章预留精确宽度，确保单行完整显示不被挤扁或折断。
  */
 @Composable
 internal fun PtiloExpressiveCardTags(
@@ -283,6 +287,7 @@ internal fun PtiloExpressiveCardTags(
     overlay: Boolean = false,
     onSearchTag: ((String) -> Unit)? = null,
     compact: Boolean = false,
+    maxLines: Int = if (compact) 1 else 2,
     modifier: Modifier = Modifier
 ) {
     val mutedTags by PtiloMuteStore.mutedTags.collectAsState()
@@ -301,40 +306,131 @@ internal fun PtiloExpressiveCardTags(
     var showAllPopover by remember(illust.id) { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val maxVisible = if (compact) 1 else if (maxWidth < 210.dp) 2 else 3
-        val visibleTags = classified.take(maxVisible)
-        val overflowCount = (classified.size - visibleTags.size).coerceAtLeast(0)
-        val chipMaxWidth = if (compact) (maxWidth * 0.40f).coerceIn(52.dp, 108.dp) else (maxWidth * 0.46f).coerceIn(64.dp, 136.dp)
+        val effectiveMaxLines = maxLines.coerceAtLeast(1)
+        val rawChipMaxWidth = if (effectiveMaxLines == 1) {
+            (maxWidth * 0.56f).coerceIn(52.dp, 112.dp)
+        } else {
+            (maxWidth * 0.72f).coerceIn(56.dp, 148.dp)
+        }
+        val chipMaxWidth = minOf(maxWidth, rawChipMaxWidth).coerceAtLeast(1.dp)
+        val candidates = remember(classified) { classified.take(10) }
 
-        Box {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                visibleTags.forEach { tag ->
-                    PtiloTagPill(
-                        tag = tag,
-                        overlay = overlay,
-                        maxChipWidth = chipMaxWidth,
-                        favoriteSource = favoriteSource,
-                        onClick = onSearchTag?.let { search -> { search(tag.name) } }
-                    )
-                }
-                if (overflowCount > 0) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (overlay) Color.White.copy(alpha = 0.22f) else colorScheme.surfaceContainerHighest,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { showAllPopover = true }
-                    ) {
-                        Text(
-                            text = "+$overflowCount",
-                            style = typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                            color = if (overlay) Color.White else colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            SubcomposeLayout(modifier = Modifier.fillMaxWidth()) { constraints ->
+                val maxW = constraints.maxWidth
+                if (maxW <= 0) {
+                    layout(0, 0) {}
+                } else {
+                    val hGapPx = 4.dp.roundToPx()
+                    val vGapPx = 4.dp.roundToPx()
+                    val chipMaxPx = chipMaxWidth.roundToPx().coerceIn(1, maxW)
+                    val chipConstraint = Constraints(minWidth = 0, maxWidth = chipMaxPx, minHeight = 0, maxHeight = constraints.maxHeight)
+                    val badgeConstraint = Constraints(minWidth = 0, maxWidth = maxW, minHeight = 0, maxHeight = constraints.maxHeight)
+
+                    val tagPlaceables = candidates.mapIndexed { idx, tag ->
+                        subcompose("tag_$idx") {
+                            PtiloTagPill(
+                                tag = tag,
+                                overlay = overlay,
+                                maxChipWidth = chipMaxWidth,
+                                favoriteSource = favoriteSource,
+                                onClick = onSearchTag?.let { search -> { search(tag.name) } }
+                            )
+                        }.first().measure(chipConstraint)
+                    }
+
+                    val rowIndices = mutableListOf(mutableListOf<Int>())
+                    val rowWidths = mutableListOf(0)
+                    var placedCount = 0
+                    for (idx in tagPlaceables.indices) {
+                        val w = tagPlaceables[idx].width
+                        val curRow = rowIndices.last()
+                        val curW = rowWidths.last()
+                        if (curRow.isEmpty()) {
+                            curRow.add(idx)
+                            rowWidths[rowWidths.lastIndex] = w
+                            placedCount++
+                        } else if (curW + hGapPx + w <= maxW) {
+                            curRow.add(idx)
+                            rowWidths[rowWidths.lastIndex] = curW + hGapPx + w
+                            placedCount++
+                        } else if (rowIndices.size < effectiveMaxLines) {
+                            rowIndices.add(mutableListOf(idx))
+                            rowWidths.add(w)
+                            placedCount++
+                        } else {
+                            break
+                        }
+                    }
+
+                    var overflowPlaceable: Placeable? = null
+                    if (placedCount < classified.size) {
+                        fun measureOverflow(count: Int): Placeable =
+                            subcompose("overflow_$count") {
+                                PtiloTagOverflowPill(
+                                    count = count,
+                                    overlay = overlay,
+                                    onClick = { showAllPopover = true }
+                                )
+                            }.first().measure(badgeConstraint)
+
+                        while (rowIndices.isNotEmpty()) {
+                            val overflowCount = classified.size - placedCount
+                            val badge = measureOverflow(overflowCount)
+                            val lastIdx = rowIndices.lastIndex
+                            val lastRow = rowIndices[lastIdx]
+                            val lastW = rowWidths[lastIdx]
+
+                            if (lastRow.isEmpty()) {
+                                if (lastIdx > 0 && rowWidths[lastIdx - 1] + hGapPx + badge.width <= maxW) {
+                                    rowIndices.removeAt(lastIdx)
+                                    rowWidths.removeAt(lastIdx)
+                                }
+                                overflowPlaceable = badge
+                                break
+                            }
+
+                            if (lastW + hGapPx + badge.width <= maxW) {
+                                overflowPlaceable = badge
+                                break
+                            }
+
+                            val removed = lastRow.removeAt(lastRow.lastIndex)
+                            placedCount--
+                            rowWidths[lastIdx] = if (lastRow.isEmpty()) {
+                                0
+                            } else {
+                                lastW - hGapPx - tagPlaceables[removed].width
+                            }
+                        }
+                    }
+
+                    val rows: List<List<Placeable>> = rowIndices.mapIndexed { idx, indices ->
+                        val chips = indices.map { tagPlaceables[it] }
+                        if (idx == rowIndices.lastIndex && overflowPlaceable != null) {
+                            chips + overflowPlaceable
+                        } else {
+                            chips
+                        }
+                    }.filter { it.isNotEmpty() }
+
+                    val rowHeights = rows.map { row -> row.maxOf { it.height } }
+                    val totalWidth = rows.maxOfOrNull { row ->
+                        row.sumOf { it.width } + hGapPx * (row.size - 1)
+                    }?.coerceAtMost(maxW) ?: 0
+                    val totalHeight = if (rowHeights.isEmpty()) 0 else rowHeights.sum() + vGapPx * (rowHeights.size - 1)
+
+                    layout(totalWidth, totalHeight) {
+                        var y = 0
+                        rows.forEachIndexed { rowIdx, row ->
+                            val rowH = rowHeights[rowIdx]
+                            var x = 0
+                            row.forEach { placeable ->
+                                placeable.placeRelative(x, y + (rowH - placeable.height) / 2)
+                                x += placeable.width + hGapPx
+                            }
+                            y += rowH + vGapPx
+                        }
                     }
                 }
             }
@@ -377,6 +473,31 @@ internal fun PtiloExpressiveCardTags(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PtiloTagOverflowPill(
+    count: Int,
+    overlay: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (overlay) Color.White.copy(alpha = 0.22f) else colorScheme.surfaceContainerHighest,
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = "+$count",
+            style = typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
+            color = if (overlay) Color.White else colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 }
 
@@ -514,6 +635,38 @@ private fun PtiloArtistAndTagStatesPreview() {
                     PtiloTagPill(ClassifiedCardTag("收藏标签", TagHighlightKind.FAVORITE), overlay = false, maxChipWidth = 100.dp)
                     PtiloTagPill(ClassifiedCardTag("普通标签", TagHighlightKind.NORMAL), overlay = false, maxChipWidth = 100.dp)
                 }
+            }
+        }
+    }
+}
+
+@Preview(name = "Card tags · 2-line dynamic wrap · 400dp 2-col", widthDp = 184, heightDp = 160)
+@Composable
+private fun PtiloCardTagsDynamicTwoLinePreview() {
+    val sample = IllustSummaryDto(
+        id = 1L,
+        title = "夏きあちゃん",
+        authorId = 1L,
+        authorName = "街子まき",
+        width = 1000,
+        height = 1400,
+        pageCount = 3,
+        totalBookmarks = 120,
+        totalViews = 500,
+        isBookmarked = false,
+        isAi = false,
+        isR18 = false,
+        tags = listOf("萍亚(きの...", "萍亚", "裸足脚底", "搔痒", "オリジナル", "女の子", "水着", "海", "夏"),
+        previewUrl = ""
+    )
+    PtiloTomatoTheme(darkTheme = true, seedColor = Color(0xFF4F8A5B), blackTheme = false) {
+        Surface(color = colorScheme.surfaceContainerHigh) {
+            Column(
+                modifier = Modifier.padding(10.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PtiloExpressiveCardTags(illust = sample, overlay = true, compact = false, maxLines = 2)
+                PtiloExpressiveCardTags(illust = sample.copy(tags = listOf("大腿", "臀部")), overlay = false, compact = false, maxLines = 2)
             }
         }
     }

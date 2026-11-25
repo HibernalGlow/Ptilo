@@ -65,9 +65,15 @@ internal fun PtiloCardTags(
     illust: IllustSummaryDto,
     color: Color = colorScheme.onSurfaceVariant,
     overlay: Boolean = color == Color.White,
-    compact: Boolean = false
+    compact: Boolean = false,
+    maxLines: Int = if (compact) 1 else 2
 ) {
-    PtiloExpressiveCardTags(illust = illust, overlay = overlay, compact = compact)
+    PtiloExpressiveCardTags(
+        illust = illust,
+        overlay = overlay,
+        compact = compact,
+        maxLines = maxLines
+    )
 }
 
 internal fun cardTagLine(tags: List<String>): String = tags.asSequence()

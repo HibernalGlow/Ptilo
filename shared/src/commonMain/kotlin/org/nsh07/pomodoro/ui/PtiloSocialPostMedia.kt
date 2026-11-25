@@ -247,7 +247,9 @@ private fun SocialPostImageCaption(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (hasCaption) {
                         PtiloCardTitle(illust, information, color = Color.White, maxLines = if (short || compact) 1 else 3)
-                        if (information.showTags) PtiloCardTags(illust, Color.White)
+                        if (information.showTags) {
+                            PtiloCardTags(illust, Color.White, compact = short || compact, maxLines = if (short || compact) 1 else 2)
+                        }
                         if (stats.isNotEmpty()) {
                             Text(stats, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
