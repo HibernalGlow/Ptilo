@@ -35,11 +35,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.mediaai.MediaAiMissingModelPromptDialog
+import org.nsh07.pomodoro.ui.mediaai.MediaAiModelCoordinator
+import org.nsh07.pomodoro.ui.mediaai.MediaAiModelManagerCard
+import org.nsh07.pomodoro.ui.mediaai.MediaAiModelStatusBanner
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -200,6 +205,20 @@ fun PtiloMangaTranslateDialogContent(
     var manualInput by remember { mutableStateOf("") }
     var manualResult by remember { mutableStateOf("") }
 
+    val modelStates by MediaAiModelCoordinator.modelStates.collectAsState()
+    val githubProxyPrefix by MediaAiModelCoordinator.githubProxyPrefix.collectAsState()
+    var showOfflineModelDialog by remember { mutableStateOf(false) }
+    var isDownloadingOfflineBatch by remember { mutableStateOf(false) }
+    var offlineBatchError by remember { mutableStateOf<String?>(null) }
+    var offlineDownloadJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(Unit) {
+        MediaAiModelCoordinator.refreshAll()
+    }
+    val mangaOfflineCheck = remember(modelStates) {
+        MediaAiModelCoordinator.checkMangaOfflineRequirement()
+    }
+
     fun runVisionTranslate() {
         if (busy) return
         busy = true
@@ -282,6 +301,17 @@ fun PtiloMangaTranslateDialogContent(
                     }
                 }
 
+                MediaAiModelStatusBanner(
+                    check = mangaOfflineCheck,
+                    modelStates = modelStates,
+                    readyHint = "离线漫画模型套件（CTD + Manga-OCR + Opus-MT）已就绪",
+                    onDownloadMissing = {
+                        offlineBatchError = null
+                        showOfflineModelDialog = true
+                    },
+                    onCancelDownload = { MediaAiModelCoordinator.cancelDownload(it) }
+                )
+
                 errorMsg?.let { Text(it, style = typography.bodySmall, color = colorScheme.error) }
 
                 if (bubbles.isNotEmpty()) {
@@ -343,6 +373,45 @@ fun PtiloMangaTranslateDialogContent(
                 }
             }
         }
+    }
+
+    if (showOfflineModelDialog && mangaOfflineCheck.hasDownloadableMissing) {
+        MediaAiMissingModelPromptDialog(
+            check = mangaOfflineCheck,
+            modelStates = modelStates,
+            githubProxyPrefix = githubProxyPrefix,
+            isDownloadingBatch = isDownloadingOfflineBatch,
+            batchError = offlineBatchError,
+            fallbackActionLabel = "继续使用云端/文本翻译",
+            onSelectGithubProxy = { MediaAiModelCoordinator.setGithubProxyPrefix(it) },
+            onStartDownloadAndContinue = {
+                if (isDownloadingOfflineBatch) return@MediaAiMissingModelPromptDialog
+                isDownloadingOfflineBatch = true
+                offlineBatchError = null
+                offlineDownloadJob = scope.launch {
+                    val ok = MediaAiModelCoordinator.downloadModelsSequentially(mangaOfflineCheck.missingDownloadable)
+                    isDownloadingOfflineBatch = false
+                    offlineDownloadJob = null
+                    if (ok) {
+                        showOfflineModelDialog = false
+                    } else {
+                        offlineBatchError = "离线模型下载未完成，可切换加速线路重试"
+                    }
+                }
+            },
+            onCancelDownload = {
+                offlineDownloadJob?.cancel()
+                offlineDownloadJob = null
+                mangaOfflineCheck.missingDownloadable.forEach { MediaAiModelCoordinator.cancelDownload(it.id) }
+                isDownloadingOfflineBatch = false
+            },
+            onProceedWithFallback = {
+                showOfflineModelDialog = false
+            },
+            onDismiss = {
+                if (!isDownloadingOfflineBatch) showOfflineModelDialog = false
+            }
+        )
     }
 }
 
@@ -488,12 +557,19 @@ internal fun PtiloAiAndTranslateSettingsPane(
     var customTagInput by remember { mutableStateOf("") }
     var testStatus by remember { mutableStateOf<String?>(null) }
     var testBusy by remember { mutableStateOf(false) }
+    val mediaAiModelStates by MediaAiModelCoordinator.modelStates.collectAsState()
+    val mediaAiGithubProxy by MediaAiModelCoordinator.githubProxyPrefix.collectAsState()
+
+    LaunchedEffect(Unit) {
+        MediaAiModelCoordinator.refreshAll()
+    }
 
     val jumpSections = remember {
         listOf(
             SettingJumpSection("云端翻译引擎", 0, Res.drawable.language),
-            SettingJumpSection("AI 标签辅助识别", 4, Res.drawable.bolt),
-            SettingJumpSection("就地列表过滤", 8, Res.drawable.contrast)
+            SettingJumpSection("端侧离线模型", 3, Res.drawable.folder),
+            SettingJumpSection("AI 标签辅助识别", 6, Res.drawable.bolt),
+            SettingJumpSection("就地列表过滤", 10, Res.drawable.contrast)
         )
     }
 
@@ -599,7 +675,28 @@ internal fun PtiloAiAndTranslateSettingsPane(
         }
         item { Spacer(Modifier.height(14.dp)) }
 
-        // 4: AI 标签辅助识别规则（移植自 Shaft AiTagRules）
+        // 3: MediaAI 端侧离线模型管理（桌面与移动端统一入口）
+        item {
+            Text(
+                "MediaAI 端侧离线模型管理",
+                style = typography.titleMediumEmphasized,
+                color = colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+        item {
+            MediaAiModelManagerCard(
+                modelStates = mediaAiModelStates,
+                githubProxyPrefix = mediaAiGithubProxy,
+                onSelectGithubProxy = { MediaAiModelCoordinator.setGithubProxyPrefix(it) },
+                onDownload = { MediaAiModelCoordinator.startDownload(it) },
+                onCancel = { MediaAiModelCoordinator.cancelDownload(it) },
+                onDelete = { MediaAiModelCoordinator.deleteModel(it) }
+            )
+        }
+        item { Spacer(Modifier.height(14.dp)) }
+
+        // 6: AI 标签辅助识别规则（移植自 Shaft AiTagRules）
         item {
             Text("AI 标签辅助识别（Pixiv-Shaft v4.9.8 规则）", style = typography.titleMediumEmphasized, color = colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
         }

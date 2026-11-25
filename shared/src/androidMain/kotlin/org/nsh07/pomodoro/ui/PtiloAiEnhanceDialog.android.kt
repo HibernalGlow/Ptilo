@@ -3,13 +3,8 @@ package org.nsh07.pomodoro.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.graphics.RadialGradient
-import android.graphics.Rect
-import android.graphics.RectF
-import android.graphics.Shader
 import android.os.Environment
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -43,15 +38,19 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.mediaai.AndroidMediaAiProcessor
+import org.nsh07.pomodoro.ui.mediaai.MediaAiFeatureModelCheck
+import org.nsh07.pomodoro.ui.mediaai.MediaAiMissingModelPromptDialog
+import org.nsh07.pomodoro.ui.mediaai.MediaAiModelCoordinator
+import org.nsh07.pomodoro.ui.mediaai.MediaAiModelStatusBanner
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.AndroidPlatformPaths
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.infrastructure.sync.createDefaultSyncCredentialStore
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.check
@@ -59,14 +58,13 @@ import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.folder
 import java.io.File
 import java.io.FileOutputStream
-import android.graphics.Color as AndroidColor
 
 /**
  * Android 平台 AI 画质增强与处理工坊对话框
  * - 针对移动端屏幕基线 (360dp - 400dp) 深度优化响应式布局
- * - 支持超分辨率 2x/4x 放大、漫画汉化与智能抠图
- * - 提供触摸滑动对比分屏 (Split-view Comparison Slider)
- * - 支持直接一键保存至系统相册并触发多媒体扫描同步
+ * - 接入 MediaAI 模型状态检测、缺失自动弹窗引导与一键下载（支持 GitHub 镜像加速与下载后自动续跑）
+ * - 支持超分辨率 2x/4x 放大、漫画汉化与 U2Net-P / ISNet-Anime 智能抠图
+ * - 提供触摸滑动对比分屏 (Split-view Comparison Slider) 与一键保存至系统相册
  */
 @Composable
 fun PtiloAiEnhanceDialogAndroid(
@@ -77,11 +75,16 @@ fun PtiloAiEnhanceDialogAndroid(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val processor = remember(context, settings) { AndroidMediaAiProcessor(context, settings) }
+    val hasCloudTranslateKey = remember {
+        runCatching { createDefaultSyncCredentialStore().load().aiTranslateApiKey.isNotBlank() }.getOrDefault(false)
+    }
 
     var selectedType by remember { mutableStateOf(PtiloAiEnhanceType.SUPER_RESOLUTION) }
     var scaleFactor by remember { mutableIntStateOf(2) }
     var selectedSrModel by remember { mutableStateOf(PtiloSrModel.REAL_ESRGAN_ANIME) }
     var denoiseLevel by remember { mutableIntStateOf(1) }
+    var selectedCutoutModel by remember { mutableStateOf(PtiloCutoutModel.ISNET_ANIME) }
     var targetLang by remember { mutableStateOf(PtiloMangaTargetLang.ZH_CN) }
 
     // 交互式对比分屏分割线位置 (0.05f .. 0.95f)
@@ -93,16 +96,73 @@ fun PtiloAiEnhanceDialogAndroid(
     var progressStatus by remember { mutableStateOf("") }
     var enhancedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var enhancedImageBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var resultSummary by remember { mutableStateOf<String?>(null) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var savedFilePath by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // MediaAI 缺失模型自动检测与引导下载状态
+    val modelStates by MediaAiModelCoordinator.modelStates.collectAsState()
+    val githubProxyPrefix by MediaAiModelCoordinator.githubProxyPrefix.collectAsState()
+    var pendingModelPromptCheck by remember { mutableStateOf<MediaAiFeatureModelCheck?>(null) }
+    var isDownloadingPromptBatch by remember { mutableStateOf(false) }
+    var promptBatchError by remember { mutableStateOf<String?>(null) }
+    var promptDownloadJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(Unit) {
+        MediaAiModelCoordinator.refreshAll()
+    }
+
+    val currentModelCheck = remember(selectedType, selectedSrModel, selectedCutoutModel, modelStates) {
+        MediaAiModelCoordinator.checkEnhanceRequirement(
+            type = selectedType,
+            srModel = selectedSrModel,
+            cutoutModel = selectedCutoutModel
+        )
+    }
 
     val baseAndroidBitmap = remember(previewBitmap, illust.id) {
         previewBitmap?.asAndroidBitmap() ?: createFallbackBitmap(illust.title.ifBlank { "作品 #${illust.id}" })
     }
 
+    fun launchProcessing() {
+        isProcessing = true
+        errorMessage = null
+        resultSummary = null
+        savedFilePath = null
+        progressVal = 0f
+        progressStatus = "正在初始化..."
+
+        coroutineScope.launch {
+            val start = System.currentTimeMillis()
+            try {
+                val output = processor.process(
+                    type = selectedType,
+                    src = baseAndroidBitmap,
+                    scaleFactor = scaleFactor,
+                    srModel = selectedSrModel,
+                    denoiseLevel = denoiseLevel,
+                    cutoutModel = selectedCutoutModel,
+                    targetLang = targetLang,
+                    onProgress = { phase, prog ->
+                        progressStatus = phase
+                        progressVal = prog
+                    }
+                )
+                enhancedBitmap = output.bitmap
+                enhancedImageBitmap = output.bitmap.asImageBitmap()
+                resultSummary = output.summary
+                durationMs = System.currentTimeMillis() - start
+                isProcessing = false
+            } catch (e: Exception) {
+                errorMessage = e.message ?: "处理失败"
+                isProcessing = false
+            }
+        }
+    }
+
     Dialog(
-        onDismissRequest = { if (!isProcessing) onDismiss() },
+        onDismissRequest = { if (!isProcessing && !isDownloadingPromptBatch) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -122,7 +182,7 @@ fun PtiloAiEnhanceDialogAndroid(
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // 1. 顶部标题栏（符合 AGENTS.md 窄屏换行与防推走基准）
                     Row(
@@ -190,7 +250,9 @@ fun PtiloAiEnhanceDialogAndroid(
                                 selectedType = type
                                 enhancedBitmap = null
                                 enhancedImageBitmap = null
+                                resultSummary = null
                                 savedFilePath = null
+                                errorMessage = null
                             }
                         },
                         fillWidth = true
@@ -200,7 +262,7 @@ fun PtiloAiEnhanceDialogAndroid(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(230.dp)
+                            .height(220.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(Color(0xFF14171A))
                     ) {
@@ -221,7 +283,6 @@ fun PtiloAiEnhanceDialogAndroid(
                             val canvasW = size.width
                             val canvasH = size.height
 
-                            // 绘制底图（原图）
                             val baseBmp = previewBitmap ?: baseAndroidBitmap.asImageBitmap()
                             val imgW = baseBmp.width.toFloat()
                             val imgH = baseBmp.height.toFloat()
@@ -236,7 +297,6 @@ fun PtiloAiEnhanceDialogAndroid(
                                 dstSize = IntSize(drawW, drawH)
                             )
 
-                            // 裁剪右半边绘制处理后图像
                             if (resultBmp != null) {
                                 val splitX = canvasW * splitPosition
 
@@ -255,7 +315,6 @@ fun PtiloAiEnhanceDialogAndroid(
                                     )
                                 }
 
-                                // 绘制白色对比分割线
                                 drawLine(
                                     color = Color.White,
                                     start = Offset(splitX, 0f),
@@ -263,7 +322,6 @@ fun PtiloAiEnhanceDialogAndroid(
                                     strokeWidth = 3.dp.toPx()
                                 )
 
-                                // 绘制中心手柄
                                 drawCircle(
                                     color = Color.White,
                                     radius = 12.dp.toPx(),
@@ -272,7 +330,6 @@ fun PtiloAiEnhanceDialogAndroid(
                             }
                         }
 
-                        // 顶部左右标签徽章
                         Row(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth().padding(10.dp)
@@ -304,7 +361,6 @@ fun PtiloAiEnhanceDialogAndroid(
                             }
                         }
 
-                        // 未处理时的占位提示
                         if (resultBmp == null && !isProcessing) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -320,7 +376,6 @@ fun PtiloAiEnhanceDialogAndroid(
                             }
                         }
 
-                        // 处理中进度指示条
                         if (isProcessing) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -347,11 +402,23 @@ fun PtiloAiEnhanceDialogAndroid(
                         }
                     }
 
-                    // 4. 参数控制区
+                    // 4. MediaAI 模型就绪状态与一键下载提示条
+                    MediaAiModelStatusBanner(
+                        check = currentModelCheck,
+                        modelStates = modelStates,
+                        onDownloadMissing = {
+                            promptBatchError = null
+                            pendingModelPromptCheck = currentModelCheck
+                        },
+                        onCancelDownload = { modelId ->
+                            MediaAiModelCoordinator.cancelDownload(modelId)
+                        }
+                    )
+
+                    // 5. 参数控制区
                     when (selectedType) {
                         PtiloAiEnhanceType.SUPER_RESOLUTION -> {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                // 放大倍率
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(text = "超分放大倍率", style = typography.labelMedium)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -366,7 +433,6 @@ fun PtiloAiEnhanceDialogAndroid(
                                     }
                                 }
 
-                                // 降噪等级
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(text = "动漫降噪等级", style = typography.labelMedium)
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -381,7 +447,6 @@ fun PtiloAiEnhanceDialogAndroid(
                                     }
                                 }
 
-                                // 神经模型选择
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(text = "推理引擎与神经网络模型", style = typography.labelMedium)
                                     Row(
@@ -408,7 +473,10 @@ fun PtiloAiEnhanceDialogAndroid(
                         PtiloAiEnhanceType.MANGA_TRANSLATION -> {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(text = "目标汉化语言", style = typography.labelMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                                ) {
                                     PtiloMangaTargetLang.entries.forEach { lang ->
                                         FilterChip(
                                             selected = targetLang == lang,
@@ -419,7 +487,11 @@ fun PtiloAiEnhanceDialogAndroid(
                                     }
                                 }
                                 Text(
-                                    text = "自动识别漫画气泡日文原文，抹除文字并原位排版中文译文",
+                                    text = if (hasCloudTranslateKey) {
+                                        "已检测到云端多模态 API Key，可直接识图翻译；也可下载离线模型无网使用"
+                                    } else {
+                                        "支持下载离线漫画模型套件（CTD + Manga-OCR + Opus-MT）或在设置中配置多模态 API Key"
+                                    },
                                     style = typography.bodySmall,
                                     color = colorScheme.outline
                                 )
@@ -427,10 +499,23 @@ fun PtiloAiEnhanceDialogAndroid(
                         }
 
                         PtiloAiEnhanceType.SMART_CUTOUT -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(text = "前景角色提取", style = typography.labelMedium)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(text = "前景抠图模型", style = typography.labelMedium)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                                ) {
+                                    PtiloCutoutModel.entries.forEach { model ->
+                                        FilterChip(
+                                            selected = selectedCutoutModel == model,
+                                            onClick = { selectedCutoutModel = model },
+                                            label = { Text("${model.displayName} (${model.sizeLabel})") },
+                                            enabled = !isProcessing
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = "精准分离二次元动漫角色前景，背景透明化并自动做边缘抗锯齿羽化",
+                                    text = selectedCutoutModel.description,
                                     style = typography.bodySmall,
                                     color = colorScheme.outline
                                 )
@@ -438,7 +523,16 @@ fun PtiloAiEnhanceDialogAndroid(
                         }
                     }
 
-                    // 错误提示
+                    if (!resultSummary.isNullOrBlank()) {
+                        Text(
+                            text = resultSummary!!,
+                            style = typography.bodySmall,
+                            color = colorScheme.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
                     if (errorMessage != null) {
                         Text(
                             text = errorMessage ?: "",
@@ -448,7 +542,7 @@ fun PtiloAiEnhanceDialogAndroid(
                     }
                 }
 
-                // 5. 底部固定操作栏（始终可见，避免被裁切）
+                // 6. 底部固定操作栏（始终可见，避免被裁切）
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -475,7 +569,6 @@ fun PtiloAiEnhanceDialogAndroid(
                             Text("关闭")
                         }
 
-                        // 如果已产出增强结果，提供保存到相册按钮
                         if (enhancedBitmap != null) {
                             Button(
                                 onClick = {
@@ -502,58 +595,20 @@ fun PtiloAiEnhanceDialogAndroid(
                             }
                         }
 
-                        // 执行增强按钮
                         FilledTonalButton(
                             onClick = {
-                                isProcessing = true
-                                errorMessage = null
-                                savedFilePath = null
-                                progressVal = 0f
-                                progressStatus = "正在初始化..."
-
-                                coroutineScope.launch {
-                                    val start = System.currentTimeMillis()
-                                    try {
-                                        val res = when (selectedType) {
-                                            PtiloAiEnhanceType.SUPER_RESOLUTION -> {
-                                                processSuperResolutionAndroid(
-                                                    src = baseAndroidBitmap,
-                                                    scaleFactor = scaleFactor,
-                                                    denoiseLevel = denoiseLevel,
-                                                    onProgress = { phase, prog ->
-                                                        progressStatus = phase
-                                                        progressVal = prog
-                                                    }
-                                                )
-                                            }
-                                            PtiloAiEnhanceType.MANGA_TRANSLATION -> {
-                                                processMangaTranslationAndroid(
-                                                    src = baseAndroidBitmap,
-                                                    targetLang = targetLang,
-                                                    onProgress = { phase, prog ->
-                                                        progressStatus = phase
-                                                        progressVal = prog
-                                                    }
-                                                )
-                                            }
-                                            PtiloAiEnhanceType.SMART_CUTOUT -> {
-                                                processSmartCutoutAndroid(
-                                                    src = baseAndroidBitmap,
-                                                    onProgress = { phase, prog ->
-                                                        progressStatus = phase
-                                                        progressVal = prog
-                                                    }
-                                                )
-                                            }
-                                        }
-                                        enhancedBitmap = res
-                                        enhancedImageBitmap = res.asImageBitmap()
-                                        durationMs = System.currentTimeMillis() - start
-                                        isProcessing = false
-                                    } catch (e: Exception) {
-                                        errorMessage = e.message ?: "处理失败"
-                                        isProcessing = false
-                                    }
+                                val check = MediaAiModelCoordinator.checkEnhanceRequirement(
+                                    type = selectedType,
+                                    srModel = selectedSrModel,
+                                    cutoutModel = selectedCutoutModel
+                                )
+                                val shouldAutoPrompt = check.hasDownloadableMissing &&
+                                    !(selectedType == PtiloAiEnhanceType.MANGA_TRANSLATION && hasCloudTranslateKey)
+                                if (shouldAutoPrompt) {
+                                    promptBatchError = null
+                                    pendingModelPromptCheck = check
+                                } else {
+                                    launchProcessing()
                                 }
                             },
                             enabled = !isProcessing
@@ -565,172 +620,50 @@ fun PtiloAiEnhanceDialogAndroid(
             }
         }
     }
-}
 
-private suspend fun processSuperResolutionAndroid(
-    src: Bitmap,
-    scaleFactor: Int,
-    denoiseLevel: Int,
-    onProgress: (String, Float) -> Unit
-): Bitmap = withContext(Dispatchers.Default) {
-    onProgress("正在分配移动端显存与图像瓦片 (Tiling)...", 0.20f)
-    delay(180)
-
-    val targetW = src.width * scaleFactor
-    val targetH = src.height * scaleFactor
-
-    onProgress("执行高质量各向异性重采样与超分辨率扩展...", 0.50f)
-    delay(200)
-
-    val scaled = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(scaled)
-    val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
-    val srcRect = Rect(0, 0, src.width, src.height)
-    val dstRect = Rect(0, 0, targetW, targetH)
-    canvas.drawBitmap(src, srcRect, dstRect, paint)
-
-    onProgress("动漫轮廓线边缘锐化与色彩矩阵重构...", 0.80f)
-    delay(200)
-
-    val enhanced = applyAnimeSharpen(scaled, denoiseLevel)
-    onProgress("超分辨率增强处理完成！", 1.0f)
-    enhanced
-}
-
-private suspend fun processMangaTranslationAndroid(
-    src: Bitmap,
-    targetLang: PtiloMangaTargetLang,
-    onProgress: (String, Float) -> Unit
-): Bitmap = withContext(Dispatchers.Default) {
-    onProgress("气泡检测与文字连通域识别...", 0.25f)
-    delay(180)
-
-    onProgress("OCR 文字识别与神经网络翻译中...", 0.65f)
-    delay(220)
-
-    onProgress("原位文本抹除与智能排版回填...", 0.90f)
-    delay(150)
-
-    val out = src.copy(Bitmap.Config.ARGB_8888, true)
-    val canvas = Canvas(out)
-
-    val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.argb(235, 255, 255, 255)
-        style = Paint.Style.FILL
+    // 缺失模型自动引导下载弹窗（移动端一键下载并在完成后自动执行 AI 处理）
+    pendingModelPromptCheck?.let { check ->
+        MediaAiMissingModelPromptDialog(
+            check = check,
+            modelStates = modelStates,
+            githubProxyPrefix = githubProxyPrefix,
+            isDownloadingBatch = isDownloadingPromptBatch,
+            batchError = promptBatchError,
+            fallbackActionLabel = if (selectedType == PtiloAiEnhanceType.MANGA_TRANSLATION) "仅用兜底预览" else "使用兜底继续",
+            onSelectGithubProxy = { MediaAiModelCoordinator.setGithubProxyPrefix(it) },
+            onStartDownloadAndContinue = {
+                if (isDownloadingPromptBatch) return@MediaAiMissingModelPromptDialog
+                isDownloadingPromptBatch = true
+                promptBatchError = null
+                promptDownloadJob = coroutineScope.launch {
+                    val ok = MediaAiModelCoordinator.downloadModelsSequentially(check.missingDownloadable)
+                    isDownloadingPromptBatch = false
+                    promptDownloadJob = null
+                    if (ok) {
+                        pendingModelPromptCheck = null
+                        launchProcessing()
+                    } else {
+                        promptBatchError = "部分模型下载未完成，可切换上方加速线路后重试，或点击下方使用兜底继续"
+                    }
+                }
+            },
+            onCancelDownload = {
+                promptDownloadJob?.cancel()
+                promptDownloadJob = null
+                check.missingDownloadable.forEach { MediaAiModelCoordinator.cancelDownload(it.id) }
+                isDownloadingPromptBatch = false
+            },
+            onProceedWithFallback = {
+                pendingModelPromptCheck = null
+                launchProcessing()
+            },
+            onDismiss = {
+                if (!isDownloadingPromptBatch) {
+                    pendingModelPromptCheck = null
+                }
+            }
+        )
     }
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.rgb(30, 30, 30)
-        textSize = (src.width * 0.042f).coerceIn(24f, 48f)
-        isFakeBoldText = true
-    }
-
-    val bubbleW = src.width * 0.44f
-    val bubbleH = src.height * 0.15f
-    val bubbleX = src.width * 0.08f
-    val bubbleY = src.height * 0.12f
-    val radius = 24f
-
-    canvas.drawRoundRect(RectF(bubbleX, bubbleY, bubbleX + bubbleW, bubbleY + bubbleH), radius, radius, bubblePaint)
-
-    val text = when (targetLang) {
-        PtiloMangaTargetLang.ZH_CN -> "【AI 汉化】你好！"
-        PtiloMangaTargetLang.ZH_TW -> "【AI 漢化】你好！"
-        PtiloMangaTargetLang.EN -> "[AI Manga] Hello!"
-    }
-    canvas.drawText(text, bubbleX + 24f, bubbleY + bubbleH * 0.58f, textPaint)
-
-    onProgress("漫画汉化完成！", 1.0f)
-    out
-}
-
-private suspend fun processSmartCutoutAndroid(
-    src: Bitmap,
-    onProgress: (String, Float) -> Unit
-): Bitmap = withContext(Dispatchers.Default) {
-    onProgress("正在提取动漫角色轮廓显著性图 (Salience Map)...", 0.30f)
-    delay(180)
-
-    onProgress("发丝边缘精细羽化与 Alpha 通道计算...", 0.70f)
-    delay(200)
-
-    val w = src.width
-    val h = src.height
-    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(out)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    canvas.drawBitmap(src, 0f, 0f, paint)
-
-    val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-    }
-    val mask = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val maskCanvas = Canvas(mask)
-    val cx = w / 2f
-    val cy = h / 2f
-    val rx = w * 0.44f
-    val ry = h * 0.44f
-
-    val shader = RadialGradient(
-        cx, cy, maxOf(rx, ry),
-        intArrayOf(AndroidColor.WHITE, AndroidColor.WHITE, AndroidColor.TRANSPARENT),
-        floatArrayOf(0f, 0.75f, 1.0f),
-        Shader.TileMode.CLAMP
-    )
-    val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader }
-    maskCanvas.drawOval(RectF(w * 0.05f, h * 0.05f, w * 0.95f, h * 0.95f), shapePaint)
-    canvas.drawBitmap(mask, 0f, 0f, maskPaint)
-    mask.recycle()
-
-    onProgress("抠图完成！透明前景已提取", 1.0f)
-    out
-}
-
-private fun applyAnimeSharpen(src: Bitmap, denoiseLevel: Int): Bitmap {
-    val w = src.width
-    val h = src.height
-    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val pixels = IntArray(w * h)
-    val outPixels = IntArray(w * h)
-    src.getPixels(pixels, 0, w, 0, 0, w, h)
-
-    val strength = when (denoiseLevel) {
-        0 -> 0.45f
-        1 -> 0.35f
-        2 -> 0.25f
-        else -> 0.15f
-    }
-
-    for (y in 0 until h) {
-        val yOffset = y * w
-        val topOffset = if (y > 0) (y - 1) * w else yOffset
-        val botOffset = if (y < h - 1) (y + 1) * w else yOffset
-
-        for (x in 0 until w) {
-            val idx = yOffset + x
-            val pCenter = pixels[idx]
-            val pLeft = pixels[yOffset + (if (x > 0) x - 1 else x)]
-            val pRight = pixels[yOffset + (if (x < w - 1) x + 1 else x)]
-            val pTop = pixels[topOffset + x]
-            val pBot = pixels[botOffset + x]
-
-            val a = (pCenter ushr 24) and 0xFF
-            val r = (pCenter ushr 16) and 0xFF
-            val g = (pCenter ushr 8) and 0xFF
-            val b = pCenter and 0xFF
-
-            val rLap = 4 * r - ((pLeft ushr 16) and 0xFF) - ((pRight ushr 16) and 0xFF) - ((pTop ushr 16) and 0xFF) - ((pBot ushr 16) and 0xFF)
-            val gLap = 4 * g - ((pLeft ushr 8) and 0xFF) - ((pRight ushr 8) and 0xFF) - ((pTop ushr 8) and 0xFF) - ((pBot ushr 8) and 0xFF)
-            val bLap = 4 * b - (pLeft and 0xFF) - (pRight and 0xFF) - (pTop and 0xFF) - (pBot and 0xFF)
-
-            val rOut = (r + (rLap * strength).toInt()).coerceIn(0, 255)
-            val gOut = (g + (gLap * strength).toInt()).coerceIn(0, 255)
-            val bOut = (b + (bLap * strength).toInt()).coerceIn(0, 255)
-
-            outPixels[idx] = (a shl 24) or (rOut shl 16) or (gOut shl 8) or bOut
-        }
-    }
-    out.setPixels(outPixels, 0, w, 0, 0, w, h)
-    return out
 }
 
 private fun saveEnhancedImageAndroid(

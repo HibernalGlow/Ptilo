@@ -1,12 +1,16 @@
 package org.nsh07.pomodoro.ui.ugoira
 
+import org.nsh07.pomodoro.ui.mediaai.MediaAiModelCoordinator
+import org.nsh07.pomodoro.ui.mediaai.resolvePlatformMediaAiModelBaseDir
+import org.ptilo.mediaai.models.RifeModel
+import org.ptilo.mediaai.models.download.ModelDownloadManager
 import java.io.File
 
 /**
  * JVM 桌面端 Ugoira RIFE 补帧引擎实现。
  *
- * 桌面端可直接复用系统 PATH 或 ~/.ptilo/bin 中的 rife-ncnn-vulkan 工具链；
- * 若未安装则安全静默降级，不阻断正常帧序列播放。
+ * 桌面端可直接复用系统 PATH 或 ~/.ptilo/bin 中的 rife-ncnn-vulkan 工具链，
+ * 并通过 MediaAI ModelDownloadManager 自动下载缺失的 RIFE v4.6 光流模型。
  */
 class JvmUgoiraRifeEngine : UgoiraRifeEngine {
 
@@ -23,9 +27,8 @@ class JvmUgoiraRifeEngine : UgoiraRifeEngine {
         }
 
     override fun isModelReady(): Boolean {
-        val userHome = System.getProperty("user.home") ?: ""
-        val modelDir = File(userHome, ".ptilo/models/rife-v4.6")
-        return File(modelDir, "flownet.param").exists() && File(modelDir, "flownet.bin").exists()
+        val baseDir = resolvePlatformMediaAiModelBaseDir()
+        return ModelDownloadManager.isModelReady(baseDir, RifeModel.RIFE_V4_6)
     }
 
     override fun worthInterpolating(delays: List<Int>): Boolean {
@@ -34,8 +37,17 @@ class JvmUgoiraRifeEngine : UgoiraRifeEngine {
     }
 
     override suspend fun downloadModel(onProgress: (bytesRead: Long, totalBytes: Long) -> Unit): Boolean {
-        // 桌面端可通过用户外部配置或离线资产放置，暂不自动拉取
-        return isModelReady()
+        val baseDir = resolvePlatformMediaAiModelBaseDir()
+        val result = ModelDownloadManager.downloadAndExtract(
+            baseDir = baseDir,
+            model = RifeModel.RIFE_V4_6,
+            urlTransformer = { MediaAiModelCoordinator.wrapUrlWithProxy(it) },
+            onProgress = { tp ->
+                onProgress(tp.current.toLong().coerceAtLeast(0L), tp.total.toLong().coerceAtLeast(0L))
+            }
+        )
+        MediaAiModelCoordinator.refreshAll(baseDir)
+        return result.isSuccess && isModelReady()
     }
 
     override suspend fun interpolate(

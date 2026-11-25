@@ -32,10 +32,11 @@ class MattingTask(
             val executable = BinaryResolver.resolveNcnnExecutable(binDir, "rembg")
                 ?: throw IllegalStateException("Could not resolve NCNN rembg binary (librembg_ncnn.so)")
 
+            val effectiveModelDir = File(modelDir, model.assetDir).takeIf { it.isDirectory } ?: modelDir
             val args = listOf(
                 "-i", inputFile.absolutePath,
                 "-o", outputFile.absolutePath,
-                "-m", modelDir.absolutePath,
+                "-m", effectiveModelDir.absolutePath,
                 "-p", model.profileArg,
                 "-g", "0"
             )
