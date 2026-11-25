@@ -71,4 +71,17 @@ class UgoiraSourceLoaderTest {
         assertEquals(150, info.frames[1].delay)
         assertTrue(reportedPhase?.contains("本地缓存") == true)
     }
+
+    @Test
+    fun testPurgeBrokenCacheRemovesCorruptDirAndInvalidatesEngine() = runBlocking {
+        val rootDir = tempFolder.newFolder("ugoira_broken")
+        val illustId = 88888L
+        val workDir = File(rootDir, illustId.toString()).apply { mkdirs() }
+        File(workDir, "000000.jpg").writeBytes(ByteArray(0)) // 0 字节损坏帧
+
+        UgoiraEngine.purgeBrokenCache(illustId, workDir.absolutePath)
+
+        assertEquals(false, workDir.exists())
+        assertEquals(null, UgoiraEngine.peekReady(illustId))
+    }
 }

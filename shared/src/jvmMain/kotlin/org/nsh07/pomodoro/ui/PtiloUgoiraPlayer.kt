@@ -72,6 +72,9 @@ actual fun PtiloUgoiraPlayer(
         )
     }
 
+    LaunchedEffect(controller) {
+        controller.start()
+    }
     DisposableEffect(illust.id) {
         onDispose { controller.release() }
     }
