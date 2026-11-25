@@ -121,7 +121,7 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("自定义种子色 (HEX) 与配色风格", "自定义 HEX、MaterialKolor 风格与对比度", "hex seed color palette contrast 种子色 对比度", PtiloSettingSection.THEME, 9),
     SettingSearchEntry("精细画框与插画卡片设置", "瀑布流和信息流的卡片样式、标题、标签和叠层，以及画框尺寸与推荐画师刷新", "frame card tag overlay 画框 卡片 瀑布流 信息流 标题 标签 叠层 描边 间距 圆角 阴影 密度 推荐画师 刷新 缓存", PtiloSettingSection.CARDS, 0),
     SettingSearchEntry("Dock 与顶栏布局", "底部悬浮 Dock、左侧栏、Tab 排序与顶栏图标", "dock sidebar topbar 导航 侧栏 顶栏", PtiloSettingSection.NAVIGATION, 0),
-    SettingSearchEntry("通知与脉搏中枢", "桌面侧栏中部通知、移动端顶栏微胶囊、轮播时间与启用的组件开关", "pulse hub carousel interval widget sidebar topbar 通知 轮播 轮播时间 间隔 启用组件 组件 脉搏 侧栏 顶栏 恢复进度 堆叠", PtiloSettingSection.PULSE_HUB, 0),
+    SettingSearchEntry("通知与脉搏中枢", "桌面侧栏中部通知、顶栏悬浮弹出位置、停留时长、轮播时间、启用组件与重置本次勿扰", "pulse hub carousel interval widget sidebar topbar dnd mute 通知 轮播 轮播时间 间隔 启用组件 组件 脉搏 侧栏 顶栏 弹出位置 停留时长 勿扰 重置勿扰 恢复进度 堆叠", PtiloSettingSection.PULSE_HUB, 0),
     SettingSearchEntry(
         "第三种气泡（特殊界面）",
         "推荐画师、快速回顾、搜索与设置以特殊气泡打开及单实例复用",

@@ -53,6 +53,9 @@ actual fun PtiloUgoiraPlayer(
             rifeEngine = rifeEngine
         )
     }
+    LaunchedEffect(controller) {
+        controller.start()
+    }
     DisposableEffect(illust.id) {
         onDispose { controller.release() }
     }

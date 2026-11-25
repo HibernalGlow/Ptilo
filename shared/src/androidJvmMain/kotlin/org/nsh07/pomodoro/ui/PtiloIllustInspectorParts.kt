@@ -547,18 +547,27 @@ internal fun IllustMediaShowcase(
             modifier = modifier
                 .then(boxModifier)
                 .clip(if (spotlightExpanded) shapes.large else shapes.extraLarge)
-                .clickable { onOpenViewer(urls, 0) }
+                .then(if (illust.isUgoira) Modifier else Modifier.clickable { onOpenViewer(urls, 0) })
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                PtiloAsyncImage(
-                    url = urls.first(),
-                    settings = settings,
-                    contentDescription = illust.title,
-                    contentScale = ContentScale.Fit,
-                    placeholderUrl = illust.previewUrl,
-                    backgroundColor = Color.Transparent,
-                    modifier = Modifier.fillMaxSize()
-                )
+                if (illust.isUgoira) {
+                    org.nsh07.pomodoro.ui.ugoira.InlineUgoiraPlayerBox(
+                        illust = illust,
+                        settings = settings,
+                        onOpenFullscreen = { onOpenViewer(urls, 0) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    PtiloAsyncImage(
+                        url = urls.first(),
+                        settings = settings,
+                        contentDescription = illust.title,
+                        contentScale = ContentScale.Fit,
+                        placeholderUrl = illust.previewUrl,
+                        backgroundColor = Color.Transparent,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 LocalPtiloDanmakuController.current?.let { danmaku ->
                     PtiloDanmakuOverlay(controller = danmaku, settings = settings, isViewerScene = false)
                 }

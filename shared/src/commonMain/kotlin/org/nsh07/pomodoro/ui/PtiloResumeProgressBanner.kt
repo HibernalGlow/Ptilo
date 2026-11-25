@@ -3,24 +3,26 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
@@ -31,7 +33,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,15 +44,10 @@ import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.restore
 
 /**
- * Material 3 Expressive 浮动阅读进度恢复胶囊条。
- *
- * 规范与特性：
- * 1. 动效遵循 Expressive Motion：入场与出场采用 motionScheme.defaultSpatialSpec() 纵向滑入滑出。
- * 2. 视觉层级：shapes.extraLarge 胶囊圆角，secondaryContainer 容器色与 tonalElevation 6.dp。
- * 3. 左侧徽标：采用 ExpressiveShapeRole.FEATURE_BADGE 形状点缀。
- * 4. 中间文案：自动区分本机恢复（'上次看到第 X 项 · Y 分钟前'）与跨设备接力（'接力 Mac · 第 X 项'），且用 weight(1f) 自适应 360dp 窄屏。
- * 5. 定位态：轻量环形进度条 + '正在定位第 3/5 页…' + '停止' 按钮。
- * 6. 恢复撤销：恢复定位后提供 3 秒 '回到顶部' 快速回退入口。
+ * 独立使用场景的阅读进度恢复提示条：
+ * - 在主界面内存在 [LocalPulseHubHost] 时，由顶栏悬浮通知层 [PtiloTopNotificationOverlayHost]
+ *   或桌面侧栏中枢统一承载，此处自动静默，不再悬浮遮挡下方瀑布流卡片；
+ * - 独立预览或无宿主页面仍可复用同一套 Rhythm 风格 Expressive 悬浮胶囊视觉。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -61,18 +57,26 @@ fun PtiloResumeProgressBanner(
 ) {
     val pulseHubHost = LocalPulseHubHost.current
     val suppressedByHub = pulseHubHost?.shouldSuppressFloatingBanner(controller) == true
-    val visible = !suppressedByHub && (controller.shouldShowBanner || controller.isLocating || controller.showUndoTop)
+    val visible = !suppressedByHub &&
+        !PtiloNotificationDndStore.mutedForSession &&
+        (controller.shouldShowBanner || controller.isLocating || controller.showUndoTop)
 
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(
             animationSpec = motionScheme.defaultSpatialSpec(),
             initialOffsetY = { -it }
-        ) + fadeIn(animationSpec = motionScheme.defaultEffectsSpec()),
+        ) + scaleIn(
+            animationSpec = motionScheme.defaultSpatialSpec(),
+            initialScale = 0.90f
+        ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
         exit = slideOutVertically(
             animationSpec = motionScheme.defaultSpatialSpec(),
             targetOffsetY = { -it }
-        ) + fadeOut(animationSpec = motionScheme.defaultEffectsSpec()),
+        ) + scaleOut(
+            animationSpec = motionScheme.fastSpatialSpec(),
+            targetScale = 0.92f
+        ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
         modifier = modifier
     ) {
         PtiloResumeProgressBannerContent(
@@ -84,6 +88,7 @@ fun PtiloResumeProgressBanner(
             onResume = { controller.resume() },
             onCancelLocating = { controller.cancelLocating() },
             onUndoToTop = { controller.undoToTop() },
+            onMuteForSession = { controller.muteForSession() },
             onDismiss = {
                 if (controller.showUndoTop) {
                     controller.dismissUndo()
@@ -96,7 +101,8 @@ fun PtiloResumeProgressBanner(
 }
 
 /**
- * 无状态纯展示版阅读进度恢复条，供 Preview 与测试直接调用。
+ * 参考 Rhythm（cromaguy/Rhythm）设计的顶栏悬浮通知胶囊：
+ * 左侧为持续形变的 Expressive 形状动画徽标，右侧提供「恢复」按钮、勿扰铃铛按钮与关闭按钮。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -110,6 +116,7 @@ fun PtiloResumeProgressBannerContent(
     onCancelLocating: () -> Unit,
     onUndoToTop: () -> Unit,
     onDismiss: () -> Unit,
+    onMuteForSession: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -117,26 +124,26 @@ fun PtiloResumeProgressBannerContent(
         color = colorScheme.secondaryContainer,
         contentColor = colorScheme.onSecondaryContainer,
         tonalElevation = 6.dp,
-        shadowElevation = 3.dp,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.24f)),
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 520.dp)
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .semantics { contentDescription = "阅读进度恢复提示" }
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .semantics { contentDescription = "阅读进度恢复通知" }
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             when {
-                // 状态 1：翻页定位中
+                // 状态 1：翻页定位中（Expressive 形状加载动画）
                 isLocating -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.5.dp,
+                    LoadingIndicator(
+                        modifier = Modifier.size(28.dp),
                         color = colorScheme.primary
                     )
                     Text(
@@ -149,7 +156,9 @@ fun PtiloResumeProgressBannerContent(
                     )
                     TextButton(
                         onClick = onCancelLocating,
-                        shape = CircleShape
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp)
                     ) {
                         Text("停止", style = typography.labelMedium)
                     }
@@ -157,28 +166,18 @@ fun PtiloResumeProgressBannerContent(
 
                 // 状态 2：恢复成功后 3 秒撤销回到顶部
                 showUndoTop -> {
-                    val badgeShape = rememberRoleMorphShape(
-                        role = ExpressiveShapeRole.FEATURE_BADGE,
-                        groupKey = "feed_resume_badge",
-                        index = 0
+                    RhythmExpressiveShapeBadge(
+                        icon = Res.drawable.restore,
+                        contentDescription = null,
+                        containerColor = colorScheme.primaryContainer,
+                        contentColor = colorScheme.onPrimaryContainer,
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                        seedIndex = 2
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(badgeShape)
-                            .background(colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.restore),
-                            contentDescription = null,
-                            tint = colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
 
                     Text(
-                        text = "已定位到上次阅读位置",
+                        text = "已恢复到上次阅读位置",
                         style = typography.labelLarge,
                         color = colorScheme.onSecondaryContainer,
                         maxLines = 1,
@@ -189,17 +188,33 @@ fun PtiloResumeProgressBannerContent(
                     Button(
                         onClick = onUndoToTop,
                         shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colorScheme.primary,
                             contentColor = colorScheme.onPrimary
-                        )
+                        ),
+                        modifier = Modifier.height(32.dp)
                     ) {
-                        Text("回到顶部", style = typography.labelMedium)
+                        Text("回顶部", style = typography.labelMedium)
+                    }
+
+                    if (onMuteForSession != null) {
+                        IconButton(
+                            onClick = onMuteForSession,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .semantics { contentDescription = "本次运行勿扰" }
+                        ) {
+                            ExpressiveBellDndIcon(
+                                tint = colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
 
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(30.dp)
                     ) {
                         Icon(
                             painter = painterResource(Res.drawable.clear),
@@ -210,27 +225,17 @@ fun PtiloResumeProgressBannerContent(
                     }
                 }
 
-                // 状态 3：常态断点恢复提示
+                // 状态 3：常态断点恢复提示（Expressive 形状动画 + 恢复按钮 + 勿扰铃铛 + 关闭按钮）
                 else -> {
-                    val badgeShape = rememberRoleMorphShape(
-                        role = ExpressiveShapeRole.FEATURE_BADGE,
-                        groupKey = "feed_resume_badge",
-                        index = 1
+                    RhythmExpressiveShapeBadge(
+                        icon = Res.drawable.restore,
+                        contentDescription = null,
+                        containerColor = colorScheme.primary,
+                        contentColor = colorScheme.onPrimary,
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                        seedIndex = 0
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(badgeShape)
-                            .background(colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.restore),
-                            contentDescription = null,
-                            tint = colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
 
                     val cp = targetCheckpoint
                     val displayText = when {
@@ -257,21 +262,37 @@ fun PtiloResumeProgressBannerContent(
                     Button(
                         onClick = onResume,
                         shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colorScheme.primary,
                             contentColor = colorScheme.onPrimary
-                        )
+                        ),
+                        modifier = Modifier.height(32.dp)
                     ) {
-                        Text("继续", style = typography.labelMedium)
+                        Text("恢复", style = typography.labelMedium)
+                    }
+
+                    if (onMuteForSession != null) {
+                        IconButton(
+                            onClick = onMuteForSession,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .semantics { contentDescription = "本次运行勿扰" }
+                        ) {
+                            ExpressiveBellDndIcon(
+                                tint = colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
 
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(30.dp)
                     ) {
                         Icon(
                             painter = painterResource(Res.drawable.clear),
-                            contentDescription = "忽略",
+                            contentDescription = "关闭",
                             tint = colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(16.dp)
                         )

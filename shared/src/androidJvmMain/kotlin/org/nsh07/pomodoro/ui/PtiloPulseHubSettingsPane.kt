@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -27,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,6 +43,7 @@ import org.nsh07.pomodoro.ui.theme.CustomColors.detailPaneTopBarColors
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.PANE_MAX_WIDTH
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.TopNotificationPosition
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.backup
@@ -344,6 +347,163 @@ internal fun PulseHubSettingsDetailPane(
                                         steps = 56,
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "top-notification-header") {
+                    Text(
+                        "顶栏悬浮通知与勿扰",
+                        style = typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.primary,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+
+                item(key = "top-notification-position") {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Text(
+                                "弹出位置",
+                                style = typography.labelLarge,
+                                color = colorScheme.primary
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    TopNotificationPosition.TOP_BAR_OVERLAY to "覆盖顶栏居中",
+                                    TopNotificationPosition.BELOW_TOP_BAR to "顶栏下方居中",
+                                    TopNotificationPosition.TOP_END to "右上角浮层"
+                                ).forEach { (pos, label) ->
+                                    FilterChip(
+                                        selected = nav.topNotificationPosition == pos,
+                                        onClick = { updateNav(nav.copy(topNotificationPosition = pos)) },
+                                        label = { Text(label) },
+                                        shape = CircleShape
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "top-notification-duration") {
+                    val durationSec = nav.topNotificationDurationSeconds
+                    val isAutoDismiss = durationSec > 0
+                    val safeDuration = if (isAutoDismiss) durationSec.coerceIn(3, 30) else 8
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "停留时长",
+                                    style = typography.labelLarge,
+                                    color = colorScheme.primary
+                                )
+                                Text(
+                                    if (isAutoDismiss) "${safeDuration} 秒后自动收起" else "常驻直到手动关闭",
+                                    style = typography.labelMedium,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChip(
+                                    selected = !isAutoDismiss,
+                                    onClick = { updateNav(nav.copy(topNotificationDurationSeconds = 0)) },
+                                    label = { Text("常驻") },
+                                    shape = CircleShape
+                                )
+                                listOf(5, 8, 12, 20).forEach { sec ->
+                                    FilterChip(
+                                        selected = isAutoDismiss && safeDuration == sec,
+                                        onClick = { updateNav(nav.copy(topNotificationDurationSeconds = sec)) },
+                                        label = { Text("${sec}s") },
+                                        shape = CircleShape
+                                    )
+                                }
+                            }
+                            if (isAutoDismiss) {
+                                Slider(
+                                    value = safeDuration.toFloat(),
+                                    onValueChange = {
+                                        updateNav(
+                                            nav.copy(topNotificationDurationSeconds = it.toInt().coerceIn(3, 30))
+                                        )
+                                    },
+                                    valueRange = 3f..30f,
+                                    steps = 26,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "top-notification-session-dnd") {
+                    val muted = PtiloNotificationDndStore.mutedForSession
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (muted) colorScheme.secondaryContainer else colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "本次运行勿扰状态",
+                                    style = typography.labelLarge,
+                                    color = if (muted) colorScheme.onSecondaryContainer else colorScheme.primary
+                                )
+                                Text(
+                                    text = if (muted) "已静音，本次应用运行期间不再弹出恢复通知" else "正常接收顶栏与侧栏恢复通知",
+                                    style = typography.bodySmall,
+                                    color = if (muted) colorScheme.onSecondaryContainer.copy(alpha = 0.85f) else colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (muted) {
+                                FilledTonalButton(
+                                    onClick = { PtiloNotificationDndStore.unmuteForSession() },
+                                    shape = CircleShape
+                                ) {
+                                    Text("重置本次勿扰")
+                                }
+                            } else {
+                                TextButton(
+                                    onClick = { PtiloNotificationDndStore.muteForSession() },
+                                    shape = CircleShape
+                                ) {
+                                    Text("开启本次勿扰")
                                 }
                             }
                         }
