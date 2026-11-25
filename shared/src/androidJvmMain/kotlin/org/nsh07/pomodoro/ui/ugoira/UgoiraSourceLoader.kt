@@ -16,16 +16,21 @@ import org.ptilo.infrastructure.network.PixivNetworkFactory
 import org.ptilo.infrastructure.network.PixivUgoiraMetadataLoader
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /**
  * Ugoira 动图源加载与缓存解析器（支持 Android 与 JVM 桌面端）。
  *
- * 遵循三层缓存与双通道容灾策略：
- * 1. 优先命中本地磁盘缓存（metadata.json + 全部解压帧已就绪）。
+ * 对齐 Shaft `UgoiraEngine` 的三层缓存与容灾策略：
+ * 1. 本地磁盘缓存命中需校验每帧文件存在且非空（> 0 字节），防止残缺缓存永久卡死首帧。
  * 2. 远端获取：优先走 PixivGateway (App API 带 Token 与自动刷新)，容灾回退走 Web Ajax 免鉴权通道。
- * 3. 避开一次性全帧解码，返回轻量级 [UgoiraSourceInfo]，由上层按需有界解码。
+ * 3. 下载 ZIP 客户端放宽读超时至 120s（与 Shaft `ugoiraHttpClient` 一致），强制 `Accept-Encoding: identity`，
+ *    解压后校验真实帧文件并原子落盘 `metadata.json`。
  */
 object UgoiraSourceLoader {
+
+    private const val ZIP_READ_TIMEOUT_SECONDS = 120L
 
     suspend fun resolveSource(
         illustId: Long,
@@ -39,16 +44,19 @@ object UgoiraSourceLoader {
         val metaFile = File(baseDir, "metadata.json")
         val json = Json { ignoreUnknownKeys = true }
 
-        // 1. 本地缓存检查
-        if (metaFile.exists()) {
+        // 1. 本地缓存检查（必须校验每个帧文件存在且非空）
+        if (metaFile.isFile) {
             onPhase("正在读取本地帧缓存...", 0.1f)
             val cachedMeta = runCatching {
                 json.decodeFromString<UgoiraMetadataDto>(metaFile.readText())
             }.getOrNull()
 
             if (cachedMeta != null && cachedMeta.frames.isNotEmpty()) {
-                val allCachedFilesExist = cachedMeta.frames.all { File(baseDir, it.file).exists() }
-                if (allCachedFilesExist) {
+                val allCachedFilesValid = cachedMeta.frames.all { frame ->
+                    val f = File(baseDir, frame.file)
+                    f.isFile && f.length() > 0L
+                }
+                if (allCachedFilesValid) {
                     onPhase("本地缓存就绪", 1.0f)
                     return@withContext UgoiraSourceInfo(
                         illustId = illustId,
@@ -61,39 +69,46 @@ object UgoiraSourceLoader {
             }
         }
 
-        // 2. 本地无缓存，获取 Pixiv 动图元数据（双通道：App API + Web Ajax 回退）
+        // 2. 本地无有效缓存，获取 Pixiv 动图元数据（双通道：App API + Web Ajax 回退）
         onPhase("正在获取 Pixiv 动图元数据...", 0.15f)
         val gateway = pixivGateway
             ?: runCatching { KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<PixivGateway>() }.getOrNull()
 
-        val meta = runCatching {
-            gateway?.getUgoiraMetadata(settings, illustId)
-        }.getOrNull() ?: PixivUgoiraMetadataLoader.fetch(settings, illustId)
-
-        if (meta.frames.isEmpty() || meta.zipUrl.isBlank()) {
-            throw java.io.IOException("动图元数据为空或作品不包含动图帧")
+        var appApiError: Throwable? = null
+        val meta = (if (gateway != null) {
+            runCatching { gateway.getUgoiraMetadata(settings, illustId) }
+                .onFailure { appApiError = it }
+                .getOrNull()
+        } else null) ?: runCatching {
+            PixivUgoiraMetadataLoader.fetch(settings, illustId)
+        }.getOrElse { webErr ->
+            val appMsg = appApiError?.message?.let { "App API: $it; " }.orEmpty()
+            throw IOException("获取动图元数据失败 (${appMsg}Web: ${webErr.message})", webErr)
         }
 
-        val metadataDto = UgoiraMetadataDto(
-            zipUrl = meta.zipUrl,
-            frames = meta.frames.map { UgoiraFrameDto(it.file, it.delay) }
-        )
+        if (meta.frames.isEmpty() || meta.zipUrl.isBlank()) {
+            throw IOException("动图元数据为空或作品不包含动图帧")
+        }
 
-        // 3. 流式下载 ZIP 逐帧压缩包
+        // 3. 流式下载 ZIP 逐帧压缩包（放宽读超时至 120s，对齐 Shaft ugoiraHttpClient）
         onPhase("正在下载逐帧压缩包...", 0.25f)
         val imageClient = PixivNetworkFactory.createImageClient(settings)
+            .newBuilder()
+            .readTimeout(ZIP_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
         val zipReq = Request.Builder()
             .url(meta.zipUrl)
             .header("Referer", "https://app-api.pixiv.net/")
+            .header("Accept-Encoding", "identity")
             .build()
 
         val tempZipFile = File(baseDir, "frames_${illustId}_tmp.zip")
         try {
             imageClient.newCall(zipReq).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    throw java.io.IOException("下载动图 Zip 失败 (HTTP ${resp.code})")
+                    throw IOException("下载动图 Zip 失败 (HTTP ${resp.code})")
                 }
-                val body = resp.body ?: throw java.io.IOException("下载动图 Zip 内容为空")
+                val body = resp.body ?: throw IOException("下载动图 Zip 内容为空")
                 val contentLength = body.contentLength()
                 val inputStream = body.byteStream()
                 val outputStream = FileOutputStream(tempZipFile)
@@ -115,27 +130,75 @@ object UgoiraSourceLoader {
                 }
             }
 
+            if (!tempZipFile.isFile || tempZipFile.length() == 0L) {
+                throw IOException("下载的动图 Zip 文件为空")
+            }
+
             // 4. 解压 ZIP 到 baseDir
             onPhase("正在解压动图逐帧文件...", 0.75f)
             fs.extractZipSafely(tempZipFile.absolutePath, baseDirStr)
 
-            // 5. 持久化 metadata.json
-            metaFile.writeText(json.encodeToString(UgoiraMetadataDto.serializer(), metadataDto))
+            // 校验解压结果：若部分 metadata 帧名与解压文件名存在路径差异，按数字顺序回退匹配（对齐 Shaft sortedUgoiraFrames）
+            val resolvedFrames = resolveExtractedFrames(baseDir, meta.frames)
+            if (resolvedFrames.isEmpty()) {
+                throw IOException("解压后未找到有效的动图帧文件")
+            }
+
+            val metadataDto = UgoiraMetadataDto(
+                zipUrl = meta.zipUrl,
+                frames = resolvedFrames.map { UgoiraFrameDto(it.file, it.delay) }
+            )
+
+            // 5. 原子持久化 metadata.json，防止写半截污染缓存
+            val tmpMeta = File(baseDir, "metadata.json.tmp")
+            tmpMeta.writeText(json.encodeToString(UgoiraMetadataDto.serializer(), metadataDto))
+            if (!tmpMeta.renameTo(metaFile)) {
+                metaFile.writeText(tmpMeta.readText())
+                tmpMeta.delete()
+            }
+
+            onPhase("动图加载完成", 1.0f)
+            return@withContext UgoiraSourceInfo(
+                illustId = illustId,
+                baseDir = baseDirStr,
+                zipUrl = meta.zipUrl,
+                mimeType = "image/jpeg",
+                frames = resolvedFrames
+            )
         } catch (t: Throwable) {
             tempZipFile.delete()
             throw t
         } finally {
             if (tempZipFile.exists()) tempZipFile.delete()
         }
+    }
 
-        onPhase("动图加载完成", 1.0f)
-        return@withContext UgoiraSourceInfo(
-            illustId = illustId,
-            baseDir = baseDirStr,
-            zipUrl = meta.zipUrl,
-            mimeType = "image/jpeg",
-            frames = meta.frames
-        )
+    private fun resolveExtractedFrames(baseDir: File, expected: List<UgoiraFrame>): List<UgoiraFrame> {
+        val exactValid = expected.filter { frame ->
+            val f = File(baseDir, frame.file)
+            f.isFile && f.length() > 0L
+        }
+        if (exactValid.size == expected.size) return expected
+
+        // 按文件名数字序扫描目录中的图像帧文件（对齐 Shaft sortedUgoiraFrames）
+        val diskImages = baseDir.walkTopDown()
+            .filter { f ->
+                f.isFile && f.length() > 0L && (
+                    f.extension.equals("jpg", true) ||
+                        f.extension.equals("jpeg", true) ||
+                        f.extension.equals("png", true) ||
+                        f.extension.equals("webp", true)
+                    )
+            }
+            .sortedBy { it.nameWithoutExtension.toIntOrNull() ?: Int.MAX_VALUE }
+            .toList()
+        if (diskImages.isEmpty()) return emptyList()
+
+        return diskImages.mapIndexed { idx, file ->
+            val relPath = file.relativeTo(baseDir).path.replace(File.separatorChar, '/')
+            val delay = expected.getOrNull(idx)?.delay ?: expected.firstOrNull()?.delay ?: 60
+            UgoiraFrame(file = relPath, delay = delay)
+        }
     }
 
     /**
@@ -165,13 +228,16 @@ object UgoiraSourceLoader {
         val json = Json { ignoreUnknownKeys = true }
 
         // 1. 检查已有的补帧缓存
-        if (rifeMetaFile.exists()) {
+        if (rifeMetaFile.isFile) {
             onPhase("正在读取 RIFE 补帧缓存...", 0.2f)
             val cached = runCatching {
                 json.decodeFromString<UgoiraMetadataDto>(rifeMetaFile.readText())
             }.getOrNull()
             if (cached != null && cached.frames.isNotEmpty()) {
-                val allExist = cached.frames.all { File(rifeDir, it.file).exists() }
+                val allExist = cached.frames.all {
+                    val f = File(rifeDir, it.file)
+                    f.isFile && f.length() > 0L
+                }
                 if (allExist) {
                     onPhase("RIFE 补帧缓存就绪", 1.0f)
                     return@withContext UgoiraSourceInfo(

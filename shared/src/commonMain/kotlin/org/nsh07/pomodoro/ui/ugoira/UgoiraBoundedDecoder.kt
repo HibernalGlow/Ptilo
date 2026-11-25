@@ -3,43 +3,43 @@ package org.nsh07.pomodoro.ui.ugoira
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.nsh07.pomodoro.ui.decodePtiloImageBitmap
 import org.ptilo.core.domain.PlatformFileSystem
 import org.ptilo.core.domain.defaultPlatformFileSystem
 
 /**
- * 有界帧解码器（Bounded LRU Frame Decoder）。
+ * 有界帧解码器（Bounded LRU Frame Decoder，对齐 Shaft `FrameSequencePlayer` 有界位图缓存策略）。
  *
  * 核心优化：
- * 绝不一次性将数百张完整分辨率动图解码到内存。
- * 维护大小为 [MAX_POOL_SIZE] 的有界 LRU 缓存，当前帧优先解码，
- * 异步预加载后续 1~2 帧，滑出窗口的帧自动驱逐并释放位图资源。
+ * 1. 绝不一次性将数百张完整分辨率动图解码到内存，仅保留 [MAX_POOL_SIZE] 帧热缓存。
+ * 2. 提供零挂起、线程安全的 [peek] 供主线程 `withFrameNanos` VSync 直接 O(1) 取帧。
+ * 3. 解码由单一后台解码协程顺序调用 [getFrameBitmap]，避免并发协程风暴争抢锁。
  */
 class UgoiraBoundedDecoder(
     private val baseDir: String,
     private val fs: PlatformFileSystem = defaultPlatformFileSystem(),
-    private val scope: CoroutineScope
+    @Suppress("UNUSED_PARAMETER") private val scope: CoroutineScope? = null
 ) {
     companion object {
-        const val MAX_POOL_SIZE = 4
+        const val MAX_POOL_SIZE = 6
     }
 
-    private val mutex = Mutex()
-    // LinkedHashMap 作为有界 LRU (key: fileName, value: ImageBitmap)
+    private val lock = Any()
     private val lruCache = LinkedHashMap<String, ImageBitmap>(MAX_POOL_SIZE + 1, 0.75f, true)
+
+    /**
+     * 主线程零挂起快速查询缓存帧。
+     */
+    fun peek(fileName: String): ImageBitmap? = synchronized(lock) {
+        lruCache[fileName]
+    }
 
     /**
      * 获取指定帧的 ImageBitmap。优先命中 LRU，未命中则从磁盘读取并解码。
      */
     suspend fun getFrameBitmap(fileName: String): ImageBitmap? {
-        mutex.withLock {
-            val cached = lruCache[fileName]
-            if (cached != null) return cached
-        }
+        peek(fileName)?.let { return it }
 
         val filePath = fs.joinPath(baseDir, fileName)
         val bitmap = withContext(Dispatchers.Default) {
@@ -51,54 +51,35 @@ class UgoiraBoundedDecoder(
             }.getOrNull()
         } ?: return null
 
-        mutex.withLock {
+        synchronized(lock) {
             lruCache[fileName] = bitmap
-            // 维持有界容量，超出则移除最久未使用的帧
-            if (lruCache.size > MAX_POOL_SIZE) {
+            while (lruCache.size > MAX_POOL_SIZE) {
                 val iterator = lruCache.iterator()
                 if (iterator.hasNext()) {
                     iterator.next()
                     iterator.remove()
-                }
+                } else break
             }
         }
         return bitmap
     }
 
     /**
-     * 异步预加载后续帧
+     * 顺序预解码后续少量帧（由单一后台解码协程调用，不额外派生并发协程风暴）。
      */
-    fun prefetch(fileNames: List<String>) {
-        if (fileNames.isEmpty()) return
-        scope.launch(Dispatchers.Default) {
-            for (file in fileNames) {
-                val needLoad = mutex.withLock { !lruCache.containsKey(file) }
-                if (needLoad) {
-                    val filePath = fs.joinPath(baseDir, file)
-                    if (fs.exists(filePath)) {
-                        val bytes = runCatching { fs.readBytes(filePath) }.getOrNull() ?: continue
-                        val bmp = decodePtiloImageBitmap(bytes) ?: continue
-                        mutex.withLock {
-                            lruCache[file] = bmp
-                            if (lruCache.size > MAX_POOL_SIZE) {
-                                val it = lruCache.iterator()
-                                if (it.hasNext()) {
-                                    it.next()
-                                    it.remove()
-                                }
-                            }
-                        }
-                    }
-                }
+    suspend fun prefetchSequential(fileNames: List<String>) {
+        for (file in fileNames) {
+            if (peek(file) == null) {
+                getFrameBitmap(file)
             }
         }
     }
 
     /**
-     * 释放所有解码帧缓存
+     * 释放所有解码帧缓存。
      */
-    suspend fun clear() {
-        mutex.withLock {
+    fun clear() {
+        synchronized(lock) {
             lruCache.clear()
         }
     }
