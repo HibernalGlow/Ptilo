@@ -333,10 +333,7 @@ internal fun IllustInspectorPane(
                         predictiveEnabled = settings.predictiveBackEnabled,
                         onBack = closeComments
                     )
-                    InspectorCommentsHeader(
-                        count = displayComments.size,
-                        onBack = closeComments
-                    )
+                    InspectorCommentsHeader(count = displayComments.size)
                     HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
                 } else if (artworkTabs != null) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
