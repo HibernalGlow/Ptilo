@@ -214,4 +214,14 @@ class PtiloNewCliCommandsTest {
         // 离线环境未能连上 Pixiv 返回失败 envelope
         assertTrue(validFormat.stdout.contains("\"command\": \"ugoira.export\"") || validFormat.stdout.contains("error"))
     }
+
+    @Test
+    fun testUgoiraVerifyArgumentValidation() {
+        val invalidSample = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json ugoira verify 12345 --sample-frames 0")
+        assertEquals(ErrorCode.INVALID_ARGUMENT.exitCode, invalidSample.statusCode)
+        assertTrue(invalidSample.stdout.contains("INVALID_ARGUMENT"))
+
+        val invalidId = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("--json ugoira verify 0")
+        assertEquals(ErrorCode.INVALID_ARGUMENT.exitCode, invalidId.statusCode)
+    }
 }
