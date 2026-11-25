@@ -39,7 +39,6 @@ import org.ptilo.core.domain.defaultPlatformFileSystem
 import org.ptilo.core.domain.recall.RecallSessionRequest
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewWorkspaceSession
 
-
 /**
  * 完整复用 Tomato 的 MD3 Expressive 底座（MaterialExpressiveTheme、HorizontalFloatingToolbar Dock、
  * MotionScheme 弹性动画、SegmentedListItem、ThemePickerListItem、ColorSchemePickerListItem、SliderListItem），
@@ -516,7 +515,7 @@ fun PtiloMainScreen(
         var topBarToolsExpanded by remember { mutableStateOf(false) }
         Box(modifier = Modifier.fillMaxSize()) {
             val isInMeSub = activeTab == PtiloTab.ME && meSubDest != MeSubDestination.ROOT
-            val isInQuickTopBarPage = (activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.QUICK_REVIEW || activeTab == PtiloTab.DOWNLOADS) && activeTab !in visibleTabs
+            val isInQuickTopBarPage = isQuickTopBarTab(activeTab, visibleTabs)
             val hideTopBar = activeTab == PtiloTab.SETTINGS || (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.SETTINGS)
             val activeDownloadCount = tasks.count { it.state == "QUEUED" || it.state == "RUNNING" }
             val useMobileCollapsibleTopBar = isPhone && settings.topBarHideOnScroll && !hideTopBar
@@ -527,6 +526,7 @@ fun PtiloMainScreen(
             val openTopBarQuickReview: () -> Unit = {
                 if (settings.navigation.specialPanelBubblesEnabled && settings.navigation.quickReviewInBubble) showReviewBubble(null)
                 else if (activeTab != PtiloTab.QUICK_REVIEW || activeQuickReviewSession?.request != null) showReviewLocally(null)
+                else workspaceManager.collapseToFeed()
             }
             val openTopBarDownloads: () -> Unit = { if (activeTab != PtiloTab.DOWNLOADS) quickBackTab = activeTab; tasks = downloadUseCases.listTasks().data?.items.orEmpty(); activeTab = PtiloTab.DOWNLOADS }
             val openTopBarSettings: () -> Unit = {
@@ -967,7 +967,6 @@ fun PtiloMainScreen(
             }
             }
             }
-            }
         PtiloPlatformBackHandler(
             enabled = (workspaceManager.barState == BubbleBarVisualState.EXPANDED || topBarToolsExpanded),
             predictiveEnabled = settings.predictiveBackEnabled
@@ -980,6 +979,7 @@ fun PtiloMainScreen(
             visibleTabs = visibleTabs,
             meSubDest = meSubDest,
             settings = settings,
+            hasModalOverlay = topBarNavState.hasHigherPriorityOverlay,
             hasNestedSubPage = settingsHasSubPage,
             showExitConfirmDialog = showExitConfirmDialog,
             onPopMeSub = { meSubDest = MeSubDestination.ROOT },
@@ -988,6 +988,7 @@ fun PtiloMainScreen(
             onDismissExitConfirm = { showExitConfirmDialog = false },
             onExitApp = onExitApp
         )
+            }
         reader.target?.let { target ->
             PtiloNovelReader(pixivUseCases, target.novelId, target.accountId, settings, reader::close,
                 { snackbarMessage = it }, target.markerPage)

@@ -141,7 +141,7 @@ internal fun QuickReviewPage(
     onUpdateSettings: (PtiloSettings) -> Unit = {}
 ) {
     var showOptions by rememberSaveable { mutableStateOf(false) }
-    if (showOptions) {
+    if (showOptions && org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive.current) {
         val updateFeedLayout = LocalPtiloUpdateFeedLayout.current
         QuickReviewOptionsPanel(
             state.preferences, hasAccount, state.batch != null, state.busy,

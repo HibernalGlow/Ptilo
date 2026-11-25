@@ -36,15 +36,22 @@ internal fun resolveStructuralBackAction(
 ): (() -> Unit)? = when {
     hasReader -> onCloseReader
     hasViewer -> onCloseViewer
-    isWorkspaceFocused -> ({ workspaceManager.navigateBackInWorkspace() })
-    isBubbleBarExpanded -> onCollapseBubbleBar
-    hasModalDetail -> onCloseModalDetail
     hasActiveModalDialog -> onCloseActiveModalDialog
+    isBubbleBarExpanded -> onCollapseBubbleBar
+    isWorkspaceFocused -> ({ workspaceManager.navigateBackInWorkspace() })
+    hasModalDetail -> onCloseModalDetail
     isInMeSub -> onPopMeSub
     isInQuickTopBarPage && !hasNestedSubPage -> onPopQuickTopBarPage
     confirmExitEnabled -> onRequestExitConfirm
     else -> null
 }
+
+internal fun isQuickTopBarTab(activeTab: PtiloTab, visibleTabs: List<PtiloTab>): Boolean =
+    (activeTab == PtiloTab.SEARCH ||
+        activeTab == PtiloTab.QUICK_REVIEW ||
+        activeTab == PtiloTab.DOWNLOADS ||
+        activeTab == PtiloTab.SETTINGS) &&
+        activeTab !in visibleTabs
 
 /**
  * 判断顶部栏是否应当展示返回按钮：
@@ -124,7 +131,8 @@ internal class PtiloModalOverlaysState(
 internal data class PtiloTopBarNavigationState(
     val showBackButton: Boolean,
     val subPageTitle: String?,
-    val onBack: () -> Unit
+    val onBack: () -> Unit,
+    val hasHigherPriorityOverlay: Boolean = false
 )
 
 internal fun resolvePtiloTopBarNavigationState(
@@ -152,9 +160,15 @@ internal fun resolvePtiloTopBarNavigationState(
     onPopQuickTopBarPage: () -> Unit
 ): PtiloTopBarNavigationState {
     val isInMeSub = activeTab == PtiloTab.ME && meSubDest != MeSubDestination.ROOT
-    val isInQuickTopBarPage = (activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.DOWNLOADS || activeTab == PtiloTab.SETTINGS) &&
-        activeTab !in visibleTabs
+    val isInQuickTopBarPage = isQuickTopBarTab(activeTab, visibleTabs)
     val hasModalDetail = showIllustDetail || selectedNovel != null
+    val isBubbleBarExpanded = workspaceManager.barState == BubbleBarVisualState.EXPANDED || topBarToolsExpanded
+    val hasHigherPriorityOverlay = hasReader ||
+        hasViewer ||
+        workspaceManager.isWorkspaceFocused ||
+        isBubbleBarExpanded ||
+        hasModalDetail ||
+        modalOverlays.hasActiveDialog
 
     val closeModalDetail: () -> Unit = {
         if (showIllustDetail) onClearSelectedIllust()
@@ -168,7 +182,7 @@ internal fun resolvePtiloTopBarNavigationState(
         onCloseViewer = onCloseViewer,
         isWorkspaceFocused = workspaceManager.isWorkspaceFocused,
         workspaceManager = workspaceManager,
-        isBubbleBarExpanded = workspaceManager.barState == BubbleBarVisualState.EXPANDED || topBarToolsExpanded,
+        isBubbleBarExpanded = isBubbleBarExpanded,
         onCollapseBubbleBar = {
             workspaceManager.setBarState(BubbleBarVisualState.COLLAPSED)
             onCollapseTopBarTools()
@@ -209,7 +223,8 @@ internal fun resolvePtiloTopBarNavigationState(
     return PtiloTopBarNavigationState(
         showBackButton = showBack,
         subPageTitle = title,
-        onBack = { action?.invoke() }
+        onBack = { action?.invoke() },
+        hasHigherPriorityOverlay = hasHigherPriorityOverlay
     )
 }
 

@@ -420,7 +420,11 @@ class WorkspaceManager(
         }
     }
 
-    fun selectWorkspace(workspaceId: String, collapseBar: Boolean = false) {
+    fun selectWorkspace(
+        workspaceId: String,
+        collapseBar: Boolean = false,
+        recordCurrentInBackStack: Boolean = true
+    ) {
         val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
         if (index < 0) return
         val current = workspaces[index]
@@ -428,7 +432,12 @@ class WorkspaceManager(
         val now = ++tick
         lastTick = now
         workspaces[index] = current.copy(lastUsedAt = now, dormant = false)
-        recordWorkspaceSelection(workspaceId)
+        if (recordCurrentInBackStack) {
+            recordWorkspaceSelection(workspaceId)
+        } else {
+            workspaceBackStack.remove(workspaceId)
+            workspaceBackStack.add(workspaceId)
+        }
         selectedWorkspaceId = workspaceId
         windowMode = current.preferredWindowMode.takeIf { it != WorkspaceWindowMode.COLLAPSED } ?: WorkspaceWindowMode.FULLSCREEN
         overflowOpen = false
@@ -484,14 +493,24 @@ class WorkspaceManager(
     }
 
     /**
-     * 气泡内的逐级返回：作品详情 → 气泡页 → 主信息流。
+     * 气泡内的逐级返回：作品详情 → 当前气泡页 → 上一层打开它的气泡页 → 主信息流。
      *
-     * 详情是气泡内部的一层，不属于“打开气泡之前”的界面；因此返回时先关闭详情并保留当前工作区，
-     * 只有气泡本身没有可关闭的详情时才收起回 Feed。
+     * 详情是气泡内部的一层，不属于“打开气泡之前”的界面；因此返回时先关闭详情并保留当前工作区。
+     * 若当前气泡本身没有可关闭的详情，且它是从另一个工作区（如快速回顾、搜索、另一位画师）跳转打开的，
+     * 则先退回上一层工作区，只有回到前台导航栈底时才收起回主信息流。
      */
     fun navigateBackInWorkspace() {
         val ws = activeWorkspace
         if (ws != null && closeBalloonLocalDetail(ws)) return
+        workspaceBackStack.removeAll { id -> workspaces.none { it.workspaceId == id } }
+        if (ws != null) {
+            workspaceBackStack.remove(ws.workspaceId)
+        }
+        val previousId = workspaceBackStack.lastOrNull()
+        if (previousId != null) {
+            selectWorkspace(previousId, collapseBar = true, recordCurrentInBackStack = false)
+            return
+        }
         collapseToFeed()
     }
 

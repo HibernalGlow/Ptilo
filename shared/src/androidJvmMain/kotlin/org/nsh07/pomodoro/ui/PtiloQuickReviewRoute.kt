@@ -254,6 +254,22 @@ private fun PtiloQuickReviewRouteContent(
         hasAccount = accountId != null,
         accountId = accountId,
         onAction = { action ->
+            if (action is QuickReviewCommand.SaveViewport) {
+                val targetBatchId = state.batch?.id
+                if (targetBatchId != null && !state.busy && !state.requiresRestart) {
+                    scope.launch {
+                        runCatching {
+                            quickReviewTransaction { store ->
+                                val current = store.currentBatch(accountId)
+                                if (current?.id == targetBatchId) {
+                                    store.saveViewport(accountId, current.currentIndex, action.index, action.offset)
+                                }
+                            }
+                        }
+                    }
+                }
+                return@QuickReviewPage
+            }
             if (!state.busy && !state.requiresRestart) {
                 val previous = state
                 val token = undoToken

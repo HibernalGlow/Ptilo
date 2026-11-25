@@ -288,4 +288,92 @@ class PtiloStructuralNavigationTest {
         )
         assertEquals("作品详情", titleForDetail)
     }
+
+    @Test
+    fun quickReviewTopBarTabIsRecognizedForBackNavigation() {
+        val visibleTabs = listOf(PtiloTab.RECOMMEND, PtiloTab.DISCOVER, PtiloTab.LIBRARY, PtiloTab.ME)
+        assertTrue(isQuickTopBarTab(PtiloTab.QUICK_REVIEW, visibleTabs))
+        assertFalse(isQuickTopBarTab(PtiloTab.QUICK_REVIEW, visibleTabs + PtiloTab.QUICK_REVIEW))
+
+        var popped = false
+        val navState = resolvePtiloTopBarNavigationState(
+            strings = ptiloStringsFor("zh"),
+            activeTab = PtiloTab.QUICK_REVIEW,
+            visibleTabs = visibleTabs,
+            meSubDest = MeSubDestination.ROOT,
+            quickBackTab = PtiloTab.DISCOVER,
+            settings = PtiloSettings(),
+            settingsHasSubPage = false,
+            workspaceManager = WorkspaceManager(),
+            hasReader = false,
+            onCloseReader = {},
+            hasViewer = false,
+            onCloseViewer = {},
+            showIllustDetail = false,
+            selectedNovel = null,
+            onClearSelectedIllust = {},
+            onClearSelectedNovel = {},
+            modalOverlays = PtiloModalOverlaysState(
+                authDialog = false, dismissAuthDialog = {},
+                personalProfile = false, dismissPersonalProfile = {},
+                followingUsers = false, dismissFollowingUsers = {},
+                cardCustomize = false, dismissCardCustomize = {},
+                dockCustomize = false, dismissDockCustomize = {},
+                seriesTarget = null, dismissSeriesTarget = {},
+                artistTarget = null, dismissArtistTarget = {}
+            ),
+            topBarToolsExpanded = false,
+            onCollapseTopBarTools = {},
+            onRequestExitConfirm = {},
+            onPopMeSub = {},
+            onPopQuickTopBarPage = { popped = true }
+        )
+
+        assertTrue(navState.showBackButton)
+        assertEquals("回顾", navState.subPageTitle)
+        assertFalse(navState.hasHigherPriorityOverlay)
+        navState.onBack()
+        assertTrue(popped)
+    }
+
+    @Test
+    fun modalDialogAndExpandedBubbleBarTakePriorityOverFocusedWorkspace() {
+        val manager = WorkspaceManager()
+        manager.openSpecialPanel(SpecialPanelKind.QUICK_REVIEW)
+        var dialogClosed = false
+        var bubbleBarCollapsed = false
+
+        val dialogAction = resolveStructuralBackAction(
+            hasReader = false, onCloseReader = {},
+            hasViewer = false, onCloseViewer = {},
+            isWorkspaceFocused = manager.isWorkspaceFocused, workspaceManager = manager,
+            isBubbleBarExpanded = true, onCollapseBubbleBar = { bubbleBarCollapsed = true },
+            hasModalDetail = false, onCloseModalDetail = {},
+            hasActiveModalDialog = true, onCloseActiveModalDialog = { dialogClosed = true },
+            isInMeSub = false, onPopMeSub = {},
+            isInQuickTopBarPage = false, hasNestedSubPage = false, onPopQuickTopBarPage = {},
+            confirmExitEnabled = false, onRequestExitConfirm = {}
+        )
+        assertNotNull(dialogAction)
+        dialogAction.invoke()
+        assertTrue(dialogClosed)
+        assertFalse(bubbleBarCollapsed)
+        assertTrue(manager.isWorkspaceFocused)
+
+        val bubbleAction = resolveStructuralBackAction(
+            hasReader = false, onCloseReader = {},
+            hasViewer = false, onCloseViewer = {},
+            isWorkspaceFocused = manager.isWorkspaceFocused, workspaceManager = manager,
+            isBubbleBarExpanded = true, onCollapseBubbleBar = { bubbleBarCollapsed = true },
+            hasModalDetail = false, onCloseModalDetail = {},
+            hasActiveModalDialog = false, onCloseActiveModalDialog = {},
+            isInMeSub = false, onPopMeSub = {},
+            isInQuickTopBarPage = false, hasNestedSubPage = false, onPopQuickTopBarPage = {},
+            confirmExitEnabled = false, onRequestExitConfirm = {}
+        )
+        assertNotNull(bubbleAction)
+        bubbleAction.invoke()
+        assertTrue(bubbleBarCollapsed)
+        assertTrue(manager.isWorkspaceFocused)
+    }
 }
