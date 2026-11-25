@@ -1,34 +1,14 @@
 package org.nsh07.pomodoro.ui.hub
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.PtiloBottomDockBar
 import org.nsh07.pomodoro.ui.PtiloCollapsedTopBarActions
-import org.nsh07.pomodoro.ui.PtiloPulseHubHost
 import org.nsh07.pomodoro.ui.PtiloTab
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.nsh07.pomodoro.ui.activeDockProfile
 import org.nsh07.pomodoro.ui.bubblesInBottomDock
-import org.nsh07.pomodoro.ui.rhythm.FusedBarEntry
-import org.nsh07.pomodoro.ui.rhythm.PtiloRhythmFusedBubbleBar
-import org.nsh07.pomodoro.ui.rhythm.buildFusedBarEntries
 import org.nsh07.pomodoro.ui.workspace.PtiloBottomBarWorkspaceChip
 import org.nsh07.pomodoro.ui.workspace.WorkspaceManager
 import org.ptilo.core.domain.GlobalHubAnchor
@@ -42,7 +22,7 @@ import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.settings
 
 /**
- * 为当前主 Tab 自动注册基础上下文动作，供全局 Expressive 中枢按钮按页面自动切换内容。
+ * 为当前主 Tab 自动注册基础上下文动作，供全局快捷菜单按钮按页面自动切换内容。
  */
 @Composable
 internal fun RegisterMainTabHubActions(
@@ -85,9 +65,8 @@ internal fun RegisterMainTabHubActions(
 }
 
 /**
- * 统一的移动端/底部导航 Chrome：
- * 融合气泡按钮点击后，在底栏上方横向展开 Rhythm 播放条（工作区 + 脉搏条目可上下滑动切换），
- * 再次点击气泡或条内收起按钮回到单个悬浮气泡；完整菜单仍由中枢浮层承载。
+ * 纯粹的底部导航 Chrome（与通知系统、脉搏轮播彻底解耦）：
+ * 仅负责渲染底栏本身、工作区气泡入口以及可选的全局上下文按钮。
  */
 @Composable
 internal fun PtiloBottomNavigationChrome(
@@ -99,7 +78,6 @@ internal fun PtiloBottomNavigationChrome(
     isSyncing: Boolean,
     activeDownloadCount: Int,
     workspaceManager: WorkspaceManager,
-    pulseHubHost: PtiloPulseHubHost,
     globalHubController: PtiloGlobalHubController,
     onTabSelect: (PtiloTab) -> Unit,
     onRefreshCurrent: () -> Unit,
@@ -111,21 +89,8 @@ internal fun PtiloBottomNavigationChrome(
 ) {
     val nav = settings.navigation
     val dockProfile = settings.activeDockProfile
-    val hubEnabled = nav.globalHubEnabled
-    val miniBarEnabled = nav.pulseHubBottomMiniBarEnabled
-    val showHubInOrBesideDock = hubEnabled && nav.globalHubAnchor != GlobalHubAnchor.TOP_BAR
+    val showHubInOrBesideDock = nav.globalHubEnabled && nav.globalHubAnchor != GlobalHubAnchor.TOP_BAR
     val isCompanionFab = nav.globalHubAnchor == GlobalHubAnchor.FLOATING_BESIDE_DOCK
-
-    var fusedBarExpanded by rememberSaveable { mutableStateOf(false) }
-    val fusedEntries = if (hubEnabled && miniBarEnabled) {
-        buildFusedBarEntries(pulseHubHost, workspaceManager.workspaces)
-    } else {
-        emptyList()
-    }
-    LaunchedEffect(miniBarEnabled, fusedEntries.isEmpty()) {
-        if (!miniBarEnabled || fusedEntries.isEmpty()) fusedBarExpanded = false
-    }
-    val showFusedBar = miniBarEnabled && fusedBarExpanded && fusedEntries.isNotEmpty() && !globalHubController.expanded
 
     RegisterMainTabHubActions(
         activeTab = activeTab,
@@ -139,68 +104,29 @@ internal fun PtiloBottomNavigationChrome(
         onOpenSettings = onOpenSettings
     )
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        AnimatedVisibility(
-            visible = showFusedBar,
-            enter = expandHorizontally(spring(dampingRatio = 0.8f, stiffness = 380f)) + fadeIn(),
-            exit = shrinkHorizontally(spring(dampingRatio = 0.8f, stiffness = 380f)) + fadeOut()
-        ) {
-            PtiloRhythmFusedBubbleBar(
-                entries = fusedEntries,
-                registeredActions = globalHubController.activeContextActions,
-                settings = settings,
-                onOpenFullMenu = {
-                    fusedBarExpanded = false
-                    globalHubController.open()
-                },
-                onCollapse = { fusedBarExpanded = false },
-                onActivateEntry = { entry ->
-                    when (entry) {
-                        is FusedBarEntry.WorkspaceBubble -> workspaceManager.selectWorkspace(entry.workspace.workspaceId)
-                        is FusedBarEntry.Interrupt -> entry.card.onPrimaryAction()
-                        is FusedBarEntry.PulseCard -> entry.card.onPrimaryAction()
-                    }
-                    fusedBarExpanded = false
-                },
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
-        }
-
-        PtiloBottomDockBar(
-            visibleTabs = visibleTabs,
-            activeTab = activeTab,
-            settings = settings,
-            windowTier = windowTier,
-            onTabSelect = onTabSelect,
-            workspaceSlot = if (dockProfile.bubblesInBottomDock(isPhone) && workspaceManager.workspaces.isNotEmpty()) {
-                { PtiloBottomBarWorkspaceChip(workspaceManager, settings) }
-            } else null,
-            globalHubSlot = if (showHubInOrBesideDock) {
-                {
-                    PtiloGlobalHubTriggerButton(
-                        controller = globalHubController,
-                        workspaceManager = workspaceManager,
-                        settings = settings,
-                        size = if (isCompanionFab) 56.dp else 46.dp,
-                        elevatedCompanionFab = isCompanionFab,
-                        badgeCountOverride = activeDownloadCount,
-                        expandedOverride = globalHubController.expanded || fusedBarExpanded,
-                        onClickOverride = {
-                            when {
-                                globalHubController.expanded -> globalHubController.dismiss()
-                                miniBarEnabled && fusedEntries.isNotEmpty() -> fusedBarExpanded = !fusedBarExpanded
-                                else -> globalHubController.open()
-                            }
-                        }
-                    )
-                }
-            } else null,
-            globalHubAnchor = nav.globalHubAnchor
-        )
-    }
+    PtiloBottomDockBar(
+        visibleTabs = visibleTabs,
+        activeTab = activeTab,
+        settings = settings,
+        windowTier = windowTier,
+        onTabSelect = onTabSelect,
+        workspaceSlot = if (dockProfile.bubblesInBottomDock(isPhone) && workspaceManager.workspaces.isNotEmpty()) {
+            { PtiloBottomBarWorkspaceChip(workspaceManager, settings) }
+        } else null,
+        globalHubSlot = if (showHubInOrBesideDock) {
+            {
+                PtiloGlobalHubTriggerButton(
+                    controller = globalHubController,
+                    workspaceManager = workspaceManager,
+                    settings = settings,
+                    size = if (isCompanionFab) 56.dp else 46.dp,
+                    elevatedCompanionFab = isCompanionFab,
+                    badgeCountOverride = activeDownloadCount
+                )
+            }
+        } else null,
+        globalHubAnchor = nav.globalHubAnchor
+    )
 }
 
 /**
@@ -217,6 +143,7 @@ internal fun PtiloGlobalHubOverlayHost(
     onUpdateSettings: (PtiloSettings) -> Unit,
     onOpenDiscoverFeed: () -> Unit
 ) {
+    if (!settings.navigation.globalHubEnabled && !controller.expanded) return
     PtiloGlobalHubOverlay(
         controller = controller,
         workspaceManager = workspaceManager,

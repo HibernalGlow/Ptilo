@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import org.nsh07.pomodoro.ui.notification.PtiloNotificationCenter
+import org.nsh07.pomodoro.ui.notification.PtiloNotificationChannel
 import org.ptilo.core.domain.FeedProgressCheckpoint
 import org.ptilo.core.domain.FeedProgressRepository
 import org.ptilo.core.domain.FeedProgressSyncArchive
@@ -68,67 +70,101 @@ class PtiloPulseHubNotificationRoutingTest {
     }
 
     @Test
-    fun mobileAlwaysUsesUnifiedTopNotificationOverlay() {
-        val host = PtiloPulseHubHost().apply {
-            settings = PtiloSettings(navigation = NavigationSettings(pulseHubEnabled = true))
+    fun notificationsRemainIndependentWhenPulseHubAndGlobalHubAreDisabled() {
+        val center = PtiloNotificationCenter().apply {
+            settings = PtiloSettings(
+                navigation = NavigationSettings(
+                    inAppNotificationsEnabled = true,
+                    inAppNotifyResumeProgress = true,
+                    pulseHubEnabled = false,
+                    globalHubEnabled = false
+                )
+            )
+        }
+        val host = PtiloPulseHubHost(center).apply {
+            settings = center.settings
             effectiveSidebar = false
         }
-        host.registerProgressController(createControllerWithPendingBanner())
+        center.registerProgressController(createControllerWithPendingBanner())
 
-        assertFalse(host.isDesktopSidebarHostingInterrupt)
-        assertTrue(host.shouldShowTopNotificationOverlay())
+        assertTrue(center.shouldShowStandaloneOverlay())
+        assertNotNull(center.activeResumeNotification())
         assertNull(host.activeInterruptCard())
     }
 
     @Test
-    fun desktopSidebarHostsInterruptWhenEnabledAndFallsBackToTopOverlayWhenDisabled() {
-        val host = PtiloPulseHubHost().apply {
+    fun visibleHubClaimSuppressesDuplicatePopupAndReleaseRestoresIt() {
+        val center = PtiloNotificationCenter()
+        val host = PtiloPulseHubHost(center).apply {
             settings = PtiloSettings(
                 navigation = NavigationSettings(
+                    inAppNotificationsEnabled = true,
+                    inAppNotifyResumeProgress = true,
                     pulseHubEnabled = true,
                     pulseHubDesktopSidebarEnabled = true,
-                    pulseHubShowResumeProgressCard = true
+                    pulseHubReceiveNotifications = true,
+                    pulseHubSuppressDuplicatePopupWhenVisible = true
                 )
             )
             effectiveSidebar = true
             desktopSidebarHasSpace = true
         }
-        host.registerProgressController(createControllerWithPendingBanner())
+        center.registerProgressController(createControllerWithPendingBanner())
 
-        assertTrue(host.isDesktopSidebarHostingInterrupt)
-        assertFalse(host.shouldShowTopNotificationOverlay())
+        // 中枢尚未认领时，独立悬浮通知照常展示
+        assertTrue(center.shouldShowStandaloneOverlay())
+
+        // 中枢可见并认领通道后，中枢展示通知，独立弹窗自动避让
+        center.claim("desktop_sidebar_pulse", setOf(PtiloNotificationChannel.RESUME_PROGRESS))
+        assertFalse(center.shouldShowStandaloneOverlay())
         val card = host.activeInterruptCard()
         assertNotNull(card)
         assertEquals("恢复", card.actionLabel)
         assertNotNull(card.onMuteForSession)
 
-        // 关闭桌面端侧栏轮播后，自动回退到同一个顶栏悬浮通知层
-        host.settings = PtiloSettings(
-            navigation = NavigationSettings(
-                pulseHubEnabled = true,
-                pulseHubDesktopSidebarEnabled = false
+        // 中枢隐藏或关闭释放认领后，独立弹窗立刻自动恢复
+        center.release("desktop_sidebar_pulse")
+        assertTrue(center.shouldShowStandaloneOverlay())
+    }
+
+    @Test
+    fun mirrorModeAllowsBothHubAndStandaloneOverlaySimultaneously() {
+        val center = PtiloNotificationCenter()
+        val host = PtiloPulseHubHost(center).apply {
+            settings = PtiloSettings(
+                navigation = NavigationSettings(
+                    inAppNotificationsEnabled = true,
+                    inAppNotifyResumeProgress = true,
+                    pulseHubEnabled = true,
+                    pulseHubDesktopSidebarEnabled = true,
+                    pulseHubReceiveNotifications = true,
+                    pulseHubSuppressDuplicatePopupWhenVisible = false
+                )
             )
-        )
-        assertFalse(host.isDesktopSidebarHostingInterrupt)
-        assertTrue(host.shouldShowTopNotificationOverlay())
-        assertNull(host.activeInterruptCard())
+            effectiveSidebar = true
+            desktopSidebarHasSpace = true
+        }
+        center.registerProgressController(createControllerWithPendingBanner())
+        center.claim("desktop_sidebar_pulse", setOf(PtiloNotificationChannel.RESUME_PROGRESS))
+
+        assertNotNull(host.activeInterruptCard())
+        assertTrue(center.shouldShowStandaloneOverlay())
     }
 
     @Test
     fun sessionDndBellSuppressesAllFutureResumeNotificationsInAppLifecycle() {
-        val host = PtiloPulseHubHost().apply {
-            settings = PtiloSettings(navigation = NavigationSettings(pulseHubEnabled = true))
-            effectiveSidebar = false
+        val center = PtiloNotificationCenter().apply {
+            settings = PtiloSettings(navigation = NavigationSettings(inAppNotificationsEnabled = true))
         }
         val firstController = createControllerWithPendingBanner()
-        host.registerProgressController(firstController)
-        assertTrue(host.shouldShowTopNotificationOverlay())
+        center.registerProgressController(firstController)
+        assertTrue(center.shouldShowStandaloneOverlay())
 
         firstController.muteForSession()
 
         assertTrue(PtiloNotificationDndStore.mutedForSession)
-        assertFalse(host.shouldShowTopNotificationOverlay())
-        assertNull(host.activeInterruptCard())
+        assertFalse(center.shouldShowStandaloneOverlay())
+        assertNull(center.activeResumeNotification())
 
         // 同一应用生命周期内新建的进度控制器也不会再弹出恢复通知
         val secondController = PtiloFeedProgressController(

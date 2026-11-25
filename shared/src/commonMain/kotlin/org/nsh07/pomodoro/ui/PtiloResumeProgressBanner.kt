@@ -55,9 +55,10 @@ fun PtiloResumeProgressBanner(
     controller: PtiloFeedProgressController,
     modifier: Modifier = Modifier
 ) {
-    val pulseHubHost = LocalPulseHubHost.current
-    val suppressedByHub = pulseHubHost?.shouldSuppressFloatingBanner(controller) == true
-    val visible = !suppressedByHub &&
+    val notificationCenter = org.nsh07.pomodoro.ui.notification.LocalNotificationCenter.current
+        ?: LocalPulseHubHost.current?.notificationCenter
+    val suppressedByCenter = notificationCenter?.shouldSuppressInlineBanner(controller) == true
+    val visible = !suppressedByCenter &&
         !PtiloNotificationDndStore.mutedForSession &&
         (controller.shouldShowBanner || controller.isLocating || controller.showUndoTop)
 

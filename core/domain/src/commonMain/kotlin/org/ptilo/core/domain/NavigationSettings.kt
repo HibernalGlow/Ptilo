@@ -53,12 +53,20 @@ data class NavigationSettings(
     val specialBubbleSingleInstance: Boolean = true,
     val tagSearchInBubble: Boolean = true,
     val tagBubbleWindowMode: TagBubbleWindowMode = TagBubbleWindowMode.FLOATING,
-    // 通知与轮播中枢（桌面侧栏中部 + 移动端顶栏微胶囊）
+    // 1. 独立应用内通知系统（不依赖脉搏中枢或底栏，关闭任何中枢时仍独立工作）
+    val inAppNotificationsEnabled: Boolean = true,
+    val inAppNotifyResumeProgress: Boolean = true,
+    val topNotificationPosition: TopNotificationPosition = TopNotificationPosition.TOP_BAR_OVERLAY,
+    /** 0 表示常驻直到手动操作或滚动；3..30 表示自动收起秒数 */
+    val topNotificationDurationSeconds: Int = 0,
+    // 2. 脉搏信息中枢（纯可选展示容器，单向订阅通知流；移动端默认关闭）
     val pulseHubEnabled: Boolean = true,
     val pulseHubDesktopSidebarEnabled: Boolean = true,
-    val pulseHubMobileTopBarEnabled: Boolean = true,
+    val pulseHubMobileTopBarEnabled: Boolean = false,
     val pulseHubMobileCollapseSearchToButton: Boolean = true,
     val pulseHubMobileStackButtonsWhenTight: Boolean = true,
+    val pulseHubReceiveNotifications: Boolean = true,
+    val pulseHubSuppressDuplicatePopupWhenVisible: Boolean = true,
     val pulseHubAutoCarousel: Boolean = true,
     val pulseHubShowResumeProgressCard: Boolean = true,
     val pulseHubShowSyncCard: Boolean = true,
@@ -66,15 +74,12 @@ data class NavigationSettings(
     val pulseHubShowRankingAndFollowingCard: Boolean = true,
     val pulseHubShowStatsCard: Boolean = true,
     val pulseHubCarouselIntervalSeconds: Int = 6,
-    val topNotificationPosition: TopNotificationPosition = TopNotificationPosition.TOP_BAR_OVERLAY,
-    /** 0 表示常驻直到手动操作或滚动；3..30 表示自动收起秒数 */
-    val topNotificationDurationSeconds: Int = 0,
-    // 全局上下文 Expressive 中枢（融合气泡 + 上下文操作 + 顶栏兜底）
-    val globalHubEnabled: Boolean = true,
+    // 3. 全局上下文操作按钮与工作区底栏（与通知、脉搏中枢完全解耦）
+    val globalHubEnabled: Boolean = false,
     val globalHubAnchor: GlobalHubAnchor = GlobalHubAnchor.BOTTOM_DOCK_CENTER,
     val globalHubMenuLayout: GlobalHubMenuLayout = GlobalHubMenuLayout.DUAL_COLUMN,
-    // Rhythm MiniPlayer 风格底部轮播与通知条
-    val pulseHubBottomMiniBarEnabled: Boolean = true,
+    // 兼容旧配置保留字段（默认关闭，不再强行向底栏塞入轮播迷你条）
+    val pulseHubBottomMiniBarEnabled: Boolean = false,
     // Rhythm Player 风格全屏工作区连接式分段底栏
     val workspaceRhythmConnectedBarEnabled: Boolean = true,
 )

@@ -240,19 +240,19 @@ internal fun ExpressiveBellDndIcon(
 }
 
 /**
- * 统一的顶栏悬浮层通知宿主：
- * - 移动端始终以顶栏悬浮层弹出，不再遮挡下方瀑布流画作；
- * - 桌面端关闭侧栏轮播或窗口空间不足时，也统一回退到同一个顶栏悬浮层通知。
+ * 统一的独立悬浮通知宿主：
+ * - 完全由独立的 [PtiloNotificationCenter] 驱动，关闭任何脉搏中枢或底栏都不会影响此层展示；
+ * - 仅当用户开启「中枢可见时自动收起重复弹窗」且有当前可见的中枢宿主认领通道时才暂避，中枢隐藏后立刻自动恢复。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun BoxScope.PtiloTopNotificationOverlayHost(
-    host: PtiloPulseHubHost,
+    notificationCenter: org.nsh07.pomodoro.ui.notification.PtiloNotificationCenter,
     startInset: Dp = 0.dp
 ) {
-    val nav = host.settings.navigation
-    val controller = host.activeProgressController
-    val visible = host.shouldShowTopNotificationOverlay() && controller != null
+    val nav = notificationCenter.settings.navigation
+    val controller = notificationCenter.activeProgressController
+    val visible = notificationCenter.shouldShowStandaloneOverlay() && controller != null
 
     LaunchedEffect(visible, controller, controller?.targetCheckpoint, nav.topNotificationDurationSeconds) {
         val durationSec = nav.topNotificationDurationSeconds

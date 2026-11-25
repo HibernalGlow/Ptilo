@@ -151,7 +151,7 @@ fun buildFusedBarEntries(
 }
 
 private fun interruptProgress(host: PtiloPulseHubHost): Float? {
-    val controller = host.activeProgressController ?: return null
+    val controller = host.notificationCenter.activeProgressController ?: return null
     return if (controller.isLocating) (controller.locatingPage.coerceIn(1, 5) / 5f) else null
 }
 
@@ -454,7 +454,7 @@ private fun fusedEntryTransition(direction: Int): ContentTransform =
     )
 
 private fun resolveFusedInterruptCard(host: PtiloPulseHubHost): PulseHubCard? {
-    val controller = host.activeProgressController ?: return null
+    val controller = host.notificationCenter.activeProgressController ?: return null
     if (org.nsh07.pomodoro.ui.PtiloNotificationDndStore.mutedForSession) return null
     return when {
         controller.isLocating -> PulseHubCard(
