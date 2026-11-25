@@ -248,32 +248,51 @@ class SpatialAdaptiveEngineTest {
     }
 
     @Test
-    fun landscapeArtworkWithLargeBottomPanelRoutesRightSwipeToOpenViewer() {
-        val geom = SpatialAdaptiveEngine.computeLayout(
-            canvasWidth = 400f,
-            canvasHeight = 800f,
-            imageAspectRatio = 1.6f,
-            expandX = 0f,
-            expandY = 0f,
-            flipProgress = 0f,
-            isCompactScreen = true,
-            isMultiPage = false
-        )
-        assertTrue(geom.canRightSwipeOpenViewer)
-        val lock = SpatialAdaptiveEngine.resolveDirectionLock(
+    fun bottomPanelLeftSwipeOpensViewerForBothPortraitAndLandscapeWithoutConflictingWithRightSwipe() {
+        for (ratio in listOf(0.7f, 1.6f)) {
+            val leftLock = SpatialAdaptiveEngine.resolveDirectionLock(
+                startRegion = ResidualRegion.VERTICAL_RESIDUAL,
+                dx = -36f,
+                dy = 4f,
+                isMultiPage = false,
+                atFirstPage = true,
+                atLastPage = true,
+                expandX = 0f,
+                expandY = 0f,
+                flipProgress = 0f,
+                startedAboveBottomPanel = false
+            )
+            assertEquals(SpatialAxisLock.OPEN_VIEWER, leftLock, "Expected OPEN_VIEWER on left swipe for ratio=$ratio")
+
+            val rightLock = SpatialAdaptiveEngine.resolveDirectionLock(
+                startRegion = ResidualRegion.VERTICAL_RESIDUAL,
+                dx = 36f,
+                dy = 4f,
+                isMultiPage = false,
+                atFirstPage = true,
+                atLastPage = true,
+                expandX = 0f,
+                expandY = 0f,
+                flipProgress = 0f,
+                startedAboveBottomPanel = false
+            )
+            assertEquals(SpatialAxisLock.HORIZONTAL_X, rightLock, "Expected HORIZONTAL_X on right swipe for ratio=$ratio")
+        }
+
+        // 侧栏已展开时，左滑依然走 HORIZONTAL_X 收起侧栏，不误触阅读器
+        val closeSideLock = SpatialAdaptiveEngine.resolveDirectionLock(
             startRegion = ResidualRegion.VERTICAL_RESIDUAL,
-            dx = 36f,
+            dx = -36f,
             dy = 4f,
             isMultiPage = false,
             atFirstPage = true,
             atLastPage = true,
-            expandX = 0f,
+            expandX = 1f,
             expandY = 0f,
             flipProgress = 0f,
-            startedAboveBottomPanel = false,
-            canRightSwipeOpenViewer = geom.canRightSwipeOpenViewer
+            startedAboveBottomPanel = false
         )
-        assertEquals(SpatialAxisLock.OPEN_VIEWER, lock)
+        assertEquals(SpatialAxisLock.HORIZONTAL_X, closeSideLock)
         assertTrue(SpatialAdaptiveEngine.shouldTriggerOpenViewer(0.45f))
         assertFalse(SpatialAdaptiveEngine.shouldTriggerOpenViewer(0.15f))
     }

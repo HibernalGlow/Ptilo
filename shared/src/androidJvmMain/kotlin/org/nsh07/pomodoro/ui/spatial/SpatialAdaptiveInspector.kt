@@ -328,8 +328,7 @@ internal fun SpatialAdaptiveInspector(
                                             expandX = expandX.value,
                                             expandY = expandY.value,
                                             flipProgress = flipProgress.value,
-                                            startedAboveBottomPanel = startedAboveBottomPanel,
-                                            canRightSwipeOpenViewer = latestGeom.canRightSwipeOpenViewer
+                                            startedAboveBottomPanel = startedAboveBottomPanel
                                         )
                                     }
                                 }
@@ -356,7 +355,7 @@ internal fun SpatialAdaptiveInspector(
                                             scope.launch { flipProgress.snapTo(next) }
                                         }
                                         SpatialAxisLock.OPEN_VIEWER -> {
-                                            val next = (viewerSwipeProgress.value + dxDp / 135f).coerceIn(0f, 1f)
+                                            val next = (viewerSwipeProgress.value - dxDp / 135f).coerceIn(0f, 1f)
                                             scope.launch { viewerSwipeProgress.snapTo(next) }
                                         }
                                         SpatialAxisLock.NONE -> Unit
@@ -393,7 +392,7 @@ internal fun SpatialAdaptiveInspector(
                                     scope.launch { flipProgress.animateTo(target, spatialSpec) }
                                 }
                                 SpatialAxisLock.OPEN_VIEWER -> {
-                                    val trigger = SpatialAdaptiveEngine.shouldTriggerOpenViewer(viewerSwipeProgress.value, (lastDx / density.density) / 20f)
+                                    val trigger = SpatialAdaptiveEngine.shouldTriggerOpenViewer(viewerSwipeProgress.value, (-lastDx / density.density) / 20f)
                                     scope.launch {
                                         if (trigger) { viewerSwipeProgress.snapTo(0f); onOpenViewer(urls, latestPageIndex) }
                                         else viewerSwipeProgress.animateTo(0f, fastSpatialSpec)
@@ -579,11 +578,7 @@ internal fun SpatialAdaptiveInspector(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = when {
-                                        expandX.value >= 0.1f -> "‹ 左滑收起"
-                                        geom.canRightSwipeOpenViewer -> "右滑进阅读器 ›"
-                                        else -> "右滑作者 ›"
-                                    },
+                                    text = if (expandX.value < 0.1f) "右滑作者 ›" else "‹ 左滑收起",
                                     style = typography.labelSmall,
                                     color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                                 )
@@ -593,7 +588,7 @@ internal fun SpatialAdaptiveInspector(
                                     modifier = Modifier.size(width = 36.dp, height = 4.dp)
                                 ) {}
                                 Text(
-                                    text = if (geom.showUnifiedCollapsePill) "下滑收起 ⌄" else "上滑更多 ⌃",
+                                    text = if (geom.showUnifiedCollapsePill) "下滑收起 ⌄" else "左滑阅读 · 上滑更多 ⌃",
                                     style = typography.labelSmall,
                                     color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                     modifier = Modifier.clickable {
@@ -920,7 +915,7 @@ internal fun SpatialAdaptiveInspector(
                     )
                 }
 
-                SpatialRightSwipeViewerCue(viewerSwipeProgress.value, Modifier.align(Alignment.CenterStart))
+                SpatialLeftSwipeViewerCue(viewerSwipeProgress.value, Modifier.align(Alignment.CenterEnd))
                 // 层 7：宽屏双栏收起侧栏后的右侧一键展开胶囊 + 非双栏态桌面右上角控制
                 if (geom.isSideFirstLayout && expandX.value > 0.5f) {
                     Surface(

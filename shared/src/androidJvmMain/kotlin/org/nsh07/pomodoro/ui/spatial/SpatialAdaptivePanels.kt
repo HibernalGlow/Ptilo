@@ -701,9 +701,9 @@ internal fun SpatialThumbnailDockBar(
     }
 }
 
-/** 横屏图底栏右滑进入阅读器时的边缘跟随提示胶囊。 */
+/** 底部可操作区域左滑进入阅读器时的右侧边缘跟随提示胶囊（横竖图通用）。 */
 @Composable
-internal fun SpatialRightSwipeViewerCue(
+internal fun SpatialLeftSwipeViewerCue(
     progress: Float,
     modifier: Modifier = Modifier
 ) {
@@ -711,16 +711,16 @@ internal fun SpatialRightSwipeViewerCue(
     if (clamped <= 0.02f) return
     val ready = clamped >= 0.42f
     Surface(
-        shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
         color = if (ready) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
         contentColor = if (ready) colorScheme.onPrimaryContainer else colorScheme.onSurface,
         tonalElevation = 6.dp,
         shadowElevation = 6.dp,
         border = BorderStroke(1.dp, if (ready) colorScheme.primary.copy(alpha = 0.35f) else colorScheme.outlineVariant.copy(alpha = 0.28f)),
-        modifier = modifier.offset(x = (-24f * (1f - clamped)).dp)
+        modifier = modifier.offset(x = (24f * (1f - clamped)).dp)
     ) {
         Text(
-            text = if (ready) "松手进入阅读器 ›" else "右滑进入阅读器 ›",
+            text = if (ready) "‹ 松手进入阅读器" else "‹ 左滑进入阅读器",
             style = typography.labelLarge,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
         )
