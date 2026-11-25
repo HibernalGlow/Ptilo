@@ -16,12 +16,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.utils.OS
 import org.nsh07.pomodoro.utils.currentOS
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.FeedProgressCheckpoint
 import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressResumeMode
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.currentTimeMillis
 
@@ -31,22 +33,37 @@ import org.ptilo.core.domain.currentTimeMillis
  * 核心能力：
  * 1. 视口监听：debounced 1500ms 记录断点（仅当 approxIndex >= 4 时保存）；在 dispose/pause 时立即 flush。
  * 2. 识别主锚点 (anchorWorkId) 与周边候选邻居 (neighborWorkIds)。
- * 3. 维护顶部浮动恢复胶囊条 (PtiloResumeProgressBanner) 的展示、定位中及撤销回到顶部状态。
- * 4. resume() 恢复：就地命中 -> 分页跨越（至多 5 页） -> 邻居降级容错 -> 触发 1.2s 高亮脉冲与 3s 撤销。
+ * 3. 维护顶部浮动恢复胶囊条 (PtiloResumeProgressBanner) 的展示、定位中及撤销回到顶部状态；
+ *    开启「每次自动恢复」（[FeedProgressResumeMode.AUTO]）后不再弹出通知，直接静默恢复进度。
+ * 4. resume() 恢复：等待数据与滚动器就绪 -> 就地命中 -> 分页跨越（至多 5 页） -> 邻居降级容错 -> 触发 1.2s 高亮脉冲。
  */
 @Stable
 class PtiloFeedProgressController(
     val streamKey: String,
     var items: List<IllustSummaryDto>,
     var onRequestMore: (() -> Unit)?,
-    var scrollToIndex: suspend (index: Int, offsetRatio: Float) -> Unit,
+    scrollToIndex: suspend (index: Int, offsetRatio: Float) -> Unit,
     val repository: FeedProgressRepository?,
     val accountId: Long?,
-    val settings: PtiloSettings,
+    var settings: PtiloSettings,
     private val coroutineScope: CoroutineScope,
     val currentDeviceId: String = defaultFeedDeviceId(),
-    val currentDeviceLabel: String = defaultFeedDeviceLabel()
+    val currentDeviceLabel: String = defaultFeedDeviceLabel(),
+    scrollerInitiallyBound: Boolean = true
 ) {
+    var scrollToIndex: suspend (index: Int, offsetRatio: Float) -> Unit = scrollToIndex
+        set(value) {
+            field = value
+            isScrollerBound = true
+        }
+
+    var isScrollerBound: Boolean = scrollerInitiallyBound
+        private set
+
+    fun bindScroller(scroller: suspend (index: Int, offsetRatio: Float) -> Unit) {
+        scrollToIndex = scroller
+    }
+
     val effectiveAccountId: Long
         get() = accountId ?: 0L
 
@@ -76,17 +93,33 @@ class PtiloFeedProgressController(
     private var pendingCheckpoint: FeedProgressCheckpoint? = null
     private var lastRecordedIndex = 0
     private var isUserDismissed = false
+    private var hasAutoResumed = false
 
     fun loadInitialCheckpoint() {
         if (!settings.rememberFeedProgress) return
+        if (settings.feedProgressResumeMode == FeedProgressResumeMode.MANUAL) return
         val repo = repository ?: return
         val accId = effectiveAccountId
         coroutineScope.launch {
             try {
                 val cp = repo.getCheckpoint(accId, streamKey)
                 targetCheckpoint = cp
-                if (cp != null && cp.approxIndex >= 4 && !isUserDismissed && !PtiloNotificationDndStore.mutedForSession && lastRecordedIndex == 0) {
-                    shouldShowBanner = true
+                if (cp != null && cp.approxIndex >= 4 && !isUserDismissed && lastRecordedIndex == 0) {
+                    when (settings.feedProgressResumeMode) {
+                        FeedProgressResumeMode.AUTO -> {
+                            if (!hasAutoResumed) {
+                                hasAutoResumed = true
+                                shouldShowBanner = false
+                                resume(silent = true)
+                            }
+                        }
+                        FeedProgressResumeMode.BANNER -> {
+                            if (!PtiloNotificationDndStore.mutedForSession) {
+                                shouldShowBanner = true
+                            }
+                        }
+                        FeedProgressResumeMode.MANUAL -> Unit
+                    }
                 }
             } catch (_: Throwable) {
                 // 读取失败静默降级，不阻断正常浏览
@@ -160,19 +193,30 @@ class PtiloFeedProgressController(
         }
     }
 
-    fun resume() {
+    fun resume(silent: Boolean = false) {
         val cp = targetCheckpoint ?: return
         shouldShowBanner = false
 
         locatingJob?.cancel()
         locatingJob = coroutineScope.launch {
             try {
+                // 本地热榜等异步列表在打开初期可能尚未载入首屏数据或尚未挂载列表状态，等待其就绪再定位
+                var readyWaitMs = 0
+                while ((items.isEmpty() || !isScrollerBound) && readyWaitMs < 4000) {
+                    delay(50)
+                    readyWaitMs += 50
+                }
+                if (items.isEmpty()) {
+                    isLocating = false
+                    return@launch
+                }
+
                 var targetIndex = items.indexOfFirst { it.id == cp.anchorWorkId }
                 var matchedWorkId = cp.anchorWorkId
 
                 // 若当前列表中未包含主锚点，且有分页加载回调，至多翻页 5 次寻找
                 if (targetIndex == -1 && onRequestMore != null) {
-                    isLocating = true
+                    if (!silent) isLocating = true
                     for (page in 1..5) {
                         locatingPage = page
                         val prevSize = items.size
@@ -225,11 +269,15 @@ class PtiloFeedProgressController(
                     }
                 }
 
-                // 提供 3 秒回到顶部撤销入口
-                showUndoTop = true
-                undoJob?.cancel()
-                undoJob = coroutineScope.launch {
-                    delay(3000)
+                // 非静默模式下提供 3 秒回到顶部撤销入口；自动恢复模式不弹出通知
+                if (!silent) {
+                    showUndoTop = true
+                    undoJob?.cancel()
+                    undoJob = coroutineScope.launch {
+                        delay(3000)
+                        showUndoTop = false
+                    }
+                } else {
                     showUndoTop = false
                 }
             } catch (e: CancellationException) {
@@ -239,6 +287,23 @@ class PtiloFeedProgressController(
                 isLocating = false
             }
         }
+    }
+
+    /**
+     * 一键开启「每次自动恢复」：持久化切换为 [FeedProgressResumeMode.AUTO]，
+     * 后续不再弹出通知，并立即静默恢复本次阅读进度。
+     */
+    fun enableAutoResume(onUpdateSettings: ((PtiloSettings) -> Unit)?) {
+        val updated = settings.copy(
+            browsing = settings.browsing.copy(feedProgressResumeMode = FeedProgressResumeMode.AUTO)
+        )
+        settings = updated
+        onUpdateSettings?.invoke(updated)
+        hasAutoResumed = true
+        shouldShowBanner = false
+        showUndoTop = false
+        undoJob?.cancel()
+        resume(silent = true)
     }
 
     fun cancelLocating() {
@@ -307,7 +372,8 @@ fun rememberPtiloFeedProgressController(
     scrollToIndex: (suspend (index: Int, offsetRatio: Float) -> Unit)? = null,
     repository: FeedProgressRepository? = null,
     accountId: Long? = null,
-    settings: PtiloSettings
+    settings: PtiloSettings,
+    active: Boolean = LocalWorkspaceActive.current
 ): PtiloFeedProgressController {
     val scope = rememberCoroutineScope()
     val repo = if (repository != null) repository else koinInject<FeedProgressRepository>()
@@ -321,27 +387,35 @@ fun rememberPtiloFeedProgressController(
             repository = repo,
             accountId = resolvedAccountId,
             settings = settings,
-            coroutineScope = scope
+            coroutineScope = scope,
+            scrollerInitiallyBound = scrollToIndex != null
         )
     }
 
     controller.items = items
     controller.onRequestMore = onRequestMore
+    controller.settings = settings
     // Feed layouts bind the real lazy-state scroller in their own effect.
     // Do not replace that binding with the composable's default no-op on every
     // recomposition (the resume banner itself recomposes when it is clicked).
     if (scrollToIndex != null) {
-        controller.scrollToIndex = scrollToIndex
+        controller.bindScroller(scrollToIndex)
     }
 
-    LaunchedEffect(streamKey, resolvedAccountId) {
-        controller.loadInitialCheckpoint()
+    LaunchedEffect(streamKey, resolvedAccountId, active) {
+        if (active) {
+            controller.loadInitialCheckpoint()
+        }
     }
 
     val notificationCenter = org.nsh07.pomodoro.ui.notification.LocalNotificationCenter.current
         ?: LocalPulseHubHost.current?.notificationCenter
-    DisposableEffect(controller, notificationCenter) {
-        notificationCenter?.registerProgressController(controller)
+    DisposableEffect(controller, notificationCenter, active) {
+        if (active) {
+            notificationCenter?.registerProgressController(controller)
+        } else {
+            notificationCenter?.unregisterProgressController(controller)
+        }
         onDispose {
             notificationCenter?.unregisterProgressController(controller)
             controller.flushImmediately()

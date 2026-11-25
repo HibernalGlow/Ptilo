@@ -7,9 +7,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
@@ -19,14 +25,18 @@ import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.BrowsingSettings
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.FeedPresentationSettings
 import org.ptilo.core.domain.FeedProgressCheckpoint
 import org.ptilo.core.domain.FeedProgressRepository
+import org.ptilo.core.domain.FeedProgressResumeMode
 import org.ptilo.core.domain.FeedProgressSyncArchive
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -308,5 +318,197 @@ class PtiloFeedProgressResumeUiTest {
         assertTrue(controller?.showUndoTop == true, "点击继续后应进入已定位状态")
         onNodeWithText("作品25").assertExists("恢复后目标作品应进入视口")
         onNodeWithText("作品0").assertDoesNotExist()
+    }
+
+    @Test
+    fun adaptiveSocialMergeWithHeaderResumeScrollsToCheckpoint() = runComposeUiTest {
+        val items = (0L until 40L).map(::illust)
+        val repo = FakeRepo(checkpoint(anchorId = 25L, index = 25))
+        val mergeSettings = PtiloSettings(
+            feedPresentation = FeedPresentationSettings(mergeSingleImagePosts = true)
+        )
+        var controller: PtiloFeedProgressController? = null
+
+        setContent {
+            TomatoTheme(darkTheme = false, dynamicColor = false) {
+                val created = rememberPtiloFeedProgressController(
+                    streamKey = "preset_rank:p1:rev1:SCORE:0",
+                    items = items,
+                    onRequestMore = null,
+                    repository = repo,
+                    accountId = 1L,
+                    settings = mergeSettings
+                )
+                controller = created
+                Box(Modifier.size(400.dp, 800.dp)) {
+                    PtiloIllustFeedLayout(
+                        items = items,
+                        settings = mergeSettings,
+                        layoutMode = FeedLayoutMode.SOCIAL,
+                        selectedId = null,
+                        bottomPadding = 0.dp,
+                        minCardWidth = 160.dp,
+                        spacing = 8.dp,
+                        onSelectIllust = {},
+                        onQuickDownload = {},
+                        header = { Text("本地热榜头部") },
+                        progressController = created
+                    )
+                }
+            }
+        }
+
+        waitForIdle()
+        onNodeWithText("恢复").assertExists("本地热榜社交合并模式恢复胶囊应出现")
+        onNodeWithText("恢复").performClick()
+        waitForIdle()
+
+        assertTrue(controller?.showUndoTop == true, "点击恢复后应完成定位")
+        onNodeWithText("作品25").assertExists("恢复后目标作品应进入视口")
+        onNodeWithText("作品0").assertDoesNotExist()
+    }
+
+    @Test
+    fun enableAutoResumeButtonPersistsAndSilentAutoResumes() = runComposeUiTest {
+        val items = (0L until 40L).map(::illust)
+        val repo = FakeRepo(checkpoint(anchorId = 25L, index = 25))
+        var persistedSettings by mutableStateOf(PtiloSettings())
+        var controller: PtiloFeedProgressController? = null
+
+        setContent {
+            TomatoTheme(darkTheme = false, dynamicColor = false) {
+                CompositionLocalProvider(LocalPtiloUpdateSettings provides { persistedSettings = it }) {
+                    val created = rememberPtiloFeedProgressController(
+                        streamKey = "preset_rank:p1:rev1:SCORE:0",
+                        items = items,
+                        onRequestMore = null,
+                        repository = repo,
+                        accountId = 1L,
+                        settings = persistedSettings
+                    )
+                    controller = created
+                    Box(Modifier.size(360.dp, 800.dp)) {
+                        PtiloIllustFeedLayout(
+                            items = items,
+                            settings = persistedSettings,
+                            layoutMode = FeedLayoutMode.MASONRY,
+                            selectedId = null,
+                            bottomPadding = 0.dp,
+                            minCardWidth = 150.dp,
+                            spacing = 8.dp,
+                            onSelectIllust = {},
+                            onQuickDownload = {},
+                            progressController = created
+                        )
+                    }
+                }
+            }
+        }
+
+        waitForIdle()
+        onNodeWithText("每次自动恢复").assertExists("360dp 窄屏下应显示每次自动恢复按钮")
+        onNodeWithText("每次自动恢复").performClick()
+        waitForIdle()
+
+        assertEquals(FeedProgressResumeMode.AUTO, persistedSettings.feedProgressResumeMode)
+        assertFalse(controller?.shouldShowBanner == true, "开启自动恢复后不应再显示恢复提示")
+        assertFalse(controller?.showUndoTop == true, "开启自动恢复后不应再弹出已恢复通知")
+        onNodeWithText("作品25").assertExists("点击每次自动恢复后应立即滚动至断点")
+    }
+
+    @Test
+    fun autoModeSilentlyResumesWithoutBanner() = runComposeUiTest {
+        val items = (0L until 40L).map(::illust)
+        val repo = FakeRepo(checkpoint(anchorId = 25L, index = 25))
+        val autoSettings = PtiloSettings(
+            browsing = BrowsingSettings(feedProgressResumeMode = FeedProgressResumeMode.AUTO)
+        )
+        var controller: PtiloFeedProgressController? = null
+
+        setContent {
+            TomatoTheme(darkTheme = false, dynamicColor = false) {
+                val created = rememberPtiloFeedProgressController(
+                    streamKey = "preset_rank:p1:rev1:SCORE:0",
+                    items = items,
+                    onRequestMore = null,
+                    repository = repo,
+                    accountId = 1L,
+                    settings = autoSettings
+                )
+                controller = created
+                Box(Modifier.size(400.dp, 800.dp)) {
+                    PtiloIllustFeedLayout(
+                        items = items,
+                        settings = autoSettings,
+                        layoutMode = FeedLayoutMode.MASONRY,
+                        selectedId = null,
+                        bottomPadding = 0.dp,
+                        minCardWidth = 160.dp,
+                        spacing = 8.dp,
+                        onSelectIllust = {},
+                        onQuickDownload = {},
+                        progressController = created
+                    )
+                }
+            }
+        }
+
+        waitForIdle()
+        assertFalse(controller?.shouldShowBanner == true, "自动恢复模式不应弹出恢复通知")
+        assertFalse(controller?.showUndoTop == true, "自动恢复模式不应弹出已恢复撤销条")
+        onNodeWithText("恢复").assertDoesNotExist()
+        onNodeWithText("作品25").assertExists("自动恢复模式应直接定位到断点作品")
+    }
+
+    @Test
+    fun statusBarDoubleTapScrollsActiveFeedToTop() = runComposeUiTest {
+        val items = (0L until 40L).map(::illust)
+        val repo = FakeRepo(checkpoint(anchorId = 25L, index = 25))
+
+        setContent {
+            TomatoTheme(darkTheme = false, dynamicColor = false) {
+                val dispatcher = remember { PtiloScrollToTopDispatcher() }
+                CompositionLocalProvider(LocalScrollToTopDispatcher provides dispatcher) {
+                    val created = rememberPtiloFeedProgressController(
+                        streamKey = "ranking:day:all",
+                        items = items,
+                        onRequestMore = null,
+                        repository = repo,
+                        accountId = 1L,
+                        settings = PtiloSettings(
+                            browsing = BrowsingSettings(feedProgressResumeMode = FeedProgressResumeMode.AUTO)
+                        )
+                    )
+                    Box(Modifier.size(400.dp, 800.dp)) {
+                        PtiloIllustFeedLayout(
+                            items = items,
+                            settings = PtiloSettings(),
+                            layoutMode = FeedLayoutMode.MASONRY,
+                            selectedId = null,
+                            bottomPadding = 0.dp,
+                            minCardWidth = 160.dp,
+                            spacing = 8.dp,
+                            onSelectIllust = {},
+                            onQuickDownload = {},
+                            progressController = created
+                        )
+                        PtiloStatusBarDoubleTapOverlay(
+                            enabled = true,
+                            minTouchHeight = 32.dp,
+                            onDoubleTap = { dispatcher.trigger() }
+                        )
+                    }
+                }
+            }
+        }
+
+        waitForIdle()
+        onNodeWithText("作品25").assertExists("初始应自动滚动到第 25 项")
+        onNodeWithText("作品0").assertDoesNotExist()
+
+        onNodeWithTag("status_bar_scroll_to_top_overlay").performTouchInput { doubleClick() }
+        waitForIdle()
+
+        onNodeWithText("作品0").assertExists("双击状态栏后应自动回到顶部")
     }
 }

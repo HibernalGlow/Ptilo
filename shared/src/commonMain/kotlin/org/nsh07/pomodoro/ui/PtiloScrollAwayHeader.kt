@@ -55,6 +55,9 @@ internal fun PtiloScrollAwayHeader(
         state.cancelSettle()
         state.collapsePx = 0f
     }
+    PtiloScrollToTopEffect(enabled = enabled && org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive.current) {
+        state.requestSettle(0f)
+    }
     LaunchedEffect(state.settleRequestId) {
         val target = state.settleTargetPx ?: return@LaunchedEffect
         val start = state.collapsePx

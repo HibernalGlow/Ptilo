@@ -50,6 +50,7 @@ private fun ResumeBannerLocalRegularLightPreview() {
                 locatingPage = 1,
                 showUndoTop = false,
                 onResume = {},
+                onEnableAutoResume = {},
                 onCancelLocating = {},
                 onUndoToTop = {},
                 onDismiss = {}
@@ -70,6 +71,7 @@ private fun ResumeBannerLocalRegularDarkPreview() {
                 locatingPage = 1,
                 showUndoTop = false,
                 onResume = {},
+                onEnableAutoResume = {},
                 onCancelLocating = {},
                 onUndoToTop = {},
                 onDismiss = {}
@@ -90,6 +92,7 @@ private fun ResumeBannerLocalNarrowLightPreview() {
                 locatingPage = 1,
                 showUndoTop = false,
                 onResume = {},
+                onEnableAutoResume = {},
                 onCancelLocating = {},
                 onUndoToTop = {},
                 onDismiss = {}
@@ -110,6 +113,7 @@ private fun ResumeBannerLocalNarrowDarkPreview() {
                 locatingPage = 1,
                 showUndoTop = false,
                 onResume = {},
+                onEnableAutoResume = {},
                 onCancelLocating = {},
                 onUndoToTop = {},
                 onDismiss = {}
@@ -130,6 +134,7 @@ private fun ResumeBannerRelayNarrowLightPreview() {
                 locatingPage = 1,
                 showUndoTop = false,
                 onResume = {},
+                onEnableAutoResume = {},
                 onCancelLocating = {},
                 onUndoToTop = {},
                 onDismiss = {}
@@ -150,6 +155,7 @@ private fun ResumeBannerRelayRegularDarkPreview() {
                 locatingPage = 1,
                 showUndoTop = false,
                 onResume = {},
+                onEnableAutoResume = {},
                 onCancelLocating = {},
                 onUndoToTop = {},
                 onDismiss = {}

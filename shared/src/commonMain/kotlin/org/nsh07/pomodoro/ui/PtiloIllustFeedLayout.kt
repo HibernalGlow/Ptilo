@@ -103,7 +103,8 @@ internal fun PtiloIllustFeedLayout(
                         multiSelectMode = multiSelectMode,
                         onClick = open,
                         onLongClick = longClick,
-                        onDownload = download
+                        onDownload = download,
+                        onSelectPage = openPage
                     )
                     FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(
                         illust = illust,
@@ -153,17 +154,17 @@ internal fun PtiloIllustFeedLayout(
         }
     }
 
+    val hasHeader = header != null
     Box(modifier = modifier.fillMaxSize()) {
         when {
             layoutMode == FeedLayoutMode.MASONRY -> {
                 val state = rememberLazyStaggeredGridState(initialViewport.first, initialViewport.second)
-                LaunchedEffect(state, progressController, header) {
-                    if (progressController != null) {
-                        progressController.scrollToIndex = { index, offsetRatio ->
-                            state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
-                        }
+                LaunchedEffect(state, progressController, hasHeader) {
+                    progressController?.bindScroller { index, offsetRatio ->
+                        state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
                     }
                 }
+                PtiloScrollToTopEffect { state.animateScrollToItem(0) }
                 ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, effectiveViewportChange)
                 FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
                     with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
@@ -201,6 +202,8 @@ internal fun PtiloIllustFeedLayout(
                 header = header,
                 footer = endContent,
                 itemContent = itemContent,
+                onViewportChange = effectiveViewportChange,
+                progressController = progressController,
                 renderPost = card
             )
             settings.socialPostColumnMode == SocialPostColumnMode.DOUBLE -> {
@@ -212,13 +215,12 @@ internal fun PtiloIllustFeedLayout(
                         GridCells.Fixed(2)
                     }
                     val state = rememberLazyGridState(initialViewport.first, initialViewport.second)
-                    LaunchedEffect(state, progressController, header) {
-                        if (progressController != null) {
-                            progressController.scrollToIndex = { index, offsetRatio ->
-                                state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
-                            }
+                    LaunchedEffect(state, progressController, hasHeader) {
+                        progressController?.bindScroller { index, offsetRatio ->
+                            state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
                         }
                     }
+                    PtiloScrollToTopEffect { state.animateScrollToItem(0) }
                     ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, effectiveViewportChange)
                     FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
                         with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
@@ -245,13 +247,12 @@ internal fun PtiloIllustFeedLayout(
             }
             else -> {
                 val state = rememberLazyListState(initialViewport.first, initialViewport.second)
-                LaunchedEffect(state, progressController, header) {
-                    if (progressController != null) {
-                        progressController.scrollToIndex = { index, offsetRatio ->
-                            state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
-                        }
+                LaunchedEffect(state, progressController, hasHeader) {
+                    progressController?.bindScroller { index, offsetRatio ->
+                        state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
                     }
                 }
+                PtiloScrollToTopEffect { state.animateScrollToItem(0) }
                 ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, effectiveViewportChange)
                 FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
                     with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }

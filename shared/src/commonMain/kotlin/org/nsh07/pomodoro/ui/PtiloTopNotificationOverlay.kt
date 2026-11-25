@@ -49,6 +49,8 @@ import androidx.graphics.shapes.Morph
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.data.TopicShape
+import org.nsh07.pomodoro.utils.OS
+import org.nsh07.pomodoro.utils.currentOS
 
 /**
  * 应用生命周期级勿扰状态（进程内存中存活，重启应用后自动恢复）：
@@ -253,6 +255,13 @@ internal fun BoxScope.PtiloTopNotificationOverlayHost(
     val nav = notificationCenter.settings.navigation
     val controller = notificationCenter.activeProgressController
     val visible = notificationCenter.shouldShowStandaloneOverlay() && controller != null
+    val updateSettings = LocalPtiloUpdateSettings.current
+    val scrollToTopDispatcher = LocalScrollToTopDispatcher.current
+
+    PtiloStatusBarDoubleTapOverlay(
+        enabled = currentOS == OS.ANDROID && scrollToTopDispatcher != null,
+        onDoubleTap = { scrollToTopDispatcher?.trigger() }
+    )
 
     LaunchedEffect(visible, controller, controller?.targetCheckpoint, nav.topNotificationDurationSeconds) {
         val durationSec = nav.topNotificationDurationSeconds
@@ -304,6 +313,7 @@ internal fun BoxScope.PtiloTopNotificationOverlayHost(
                     locatingPage = controller.locatingPage,
                     showUndoTop = controller.showUndoTop,
                     onResume = { controller.resume() },
+                    onEnableAutoResume = { controller.enableAutoResume(updateSettings) },
                     onCancelLocating = { controller.cancelLocating() },
                     onUndoToTop = { controller.undoToTop() },
                     onMuteForSession = { controller.muteForSession() },

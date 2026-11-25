@@ -481,6 +481,7 @@ internal fun ColumnScope.RankingFeedWidgetContent(
             conditions = settings.search.collectionConditions,
             onSelectIllust = onSelectIllust,
             onQuickDownload = onQuickDownload,
+            enableProgressRestore = false,
             onConfigure = { config, conditions ->
                 onConfigure(config, conditions)
             }

@@ -54,6 +54,7 @@ internal fun ProvidePtiloFeedLocals(
         val scope = rememberCoroutineScope()
         remember { SocialArtistProfiles(scope) { useCases.getUserProfile(it).data } }
     }
+    val scrollToTopDispatcher = remember { PtiloScrollToTopDispatcher() }
     CompositionLocalProvider(
         LocalNovelNavigation provides navigation,
         LocalNovelReadMarks provides rememberReviewMarks(accountId, QuickReviewMedia.NOVELS),
@@ -62,6 +63,7 @@ internal fun ProvidePtiloFeedLocals(
         LocalPtiloUpdateFeedLayout provides updateFeedLayout,
         LocalPtiloUpdateTabOrder provides updateTabOrder,
         LocalPtiloUpdateSettings provides updateSettings,
+        LocalScrollToTopDispatcher provides scrollToTopDispatcher,
         LocalSocialArtistProfiles provides profiles,
         content = content
     )

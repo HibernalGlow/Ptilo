@@ -345,6 +345,10 @@ fun PtiloMobileCollapsibleTopBarContainer(
     val motion = motionScheme
     var topBarHeightPx by remember { mutableIntStateOf(0) }
 
+    PtiloScrollToTopEffect(enabled = scrollState.enabled) {
+        scrollState.expand()
+    }
+
     LaunchedEffect(scrollState.settleRequestId) {
         val target = scrollState.settleTargetPx ?: return@LaunchedEffect
         val start = scrollState.collapsePx
