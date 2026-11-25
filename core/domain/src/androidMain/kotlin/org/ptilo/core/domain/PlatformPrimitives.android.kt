@@ -23,6 +23,9 @@ object AndroidPlatformPaths {
     var appFilesDir: String = "/data/local/tmp/ptilo"
 
     @Volatile
+    var appCacheDir: String? = null
+
+    @Volatile
     var publicPicturesDir: String? = null
 
     @Volatile
@@ -32,6 +35,7 @@ object AndroidPlatformPaths {
         val app = context.applicationContext
         appContext = app
         appFilesDir = app.filesDir.absolutePath
+        appCacheDir = app.cacheDir.absolutePath
         runCatching {
             if (Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED) {
                 val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
@@ -100,14 +104,12 @@ class AndroidPlatformFileSystem(
     }
 
     override fun defaultUgoiraDir(illustId: Long): String {
-        val base = AndroidPlatformPaths.publicPicturesDir
-            ?: runCatching {
-                if (Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED) {
-                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Ptilo").absolutePath
-                } else null
-            }.getOrNull()
-            ?: baseDirProvider()
-        return File(base, "ugoira/$illustId").absolutePath
+        // 对齐 Shaft LegacyFile.gifCacheFolder：动图播放帧缓存必须落在应用私有缓存目录，
+        // 避免 Android 10+ 分区存储在 /Pictures 目录写 .zip/.json 报 EPERM，且不污染系统相册。
+        val cacheRoot = AndroidPlatformPaths.appCacheDir
+            ?: AndroidPlatformPaths.appContext?.cacheDir?.absolutePath
+            ?: File(baseDirProvider(), "cache").absolutePath
+        return File(cacheRoot, "ugoira/$illustId").absolutePath
     }
 
     override fun defaultPluginsDir(): String = File(baseDirProvider(), "plugins").absolutePath

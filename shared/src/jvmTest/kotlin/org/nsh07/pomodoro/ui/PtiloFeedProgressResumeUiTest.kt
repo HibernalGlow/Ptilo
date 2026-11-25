@@ -140,13 +140,13 @@ class PtiloFeedProgressResumeUiTest {
         }
 
         waitForIdle()
-        onNodeWithText("继续").assertExists("恢复胶囊应出现")
+        onNodeWithText("恢复").assertExists("恢复胶囊应出现")
 
         // 模拟页面数据加载后或状态变化引发的重组（原 bug 中重组会将 scroller 覆盖为 no-op）
         recomposeTrigger++
         waitForIdle()
 
-        onNodeWithText("继续").performClick()
+        onNodeWithText("恢复").performClick()
         waitForIdle()
 
         assertTrue(controller?.showUndoTop == true, "重组后点击继续仍应成功定位")
@@ -195,10 +195,10 @@ class PtiloFeedProgressResumeUiTest {
         }
 
         waitForIdle()
-        onNodeWithText("继续").assertExists("关注动态恢复胶囊应出现")
+        onNodeWithText("恢复").assertExists("关注动态恢复胶囊应出现")
         onNodeWithText("作品0").assertExists("初始应停在顶部")
 
-        onNodeWithText("继续").performClick()
+        onNodeWithText("恢复").performClick()
         waitForIdle()
 
         assertTrue(controller?.showUndoTop == true, "动态页点击继续后应进入已定位状态")
@@ -248,10 +248,10 @@ class PtiloFeedProgressResumeUiTest {
         }
 
         waitForIdle()
-        onNodeWithText("继续").assertExists("关注动态恢复胶囊应出现")
+        onNodeWithText("恢复").assertExists("关注动态恢复胶囊应出现")
         onNodeWithText("作品0").assertExists("初始应停在顶部")
 
-        onNodeWithText("继续").performClick()
+        onNodeWithText("恢复").performClick()
         waitForIdle()
 
         assertTrue(controller?.showUndoTop == true, "混排动态点击继续后应进入已定位状态")
@@ -299,10 +299,10 @@ class PtiloFeedProgressResumeUiTest {
         }
 
         waitForIdle()
-        onNodeWithText("继续").assertExists("恢复胶囊应出现")
+        onNodeWithText("恢复").assertExists("恢复胶囊应出现")
         onNodeWithText("作品0").assertExists("初始应停在顶部")
 
-        onNodeWithText("继续").performClick()
+        onNodeWithText("恢复").performClick()
         waitForIdle()
 
         assertTrue(controller?.showUndoTop == true, "点击继续后应进入已定位状态")

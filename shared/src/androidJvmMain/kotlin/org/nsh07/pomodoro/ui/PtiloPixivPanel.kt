@@ -603,7 +603,7 @@ fun PtiloMainScreen(
                     effectiveSidebar = effectiveSidebar, authStatus = authStatus, snackbarMessage = snackbarMessage,
                     searchQuery = topBarSearch.query, activeDownloadCount = activeDownloadCount, quickSync = quickSync,
                     workspaceManager = workspaceManager,
-                    allowWorkspaceBubbleExpand = !showModalDetail && !(useMobileCollapsibleTopBar && mobileTopBarScrollState.isCollapsed) && reader.target == null && viewerIllust == null,
+                    allowWorkspaceBubbleExpand = !workspaceManager.isWorkspaceFocused && !showModalDetail && !(useMobileCollapsibleTopBar && mobileTopBarScrollState.isCollapsed) && reader.target == null && viewerIllust == null,
                     showBackButtonOverride = topBarNavState.showBackButton,
                     subPageTitleOverride = topBarNavState.subPageTitle,
                     onBack = topBarNavState.onBack,
