@@ -42,6 +42,7 @@ import org.nsh07.pomodoro.ui.ViewportChangeEffect
 import org.nsh07.pomodoro.ui.LocalPtiloOpenArtist
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
 import org.nsh07.pomodoro.ui.PtiloAuthorAvatar
+import org.nsh07.pomodoro.ui.PtiloScrollToTopEffect
 import org.nsh07.pomodoro.ui.quickreview.LocalNovelReadMarks
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewReadState
 import org.ptilo.core.application.PixivUseCases
@@ -268,6 +269,7 @@ fun PtiloNovelFeedList(
             )
             else -> {
                 val state = rememberLazyListState(initialViewport.first, initialViewport.second)
+                PtiloScrollToTopEffect { state.animateScrollToItem(0) }
                 ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, onViewportChange)
                 LazyColumn(
                     state = state,

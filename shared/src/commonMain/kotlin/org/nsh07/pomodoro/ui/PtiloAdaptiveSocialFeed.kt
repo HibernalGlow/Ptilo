@@ -62,10 +62,32 @@ internal fun <T> PtiloAdaptiveSocialFeed(
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     itemContent: @Composable (IllustSummaryDto, @Composable () -> Unit) -> Unit = { _, card -> card() },
+    onViewportChange: ((Int, Int) -> Unit)? = null,
+    progressController: PtiloFeedProgressController? = null,
+    resolveItemIndex: (Int) -> Int = { it },
     renderPost: @Composable (T) -> Unit
 ) {
     val motion = motionScheme
     val rows = remember(items) { groupSocialFeedRows(items, illustOf) }
+    val hasHeader = header != null
+    val reportRowViewport: ((Int, Int) -> Unit)? = if (progressController != null || onViewportChange != null) {
+        { rowIndex, offset ->
+            val adjustedRow = if (hasHeader) (rowIndex - 1).coerceAtLeast(0) else rowIndex
+            val anchorItemIndex = rows.getOrNull(adjustedRow)?.anchorIndex ?: adjustedRow
+            onViewportChange?.invoke(anchorItemIndex + (if (hasHeader) 1 else 0), offset)
+        }
+    } else null
+    val resolveRowScrollTarget: (Int, Float) -> Int = { targetItemIndex, ratio ->
+        if (targetItemIndex == 0 && ratio == 0f) {
+            0
+        } else {
+            val mappedIndex = resolveItemIndex(targetItemIndex)
+            val rowIdx = rows.indexOfFirst { it.anchorIndex == mappedIndex || it.partnerIndex == mappedIndex }
+                .takeIf { it != -1 }
+                ?: mappedIndex.coerceIn(0, rows.lastIndex.coerceAtLeast(0))
+            rowIdx + (if (hasHeader) 1 else 0)
+        }
+    }
 
     @Composable
     fun RenderSocialRow(row: SocialFeedRow) {
@@ -100,6 +122,13 @@ internal fun <T> PtiloAdaptiveSocialFeed(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         if (maxWidth >= socialMinWidth * 2 + spacing) {
             val gridState = rememberLazyStaggeredGridState()
+            LaunchedEffect(gridState, progressController, rows, hasHeader) {
+                progressController?.bindScroller { index, offsetRatio ->
+                    gridState.animateScrollToItem(resolveRowScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
+                }
+            }
+            PtiloScrollToTopEffect { gridState.animateScrollToItem(0) }
+            ViewportChangeEffect({ gridState.firstVisibleItemIndex }, { gridState.firstVisibleItemScrollOffset }, reportRowViewport)
             LaunchedEffect(gridState.isScrollInProgress) {
                 if (gridState.isScrollInProgress) PtiloBookmarkArtistCueStore.dismiss()
             }
@@ -130,6 +159,13 @@ internal fun <T> PtiloAdaptiveSocialFeed(
             }
         } else {
             val listState = rememberLazyListState()
+            LaunchedEffect(listState, progressController, rows, hasHeader) {
+                progressController?.bindScroller { index, offsetRatio ->
+                    listState.animateScrollToItem(resolveRowScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
+                }
+            }
+            PtiloScrollToTopEffect { listState.animateScrollToItem(0) }
+            ViewportChangeEffect({ listState.firstVisibleItemIndex }, { listState.firstVisibleItemScrollOffset }, reportRowViewport)
             LaunchedEffect(listState.isScrollInProgress) {
                 if (listState.isScrollInProgress) PtiloBookmarkArtistCueStore.dismiss()
             }

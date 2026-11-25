@@ -36,6 +36,7 @@ internal fun PresetRankingHost(
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
     onConfigure: (PresetCollectionConfig, PresetCollectionConditions) -> Unit,
+    enableProgressRestore: Boolean = true,
     collector: PresetCollectorUseCases = koinInject()
 ) {
     val scope = rememberCoroutineScope()
@@ -54,7 +55,7 @@ internal fun PresetRankingHost(
     var exportNotice by remember { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var shownLimit by remember(versionId, query) { mutableIntStateOf(50) }
+    var shownLimit by remember(preset.id, versionId, query) { mutableIntStateOf(50) }
     var refreshTick by remember { mutableIntStateOf(0) }
     val syncedRevision by importedCollectionsRevision.collectAsState()
     val observedVersion = versions.firstOrNull { it.id == versionId } ?: versions.firstOrNull()
@@ -155,6 +156,7 @@ internal fun PresetRankingHost(
     val dateWindowHash = remember(query.fromDay, query.toDay, query.fromEpochMs, query.toEpochMs) {
         "${query.fromDay}_${query.toDay}_${query.fromEpochMs}_${query.toEpochMs}".hashCode().toString(16)
     }
+    val isWorkspaceActive = org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive.current
     val streamKey = remember(preset.id, observedVersion?.id, query.sort.name, dateWindowHash) {
         FeedProgressStreamKey.presetRank(
             presetId = preset.id,
@@ -163,16 +165,19 @@ internal fun PresetRankingHost(
             dateWindowHash = dateWindowHash
         )
     }
-    val progressController = rememberPtiloFeedProgressController(
-        streamKey = streamKey,
-        items = illustItems,
-        onRequestMore = { shownLimit += 50 },
-        repository = feedProgressRepository,
-        accountId = accountId,
-        settings = settings
-    )
-    LaunchedEffect(progressController.targetCheckpoint) {
-        val cp = progressController.targetCheckpoint ?: return@LaunchedEffect
+    val progressController = if (enableProgressRestore) {
+        rememberPtiloFeedProgressController(
+            streamKey = streamKey,
+            items = illustItems,
+            onRequestMore = { shownLimit += 50 },
+            repository = feedProgressRepository,
+            accountId = accountId,
+            settings = settings,
+            active = isWorkspaceActive && observedVersion != null
+        )
+    } else null
+    LaunchedEffect(progressController?.targetCheckpoint) {
+        val cp = progressController?.targetCheckpoint ?: return@LaunchedEffect
         val needed = maxOf(50, cp.approxIndex + 25)
         if (shownLimit < needed) {
             shownLimit = needed

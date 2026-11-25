@@ -236,16 +236,6 @@ internal fun SearchPage(
             FeedProgressStreamKey.search(searchMode, normalizedQuery, filterHash)
         }
     }
-    val progressController = if (mode == 0 && (query.isNotBlank() || presetCollection?.active != null)) {
-        rememberPtiloFeedProgressController(
-            streamKey = searchStreamKey,
-            items = items,
-            onRequestMore = onLoadMore.takeIf { hasMore },
-            repository = feedProgressRepo,
-            accountId = presetCollection?.accountId,
-            settings = settings
-        )
-    } else null
 
     val applyFilterChange: (ShaftSearchFilterV3) -> Unit = { next ->
         if (onFilterV3Change != null) {
@@ -312,6 +302,18 @@ internal fun SearchPage(
     // 首次进入「本地」后保持挂载，切回「搜索」时保留榜单滚动位置与列表状态。
     var localMounted by rememberSaveable { mutableStateOf(isLocalTab) }
     if (isLocalTab && !localMounted) localMounted = true
+
+    val progressController = if (mode == 0 && (query.isNotBlank() || presetCollection?.active != null)) {
+        rememberPtiloFeedProgressController(
+            streamKey = searchStreamKey,
+            items = items,
+            onRequestMore = onLoadMore.takeIf { hasMore },
+            repository = feedProgressRepo,
+            accountId = presetCollection?.accountId,
+            settings = settings,
+            active = isForeground && !isLocalTab && showSearchResults && hasActiveOnlineResults
+        )
+    } else null
 
     PtiloPlatformBackHandler(
         enabled = isForeground && !isLocalTab && showSearchResults && hasActiveOnlineResults,
