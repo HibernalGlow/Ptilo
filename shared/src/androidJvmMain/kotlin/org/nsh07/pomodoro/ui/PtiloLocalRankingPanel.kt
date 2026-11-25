@@ -18,10 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
-import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
-import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
-import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.nsh07.pomodoro.ui.workspace.PtiloWorkspaceContextBottomBar
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
@@ -52,6 +48,7 @@ internal fun PtiloLocalRankingContent(
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
     onGoToSearch: (() -> Unit)? = null,
+    onPopOutToBubble: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var editingPreset by remember { mutableStateOf<SearchPreset?>(null) }
@@ -88,7 +85,8 @@ internal fun PtiloLocalRankingContent(
                     onEditPreset = { editingPreset = it },
                     onOverwritePreset = onOverwritePresetWithCurrent,
                     windowTier = windowTier,
-                    accountId = presetCollection?.accountId
+                    accountId = presetCollection?.accountId,
+                    onPopOutToBubble = onPopOutToBubble
                 )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     PresetRankingHost(
@@ -152,7 +150,6 @@ internal fun PtiloLocalRankingPanel(
     onPresetIdChange: ((String?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val navigation = LocalNovelNavigation.current
     var localPresetId by rememberSaveable { mutableStateOf(initialPresetId) }
     LaunchedEffect(initialPresetId) {
         if (initialPresetId != null && localPresetId == null) {
@@ -160,19 +157,7 @@ internal fun PtiloLocalRankingPanel(
         }
     }
     val effectivePresetId = if (onPresetIdChange != null) initialPresetId else localPresetId
-    val selectedRankingPreset = remember(
-        settings.searchPresets,
-        effectivePresetId,
-        presetCollection?.active?.id,
-        presetCollection?.summaries
-    ) {
-        resolveRankingPreset(
-            presets = settings.searchPresets,
-            selectedId = effectivePresetId,
-            activeId = presetCollection?.active?.id,
-            summaries = presetCollection?.summaries.orEmpty()
-        )
-    }
+    val hasBubbleChrome = onMinimizeBubble != null || onCloseBubble != null || bottomBarBubbleSlot != null
 
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -185,7 +170,7 @@ internal fun PtiloLocalRankingPanel(
             settings = settings,
             windowTier = windowTier,
             selectedId = selectedId,
-            bottomPadding = bottomPadding + 78.dp,
+            bottomPadding = if (hasBubbleChrome) bottomPadding + 78.dp else bottomPadding,
             presetCollection = presetCollection,
             selectedPresetId = effectivePresetId,
             onSelectPresetId = { nextId ->
@@ -200,39 +185,23 @@ internal fun PtiloLocalRankingPanel(
             onOverwritePresetWithCurrent = onOverwritePresetWithCurrent,
             onUpdatePreset = onUpdatePreset,
             onSelectIllust = onSelectIllust,
-            onQuickDownload = onQuickDownload
+            onQuickDownload = onQuickDownload,
+            onPopOutToBubble = onPopOutToBubble
         )
 
-        PtiloWorkspaceContextBottomBar(
-            onMinimize = onMinimizeBubble,
-            onPopOutToBubble = onPopOutToBubble,
-            onClose = onCloseBubble,
-            trailingBubbleSlot = bottomBarBubbleSlot,
-            barTestTag = "local_ranking_context_bottom_bar",
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp)
-                .zIndex(14f)
-        ) {
-            val preset = selectedRankingPreset
-            if (preset != null && navigation?.accountId != null) {
-                val request = ptiloRecallRequest(
-                    PtiloRecallSourceIds.PRESET_RANKING,
-                    navigation.accountId,
-                    "presetId" to preset.id,
-                    "presetName" to preset.name
-                )
-                PtiloRecallEntryAction(
-                    request = request,
-                    onOpen = navigation::openRecall,
-                    contentDescription = "回顾「${preset.name}」本地热度榜",
-                    tooltipText = "回顾「${preset.name}」本地热度榜",
-                    size = 38.dp,
-                    morphGroupKey = "local_ranking_bottom_actions",
-                    morphIndex = 0
-                )
-            }
+        if (hasBubbleChrome) {
+            PtiloWorkspaceContextBottomBar(
+                onMinimize = onMinimizeBubble,
+                onPopOutToBubble = null,
+                onClose = onCloseBubble,
+                trailingBubbleSlot = bottomBarBubbleSlot,
+                barTestTag = "local_ranking_context_bottom_bar",
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp)
+                    .zIndex(14f)
+            )
         }
     }
 }
