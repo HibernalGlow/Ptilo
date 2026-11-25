@@ -188,7 +188,8 @@ internal fun PtiloKeepPageContent(
                     style = typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 Surface(
                     shape = CircleShape,
@@ -198,6 +199,8 @@ internal fun PtiloKeepPageContent(
                         text = "${items.size}",
                         style = typography.labelSmall,
                         color = colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }

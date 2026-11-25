@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -120,59 +122,108 @@ fun PtiloStatisticsPage(
         ) {
             // 顶部标题 + 时间范围筛选 + 导出/清理操作
             item(key = "stats_header") {
+                @OptIn(ExperimentalLayoutApi::class)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("数据中心 · Statistics", style = typography.headlineSmallEmphasized)
-                            Text(
-                                text = "本地优先行为分析 · 账号 ${if (resolvedAccountId > 0L) "#$resolvedAccountId" else "访客"}",
-                                style = typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilledTonalButton(
-                                onClick = {
-                                    val fs = defaultPlatformFileSystem()
-                                    val dir = fs.ensureDirectory(fs.defaultDownloadsDir())
-                                    val path = fs.joinPath(dir, "ptilo-stats-${resolvedAccountId}.csv")
-                                    fs.writeText(path, statisticsUseCases.exportEventsCsv(resolvedAccountId))
-                                    onShowMessage("已导出 CSV：$path")
-                                },
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) { Text("导出 CSV", style = typography.labelMedium) }
+                    val exportActions: @Composable () -> Unit = {
+                        FilledTonalButton(
+                            onClick = {
+                                val fs = defaultPlatformFileSystem()
+                                val dir = fs.ensureDirectory(fs.defaultDownloadsDir())
+                                val path = fs.joinPath(dir, "ptilo-stats-${resolvedAccountId}.csv")
+                                fs.writeText(path, statisticsUseCases.exportEventsCsv(resolvedAccountId))
+                                onShowMessage("已导出 CSV：$path")
+                            },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) { Text("导出 CSV", style = typography.labelMedium, maxLines = 1, softWrap = false) }
 
-                            FilledTonalButton(
-                                onClick = {
-                                    val fs = defaultPlatformFileSystem()
-                                    val dir = fs.ensureDirectory(fs.defaultDownloadsDir())
-                                    val path = fs.joinPath(dir, "ptilo-stats-${resolvedAccountId}.json")
-                                    fs.writeText(path, statisticsUseCases.exportEventsJson(resolvedAccountId))
-                                    onShowMessage("已导出 JSON：$path")
-                                },
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) { Text("导出 JSON", style = typography.labelMedium) }
+                        FilledTonalButton(
+                            onClick = {
+                                val fs = defaultPlatformFileSystem()
+                                val dir = fs.ensureDirectory(fs.defaultDownloadsDir())
+                                val path = fs.joinPath(dir, "ptilo-stats-${resolvedAccountId}.json")
+                                fs.writeText(path, statisticsUseCases.exportEventsJson(resolvedAccountId))
+                                onShowMessage("已导出 JSON：$path")
+                            },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) { Text("导出 JSON", style = typography.labelMedium, maxLines = 1, softWrap = false) }
 
-                            OutlinedButton(
-                                onClick = { showCleanDialog = true },
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) { Text("清理", style = typography.labelMedium) }
+                        OutlinedButton(
+                            onClick = { showCleanDialog = true },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) { Text("清理", style = typography.labelMedium, maxLines = 1, softWrap = false) }
+                    }
+
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val stackActions = maxWidth < 520.dp
+                        if (stackActions) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        "数据中心 · Statistics",
+                                        style = typography.headlineSmallEmphasized,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "本地优先行为分析 · 账号 ${if (resolvedAccountId > 0L) "#$resolvedAccountId" else "访客"}",
+                                        style = typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    exportActions()
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "数据中心 · Statistics",
+                                        style = typography.headlineSmallEmphasized,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "本地优先行为分析 · 账号 ${if (resolvedAccountId > 0L) "#$resolvedAccountId" else "访客"}",
+                                        style = typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    exportActions()
+                                }
+                            }
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         StatisticsRange.entries.forEach { item ->
                             FilterChip(
                                 selected = range == item,
                                 onClick = { range = item },
-                                label = { Text(item.displayName, style = typography.labelSmall) }
+                                label = { Text(item.displayName, style = typography.labelSmall, maxLines = 1, softWrap = false) }
                             )
                         }
                     }

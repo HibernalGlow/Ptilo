@@ -438,6 +438,8 @@ private fun MeCompactAccountHeader(
                                 text = if (activeAccount != null) "已登录" else "未登录",
                                 style = typography.labelSmall,
                                 color = if (activeAccount != null) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -466,10 +468,10 @@ private fun MeCompactAccountHeader(
                             ),
                             contentPadding = PaddingValues(horizontal = if (isPhone) 10.dp else 14.dp, vertical = 8.dp)
                         ) {
-                            Icon(painterResource(Res.drawable.pfp), contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(painterResource(Res.drawable.pfp), contentDescription = "主页", modifier = Modifier.size(15.dp))
                             if (!isPhone) {
                                 Spacer(Modifier.width(5.dp))
-                                Text("主页", style = typography.labelMedium)
+                                Text("主页", style = typography.labelMedium, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -478,7 +480,12 @@ private fun MeCompactAccountHeader(
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = if (isPhone) 12.dp else 16.dp, vertical = 8.dp)
                     ) {
-                        Text(if (activeAccount != null) "切换账号" else "立即登录", style = typography.labelMedium)
+                        Text(
+                            text = if (activeAccount != null) "切换账号" else "立即登录",
+                            style = typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }

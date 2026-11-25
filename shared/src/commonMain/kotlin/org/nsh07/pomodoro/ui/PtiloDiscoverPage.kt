@@ -158,76 +158,102 @@ fun DiscoverPage(
         ) {
 
         // 一级 Expressive Connected Button Group 分段导航（支持自定义顺序）
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (isCompact) {
-                PtiloMobileTabStrip(
-                    selectedIndex = orderedChannels.indexOf(channel),
-                    itemCount = orderedChannels.size,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    items(orderedChannels.size) { index ->
-                        val ch = orderedChannels[index]
-                        PtiloMobileTabChip(
-                            label = ch.label,
-                            selected = channel == ch,
-                            onClick = { onSelectChannel(ch) },
-                            index = index,
-                            count = orderedChannels.size
-                        )
-                    }
-                }
-            } else {
-                PtiloConnectedTabGroup(
-                    items = orderedChannels,
-                    selectedItem = channel,
-                    label = { it.label },
-                    onSelect = onSelectChannel,
-                    scrollable = true,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Spacer(Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                headerTrailing?.invoke(this)
-                if (navigation != null && items.isNotEmpty()) {
-                    val source = when (channel) {
-                        DiscoverChannel.RANKING -> PtiloRecallSourceIds.RANKING_ILLUSTRATIONS
-                        DiscoverChannel.FOLLOWING -> PtiloRecallSourceIds.FOLLOWING_WORKS
-                        else -> PtiloRecallSourceIds.DISCOVER_WORKS
-                    }
-                    PtiloRecallEntryAction(
-                        request = ptiloRecallRequest(
-                            source,
-                            navigation.accountId,
-                            "contentType" to "artwork",
-                            "period" to period.apiMode,
-                            "channel" to channel.name
-                        ),
-                        onOpen = navigation::openRecall,
-                        contentDescription = "回顾${channel.label}",
-                        size = 40.dp,
-                        morphGroupKey = "discover_actions",
-                        morphIndex = 0
+        val renderMobileChannels: @Composable (Modifier) -> Unit = { stripMod ->
+            PtiloMobileTabStrip(
+                selectedIndex = orderedChannels.indexOf(channel),
+                itemCount = orderedChannels.size,
+                modifier = stripMod
+            ) {
+                items(orderedChannels.size) { index ->
+                    val ch = orderedChannels[index]
+                    PtiloMobileTabChip(
+                        label = ch.label,
+                        selected = channel == ch,
+                        onClick = { onSelectChannel(ch) },
+                        index = index,
+                        count = orderedChannels.size
                     )
                 }
-                PtiloFeedLayoutSwitch(layoutDestination, settings)
-                if (!isLoggedIn && !isCompact) {
-                    FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) { Text("登录解锁完整排行") }
+            }
+        }
+        val renderTrailingActions: @Composable () -> Unit = {
+            if (navigation != null && items.isNotEmpty()) {
+                val source = when (channel) {
+                    DiscoverChannel.RANKING -> PtiloRecallSourceIds.RANKING_ILLUSTRATIONS
+                    DiscoverChannel.FOLLOWING -> PtiloRecallSourceIds.FOLLOWING_WORKS
+                    else -> PtiloRecallSourceIds.DISCOVER_WORKS
                 }
-                PtiloExpressiveIconAction(
-                    icon = Res.drawable.refresh,
-                    contentDescription = "刷新",
-                    onClick = onRefresh,
-                    enabled = !isLoading,
+                PtiloRecallEntryAction(
+                    request = ptiloRecallRequest(
+                        source,
+                        navigation.accountId,
+                        "contentType" to "artwork",
+                        "period" to period.apiMode,
+                        "channel" to channel.name
+                    ),
+                    onOpen = navigation::openRecall,
+                    contentDescription = "回顾${channel.label}",
                     size = 40.dp,
-                    iconSize = 20.dp,
-                    morphGroupKey = "discover_refresh",
+                    morphGroupKey = "discover_actions",
                     morphIndex = 0
                 )
+            }
+            PtiloFeedLayoutSwitch(layoutDestination, settings)
+            if (!isLoggedIn && !isCompact) {
+                FilledTonalButton(onClick = onOpenLogin, shape = CircleShape) { Text("登录解锁完整排行") }
+            }
+            PtiloExpressiveIconAction(
+                icon = Res.drawable.refresh,
+                contentDescription = "刷新",
+                onClick = onRefresh,
+                enabled = !isLoading,
+                size = 40.dp,
+                iconSize = 20.dp,
+                morphGroupKey = "discover_refresh",
+                morphIndex = 0
+            )
+        }
+
+        if (isCompact && headerTrailing != null) {
+            renderMobileChannels(Modifier.fillMaxWidth())
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    headerTrailing()
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    renderTrailingActions()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (isCompact) {
+                    renderMobileChannels(Modifier.weight(1f))
+                } else {
+                    PtiloConnectedTabGroup(
+                        items = orderedChannels,
+                        selectedItem = channel,
+                        label = { it.label },
+                        onSelect = onSelectChannel,
+                        scrollable = true,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    headerTrailing?.invoke(this)
+                    renderTrailingActions()
+                }
             }
         }
 

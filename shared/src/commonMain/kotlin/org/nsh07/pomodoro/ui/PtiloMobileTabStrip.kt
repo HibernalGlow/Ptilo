@@ -1,16 +1,19 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
@@ -101,7 +104,7 @@ fun <T> PtiloQuickSwitchTabStrip(
     var menuExpanded by remember { mutableStateOf(false) }
 
     Row(
-        modifier = modifier,
+        modifier = modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -230,10 +233,12 @@ fun <T> PtiloQuickSwitchTabStrip(
                         ),
                         shapes = resolvedShapes,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        modifier = Modifier.semantics {
-                            role = Role.Tab
-                            contentDescription = tooltipText
-                        }
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+                            .semantics {
+                                role = Role.Tab
+                                contentDescription = tooltipText
+                            }
                     ) {
                         Icon(
                             painter = painterResource(icon(item)),

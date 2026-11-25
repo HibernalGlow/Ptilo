@@ -88,34 +88,40 @@ fun PtiloRankingPage(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Top Header Row: "排行榜" + Date Travel button + Refresh
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            PtiloTomatoSectionTitle(
-                title = "排行榜",
-                subtitle = selectedDate?.takeIf { it.isNotBlank() }?.let { "回溯日期：$it" },
-                style = typography.headlineMediumEmphasized,
-                accentRole = ExpressiveShapeRole.HERO_DECOR,
-                accentGroupKey = "ranking_page_title",
-                accentIndex = 2
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            val wrapActions = !selectedDate.isNullOrBlank() && maxWidth < 460.dp
+            val titleBlock: @Composable (Modifier) -> Unit = { mod ->
+                PtiloTomatoSectionTitle(
+                    title = "排行榜",
+                    subtitle = selectedDate?.takeIf { it.isNotBlank() }?.let { "回溯日期：$it" },
+                    style = typography.headlineMediumEmphasized,
+                    accentRole = ExpressiveShapeRole.HERO_DECOR,
+                    accentGroupKey = "ranking_page_title",
+                    accentIndex = 2,
+                    modifier = mod
+                )
+            }
+            val dateButtons: @Composable () -> Unit = {
                 if (!selectedDate.isNullOrBlank()) {
                     FilledTonalButton(onClick = onClearDate, shape = shapes.medium) {
-                        Text("重置为今日", style = typography.labelSmall)
+                        Text("重置为今日", style = typography.labelSmall, maxLines = 1, softWrap = false)
                     }
                 }
                 FilledTonalButton(onClick = onOpenDatePicker, shape = shapes.medium) {
-                    Text(if (selectedDate.isNullOrBlank()) "时间旅行 📅" else selectedDate, style = typography.labelMedium)
+                    Text(
+                        text = if (selectedDate.isNullOrBlank()) "时间旅行 📅" else selectedDate,
+                        style = typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
                 if (!isLoggedIn && !isCompact) {
                     FilledTonalButton(onClick = onOpenLogin, shape = shapes.medium) {
-                        Text("登录解锁完整排行", style = typography.labelMedium)
+                        Text("登录解锁完整排行", style = typography.labelMedium, maxLines = 1, softWrap = false)
                     }
                 }
+            }
+            val refreshButton: @Composable () -> Unit = {
                 PtiloExpressiveIconAction(
                     icon = Res.drawable.refresh,
                     contentDescription = "刷新",
@@ -125,6 +131,41 @@ fun PtiloRankingPage(
                     morphGroupKey = "ranking_refresh",
                     onClick = onRefresh
                 )
+            }
+
+            if (wrapActions) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        titleBlock(Modifier.weight(1f))
+                        refreshButton()
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    ) {
+                        dateButtons()
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    titleBlock(Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        dateButtons()
+                        refreshButton()
+                    }
+                }
             }
         }
 
