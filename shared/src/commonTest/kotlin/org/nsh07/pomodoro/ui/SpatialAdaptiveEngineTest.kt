@@ -246,4 +246,35 @@ class SpatialAdaptiveEngineTest {
         assertEquals(baseline.sidePanelRect, hovered.sidePanelRect)
         assertEquals(baseline.mediaRect, hovered.mediaRect)
     }
+
+    @Test
+    fun landscapeArtworkWithLargeBottomPanelRoutesRightSwipeToOpenViewer() {
+        val geom = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 400f,
+            canvasHeight = 800f,
+            imageAspectRatio = 1.6f,
+            expandX = 0f,
+            expandY = 0f,
+            flipProgress = 0f,
+            isCompactScreen = true,
+            isMultiPage = false
+        )
+        assertTrue(geom.canRightSwipeOpenViewer)
+        val lock = SpatialAdaptiveEngine.resolveDirectionLock(
+            startRegion = ResidualRegion.VERTICAL_RESIDUAL,
+            dx = 36f,
+            dy = 4f,
+            isMultiPage = false,
+            atFirstPage = true,
+            atLastPage = true,
+            expandX = 0f,
+            expandY = 0f,
+            flipProgress = 0f,
+            startedAboveBottomPanel = false,
+            canRightSwipeOpenViewer = geom.canRightSwipeOpenViewer
+        )
+        assertEquals(SpatialAxisLock.OPEN_VIEWER, lock)
+        assertTrue(SpatialAdaptiveEngine.shouldTriggerOpenViewer(0.45f))
+        assertFalse(SpatialAdaptiveEngine.shouldTriggerOpenViewer(0.15f))
+    }
 }
