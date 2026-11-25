@@ -338,11 +338,12 @@ fun rememberPtiloFeedProgressController(
         controller.loadInitialCheckpoint()
     }
 
-    val pulseHubHost = LocalPulseHubHost.current
-    DisposableEffect(controller, pulseHubHost) {
-        pulseHubHost?.registerProgressController(controller)
+    val notificationCenter = org.nsh07.pomodoro.ui.notification.LocalNotificationCenter.current
+        ?: LocalPulseHubHost.current?.notificationCenter
+    DisposableEffect(controller, notificationCenter) {
+        notificationCenter?.registerProgressController(controller)
         onDispose {
-            pulseHubHost?.unregisterProgressController(controller)
+            notificationCenter?.unregisterProgressController(controller)
             controller.flushImmediately()
         }
     }

@@ -364,36 +364,43 @@ private fun DockAndMorphologyPage(
         item(key = "dock-global-hub") {
             Surface(shape = RoundedCornerShape(22.dp), color = colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
-                    Text("全局上下文中枢", style = typography.labelLarge, color = colorScheme.primary)
-                    GlobalHubSettingRow("启用融合气泡与上下文菜单", settings.navigation.globalHubEnabled) { enabled ->
+                    Text("全局上下文按钮与工作区底栏", style = typography.labelLarge, color = colorScheme.primary)
+                    GlobalHubSettingRow(
+                        title = "启用全局上下文按钮",
+                        subtitle = "按当前页提供快捷操作与工作区入口（与通知和脉搏中枢相互独立）",
+                        checked = settings.navigation.globalHubEnabled
+                    ) { enabled ->
                         onUpdateSettings(settings.copy(navigation = settings.navigation.copy(globalHubEnabled = enabled)))
                     }
-                    Text("气泡位置", style = typography.labelMedium, color = colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GlobalHubAnchor.entries.forEach { anchor ->
-                            FilterChip(
-                                selected = settings.navigation.globalHubAnchor == anchor,
-                                onClick = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(globalHubAnchor = anchor))) },
-                                label = { Text(anchor.displayName) },
-                                shape = CircleShape
-                            )
+                    if (settings.navigation.globalHubEnabled) {
+                        Text("按钮位置", style = typography.labelMedium, color = colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            GlobalHubAnchor.entries.forEach { anchor ->
+                                FilterChip(
+                                    selected = settings.navigation.globalHubAnchor == anchor,
+                                    onClick = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(globalHubAnchor = anchor))) },
+                                    label = { Text(anchor.displayName) },
+                                    shape = CircleShape
+                                )
+                            }
+                        }
+                        Text("菜单展开形态", style = typography.labelMedium, color = colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            GlobalHubMenuLayout.entries.forEach { layout ->
+                                FilterChip(
+                                    selected = settings.navigation.globalHubMenuLayout == layout,
+                                    onClick = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(globalHubMenuLayout = layout))) },
+                                    label = { Text(layout.displayName) },
+                                    shape = CircleShape
+                                )
+                            }
                         }
                     }
-                    Text("展开形态", style = typography.labelMedium, color = colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GlobalHubMenuLayout.entries.forEach { layout ->
-                            FilterChip(
-                                selected = settings.navigation.globalHubMenuLayout == layout,
-                                onClick = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(globalHubMenuLayout = layout))) },
-                                label = { Text(layout.displayName) },
-                                shape = CircleShape
-                            )
-                        }
-                    }
-                    GlobalHubSettingRow("气泡横向展开为 Rhythm 融合条", settings.navigation.pulseHubBottomMiniBarEnabled) { enabled ->
-                        onUpdateSettings(settings.copy(navigation = settings.navigation.copy(pulseHubBottomMiniBarEnabled = enabled)))
-                    }
-                    GlobalHubSettingRow("工作区底栏使用 Rhythm 联动按钮组", settings.navigation.workspaceRhythmConnectedBarEnabled) { enabled ->
+                    GlobalHubSettingRow(
+                        title = "全屏工作区使用 Rhythm 联动底栏",
+                        subtitle = "全屏浏览画师/作品工作区时启用连接式弹性分段按钮组",
+                        checked = settings.navigation.workspaceRhythmConnectedBarEnabled
+                    ) { enabled ->
                         onUpdateSettings(settings.copy(navigation = settings.navigation.copy(workspaceRhythmConnectedBarEnabled = enabled)))
                     }
                 }
@@ -463,11 +470,17 @@ private fun DockAndMorphologyPage(
 @Composable
 private fun GlobalHubSettingRow(
     title: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(title, style = typography.bodyMedium, modifier = Modifier.weight(1f))
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = typography.bodyMedium, fontWeight = FontWeight.Medium)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
+            }
+        }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

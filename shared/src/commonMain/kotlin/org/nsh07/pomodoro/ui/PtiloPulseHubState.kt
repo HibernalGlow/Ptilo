@@ -12,6 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.DrawableResource
+import org.nsh07.pomodoro.ui.notification.PtiloAppNotification
+import org.nsh07.pomodoro.ui.notification.PtiloNotificationCenter
 import org.nsh07.pomodoro.ui.stats.PtiloStatsTracker
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SyncProviderType
@@ -20,7 +22,6 @@ import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.monitoring
 import tomato.shared.generated.resources.query_stats
-import tomato.shared.generated.resources.restore
 import tomato.shared.generated.resources.view_day
 
 enum class PulseHubCardKind {
@@ -44,18 +45,42 @@ data class PulseHubCard(
     val onMuteForSession: (() -> Unit)? = null
 )
 
+private fun PtiloAppNotification.toPulseHubCard(): PulseHubCard = PulseHubCard(
+    kind = PulseHubCardKind.RESUME_PROGRESS,
+    title = title,
+    compactLabel = compactLabel,
+    detailText = detailText,
+    actionLabel = actionLabel,
+    icon = icon,
+    isPriorityInterrupt = true,
+    onPrimaryAction = onPrimaryAction,
+    onDismiss = onDismiss,
+    onMuteForSession = onMuteForSession
+)
+
+/**
+ * 脉搏信息中枢宿主（纯可选展示容器）：
+ * - 只负责管理状态轮播卡片（同步、预设、榜单、统计）与端侧可见性；
+ * - 不再持有或拦截应用内通知；仅在用户开启「在中枢中同步显示通知」时，单向订阅 [notificationCenter] 的活跃通知。
+ */
 @Stable
-class PtiloPulseHubHost {
-    var settings by mutableStateOf(PtiloSettings())
+class PtiloPulseHubHost(
+    val notificationCenter: PtiloNotificationCenter = PtiloNotificationCenter()
+) {
+    private var _settings by mutableStateOf(PtiloSettings())
+    var settings: PtiloSettings
+        get() = _settings
+        set(value) {
+            _settings = value
+            notificationCenter.settings = value
+        }
+
     var effectiveSidebar by mutableStateOf(false)
     var hideTopBar by mutableStateOf(false)
     var desktopSidebarHasSpace by mutableStateOf(true)
     var mobileTopBarCanHostPulse by mutableStateOf(true)
     var isPaused by mutableStateOf(false)
     var carouselIndex by mutableIntStateOf(0)
-
-    var activeProgressController by mutableStateOf<PtiloFeedProgressController?>(null)
-        private set
 
     var carouselCards by mutableStateOf<List<PulseHubCard>>(emptyList())
 
@@ -70,101 +95,18 @@ class PtiloPulseHubHost {
             }
         }
 
-    /** 桌面端侧栏轮播当前是否正在承载高优恢复进度通知；关闭侧栏轮播或窗口过矮时回退到统一顶栏悬浮通知层。 */
-    val isDesktopSidebarHostingInterrupt: Boolean
+    /** 是否允许中枢订阅并展示来自独立通知中心的通知。 */
+    val canMirrorNotifications: Boolean
         get() {
             val nav = settings.navigation
-            return effectiveSidebar &&
-                nav.pulseHubEnabled &&
-                nav.pulseHubDesktopSidebarEnabled &&
-                desktopSidebarHasSpace &&
+            return isEnabledForCurrentPlatform &&
+                nav.pulseHubReceiveNotifications &&
                 nav.pulseHubShowResumeProgressCard
         }
 
-    /** 移动端开启底部脉搏条时由底部 Rhythm 迷你条承载；否则走统一顶栏悬浮层。 */
-    fun shouldShowTopNotificationOverlay(): Boolean {
-        if (PtiloNotificationDndStore.mutedForSession) return false
-        if (isDesktopSidebarHostingInterrupt) return false
-        if (!effectiveSidebar && settings.navigation.pulseHubEnabled && settings.navigation.pulseHubBottomMiniBarEnabled) return false
-        val controller = activeProgressController ?: return false
-        return controller.shouldShowBanner || controller.isLocating || controller.showUndoTop
-    }
-
-    fun shouldSuppressFloatingBanner(controller: PtiloFeedProgressController): Boolean {
-        return activeProgressController === controller || activeProgressController == null
-    }
-
-    fun registerProgressController(controller: PtiloFeedProgressController) {
-        activeProgressController = controller
-    }
-
-    fun unregisterProgressController(controller: PtiloFeedProgressController) {
-        if (activeProgressController === controller) {
-            activeProgressController = null
-        }
-    }
-
     fun activeInterruptCard(): PulseHubCard? {
-        if (PtiloNotificationDndStore.mutedForSession) return null
-        if (!isDesktopSidebarHostingInterrupt) return null
-        val controller = activeProgressController ?: return null
-        return when {
-            controller.isLocating -> PulseHubCard(
-                kind = PulseHubCardKind.RESUME_PROGRESS,
-                title = "正在定位",
-                compactLabel = "定位 ${controller.locatingPage}/5",
-                detailText = "正在定位第 ${controller.locatingPage}/5 页…",
-                actionLabel = "停止",
-                icon = Res.drawable.restore,
-                isPriorityInterrupt = true,
-                onPrimaryAction = { controller.cancelLocating() }
-            )
-            controller.showUndoTop -> PulseHubCard(
-                kind = PulseHubCardKind.RESUME_PROGRESS,
-                title = "已恢复位置",
-                compactLabel = "已定位 · 回顶部",
-                detailText = "已定位到上次阅读位置",
-                actionLabel = "回顶部",
-                icon = Res.drawable.restore,
-                isPriorityInterrupt = true,
-                onPrimaryAction = { controller.undoToTop() },
-                onDismiss = { controller.dismissUndo() },
-                onMuteForSession = { controller.muteForSession() }
-            )
-            controller.shouldShowBanner -> {
-                val cp = controller.targetCheckpoint
-                val compact = when {
-                    cp == null -> "恢复进度"
-                    cp.deviceId.isNotBlank() && cp.deviceId != controller.currentDeviceId ->
-                        "接力 · 第${cp.approxIndex + 1}项"
-                    else -> "第${cp.approxIndex + 1}项 · 恢复"
-                }
-                val detail = when {
-                    cp == null -> "上次看到历史位置"
-                    cp.deviceId.isNotBlank() && cp.deviceId != controller.currentDeviceId -> {
-                        val deviceName = cp.deviceLabel.ifBlank { "其他设备" }
-                        "接力 $deviceName · 第 ${cp.approxIndex + 1} 项"
-                    }
-                    else -> {
-                        val timeDesc = formatFeedRelativeTime(cp.updatedAt)
-                        "上次看到第 ${cp.approxIndex + 1} 项 · $timeDesc"
-                    }
-                }
-                PulseHubCard(
-                    kind = PulseHubCardKind.RESUME_PROGRESS,
-                    title = "恢复进度",
-                    compactLabel = compact,
-                    detailText = detail,
-                    actionLabel = "恢复",
-                    icon = Res.drawable.restore,
-                    isPriorityInterrupt = true,
-                    onPrimaryAction = { controller.resume() },
-                    onDismiss = { controller.dismissBanner() },
-                    onMuteForSession = { controller.muteForSession() }
-                )
-            }
-            else -> null
-        }
+        if (!canMirrorNotifications) return null
+        return notificationCenter.activeResumeNotification()?.toPulseHubCard()
     }
 
     fun currentCard(): PulseHubCard? {
@@ -193,6 +135,7 @@ val LocalPulseHubHost = compositionLocalOf<PtiloPulseHubHost?> { null }
 internal fun rememberPtiloPulseHubHostForScreen(
     activeAccountId: Long?,
     settings: PtiloSettings,
+    notificationCenter: PtiloNotificationCenter,
     effectiveSidebar: Boolean,
     hideTopBar: Boolean,
     isSyncing: Boolean,
@@ -213,6 +156,7 @@ internal fun rememberPtiloPulseHubHostForScreen(
     }
     return rememberPtiloPulseHubHost(
         settings = settings,
+        notificationCenter = notificationCenter,
         effectiveSidebar = effectiveSidebar,
         hideTopBar = hideTopBar,
         isSyncing = isSyncing,
@@ -231,6 +175,7 @@ internal fun rememberPtiloPulseHubHostForScreen(
 @Composable
 internal fun rememberPtiloPulseHubHost(
     settings: PtiloSettings,
+    notificationCenter: PtiloNotificationCenter,
     effectiveSidebar: Boolean,
     hideTopBar: Boolean,
     isSyncing: Boolean,
@@ -244,7 +189,7 @@ internal fun rememberPtiloPulseHubHost(
     onOpenRanking: () -> Unit,
     onOpenStats: () -> Unit
 ): PtiloPulseHubHost {
-    val host = remember { PtiloPulseHubHost() }
+    val host = remember(notificationCenter) { PtiloPulseHubHost(notificationCenter) }
     val sessionViews by PtiloStatsTracker.sessionViewCount.collectAsState()
     val sessionBookmarks by PtiloStatsTracker.sessionBookmarkCount.collectAsState()
 

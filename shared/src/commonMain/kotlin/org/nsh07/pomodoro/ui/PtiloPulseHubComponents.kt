@@ -96,6 +96,12 @@ internal fun PtiloDesktopSidebarPulseHub(
         DisposableEffect(Unit) {
             onDispose { host.desktopSidebarHasSpace = true }
         }
+        org.nsh07.pomodoro.ui.notification.ClaimNotificationChannelEffect(
+            center = host.notificationCenter,
+            hostId = "desktop_sidebar_pulse",
+            enabled = featureEnabled && hasSpace && nav.pulseHubReceiveNotifications && nav.pulseHubShowResumeProgressCard,
+            channels = setOf(org.nsh07.pomodoro.ui.notification.PtiloNotificationChannel.RESUME_PROGRESS)
+        )
 
         if (!featureEnabled || !hasSpace) return@BoxWithConstraints
 
@@ -366,6 +372,13 @@ internal fun PtiloMobileTopBarPulsePill(
     LaunchedEffect(expandedPopover) {
         host.isPaused = expandedPopover
     }
+    val nav = host.settings.navigation
+    org.nsh07.pomodoro.ui.notification.ClaimNotificationChannelEffect(
+        center = host.notificationCenter,
+        hostId = "mobile_topbar_pulse",
+        enabled = nav.pulseHubEnabled && nav.pulseHubMobileTopBarEnabled && nav.pulseHubReceiveNotifications && nav.pulseHubShowResumeProgressCard,
+        channels = setOf(org.nsh07.pomodoro.ui.notification.PtiloNotificationChannel.RESUME_PROGRESS)
+    )
 
     val badgeShape = rememberRoleMorphShape(
         role = ExpressiveShapeRole.FEATURE_BADGE,
