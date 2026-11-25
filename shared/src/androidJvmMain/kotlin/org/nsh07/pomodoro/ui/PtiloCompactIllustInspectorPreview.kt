@@ -84,7 +84,7 @@ private fun PreviewCompactDetailComments() {
     TomatoTheme(darkTheme = true, dynamicColor = false) {
         Surface(Modifier.size(424.dp, 300.dp), color = colorScheme.surfaceContainerLow) {
             Column {
-                InspectorCommentsHeader(compactPreviewComments.size, onBack = {}, requestFocus = false)
+                InspectorCommentsHeader(compactPreviewComments.size, requestFocus = false)
                 HorizontalDivider()
                 InspectorFullComments(
                     comments = compactPreviewComments,
