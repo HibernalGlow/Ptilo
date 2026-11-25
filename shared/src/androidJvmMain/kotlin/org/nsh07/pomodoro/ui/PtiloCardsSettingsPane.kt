@@ -1,6 +1,7 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,16 +67,19 @@ internal fun CardsSettingsDetailPane(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     "插画卡片显示自定义",
                     style = typography.titleMediumEmphasized,
-                    color = colorScheme.primary
+                    color = colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = onOpenCardCustomize) {
-                    Text("打开卡片预览弹窗")
+                    Text("打开卡片预览弹窗", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -86,15 +90,21 @@ internal fun CardsSettingsDetailPane(
                 leadingContent = { Icon(painterResource(Res.drawable.grid_view), contentDescription = null) },
                 content = { Text("图片裁剪比例") },
                 supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            CardAspectMode.entries.forEachIndexed { idx, mode ->
-                                SegmentedButton(
-                                    selected = settings.cardAspectMode == mode,
-                                    onClick = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardAspectMode = mode))) },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = CardAspectMode.entries.size),
-                                    label = { Text(mode.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                )
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        val allModes = CardAspectMode.entries
+                        val rows = if (maxWidth < 340.dp) allModes.chunked(2) else listOf(allModes)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            rows.forEach { rowModes ->
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                    rowModes.forEachIndexed { idx, mode ->
+                                        SegmentedButton(
+                                            selected = settings.cardAspectMode == mode,
+                                            onClick = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardAspectMode = mode))) },
+                                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = rowModes.size),
+                                            label = { Text(mode.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

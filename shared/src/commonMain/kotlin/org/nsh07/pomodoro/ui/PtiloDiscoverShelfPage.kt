@@ -419,14 +419,15 @@ private fun DiscoverHeaderBar(
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         PtiloTomatoSectionTitle(
             title = "发现",
             style = typography.headlineMediumEmphasized,
             accentRole = ExpressiveShapeRole.HERO_DECOR,
             accentGroupKey = "discover_page_title",
-            accentIndex = 0
+            accentIndex = 0,
+            modifier = Modifier.weight(1f)
         )
 
         Row(

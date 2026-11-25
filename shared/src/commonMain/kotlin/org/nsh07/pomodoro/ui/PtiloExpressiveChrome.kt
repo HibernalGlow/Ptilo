@@ -421,7 +421,10 @@ fun PtiloTomatoSectionTitle(
                     .background(accentColor)
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(
+            modifier = Modifier.weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
             Text(
                 text = title,
                 style = if (useBrandFont) style.copy(fontFamily = appFonts.topBarTitle) else style,

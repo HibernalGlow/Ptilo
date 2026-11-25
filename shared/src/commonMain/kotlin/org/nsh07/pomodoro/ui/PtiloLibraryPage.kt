@@ -182,11 +182,7 @@ fun PtiloLibraryPage(
         ) {
 
         // Expressive Connected Button Group 分段顶栏 + 计数徽章 + 空间自适应图标化 + 独立刷新/操作（支持自定义顺序）
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        val renderTabs: @Composable (Modifier) -> Unit = { tabsMod ->
             if (isPhone) {
                 PtiloQuickSwitchTabStrip(
                     items = orderedLibraryTabs,
@@ -195,7 +191,7 @@ fun PtiloLibraryPage(
                     label = { it.label },
                     icon = { librarySubTabIcon(it) },
                     count = countOf,
-                    modifier = Modifier.weight(1f)
+                    modifier = tabsMod
                 )
             } else {
                 PtiloConnectedTabGroup(
@@ -209,10 +205,11 @@ fun PtiloLibraryPage(
                     scrollable = true,
                     adaptiveLabels = true,
                     leadingIcon = { tab -> librarySubTabIcon(tab) },
-                    modifier = Modifier.weight(1f)
+                    modifier = tabsMod
                 )
             }
-
+        }
+        val renderActions: @Composable () -> Unit = {
             PtiloExpressiveActionGroup {
                 val reviewingMarkers = subTab == LibrarySubTab.BOOKMARKS && novelMarkersOnly && lens != PtiloMediaLens.PICTURES
                 val recallSource = when (subTab) {
@@ -309,6 +306,34 @@ fun PtiloLibraryPage(
                         morphIndex = 4,
                         onClick = onOpenPersonalProfile
                     )
+                }
+            }
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val wrapPhoneHeader = isPhone || maxWidth < 540.dp
+            if (wrapPhoneHeader) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    renderTabs(Modifier.fillMaxWidth())
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        renderActions()
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    renderTabs(Modifier.weight(1f))
+                    renderActions()
                 }
             }
         }

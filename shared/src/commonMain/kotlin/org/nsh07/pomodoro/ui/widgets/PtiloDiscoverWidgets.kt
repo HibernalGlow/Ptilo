@@ -109,11 +109,21 @@ internal fun buildDiscoverWidgetDescriptors(
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val narrowTwoCol = windowTier == PtiloWindowTier.PHONE
                     FilledTonalButton(
                         onClick = { if (!isEditing) onOpenManga() },
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = if (narrowTwoCol) 10.dp else 16.dp, vertical = 6.dp),
                         modifier = Modifier.weight(1f).height(42.dp)
-                    ) { Text("推荐漫画 · 官方连载", style = typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    ) {
+                        Text(
+                            text = if (narrowTwoCol) "推荐漫画" else "推荐漫画 · 官方连载",
+                            style = typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     FilledTonalButton(
                         onClick = { if (!isEditing) onOpenNovels() },
                         shape = RoundedCornerShape(14.dp),
@@ -121,8 +131,17 @@ internal fun buildDiscoverWidgetDescriptors(
                             containerColor = colorScheme.secondaryContainer,
                             contentColor = colorScheme.onSecondaryContainer
                         ),
+                        contentPadding = PaddingValues(horizontal = if (narrowTwoCol) 10.dp else 16.dp, vertical = 6.dp),
                         modifier = Modifier.weight(1f).height(42.dp)
-                    ) { Text("推荐小说 · 精选阅读", style = typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    ) {
+                        Text(
+                            text = if (narrowTwoCol) "推荐小说" else "推荐小说 · 精选阅读",
+                            style = typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

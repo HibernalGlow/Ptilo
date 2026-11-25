@@ -81,7 +81,7 @@ data class PtiloHeatmapCell(
 fun PtiloActivityHeatmap(
     cells: List<PtiloHeatmapCell?>,
     modifier: Modifier = Modifier,
-    state: LazyGridState = rememberLazyGridState(Int.MAX_VALUE),
+    state: LazyGridState = rememberLazyGridState((cells.size - 1).coerceAtLeast(0)),
     cellSize: Dp = HEATMAP_CELL_SIZE,
     gap: Dp = HEATMAP_CELL_GAP
 ) {

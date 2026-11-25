@@ -12,9 +12,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -142,69 +144,28 @@ fun PtiloFollowingPage(
             modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            PtiloTomatoSectionTitle(
-                title = "关注动态",
-                style = typography.headlineMediumEmphasized,
-                accentRole = ExpressiveShapeRole.HERO_DECOR,
-                accentGroupKey = "following_page_title",
-                accentIndex = 1
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (navigation != null) {
-                    PtiloMediaLensSelector(
-                        selected = lens,
-                        onSelect = selectLens,
-                        modifier = Modifier.weight(1f, fill = false),
-                        compact = isPhone,
-                        counts = mapOf(
-                            PtiloMediaLens.ALL to (items.size + novelSnapshot.items.size),
-                            PtiloMediaLens.PICTURES to items.size,
-                            PtiloMediaLens.NOVELS to novelSnapshot.items.size
-                        )
-                    )
-                }
-                if (navigation?.accountId != null) {
-                    PtiloRecallEntryAction(
-                        request = ptiloRecallRequest(
-                            PtiloRecallSourceIds.FOLLOWING_WORKS,
-                            navigation.accountId,
-                            "contentType" to if (lens == PtiloMediaLens.NOVELS) "novel" else "artwork",
-                            "restrict" to restrict
-                        ),
-                        onOpen = navigation::openRecall,
-                        contentDescription = "回顾当前关注动态",
-                        tooltipText = "回顾当前关注动态",
-                        size = 40.dp,
-                        morphGroupKey = "following_actions",
-                        morphIndex = 0
-                    )
-                }
-                if (!isLoggedIn && !isPhone) {
-                    FilledTonalButton(onClick = onOpenLogin, shape = shapes.large) {
-                        Text("登录查看关注", style = typography.labelMedium)
-                    }
-                }
-                PtiloExpressiveIconAction(
-                    icon = Res.drawable.refresh,
-                    contentDescription = "刷新",
-                    tooltipText = "刷新关注动态",
-                    enabled = !(isLoading || novelSnapshot.loading),
-                    size = 44.dp,
-                    morphGroupKey = "following_refresh",
-                    onClick = {
-                        if (lens != PtiloMediaLens.NOVELS) onRefresh()
-                        if (lens != PtiloMediaLens.PICTURES) novelFeedState?.refresh()
-                        refreshRecommendedArtists()
-                    }
-                )
+        PtiloFollowingHeader(
+            lens = lens,
+            onSelectLens = selectLens,
+            restrict = restrict,
+            isPhone = isPhone,
+            isLoggedIn = isLoggedIn,
+            isLoading = isLoading || novelSnapshot.loading,
+            hasMediaLens = navigation != null,
+            accountId = navigation?.accountId,
+            counts = mapOf(
+                PtiloMediaLens.ALL to (items.size + novelSnapshot.items.size),
+                PtiloMediaLens.PICTURES to items.size,
+                PtiloMediaLens.NOVELS to novelSnapshot.items.size
+            ),
+            onOpenRecall = navigation?.let { it::openRecall },
+            onOpenLogin = onOpenLogin,
+            onRefresh = {
+                if (lens != PtiloMediaLens.NOVELS) onRefresh()
+                if (lens != PtiloMediaLens.PICTURES) novelFeedState?.refresh()
+                refreshRecommendedArtists()
             }
-        }
+        )
 
         navigation?.let { nav ->
             PtiloFollowingUserRail(
@@ -299,3 +260,141 @@ fun PtiloFollowingPage(
         }
     ) // end PtiloScrollAwayHeader
 }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PtiloFollowingHeader(
+    lens: PtiloMediaLens,
+    onSelectLens: (PtiloMediaLens) -> Unit,
+    restrict: String,
+    isPhone: Boolean,
+    isLoggedIn: Boolean,
+    isLoading: Boolean,
+    hasMediaLens: Boolean,
+    accountId: Long?,
+    counts: Map<PtiloMediaLens, Int>,
+    onOpenRecall: ((org.ptilo.core.domain.recall.RecallSessionRequest) -> Unit)?,
+    onOpenLogin: () -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val appFonts = org.nsh07.pomodoro.ui.theme.LocalAppFonts.current
+    val titleStyle = typography.headlineMediumEmphasized.copy(fontFamily = appFonts.topBarTitle)
+    val measuredTitleWidth = with(density) {
+        textMeasurer.measure("关注动态", style = titleStyle, maxLines = 1).size.width.toDp()
+    } + 36.dp
+
+    @Composable
+    fun HeaderActions() {
+        PtiloExpressiveActionGroup {
+            if (onOpenRecall != null) {
+                val contentType = if (lens == PtiloMediaLens.NOVELS) {
+                    org.ptilo.core.domain.recall.RecallContentTypes.NOVEL
+                } else {
+                    org.ptilo.core.domain.recall.RecallContentTypes.ARTWORK
+                }
+                PtiloRecallEntryAction(
+                    request = ptiloRecallRequest(
+                        sourceId = PtiloRecallSourceIds.FOLLOWING_WORKS,
+                        accountId = accountId,
+                        "restrict" to restrict,
+                        "contentType" to contentType
+                    ),
+                    onOpen = onOpenRecall,
+                    contentDescription = "回顾当前关注动态",
+                    tooltipText = "回顾当前关注动态",
+                    size = 40.dp,
+                    morphGroupKey = "following_header",
+                    morphIndex = 0
+                )
+            }
+            if (!isLoggedIn) {
+                FilledTonalButton(
+                    onClick = onOpenLogin,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Text(
+                        text = "登录",
+                        style = typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+            PtiloExpressiveIconAction(
+                icon = Res.drawable.refresh,
+                contentDescription = "刷新",
+                tooltipText = "刷新",
+                enabled = !isLoading,
+                onClick = onRefresh,
+                size = 44.dp,
+                containerColor = colorScheme.surfaceContainerHigh,
+                contentColor = colorScheme.onSurfaceVariant,
+                morphGroupKey = "following_header",
+                morphIndex = 1
+            )
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val availableWidth = maxWidth
+        val actionsWidth =
+            (if (onOpenRecall != null) 46.dp else 0.dp) +
+                (if (!isLoggedIn) 76.dp else 0.dp) +
+                44.dp
+        val singleRowThreshold = measuredTitleWidth + actionsWidth + 236.dp + 24.dp
+        val wrapLensRow = hasMediaLens && (isPhone || availableWidth < singleRowThreshold)
+
+        if (wrapLensRow) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PtiloTomatoSectionTitle(
+                        title = "关注动态",
+                        modifier = Modifier.weight(1f)
+                    )
+                    HeaderActions()
+                }
+                PtiloMediaLensSelector(
+                    selected = lens,
+                    onSelect = onSelectLens,
+                    counts = counts,
+                    compact = availableWidth < 300.dp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PtiloTomatoSectionTitle(
+                    title = "关注动态",
+                    modifier = if (hasMediaLens) Modifier else Modifier.weight(1f)
+                )
+                if (hasMediaLens) {
+                    Spacer(Modifier.weight(1f))
+                    PtiloMediaLensSelector(
+                        selected = lens,
+                        onSelect = onSelectLens,
+                        counts = counts,
+                        compact = false
+                    )
+                }
+                HeaderActions()
+            }
+        }
+    }
+}
+

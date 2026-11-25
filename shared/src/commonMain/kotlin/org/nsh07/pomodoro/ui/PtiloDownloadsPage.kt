@@ -141,25 +141,29 @@ fun DownloadsPage(
         // 顶部标题与操作栏
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 PtiloTomatoSectionTitle(
                     title = "下载中心",
                     style = typography.headlineSmallEmphasized,
                     accentRole = ExpressiveShapeRole.HERO_DECOR,
                     accentGroupKey = "downloads_page_title",
-                    accentIndex = 3
+                    accentIndex = 3,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 Surface(shape = RoundedCornerShape(10.dp), color = colorScheme.secondaryContainer) {
                     Text(
                         text = "${filteredTasks.size}/${tasks.size}",
                         style = typography.labelMedium,
                         color = colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                     )
                 }
@@ -724,9 +728,20 @@ internal fun DownloadMetricCard(
         border = if (selected) BorderStroke(1.5.dp, contentColor.copy(alpha = 0.65f)) else null,
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = typography.labelMedium, color = contentColor.copy(alpha = 0.85f))
-            Text(value.toString(), style = typography.headlineMediumEmphasized, color = contentColor)
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                style = typography.labelMedium,
+                color = contentColor.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value.toString(),
+                style = typography.headlineMediumEmphasized,
+                color = contentColor,
+                maxLines = 1
+            )
         }
     }
 }

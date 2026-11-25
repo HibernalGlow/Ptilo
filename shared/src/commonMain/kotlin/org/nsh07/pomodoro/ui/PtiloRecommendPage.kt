@@ -28,9 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -157,117 +159,49 @@ fun PtiloRecommendPage(
         resetKey = pagerState.currentPage to lens,
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
-            // 顶部 MD3E 分段切换：推荐内容 ↔ 热门标签（可选 R-18 Tab）+ 媒介透镜
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PtiloAdaptiveSegmentedTabs(
-                    tabs = basePages.mapIndexed { idx, label ->
-                        PtiloSegmentedTab(
-                            label = label,
-                            icon = recommendTabIcon(label),
-                            selected = pagerState.currentPage == idx,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(idx) } }
-                        )
-                    },
-                    modifier = Modifier.weight(1f),
-                    fillWidth = true
-                )
-                PtiloExpressiveActionGroup {
-                    val onRecommendPage = pages.getOrNull(pagerState.currentPage) == "推荐内容"
-                    val onR18Page = pagerState.currentPage == r18PageIndex
-                    if (onRecommendPage && lens != PtiloMediaLens.NOVELS) {
-                        PtiloFeedLayoutSwitch(FeedLayoutDestination.RECOMMENDATIONS, settings)
-                    }
-                    if (novelNavigation != null) {
-                        PtiloMediaLensMenuButton(
-                            selected = lens,
-                            onSelect = selectLens
-                        )
-                    }
-                    val hasRecommendItems = recommendedItems.isNotEmpty() || (lens != PtiloMediaLens.PICTURES && novelSnapshot.items.isNotEmpty())
-                    if (onRecommendPage && hasRecommendItems && novelNavigation?.accountId != null) {
-                        val contentType = if (lens == PtiloMediaLens.NOVELS) "novel" else "artwork"
-                        PtiloRecallEntryAction(
-                            request = ptiloRecallRequest(
-                                PtiloRecallSourceIds.DISCOVER_WORKS,
-                                novelNavigation.accountId,
-                                "contentType" to contentType,
-                                "channel" to "RECOMMENDED"
-                            ),
-                            onOpen = novelNavigation::openRecall,
-                            contentDescription = if (lens == PtiloMediaLens.NOVELS) "回顾推荐小说" else "回顾推荐内容",
-                            tooltipText = if (lens == PtiloMediaLens.NOVELS) "回顾推荐小说" else "回顾推荐内容",
-                            size = 44.dp,
-                            morphGroupKey = "recommend_header_actions",
-                            morphIndex = 0
-                        )
-                    } else if (onR18Page && r18Items.isNotEmpty() && novelNavigation?.accountId != null) {
-                        PtiloRecallEntryAction(
-                            request = ptiloRecallRequest(
-                                PtiloRecallSourceIds.RANKING_ILLUSTRATIONS,
-                                novelNavigation.accountId,
-                                "contentType" to "artwork",
-                                "period" to r18Mode.apiMode
-                            ),
-                            onOpen = novelNavigation::openRecall,
-                            contentDescription = "回顾 R-18 榜单",
-                            tooltipText = "回顾 R-18 榜单",
-                            size = 44.dp,
-                            morphGroupKey = "recommend_header_actions",
-                            morphIndex = 0
-                        )
-                    }
-                    PtiloExpressiveIconAction(
-                        icon = Res.drawable.r18_badge,
-                        contentDescription = "R-18 专区",
-                        tooltipText = "R-18 专区",
-                        selected = onR18Page,
-                        size = 44.dp,
-                        selectedContainerColor = colorScheme.errorContainer,
-                        selectedContentColor = colorScheme.onErrorContainer,
-                        morphGroupKey = "recommend_header_actions",
-                        morphIndex = 1,
-                        onClick = {
-                            when {
-                                !showR18Tab -> {
-                                    pendingR18Navigation = true
-                                    onToggleR18Tab()
-                                }
-                                onR18Page -> scope.launch { pagerState.animateScrollToPage(0) }
-                                else -> {
-                                    if (r18Items.isEmpty() && !r18Loading) onRefreshR18()
-                                    scope.launch { pagerState.animateScrollToPage(r18PageIndex) }
-                                }
-                            }
+            PtiloRecommendHeader(
+                pages = pages,
+                basePages = basePages,
+                currentPage = pagerState.currentPage,
+                r18PageIndex = r18PageIndex,
+                lens = lens,
+                onSelectLens = selectLens,
+                hasRecommendItems = recommendedItems.isNotEmpty() || (lens != PtiloMediaLens.PICTURES && novelSnapshot.items.isNotEmpty()),
+                hasR18Items = r18Items.isNotEmpty(),
+                r18Mode = r18Mode,
+                showR18Tab = showR18Tab,
+                isLoading = isLoading || novelSnapshot.loading,
+                r18Loading = r18Loading,
+                isLoggedIn = isLoggedIn,
+                isCompact = isCompact,
+                settings = settings,
+                hasMediaLens = novelNavigation != null,
+                accountId = novelNavigation?.accountId,
+                onSelectPage = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+                onOpenRecall = novelNavigation?.let { it::openRecall },
+                onToggleR18 = {
+                    when {
+                        !showR18Tab -> {
+                            pendingR18Navigation = true
+                            onToggleR18Tab()
                         }
-                    )
-                    PtiloExpressiveIconAction(
-                        icon = Res.drawable.refresh,
-                        contentDescription = "刷新",
-                        tooltipText = "刷新推荐内容",
-                        enabled = if (onR18Page) !r18Loading else !(isLoading || novelSnapshot.loading),
-                        size = 44.dp,
-                        morphGroupKey = "recommend_header_actions",
-                        morphIndex = 2,
-                        onClick = {
-                            if (onR18Page) {
-                                onRefreshR18()
-                            } else {
-                                if (lens != PtiloMediaLens.NOVELS) onRefresh()
-                                if (lens != PtiloMediaLens.PICTURES) novelNavigation?.feedStore?.refreshRecommended()
-                            }
+                        pagerState.currentPage == r18PageIndex -> scope.launch { pagerState.animateScrollToPage(0) }
+                        else -> {
+                            if (r18Items.isEmpty() && !r18Loading) onRefreshR18()
+                            scope.launch { pagerState.animateScrollToPage(r18PageIndex) }
                         }
-                    )
-                }
-                if (!isLoggedIn && !isCompact) {
-                    FilledTonalButton(onClick = onOpenLogin, shape = shapes.large) {
-                        Text("登录解锁个性化推荐")
                     }
-                }
-            }
+                },
+                onRefresh = {
+                    if (pagerState.currentPage == r18PageIndex) {
+                        onRefreshR18()
+                    } else {
+                        if (lens != PtiloMediaLens.NOVELS) onRefresh()
+                        if (lens != PtiloMediaLens.PICTURES) novelNavigation?.feedStore?.refreshRecommended()
+                    }
+                },
+                onOpenLogin = onOpenLogin
+            )
         },
         content = {
             Box(Modifier.fillMaxSize()) {
@@ -423,6 +357,180 @@ private fun recommendTabIcon(label: String) = when (label) {
     else -> Res.drawable.recommend
 }
 
+/**
+ * 推荐首页顶部分段标签与操作栏：
+ * 宽屏保持单行；窄屏/按钮较多时自动动态换行，确保「推荐内容 / 热门标签」文字完整可辨。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PtiloRecommendHeader(
+    pages: List<String>,
+    basePages: List<String>,
+    currentPage: Int,
+    r18PageIndex: Int,
+    lens: PtiloMediaLens,
+    onSelectLens: (PtiloMediaLens) -> Unit,
+    hasRecommendItems: Boolean,
+    hasR18Items: Boolean,
+    r18Mode: R18ChannelMode,
+    showR18Tab: Boolean,
+    isLoading: Boolean,
+    r18Loading: Boolean,
+    isLoggedIn: Boolean,
+    isCompact: Boolean,
+    settings: PtiloSettings,
+    hasMediaLens: Boolean,
+    accountId: Long?,
+    onSelectPage: (Int) -> Unit,
+    onOpenRecall: ((org.ptilo.core.domain.recall.RecallSessionRequest) -> Unit)?,
+    onToggleR18: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenLogin: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val onRecommendPage = pages.getOrNull(currentPage) == "推荐内容"
+    val onR18Page = currentPage == r18PageIndex
+    val hasLayoutSwitch = LocalPtiloUpdateFeedLayout.current != null && onRecommendPage && lens != PtiloMediaLens.NOVELS
+    val hasRecall = ((onRecommendPage && hasRecommendItems) || (onR18Page && hasR18Items)) && accountId != null && onOpenRecall != null
+    val actionCount = 2 + (if (hasLayoutSwitch) 1 else 0) + (if (hasMediaLens) 1 else 0) + (if (hasRecall) 1 else 0)
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val tabLabelStyle = typography.labelLarge
+
+    val renderTabs: @Composable (Modifier) -> Unit = { tabsMod ->
+        PtiloAdaptiveSegmentedTabs(
+            tabs = basePages.mapIndexed { idx, label ->
+                PtiloSegmentedTab(
+                    label = label,
+                    icon = recommendTabIcon(label),
+                    selected = currentPage == idx,
+                    onClick = { onSelectPage(idx) }
+                )
+            },
+            modifier = tabsMod,
+            fillWidth = true
+        )
+    }
+    val renderActions: @Composable () -> Unit = {
+        PtiloExpressiveActionGroup {
+            if (onRecommendPage && lens != PtiloMediaLens.NOVELS) {
+                PtiloFeedLayoutSwitch(FeedLayoutDestination.RECOMMENDATIONS, settings)
+            }
+            if (hasMediaLens) {
+                PtiloMediaLensMenuButton(
+                    selected = lens,
+                    onSelect = onSelectLens
+                )
+            }
+            if (onRecommendPage && hasRecommendItems && accountId != null && onOpenRecall != null) {
+                val contentType = if (lens == PtiloMediaLens.NOVELS) "novel" else "artwork"
+                PtiloRecallEntryAction(
+                    request = ptiloRecallRequest(
+                        PtiloRecallSourceIds.DISCOVER_WORKS,
+                        accountId,
+                        "contentType" to contentType,
+                        "channel" to "RECOMMENDED"
+                    ),
+                    onOpen = onOpenRecall,
+                    contentDescription = if (lens == PtiloMediaLens.NOVELS) "回顾推荐小说" else "回顾推荐内容",
+                    tooltipText = if (lens == PtiloMediaLens.NOVELS) "回顾推荐小说" else "回顾推荐内容",
+                    size = 44.dp,
+                    morphGroupKey = "recommend_header_actions",
+                    morphIndex = 0
+                )
+            } else if (onR18Page && hasR18Items && accountId != null && onOpenRecall != null) {
+                PtiloRecallEntryAction(
+                    request = ptiloRecallRequest(
+                        PtiloRecallSourceIds.RANKING_ILLUSTRATIONS,
+                        accountId,
+                        "contentType" to "artwork",
+                        "period" to r18Mode.apiMode
+                    ),
+                    onOpen = onOpenRecall,
+                    contentDescription = "回顾 R-18 榜单",
+                    tooltipText = "回顾 R-18 榜单",
+                    size = 44.dp,
+                    morphGroupKey = "recommend_header_actions",
+                    morphIndex = 0
+                )
+            }
+            PtiloExpressiveIconAction(
+                icon = Res.drawable.r18_badge,
+                contentDescription = "R-18 专区",
+                tooltipText = "R-18 专区",
+                selected = onR18Page,
+                size = 44.dp,
+                selectedContainerColor = colorScheme.errorContainer,
+                selectedContentColor = colorScheme.onErrorContainer,
+                morphGroupKey = "recommend_header_actions",
+                morphIndex = 1,
+                onClick = onToggleR18
+            )
+            PtiloExpressiveIconAction(
+                icon = Res.drawable.refresh,
+                contentDescription = "刷新",
+                tooltipText = "刷新推荐内容",
+                enabled = if (onR18Page) !r18Loading else !isLoading,
+                size = 44.dp,
+                morphGroupKey = "recommend_header_actions",
+                morphIndex = 2,
+                onClick = onRefresh
+            )
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)) {
+        val maxLabelPx = remember(basePages, tabLabelStyle, density) {
+            basePages.maxOfOrNull { label ->
+                textMeasurer.measure(label, tabLabelStyle, softWrap = false, maxLines = 1).size.width
+            } ?: 0
+        }
+        val tabsMinWidth = with(density) {
+            val chromePx = (18.dp + ButtonDefaults.IconSpacing + 28.dp).toPx()
+            val gapPx = ButtonGroupDefaults.ConnectedSpaceBetween.toPx()
+            ((maxLabelPx + chromePx) * basePages.size + gapPx * (basePages.size - 1).coerceAtLeast(0)).toDp()
+        }
+        val actionsWidth = 44.dp * actionCount + 6.dp * (actionCount - 1).coerceAtLeast(0)
+        val loginReserve = if (!isLoggedIn && !isCompact) 180.dp else 0.dp
+        val fitsSingleRow = maxWidth >= tabsMinWidth + actionsWidth + loginReserve + 16.dp
+
+        if (fitsSingleRow) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                renderTabs(Modifier.weight(1f))
+                renderActions()
+                if (!isLoggedIn && !isCompact) {
+                    FilledTonalButton(onClick = onOpenLogin, shape = shapes.large) {
+                        Text("登录解锁个性化推荐")
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                renderTabs(Modifier.fillMaxWidth())
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) {
+                    if (!isLoggedIn && !isCompact) {
+                        FilledTonalButton(onClick = onOpenLogin, shape = shapes.large) {
+                            Text("登录解锁个性化推荐")
+                        }
+                    }
+                    renderActions()
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RecommendRankingStrip(
@@ -452,7 +560,8 @@ private fun RecommendRankingStrip(
                     accentRole = ExpressiveShapeRole.FEATURE_BADGE,
                     accentGroupKey = "recommend_rank_strip_title",
                     accentIndex = 0,
-                    useBrandFont = false
+                    useBrandFont = false,
+                    modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = onOpenFullRanking, shape = shapes.medium) {
                     Text("查看更多 >", style = typography.labelLarge)
