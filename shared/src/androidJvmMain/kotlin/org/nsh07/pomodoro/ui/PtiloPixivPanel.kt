@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import org.nsh07.pomodoro.ui.hub.*
 import org.nsh07.pomodoro.ui.novelfeed.*
 import org.nsh07.pomodoro.ui.reader.PtiloNovelReader
 import org.nsh07.pomodoro.ui.theme.CustomColors.topBarColors
@@ -567,6 +568,7 @@ fun PtiloMainScreen(
                 onOpenRanking = { handleSelectTab(PtiloTab.RANKING) },
                 onOpenStats = { handleSelectTab(PtiloTab.STATS) }
             )
+            val globalHubController = remember { PtiloGlobalHubController() }
             val collapsedTopBarActions = if (useMobileCollapsibleTopBar) buildCollapsedTopBarActions(activeTab, settings, activeDownloadCount, authStatus, openTopBarSearch, openTopBarQuickReview, openTopBarDownloads, openTopBarSettings, openTopBarAccount, quickSync.isSyncing, quickSync.triggerSync) { mobileTopBarScrollState.expand(); Unit } else null
             val modalOverlaysState = remember(showAuthDialog, showPersonalProfile, showFollowingUsers, showCardCustomize, showDockCustomize, seriesTarget, artistTarget) {
                 PtiloModalOverlaysState(
@@ -610,7 +612,7 @@ fun PtiloMainScreen(
                 )
             }
 
-            CompositionLocalProvider(LocalPulseHubHost provides pulseHubHost) {
+            CompositionLocalProvider(LocalPulseHubHost provides pulseHubHost, LocalGlobalHubController provides globalHubController, LocalWorkspaceRhythmConnectedBar provides settings.navigation.workspaceRhythmConnectedBarEnabled) {
             Box(modifier = Modifier.fillMaxSize()) {
             PtiloSharedTransitionHost {
             Scaffold(
@@ -621,11 +623,12 @@ fun PtiloMainScreen(
                     .then(if (useMobileCollapsibleTopBar) Modifier.nestedScroll(mobileTopBarScrollState.nestedScrollConnection) else Modifier),
                 topBar = { if (!hideTopBar && !useMobileCollapsibleTopBar) renderMainTopBar(true) },
                 bottomBar = {
-                    val hideDockForBubbleBar = shouldHideDockForExpandedBubbles(workspaceManager.workspaces.isNotEmpty(), workspaceManager.barState, dockProfile, isPhone, topBarCollapsed = useMobileCollapsibleTopBar && mobileTopBarScrollState.isCollapsed)
-                    if (!effectiveSidebar && !hideDockForBubbleBar && !showModalDetail) {
-                        PtiloBottomDockBar(
-                            visibleTabs = visibleTabs, activeTab = activeTab, settings = settings, windowTier = windowTier, onTabSelect = ::handleSelectTab,
-                            workspaceSlot = if (dockProfile.bubblesInBottomDock(isPhone) && workspaceManager.workspaces.isNotEmpty()) ({ PtiloBottomBarWorkspaceChip(workspaceManager, settings) }) else null
+                    if (!effectiveSidebar && !showModalDetail && !shouldHideDockForExpandedBubbles(workspaceManager.workspaces.isNotEmpty(), workspaceManager.barState, dockProfile, isPhone, topBarCollapsed = useMobileCollapsibleTopBar && mobileTopBarScrollState.isCollapsed)) {
+                        PtiloBottomNavigationChrome(
+                            visibleTabs = visibleTabs, activeTab = activeTab, settings = settings, windowTier = windowTier, isPhone = isPhone, isSyncing = quickSync.isSyncing,
+                            activeDownloadCount = activeDownloadCount, workspaceManager = workspaceManager, pulseHubHost = pulseHubHost, globalHubController = globalHubController,
+                            onTabSelect = ::handleSelectTab, onRefreshCurrent = { if (activeTab == PtiloTab.DOWNLOADS) tasks = downloadUseCases.listTasks().data?.items.orEmpty() else if (activeTab == PtiloTab.LIBRARY) loadLibrary(librarySubTab, forceRefresh = true) else loadDiscover(discoverChannel, rankingPeriod, append = false, forceRefresh = true) },
+                            onOpenSearch = openTopBarSearch, onOpenQuickReview = openTopBarQuickReview, onTriggerSync = quickSync.triggerSync, onOpenDownloads = openTopBarDownloads, onOpenSettings = openTopBarSettings
                         )
                     }
                 }
@@ -895,6 +898,7 @@ fun PtiloMainScreen(
                         onOpenSettings = openTopBarSettings,
                     )
                 }
+                PtiloTopNotificationOverlayHost(host = pulseHubHost, startInset = animatedNavInset)
                 // 详情与工作区必须同级：zIndex(20) 只能在同一父布局内盖住工作区(18)，否则快速回顾点作品只高亮卡片。
                 CompositionLocalProvider(LocalTagSearchRouter provides (if (selectedNovel != null) novelTagRouter else illustTagRouter)) {
                     PtiloMainDetailLayer(
@@ -939,6 +943,8 @@ fun PtiloMainScreen(
                     onOpenViewer = { target, pages, initial -> settings.rememberSocialImagePage(target.id, initial); viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target },
                     onSearchTag = onTagSearch, onShowMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }
                 )
+                PtiloGlobalHubOverlayHost(globalHubController, workspaceManager, settings, collapsedTopBarActions, useMobileCollapsibleTopBar && mobileTopBarScrollState.isCollapsed,
+                    onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) }, onOpenDiscoverFeed = { handleSelectTab(PtiloTab.DISCOVER) })
                 // 查看器必须位于画师工作区之上，否则从工作区详情打开的大图会被整层遮住。
                 PtiloImageViewerLayer(
                     viewerIllust = viewerIllust, viewerPageUrls = viewerPageUrls, viewerInitialPage = viewerInitialPage,

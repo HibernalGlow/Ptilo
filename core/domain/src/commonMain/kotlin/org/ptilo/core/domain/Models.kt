@@ -158,6 +158,24 @@ enum class MobileBubblePlacement(val displayName: String) {
     IN_TOP_BAR("显示在标题栏")
 }
 
+/** 全局上下文 Expressive 中枢按钮的停靠位置（默认底栏居中）。 */
+@Serializable
+enum class GlobalHubAnchor(val displayName: String) {
+    BOTTOM_DOCK_CENTER("底栏居中"),
+    BOTTOM_DOCK_START("底栏左侧"),
+    BOTTOM_DOCK_END("底栏右侧"),
+    FLOATING_BESIDE_DOCK("底栏右侧大按钮"),
+    TOP_BAR("标题栏内")
+}
+
+/** 全局中枢展开后的菜单与气泡排布方式。 */
+@Serializable
+enum class GlobalHubMenuLayout(val displayName: String) {
+    DUAL_COLUMN("双列分区"),
+    RADIAL_FAN("扇形放射"),
+    LAYERED_STRIP("分层胶囊")
+}
+
 @Serializable
 enum class TagBubbleWindowMode(val displayName: String) {
     FLOATING("悬浮台"),

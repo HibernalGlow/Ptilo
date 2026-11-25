@@ -85,7 +85,7 @@ class PtiloFeedProgressController(
             try {
                 val cp = repo.getCheckpoint(accId, streamKey)
                 targetCheckpoint = cp
-                if (cp != null && cp.approxIndex >= 4 && !isUserDismissed && lastRecordedIndex == 0) {
+                if (cp != null && cp.approxIndex >= 4 && !isUserDismissed && !PtiloNotificationDndStore.mutedForSession && lastRecordedIndex == 0) {
                     shouldShowBanner = true
                 }
             } catch (_: Throwable) {
@@ -261,6 +261,14 @@ class PtiloFeedProgressController(
     fun dismissBanner() {
         isUserDismissed = true
         shouldShowBanner = false
+    }
+
+    fun muteForSession() {
+        PtiloNotificationDndStore.muteForSession()
+        isUserDismissed = true
+        shouldShowBanner = false
+        showUndoTop = false
+        undoJob?.cancel()
     }
 
     fun dismissUndo() {

@@ -1,5 +1,11 @@
 package org.ptilo.core.domain
 
+enum class TopNotificationPosition {
+    TOP_BAR_OVERLAY,
+    BELOW_TOP_BAR,
+    TOP_END
+}
+
 data class NavigationSettings(
     val bottomBarOrder: Int = 0,
     val feedBackToTopFab: Boolean = false,
@@ -60,4 +66,15 @@ data class NavigationSettings(
     val pulseHubShowRankingAndFollowingCard: Boolean = true,
     val pulseHubShowStatsCard: Boolean = true,
     val pulseHubCarouselIntervalSeconds: Int = 6,
+    val topNotificationPosition: TopNotificationPosition = TopNotificationPosition.TOP_BAR_OVERLAY,
+    /** 0 表示常驻直到手动操作或滚动；3..30 表示自动收起秒数 */
+    val topNotificationDurationSeconds: Int = 0,
+    // 全局上下文 Expressive 中枢（融合气泡 + 上下文操作 + 顶栏兜底）
+    val globalHubEnabled: Boolean = true,
+    val globalHubAnchor: GlobalHubAnchor = GlobalHubAnchor.BOTTOM_DOCK_CENTER,
+    val globalHubMenuLayout: GlobalHubMenuLayout = GlobalHubMenuLayout.DUAL_COLUMN,
+    // Rhythm MiniPlayer 风格底部轮播与通知条
+    val pulseHubBottomMiniBarEnabled: Boolean = true,
+    // Rhythm Player 风格全屏工作区连接式分段底栏
+    val workspaceRhythmConnectedBarEnabled: Boolean = true,
 )

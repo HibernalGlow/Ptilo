@@ -62,6 +62,8 @@ import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockPlatform
 import org.ptilo.core.domain.DockProfile
 import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.GlobalHubAnchor
+import org.ptilo.core.domain.GlobalHubMenuLayout
 import org.ptilo.core.domain.MobileBubblePlacement
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SidebarStyle
@@ -194,6 +196,7 @@ internal fun NavigationSettingsDetailPane(
                             bottomPadding = bottomPadding,
                             onSelectPlatform = { editedPlatform = it },
                             onUpdateProfile = updateEditedProfile,
+                            onUpdateSettings = onUpdateSettings,
                             onResetProfile = {
                                 onUpdateSettings(settings.withDockProfile(editedPlatform, editedPlatform.defaultProfile()))
                             }
@@ -232,6 +235,7 @@ private fun DockAndMorphologyPage(
     bottomPadding: Dp,
     onSelectPlatform: (DockPlatform) -> Unit,
     onUpdateProfile: (DockProfile) -> Unit,
+    onUpdateSettings: (PtiloSettings) -> Unit,
     onResetProfile: () -> Unit
 ) {
     val strings = LocalPtiloStrings.current
@@ -357,6 +361,45 @@ private fun DockAndMorphologyPage(
             }
         }
 
+        item(key = "dock-global-hub") {
+            Surface(shape = RoundedCornerShape(22.dp), color = colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                    Text("全局上下文中枢", style = typography.labelLarge, color = colorScheme.primary)
+                    GlobalHubSettingRow("启用融合气泡与上下文菜单", settings.navigation.globalHubEnabled) { enabled ->
+                        onUpdateSettings(settings.copy(navigation = settings.navigation.copy(globalHubEnabled = enabled)))
+                    }
+                    Text("气泡位置", style = typography.labelMedium, color = colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GlobalHubAnchor.entries.forEach { anchor ->
+                            FilterChip(
+                                selected = settings.navigation.globalHubAnchor == anchor,
+                                onClick = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(globalHubAnchor = anchor))) },
+                                label = { Text(anchor.displayName) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                    Text("展开形态", style = typography.labelMedium, color = colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GlobalHubMenuLayout.entries.forEach { layout ->
+                            FilterChip(
+                                selected = settings.navigation.globalHubMenuLayout == layout,
+                                onClick = { onUpdateSettings(settings.copy(navigation = settings.navigation.copy(globalHubMenuLayout = layout))) },
+                                label = { Text(layout.displayName) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                    GlobalHubSettingRow("气泡横向展开为 Rhythm 融合条", settings.navigation.pulseHubBottomMiniBarEnabled) { enabled ->
+                        onUpdateSettings(settings.copy(navigation = settings.navigation.copy(pulseHubBottomMiniBarEnabled = enabled)))
+                    }
+                    GlobalHubSettingRow("工作区底栏使用 Rhythm 联动按钮组", settings.navigation.workspaceRhythmConnectedBarEnabled) { enabled ->
+                        onUpdateSettings(settings.copy(navigation = settings.navigation.copy(workspaceRhythmConnectedBarEnabled = enabled)))
+                    }
+                }
+            }
+        }
+
         item(key = "dock-startup-tab") {
             Surface(shape = RoundedCornerShape(22.dp), color = colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
@@ -414,6 +457,18 @@ private fun DockAndMorphologyPage(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GlobalHubSettingRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(title, style = typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

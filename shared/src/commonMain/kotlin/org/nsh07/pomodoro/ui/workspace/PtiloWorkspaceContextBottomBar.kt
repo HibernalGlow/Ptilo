@@ -17,18 +17,24 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.rhythm.PtiloRhythmActionSegment
+import org.nsh07.pomodoro.ui.rhythm.PtiloRhythmButtonGroup
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.detail_dock_bottom
 import tomato.shared.generated.resources.detail_dock_center
 import tomato.shared.generated.resources.open_in_browser
+
+/** 全屏工作区底栏是否使用 Rhythm 联动按钮组，由导航设置中的开关控制。 */
+val LocalWorkspaceRhythmConnectedBar = compositionLocalOf { true }
 
 /**
  * 统一的跨上下文 MD3E 悬浮胶囊底栏：
@@ -52,10 +58,84 @@ fun PtiloWorkspaceContextBottomBar(
     contextActions: @Composable RowScope.() -> Unit = {}
 ) {
     val inBubble = onMinimize != null || onClose != null
+    val useRhythmConnectedBar = inBubble && windowMode != WorkspaceWindowMode.FLOATING && LocalWorkspaceRhythmConnectedBar.current
     Box(
         modifier = modifier.padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {
+        if (useRhythmConnectedBar) {
+            // Rhythm Expressive Player 风格全屏工作区底栏：连接式分段按钮组（外端全圆角 + 内侧紧凑圆角 + 按压弹性扩宽）
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+                tonalElevation = 6.dp,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                modifier = Modifier.testTag(barTestTag)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PtiloRhythmButtonGroup(spacing = 3.dp) {
+                        val hasToggle = onToggleFloating != null
+                        val hasClose = onClose != null
+                        if (onMinimize != null) {
+                            PtiloRhythmActionSegment(
+                                onClick = onMinimize,
+                                icon = Res.drawable.arrow_down,
+                                contentDescription = "收起为气泡",
+                                useWeight = false,
+                                height = actionSize + 4.dp,
+                                iconSize = 19.dp,
+                                isFirst = true,
+                                isLast = !hasToggle && !hasClose,
+                                containerColor = colorScheme.secondaryContainer,
+                                contentColor = colorScheme.onSecondaryContainer,
+                                modifier = Modifier.testTag(minimizeTestTag)
+                            )
+                        }
+                        if (onToggleFloating != null) {
+                            PtiloRhythmActionSegment(
+                                onClick = onToggleFloating,
+                                icon = Res.drawable.detail_dock_bottom,
+                                contentDescription = "切换为悬浮台",
+                                useWeight = false,
+                                height = actionSize + 4.dp,
+                                iconSize = 19.dp,
+                                isFirst = onMinimize == null,
+                                isLast = !hasClose,
+                                containerColor = colorScheme.surfaceContainerHighest,
+                                contentColor = colorScheme.onSurface,
+                                modifier = Modifier.testTag("workspace_toggle_floating_mode")
+                            )
+                        }
+                        contextActions()
+                        if (onClose != null) {
+                            PtiloRhythmActionSegment(
+                                onClick = onClose,
+                                icon = Res.drawable.clear,
+                                contentDescription = "关闭",
+                                useWeight = false,
+                                height = actionSize + 4.dp,
+                                iconSize = 19.dp,
+                                isFirst = onMinimize == null && !hasToggle,
+                                isLast = true,
+                                containerColor = colorScheme.errorContainer,
+                                contentColor = colorScheme.onErrorContainer,
+                                modifier = Modifier.testTag(closeTestTag)
+                            )
+                        }
+                    }
+                    trailingBubbleSlot?.invoke()
+                }
+            }
+            return
+        }
+
         Surface(
             shape = CircleShape,
             color = colorScheme.surfaceContainerHigh,

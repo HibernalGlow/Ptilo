@@ -27,6 +27,7 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.GlobalHubAnchor
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.download
@@ -163,7 +164,9 @@ fun PtiloBottomDockBar(
     settings: PtiloSettings,
     windowTier: PtiloWindowTier,
     onTabSelect: (PtiloTab) -> Unit,
-    workspaceSlot: (@Composable () -> Unit)? = null
+    workspaceSlot: (@Composable () -> Unit)? = null,
+    globalHubSlot: (@Composable () -> Unit)? = null,
+    globalHubAnchor: GlobalHubAnchor = settings.navigation.globalHubAnchor
 ) {
     val profile = settings.activeDockProfile
     val strings = LocalPtiloStrings.current
@@ -237,6 +240,30 @@ fun PtiloBottomDockBar(
         }
     }
 
+    val renderTabsWithEmbeddedHub: @Composable RowScope.() -> Unit = {
+        val centerIdx = visibleTabs.size / 2
+        if (globalHubSlot != null && globalHubAnchor == GlobalHubAnchor.BOTTOM_DOCK_START) {
+            globalHubSlot()
+            Spacer(Modifier.width(4.dp))
+        }
+        visibleTabs.forEachIndexed { idx, tab ->
+            if (globalHubSlot != null && globalHubAnchor == GlobalHubAnchor.BOTTOM_DOCK_CENTER && idx == centerIdx) {
+                Spacer(Modifier.width(2.dp))
+                globalHubSlot()
+                Spacer(Modifier.width(2.dp))
+            }
+            dockItemContent(tab)
+        }
+        if (globalHubSlot != null && globalHubAnchor == GlobalHubAnchor.BOTTOM_DOCK_END) {
+            Spacer(Modifier.width(4.dp))
+            globalHubSlot()
+        }
+        workspaceSlot?.let {
+            Spacer(Modifier.width(4.dp))
+            it()
+        }
+    }
+
     if (profile.style == DockStyle.DOCKED_BOTTOM) {
         // 底部通栏圆角导航条（含 Android 导航栏安全区）
         Surface(
@@ -251,30 +278,31 @@ fun PtiloBottomDockBar(
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = if (isPhone) 8.dp else 10.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                visibleTabs.forEach { dockItemContent(it) }
-                workspaceSlot?.invoke()
-            }
+                verticalAlignment = Alignment.CenterVertically,
+                content = renderTabsWithEmbeddedHub
+            )
         }
     } else {
-        // 原版 Tomato 底部悬浮胶囊 Dock（HorizontalFloatingToolbar + 导航栏安全区）
+        // 原版 Tomato 底部悬浮胶囊 Dock + 可选 Rhythm 风格右侧独立大号 Expressive 悬浮按钮
         Box(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
             contentAlignment = Alignment.Center
         ) {
-            HorizontalFloatingToolbar(
-                expanded = true,
-                colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(
-                    toolbarContainerColor = dockContainer,
-                    toolbarContentColor = dockContent
-                ),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(top = ScreenOffset, bottom = if (isPhone) 10.dp else 18.dp).zIndex(2f)
             ) {
-                visibleTabs.forEach { dockItemContent(it) }
-                workspaceSlot?.let {
-                    Spacer(Modifier.width(4.dp))
-                    it()
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(
+                        toolbarContainerColor = dockContainer,
+                        toolbarContentColor = dockContent
+                    ),
+                    content = renderTabsWithEmbeddedHub
+                )
+                if (globalHubSlot != null && globalHubAnchor == GlobalHubAnchor.FLOATING_BESIDE_DOCK) {
+                    globalHubSlot()
                 }
             }
         }
