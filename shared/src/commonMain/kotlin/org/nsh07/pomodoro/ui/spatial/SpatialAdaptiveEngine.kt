@@ -40,7 +40,7 @@ enum class SpatialAxisLock {
     HORIZONTAL_X,
     VERTICAL_Y,
     FLIP_FOLD,
-    /** 横屏图下方信息栏已足够宽敞时，右滑直接进入全屏大图阅读器。 */
+    /** 底部可操作区域在侧栏未展开时直接左滑进入全屏大图阅读器（横竖图通用）。 */
     OPEN_VIEWER
 }
 
@@ -100,9 +100,7 @@ data class SpatialCanvasGeometry(
     /** 三栏翼式便当模式下的左侧独立便当列区域（非三栏模式时宽度为 0）。 */
     val leftWingPanelRect: SpatialRect = SpatialRect(0f, 0f, 0f, 0f),
     /** 当前生效的便当拓扑模式。 */
-    val bentoTopology: SpatialBentoTopology = SpatialBentoTopology.STACKED_BOTTOM,
-    /** 横屏图下方已存在较大信息栏时，支持直接右滑进入阅读器，免去伸手点击顶部横图。 */
-    val canRightSwipeOpenViewer: Boolean = false
+    val bentoTopology: SpatialBentoTopology = SpatialBentoTopology.STACKED_BOTTOM
 )
 
 /**
@@ -182,7 +180,6 @@ object SpatialAdaptiveEngine {
         expandY: Float,
         flipProgress: Float,
         startedAboveBottomPanel: Boolean = startRegion != ResidualRegion.VERTICAL_RESIDUAL,
-        canRightSwipeOpenViewer: Boolean = false,
         slop: Float = 9f
     ): SpatialAxisLock {
         val absX = abs(dx)
@@ -207,8 +204,9 @@ object SpatialAdaptiveEngine {
         return when (startRegion) {
             ResidualRegion.VERTICAL_RESIDUAL, ResidualRegion.INTERSECTION -> {
                 when {
-                    horizontalDominant && dx > 0f && expandX < 0.04f && canRightSwipeOpenViewer -> SpatialAxisLock.OPEN_VIEWER
-                    horizontalDominant && (dx > 0f || expandX > 0.04f) -> SpatialAxisLock.HORIZONTAL_X
+                    // 侧栏未展开时，底部操作区左滑直接进入阅读器（横竖图通用）；右滑保持打开侧栏
+                    horizontalDominant && dx < 0f && expandX < 0.04f -> SpatialAxisLock.OPEN_VIEWER
+                    horizontalDominant && (dx > 0f || expandX >= 0.04f) -> SpatialAxisLock.HORIZONTAL_X
                     verticalDominant -> SpatialAxisLock.VERTICAL_Y
                     else -> SpatialAxisLock.NONE
                 }
@@ -431,7 +429,6 @@ object SpatialAdaptiveEngine {
         }
 
         val minInitialBottomH = (safeH - baseImageRect.bottom - 4f).coerceAtLeast(116f)
-        val canRightSwipeOpenViewer = ratioClamped >= 1.15f && minInitialBottomH >= safeH * 0.42f
 
         val maxSideW = if (isCompactScreen) {
             safeW
@@ -543,8 +540,7 @@ object SpatialAdaptiveEngine {
             stage = stage,
             isDualAxisActive = !isCompactScreen && clampedX > 0.15f && (clampedY > 0.15f || clampedFlip > 0.15f),
             showUnifiedCollapsePill = clampedX > 0.12f || clampedY > 0.12f || clampedFlip > 0.12f,
-            thumbnailMergedIntoSidePanel = thumbnailMergedIntoSidePanel,
-            canRightSwipeOpenViewer = canRightSwipeOpenViewer
+            thumbnailMergedIntoSidePanel = thumbnailMergedIntoSidePanel
         )
     }
 
