@@ -768,7 +768,10 @@ internal fun ExpressiveDetailThumbnailStrip(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f, fill = false)
             ) {
-                itemsIndexed(displayUrls, key = { _, url -> url }) { subIdx, url ->
+                itemsIndexed(
+                    items = displayUrls,
+                    key = { subIdx, url -> "${displayIndices.getOrElse(subIdx) { subIdx }}_$url" }
+                ) { subIdx, url ->
                     val actualIdx = displayIndices.getOrElse(subIdx) { subIdx }
                     val selected = actualIdx == safeIndex
 
