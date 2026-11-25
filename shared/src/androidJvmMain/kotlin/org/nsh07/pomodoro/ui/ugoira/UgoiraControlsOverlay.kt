@@ -347,3 +347,199 @@ fun UgoiraControlsOverlay(
         }
     }
 }
+
+/**
+ * 供 Classic 与 V3 两个阅读器共用的轻量动图播控胶囊（帧进度滑块、单帧进退、播放/暂停、循环、RIFE AI 补帧、倍速与导出）。
+ */
+@Composable
+fun UgoiraPlaybackControlBar(
+    controller: UgoiraPlayerController,
+    onUserInteract: () -> Unit,
+    onOpenExporter: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val totalFrames = controller.scheduler?.frameCount ?: 0
+    if (totalFrames <= 0) return
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+        contentColor = colorScheme.onSurface,
+        tonalElevation = 5.dp,
+        shadowElevation = 8.dp,
+        modifier = modifier
+            .padding(horizontal = 12.dp)
+            .widthIn(max = 640.dp)
+            .fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (controller.isRifeInterpolating && controller.rifePhase.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)
+                ) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { controller.rifeProgress },
+                        modifier = Modifier.weight(1f).height(3.dp)
+                    )
+                    Text(
+                        text = controller.rifePhase,
+                        style = typography.labelSmall,
+                        color = colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "${controller.currentFrameIndex + 1}",
+                    style = typography.labelSmall,
+                    modifier = Modifier.width(32.dp)
+                )
+                Slider(
+                    value = controller.currentFrameIndex.toFloat(),
+                    onValueChange = {
+                        onUserInteract()
+                        controller.seekTo(it.toInt())
+                    },
+                    valueRange = 0f..(totalFrames - 1).coerceAtLeast(0).toFloat(),
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "$totalFrames 帧",
+                    style = typography.labelSmall,
+                    color = colorScheme.outline,
+                    modifier = Modifier.padding(start = 6.dp)
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilledTonalIconButton(
+                        onClick = { onUserInteract(); controller.stepBackward() },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Text("⏮", style = typography.bodySmall)
+                    }
+                    FilledIconButton(
+                        onClick = { onUserInteract(); controller.togglePlay() },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Text(
+                            text = if (controller.isPlaying) "⏸" else "▶",
+                            style = typography.titleSmall,
+                            color = colorScheme.onPrimary
+                        )
+                    }
+                    FilledTonalIconButton(
+                        onClick = { onUserInteract(); controller.stepForward() },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Text("⏭", style = typography.bodySmall)
+                    }
+                    FilterChip(
+                        selected = controller.isLooping,
+                        onClick = { onUserInteract(); controller.toggleLoop() },
+                        label = { Text(if (controller.isLooping) "循环" else "单次", style = typography.labelSmall) },
+                        modifier = Modifier.height(30.dp)
+                    )
+                    if (controller.isRifeSupported) {
+                        FilterChip(
+                            selected = controller.isRifeEnabled,
+                            onClick = { onUserInteract(); controller.toggleRife() },
+                            enabled = !controller.isRifeInterpolating,
+                            label = {
+                                val labelText = when {
+                                    controller.isRifeInterpolating -> "补帧中"
+                                    controller.isRifeEnabled -> "RIFE"
+                                    else -> "AI补帧"
+                                }
+                                Text(labelText, style = typography.labelSmall)
+                            },
+                            modifier = Modifier.height(30.dp)
+                        )
+                    }
+                    if (onOpenExporter != null) {
+                        FilledTonalButton(
+                            onClick = { onUserInteract(); onOpenExporter() },
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Text("导出", style = typography.labelSmall)
+                        }
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    listOf(0.5f, 1.0f, 1.5f, 2.0f).forEach { speed ->
+                        val isSelected = controller.speedMultiplier == speed
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isSelected) colorScheme.primary else colorScheme.surfaceContainerHighest,
+                            contentColor = if (isSelected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                            onClick = { onUserInteract(); controller.setSpeed(speed) },
+                            modifier = Modifier.height(26.dp)
+                        ) {
+                            Text(
+                                text = "${speed}x",
+                                style = typography.labelSmall.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    fontSize = 10.sp
+                                ),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal class ControllerBackedUgoiraHandle(
+    val controller: UgoiraPlayerController
+) : org.nsh07.pomodoro.ui.PtiloUgoiraPlaybackHandle {
+    override val isPlaying: Boolean get() = controller.isPlaying
+    override val isLoading: Boolean get() = controller.isLoading
+    override val currentFrameIndex: Int get() = controller.currentFrameIndex
+    override val totalFrames: Int get() = controller.scheduler?.frameCount ?: 0
+    override val speedMultiplier: Float get() = controller.speedMultiplier
+    override val isLooping: Boolean get() = controller.isLooping
+    override val isRifeSupported: Boolean get() = controller.isRifeSupported
+    override val isRifeEnabled: Boolean get() = controller.isRifeEnabled
+    override val isRifeInterpolating: Boolean get() = controller.isRifeInterpolating
+    override val rifePhase: String get() = controller.rifePhase
+    override val rifeProgress: Float get() = controller.rifeProgress
+    override val errorMessage: String? get() = controller.errorMessage
+
+    override fun togglePlay() = controller.togglePlay()
+    override fun stepBackward() = controller.stepBackward()
+    override fun stepForward() = controller.stepForward()
+    override fun seekTo(frameIndex: Int) = controller.seekTo(frameIndex)
+    override fun setSpeed(multiplier: Float) = controller.setSpeed(multiplier)
+    override fun toggleLoop() = controller.toggleLoop()
+    override fun toggleRife() = controller.toggleRife()
+    override fun reload() = controller.loadSource()
+}

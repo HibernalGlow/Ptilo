@@ -12,6 +12,57 @@ data class PtiloUgoiraDecodedFrame(
     val bitmap: ImageBitmap
 )
 
+/**
+ * 跨平台动图播放句柄，供 Classic (`PtiloImageViewerOverlay`) 与 V3 (`PtiloComicReaderV3Overlay`)
+ * 直接内嵌动图画布与播控胶囊，无需跳出到第三套独立查看器。
+ */
+interface PtiloUgoiraPlaybackHandle {
+    val isPlaying: Boolean
+    val isLoading: Boolean
+    val currentFrameIndex: Int
+    val totalFrames: Int
+    val speedMultiplier: Float
+    val isLooping: Boolean
+    val isRifeSupported: Boolean
+    val isRifeEnabled: Boolean
+    val isRifeInterpolating: Boolean
+    val rifePhase: String
+    val rifeProgress: Float
+    val errorMessage: String?
+
+    fun togglePlay()
+    fun stepBackward()
+    fun stepForward()
+    fun seekTo(frameIndex: Int)
+    fun setSpeed(multiplier: Float)
+    fun toggleLoop()
+    fun toggleRife()
+    fun reload()
+}
+
+@Composable
+expect fun rememberPtiloUgoiraPlaybackHandle(
+    illust: IllustSummaryDto,
+    settings: PtiloSettings,
+    enabled: Boolean
+): PtiloUgoiraPlaybackHandle?
+
+@Composable
+expect fun PtiloUgoiraCanvas(
+    handle: PtiloUgoiraPlaybackHandle,
+    previewUrl: String,
+    settings: PtiloSettings,
+    modifier: Modifier = Modifier
+)
+
+@Composable
+expect fun PtiloUgoiraPlaybackBar(
+    handle: PtiloUgoiraPlaybackHandle,
+    onUserInteract: () -> Unit,
+    onOpenExporter: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+)
+
 @Composable
 expect fun PtiloUgoiraPlayer(
     illust: IllustSummaryDto,
