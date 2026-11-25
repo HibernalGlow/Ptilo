@@ -94,26 +94,18 @@ fun PtiloImageViewerOverlay(
     val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
     val isBookmarked = bookmarkOverrides[illust.id] ?: illust.isBookmarked
 
-    val isUgoira = remember(illust.id) {
+    val isUgoira = remember(illust.id, illust.type, illust.tags) {
         illust.isUgoira || illust.type.equals("ugoira", ignoreCase = true) || illust.tags.any {
             it.contains("うごイラ") || it.equals("ugoira", ignoreCase = true) || it.contains("动图") || it.contains("動图")
         }
     }
+    val ugoiraHandle = rememberPtiloUgoiraPlaybackHandle(
+        illust = illust,
+        settings = settings,
+        enabled = isUgoira
+    )
 
-    if (isUgoira) {
-        PtiloUgoiraPlayer(
-            illust = illust,
-            settings = settings,
-            onClose = onClose,
-            onDownload = onDownload,
-            onOpenAiEnhance = { showAiEnhanceDialog = true },
-            onOpenExporter = { frames ->
-                exportFrames = frames
-                showUgoiraExportDialog = true
-            }
-        )
-    } else {
-        key(illust.id) {
+    key(illust.id) {
             val scope = rememberCoroutineScope()
             val sequenceFlow = remember(illust.id) {
                 PtiloArtworkImageManager.getOrCreateSequenceFlow(illust, pageUrls)
@@ -211,14 +203,24 @@ fun PtiloImageViewerOverlay(
                         if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when (keyEvent.key) {
                             Key.Escape -> { onClose(); true }
+                            Key.Spacebar -> {
+                                if (ugoiraHandle != null) {
+                                    ugoiraHandle.togglePlay()
+                                    true
+                                } else false
+                            }
                             Key.DirectionLeft -> {
-                                if (pageIndex > 0) {
+                                if (ugoiraHandle != null) {
+                                    ugoiraHandle.stepBackward()
+                                } else if (pageIndex > 0) {
                                     scope.launch { pagerState.animateScrollToPage(pageIndex - 1) }
                                 }
                                 true
                             }
                             Key.DirectionRight -> {
-                                if (pageIndex < pageCount - 1) {
+                                if (ugoiraHandle != null) {
+                                    ugoiraHandle.stepForward()
+                                } else if (pageIndex < pageCount - 1) {
                                     scope.launch { pagerState.animateScrollToPage(pageIndex + 1) }
                                 }
                                 true
@@ -356,27 +358,37 @@ fun PtiloImageViewerOverlay(
                             ),
                         contentAlignment = Alignment.Center
                         ) {
-                            PtiloViewerPageContent(
-                                illust = illust,
-                                pageIndex = page,
-                                pageResource = sequence.pages.getOrNull(page),
-                                settings = settings,
-                                isCurrent = isCurrent,
-                                onRetry = {
-                                    PtiloArtworkImageManager.retryOriginal(illust.id, page, settings)
-                                },
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        if (isCurrent) {
-                                            scaleX = animatedScale * animatedMirrorX
-                                            scaleY = animatedScale
-                                            rotationZ = animatedRotation
-                                            translationX = offsetX
-                                            translationY = offsetY
-                                        }
+                            val pageTransformModifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (isCurrent) {
+                                        scaleX = animatedScale * animatedMirrorX
+                                        scaleY = animatedScale
+                                        rotationZ = animatedRotation
+                                        translationX = offsetX
+                                        translationY = offsetY
                                     }
-                            )
+                                }
+                            if (isUgoira && ugoiraHandle != null && page == 0) {
+                                PtiloUgoiraCanvas(
+                                    handle = ugoiraHandle,
+                                    previewUrl = illust.previewUrl,
+                                    settings = settings,
+                                    modifier = pageTransformModifier
+                                )
+                            } else {
+                                PtiloViewerPageContent(
+                                    illust = illust,
+                                    pageIndex = page,
+                                    pageResource = sequence.pages.getOrNull(page),
+                                    settings = settings,
+                                    isCurrent = isCurrent,
+                                    onRetry = {
+                                        PtiloArtworkImageManager.retryOriginal(illust.id, page, settings)
+                                    },
+                                    modifier = pageTransformModifier
+                                )
+                            }
                         }
                 }
                 PtiloDanmakuOverlay(
@@ -387,9 +399,28 @@ fun PtiloImageViewerOverlay(
                 )
                 }
 
+                // 动图播控胶囊：直接内嵌于 Classic 查看器底部栏上方，与所有原版工具按钮共享同一阅读器
+                if (isUgoira && ugoiraHandle != null) {
+                    AnimatedVisibility(
+                        visible = showChrome && ugoiraHandle.totalFrames > 0,
+                        enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.fastSpatialSpec()),
+                        exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PtiloUgoiraPlaybackBar(
+                                handle = ugoiraHandle,
+                                onUserInteract = { showChrome = true }
+                            )
+                        }
+                    }
+                }
+
                 // 多页翻页条：独立于画布，位于底部控制栏上方；图标统一且不再压在图片上。
                 AnimatedVisibility(
-                    visible = showChrome && pageCount > 1,
+                    visible = showChrome && !isUgoira && pageCount > 1,
                     enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.fastSpatialSpec()),
                     exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
                 ) {
@@ -497,7 +528,6 @@ fun PtiloImageViewerOverlay(
                 )
             }
         }
-    }
 
     if (showUgoiraExportDialog && exportFrames.isNotEmpty()) {
         PtiloUgoiraExportDialog(

@@ -81,10 +81,13 @@ import org.nsh07.pomodoro.ui.PtiloBookmarkStore
 import org.nsh07.pomodoro.ui.PtiloDesktopImageCache
 import org.nsh07.pomodoro.ui.PtiloMuteDialog
 import org.nsh07.pomodoro.ui.PtiloReverseSearchDialog
+import org.nsh07.pomodoro.ui.PtiloUgoiraCanvas
 import org.nsh07.pomodoro.ui.PtiloUgoiraDecodedFrame
 import org.nsh07.pomodoro.ui.PtiloUgoiraExportDialog
+import org.nsh07.pomodoro.ui.PtiloUgoiraPlaybackBar
 import org.nsh07.pomodoro.ui.PtiloUgoiraPlayer
 import org.nsh07.pomodoro.ui.PtiloViewerPageContent
+import org.nsh07.pomodoro.ui.rememberPtiloUgoiraPlaybackHandle
 import org.nsh07.pomodoro.ui.PtiloWatchLaterStore
 import org.nsh07.pomodoro.ui.ViewerArtworkInfoDialog
 import org.nsh07.pomodoro.ui.ViewerPageThumbsDialog
@@ -131,37 +134,19 @@ internal fun PtiloComicReaderV3Overlay(
     onSwitchToNativeViewer: ((Int) -> Unit)? = null,
     onShowMessage: (String) -> Unit = {}
 ) {
-    val isUgoira = remember(illust.id) {
+    val isUgoira = remember(illust.id, illust.type, illust.tags) {
         illust.isUgoira || illust.type.equals("ugoira", ignoreCase = true) || illust.tags.any {
             it.contains("うごイラ") || it.equals("ugoira", ignoreCase = true) || it.contains("动图") || it.contains("動图")
         }
     }
+    val ugoiraHandle = rememberPtiloUgoiraPlaybackHandle(
+        illust = illust,
+        settings = settings,
+        enabled = isUgoira
+    )
     var showAiEnhanceDialog by remember { mutableStateOf(false) }
     var showUgoiraExportDialog by remember { mutableStateOf(false) }
     var exportFrames by remember { mutableStateOf<List<PtiloUgoiraDecodedFrame>>(emptyList()) }
-
-    if (isUgoira) {
-        PtiloUgoiraPlayer(
-            illust = illust,
-            settings = settings,
-            onClose = onClose,
-            onDownload = onDownload,
-            onOpenAiEnhance = { showAiEnhanceDialog = true },
-            onOpenExporter = { frames -> exportFrames = frames; showUgoiraExportDialog = true }
-        )
-        if (showUgoiraExportDialog && exportFrames.isNotEmpty()) {
-            PtiloUgoiraExportDialog(illust = illust, frames = exportFrames, onDismiss = { showUgoiraExportDialog = false })
-        }
-        if (showAiEnhanceDialog) {
-            PtiloAiEnhanceDialog(
-                illust = illust,
-                settings = settings,
-                previewBitmap = PtiloDesktopImageCache.peek(illust.previewUrl),
-                onDismiss = { showAiEnhanceDialog = false }
-            )
-        }
-        return
-    }
 
     val motion = motionScheme
     val store = remember { ComicReaderStore() }
@@ -433,10 +418,20 @@ internal fun PtiloComicReaderV3Overlay(
                             if (activePanel != null) activePanel = null else onClose()
                             true
                         }
-                        Key.DirectionLeft -> { stepPage(forward = isRtl); true }
-                        Key.DirectionRight -> { stepPage(forward = !isRtl); true }
+                        Key.DirectionLeft -> {
+                            if (ugoiraHandle != null) ugoiraHandle.stepBackward() else stepPage(forward = isRtl)
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            if (ugoiraHandle != null) ugoiraHandle.stepForward() else stepPage(forward = !isRtl)
+                            true
+                        }
                         Key.PageUp, Key.DirectionUp -> { stepPage(forward = false); true }
-                        Key.PageDown, Key.DirectionDown, Key.Spacebar -> { stepPage(forward = true); true }
+                        Key.PageDown, Key.DirectionDown -> { stepPage(forward = true); true }
+                        Key.Spacebar -> {
+                            if (ugoiraHandle != null) ugoiraHandle.togglePlay() else stepPage(forward = true)
+                            true
+                        }
                         Key.F -> { cancelAutoHide(); showChrome = !showChrome; true }
                         Key.B -> { activePanel = ComicSheetPanel.BOOKMARKS; true }
                         Key.S -> { activePanel = ComicSheetPanel.SETTINGS; true }
@@ -520,26 +515,36 @@ internal fun PtiloComicReaderV3Overlay(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        PtiloViewerPageContent(
-                            illust = illust,
-                            pageIndex = page,
-                            pageResource = sequence.pages.getOrNull(page),
-                            settings = settings,
-                            isCurrent = isCurrent,
-                            preferOriginal = prefs.loadOriginal,
-                            contentScale = contentScale,
-                            onRetry = { PtiloArtworkImageManager.retryOriginal(illust.id, page, settings) },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    if (isCurrent) {
-                                        scaleX = animatedScale
-                                        scaleY = animatedScale
-                                        translationX = offsetX
-                                        translationY = offsetY
-                                    }
+                        val pageTransformModifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (isCurrent) {
+                                    scaleX = animatedScale
+                                    scaleY = animatedScale
+                                    translationX = offsetX
+                                    translationY = offsetY
                                 }
-                        )
+                            }
+                        if (isUgoira && ugoiraHandle != null && page == 0) {
+                            PtiloUgoiraCanvas(
+                                handle = ugoiraHandle,
+                                previewUrl = illust.previewUrl,
+                                settings = settings,
+                                modifier = pageTransformModifier
+                            )
+                        } else {
+                            PtiloViewerPageContent(
+                                illust = illust,
+                                pageIndex = page,
+                                pageResource = sequence.pages.getOrNull(page),
+                                settings = settings,
+                                isCurrent = isCurrent,
+                                preferOriginal = prefs.loadOriginal,
+                                contentScale = contentScale,
+                                onRetry = { PtiloArtworkImageManager.retryOriginal(illust.id, page, settings) },
+                                modifier = pageTransformModifier
+                            )
+                        }
                     }
                 }
             } else {
@@ -561,17 +566,26 @@ internal fun PtiloComicReaderV3Overlay(
                             modifier = Modifier.fillMaxWidth().aspectRatio(fallbackAspect),
                             contentAlignment = Alignment.Center
                         ) {
-                            PtiloViewerPageContent(
-                                illust = illust,
-                                pageIndex = page,
-                                pageResource = sequence.pages.getOrNull(page),
-                                settings = settings,
-                                isCurrent = page == currentPage,
-                                preferOriginal = prefs.loadOriginal,
-                                contentScale = ContentScale.FillWidth,
-                                onRetry = { PtiloArtworkImageManager.retryOriginal(illust.id, page, settings) },
-                                modifier = Modifier.fillMaxSize()
-                            )
+                            if (isUgoira && ugoiraHandle != null && page == 0) {
+                                PtiloUgoiraCanvas(
+                                    handle = ugoiraHandle,
+                                    previewUrl = illust.previewUrl,
+                                    settings = settings,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                PtiloViewerPageContent(
+                                    illust = illust,
+                                    pageIndex = page,
+                                    pageResource = sequence.pages.getOrNull(page),
+                                    settings = settings,
+                                    isCurrent = page == currentPage,
+                                    preferOriginal = prefs.loadOriginal,
+                                    contentScale = ContentScale.FillWidth,
+                                    onRetry = { PtiloArtworkImageManager.retryOriginal(illust.id, page, settings) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
                     }
                 }
@@ -618,9 +632,14 @@ internal fun PtiloComicReaderV3Overlay(
                 exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { -it / 2 } + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.94f),
                 modifier = Modifier.align(Alignment.TopStart)
             ) {
+                val headerSubtitle = if (isUgoira && ugoiraHandle != null && ugoiraHandle.totalFrames > 0) {
+                    "动图 · ${ugoiraHandle.currentFrameIndex + 1}/${ugoiraHandle.totalFrames}"
+                } else {
+                    "$modeLabel · ${currentPage + 1}/$pageCount"
+                }
                 ComicFloatingHeaderPill(
                     title = illust.title,
-                    subtitle = "$modeLabel · ${currentPage + 1}/$pageCount",
+                    subtitle = headerSubtitle,
                     isPhone = isPhone,
                     onInteract = ::cancelAutoHide,
                     onClose = onClose,
@@ -673,13 +692,20 @@ internal fun PtiloComicReaderV3Overlay(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ComicFloatingScrubberCapsule(
-                        currentPage = currentPage,
-                        pageCount = pageCount,
-                        bookmarks = bookmarks,
-                        onInteract = ::cancelAutoHide,
-                        onJumpPage = { jumpToPage(it, animated = false) }
-                    )
+                    if (isUgoira && ugoiraHandle != null) {
+                        PtiloUgoiraPlaybackBar(
+                            handle = ugoiraHandle,
+                            onUserInteract = ::cancelAutoHide
+                        )
+                    } else {
+                        ComicFloatingScrubberCapsule(
+                            currentPage = currentPage,
+                            pageCount = pageCount,
+                            bookmarks = bookmarks,
+                            onInteract = ::cancelAutoHide,
+                            onJumpPage = { jumpToPage(it, animated = false) }
+                        )
+                    }
                     if (!isWide) {
                         ComicCompactFloatingToolbar(
                             illust = illust,

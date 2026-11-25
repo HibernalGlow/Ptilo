@@ -228,3 +228,66 @@ actual fun PtiloMangaTranslateDialog(
     settings = settings,
     onDismiss = onDismiss
 )
+
+@Composable
+actual fun rememberPtiloUgoiraPlaybackHandle(
+    illust: IllustSummaryDto,
+    settings: PtiloSettings,
+    enabled: Boolean
+): PtiloUgoiraPlaybackHandle? {
+    if (!enabled) return null
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pixivGateway = remember {
+        runCatching { KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<PixivGateway>() }.getOrNull()
+    }
+    val rifeEngine = remember(context) { org.nsh07.pomodoro.ui.ugoira.AndroidShaftRifeEngine(context) }
+    val controller = remember(illust.id) {
+        UgoiraPlayerController(
+            illustId = illust.id,
+            settings = settings,
+            scope = scope,
+            pixivGateway = pixivGateway,
+            rifeEngine = rifeEngine
+        )
+    }
+    LaunchedEffect(controller) {
+        controller.start()
+    }
+    DisposableEffect(illust.id) {
+        onDispose { controller.release() }
+    }
+    return remember(controller) { org.nsh07.pomodoro.ui.ugoira.ControllerBackedUgoiraHandle(controller) }
+}
+
+@Composable
+actual fun PtiloUgoiraCanvas(
+    handle: PtiloUgoiraPlaybackHandle,
+    previewUrl: String,
+    settings: PtiloSettings,
+    modifier: Modifier
+) {
+    val backed = handle as? org.nsh07.pomodoro.ui.ugoira.ControllerBackedUgoiraHandle ?: return
+    UgoiraPlayerSurface(
+        controller = backed.controller,
+        previewUrl = previewUrl,
+        settings = settings,
+        modifier = modifier
+    )
+}
+
+@Composable
+actual fun PtiloUgoiraPlaybackBar(
+    handle: PtiloUgoiraPlaybackHandle,
+    onUserInteract: () -> Unit,
+    onOpenExporter: (() -> Unit)?,
+    modifier: Modifier
+) {
+    val backed = handle as? org.nsh07.pomodoro.ui.ugoira.ControllerBackedUgoiraHandle ?: return
+    org.nsh07.pomodoro.ui.ugoira.UgoiraPlaybackControlBar(
+        controller = backed.controller,
+        onUserInteract = onUserInteract,
+        onOpenExporter = onOpenExporter,
+        modifier = modifier
+    )
+}
