@@ -44,6 +44,21 @@ internal fun shouldHideDockForExpandedBubbles(
 ): Boolean = workspacesNotEmpty && barState == BubbleBarVisualState.EXPANDED &&
     (!isPhone || profile.mobileBubblePlacement != MobileBubblePlacement.IN_TOP_BAR || topBarCollapsed)
 
+/**
+ * Whether a special panel's own bottom bar (e.g. quick review) should repeat the workspace chip.
+ * On phones the chip lives in exactly one place: the title bar when that placement is chosen,
+ * otherwise the bottom bar. Tablet/desktop keep their independent bottom-dock setting.
+ */
+internal fun shouldShowQuickReviewBottomBarBubble(
+    hasWorkspaces: Boolean,
+    isPhone: Boolean,
+    profile: DockProfile
+): Boolean = hasWorkspaces && if (isPhone) {
+    profile.mobileBubblePlacement != MobileBubblePlacement.IN_TOP_BAR
+} else {
+    profile.workspaceBubblesInBottomDock
+}
+
 /** Top-bar workspace bubble chip, used when the phone places bubbles in the title bar (with in-place expansion). */
 @Composable
 internal fun PtiloTopBarWorkspaceBubble(
