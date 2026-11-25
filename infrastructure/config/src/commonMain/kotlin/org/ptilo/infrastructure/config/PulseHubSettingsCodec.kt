@@ -4,16 +4,30 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.TopNotificationPosition
 
 internal const val PULSE_HUB_INTERVAL_MIN_SECONDS = 3
 internal const val PULSE_HUB_INTERVAL_MAX_SECONDS = 60
+internal const val TOP_NOTIFICATION_DURATION_MIN_SECONDS = 3
+internal const val TOP_NOTIFICATION_DURATION_MAX_SECONDS = 30
+
+internal fun normalizeTopNotificationDurationSeconds(raw: Int): Int =
+    if (raw <= 0) 0 else raw.coerceIn(TOP_NOTIFICATION_DURATION_MIN_SECONDS, TOP_NOTIFICATION_DURATION_MAX_SECONDS)
 
 internal fun PtiloSettings.withPulseHubSettings(extensions: JsonObject): PtiloSettings {
     val defaults = NavigationSettings()
+    val position = (extensions["topNotificationPosition"] as? JsonPrimitive)?.contentOrNull
+        ?.let { name -> TopNotificationPosition.entries.firstOrNull { it.name == name } }
+        ?: defaults.topNotificationPosition
+    val duration = normalizeTopNotificationDurationSeconds(
+        (extensions["topNotificationDurationSeconds"] as? JsonPrimitive)?.intOrNull
+            ?: defaults.topNotificationDurationSeconds
+    )
     return copy(
         navigation = navigation.copy(
             pulseHubEnabled = (extensions["pulseHubEnabled"] as? JsonPrimitive)?.booleanOrNull
@@ -41,6 +55,8 @@ internal fun PtiloSettings.withPulseHubSettings(extensions: JsonObject): PtiloSe
             pulseHubCarouselIntervalSeconds = ((extensions["pulseHubCarouselIntervalSeconds"] as? JsonPrimitive)?.intOrNull
                 ?: defaults.pulseHubCarouselIntervalSeconds)
                 .coerceIn(PULSE_HUB_INTERVAL_MIN_SECONDS, PULSE_HUB_INTERVAL_MAX_SECONDS),
+            topNotificationPosition = position,
+            topNotificationDurationSeconds = duration,
         )
     )
 }
@@ -62,4 +78,6 @@ internal fun JsonObjectBuilder.putPulseHubSettings(settings: PtiloSettings) {
         "pulseHubCarouselIntervalSeconds",
         nav.pulseHubCarouselIntervalSeconds.coerceIn(PULSE_HUB_INTERVAL_MIN_SECONDS, PULSE_HUB_INTERVAL_MAX_SECONDS)
     )
+    put("topNotificationPosition", nav.topNotificationPosition.name)
+    put("topNotificationDurationSeconds", normalizeTopNotificationDurationSeconds(nav.topNotificationDurationSeconds))
 }

@@ -40,7 +40,8 @@ data class PulseHubCard(
     val icon: DrawableResource,
     val isPriorityInterrupt: Boolean = false,
     val onPrimaryAction: () -> Unit,
-    val onDismiss: (() -> Unit)? = null
+    val onDismiss: (() -> Unit)? = null,
+    val onMuteForSession: (() -> Unit)? = null
 )
 
 @Stable
@@ -69,8 +70,27 @@ class PtiloPulseHubHost {
             }
         }
 
+    /** 桌面端侧栏轮播当前是否正在承载高优恢复进度通知；关闭侧栏轮播或窗口过矮时回退到统一顶栏悬浮通知层。 */
+    val isDesktopSidebarHostingInterrupt: Boolean
+        get() {
+            val nav = settings.navigation
+            return effectiveSidebar &&
+                nav.pulseHubEnabled &&
+                nav.pulseHubDesktopSidebarEnabled &&
+                desktopSidebarHasSpace &&
+                nav.pulseHubShowResumeProgressCard
+        }
+
+    /** 移动端开启底部脉搏条时由底部 Rhythm 迷你条承载；否则走统一顶栏悬浮层。 */
+    fun shouldShowTopNotificationOverlay(): Boolean {
+        if (PtiloNotificationDndStore.mutedForSession) return false
+        if (isDesktopSidebarHostingInterrupt) return false
+        if (!effectiveSidebar && settings.navigation.pulseHubEnabled && settings.navigation.pulseHubBottomMiniBarEnabled) return false
+        val controller = activeProgressController ?: return false
+        return controller.shouldShowBanner || controller.isLocating || controller.showUndoTop
+    }
+
     fun shouldSuppressFloatingBanner(controller: PtiloFeedProgressController): Boolean {
-        if (!isEnabledForCurrentPlatform || !settings.navigation.pulseHubShowResumeProgressCard) return false
         return activeProgressController === controller || activeProgressController == null
     }
 
@@ -85,7 +105,8 @@ class PtiloPulseHubHost {
     }
 
     fun activeInterruptCard(): PulseHubCard? {
-        if (!isEnabledForCurrentPlatform || !settings.navigation.pulseHubShowResumeProgressCard) return null
+        if (PtiloNotificationDndStore.mutedForSession) return null
+        if (!isDesktopSidebarHostingInterrupt) return null
         val controller = activeProgressController ?: return null
         return when {
             controller.isLocating -> PulseHubCard(
@@ -103,19 +124,20 @@ class PtiloPulseHubHost {
                 title = "已恢复位置",
                 compactLabel = "已定位 · 回顶部",
                 detailText = "已定位到上次阅读位置",
-                actionLabel = "回到顶部",
+                actionLabel = "回顶部",
                 icon = Res.drawable.restore,
                 isPriorityInterrupt = true,
                 onPrimaryAction = { controller.undoToTop() },
-                onDismiss = { controller.dismissUndo() }
+                onDismiss = { controller.dismissUndo() },
+                onMuteForSession = { controller.muteForSession() }
             )
             controller.shouldShowBanner -> {
                 val cp = controller.targetCheckpoint
                 val compact = when {
-                    cp == null -> "继续阅读"
+                    cp == null -> "恢复进度"
                     cp.deviceId.isNotBlank() && cp.deviceId != controller.currentDeviceId ->
                         "接力 · 第${cp.approxIndex + 1}项"
-                    else -> "第${cp.approxIndex + 1}项 · 继续"
+                    else -> "第${cp.approxIndex + 1}项 · 恢复"
                 }
                 val detail = when {
                     cp == null -> "上次看到历史位置"
@@ -133,11 +155,12 @@ class PtiloPulseHubHost {
                     title = "恢复进度",
                     compactLabel = compact,
                     detailText = detail,
-                    actionLabel = "继续",
+                    actionLabel = "恢复",
                     icon = Res.drawable.restore,
                     isPriorityInterrupt = true,
                     onPrimaryAction = { controller.resume() },
-                    onDismiss = { controller.dismissBanner() }
+                    onDismiss = { controller.dismissBanner() },
+                    onMuteForSession = { controller.muteForSession() }
                 )
             }
             else -> null
