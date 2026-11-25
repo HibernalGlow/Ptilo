@@ -18,8 +18,10 @@ build
 local.properties
 .unlazy/
 
-# Local-only upstream/reference checkout; never sync Flare source into Ptilo.
+# Local-only upstream/reference checkouts; never sync their source into Ptilo.
 /ref/Flare/
+/ref/Rhythm/
+/ref/NeriPlayer/
 
 # JVM crash logs
 hs_err_pid*.log
