@@ -23,7 +23,7 @@ class ModelDownloadManagerTest {
     }
 
     @Test
-    fun testIsModelReadyWhenFilesExist() {
+    fun testIsModelReadySizeAndDeleteLifecycle() {
         val tempDir = File.createTempFile("ptilo_model_base", "").apply {
             delete()
             mkdirs()
@@ -31,6 +31,7 @@ class ModelDownloadManagerTest {
         try {
             val model = UpscaleModel.REAL_ESRGAN
             assertFalse(ModelDownloadManager.isModelReady(tempDir, model))
+            assertEquals(0L, ModelDownloadManager.getInstalledSizeBytes(tempDir, model))
 
             val modelDir = ModelDownloadManager.getModelDir(tempDir, model)
             modelDir.mkdirs()
@@ -41,8 +42,23 @@ class ModelDownloadManagerTest {
             }
 
             assertTrue(ModelDownloadManager.isModelReady(tempDir, model))
+            assertTrue(ModelDownloadManager.getInstalledSizeBytes(tempDir, model) > 0L)
+
+            assertTrue(ModelDownloadManager.deleteModel(tempDir, model))
+            assertFalse(ModelDownloadManager.isModelReady(tempDir, model))
+            assertEquals(0L, ModelDownloadManager.getInstalledSizeBytes(tempDir, model))
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun testAllCatalogModelsContainsDownloadableModels() {
+        val ids = ModelDownloadManager.allCatalogModels.map { it.id }.toSet()
+        assertTrue(RembgModel.ISNET_ANIME.id in ids)
+        assertTrue(RifeModel.RIFE_V4_6.id in ids)
+        assertTrue(ComicTextDetectorModel.CTD_BASE.id in ids)
+        assertTrue(MangaOcrModel.MANGA_OCR_BASE.id in ids)
+        assertTrue(TranslationModel.OPUS_MT_JA_ZH.id in ids)
     }
 }

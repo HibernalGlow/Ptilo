@@ -20,6 +20,14 @@ enum class PtiloSrModel(val displayName: String, val description: String) {
 }
 
 /**
+ * 智能抠图模型类型
+ */
+enum class PtiloCutoutModel(val displayName: String, val description: String, val sizeLabel: String) {
+    U2NETP("U2Net-P 快速", "轻量通用前景抠图，推理速度快", "4MB"),
+    ISNET_ANIME("ISNet-Anime 动漫精抠", "二次元角色专用，发丝与边缘更精细（按需下载）", "84MB")
+}
+
+/**
  * 漫画汉化目标语言
  */
 enum class PtiloMangaTargetLang(val displayName: String) {

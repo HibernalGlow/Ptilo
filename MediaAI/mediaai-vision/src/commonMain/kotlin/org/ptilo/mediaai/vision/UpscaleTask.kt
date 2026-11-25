@@ -49,10 +49,11 @@ class UpscaleTask(
                 ?: BinaryResolver.resolveNcnnExecutable(binDir, "realcugan")
                 ?: throw IllegalStateException("Could not resolve NCNN upscale binary (${model.executableName})")
 
+            val effectiveModelDir = File(modelDir, model.assetDir).takeIf { it.isDirectory } ?: modelDir
             val args = mutableListOf(
                 "-i", inputFile.absolutePath,
                 "-o", outputFile.absolutePath,
-                "-m", modelDir.absolutePath,
+                "-m", effectiveModelDir.absolutePath,
                 "-t", "64",
                 "-g", "0"
             ).apply { addAll(model.extraArgs) }

@@ -211,12 +211,17 @@ class PtiloMediaAiProcessor(
         onProgress: (String, Float) -> Unit
     ): Pair<BufferedImage, String> {
         onProgress("正在准备智能抠图模型...", 0.15f)
-        val binDir = File(System.getProperty("user.home"), ".ptilo/bin").takeIf { it.exists() }
-        val modelDir = File(System.getProperty("user.home"), ".ptilo/models")
+        val binDir = org.nsh07.pomodoro.ui.mediaai.resolvePlatformMediaAiBinDir()
+        val modelDir = org.nsh07.pomodoro.ui.mediaai.resolvePlatformMediaAiModelBaseDir()
+        val rembgModel = when (request.cutoutModel) {
+            PtiloCutoutModel.U2NETP -> RembgModel.U2NETP
+            PtiloCutoutModel.ISNET_ANIME -> RembgModel.ISNET_ANIME
+        }
         val executable = BinaryResolver.resolveNcnnExecutable(binDir, "rembg")
+        val modelReady = org.ptilo.mediaai.models.download.ModelDownloadManager.isModelReady(modelDir, rembgModel)
 
-        if (executable != null && executable.canExecute()) {
-            onProgress("调用 NCNN Rembg 执行发丝级前景提取...", 0.35f)
+        if (executable != null && executable.canExecute() && modelReady) {
+            onProgress("调用 ${rembgModel.displayName} 执行发丝级前景提取...", 0.35f)
             val tempDir = File(System.getProperty("java.io.tmpdir"), "ptilo_ai").apply { mkdirs() }
             val tempIn = File(tempDir, "matting_in_${System.currentTimeMillis()}.png")
             val tempOut = File(tempDir, "matting_out_${System.currentTimeMillis()}.png")
@@ -225,7 +230,7 @@ class PtiloMediaAiProcessor(
                 val res = translatorEngine.performMatting(
                     inputFile = tempIn,
                     outputFile = tempOut,
-                    model = RembgModel.U2NETP,
+                    model = rembgModel,
                     modelDir = modelDir,
                     binDir = binDir,
                     onProgress = { p ->
@@ -235,7 +240,7 @@ class PtiloMediaAiProcessor(
                 if (res.isSuccess && tempOut.exists()) {
                     val outBmp = ImageIO.read(tempOut)
                     if (outBmp != null) {
-                        return outBmp to "智能抠图完成（已提取透明前景 PNG）"
+                        return outBmp to "${rembgModel.displayName} 智能抠图完成（已提取透明前景 PNG）"
                     }
                 }
             } finally {

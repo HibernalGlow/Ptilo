@@ -29,12 +29,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.mediaai.MediaAiFeatureModelCheck
+import org.nsh07.pomodoro.ui.mediaai.MediaAiMissingModelPromptDialog
+import org.nsh07.pomodoro.ui.mediaai.MediaAiModelCoordinator
+import org.nsh07.pomodoro.ui.mediaai.MediaAiModelStatusBanner
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.infrastructure.sync.createDefaultSyncCredentialStore
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.check
@@ -56,6 +62,7 @@ data class PtiloAiEnhanceRequest(
     val scaleFactor: Int = 2,
     val srModel: PtiloSrModel = PtiloSrModel.REAL_ESRGAN_ANIME,
     val denoiseLevel: Int = 1, // 0: None, 1: Low, 2: Medium, 3: High
+    val cutoutModel: PtiloCutoutModel = PtiloCutoutModel.ISNET_ANIME,
     val targetLang: PtiloMangaTargetLang = PtiloMangaTargetLang.ZH_CN,
     val removeBackground: Boolean = true
 )
@@ -221,11 +228,15 @@ fun PtiloAiEnhanceDialogDesktop(
     processor: PtiloAiEnhanceProcessor = remember(settings) { PtiloMediaAiProcessor(settings) }
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val hasCloudTranslateKey = remember {
+        runCatching { createDefaultSyncCredentialStore().load().aiTranslateApiKey.isNotBlank() }.getOrDefault(false)
+    }
 
     var selectedType by remember { mutableStateOf(PtiloAiEnhanceType.SUPER_RESOLUTION) }
     var scaleFactor by remember { mutableIntStateOf(2) }
     var selectedSrModel by remember { mutableStateOf(PtiloSrModel.REAL_ESRGAN_ANIME) }
     var denoiseLevel by remember { mutableIntStateOf(1) }
+    var selectedCutoutModel by remember { mutableStateOf(PtiloCutoutModel.ISNET_ANIME) }
     var targetLang by remember { mutableStateOf(PtiloMangaTargetLang.ZH_CN) }
 
     // 交互式对比分屏分割线位置 (0.0f .. 1.0f，默认居中 0.5f)
@@ -238,6 +249,26 @@ fun PtiloAiEnhanceDialogDesktop(
     var enhanceResult by remember { mutableStateOf<PtiloAiEnhanceResult?>(null) }
     var savedFilePath by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // MediaAI 缺失模型状态与自动提示下载
+    val modelStates by MediaAiModelCoordinator.modelStates.collectAsState()
+    val githubProxyPrefix by MediaAiModelCoordinator.githubProxyPrefix.collectAsState()
+    var pendingModelPromptCheck by remember { mutableStateOf<MediaAiFeatureModelCheck?>(null) }
+    var isDownloadingPromptBatch by remember { mutableStateOf(false) }
+    var promptBatchError by remember { mutableStateOf<String?>(null) }
+    var promptDownloadJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(Unit) {
+        MediaAiModelCoordinator.refreshAll()
+    }
+
+    val currentModelCheck = remember(selectedType, selectedSrModel, selectedCutoutModel, modelStates) {
+        MediaAiModelCoordinator.checkEnhanceRequirement(
+            type = selectedType,
+            srModel = selectedSrModel,
+            cutoutModel = selectedCutoutModel
+        )
+    }
 
     // 尝试从本地缓存加载原始 BufferedImage
     val originalBufferedImage = remember(illust.id) {
@@ -492,6 +523,19 @@ fun PtiloAiEnhanceDialogDesktop(
                         }
                     }
 
+                    // MediaAI 模型状态与一键下载提示条
+                    MediaAiModelStatusBanner(
+                        check = currentModelCheck,
+                        modelStates = modelStates,
+                        onDownloadMissing = {
+                            promptBatchError = null
+                            pendingModelPromptCheck = currentModelCheck
+                        },
+                        onCancelDownload = { modelId ->
+                            MediaAiModelCoordinator.cancelDownload(modelId)
+                        }
+                    )
+
                     // 参数控制区（根据所选模式自适应显示）
                     when (selectedType) {
                         PtiloAiEnhanceType.SUPER_RESOLUTION -> {
@@ -557,7 +601,7 @@ fun PtiloAiEnhanceDialogDesktop(
                                     }
                                 }
                                 Text(
-                                    text = "集成 Manga-OCR 提取原文，自动消除气泡内日文字符并排版中文译文",
+                                    text = "集成 CTD + Manga-OCR 提取原文，支持离线模型自动下载或云端多模态 API 翻译",
                                     style = typography.bodySmall,
                                     color = colorScheme.outline
                                 )
@@ -565,10 +609,20 @@ fun PtiloAiEnhanceDialogDesktop(
                         }
 
                         PtiloAiEnhanceType.SMART_CUTOUT -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(text = "前景角色提取", style = typography.labelMedium)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(text = "前景抠图模型", style = typography.labelMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PtiloCutoutModel.entries.forEach { model ->
+                                        FilterChip(
+                                            selected = selectedCutoutModel == model,
+                                            onClick = { selectedCutoutModel = model },
+                                            label = { Text("${model.displayName} (${model.sizeLabel})") },
+                                            enabled = !isProcessing
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = "基于 BiRefNet Anime 模型精准分离角色前景，背景透明化并自动做边缘抗锯齿羽化处理",
+                                    text = selectedCutoutModel.description,
                                     style = typography.bodySmall,
                                     color = colorScheme.outline
                                 )
@@ -634,35 +688,52 @@ fun PtiloAiEnhanceDialogDesktop(
                         }
                     }
 
+                    fun launchDesktopProcessing() {
+                        isProcessing = true
+                        errorMessage = null
+                        savedFilePath = null
+                        progressVal = 0f
+                        progressStatus = "正在初始化..."
+
+                        coroutineScope.launch {
+                            try {
+                                val req = PtiloAiEnhanceRequest(
+                                    type = selectedType,
+                                    sourceImage = originalBufferedImage,
+                                    scaleFactor = scaleFactor,
+                                    srModel = selectedSrModel,
+                                    denoiseLevel = denoiseLevel,
+                                    cutoutModel = selectedCutoutModel,
+                                    targetLang = targetLang
+                                )
+                                val res = processor.process(req) { phase, prog ->
+                                    progressStatus = phase
+                                    progressVal = prog
+                                }
+                                enhanceResult = res
+                                isProcessing = false
+                            } catch (e: Exception) {
+                                errorMessage = e.message ?: "处理失败"
+                                isProcessing = false
+                            }
+                        }
+                    }
+
                     // 执行增强按钮
                     FilledTonalButton(
                         onClick = {
-                            isProcessing = true
-                            errorMessage = null
-                            savedFilePath = null
-                            progressVal = 0f
-                            progressStatus = "正在初始化..."
-
-                            coroutineScope.launch {
-                                try {
-                                    val req = PtiloAiEnhanceRequest(
-                                        type = selectedType,
-                                        sourceImage = originalBufferedImage,
-                                        scaleFactor = scaleFactor,
-                                        srModel = selectedSrModel,
-                                        denoiseLevel = denoiseLevel,
-                                        targetLang = targetLang
-                                    )
-                                    val res = processor.process(req) { phase, prog ->
-                                        progressStatus = phase
-                                        progressVal = prog
-                                    }
-                                    enhanceResult = res
-                                    isProcessing = false
-                                } catch (e: Exception) {
-                                    errorMessage = e.message ?: "处理失败"
-                                    isProcessing = false
-                                }
+                            val check = MediaAiModelCoordinator.checkEnhanceRequirement(
+                                type = selectedType,
+                                srModel = selectedSrModel,
+                                cutoutModel = selectedCutoutModel
+                            )
+                            val shouldAutoPrompt = check.hasDownloadableMissing &&
+                                !(selectedType == PtiloAiEnhanceType.MANGA_TRANSLATION && hasCloudTranslateKey)
+                            if (shouldAutoPrompt) {
+                                promptBatchError = null
+                                pendingModelPromptCheck = check
+                            } else {
+                                launchDesktopProcessing()
                             }
                         },
                         enabled = !isProcessing
@@ -673,5 +744,95 @@ fun PtiloAiEnhanceDialogDesktop(
             }
             }
         }
+    }
+
+    // 缺失模型自动引导下载弹窗（桌面端一键下载并在完成后自动执行 AI 处理）
+    pendingModelPromptCheck?.let { check ->
+        MediaAiMissingModelPromptDialog(
+            check = check,
+            modelStates = modelStates,
+            githubProxyPrefix = githubProxyPrefix,
+            isDownloadingBatch = isDownloadingPromptBatch,
+            batchError = promptBatchError,
+            fallbackActionLabel = "使用兜底继续",
+            onSelectGithubProxy = { MediaAiModelCoordinator.setGithubProxyPrefix(it) },
+            onStartDownloadAndContinue = {
+                if (isDownloadingPromptBatch) return@MediaAiMissingModelPromptDialog
+                isDownloadingPromptBatch = true
+                promptBatchError = null
+                promptDownloadJob = coroutineScope.launch {
+                    val ok = MediaAiModelCoordinator.downloadModelsSequentially(check.missingDownloadable)
+                    isDownloadingPromptBatch = false
+                    promptDownloadJob = null
+                    if (ok) {
+                        pendingModelPromptCheck = null
+                        isProcessing = true
+                        errorMessage = null
+                        savedFilePath = null
+                        progressVal = 0f
+                        progressStatus = "正在初始化..."
+                        try {
+                            val req = PtiloAiEnhanceRequest(
+                                type = selectedType,
+                                sourceImage = originalBufferedImage,
+                                scaleFactor = scaleFactor,
+                                srModel = selectedSrModel,
+                                denoiseLevel = denoiseLevel,
+                                cutoutModel = selectedCutoutModel,
+                                targetLang = targetLang
+                            )
+                            enhanceResult = processor.process(req) { phase, prog ->
+                                progressStatus = phase
+                                progressVal = prog
+                            }
+                        } catch (e: Exception) {
+                            errorMessage = e.message ?: "处理失败"
+                        } finally {
+                            isProcessing = false
+                        }
+                    } else {
+                        promptBatchError = "部分模型下载未完成，可切换加速线路重试，或点击下方使用兜底继续"
+                    }
+                }
+            },
+            onCancelDownload = {
+                promptDownloadJob?.cancel()
+                promptDownloadJob = null
+                check.missingDownloadable.forEach { MediaAiModelCoordinator.cancelDownload(it.id) }
+                isDownloadingPromptBatch = false
+            },
+            onProceedWithFallback = {
+                pendingModelPromptCheck = null
+                isProcessing = true
+                errorMessage = null
+                savedFilePath = null
+                progressVal = 0f
+                progressStatus = "正在初始化..."
+                coroutineScope.launch {
+                    try {
+                        val req = PtiloAiEnhanceRequest(
+                            type = selectedType,
+                            sourceImage = originalBufferedImage,
+                            scaleFactor = scaleFactor,
+                            srModel = selectedSrModel,
+                            denoiseLevel = denoiseLevel,
+                            cutoutModel = selectedCutoutModel,
+                            targetLang = targetLang
+                        )
+                        enhanceResult = processor.process(req) { phase, prog ->
+                            progressStatus = phase
+                            progressVal = prog
+                        }
+                    } catch (e: Exception) {
+                        errorMessage = e.message ?: "处理失败"
+                    } finally {
+                        isProcessing = false
+                    }
+                }
+            },
+            onDismiss = {
+                if (!isDownloadingPromptBatch) pendingModelPromptCheck = null
+            }
+        )
     }
 }
