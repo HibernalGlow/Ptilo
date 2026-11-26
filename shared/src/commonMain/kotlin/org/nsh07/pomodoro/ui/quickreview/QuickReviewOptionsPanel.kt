@@ -52,6 +52,8 @@ internal fun QuickReviewOptionsPanel(
     onReset: (QuickReviewResetScope) -> Unit,
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
+    useStackMode: Boolean = false,
+    onUseStackModeChange: (Boolean) -> Unit = {},
     autoAdvance: Boolean = false,
     onAutoAdvanceChange: (Boolean) -> Unit = {},
     fixedSourceLabel: String? = null
@@ -72,6 +74,8 @@ internal fun QuickReviewOptionsPanel(
             onReset = onReset,
             feedLayout = feedLayout,
             onFeedLayoutChange = onFeedLayoutChange,
+            useStackMode = useStackMode,
+            onUseStackModeChange = onUseStackModeChange,
             autoAdvance = autoAdvance,
             onAutoAdvanceChange = onAutoAdvanceChange,
             fixedSourceLabel = fixedSourceLabel
@@ -90,6 +94,8 @@ private fun QuickReviewOptionsContent(
     onReset: (QuickReviewResetScope) -> Unit,
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
+    useStackMode: Boolean = false,
+    onUseStackModeChange: (Boolean) -> Unit = {},
     autoAdvance: Boolean = false,
     onAutoAdvanceChange: (Boolean) -> Unit = {},
     fixedSourceLabel: String? = null
@@ -110,6 +116,8 @@ private fun QuickReviewOptionsContent(
             saveLabel = "保存并应用",
             feedLayout = feedLayout,
             onFeedLayoutChange = onFeedLayoutChange,
+            useStackMode = useStackMode,
+            onUseStackModeChange = onUseStackModeChange,
             autoAdvance = autoAdvance,
             onAutoAdvanceChange = onAutoAdvanceChange,
             fixedSourceLabel = fixedSourceLabel

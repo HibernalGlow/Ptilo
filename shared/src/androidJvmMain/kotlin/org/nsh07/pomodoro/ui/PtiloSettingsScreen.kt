@@ -502,6 +502,8 @@ fun PtiloSettingsScreen(
                     )
 
                     PtiloSettingSection.STACK_REVIEW_LAB -> StackReviewPlaygroundPane(
+                        settings = settings,
+                        onUpdateSettings = onUpdateSettings,
                         bottomPadding = bottomPadding,
                         onBack = compactBack,
                         initialJumpItemIndex = pendingJumpIndex

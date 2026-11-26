@@ -287,6 +287,10 @@ data class PtiloExtensionSettings(
     val refreshRecommendedArtistsOnFollowingEnter: Boolean = false,
     // 快速回顾视图：复用全站瀑布流 / 社交信息流布局
     val quickReviewFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    // 快速回顾是否启用 StackReviewEngine 卡片栈空间浏览模式
+    val quickReviewUseStackMode: Boolean = false,
+    // StackReviewEngine 卡片栈回顾引擎物理与几何自定义参数
+    val stackReview: StackReviewSettings = StackReviewSettings(),
     // 信息流多图帖：点击具体图片时直接进入详情页对应页码
     val openSocialImageAtPage: Boolean = true,
     // 图片查看器：分页浏览（聚焦 + 露边，原生默认）或自适应多图网格
@@ -306,6 +310,43 @@ data class PtiloExtensionSettings(
     // 统一小组件面板布局（按 boardId 隔离，如 me / discover / stats / following_recommended_artists）
     val widgetBoards: Map<String, WidgetBoardLayout> = emptyMap()
 )
+
+@Serializable
+data class StackReviewSettings(
+    val switchThresholdFraction: Float = 0.18f,
+    val expandThresholdFraction: Float = 0.68f,
+    val switchVelocityPxPerSec: Float = 1300f,
+    val peekDistanceDp: Float = 12f,
+    val peekDecayRatio: Float = 0.48f,
+    val visibleBackgroundCards: Int = 3,
+    val expandedCardHeightFraction: Float = 0.44f,
+    val expandedCardSpacingDp: Float = 12f,
+    val expandSmoothstepStart: Float = 0.30f,
+    val springDampingRatio: Float = 0.88f,
+    val springStiffness: Float = 380f,
+    val enableRotation: Boolean = true,
+    val enableRubberBand: Boolean = true,
+) {
+    fun normalized(): StackReviewSettings {
+        val safeSwitch = switchThresholdFraction.takeIf { it.isFinite() }?.coerceIn(0.10f, 0.45f) ?: 0.18f
+        val safeExpand = expandThresholdFraction.takeIf { it.isFinite() }
+            ?.coerceIn((safeSwitch + 0.15f).coerceAtMost(0.90f), 0.90f)
+            ?: 0.68f
+        return copy(
+            switchThresholdFraction = safeSwitch,
+            expandThresholdFraction = safeExpand,
+            switchVelocityPxPerSec = switchVelocityPxPerSec.takeIf { it.isFinite() }?.coerceIn(600f, 2600f) ?: 1300f,
+            peekDistanceDp = peekDistanceDp.takeIf { it.isFinite() }?.coerceIn(6f, 24f) ?: 12f,
+            peekDecayRatio = peekDecayRatio.takeIf { it.isFinite() }?.coerceIn(0.30f, 0.70f) ?: 0.48f,
+            visibleBackgroundCards = visibleBackgroundCards.coerceIn(2, 4),
+            expandedCardHeightFraction = expandedCardHeightFraction.takeIf { it.isFinite() }?.coerceIn(0.34f, 0.56f) ?: 0.44f,
+            expandedCardSpacingDp = expandedCardSpacingDp.takeIf { it.isFinite() }?.coerceIn(6f, 24f) ?: 12f,
+            expandSmoothstepStart = expandSmoothstepStart.takeIf { it.isFinite() }?.coerceIn(0.15f, 0.55f) ?: 0.30f,
+            springDampingRatio = springDampingRatio.takeIf { it.isFinite() }?.coerceIn(0.65f, 1.0f) ?: 0.88f,
+            springStiffness = springStiffness.takeIf { it.isFinite() }?.coerceIn(180f, 700f) ?: 380f,
+        )
+    }
+}
 
 @Serializable
 enum class ImageReaderMode { PAGED, ADAPTIVE, ENGINE }

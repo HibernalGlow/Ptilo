@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.DetailPaneScaffold
 import org.nsh07.pomodoro.ui.SettingJumpSection
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
+import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.grid_view
@@ -176,6 +177,8 @@ private enum class StackFeelPreset(val label: String, val config: StackReviewCon
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun StackReviewPlaygroundPane(
+    settings: PtiloSettings = PtiloSettings(),
+    onUpdateSettings: (PtiloSettings) -> Unit = {},
     bottomPadding: Dp,
     onBack: (() -> Unit)? = null,
     initialJumpItemIndex: Int? = null,
@@ -188,7 +191,17 @@ internal fun StackReviewPlaygroundPane(
         )
     }
 
-    var config by remember { mutableStateOf(StackReviewConfig()) }
+    val persistedConfig = settings.ptiloExtensions.stackReview.normalized()
+    var config by remember(persistedConfig) { mutableStateOf(persistedConfig) }
+    val updateConfig: (StackReviewConfig) -> Unit = { next ->
+        val normalized = next.normalized()
+        config = normalized
+        onUpdateSettings(
+            settings.copy(
+                ptiloExtensions = settings.ptiloExtensions.copy(stackReview = normalized)
+            )
+        )
+    }
     var bookmarkedIds by remember { mutableStateOf(setOf("demo-3", "demo-5")) }
     val deckItems = remember {
         SAMPLE_PLAYGROUND_CARDS.map { StackReviewItem(id = it.id, content = it) }
@@ -331,7 +344,7 @@ internal fun StackReviewPlaygroundPane(
             }
         }
 
-        // 1: 预设与重置
+        // 1: 启用开关、预设与重置
         item(key = "stack-presets") {
             Surface(
                 shape = shapes.extraLarge,
@@ -342,6 +355,20 @@ internal fun StackReviewPlaygroundPane(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    PlaygroundSwitchRow(
+                        title = "在快速回顾中启用卡片栈模式",
+                        subtitle = "开启后快速回顾默认使用卡片栈空间视图，下方调优参数实时同步并持久化",
+                        checked = settings.ptiloExtensions.quickReviewUseStackMode,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings(
+                                settings.copy(
+                                    ptiloExtensions = settings.ptiloExtensions.copy(
+                                        quickReviewUseStackMode = enabled
+                                    )
+                                )
+                            )
+                        }
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -354,7 +381,7 @@ internal fun StackReviewPlaygroundPane(
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(
-                            onClick = { config = StackReviewConfig() },
+                            onClick = { updateConfig(StackReviewConfig()) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text("恢复默认", style = typography.labelMedium)
@@ -367,7 +394,7 @@ internal fun StackReviewPlaygroundPane(
                         StackFeelPreset.entries.forEach { preset ->
                             FilterChip(
                                 selected = config == preset.config.normalized(),
-                                onClick = { config = preset.config.normalized() },
+                                onClick = { updateConfig(preset.config) },
                                 shape = CircleShape,
                                 label = { Text(preset.label, maxLines = 1, softWrap = false) }
                             )
@@ -385,21 +412,21 @@ internal fun StackReviewPlaygroundPane(
                     valueText = "${(config.switchThresholdFraction * 100).roundToInt()}%",
                     value = config.switchThresholdFraction,
                     valueRange = 0.10f..0.45f,
-                    onValueChange = { config = config.copy(switchThresholdFraction = it).normalized() }
+                    onValueChange = { updateConfig(config.copy(switchThresholdFraction = it)) }
                 )
                 PlaygroundSliderRow(
                     label = "长拖展开阈值",
                     valueText = "${(config.expandThresholdFraction * 100).roundToInt()}%",
                     value = config.expandThresholdFraction,
                     valueRange = 0.45f..0.90f,
-                    onValueChange = { config = config.copy(expandThresholdFraction = it).normalized() }
+                    onValueChange = { updateConfig(config.copy(expandThresholdFraction = it)) }
                 )
                 PlaygroundSliderRow(
                     label = "快速甩卡速度阈值",
                     valueText = "${config.switchVelocityPxPerSec.roundToInt()} px/s",
                     value = config.switchVelocityPxPerSec,
                     valueRange = 600f..2600f,
-                    onValueChange = { config = config.copy(switchVelocityPxPerSec = it).normalized() }
+                    onValueChange = { updateConfig(config.copy(switchVelocityPxPerSec = it)) }
                 )
             }
         }
@@ -412,14 +439,14 @@ internal fun StackReviewPlaygroundPane(
                     valueText = "${config.peekDistanceDp.roundToInt()} dp",
                     value = config.peekDistanceDp,
                     valueRange = 6f..24f,
-                    onValueChange = { config = config.copy(peekDistanceDp = it).normalized() }
+                    onValueChange = { updateConfig(config.copy(peekDistanceDp = it)) }
                 )
                 PlaygroundSliderRow(
                     label = "几何级数衰减系数 (r)",
                     valueText = "${(config.peekDecayRatio * 100).roundToInt()}%",
                     value = config.peekDecayRatio,
                     valueRange = 0.30f..0.70f,
-                    onValueChange = { config = config.copy(peekDecayRatio = it).normalized() }
+                    onValueChange = { updateConfig(config.copy(peekDecayRatio = it)) }
                 )
                 PlaygroundSliderRow(
                     label = "背景卡片渲染层数",
@@ -427,21 +454,21 @@ internal fun StackReviewPlaygroundPane(
                     value = config.visibleBackgroundCards.toFloat(),
                     valueRange = 2f..4f,
                     steps = 1,
-                    onValueChange = { config = config.copy(visibleBackgroundCards = it.roundToInt()).normalized() }
+                    onValueChange = { updateConfig(config.copy(visibleBackgroundCards = it.roundToInt())) }
                 )
                 PlaygroundSliderRow(
                     label = "展开单卡高度占比",
                     valueText = "${(config.expandedCardHeightFraction * 100).roundToInt()}%",
                     value = config.expandedCardHeightFraction,
                     valueRange = 0.34f..0.56f,
-                    onValueChange = { config = config.copy(expandedCardHeightFraction = it).normalized() }
+                    onValueChange = { updateConfig(config.copy(expandedCardHeightFraction = it)) }
                 )
                 PlaygroundSliderRow(
                     label = "展开过渡起点 (smoothstep)",
                     valueText = "${(config.expandSmoothstepStart * 100).roundToInt()}%",
                     value = config.expandSmoothstepStart,
                     valueRange = 0.15f..0.55f,
-                    onValueChange = { config = config.copy(expandSmoothstepStart = it).normalized() }
+                    onValueChange = { updateConfig(config.copy(expandSmoothstepStart = it)) }
                 )
             }
         }
@@ -454,26 +481,26 @@ internal fun StackReviewPlaygroundPane(
                     valueText = "${(config.springDampingRatio * 100).roundToInt()}%",
                     value = config.springDampingRatio,
                     valueRange = 0.65f..1.0f,
-                    onValueChange = { config = config.copy(springDampingRatio = it).normalized() }
+                    onValueChange = { updateConfig(config.copy(springDampingRatio = it)) }
                 )
                 PlaygroundSliderRow(
                     label = "弹簧刚度",
                     valueText = "${config.springStiffness.roundToInt()}",
                     value = config.springStiffness,
                     valueRange = 180f..700f,
-                    onValueChange = { config = config.copy(springStiffness = it).normalized() }
+                    onValueChange = { updateConfig(config.copy(springStiffness = it)) }
                 )
                 PlaygroundSwitchRow(
                     title = "卡片微倾斜旋转",
                     subtitle = "拖拽与背景层叠时附加轻微 Z 轴倾角",
                     checked = config.enableRotation,
-                    onCheckedChange = { config = config.copy(enableRotation = it) }
+                    onCheckedChange = { updateConfig(config.copy(enableRotation = it)) }
                 )
                 PlaygroundSwitchRow(
                     title = "橡皮筋过度拖拽阻尼",
                     subtitle = "超出最大拖拽距离或向上反向拉动时渐近阻尼回弹",
                     checked = config.enableRubberBand,
-                    onCheckedChange = { config = config.copy(enableRubberBand = it) }
+                    onCheckedChange = { updateConfig(config.copy(enableRubberBand = it)) }
                 )
             }
         }

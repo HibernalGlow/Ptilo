@@ -68,6 +68,7 @@ import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
+import org.nsh07.pomodoro.ui.quickreview.stack.QuickReviewStackView
 import org.nsh07.pomodoro.ui.rememberRoleMorphShape
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -78,6 +79,7 @@ import tomato.shared.generated.resources.play
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.detail_dock_bottom
 import tomato.shared.generated.resources.detail_dock_center
+import tomato.shared.generated.resources.view_day
 
 internal const val QUICK_REVIEW_RESTART_MESSAGE = "应用组件版本不一致。请完全退出 Ptilo，再重新启动。"
 
@@ -150,6 +152,12 @@ internal fun QuickReviewPage(
             onReset = { showOptions = false; onAction(QuickReviewCommand.ResetRead(it)) },
             feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
             onFeedLayoutChange = { mode -> updateFeedLayout?.invoke(FeedLayoutDestination.QUICK_REVIEW, mode) },
+            useStackMode = settings.ptiloExtensions.quickReviewUseStackMode,
+            onUseStackModeChange = { enabled ->
+                onUpdateSettings(
+                    settings.copy(ptiloExtensions = settings.ptiloExtensions.copy(quickReviewUseStackMode = enabled))
+                )
+            },
             autoAdvance = settings.ptiloExtensions.completeBatchAdvances,
             fixedSourceLabel = state.sourceLabel,
             onAutoAdvanceChange = { enabled ->
@@ -210,33 +218,61 @@ internal fun QuickReviewPage(
                     onTogglePresentation = onTogglePresentation?.let { toggle ->
                         { toggle(viewportCapture.read?.invoke()) }
                     },
+                    onToggleStackMode = {
+                        onUpdateSettings(
+                            settings.copy(
+                                ptiloExtensions = settings.ptiloExtensions.copy(
+                                    quickReviewUseStackMode = !settings.ptiloExtensions.quickReviewUseStackMode
+                                )
+                            )
+                        )
+                    },
                     topBarTrailingSlot = topBarTrailingSlot
                 )
             },
             content = {
+                val useStackMode = settings.ptiloExtensions.quickReviewUseStackMode &&
+                    activeBatch != null &&
+                    activeBatch.works.isNotEmpty() &&
+                    activeBatch.media != QuickReviewMedia.NOVELS
                 if (activeBatch != null) {
                     CompositionLocalProvider(LocalFeedViewportCapture provides viewportCapture) {
                         androidx.compose.runtime.key(activeBatch.id) {
                             FollowingImageMarks(accountId, activeBatch.works) {
-                                PtiloUnifiedFeedLayout(
-                                    lens = reviewLens,
-                                    illustItems = activeBatch.works,
-                                    novelSnapshot = novelSnapshot,
-                                    settings = settings,
-                                    layoutMode = settings.ptiloExtensions.quickReviewFeedLayout,
-                                    selectedIllustId = selectedIllustId,
-                                    bottomPadding = feedBottomPadding,
-                                    minCardWidth = gridMinDp,
-                                    spacing = spacing,
-                                    onSelectIllust = onSelectIllust,
-                                    onQuickDownload = onQuickDownload,
-                                    onOpenNovel = onOpenNovel,
-                                    onOpenAuthor = onOpenAuthor,
-                                    onSearchTag = onSearchTag,
-                                    initialViewport = activeBatch.scrollIndex to activeBatch.scrollOffset,
-                                    onViewportChange = { index, offset -> onAction(QuickReviewCommand.SaveViewport(index, offset)) },
-                                    modifier = Modifier.fillMaxSize().testTag("quick_review_feed")
-                                )
+                                if (useStackMode) {
+                                    QuickReviewStackView(
+                                        works = activeBatch.works,
+                                        settings = settings,
+                                        bottomPadding = feedBottomPadding,
+                                        onSelectIllust = onSelectIllust,
+                                        onQuickDownload = onQuickDownload,
+                                        onOpenAuthor = onOpenAuthor,
+                                        onCurrentIndexChanged = { idx ->
+                                            onAction(QuickReviewCommand.SaveViewport(idx, 0))
+                                        },
+                                        modifier = Modifier.fillMaxSize().testTag("quick_review_feed")
+                                    )
+                                } else {
+                                    PtiloUnifiedFeedLayout(
+                                        lens = reviewLens,
+                                        illustItems = activeBatch.works,
+                                        novelSnapshot = novelSnapshot,
+                                        settings = settings,
+                                        layoutMode = settings.ptiloExtensions.quickReviewFeedLayout,
+                                        selectedIllustId = selectedIllustId,
+                                        bottomPadding = feedBottomPadding,
+                                        minCardWidth = gridMinDp,
+                                        spacing = spacing,
+                                        onSelectIllust = onSelectIllust,
+                                        onQuickDownload = onQuickDownload,
+                                        onOpenNovel = onOpenNovel,
+                                        onOpenAuthor = onOpenAuthor,
+                                        onSearchTag = onSearchTag,
+                                        initialViewport = activeBatch.scrollIndex to activeBatch.scrollOffset,
+                                        onViewportChange = { index, offset -> onAction(QuickReviewCommand.SaveViewport(index, offset)) },
+                                        modifier = Modifier.fillMaxSize().testTag("quick_review_feed")
+                                    )
+                                }
                             }
                         }
                     }
@@ -305,6 +341,7 @@ internal fun QuickReviewExpressiveHeader(
     onOpenSettings: (() -> Unit)?,
     isBubble: Boolean,
     onTogglePresentation: (() -> Unit)?,
+    onToggleStackMode: (() -> Unit)? = null,
     topBarTrailingSlot: (@Composable () -> Unit)?
 ) {
     val provider = LocalExpressiveShapeProvider.current
@@ -423,7 +460,25 @@ internal fun QuickReviewExpressiveHeader(
                 LoadingIndicator(Modifier.size(20.dp))
             }
             if (activeBatch != null && activeBatch.media != QuickReviewMedia.NOVELS) {
-                PtiloFeedLayoutSwitch(FeedLayoutDestination.QUICK_REVIEW, settings, showLabel = false)
+                if (!settings.ptiloExtensions.quickReviewUseStackMode) {
+                    PtiloFeedLayoutSwitch(FeedLayoutDestination.QUICK_REVIEW, settings, showLabel = false)
+                }
+                if (onToggleStackMode != null) {
+                    val stackActive = settings.ptiloExtensions.quickReviewUseStackMode
+                    PtiloExpressiveIconAction(
+                        icon = Res.drawable.view_day,
+                        contentDescription = if (stackActive) "切回列表回顾" else "切换卡片栈回顾",
+                        tooltipText = if (stackActive) "当前：卡片栈 · 点击切回列表" else "切换为卡片栈回顾",
+                        onClick = onToggleStackMode,
+                        selected = stackActive,
+                        selectedContainerColor = colorScheme.tertiaryContainer,
+                        selectedContentColor = colorScheme.onTertiaryContainer,
+                        size = 44.dp,
+                        iconSize = 18.dp,
+                        morphGroupKey = "quick_review_stack_toggle",
+                        modifier = Modifier.testTag("quick_review_stack_toggle")
+                    )
+                }
             }
             if (onOpenSettings != null) {
                 PtiloExpressiveIconAction(
