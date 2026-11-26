@@ -147,6 +147,134 @@ val syncShaftSearch = tasks.register<SyncShaftSearch>("syncShaftSearch") {
     output.set(layout.buildDirectory.dir("generated/shaft-search"))
 }
 
+abstract class SyncShaftClipRanges : DefaultTask() {
+    @get:InputFile abstract val sourceFile: RegularFileProperty
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val upstreamFile = sourceFile.get().asFile
+        check(upstreamFile.isFile) { "Initialize upstream/pixiv-shaft before building clip ranges." }
+        val upstream = upstreamFile.readText()
+        val declaration = "internal object ClipRanges"
+        check(declaration in upstream) {
+            "Shaft's ClipRanges declaration changed; review the clip-ranges sync adapter."
+        }
+        val exported = upstream.replaceFirst(declaration, "object ClipRanges")
+        val targetDir = output.get().asFile.resolve("ceui/pixiv/ui/detail/frames").apply { mkdirs() }
+        targetDir.resolve("ClipRanges.kt").writeText("// Generated from upstream/pixiv-shaft. Do not edit.\n$exported")
+    }
+}
+
+val syncShaftClipRanges = tasks.register<SyncShaftClipRanges>("syncShaftClipRanges") {
+    sourceFile.set(shaftKotlinRoot.file("pixiv/ui/detail/frames/ClipRanges.kt"))
+    output.set(layout.buildDirectory.dir("generated/shaft-clip-ranges/kotlin"))
+}
+
+abstract class SyncShaftSynonymMatcher : DefaultTask() {
+    @get:InputFiles abstract val sources: ConfigurableFileCollection
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val targetDir = output.get().asFile.resolve("ceui/pixiv/db/synonym").apply { mkdirs() }
+        val roomAnnotations = listOf("Entity", "PrimaryKey", "Embedded", "Relation", "Index")
+        for (source in sources) {
+            check(source.isFile) { "Initialize upstream/pixiv-shaft before building synonym matcher: ${source.name}" }
+            var text = source.readText()
+                .replace(Regex("(?m)^import androidx\\.room\\.[^\\r\\n]*\\r?\\n?"), "")
+                .replace("System.currentTimeMillis()", "org.ptilo.core.domain.currentTimeMillis()")
+            if (source.name == "SynonymMatcher.kt") {
+                val putIfAbsent = "workIndex.putIfAbsent(it, idx)"
+                check(putIfAbsent in text) { "Shaft's SynonymMatcher implementation changed; review putIfAbsent sync filter." }
+                text = text.replace(putIfAbsent, "workIndex.getOrPut(it) { idx }")
+            }
+            for (annotation in roomAnnotations) {
+                text = stripAnnotation(text, annotation)
+            }
+            check("androidx.room" !in text) { "Unstripped Room reference remains in ${source.name}" }
+            check("System.currentTimeMillis" !in text) { "Unreplaced JVM clock call remains in ${source.name}" }
+            val serializable = text.replace(
+                Regex("(?m)^([ \\t]*)(data|enum) class "),
+                "$1@kotlinx.serialization.Serializable\n$1$2 class ",
+            )
+            targetDir.resolve(source.name).writeText("// Generated from upstream/pixiv-shaft. Do not edit.\n$serializable")
+        }
+    }
+
+    private fun stripAnnotation(source: String, name: String): String {
+        val token = "@$name"
+        val sb = StringBuilder(source.length)
+        var i = 0
+        while (i < source.length) {
+            val idx = source.indexOf(token, i)
+            if (idx < 0) {
+                sb.append(source, i, source.length)
+                break
+            }
+            val afterName = idx + token.length
+            val isBoundary = afterName == source.length || (!source[afterName].isLetterOrDigit() && source[afterName] != '_')
+            if (!isBoundary) {
+                sb.append(source, i, afterName)
+                i = afterName
+                continue
+            }
+            sb.append(source, i, idx)
+            var pos = afterName
+            while (pos < source.length && (source[pos] == ' ' || source[pos] == '\t')) {
+                pos++
+            }
+            if (pos < source.length && source[pos] == '(') {
+                var depth = 0
+                var inString = false
+                var escaped = false
+                while (pos < source.length) {
+                    val c = source[pos++]
+                    if (escaped) {
+                        escaped = false
+                    } else if (inString) {
+                        if (c == '\\') escaped = true
+                        else if (c == '"') inString = false
+                    } else {
+                        when (c) {
+                            '"' -> inString = true
+                            '(' -> depth++
+                            ')' -> {
+                                depth--
+                                if (depth == 0) break
+                            }
+                        }
+                    }
+                }
+            }
+            while (pos < source.length && (source[pos] == ' ' || source[pos] == '\t')) {
+                pos++
+            }
+            val lineStart = sb.lastIndexOf('\n').let { if (it < 0) 0 else it + 1 }
+            val prefixBlank = sb.substring(lineStart).isBlank()
+            val atLineEnd = pos >= source.length || source[pos] == '\r' || source[pos] == '\n'
+            if (prefixBlank && atLineEnd) {
+                sb.setLength(lineStart)
+                if (pos < source.length && source[pos] == '\r') pos++
+                if (pos < source.length && source[pos] == '\n') pos++
+            }
+            i = pos
+        }
+        return sb.toString()
+    }
+}
+
+val syncShaftSynonymMatcher = tasks.register<SyncShaftSynonymMatcher>("syncShaftSynonymMatcher") {
+    val synonymDir = shaftKotlinRoot.dir("pixiv/db/synonym")
+    sources.from(
+        synonymDir.file("SynonymMatcher.kt"),
+        synonymDir.file("SynonymTargetEntity.kt"),
+        synonymDir.file("SynonymTagEntity.kt"),
+        synonymDir.file("TargetWithSynonyms.kt"),
+    )
+    output.set(layout.buildDirectory.dir("generated/shaft-synonym/kotlin"))
+}
+
 kotlin {
     android {
         namespace = "org.ptilo.core.domain"
@@ -170,6 +298,8 @@ kotlin {
 
     sourceSets {
         commonMain.get().kotlin.srcDir(syncShaftSearch)
+        commonMain.get().kotlin.srcDir(syncShaftClipRanges)
+        commonMain.get().kotlin.srcDir(syncShaftSynonymMatcher)
         val androidJvmMain by creating {
             dependsOn(commonMain.get())
             kotlin.srcDir(syncShaftDownloadNaming)
