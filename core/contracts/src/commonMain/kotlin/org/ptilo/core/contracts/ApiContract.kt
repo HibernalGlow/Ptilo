@@ -289,7 +289,12 @@ data class IllustCommentDto(
     val date: String,
     val userId: Long,
     val userName: String,
-    val userAvatarUrl: String = ""
+    val userAvatarUrl: String = "",
+    val parentCommentId: Long? = null,
+    val hasReplies: Boolean = false,
+    val replyCount: Int = 0,
+    val stampId: Long? = null,
+    val stampUrl: String? = null
 )
 
 @Serializable
