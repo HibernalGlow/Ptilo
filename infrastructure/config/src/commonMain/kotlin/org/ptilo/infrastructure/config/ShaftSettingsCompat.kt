@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -502,6 +503,7 @@ object ShaftSettingsCompat {
                 searchPresets = extObj["searchPresets"]?.let { el ->
                     runCatching { json.decodeFromJsonElement(ListSerializer(SearchPreset.serializer()), el) }.getOrNull()
                 } ?: emptyList(),
+                lastLocalRankingPresetId = extObj["lastLocalRankingPresetId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
             ),
             translation = TranslationSettings(
                 aiTranslateEnabled = sanitized["aiTranslateEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
@@ -944,6 +946,7 @@ object ShaftSettingsCompat {
                     put("searchHistory", buildJsonArray { settings.searchHistory.take(24).forEach { add(JsonPrimitive(it)) } })
                     put("pinnedSearches", buildJsonArray { settings.pinnedSearches.take(16).forEach { add(JsonPrimitive(it)) } })
                     put("searchPresets", json.encodeToJsonElement(ListSerializer(SearchPreset.serializer()), settings.searchPresets.take(30)))
+                    settings.search.lastLocalRankingPresetId?.takeIf { it.isNotBlank() }?.let { put("lastLocalRankingPresetId", it) }
                     put("predictiveBackEnabled", settings.predictiveBackEnabled)
                     put("confirmExitEnabled", settings.confirmExitEnabled)
                     put("specialPanelBubblesEnabled", settings.navigation.specialPanelBubblesEnabled)

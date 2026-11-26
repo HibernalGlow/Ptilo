@@ -14,7 +14,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.utils.OS
@@ -40,7 +43,7 @@ import org.ptilo.core.domain.currentTimeMillis
 @Stable
 class PtiloFeedProgressController(
     val streamKey: String,
-    var items: List<IllustSummaryDto>,
+    items: List<IllustSummaryDto>,
     var onRequestMore: (() -> Unit)?,
     scrollToIndex: suspend (index: Int, offsetRatio: Float) -> Unit,
     val repository: FeedProgressRepository?,
@@ -51,14 +54,23 @@ class PtiloFeedProgressController(
     val currentDeviceLabel: String = defaultFeedDeviceLabel(),
     scrollerInitiallyBound: Boolean = true
 ) {
+    var isScrollerBound: Boolean = scrollerInitiallyBound
+        private set
+
+    private val readiness = MutableStateFlow(items.isNotEmpty() to scrollerInitiallyBound)
+
+    var items: List<IllustSummaryDto> = items
+        set(value) {
+            field = value
+            readiness.value = value.isNotEmpty() to isScrollerBound
+        }
+
     var scrollToIndex: suspend (index: Int, offsetRatio: Float) -> Unit = scrollToIndex
         set(value) {
             field = value
             isScrollerBound = true
+            readiness.value = items.isNotEmpty() to true
         }
-
-    var isScrollerBound: Boolean = scrollerInitiallyBound
-        private set
 
     fun bindScroller(scroller: suspend (index: Int, offsetRatio: Float) -> Unit) {
         scrollToIndex = scroller
@@ -201,10 +213,10 @@ class PtiloFeedProgressController(
         locatingJob = coroutineScope.launch {
             try {
                 // 本地热榜等异步列表在打开初期可能尚未载入首屏数据或尚未挂载列表状态，等待其就绪再定位
-                var readyWaitMs = 0
-                while ((items.isEmpty() || !isScrollerBound) && readyWaitMs < 4000) {
-                    delay(50)
-                    readyWaitMs += 50
+                if (items.isEmpty() || !isScrollerBound) {
+                    withTimeoutOrNull(4_000) {
+                        readiness.first { (hasItems, bound) -> hasItems && bound }
+                    }
                 }
                 if (items.isEmpty()) {
                     isLocating = false

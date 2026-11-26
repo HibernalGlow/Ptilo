@@ -32,6 +32,7 @@ data class SearchSettings(
     val searchHistory: List<String> = emptyList(),
     val pinnedSearches: List<String> = emptyList(),
     val searchPresets: List<SearchPreset> = emptyList(),
+    val lastLocalRankingPresetId: String? = null,
     val collectionConditions: PresetCollectionConditions = PresetCollectionConditions(),
     val hideSearchObstruction: Boolean = false,
 )

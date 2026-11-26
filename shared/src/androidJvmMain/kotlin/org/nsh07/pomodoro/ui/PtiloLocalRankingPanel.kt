@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,30 +53,36 @@ internal fun PtiloLocalRankingContent(
     modifier: Modifier = Modifier
 ) {
     var editingPreset by remember { mutableStateOf<SearchPreset?>(null) }
-    val selectedRankingPreset = remember(
-        settings.searchPresets,
-        selectedPresetId,
-        presetCollection?.active?.id,
-        presetCollection?.summaries
-    ) {
+    val selectedRankingPreset = remember(settings.searchPresets, selectedPresetId) {
         resolveRankingPreset(
             presets = settings.searchPresets,
-            selectedId = selectedPresetId,
-            activeId = presetCollection?.active?.id,
-            summaries = presetCollection?.summaries.orEmpty()
+            selectedId = selectedPresetId
         )
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (selectedRankingPreset == null) {
-            ExpressiveEmptyCard(
+        when {
+            settings.searchPresets.isEmpty() -> ExpressiveEmptyCard(
                 title = "还没有搜索预设",
                 subtitle = "在「搜索」中输入关键词并保存为预设，即可在此持续采集并查看本地热度榜。",
                 actionLabel = if (onGoToSearch != null) "前往搜索" else null,
                 onAction = { onGoToSearch?.invoke() }
             )
-        } else {
-            Column(Modifier.fillMaxSize()) {
+            selectedRankingPreset == null -> PtiloLocalRankingPresetSelector(
+                presets = settings.searchPresets,
+                lastPresetId = settings.search.lastLocalRankingPresetId,
+                activeSearchPresetId = presetCollection?.active?.id,
+                summaries = presetCollection?.summaries.orEmpty(),
+                windowTier = windowTier,
+                isPremium = isPremium,
+                canOverwriteWithCurrent = canOverwriteWithCurrent,
+                bottomPadding = bottomPadding,
+                onSelectPreset = { onSelectPresetId(it.id) },
+                onEditPreset = { editingPreset = it },
+                onOverwritePreset = onOverwritePresetWithCurrent,
+                onPopOutToBubble = onPopOutToBubble
+            )
+            else -> Column(Modifier.fillMaxSize()) {
                 LocalRankingPresetStrip(
                     presets = settings.searchPresets,
                     selectedPreset = selectedRankingPreset,
@@ -89,20 +96,22 @@ internal fun PtiloLocalRankingContent(
                     onPopOutToBubble = onPopOutToBubble
                 )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    PresetRankingHost(
-                        preset = selectedRankingPreset,
-                        accountId = presetCollection?.accountId,
-                        settings = settings,
-                        windowTier = windowTier,
-                        selectedId = selectedId,
-                        bottomPadding = bottomPadding,
-                        conditions = settings.search.collectionConditions,
-                        onSelectIllust = onSelectIllust,
-                        onQuickDownload = onQuickDownload,
-                        onConfigure = { config, conditions ->
-                            presetCollection?.configure?.invoke(selectedRankingPreset.id, config, conditions)
-                        }
-                    )
+                    key(selectedRankingPreset.id) {
+                        PresetRankingHost(
+                            preset = selectedRankingPreset,
+                            accountId = presetCollection?.accountId,
+                            settings = settings,
+                            windowTier = windowTier,
+                            selectedId = selectedId,
+                            bottomPadding = bottomPadding,
+                            conditions = settings.search.collectionConditions,
+                            onSelectIllust = onSelectIllust,
+                            onQuickDownload = onQuickDownload,
+                            onConfigure = { config, conditions ->
+                                presetCollection?.configure?.invoke(selectedRankingPreset.id, config, conditions)
+                            }
+                        )
+                    }
                 }
             }
         }

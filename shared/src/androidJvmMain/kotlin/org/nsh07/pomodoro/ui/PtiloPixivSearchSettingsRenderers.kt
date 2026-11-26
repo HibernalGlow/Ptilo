@@ -458,7 +458,10 @@ internal fun pixivSearchDelegate(
         if (session.query.isNotBlank()) session.submit()
     },
     onQueryChange = session::updateQuery,
-    onSearch = { session.submit(it) },
+    onSearch = {
+        session.activePresetId = null
+        session.submit(it)
+    },
     onSearchFavoriteTags = { tags ->
         if (session.mode == 1) session.mode = 0 // Tags search artworks, not artist names.
         session.activePresetId = null

@@ -259,17 +259,22 @@ internal fun updateSearchPreset(
     )
 }
 
-/** 决定常驻「本地热度榜」当前展示的预设：显式选中 > 当前激活预设 > 首个已采集预设 > 首个预设。 */
+/**
+ * 解析当前已确认展示的本地热度榜预设：
+ * 仅解析用户显式选中的预设（仍在预设列表中时返回）；未选或已删除时返回 null，
+ * 进入本地榜时等待用户先选好预设，不再自动落回首个预设并触发进度恢复。
+ */
 internal fun resolveRankingPreset(
     presets: List<SearchPreset>,
-    selectedId: String?,
-    activeId: String?,
-    summaries: Map<String, PresetRankTotals>
-): SearchPreset? =
-    selectedId?.let { id -> presets.firstOrNull { it.id == id } }
-        ?: activeId?.let { id -> presets.firstOrNull { it.id == id } }
-        ?: presets.firstOrNull { it.id in summaries }
-        ?: presets.firstOrNull()
+    selectedId: String?
+): SearchPreset? = selectedId?.let { id -> presets.firstOrNull { it.id == id } }
+
+internal fun withLastLocalRankingPreset(settings: PtiloSettings, presetId: String?): PtiloSettings? =
+    if (presetId != null && settings.search.lastLocalRankingPresetId != presetId) {
+        settings.copy(search = settings.search.copy(lastLocalRankingPresetId = presetId))
+    } else {
+        null
+    }
 
 /** Only a successful matching first page is a valid baseline (never appended or stale results). */
 internal data class SearchPresetFirstPage(
@@ -342,7 +347,12 @@ internal fun updateSearchPresetInSettings(
 }
 
 internal fun deleteSearchPresetFromSettings(settings: PtiloSettings, presetId: String): PtiloSettings =
-    settings.copy(search = settings.search.copy(searchPresets = settings.searchPresets.filterNot { it.id == presetId }))
+    settings.copy(
+        search = settings.search.copy(
+            searchPresets = settings.searchPresets.filterNot { it.id == presetId },
+            lastLocalRankingPresetId = settings.search.lastLocalRankingPresetId.takeUnless { it == presetId }
+        )
+    )
 
 internal fun toggleSearchPresetAutoCheckInSettings(settings: PtiloSettings, presetId: String): PtiloSettings =
     settings.copy(

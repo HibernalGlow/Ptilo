@@ -262,7 +262,7 @@ internal fun SearchPresetPickerSheet(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PresetPickerListItem(
+internal fun PresetPickerListItem(
     preset: SearchPreset,
     index: Int,
     totalCount: Int,
@@ -275,6 +275,8 @@ private fun PresetPickerListItem(
     onEdit: (() -> Unit)?,
     onToggleAutoCheck: (() -> Unit)?,
     onDelete: (() -> Unit)?,
+    badgeLabel: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     val provider = LocalExpressiveShapeProvider.current
     val badgeShape = if (provider.isRoleEnabled(ExpressiveShapeRole.FEATURE_BADGE)) {
@@ -293,6 +295,7 @@ private fun PresetPickerListItem(
 
     SegmentedListItem(
         onClick = onSelect,
+        modifier = modifier,
         leadingContent = {
             Box(
                 contentAlignment = Alignment.Center,
@@ -333,6 +336,17 @@ private fun PresetPickerListItem(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                if (!badgeLabel.isNullOrBlank()) {
+                    Surface(shape = CircleShape, color = colorScheme.secondaryContainer) {
+                        Text(
+                            text = badgeLabel,
+                            style = typography.labelSmall,
+                            color = colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
                 if (unread > 0) {
                     Surface(shape = CircleShape, color = colorScheme.primary) {
                         Text(
