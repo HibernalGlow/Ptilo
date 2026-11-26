@@ -50,6 +50,7 @@ import tomato.shared.generated.resources.palette
 import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.view_day
+import org.nsh07.pomodoro.ui.quickreview.stack.StackReviewPlaygroundPane
 import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
 
@@ -65,6 +66,7 @@ internal enum class PtiloSettingSection(
     READER(Res.drawable.bolt),
     BROWSE(Res.drawable.bookmark),
     QUICK_REVIEW(Res.drawable.refresh),
+    STACK_REVIEW_LAB(Res.drawable.view_day),
     AI_TRANSLATE(Res.drawable.bolt),
     MUTE(Res.drawable.gavel),
     BACKUP(Res.drawable.backup),
@@ -81,6 +83,7 @@ internal enum class PtiloSettingSection(
         READER -> "阅读器与操作"
         BROWSE -> "浏览与过滤"
         QUICK_REVIEW -> "快速回顾"
+        STACK_REVIEW_LAB -> "卡片栈回顾原型"
         AI_TRANSLATE -> "翻译与 AI"
         MUTE -> s.catMuteTitle
         BACKUP -> "同步与备份"
@@ -98,6 +101,7 @@ internal enum class PtiloSettingSection(
         READER -> "多图查看引擎、阅读方向、九宫格/轮盘操作绑定与小说阅读器"
         BROWSE -> "足迹历史、私密收藏与关注、已收藏过滤、瀑布流进度记忆、小说字数与评论过滤"
         QUICK_REVIEW -> "浏览布局、作品来源、已读过滤、批次数量与已读记录重置"
+        STACK_REVIEW_LAB -> "StackReviewEngine 卡片栈交互原型测试与物理参数自定义"
         AI_TRANSLATE -> "漫画/小说云端翻译、AI 标签识别规则与就地过滤"
         MUTE -> s.catMuteSub
         BACKUP -> "WebDAV / GitHub 仓库云同步、ZIP 打包导出与恢复"
@@ -151,6 +155,7 @@ private val SETTING_SEARCH_INDEX = listOf(
     // SettingSearchEntry("操作绑定与九宫格轮盘", "默认/右手/左手预设、键盘鼠标触摸热区与快捷轮盘编辑", "binding keymap radial wheel 操作绑定 快捷键 九宫格 轮盘 预设", PtiloSettingSection.READER, 4),
     SettingSearchEntry("小说阅读器字号、行距与导出", "正文字号、行距倍数、默认导出格式与直达阅读器", "novel reader font line spacing export epub txt md 小说 阅读器 字号 行距 导出", PtiloSettingSection.READER, 4),
     SettingSearchEntry("快速回顾", "关注动态未看图片、收藏、历史、每批数量与已读记录重置", "quick review following unread 动态 积压 未读 来源 回顾 数量", PtiloSettingSection.QUICK_REVIEW, 0),
+    SettingSearchEntry("卡片栈回顾原型（测试实验室）", "StackReviewEngine 堆叠拖拽、双阈值切卡/多卡展开与物理参数自定义", "stack review prototype lab 卡片栈 回顾 原型 测试 拖拽 展开 物理 参数 实验室", PtiloSettingSection.STACK_REVIEW_LAB, 0),
     SettingSearchEntry("足迹记录与私密收藏", "记录足迹历史、默认私密收藏/关注与取消收藏", "history bookmark star private 足迹 历史 收藏 私密 关注 取消", PtiloSettingSection.BROWSE, 0),
     SettingSearchEntry("收藏后自动插入相关推荐", "在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方并同步推荐历史", "showRelatedWhenStar related star bookmark 相关推荐 关联推荐 收藏 插入", PtiloSettingSection.BROWSE, 2),
     SettingSearchEntry("已收藏作品过滤与自动加载", "榜单、推荐流与搜索结果中过滤已收藏作品，及推荐页自动向下加载", "filter bookmark star auto load 过滤 收藏 榜单 推荐 搜索 自动加载", PtiloSettingSection.BROWSE, 8),
@@ -494,6 +499,12 @@ fun PtiloSettingsScreen(
                         bottomPadding = bottomPadding,
                         onBack = compactBack,
                         onUpdateSettings = onUpdateSettings
+                    )
+
+                    PtiloSettingSection.STACK_REVIEW_LAB -> StackReviewPlaygroundPane(
+                        bottomPadding = bottomPadding,
+                        onBack = compactBack,
+                        initialJumpItemIndex = pendingJumpIndex
                     )
 
                     PtiloSettingSection.AI_TRANSLATE -> PtiloAiAndTranslateSettingsPane(
