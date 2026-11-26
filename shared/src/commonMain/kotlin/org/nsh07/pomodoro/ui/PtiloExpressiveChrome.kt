@@ -119,7 +119,7 @@ fun PtiloExpressiveIconAction(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    val resolvedRole = morphRole ?: ExpressiveShapeRole.FEATURE_BADGE
+    val resolvedRole = morphRole?.takeIf { provider.isRoleEnabled(it) }
 
     val cornerDp by animateDpAsState(
         targetValue = when {

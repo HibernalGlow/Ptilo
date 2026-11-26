@@ -47,8 +47,8 @@ import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.info
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.palette
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
+import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.view_day
 import org.nsh07.pomodoro.ui.quickreview.stack.StackReviewPlaygroundPane
 import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
@@ -292,7 +292,7 @@ fun PtiloSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            painterResource(Res.drawable.query_stats),
+                            painterResource(Res.drawable.search),
                             contentDescription = null,
                             tint = colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)

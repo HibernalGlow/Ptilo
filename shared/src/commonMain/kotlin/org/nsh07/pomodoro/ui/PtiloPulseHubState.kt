@@ -21,7 +21,7 @@ import org.ptilo.core.domain.currentTimeMillis
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.monitoring
-import tomato.shared.generated.resources.query_stats
+import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.view_day
 
 enum class PulseHubCardKind {
@@ -254,7 +254,7 @@ internal fun rememberPtiloPulseHubHost(
                         compactLabel = compact,
                         detailText = detail,
                         actionLabel = "打开搜索",
-                        icon = Res.drawable.query_stats,
+                        icon = Res.drawable.search,
                         onPrimaryAction = onOpenPresets
                     )
                 )

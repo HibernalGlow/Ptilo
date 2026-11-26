@@ -155,17 +155,17 @@ fun LazyListScope.tomatoAdvancedThemeSection(
             leadingContent = { Icon(painterResource(Res.drawable.contrast), contentDescription = null) },
             content = { Text("视觉对比度") },
             supportingContent = {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    contrastPresets.forEachIndexed { idx, (value, label) ->
-                        val selected = kotlin.math.abs(settings.themeContrastLevel - value) < 0.2f
-                        SegmentedButton(
-                            selected = selected,
-                            onClick = { onUpdateSettings(settings.copy(appearance = settings.appearance.copy(themeContrastLevel = value))) },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = contrastPresets.size),
-                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
-                    }
-                }
+                PtiloConnectedTabGroup(
+                    items = contrastPresets,
+                    selectedItem = contrastPresets.minByOrNull { kotlin.math.abs(settings.themeContrastLevel - it.first) } ?: contrastPresets.first(),
+                    label = { it.second },
+                    onSelect = { (value, _) ->
+                        onUpdateSettings(settings.copy(appearance = settings.appearance.copy(themeContrastLevel = value)))
+                    },
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                )
             },
             colors = listItemColors,
             shapes = segmentedListItemShapes(2, 3)

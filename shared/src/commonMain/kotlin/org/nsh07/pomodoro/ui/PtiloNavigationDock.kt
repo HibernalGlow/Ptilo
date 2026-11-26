@@ -33,12 +33,15 @@ import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.grid_view
+import tomato.shared.generated.resources.leaderboard
+import tomato.shared.generated.resources.leaderboard_filled
 import tomato.shared.generated.resources.monitoring
+import tomato.shared.generated.resources.monitoring_filled
 import tomato.shared.generated.resources.person
 import tomato.shared.generated.resources.person_filled
 import tomato.shared.generated.resources.play
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.recommend
+import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.settings_filled
 import tomato.shared.generated.resources.view_day
@@ -49,14 +52,14 @@ enum class PtiloTab(
 ) {
     RECOMMEND(Res.drawable.recommend),
     DISCOVER(Res.drawable.grid_view),
-    RANKING(Res.drawable.monitoring),
+    RANKING(Res.drawable.leaderboard, Res.drawable.leaderboard_filled),
     FOLLOWING(Res.drawable.view_day),
     ME(Res.drawable.person, Res.drawable.person_filled),
-    SEARCH(Res.drawable.query_stats),
+    SEARCH(Res.drawable.search),
     LIBRARY(Res.drawable.favorite),
     QUICK_REVIEW(Res.drawable.play),
     DOWNLOADS(Res.drawable.download),
-    STATS(Res.drawable.monitoring),
+    STATS(Res.drawable.monitoring, Res.drawable.monitoring_filled),
     SETTINGS(Res.drawable.settings, Res.drawable.settings_filled);
 
     fun label(s: PtiloStrings): String = when (this) {

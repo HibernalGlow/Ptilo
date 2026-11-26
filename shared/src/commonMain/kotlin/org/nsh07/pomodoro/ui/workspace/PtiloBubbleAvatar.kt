@@ -38,8 +38,8 @@ import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.mobile_text
 import tomato.shared.generated.resources.play
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.recommend
+import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.view_day
 
@@ -74,6 +74,20 @@ internal fun BubbleItemTile(
             ) {
                 Text(
                     text = "${(workspace.novelProgress * 100).toInt().coerceIn(0, 100)}%",
+                    style = typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+        } else if (workspace.kind == WorkspaceKind.NOVEL_SERIES) {
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.primary,
+                contentColor = colorScheme.onPrimary,
+                modifier = Modifier.align(Alignment.BottomEnd)
+            ) {
+                Text(
+                    text = if (workspace.novelSeriesChapterCount > 0) "${workspace.novelSeriesChapterCount}章" else "系",
                     style = typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
@@ -132,10 +146,12 @@ internal fun BubbleAvatarImage(
     sizeDp: Dp
 ) {
     val isNovel = workspace.kind == WorkspaceKind.NOVEL
+    val isNovelSeries = workspace.kind == WorkspaceKind.NOVEL_SERIES
     val isSpecial = workspace.kind == WorkspaceKind.SPECIAL_PANEL
     val cornerRadius by animateDpAsState(
         targetValue = when {
             isNovel -> 10.dp
+            isNovelSeries -> 12.dp
             selected -> 14.dp
             else -> sizeDp / 2
         }
@@ -153,6 +169,7 @@ internal fun BubbleAvatarImage(
     val borderColor by animateColorAsState(
         targetValue = when {
             selected && isNovel -> colorScheme.tertiary
+            selected && isNovelSeries -> colorScheme.primary
             selected && isSpecial -> colorScheme.secondary
             selected -> colorScheme.primary
             else -> colorScheme.surfaceContainerLowest
@@ -166,6 +183,7 @@ internal fun BubbleAvatarImage(
             shape = shape,
             color = when {
                 isNovel -> colorScheme.tertiaryContainer
+                isNovelSeries -> colorScheme.primaryContainer
                 isSpecial -> colorScheme.secondaryContainer
                 else -> colorScheme.primaryContainer
             },
@@ -176,7 +194,7 @@ internal fun BubbleAvatarImage(
                 val iconRes = when (workspace.specialPanelKind) {
                     SpecialPanelKind.RECOMMENDED_ARTISTS -> Res.drawable.recommend
                     SpecialPanelKind.QUICK_REVIEW -> Res.drawable.play
-                    SpecialPanelKind.SEARCH -> Res.drawable.query_stats
+                    SpecialPanelKind.SEARCH -> Res.drawable.search
                     SpecialPanelKind.LOCAL_RANKING -> Res.drawable.view_day
                     SpecialPanelKind.SETTINGS -> Res.drawable.settings
                     null -> Res.drawable.recommend
@@ -189,10 +207,11 @@ internal fun BubbleAvatarImage(
                         modifier = Modifier.size(sizeDp * 0.5f)
                     )
                 }
-            } else if (isNovel) {
-                if (workspace.novelCoverUrl.isNotBlank()) {
+            } else if (isNovel || isNovelSeries) {
+                val cover = if (isNovelSeries) workspace.novelSeriesCoverUrl else workspace.novelCoverUrl
+                if (cover.isNotBlank()) {
                     PtiloAsyncImage(
-                        url = workspace.novelCoverUrl,
+                        url = cover,
                         settings = settings,
                         contentDescription = workspace.displayTitle,
                         contentScale = ContentScale.Crop,
@@ -203,7 +222,7 @@ internal fun BubbleAvatarImage(
                         Icon(
                             painter = painterResource(Res.drawable.mobile_text),
                             contentDescription = workspace.displayTitle,
-                            tint = colorScheme.onTertiaryContainer,
+                            tint = if (isNovelSeries) colorScheme.onPrimaryContainer else colorScheme.onTertiaryContainer,
                             modifier = Modifier.size(sizeDp * 0.48f)
                         )
                     }

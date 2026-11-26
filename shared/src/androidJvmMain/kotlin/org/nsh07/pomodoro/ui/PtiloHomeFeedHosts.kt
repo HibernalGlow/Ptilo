@@ -51,13 +51,22 @@ internal fun PtiloHomeTabContent(
 ) {
     val tabStateHolder = rememberSaveableStateHolder()
     val motion = motionScheme
+    val strings = LocalPtiloStrings.current
     Box(modifier) {
         AnimatedContent(
             targetState = activeTab,
             transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec()) }
         ) { tab ->
             CompositionLocalProvider(LocalPtiloSharedVisibilityScope provides this@AnimatedContent) {
-                tabStateHolder.SaveableStateProvider(key = tab.name) { content(tab) }
+                tabStateHolder.SaveableStateProvider(key = tab.name) {
+                    PtiloFeatureIsolator(
+                        featureId = "tab:${tab.name}",
+                        featureTitle = tab.label(strings),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        content(tab)
+                    }
+                }
             }
         }
     }
@@ -66,11 +75,12 @@ internal fun PtiloHomeTabContent(
 /** Keep the shelves and their requests above the tab transition, scoped to the active account. */
 @Composable
 internal fun rememberDiscoverShelfState(pixivUseCases: PixivUseCases, accountId: Long?): PtiloDiscoverShelfState {
-    val scope = rememberCoroutineScope()
-    val shelfScope = remember(scope, pixivUseCases, accountId) {
-        CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
-    }
-    DisposableEffect(shelfScope) { onDispose { shelfScope.cancel() } }
+    val shelfScope = rememberPtiloSafeScope(
+        featureId = "tab:DISCOVER",
+        featureTitle = "发现",
+        pixivUseCases,
+        accountId
+    )
     return remember(pixivUseCases, shelfScope) { PtiloDiscoverShelfState(shelfScope, pixivUseCases) }
 }
 

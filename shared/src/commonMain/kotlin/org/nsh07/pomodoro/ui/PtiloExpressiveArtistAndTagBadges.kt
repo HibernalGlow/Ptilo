@@ -63,6 +63,8 @@ internal fun PtiloArtistIdentityRow(
     overlay: Boolean = false,
     textStyle: TextStyle = typography.bodySmall,
     statusOverride: ArtistStatusSnapshot? = null,
+    trailingMeta: String? = null,
+    compact: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
     val status = statusOverride ?: rememberArtistStatus(authorId)
@@ -105,8 +107,16 @@ internal fun PtiloArtistIdentityRow(
     val hasTonalContainer = status.state == ArtistRelationshipState.FOLLOWED ||
         status.state == ArtistRelationshipState.BLOCKED_OR_HAS_BLOCKED_WORKS
 
-    val horizontalPad = if (hasTonalContainer) 6.dp else 0.dp
-    val verticalPad = if (hasTonalContainer) 2.5.dp else 2.dp
+    val horizontalPad = when {
+        hasTonalContainer && compact -> 4.dp
+        hasTonalContainer -> 6.dp
+        else -> 0.dp
+    }
+    val verticalPad = when {
+        hasTonalContainer && compact -> 1.5.dp
+        hasTonalContainer -> 2.5.dp
+        else -> 2.dp
+    }
 
     Surface(
         shape = containerShape,
@@ -117,10 +127,10 @@ internal fun PtiloArtistIdentityRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
             modifier = Modifier.padding(
-                start = if (hasTonalContainer && showAvatar) 3.dp else horizontalPad,
-                end = if (hasTonalContainer) 8.dp else 4.dp,
+                start = if (hasTonalContainer && showAvatar) (if (compact) 2.dp else 3.dp) else horizontalPad,
+                end = if (hasTonalContainer) (if (compact) 6.dp else 8.dp) else 4.dp,
                 top = verticalPad,
                 bottom = verticalPad
             )
@@ -136,27 +146,38 @@ internal fun PtiloArtistIdentityRow(
                     authorId = authorId
                 )
             }
-            if (displayText.isNotEmpty()) {
+            if (displayText.isNotEmpty() || !trailingMeta.isNullOrEmpty()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
-                    Text(
-                        text = displayText,
-                        style = textStyle.copy(
-                            fontWeight = when (status.state) {
-                                ArtistRelationshipState.FOLLOWED -> FontWeight.Medium
-                                ArtistRelationshipState.HAS_BOOKMARKED_WORKS -> FontWeight.Medium
-                                else -> textStyle.fontWeight
-                            },
-                            textDecoration = if (status.isArtistMuted) TextDecoration.LineThrough else null
-                        ),
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
+                    if (displayText.isNotEmpty()) {
+                        Text(
+                            text = displayText,
+                            style = textStyle.copy(
+                                fontWeight = when (status.state) {
+                                    ArtistRelationshipState.FOLLOWED -> FontWeight.Medium
+                                    ArtistRelationshipState.HAS_BOOKMARKED_WORKS -> FontWeight.Medium
+                                    else -> textStyle.fontWeight
+                                },
+                                textDecoration = if (status.isArtistMuted) TextDecoration.LineThrough else null
+                            ),
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                    if (!trailingMeta.isNullOrEmpty()) {
+                        Text(
+                            text = if (displayText.isNotEmpty()) "· $trailingMeta" else trailingMeta,
+                            style = textStyle,
+                            color = textColor.copy(alpha = 0.86f),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                     if (status.state == ArtistRelationshipState.HAS_BOOKMARKED_WORKS) {
                         Icon(
                             painter = painterResource(Res.drawable.favorite),

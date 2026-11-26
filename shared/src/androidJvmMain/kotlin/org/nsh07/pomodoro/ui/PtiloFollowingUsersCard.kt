@@ -29,7 +29,7 @@ import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.clear
-import tomato.shared.generated.resources.query_stats
+import tomato.shared.generated.resources.search
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -210,16 +210,17 @@ internal fun FollowingUserPreviewCard(
 
 @Composable
 internal fun FollowingFilterRow(selectedTab: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    SingleChoiceSegmentedButtonRow(modifier = modifier) {
-        listOf("全部", "公开关注", "私密关注").forEachIndexed { idx, label ->
-            SegmentedButton(
-                selected = selectedTab == idx,
-                onClick = { onSelect(idx) },
-                shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3),
-                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            )
-        }
-    }
+    val options = listOf(0 to "全部", 1 to "公开关注", 2 to "私密关注")
+    PtiloConnectedTabGroup(
+        items = options.map { it.first },
+        selectedItem = selectedTab,
+        label = { idx -> options.firstOrNull { it.first == idx }?.second ?: "" },
+        onSelect = onSelect,
+        fillWidth = true,
+        compact = true,
+        wrapWhenNarrow = true,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -230,7 +231,7 @@ internal fun FollowingSearchCapsule(searchQuery: String, onQueryChange: (String)
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(painterResource(Res.drawable.query_stats), contentDescription = null, tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            Icon(painterResource(Res.drawable.search), contentDescription = null, tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
             TextField(
                 value = searchQuery,
                 onValueChange = onQueryChange,

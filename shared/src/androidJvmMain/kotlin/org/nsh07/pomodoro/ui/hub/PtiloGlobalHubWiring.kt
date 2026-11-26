@@ -17,8 +17,8 @@ import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.play
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
+import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.settings
 
 /**
@@ -41,7 +41,7 @@ internal fun RegisterMainTabHubActions(
             when (activeTab) {
                 PtiloTab.RECOMMEND, PtiloTab.DISCOVER, PtiloTab.RANKING, PtiloTab.FOLLOWING, PtiloTab.LIBRARY -> {
                     add(PtiloGlobalHubAction("ctx_refresh", "刷新当前页", Res.drawable.refresh, isPrimary = true, onClick = onRefreshCurrent))
-                    add(PtiloGlobalHubAction("ctx_search", "搜索作品", Res.drawable.query_stats, onClick = onOpenSearch))
+                    add(PtiloGlobalHubAction("ctx_search", "搜索作品", Res.drawable.search, onClick = onOpenSearch))
                     add(PtiloGlobalHubAction("ctx_review", "快速回顾", Res.drawable.play, onClick = onOpenQuickReview))
                 }
                 PtiloTab.SEARCH -> {
@@ -50,10 +50,10 @@ internal fun RegisterMainTabHubActions(
                 }
                 PtiloTab.DOWNLOADS -> {
                     add(PtiloGlobalHubAction("ctx_refresh_dl", "刷新下载", Res.drawable.refresh, isPrimary = true, onClick = onRefreshCurrent))
-                    add(PtiloGlobalHubAction("ctx_search", "搜索作品", Res.drawable.query_stats, onClick = onOpenSearch))
+                    add(PtiloGlobalHubAction("ctx_search", "搜索作品", Res.drawable.search, onClick = onOpenSearch))
                 }
                 else -> {
-                    add(PtiloGlobalHubAction("ctx_search", "搜索作品", Res.drawable.query_stats, onClick = onOpenSearch))
+                    add(PtiloGlobalHubAction("ctx_search", "搜索作品", Res.drawable.search, onClick = onOpenSearch))
                     add(PtiloGlobalHubAction("ctx_review", "快速回顾", Res.drawable.play, onClick = onOpenQuickReview))
                 }
             }

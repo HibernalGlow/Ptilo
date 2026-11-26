@@ -38,7 +38,7 @@ import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.pfp
 import tomato.shared.generated.resources.play
-import tomato.shared.generated.resources.query_stats
+import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.settings_filled
 
@@ -241,52 +241,58 @@ fun PtiloMainTopBar(
                 groupKey = "topbar_search_icon",
                 index = 0
             )
-            Surface(
-                onClick = onOpenSearchPage,
-                shape = shapes.large,
-                color = colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.32f)),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(42.dp)
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
             ) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(start = 8.dp, end = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    onClick = onOpenSearchPage,
+                    shape = shapes.large,
+                    color = colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.32f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (!isPhone) Modifier.widthIn(max = 540.dp) else Modifier)
+                        .height(42.dp)
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(if (provider.settings.shapeApplyMediaAccents) searchIconShape else RoundedCornerShape(10.dp))
-                            .background(colorScheme.primaryContainer.copy(alpha = 0.62f))
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(start = 8.dp, end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.query_stats),
-                            contentDescription = "搜索",
-                            tint = colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Text(
-                        text = searchQuery.ifBlank { "搜索插画 / 画师 / 标签..." },
-                        style = typography.bodyMedium,
-                        color = if (searchQuery.isBlank()) colorScheme.onSurfaceVariant else colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = { onSearchQueryChange("") },
-                            modifier = Modifier.size(24.dp)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(if (provider.settings.shapeApplyMediaAccents) searchIconShape else RoundedCornerShape(10.dp))
+                                .background(colorScheme.primaryContainer.copy(alpha = 0.62f))
                         ) {
                             Icon(
-                                painterResource(Res.drawable.clear),
-                                contentDescription = "清除",
-                                modifier = Modifier.size(14.dp)
+                                painter = painterResource(Res.drawable.search),
+                                contentDescription = "搜索",
+                                tint = colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(16.dp)
                             )
+                        }
+                        Text(
+                            text = searchQuery.ifBlank { "搜索插画 / 画师 / 标签..." },
+                            style = typography.bodyMedium,
+                            color = if (searchQuery.isBlank()) colorScheme.onSurfaceVariant else colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { onSearchQueryChange("") },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    painterResource(Res.drawable.clear),
+                                    contentDescription = "清除",
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -294,7 +300,7 @@ fun PtiloMainTopBar(
         } else {
             if (collapseSearchToButton) {
                 PtiloExpressiveIconAction(
-                    icon = Res.drawable.query_stats,
+                    icon = Res.drawable.search,
                     contentDescription = "搜索",
                     tooltipText = "搜索",
                     onClick = onOpenSearchPage,
