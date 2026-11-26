@@ -23,9 +23,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.PtiloConnectedTabGroup
 import org.ptilo.core.domain.mirror.BookmarkFilter
 import org.ptilo.core.domain.mirror.BookmarkMirrorState
 import org.ptilo.core.domain.mirror.BookmarkSort
@@ -45,8 +43,8 @@ import org.ptilo.core.domain.mirror.MirrorPhase
 import org.ptilo.core.domain.mirror.MirrorRestrict
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
+import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.settings
 
 /**
@@ -214,20 +212,20 @@ private fun MirrorRestrictSegment(
     onSelectRestrict: (MirrorRestrict) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val items = listOf(
-        MirrorRestrict.PUBLIC to profile.publicShelfLabel,
-        MirrorRestrict.PRIVATE to profile.privateShelfLabel
+    val items = listOf(MirrorRestrict.PUBLIC, MirrorRestrict.PRIVATE)
+    PtiloConnectedTabGroup(
+        items = items,
+        selectedItem = restrict,
+        label = { value ->
+            when (value) {
+                MirrorRestrict.PUBLIC -> profile.publicShelfLabel
+                MirrorRestrict.PRIVATE -> profile.privateShelfLabel
+            }
+        },
+        onSelect = onSelectRestrict,
+        compact = true,
+        modifier = modifier
     )
-    SingleChoiceSegmentedButtonRow(modifier = modifier) {
-        items.forEachIndexed { idx, (value, label) ->
-            SegmentedButton(
-                selected = restrict == value,
-                onClick = { onSelectRestrict(value) },
-                shape = SegmentedButtonDefaults.itemShape(index = idx, count = items.size),
-                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            )
-        }
-    }
 }
 
 @Composable
@@ -342,7 +340,7 @@ private fun MirrorSearchInput(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
-                painter = painterResource(Res.drawable.query_stats),
+                painter = painterResource(Res.drawable.search),
                 contentDescription = null,
                 tint = colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp)

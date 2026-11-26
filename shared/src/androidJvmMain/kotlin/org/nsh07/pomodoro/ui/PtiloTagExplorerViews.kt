@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +27,9 @@ import kotlin.math.ln
 import org.jetbrains.compose.resources.painterResource
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.check
+import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.folder
+import tomato.shared.generated.resources.search
 
 internal data class ExplorerTag(
     val name: String,
@@ -59,37 +62,70 @@ internal fun filterExplorerTags(tags: List<ExplorerTag>, query: String): List<Ex
 
 @Composable
 internal fun ExplorerNavigation(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        labels.forEachIndexed { index, label ->
-            val active = selected == index
-            Column(
-                Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).selectable(active, role = Role.Tab) { onSelect(index) }
-                    .padding(horizontal = 8.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(label, style = MaterialTheme.typography.titleSmall,
-                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-                Spacer(Modifier.height(4.dp))
-                if (active) HorizontalDivider(Modifier.width(22.dp), thickness = 2.dp, color = MaterialTheme.colorScheme.primary)
-                else Spacer(Modifier.height(2.dp))
-            }
-        }
-    }
+    if (labels.isEmpty()) return
+    PtiloConnectedTabGroup(
+        items = labels.indices.toList(),
+        selectedItem = selected.coerceIn(0, labels.lastIndex),
+        label = { labels[it] },
+        onSelect = onSelect,
+        fillWidth = true,
+        compact = true,
+        wrapWhenNarrow = true,
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExplorerSearchBar(query: String, onQuery: (String) -> Unit, index: Boolean, onIndex: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedTextField(
-            query, onQuery,
-            modifier = Modifier.weight(1f),
-            label = { Text("搜索标签", maxLines = 1) },
-            singleLine = true,
-            trailingIcon = if (query.isNotEmpty()) {{ TextButton(onClick = { onQuery("") }) { Text("清除") } }} else null
-        )
-        TextButton(onClick = { onIndex(!index) }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(if (index) "标签云" else "索引", maxLines = 1)
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.weight(1f)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.search),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+                TextField(
+                    value = query,
+                    onValueChange = onQuery,
+                    placeholder = { Text("搜索标签...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    singleLine = true,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQuery("") }, modifier = Modifier.size(28.dp)) {
+                        Icon(painterResource(Res.drawable.clear), contentDescription = "清除", modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+        FilledTonalButton(
+            onClick = { onIndex(!index) },
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.heightIn(min = 42.dp)
+        ) {
+            Text(if (index) "标签云" else "索引", maxLines = 1, softWrap = false)
         }
     }
 }

@@ -70,16 +70,16 @@ internal fun AppearanceSettingsDetailPane(
                         Text(s.languageDesc)
                         val langs = listOf("zh" to "简体中文", "en" to "English", "ja" to "日本語")
                         PtiloDisableSelection {
-                            SingleChoiceSegmentedButtonRow {
-                                langs.forEachIndexed { idx, (code, label) ->
-                                    SegmentedButton(
-                                        selected = appLanguage.equals(code, ignoreCase = true),
-                                        onClick = { onLanguageChange(code) },
-                                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = langs.size),
-                                        label = { Text(label) }
-                                    )
-                                }
-                            }
+                            PtiloConnectedTabGroup(
+                                items = langs,
+                                selectedItem = langs.firstOrNull { appLanguage.equals(it.first, ignoreCase = true) } ?: langs.first(),
+                                label = { it.second },
+                                onSelect = { onLanguageChange(it.first) },
+                                fillWidth = true,
+                                compact = true,
+                                wrapWhenNarrow = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 },
@@ -97,18 +97,20 @@ internal fun AppearanceSettingsDetailPane(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         Text("支持左右侧栏停靠、悬浮居中弹窗与底部圆顶展开，也可在详情页顶栏随时切换")
                         PtiloDisableSelection {
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                DetailPresentationStyle.entries.forEachIndexed { idx, style ->
-                                    SegmentedButton(
-                                        selected = settings.detailPresentationStyle == style,
-                                        onClick = { onUpdateSettings(settings.copy(
-                                            artworkDetail = settings.artworkDetail.copy(detailPresentationStyle = style),
-                                        )) },
-                                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = DetailPresentationStyle.entries.size),
-                                        label = { Text(style.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                    )
-                                }
-                            }
+                            PtiloConnectedTabGroup(
+                                items = DetailPresentationStyle.entries,
+                                selectedItem = settings.detailPresentationStyle,
+                                label = { it.displayName },
+                                onSelect = { style ->
+                                    onUpdateSettings(settings.copy(
+                                        artworkDetail = settings.artworkDetail.copy(detailPresentationStyle = style),
+                                    ))
+                                },
+                                fillWidth = true,
+                                compact = true,
+                                wrapWhenNarrow = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                         PtiloDisableSelection {
                             HideSingleArtworkTabSetting(
@@ -296,18 +298,20 @@ internal fun AppearanceSettingsDetailPane(
                         */
                         if (settings.detailPresentationStyle == DetailPresentationStyle.SIDE_PANEL) {
                             PtiloDisableSelection {
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    DetailSidebarSide.entries.forEachIndexed { idx, side ->
-                                        SegmentedButton(
-                                            selected = settings.detailSidebarSide == side,
-                                            onClick = { onUpdateSettings(settings.copy(
-                                                artworkDetail = settings.artworkDetail.copy(detailSidebarSide = side),
-                                            )) },
-                                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = DetailSidebarSide.entries.size),
-                                            label = { Text(side.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                        )
-                                    }
-                                }
+                                PtiloConnectedTabGroup(
+                                    items = DetailSidebarSide.entries,
+                                    selectedItem = settings.detailSidebarSide,
+                                    label = { it.displayName },
+                                    onSelect = { side ->
+                                        onUpdateSettings(settings.copy(
+                                            artworkDetail = settings.artworkDetail.copy(detailSidebarSide = side),
+                                        ))
+                                    },
+                                    fillWidth = true,
+                                    compact = true,
+                                    wrapWhenNarrow = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {

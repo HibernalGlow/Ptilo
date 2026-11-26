@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -18,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.style.TextOverflow
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.MultiImageLayoutMode
 import org.ptilo.core.domain.PtiloSettings
@@ -222,23 +218,16 @@ private fun <T> EnumChoiceRow(
     optionLabel: (T) -> String,
     onSelected: (T) -> Unit
 ) where T : Enum<T> {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = selected == option,
-                    onClick = { onSelected(option) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    label = {
-                        Text(
-                            text = optionLabel(option),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
-        }
+        PtiloConnectedTabGroup(
+            items = options,
+            selectedItem = selected,
+            label = optionLabel,
+            onSelect = onSelected,
+            fillWidth = true,
+            wrapWhenNarrow = true,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }

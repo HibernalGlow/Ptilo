@@ -1,7 +1,6 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,10 +9,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -90,24 +86,15 @@ internal fun CardsSettingsDetailPane(
                 leadingContent = { Icon(painterResource(Res.drawable.grid_view), contentDescription = null) },
                 content = { Text("图片裁剪比例") },
                 supportingContent = {
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                        val allModes = CardAspectMode.entries
-                        val rows = if (maxWidth < 340.dp) allModes.chunked(2) else listOf(allModes)
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            rows.forEach { rowModes ->
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    rowModes.forEachIndexed { idx, mode ->
-                                        SegmentedButton(
-                                            selected = settings.cardAspectMode == mode,
-                                            onClick = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardAspectMode = mode))) },
-                                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = rowModes.size),
-                                            label = { Text(mode.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    PtiloConnectedTabGroup(
+                        items = CardAspectMode.entries,
+                        selectedItem = settings.cardAspectMode,
+                        label = { it.displayName },
+                        onSelect = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardAspectMode = it))) },
+                        fillWidth = true,
+                        wrapWhenNarrow = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    )
                 },
                 colors = listItemColors,
                 shapes = segmentedListItemShapes(0, 8)

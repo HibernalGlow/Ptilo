@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -33,21 +30,23 @@ internal fun LazyListScope.illustrationNamingOptions(
                 if (chinese) "插画文件同名时" else "Existing illustration files",
                 style = MaterialTheme.typography.titleSmallEmphasized,
             )
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                OverwritePolicy.entries.forEachIndexed { index, policy ->
-                    val label = when (policy) {
+            PtiloConnectedTabGroup(
+                items = OverwritePolicy.entries,
+                selectedItem = settings.downloadOverwritePolicy,
+                label = { policy ->
+                    when (policy) {
                         OverwritePolicy.Skip -> if (chinese) "跳过" else "Skip"
                         OverwritePolicy.Replace -> if (chinese) "覆盖" else "Replace"
                         OverwritePolicy.Rename -> if (chinese) "另存" else "Rename"
                     }
-                    SegmentedButton(
-                        selected = settings.downloadOverwritePolicy == policy,
-                        onClick = { onUpdateSettings(settings.copy(download = settings.download.copy(downloadOverwritePolicy = policy))) },
-                        shape = SegmentedButtonDefaults.itemShape(index, OverwritePolicy.entries.size),
-                        label = { Text(label) },
-                    )
-                }
-            }
+                },
+                onSelect = { policy ->
+                    onUpdateSettings(settings.copy(download = settings.download.copy(downloadOverwritePolicy = policy)))
+                },
+                fillWidth = true,
+                wrapWhenNarrow = true,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
     item {

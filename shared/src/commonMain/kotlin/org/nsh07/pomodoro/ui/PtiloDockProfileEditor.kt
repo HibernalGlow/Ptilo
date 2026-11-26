@@ -1,8 +1,6 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -14,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockPlatform
@@ -181,32 +178,16 @@ private fun DockProfileSwitch(label: String, checked: Boolean, onChange: (Boolea
 @Composable
 private fun <T> DockChoiceRow(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (options.size > 2 && maxWidth < 320.dp) {
-            Column(Modifier.selectableGroup()) {
-                options.forEach { (value, label) ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .selectable(selected = selected == value, onClick = { onSelect(value) }, role = Role.RadioButton)
-                            .padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = selected == value, onClick = null)
-                        Text(label, style = typography.bodyMedium)
-                    }
-                }
-            }
-        } else {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                options.forEachIndexed { index, (value, label) ->
-                    SegmentedButton(
-                        selected = selected == value,
-                        onClick = { onSelect(value) },
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    )
-                }
-            }
-        }
+        val current = options.firstOrNull { it.first == selected } ?: options.first()
+        PtiloConnectedTabGroup(
+            items = options,
+            selectedItem = current,
+            label = { it.second },
+            onSelect = { onSelect(it.first) },
+            fillWidth = true,
+            compact = maxWidth < 360.dp,
+            wrapWhenNarrow = true,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }

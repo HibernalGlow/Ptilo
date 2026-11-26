@@ -110,44 +110,42 @@ internal fun DirectoryTemplateAndMigrationSection(
                 }
 
                 Text("日期目录粒度（未手写目录模板时生效）", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    DateGroupingMode.entries.forEachIndexed { idx, mode ->
-                        SegmentedButton(
-                            selected = settings.download.dateGroupingMode == mode,
-                            onClick = {
-                                onUpdateSettings(
-                                    settings.copy(
-                                        download = settings.download.copy(
-                                            directoryTemplate = "",
-                                            dateGroupingMode = mode
-                                        )
-                                    )
+                PtiloConnectedTabGroup(
+                    items = DateGroupingMode.entries,
+                    selectedItem = settings.download.dateGroupingMode,
+                    label = { it.displayName.removeSuffix("（推荐）") },
+                    onSelect = { mode ->
+                        onUpdateSettings(
+                            settings.copy(
+                                download = settings.download.copy(
+                                    directoryTemplate = "",
+                                    dateGroupingMode = mode
                                 )
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = DateGroupingMode.entries.size),
-                            label = { Text(mode.displayName.removeSuffix("（推荐）"), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            )
                         )
-                    }
-                }
+                    },
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    DateGroupingSource.entries.forEachIndexed { idx, source ->
-                        SegmentedButton(
-                            selected = settings.download.dateGroupingSource == source,
-                            onClick = {
-                                onUpdateSettings(
-                                    settings.copy(
-                                        download = settings.download.copy(
-                                            dateGroupingSource = source
-                                        )
-                                    )
+                PtiloConnectedTabGroup(
+                    items = DateGroupingSource.entries,
+                    selectedItem = settings.download.dateGroupingSource,
+                    label = { "日期来源：${it.displayName}" },
+                    onSelect = { source ->
+                        onUpdateSettings(
+                            settings.copy(
+                                download = settings.download.copy(
+                                    dateGroupingSource = source
                                 )
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = DateGroupingSource.entries.size),
-                            label = { Text("日期来源：${source.displayName}", maxLines = 1) }
+                            )
                         )
-                    }
-                }
+                    },
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 OutlinedTextField(
                     value = settings.download.directoryTemplate,
@@ -284,20 +282,19 @@ private fun MigrationPreviewDialog(
                     Text("缺失：${preview.missingCount}", style = typography.titleSmall, color = colorScheme.onSurfaceVariant)
                 }
                 if (preview.conflictCount > 0) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val options = listOf(
-                            MigrationConflictResolution.SKIP to "跳过冲突文件",
-                            MigrationConflictResolution.OVERWRITE to "覆盖目标文件",
-                        )
-                        options.forEachIndexed { idx, (res, label) ->
-                            SegmentedButton(
-                                selected = conflictResolution == res,
-                                onClick = { onConflictResolutionChange(res) },
-                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = options.size),
-                                label = { Text(label, maxLines = 1) }
-                            )
-                        }
-                    }
+                    val options = listOf(
+                        MigrationConflictResolution.SKIP to "跳过冲突文件",
+                        MigrationConflictResolution.OVERWRITE to "覆盖目标文件",
+                    )
+                    PtiloConnectedTabGroup(
+                        items = options.map { it.first },
+                        selectedItem = conflictResolution,
+                        label = { res -> options.first { it.first == res }.second },
+                        onSelect = onConflictResolutionChange,
+                        fillWidth = true,
+                        wrapWhenNarrow = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
                 preview.items.filter { it.status == MigrationItemStatus.READY || it.status == MigrationItemStatus.CONFLICT }
                     .take(3)

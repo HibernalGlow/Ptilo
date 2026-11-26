@@ -25,18 +25,16 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -80,8 +79,8 @@ import tomato.shared.generated.resources.globe
 import tomato.shared.generated.resources.info
 import tomato.shared.generated.resources.label
 import tomato.shared.generated.resources.palette
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
+import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.view_day
 
@@ -130,16 +129,19 @@ internal fun NavigationSettingsDetailPane(
         pagerState.animateScrollToPage(targetPage)
     }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
     Box(contentAlignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
-                TopAppBar(
+                LargeFlexibleTopAppBar(
                     title = {
                         Text(
                             "导航与气泡",
                             fontFamily = LocalAppFonts.current.topBarTitle
                         )
                     },
+                    subtitle = { Text("配置底栏、顶栏、悬浮气泡与页面手势") },
                     navigationIcon = {
                         if (onBack != null) {
                             PtiloDisableSelection {
@@ -153,11 +155,15 @@ internal fun NavigationSettingsDetailPane(
                             }
                         }
                     },
-                    colors = detailPaneTopBarColors
+                    colors = detailPaneTopBarColors,
+                    scrollBehavior = scrollBehavior
                 )
             },
             containerColor = detailPaneTopBarColors.containerColor,
-            modifier = Modifier.widthIn(max = PANE_MAX_WIDTH).fillMaxSize()
+            modifier = Modifier
+                .widthIn(max = PANE_MAX_WIDTH)
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
         ) { innerPadding ->
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -180,6 +186,9 @@ internal fun NavigationSettingsDetailPane(
                         onSelect = { target ->
                             scope.launch { pagerState.animateScrollToPage(target.ordinal) }
                         },
+                        fillWidth = true,
+                        compact = true,
+                        wrapWhenNarrow = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -248,28 +257,30 @@ private fun DockAndMorphologyPage(
         modifier = Modifier.fillMaxSize()
     ) {
         item(key = "dock-platform") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-                    DockPlatform.entries.forEachIndexed { idx, platform ->
-                        SegmentedButton(
-                            selected = editedPlatform == platform,
-                            onClick = { onSelectPlatform(platform) },
-                            shape = SegmentedButtonDefaults.itemShape(idx, DockPlatform.entries.size),
-                            label = {
-                                Text(
-                                    if (platform == ptiloDockPlatform) "${platform.label}（当前）" else platform.label,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        )
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "目标平台",
+                        style = typography.labelLarge,
+                        color = colorScheme.primary
+                    )
+                    TextButton(onClick = onResetProfile) { Text("重置${editedPlatform.label}") }
                 }
-                TextButton(onClick = onResetProfile) { Text("重置${editedPlatform.label}") }
+                PtiloConnectedTabGroup(
+                    items = DockPlatform.entries,
+                    selectedItem = editedPlatform,
+                    label = { platform ->
+                        if (platform == ptiloDockPlatform) "${platform.label}（当前）" else platform.label
+                    },
+                    onSelect = onSelectPlatform,
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -288,16 +299,15 @@ private fun DockAndMorphologyPage(
                 Surface(shape = RoundedCornerShape(22.dp), color = colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
                         Text("悬浮导航岛样式", style = typography.labelLarge, color = colorScheme.primary)
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            SidebarStyle.entries.forEachIndexed { idx, sStyle ->
-                                SegmentedButton(
-                                    selected = editedProfile.sidebarStyle == sStyle,
-                                    onClick = { onUpdateProfile(editedProfile.copy(sidebarStyle = sStyle)) },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, SidebarStyle.entries.size),
-                                    label = { Text(sStyle.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                )
-                            }
-                        }
+                        PtiloConnectedTabGroup(
+                            items = SidebarStyle.entries,
+                            selectedItem = editedProfile.sidebarStyle,
+                            label = { it.displayName },
+                            onSelect = { sStyle -> onUpdateProfile(editedProfile.copy(sidebarStyle = sStyle)) },
+                            fillWidth = true,
+                            wrapWhenNarrow = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Text("默认展开导航岛文字", style = typography.bodyMedium, modifier = Modifier.weight(1f))
                             Switch(
@@ -319,16 +329,15 @@ private fun DockAndMorphologyPage(
                         DockLabelMode.ALWAYS to "始终显示",
                         DockLabelMode.ICON_ONLY to "纯图标"
                     )
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        labelOptions.forEachIndexed { idx, (mode, title) ->
-                            SegmentedButton(
-                                selected = editedProfile.labelMode == mode,
-                                onClick = { onUpdateProfile(editedProfile.copy(labelMode = mode)) },
-                                shape = SegmentedButtonDefaults.itemShape(idx, labelOptions.size),
-                                label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            )
-                        }
-                    }
+                    PtiloConnectedTabGroup(
+                        items = labelOptions.map { it.first },
+                        selectedItem = editedProfile.labelMode,
+                        label = { mode -> labelOptions.first { it.first == mode }.second },
+                        onSelect = { mode -> onUpdateProfile(editedProfile.copy(labelMode = mode)) },
+                        fillWidth = true,
+                        wrapWhenNarrow = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("使用主题强调色容器", style = typography.bodyMedium, modifier = Modifier.weight(1f))
                         Switch(
@@ -498,7 +507,7 @@ private fun TopBarToggleGridPage(
         BentoToggleSpec("应用徽标与名称", "顶栏左侧展示 Logo", Res.drawable.palette, TopicShape.COOKIE_9_SIDED, settings.topBarShowLogo) {
             onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowLogo = it)))
         },
-        BentoToggleSpec("顶栏搜索框", "快速全局检索", Res.drawable.query_stats, TopicShape.CLOVER_4_LEAF, settings.topBarShowSearch) {
+        BentoToggleSpec("顶栏搜索框", "快速全局检索", Res.drawable.search, TopicShape.CLOVER_4_LEAF, settings.topBarShowSearch) {
             onUpdateSettings(settings.copy(navigation = settings.navigation.copy(topBarShowSearch = it)))
         },
         BentoToggleSpec("快速回顾图标", "顶栏右侧直达", Res.drawable.refresh, TopicShape.FLOWER, settings.navigation.topBarShowQuickReview) {
@@ -561,7 +570,7 @@ private fun SpecialBubblesPage(
         BentoToggleSpec("快速回顾以气泡打开", "切回主界面保留批次", Res.drawable.refresh, TopicShape.SUNNY, nav.quickReviewInBubble) {
             onUpdateSettings(settings.copy(navigation = nav.copy(quickReviewInBubble = it)))
         },
-        BentoToggleSpec("非 Dock 搜索气泡", "顶栏未收纳搜索挂起", Res.drawable.query_stats, TopicShape.CLOVER_4_LEAF, nav.searchInBubble) {
+        BentoToggleSpec("非 Dock 搜索气泡", "顶栏未收纳搜索挂起", Res.drawable.search, TopicShape.CLOVER_4_LEAF, nav.searchInBubble) {
             onUpdateSettings(settings.copy(navigation = nav.copy(searchInBubble = it)))
         },
         BentoToggleSpec("点击标签以气泡打开", "作品详情等标签跳转挂起", Res.drawable.label, TopicShape.COOKIE_12_SIDED, nav.tagSearchInBubble) {
@@ -635,16 +644,15 @@ private fun SpecialBubblesPage(
                                     color = colorScheme.onSurfaceVariant
                                 )
                             }
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                TagBubbleWindowMode.entries.forEachIndexed { idx, mode ->
-                                    SegmentedButton(
-                                        selected = nav.tagBubbleWindowMode == mode,
-                                        onClick = { onUpdateSettings(settings.copy(navigation = nav.copy(tagBubbleWindowMode = mode))) },
-                                        shape = SegmentedButtonDefaults.itemShape(idx, TagBubbleWindowMode.entries.size),
-                                        label = { Text(mode.displayName) }
-                                    )
-                                }
-                            }
+                            PtiloConnectedTabGroup(
+                                items = TagBubbleWindowMode.entries,
+                                selectedItem = nav.tagBubbleWindowMode,
+                                label = { it.displayName },
+                                onSelect = { mode -> onUpdateSettings(settings.copy(navigation = nav.copy(tagBubbleWindowMode = mode))) },
+                                fillWidth = true,
+                                wrapWhenNarrow = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }

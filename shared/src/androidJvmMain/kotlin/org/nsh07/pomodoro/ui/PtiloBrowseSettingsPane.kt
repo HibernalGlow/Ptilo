@@ -37,9 +37,9 @@ import tomato.shared.generated.resources.contrast
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.gavel
 import tomato.shared.generated.resources.grid_view
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.restore
+import tomato.shared.generated.resources.search
 
 @Composable
 internal fun QuickReviewSettingsDetailPane(
@@ -313,7 +313,7 @@ internal fun BrowseSettingsDetailPane(
         item {
             ExpressiveSwitchItem(
                 checked = settings.searchFilterBookmarked,
-                icon = Res.drawable.query_stats,
+                icon = Res.drawable.search,
                 title = "搜索过滤已收藏",
                 description = "在搜索结果中自动过滤已收藏的作品",
                 index = 2, count = 4,
