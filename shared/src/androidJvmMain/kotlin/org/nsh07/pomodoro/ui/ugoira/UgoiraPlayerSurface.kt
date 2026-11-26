@@ -67,7 +67,7 @@ fun UgoiraPlayerSurface(
         if (bitmap != null) {
             Image(
                 bitmap = bitmap,
-                contentDescription = "Ugoira Frame ${controller.currentFrameIndex + 1}",
+                contentDescription = "Ugoira",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )

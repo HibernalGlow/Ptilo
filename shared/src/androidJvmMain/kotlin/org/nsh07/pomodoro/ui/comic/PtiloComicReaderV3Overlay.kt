@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -139,11 +140,6 @@ internal fun PtiloComicReaderV3Overlay(
             it.contains("うごイラ") || it.equals("ugoira", ignoreCase = true) || it.contains("动图") || it.contains("動图")
         }
     }
-    val ugoiraHandle = rememberPtiloUgoiraPlaybackHandle(
-        illust = illust,
-        settings = settings,
-        enabled = isUgoira
-    )
     var showAiEnhanceDialog by remember { mutableStateOf(false) }
     var showUgoiraExportDialog by remember { mutableStateOf(false) }
     var exportFrames by remember { mutableStateOf<List<PtiloUgoiraDecodedFrame>>(emptyList()) }
@@ -187,6 +183,11 @@ internal fun PtiloComicReaderV3Overlay(
 
     key(illust.id) {
         val scope = rememberCoroutineScope()
+        val ugoiraHandle = rememberPtiloUgoiraPlaybackHandle(
+            illust = illust,
+            settings = settings,
+            enabled = isUgoira
+        )
         val sequenceFlow = remember(illust.id) {
             PtiloArtworkImageManager.getOrCreateSequenceFlow(illust, pageUrls)
         }
@@ -294,9 +295,12 @@ internal fun PtiloComicReaderV3Overlay(
             }
         }
 
-        LaunchedEffect(illust.id, currentPage, pageCount, prefs.preloadAhead, prefs.loadOriginal, settings) {
+        LaunchedEffect(illust.id, isUgoira, currentPage, pageCount, prefs.preloadAhead, prefs.loadOriginal, settings) {
             onPageChange?.invoke(currentPage)
-            store.saveProgress(accountId, illust.id, currentPage, pageCount, notify = true)
+            if (isUgoira) return@LaunchedEffect
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                store.saveProgress(accountId, illust.id, currentPage, pageCount, notify = true)
+            }
             PtiloArtworkImageManager.updateViewerFocus(illust.id, currentPage, settings)
             val comicPages = sequence.pages.mapIndexed { idx, res ->
                 ComicReaderV3ViewModel.ComicPage(
@@ -366,11 +370,6 @@ internal fun PtiloComicReaderV3Overlay(
         )
 
         val canvasBg = if (prefs.backgroundDark) Color(0xFF0B0D0A) else Color(0xFFF6F6F4)
-        val contentScale = when (fitMode) {
-            ComicReaderSettings.FitMode.FitWidth -> ContentScale.FillWidth
-            ComicReaderSettings.FitMode.FitScreen -> ContentScale.Fit
-            ComicReaderSettings.FitMode.FitOriginal -> ContentScale.Inside
-        }
 
         val danmakuSettings = settings.artworkDetail.danmaku
         val viewerDanmakuController = rememberPtiloDanmakuController(
@@ -445,6 +444,12 @@ internal fun PtiloComicReaderV3Overlay(
         ) {
             val isWide = maxWidth >= 720.dp
             val isLandscape = maxWidth > maxHeight
+            // 宽屏/横屏分页模式下若使用 FillWidth 会把竖图按窗口宽度放大并裁掉上下半身，自动降级为完整自适应 Fit
+            val contentScale = when (fitMode) {
+                ComicReaderSettings.FitMode.FitWidth -> if (isWide || isLandscape) ContentScale.Fit else ContentScale.FillWidth
+                ComicReaderSettings.FitMode.FitScreen -> ContentScale.Fit
+                ComicReaderSettings.FitMode.FitOriginal -> ContentScale.Inside
+            }
 
             // 全屏主阅读画布
             if (readingMode == ComicReaderSettings.ReadingMode.Paged) {
@@ -555,6 +560,7 @@ internal fun PtiloComicReaderV3Overlay(
                 }
                 LazyColumn(
                     state = webtoonListState,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(illust.id, readingMode) {
@@ -563,7 +569,10 @@ internal fun PtiloComicReaderV3Overlay(
                 ) {
                     items(count = pageCount, key = { idx -> "${illust.id}_webtoon_$idx" }) { page ->
                         Box(
-                            modifier = Modifier.fillMaxWidth().aspectRatio(fallbackAspect),
+                            modifier = Modifier
+                                .then(if (isWide) Modifier.widthIn(max = 920.dp) else Modifier)
+                                .fillMaxWidth()
+                                .aspectRatio(fallbackAspect),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isUgoira && ugoiraHandle != null && page == 0) {
@@ -632,11 +641,9 @@ internal fun PtiloComicReaderV3Overlay(
                 exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { -it / 2 } + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.94f),
                 modifier = Modifier.align(Alignment.TopStart)
             ) {
-                val headerSubtitle = if (isUgoira && ugoiraHandle != null && ugoiraHandle.totalFrames > 0) {
-                    "动图 · ${ugoiraHandle.currentFrameIndex + 1}/${ugoiraHandle.totalFrames}"
-                } else {
-                    "$modeLabel · ${currentPage + 1}/$pageCount"
-                }
+                // 严禁在外层 BoxWithConstraints 中读取 ugoiraHandle.currentFrameIndex（会触发 60fps 全树重组卡死），
+                // 实时帧进度已由底部独立作用域的 PtiloUgoiraPlaybackBar 呈现。
+                val headerSubtitle = if (isUgoira) "动图 · $modeLabel" else "$modeLabel · ${currentPage + 1}/$pageCount"
                 ComicFloatingHeaderPill(
                     title = illust.title,
                     subtitle = headerSubtitle,

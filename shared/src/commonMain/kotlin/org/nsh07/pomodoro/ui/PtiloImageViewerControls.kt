@@ -397,13 +397,17 @@ private fun ViewerCompactActionIcon(
     onClick: () -> Unit,
     customContent: (@Composable () -> Unit)? = null
 ) {
+    val tooltipState = rememberTooltipState()
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip { Text(label) } },
-        state = rememberTooltipState()
+        state = tooltipState
     ) {
         FilledTonalIconButton(
-            onClick = onClick,
+            onClick = {
+                tooltipState.dismiss()
+                onClick()
+            },
             shapes = IconButtonDefaults.shapes(),
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = if (active) activeContainerColor else colorScheme.surfaceContainerHighest,

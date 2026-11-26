@@ -344,6 +344,15 @@ internal fun PtiloImageViewerLayer(
                     onSelectFollowingUser(illust.authorId, illust.authorName)
                 }) else null
 
+                val switchViewerMode: (Boolean, Int) -> Unit = { toComicV3, page ->
+                    // 桌面端点击带 TooltipBox 的按钮时，延后 1 帧待 Tooltip 卸载后再切换阅读器。
+                    scope.launch {
+                        androidx.compose.runtime.withFrameNanos {}
+                        activePage = page
+                        useComicV3 = toComicV3
+                    }
+                }
+
                 if (useComicV3) {
                     org.nsh07.pomodoro.ui.comic.PtiloComicReaderV3Overlay(
                         illust = illust,
@@ -363,10 +372,7 @@ internal fun PtiloImageViewerLayer(
                         onBookmark = sharedBookmark,
                         onOpenArtist = sharedOpenArtist,
                         onOpenSeriesIllust = onOpenSeriesIllust,
-                        onSwitchToNativeViewer = { page ->
-                            activePage = page
-                            useComicV3 = false
-                        },
+                        onSwitchToNativeViewer = { page -> switchViewerMode(false, page) },
                         onShowMessage = { onShowMessage(it) }
                     )
                 } else {
@@ -386,10 +392,7 @@ internal fun PtiloImageViewerLayer(
                         onDownload = sharedDownload,
                         onBookmark = sharedBookmark,
                         onOpenArtist = sharedOpenArtist,
-                        onSwitchToComicReader = { page ->
-                            activePage = page
-                            useComicV3 = true
-                        },
+                        onSwitchToComicReader = { page -> switchViewerMode(true, page) },
                         onShowMessage = { onShowMessage(it) }
                     )
                 }
