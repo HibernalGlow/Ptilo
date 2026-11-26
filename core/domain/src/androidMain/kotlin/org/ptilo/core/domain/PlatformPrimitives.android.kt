@@ -1,10 +1,15 @@
 package org.ptilo.core.domain
 
+import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
+import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 import java.util.zip.ZipFile
 
@@ -117,6 +122,127 @@ class AndroidPlatformFileSystem(
 
     override fun notifyMediaScan(path: String, mimeType: String?) {
         AndroidPlatformPaths.notifyMediaScan(path, mimeType)
+    }
+
+    private fun isPublicExternalPath(path: String): Boolean {
+        val normalized = path.replace('\\', '/')
+        val extRoot = runCatching { Environment.getExternalStorageDirectory().absolutePath }.getOrNull()
+        if (extRoot != null && normalized.startsWith("$extRoot/")) {
+            val appFiles = AndroidPlatformPaths.appFilesDir
+            val appCache = AndroidPlatformPaths.appCacheDir
+            if (normalized.startsWith(appFiles) || (appCache != null && normalized.startsWith(appCache))) {
+                return false
+            }
+            if (normalized.contains("/Android/data/")) return false
+            return true
+        }
+        return normalized.startsWith("/storage/emulated/") && !normalized.contains("/Android/data/")
+    }
+
+    override fun downloadStageDir(destPath: String): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        if (!isPublicExternalPath(destPath)) return null
+        val cacheRoot = AndroidPlatformPaths.appCacheDir
+            ?: AndroidPlatformPaths.appContext?.cacheDir?.absolutePath
+            ?: File(baseDirProvider(), "cache").absolutePath
+        return ensureDirectory(File(cacheRoot, "download-stage").absolutePath)
+    }
+
+    override fun publishStagedFile(stagedPath: String, destPath: String, mimeType: String?): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !isPublicExternalPath(destPath)) {
+            val ok = moveFile(stagedPath, destPath)
+            if (ok) notifyMediaScan(destPath, mimeType)
+            return ok
+        }
+        val ctx = AndroidPlatformPaths.appContext
+            ?: throw IOException("Android Context 未初始化，无法通过 MediaStore 保存文件")
+        val stagedFile = File(stagedPath)
+        if (!stagedFile.isFile) throw IOException("暂存文件不存在: $stagedPath")
+
+        val destFile = File(destPath)
+        val displayName = destFile.name.ifBlank { "ptilo_${System.currentTimeMillis()}" }
+        val ext = displayName.substringAfterLast('.', "").lowercase()
+        val resolvedMime = mimeType ?: when (ext) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "bmp" -> "image/bmp"
+            "mp4" -> "video/mp4"
+            "zip" -> "application/zip"
+            "txt" -> "text/plain"
+            "epub" -> "application/epub+zip"
+            "pdf" -> "application/pdf"
+            else -> "application/octet-stream"
+        }
+        val extRoot = runCatching { Environment.getExternalStorageDirectory().absolutePath.trimEnd('/') }
+            .getOrDefault("/storage/emulated/0")
+        val parentPath = destFile.parentFile?.absolutePath.orEmpty()
+        var relDir = if (parentPath.startsWith("$extRoot/")) {
+            parentPath.removePrefix("$extRoot/")
+        } else {
+            "Pictures/Ptilo"
+        }.trim('/')
+
+        val collection = when {
+            resolvedMime.startsWith("image/") -> {
+                if (!relDir.startsWith(Environment.DIRECTORY_PICTURES) && !relDir.startsWith(Environment.DIRECTORY_DCIM)) {
+                    relDir = "${Environment.DIRECTORY_PICTURES}/Ptilo"
+                }
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
+            resolvedMime.startsWith("video/") -> {
+                if (!relDir.startsWith(Environment.DIRECTORY_MOVIES) && !relDir.startsWith(Environment.DIRECTORY_PICTURES) && !relDir.startsWith(Environment.DIRECTORY_DCIM)) {
+                    relDir = "${Environment.DIRECTORY_MOVIES}/Ptilo"
+                }
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
+            else -> {
+                if (!relDir.startsWith(Environment.DIRECTORY_DOWNLOADS)) {
+                    val sub = relDir.removePrefix("${Environment.DIRECTORY_PICTURES}/").removePrefix(Environment.DIRECTORY_PICTURES).trim('/')
+                    relDir = if (sub.isNotBlank()) "${Environment.DIRECTORY_DOWNLOADS}/$sub" else "${Environment.DIRECTORY_DOWNLOADS}/Ptilo"
+                }
+                MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
+        }
+        val relativePathWithSlash = "$relDir/"
+        val resolver = ctx.contentResolver
+
+        // 若本应用先前已写入同名文件，先清理旧条目避免系统自动改名为 (1)
+        runCatching {
+            resolver.delete(
+                collection,
+                "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME}=?",
+                arrayOf(relativePathWithSlash, displayName)
+            )
+        }
+
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+            put(MediaStore.MediaColumns.MIME_TYPE, resolvedMime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePathWithSlash)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values)
+            ?: throw IOException("MediaStore 创建条目失败: $relativePathWithSlash$displayName")
+        try {
+            val out = resolver.openOutputStream(uri, "w")
+                ?: throw IOException("MediaStore 无法打开输出流: $uri")
+            out.use { output ->
+                FileInputStream(stagedFile).use { input ->
+                    input.copyTo(output, bufferSize = 32 * 1024)
+                }
+            }
+            val publishValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            resolver.update(uri, publishValues, null, null)
+            stagedFile.delete()
+            return true
+        } catch (t: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw t
+        }
     }
 
     override fun ensureDirectory(path: String): String {

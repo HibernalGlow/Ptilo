@@ -60,6 +60,20 @@ interface PlatformFileSystem {
     fun notifyMediaScan(path: String, mimeType: String? = null) {
         // 默认空实现，桌面端不需要
     }
+
+    /**
+     * 返回下载中 `.part` / `.part.meta` 暂存目录。
+     * 返回 null 表示直接在目标文件所在目录暂存（桌面端与私有目录默认行为）；
+     * Android 10+ 写入公共相册/下载目录时返回应用私有缓存目录，避免分区存储报 EPERM。
+     */
+    fun downloadStageDir(destPath: String): String? = null
+
+    /**
+     * 将已校验完成的暂存文件发布到最终目标路径。
+     * Android 10+ 公共目录通过 MediaStore 写入并自动入库系统相册/下载；其他平台直接移动文件。
+     */
+    fun publishStagedFile(stagedPath: String, destPath: String, mimeType: String? = null): Boolean =
+        moveFile(stagedPath, destPath)
 }
 
 expect fun defaultPlatformFileSystem(): PlatformFileSystem
