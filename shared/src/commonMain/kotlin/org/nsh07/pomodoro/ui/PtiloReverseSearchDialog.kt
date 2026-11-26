@@ -18,13 +18,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import org.ptilo.core.contracts.IllustSummaryDto
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.globe
 import tomato.shared.generated.resources.open_in_browser
@@ -90,6 +91,7 @@ val reverseSearchEngines = listOf(
  * - 针对当前作品一键生成主流逆向搜图引擎检索链接
  * - 支持调用系统默认浏览器一键打开各引擎或全引擎并发检索
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun PtiloReverseSearchDialog(
     illust: IllustSummaryDto,
@@ -121,29 +123,35 @@ fun PtiloReverseSearchDialog(
             .onFailure { e -> feedbackMessage = "无法打开浏览器: ${e.message}" }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    PtiloExpressiveDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) { entrance ->
         Surface(
-            shape = shapes.extraLarge,
+            shape = shapes.extraLargeIncreased,
             color = colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
             modifier = Modifier
-                .widthIn(min = 420.dp, max = 560.dp)
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 560.dp)
                 .wrapContentHeight()
-                .padding(16.dp)
+                .padding(8.dp)
+                .then(entrance)
         ) {
             Column(
                 modifier = Modifier
-                    .padding(24.dp)
+                    .padding(20.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // 顶栏
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -161,20 +169,23 @@ fun PtiloReverseSearchDialog(
                                 )
                             }
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "以图搜图 (Reverse Search)",
-                                style = typography.titleLarge,
-                                fontWeight = FontWeight.Bold
+                                style = typography.titleLargeEmphasized,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "跨 6 大主流引擎一键反向溯源",
                                 style = typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    IconButton(onClick = onDismiss) {
+                    FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
                     }
                 }
@@ -274,14 +285,24 @@ fun PtiloReverseSearchDialog(
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        itemVerticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(engine.name, style = typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            engine.name,
+                                            style = typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                         Surface(
                                             shape = CircleShape,
                                             color = colorScheme.tertiaryContainer
@@ -290,7 +311,9 @@ fun PtiloReverseSearchDialog(
                                                 text = engine.tag,
                                                 style = typography.labelSmall,
                                                 color = colorScheme.onTertiaryContainer,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
@@ -298,47 +321,37 @@ fun PtiloReverseSearchDialog(
                                         text = engine.description,
                                         style = typography.bodySmall,
                                         color = colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FilledTonalIconButton(
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    FilledTonalButton(
                                         onClick = {
                                             clipboardManager.setText(AnnotatedString(targetUrl))
                                             feedbackMessage = "已复制 ${engine.name} 检索链接"
                                         },
-                                        shapes = IconButtonDefaults.shapes(),
-                                        modifier = Modifier.size(34.dp)
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(34.dp)
                                     ) {
-                                        Icon(painterResource(Res.drawable.clear), contentDescription = "复制", modifier = Modifier.size(16.dp))
+                                        Text("复制", style = typography.labelMedium, maxLines = 1, softWrap = false)
                                     }
                                     Button(
                                         onClick = { openBrowser(targetUrl) },
                                         shape = CircleShape,
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                         modifier = Modifier.height(34.dp)
                                     ) {
                                         Icon(painterResource(Res.drawable.open_in_browser), contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("搜图", style = typography.labelMedium)
+                                        Text("搜图", style = typography.labelMedium, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
                         }
                     }
-                }
-
-                Spacer(Modifier.height(4.dp))
-
-                // 底部关闭
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = CircleShape
-                ) {
-                    Text("关闭")
                 }
             }
         }

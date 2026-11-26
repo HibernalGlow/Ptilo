@@ -14,12 +14,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,11 +89,19 @@ internal fun PtiloTagCollection(
         if (!next) selection = emptyList()
     }
     val selectionToggle: @Composable () -> Unit = {
-        FilterChip(
-            selected = selectionMode,
+        Surface(
             onClick = toggleSelectionMode,
-            label = { Text(if (selectionMode) "完成" else "多选") }
-        )
+            shape = CircleShape,
+            color = if (selectionMode) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh,
+            contentColor = if (selectionMode) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+            modifier = Modifier.heightIn(min = 24.dp)
+        ) {
+            Text(
+                text = if (selectionMode) "完成" else "多选",
+                style = typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+            )
+        }
     }
     val expandToggle: @Composable () -> Unit = {
         DetailExpandToggleChip(

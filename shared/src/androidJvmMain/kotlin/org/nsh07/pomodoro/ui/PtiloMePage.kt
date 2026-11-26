@@ -365,10 +365,14 @@ private fun MeCompactAccountHeader(
                     .size(if (isPhone) 104.dp else 136.dp)
             ) {}
 
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = if (isPhone) 14.dp else 20.dp, vertical = if (isPhone) 12.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (isPhone) 12.dp else 16.dp)
             ) {
@@ -457,7 +461,44 @@ private fun MeCompactAccountHeader(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!isPhone) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (activeAccount != null) {
+                            FilledTonalButton(
+                                onClick = onOpenPersonalProfile,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = colorScheme.secondaryContainer,
+                                    contentColor = colorScheme.onSecondaryContainer
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Icon(painterResource(Res.drawable.pfp), contentDescription = "主页", modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("主页", style = typography.labelMedium, maxLines = 1, softWrap = false)
+                            }
+                        }
+                        Button(
+                            onClick = onOpenAuth,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = if (activeAccount != null) "切换账号" else "立即登录",
+                                style = typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isPhone) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     if (activeAccount != null) {
                         FilledTonalButton(
                             onClick = onOpenPersonalProfile,
@@ -466,19 +507,17 @@ private fun MeCompactAccountHeader(
                                 containerColor = colorScheme.secondaryContainer,
                                 contentColor = colorScheme.onSecondaryContainer
                             ),
-                            contentPadding = PaddingValues(horizontal = if (isPhone) 10.dp else 14.dp, vertical = 8.dp)
+                            modifier = Modifier.weight(1f)
                         ) {
                             Icon(painterResource(Res.drawable.pfp), contentDescription = "主页", modifier = Modifier.size(15.dp))
-                            if (!isPhone) {
-                                Spacer(Modifier.width(5.dp))
-                                Text("主页", style = typography.labelMedium, maxLines = 1, softWrap = false)
-                            }
+                            Spacer(Modifier.width(5.dp))
+                            Text("个人主页", style = typography.labelMedium, maxLines = 1, softWrap = false)
                         }
                     }
                     Button(
                         onClick = onOpenAuth,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = if (isPhone) 12.dp else 16.dp, vertical = 8.dp)
+                        modifier = Modifier.weight(1f)
                     ) {
                         Text(
                             text = if (activeAccount != null) "切换账号" else "立即登录",
@@ -488,6 +527,7 @@ private fun MeCompactAccountHeader(
                         )
                     }
                 }
+            }
             }
         }
     }

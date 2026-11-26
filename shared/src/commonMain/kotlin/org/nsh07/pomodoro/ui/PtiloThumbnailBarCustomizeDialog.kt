@@ -176,25 +176,15 @@ fun PtiloThumbnailBarSettingsEditor(
                 color = colorScheme.primary
             )
             PtiloDisableSelection {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    ThumbnailPageIndicatorPosition.entries.forEachIndexed { idx, pos ->
-                        SegmentedButton(
-                            selected = barConfig.indicatorPosition == pos,
-                            onClick = { updateConfig(barConfig.copy(indicatorPosition = pos)) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = idx,
-                                count = ThumbnailPageIndicatorPosition.entries.size
-                            ),
-                            label = {
-                                Text(
-                                    text = pos.displayName,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        )
-                    }
-                }
+                PtiloConnectedTabGroup(
+                    items = ThumbnailPageIndicatorPosition.entries,
+                    selectedItem = barConfig.indicatorPosition,
+                    label = { it.displayName },
+                    onSelect = { pos -> updateConfig(barConfig.copy(indicatorPosition = pos)) },
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -206,25 +196,15 @@ fun PtiloThumbnailBarSettingsEditor(
                 color = colorScheme.primary
             )
             PtiloDisableSelection {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    ThumbnailStripContainerStyle.entries.forEachIndexed { idx, style ->
-                        SegmentedButton(
-                            selected = barConfig.containerStyle == style,
-                            onClick = { updateConfig(barConfig.copy(containerStyle = style)) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = idx,
-                                count = ThumbnailStripContainerStyle.entries.size
-                            ),
-                            label = {
-                                Text(
-                                    text = style.displayName,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        )
-                    }
-                }
+                PtiloConnectedTabGroup(
+                    items = ThumbnailStripContainerStyle.entries,
+                    selectedItem = barConfig.containerStyle,
+                    label = { it.displayName },
+                    onSelect = { style -> updateConfig(barConfig.copy(containerStyle = style)) },
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -236,25 +216,15 @@ fun PtiloThumbnailBarSettingsEditor(
                 color = colorScheme.primary
             )
             PtiloDisableSelection {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    ThumbnailItemShape.entries.forEachIndexed { idx, shape ->
-                        SegmentedButton(
-                            selected = barConfig.itemShape == shape,
-                            onClick = { updateConfig(barConfig.copy(itemShape = shape)) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = idx,
-                                count = ThumbnailItemShape.entries.size
-                            ),
-                            label = {
-                                Text(
-                                    text = shape.displayName,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        )
-                    }
-                }
+                PtiloConnectedTabGroup(
+                    items = ThumbnailItemShape.entries,
+                    selectedItem = barConfig.itemShape,
+                    label = { it.displayName },
+                    onSelect = { shape -> updateConfig(barConfig.copy(itemShape = shape)) },
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -318,16 +288,15 @@ fun PtiloThumbnailBarSettingsEditor(
                 color = colorScheme.primary
             )
             PtiloDisableSelection {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    countPresets.forEachIndexed { idx, (count, label) ->
-                        SegmentedButton(
-                            selected = barConfig.maxVisibleThumbnails == count,
-                            onClick = { updateConfig(barConfig.copy(maxVisibleThumbnails = count)) },
-                            shape = SegmentedButtonDefaults.itemShape(idx, countPresets.size),
-                            label = { Text(label, maxLines = 1) }
-                        )
-                    }
-                }
+                PtiloConnectedTabGroup(
+                    items = countPresets.map { it.first },
+                    selectedItem = barConfig.maxVisibleThumbnails,
+                    label = { count -> countPresets.firstOrNull { it.first == count }?.second ?: "${count}张" },
+                    onSelect = { count -> updateConfig(barConfig.copy(maxVisibleThumbnails = count)) },
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
             Text(
                 text = if (barConfig.maxVisibleThumbnails == 0) {

@@ -35,16 +35,15 @@ fun PtiloDockCustomizeDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("自定义 Dock 与 Tab 顺序", style = typography.titleLargeEmphasized)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    listOf(false to "Dock 与侧栏", true to "页面内 Tab").forEachIndexed { index, (isPageOrder, label) ->
-                        SegmentedButton(
-                            selected = showPageOrder == isPageOrder,
-                            onClick = { showPageOrder = isPageOrder },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
-                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
-                    }
-                }
+                PtiloConnectedTabGroup(
+                    items = listOf(false, true),
+                    selectedItem = showPageOrder,
+                    label = { isPageOrder -> if (isPageOrder) "页面内 Tab" else "Dock 与侧栏" },
+                    onSelect = { showPageOrder = it },
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         text = {

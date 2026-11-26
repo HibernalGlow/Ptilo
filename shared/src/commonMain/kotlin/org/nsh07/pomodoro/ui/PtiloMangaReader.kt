@@ -43,12 +43,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSeriesDetailDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
+import tomato.shared.generated.resources.arrow_forward_big
 import tomato.shared.generated.resources.bookmark
 import tomato.shared.generated.resources.bookmark_border
 import tomato.shared.generated.resources.clear
@@ -218,7 +220,13 @@ fun PtiloMangaReader(
         }
     }
 
-    Box(
+    val isDarkReaderTheme = mangaTheme == MangaTheme.DARK || mangaTheme == MangaTheme.OLED_BLACK
+    TomatoTheme(
+        darkTheme = isDarkReaderTheme,
+        dynamicColor = false,
+        blackTheme = mangaTheme == MangaTheme.OLED_BLACK
+    ) {
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(mangaTheme.background)
@@ -231,6 +239,7 @@ fun PtiloMangaReader(
                 )
             }
     ) {
+        val isCompactWidth = maxWidth < 640.dp
         // 主阅读区域
         when (displayMode) {
             MangaDisplayMode.TWO_PAGE -> {
@@ -282,7 +291,7 @@ fun PtiloMangaReader(
             }
         }
 
-        // 顶部浮动控制胶囊工具条
+        // 顶部浮动控制胶囊工具条（宽屏单行胶囊 / 窄屏双行响应布局，避免按钮挤压导致布局循环）
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn() + slideInVertically { -it },
@@ -290,24 +299,23 @@ fun PtiloMangaReader(
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             Surface(
-                shape = CircleShape,
+                shape = if (isCompactWidth) RoundedCornerShape(24.dp) else CircleShape,
                 color = mangaTheme.surface.copy(alpha = 0.94f),
                 contentColor = mangaTheme.textColor,
                 tonalElevation = 4.dp,
                 shadowElevation = 8.dp,
                 modifier = Modifier
-                    .padding(top = 16.dp, start = 16.dp, end = 16.dp)
+                    .statusBarsPadding()
+                    .padding(top = 12.dp, start = 12.dp, end = 12.dp)
+                    .fillMaxWidth()
                     .widthIn(max = 920.dp)
-                    .height(56.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -319,7 +327,7 @@ fun PtiloMangaReader(
                             Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
                         }
 
-                        Column(modifier = Modifier.widthIn(max = 240.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = illust.title,
                                 style = typography.titleSmallEmphasized,
@@ -331,38 +339,33 @@ fun PtiloMangaReader(
                                 text = "${illust.authorName} · ${pageUrls.size}P",
                                 style = typography.labelSmall,
                                 maxLines = 1,
-                                color = mangaTheme.textColor.copy(alpha = 0.7f)
+                                overflow = TextOverflow.Ellipsis,
+                                color = mangaTheme.textColor.copy(alpha = 0.72f)
                             )
                         }
-                    }
 
-                    // 进度标签与阅读模式切换
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
                         Surface(
                             shape = CircleShape,
                             color = colorScheme.primaryContainer,
                             contentColor = colorScheme.onPrimaryContainer
                         ) {
                             Text(
-                                text = "第 ${currentPageIndex + 1} / ${pageUrls.size} 页",
+                                text = if (isCompactWidth) "${currentPageIndex + 1}/${pageUrls.size}" else "第 ${currentPageIndex + 1} / ${pageUrls.size} 页",
                                 style = typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
 
-                        // 模式切换芯片
-                        SingleChoiceSegmentedButtonRow {
-                            MangaDisplayMode.values().forEachIndexed { idx, mode ->
-                                SegmentedButton(
-                                    selected = displayMode == mode,
-                                    onClick = { displayMode = mode },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, 3),
-                                    label = { Text(mode.label.take(2), fontSize = 11.sp) }
-                                )
-                            }
+                        if (!isCompactWidth) {
+                            PtiloConnectedTabGroup(
+                                items = MangaDisplayMode.values().toList(),
+                                selectedItem = displayMode,
+                                label = { it.label.take(2) },
+                                onSelect = { displayMode = it },
+                                compact = true
+                            )
                         }
 
                         // 书签记录
@@ -381,17 +384,18 @@ fun PtiloMangaReader(
                             )
                         }
 
-                        // AI 漫画翻译
-                        FilledTonalIconButton(
-                            onClick = { showMangaTranslateDialog = true },
-                            shapes = IconButtonDefaults.shapes(),
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                painterResource(Res.drawable.language),
-                                contentDescription = "AI 漫画翻译",
-                                modifier = Modifier.size(18.dp)
-                            )
+                        if (!isCompactWidth) {
+                            FilledTonalIconButton(
+                                onClick = { showMangaTranslateDialog = true },
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    painterResource(Res.drawable.language),
+                                    contentDescription = "AI 漫画翻译",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
 
                         // 目录抽屉
@@ -449,6 +453,38 @@ fun PtiloMangaReader(
                             }
                         }
                     }
+
+                    if (isCompactWidth) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PtiloConnectedTabGroup(
+                                items = MangaDisplayMode.values().toList(),
+                                selectedItem = displayMode,
+                                label = { it.label.take(2) },
+                                onSelect = { displayMode = it },
+                                fillWidth = true,
+                                compact = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalButton(
+                                onClick = { showMangaTranslateDialog = true },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Icon(
+                                    painterResource(Res.drawable.language),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("翻译", style = typography.labelMedium, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -467,25 +503,35 @@ fun PtiloMangaReader(
                 tonalElevation = 4.dp,
                 shadowElevation = 8.dp,
                 modifier = Modifier
-                    .padding(bottom = 20.dp, start = 20.dp, end = 20.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp, start = 12.dp, end = 12.dp)
+                    .fillMaxWidth()
                     .widthIn(max = 840.dp)
                     .height(58.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // 上一页
                     FilledTonalButton(
                         onClick = { stepBackward() },
                         enabled = currentPageIndex > 0,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = if (isCompactWidth) 10.dp else 12.dp, vertical = 6.dp)
                     ) {
-                        Text(if (readingDirection == MangaReadingDirection.RIGHT_TO_LEFT) "后退 ◀" else "◀ 上一页")
+                        if (readingDirection == MangaReadingDirection.RIGHT_TO_LEFT) {
+                            Text("后退", maxLines = 1, softWrap = false)
+                            Spacer(Modifier.width(4.dp))
+                            Icon(painterResource(Res.drawable.arrow_back), contentDescription = null, modifier = Modifier.size(16.dp))
+                        } else {
+                            Icon(painterResource(Res.drawable.arrow_back), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("上一页", maxLines = 1, softWrap = false)
+                        }
                     }
 
                     // 进度拖拽滑块
@@ -502,9 +548,17 @@ fun PtiloMangaReader(
                         onClick = { stepForward() },
                         enabled = currentPageIndex < pageUrls.size - 1,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = if (isCompactWidth) 10.dp else 12.dp, vertical = 6.dp)
                     ) {
-                        Text(if (readingDirection == MangaReadingDirection.RIGHT_TO_LEFT) "▶ 前进" else "下一页 ▶")
+                        if (readingDirection == MangaReadingDirection.RIGHT_TO_LEFT) {
+                            Icon(painterResource(Res.drawable.arrow_forward_big), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("前进", maxLines = 1, softWrap = false)
+                        } else {
+                            Text("下一页", maxLines = 1, softWrap = false)
+                            Spacer(Modifier.width(4.dp))
+                            Icon(painterResource(Res.drawable.arrow_forward_big), contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
                     }
 
                     // Webtoon 自动滚动开关
@@ -553,6 +607,7 @@ fun PtiloMangaReader(
                 onDismiss = { showMangaTranslateDialog = false }
             )
         }
+    }
     }
 }
 
@@ -735,7 +790,8 @@ private fun MangaNavigationDrawer(
     ) {
         Surface(
             modifier = Modifier
-                .width(360.dp)
+                .widthIn(max = 360.dp)
+                .fillMaxWidth(0.92f)
                 .fillMaxHeight()
                 .clickable(enabled = false) {}, // 拦截遮罩点击
             color = mangaTheme.surface,
@@ -763,20 +819,16 @@ private fun MangaNavigationDrawer(
                     }
                 }
 
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = drawerTab == 0,
-                        onClick = { drawerTab = 0 },
-                        shape = SegmentedButtonDefaults.itemShape(0, 2),
-                        label = { Text("页面缩略 (${pageUrls.size})") }
-                    )
-                    SegmentedButton(
-                        selected = drawerTab == 1,
-                        onClick = { drawerTab = 1 },
-                        shape = SegmentedButtonDefaults.itemShape(1, 2),
-                        label = { Text("系列话数 (${seriesDetail?.illusts?.size ?: 1})") }
-                    )
-                }
+                PtiloConnectedTabGroup(
+                    items = listOf(0, 1),
+                    selectedItem = drawerTab,
+                    label = { tab ->
+                        if (tab == 0) "页面缩略 (${pageUrls.size})" else "系列话数 (${seriesDetail?.illusts?.size ?: 1})"
+                    },
+                    onSelect = { drawerTab = it },
+                    fillWidth = true,
+                    wrapWhenNarrow = true
+                )
 
                 HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.3f))
 

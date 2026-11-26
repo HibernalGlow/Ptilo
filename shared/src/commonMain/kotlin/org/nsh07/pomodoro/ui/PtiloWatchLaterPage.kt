@@ -140,12 +140,12 @@ fun PtiloWatchLaterPage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "稍后再看",
-                    style = typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                PtiloTomatoSectionTitle(
+                    title = "稍后再看",
+                    style = typography.headlineMediumEmphasized,
+                    accentRole = ExpressiveShapeRole.HERO_DECOR,
+                    accentGroupKey = "watch_later_title",
+                    accentIndex = 0,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Surface(

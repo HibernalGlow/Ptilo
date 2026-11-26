@@ -515,14 +515,15 @@ internal fun PtiloRecommendHeader(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    renderActions()
                     if (!isLoggedIn && !isCompact) {
+                        Spacer(Modifier.weight(1f))
                         FilledTonalButton(onClick = onOpenLogin, shape = shapes.large) {
                             Text("登录解锁个性化推荐")
                         }
                     }
-                    renderActions()
                 }
             }
         }

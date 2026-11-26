@@ -3,11 +3,13 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -26,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -167,11 +170,19 @@ internal fun ViewerExpressiveBottomBar(
             shadowElevation = 6.dp,
             modifier = Modifier.widthIn(max = 860.dp)
         ) {
+            val actionSize = if (isPhone) 32.dp else 36.dp
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = if (isPhone) 6.dp else 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isPhone) 3.dp else 4.dp)
             ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (isPhone) 3.dp else 4.dp)
+                ) {
                 // 标题与页码胶囊（多页点击打开缩略图网格快跳，对齐 Shaft ArtworkThumbsSheet）
                 if (!isPhone) {
                     Text(
@@ -187,17 +198,17 @@ internal fun ViewerExpressiveBottomBar(
                     FilledTonalButton(
                         onClick = onOpenThumbsSheet,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        modifier = Modifier.height(34.dp)
+                        contentPadding = PaddingValues(horizontal = if (isPhone) 8.dp else 10.dp, vertical = 0.dp),
+                        modifier = Modifier.height(32.dp)
                     ) {
-                        Icon(painterResource(Res.drawable.grid_view), contentDescription = null, modifier = Modifier.size(15.dp))
+                        Icon(painterResource(Res.drawable.grid_view), contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("${pageIndex + 1}/$pageCount", style = typography.labelMedium)
+                        Text("${pageIndex + 1}/$pageCount", style = typography.labelMedium, maxLines = 1, softWrap = false)
                     }
                 }
 
                 // 缩放组：- / 百分比(点击一键复位 100%) / +
-                ViewerCompactActionIcon(label = "缩小 (-)", onClick = onZoomOut) {
+                ViewerCompactActionIcon(label = "缩小 (-)", size = actionSize, onClick = onZoomOut) {
                     Text("−", style = typography.titleMedium)
                 }
                 Surface(
@@ -210,15 +221,17 @@ internal fun ViewerExpressiveBottomBar(
                     },
                     modifier = Modifier.height(32.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = if (isPhone) 6.dp else 8.dp)) {
                         Text(
                             text = "${(scale * 100).toInt()}%",
                             style = typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
                             color = if (scale != 1f) colorScheme.onSecondaryContainer else colorScheme.onSurface
                         )
                     }
                 }
-                ViewerCompactActionIcon(label = "放大 (+)", onClick = onZoomIn) {
+                ViewerCompactActionIcon(label = "放大 (+)", size = actionSize, onClick = onZoomIn) {
                     Text("+", style = typography.titleMedium)
                 }
 
@@ -227,11 +240,13 @@ internal fun ViewerExpressiveBottomBar(
                     ViewerCompactActionIcon(
                         icon = Res.drawable.refresh,
                         label = "顺时针旋转 90° (R)",
+                        size = actionSize,
                         active = rotationDeg % 360f != 0f,
                         onClick = onRotate90
                     )
                     ViewerCompactActionIcon(
                         label = "水平镜像翻转 (H)",
+                        size = actionSize,
                         active = isMirrored,
                         onClick = onToggleMirror
                     ) {
@@ -251,6 +266,7 @@ internal fun ViewerExpressiveBottomBar(
                 ) { notifyBookmarkTap, heartModifier ->
                     ViewerCompactActionIcon(
                         label = if (isBookmarked) "取消收藏" else "收藏作品",
+                        size = actionSize,
                         active = isBookmarked,
                         activeContainerColor = colorScheme.tertiaryContainer,
                         activeContentColor = colorScheme.onTertiaryContainer,
@@ -271,12 +287,14 @@ internal fun ViewerExpressiveBottomBar(
                 ViewerCompactActionIcon(
                     icon = Res.drawable.download,
                     label = "下载原图",
+                    size = actionSize,
                     onClick = onDownload
                 )
 
                 // 弹幕开关
                 ViewerCompactActionIcon(
                     label = if (danmakuEnabled) "关闭弹幕" else "开启弹幕",
+                    size = actionSize,
                     active = danmakuEnabled,
                     onClick = onToggleDanmaku
                 ) {
@@ -291,6 +309,7 @@ internal fun ViewerExpressiveBottomBar(
                 if (onSwitchToComicReader != null) {
                     ViewerCompactActionIcon(
                         label = "切换到漫画阅读器 V3",
+                        size = actionSize,
                         onClick = onSwitchToComicReader
                     ) {
                         Text("V3", style = typography.labelMedium)
@@ -302,15 +321,18 @@ internal fun ViewerExpressiveBottomBar(
                     ViewerCompactActionIcon(
                         icon = Res.drawable.bolt,
                         label = "AI 画质增强 / 抠图 / 漫画翻译",
+                        size = actionSize,
                         onClick = onOpenAiEnhance
                     )
                 }
+                }
 
-                // Shaft 全功能更多菜单
+                // Shaft 全功能更多菜单与关闭按钮固定在右侧不被挤出屏幕
                 Box {
                     ViewerCompactActionIcon(
                         icon = Res.drawable.menu,
                         label = "更多功能",
+                        size = actionSize,
                         onClick = { showMoreMenu = true }
                     )
                     DropdownMenu(
@@ -379,6 +401,7 @@ internal fun ViewerExpressiveBottomBar(
                 ViewerCompactActionIcon(
                     icon = Res.drawable.clear,
                     label = "关闭 (Esc)",
+                    size = actionSize,
                     onClick = onClose
                 )
             }
@@ -391,6 +414,7 @@ internal fun ViewerExpressiveBottomBar(
 private fun ViewerCompactActionIcon(
     label: String,
     icon: DrawableResource? = null,
+    size: Dp = 36.dp,
     active: Boolean = false,
     activeContainerColor: Color = colorScheme.primaryContainer,
     activeContentColor: Color = colorScheme.onPrimaryContainer,
@@ -413,7 +437,7 @@ private fun ViewerCompactActionIcon(
                 containerColor = if (active) activeContainerColor else colorScheme.surfaceContainerHighest,
                 contentColor = if (active) activeContentColor else colorScheme.onSurface
             ),
-            modifier = Modifier.size(36.dp)
+            modifier = Modifier.size(size)
         ) {
             if (customContent != null) {
                 customContent()

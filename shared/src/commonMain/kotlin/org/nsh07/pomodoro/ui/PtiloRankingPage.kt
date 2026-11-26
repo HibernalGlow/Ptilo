@@ -158,8 +158,9 @@ fun PtiloRankingPage(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start)
                     ) {
+                        headerTrailing?.invoke(this)
                         dateButtons()
                     }
                 }

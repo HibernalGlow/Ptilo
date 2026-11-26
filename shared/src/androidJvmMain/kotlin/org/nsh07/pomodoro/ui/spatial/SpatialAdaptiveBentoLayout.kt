@@ -1,7 +1,9 @@
 package org.nsh07.pomodoro.ui.spatial
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -19,12 +22,15 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
@@ -55,20 +61,22 @@ internal fun SpatialFramelessBentoHeader(
 ) {
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = if (showTopControls) Arrangement.SpaceBetween else Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            shape = CircleShape,
-            color = colorScheme.surfaceContainer,
-            tonalElevation = 1.dp
-        ) {
-            Text(
-                text = title,
-                style = typography.labelLarge,
-                color = colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            )
+        if (showTopControls) {
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.surfaceContainer,
+                tonalElevation = 1.dp
+            ) {
+                Text(
+                    text = title,
+                    style = typography.labelLarge,
+                    color = colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -400,6 +408,119 @@ internal fun SpatialUnifiedCollapsePill(
                 modifier = Modifier.size(16.dp)
             )
             Text("回到原图", style = typography.labelLarge)
+        }
+    }
+}
+
+/**
+ * 空间自适应详情页浮动层控制项：底部居中收起胶囊、宽屏折叠后右侧展开胶囊，以及右上角样式切换/关闭按钮。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun BoxScope.SpatialInspectorOverlayControls(
+    showUnifiedCollapsePill: Boolean,
+    isSideFirstLayout: Boolean,
+    isSidePanelCollapsed: Boolean,
+    showTopControls: Boolean,
+    isPhone: Boolean,
+    presentationStyle: DetailPresentationStyle,
+    sidebarSide: DetailSidebarSide,
+    viewerSwipeProgress: Float,
+    onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
+    onRestoreToFull: () -> Unit,
+    onExpandSidePanel: () -> Unit,
+    onClose: () -> Unit
+) {
+    val collapsePillAlpha by animateFloatAsState(
+        targetValue = if (showUnifiedCollapsePill) 1f else 0f,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "collapsePillAlpha"
+    )
+    val collapsePillScale by animateFloatAsState(
+        targetValue = if (showUnifiedCollapsePill) 1f else 0.88f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "collapsePillScale"
+    )
+    if (collapsePillAlpha > 0.01f) {
+        SpatialUnifiedCollapsePill(
+            alpha = collapsePillAlpha,
+            scale = collapsePillScale,
+            onRestoreToFull = onRestoreToFull,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+
+    SpatialLeftSwipeViewerCue(viewerSwipeProgress, Modifier.align(Alignment.CenterEnd))
+
+    if (isSideFirstLayout && isSidePanelCollapsed) {
+        Surface(
+            onClick = onExpandSidePanel,
+            shape = CircleShape,
+            color = colorScheme.primaryContainer.copy(alpha = 0.94f),
+            contentColor = colorScheme.onPrimaryContainer,
+            tonalElevation = 6.dp,
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)
+        ) {
+            Text(
+                text = "‹ 展开详情",
+                style = typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            )
+        }
+    }
+
+    if (showTopControls && (!isSideFirstLayout || isSidePanelCollapsed)) {
+        PtiloDisableSelection {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                DetailStyleSwitcher(
+                    presentationStyle = presentationStyle,
+                    sidebarSide = sidebarSide,
+                    onChangeStyle = onChangeStyle
+                )
+                FilledTonalIconButton(
+                    onClick = onClose,
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.44f),
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        painterResource(Res.drawable.clear),
+                        contentDescription = "关闭",
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    } else if (isPhone && (!isSideFirstLayout || isSidePanelCollapsed)) {
+        PtiloDisableSelection {
+            FilledTonalIconButton(
+                onClick = onClose,
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.44f),
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .size(36.dp)
+            ) {
+                Icon(
+                    painterResource(Res.drawable.clear),
+                    contentDescription = "关闭",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

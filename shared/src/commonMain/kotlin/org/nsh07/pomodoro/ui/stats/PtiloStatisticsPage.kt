@@ -23,8 +23,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
+import org.nsh07.pomodoro.ui.ExpressiveShapeRole
 import org.nsh07.pomodoro.ui.LocalPtiloUpdateSettings
 import org.nsh07.pomodoro.ui.PtiloConnectedTabGroup
+import org.nsh07.pomodoro.ui.PtiloTomatoSectionTitle
 import org.nsh07.pomodoro.ui.PtiloWindowTier
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
@@ -163,21 +165,15 @@ fun PtiloStatisticsPage(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        "数据中心 · Statistics",
-                                        style = typography.headlineSmallEmphasized,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "本地优先行为分析 · 账号 ${if (resolvedAccountId > 0L) "#$resolvedAccountId" else "访客"}",
-                                        style = typography.bodySmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                PtiloTomatoSectionTitle(
+                                    title = "数据中心",
+                                    subtitle = "本地优先行为分析 · 账号 ${if (resolvedAccountId > 0L) "#$resolvedAccountId" else "访客"}",
+                                    style = typography.headlineMediumEmphasized,
+                                    accentRole = ExpressiveShapeRole.HERO_DECOR,
+                                    accentGroupKey = "stats_page_title",
+                                    accentIndex = 3,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                                 FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -192,21 +188,15 @@ fun PtiloStatisticsPage(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        "数据中心 · Statistics",
-                                        style = typography.headlineSmallEmphasized,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "本地优先行为分析 · 账号 ${if (resolvedAccountId > 0L) "#$resolvedAccountId" else "访客"}",
-                                        style = typography.bodySmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                PtiloTomatoSectionTitle(
+                                    title = "数据中心",
+                                    subtitle = "本地优先行为分析 · 账号 ${if (resolvedAccountId > 0L) "#$resolvedAccountId" else "访客"}",
+                                    style = typography.headlineMediumEmphasized,
+                                    accentRole = ExpressiveShapeRole.HERO_DECOR,
+                                    accentGroupKey = "stats_page_title",
+                                    accentIndex = 3,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     exportActions()
                                 }

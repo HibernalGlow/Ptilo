@@ -71,6 +71,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -147,7 +148,8 @@ internal fun SpatialAdaptiveInspector(
     onClose: () -> Unit,
     pixivUseCases: PixivUseCases? = null,
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
-    showTopControls: Boolean = !isPhone
+    showTopControls: Boolean = !isPhone,
+    bottomPadding: Dp = 0.dp
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -696,7 +698,7 @@ internal fun SpatialAdaptiveInspector(
                                         SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
                                     }
                                 }
-                                Spacer(Modifier.height(52.dp))
+                                Spacer(Modifier.height(maxOf(52.dp, bottomPadding + 16.dp)))
                             }
                         }
                     }
@@ -893,78 +895,21 @@ internal fun SpatialAdaptiveInspector(
                     }
                 }
 
-                // 层 6：底部居中唯一一颗 Material 3 Expressive 浮动收起胶囊（绝不挡中右侧文字，也不会出现两个收起）
-                // 用 graphicsLayer 的 alpha/scale 动画代替 AnimatedVisibility：本文件处于 ColumnScope 嵌套内，
-                // AnimatedVisibility 在 Kotlin 2.4 下会被解析成 ColumnScope 扩展并触发作用域冲突。
-                val collapsePillAlpha by animateFloatAsState(
-                    targetValue = if (geom.showUnifiedCollapsePill) 1f else 0f,
-                    animationSpec = motionScheme.fastEffectsSpec(),
-                    label = "collapsePillAlpha"
+                // 层 6 & 层 7：底部收起胶囊、右侧展开胶囊与右上角浮动控制条
+                SpatialInspectorOverlayControls(
+                    showUnifiedCollapsePill = geom.showUnifiedCollapsePill,
+                    isSideFirstLayout = geom.isSideFirstLayout,
+                    isSidePanelCollapsed = expandX.value > 0.5f,
+                    showTopControls = showTopControls,
+                    isPhone = isPhone,
+                    presentationStyle = presentationStyle,
+                    sidebarSide = sidebarSide,
+                    viewerSwipeProgress = viewerSwipeProgress.value,
+                    onChangeStyle = onChangeStyle,
+                    onRestoreToFull = ::restoreToFull,
+                    onExpandSidePanel = { scope.launch { expandX.animateTo(0f, spatialSpec) } },
+                    onClose = onClose
                 )
-                val collapsePillScale by animateFloatAsState(
-                    targetValue = if (geom.showUnifiedCollapsePill) 1f else 0.88f,
-                    animationSpec = motionScheme.fastSpatialSpec(),
-                    label = "collapsePillScale"
-                )
-                if (collapsePillAlpha > 0.01f) {
-                    SpatialUnifiedCollapsePill(
-                        alpha = collapsePillAlpha,
-                        scale = collapsePillScale,
-                        onRestoreToFull = ::restoreToFull,
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
-                }
-
-                SpatialLeftSwipeViewerCue(viewerSwipeProgress.value, Modifier.align(Alignment.CenterEnd))
-                // 层 7：宽屏双栏收起侧栏后的右侧一键展开胶囊 + 非双栏态桌面右上角控制
-                if (geom.isSideFirstLayout && expandX.value > 0.5f) {
-                    Surface(
-                        onClick = { scope.launch { expandX.animateTo(0f, spatialSpec) } },
-                        shape = CircleShape,
-                        color = colorScheme.primaryContainer.copy(alpha = 0.94f),
-                        contentColor = colorScheme.onPrimaryContainer,
-                        tonalElevation = 6.dp,
-                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)
-                    ) {
-                        Text(
-                            text = "‹ 展开详情",
-                            style = typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-                if (showTopControls && (!geom.isSideFirstLayout || expandX.value > 0.5f)) {
-                    PtiloDisableSelection {
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            DetailStyleSwitcher(
-                                presentationStyle = presentationStyle,
-                                sidebarSide = sidebarSide,
-                                onChangeStyle = onChangeStyle
-                            )
-                            FilledTonalIconButton(
-                                onClick = onClose,
-                                shapes = IconButtonDefaults.shapes(),
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = Color.Black.copy(alpha = 0.44f),
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(
-                                    painterResource(Res.drawable.clear),
-                                    contentDescription = "关闭",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
         // 弹出模式底部快捷工具条已注释停用

@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -177,18 +178,12 @@ internal fun PtiloKeepPageContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    painter = painterResource(Res.drawable.archive_filled),
-                    contentDescription = null,
-                    tint = colorScheme.secondary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = "本地留存",
-                    style = typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                PtiloTomatoSectionTitle(
+                    title = "本地留存",
+                    style = typography.headlineMediumEmphasized,
+                    accentRole = ExpressiveShapeRole.HERO_DECOR,
+                    accentGroupKey = "keep_page_title",
+                    accentIndex = 2,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Surface(
@@ -257,16 +252,26 @@ internal fun PtiloKeepPageContent(
                 onQuickDownload = onQuickDownload,
                 progressController = progressController,
                 itemContent = { illust, card ->
-                    Column {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            IconButton(
-                                onClick = { onRemoveKeep(illust.id) },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.clear), contentDescription = "取消留存")
+                    Box {
+                        PtiloMutedCardContainer(illust = illust) { card() }
+                        Surface(
+                            onClick = { onRemoveKeep(illust.id) },
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.56f),
+                            contentColor = Color.White,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .size(28.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painterResource(Res.drawable.clear),
+                                    contentDescription = "取消留存",
+                                    modifier = Modifier.size(15.dp)
+                                )
                             }
                         }
-                        PtiloMutedCardContainer(illust = illust) { card() }
                     }
                 }
             )

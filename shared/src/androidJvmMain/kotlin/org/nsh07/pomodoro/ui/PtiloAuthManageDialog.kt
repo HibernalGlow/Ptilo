@@ -15,11 +15,13 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.PtiloConnectedTabGroup
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import org.ptilo.core.contracts.AccountSummaryDto
 import org.ptilo.core.contracts.AuthLoginStartDto
 import org.ptilo.infrastructure.network.OAuthConfigStore
@@ -98,7 +100,7 @@ internal fun AuthManageDialog(
         title = { Text("Pixiv 账号登录与切换", style = typography.titleLargeEmphasized) },
         text = {
             Column(
-                modifier = Modifier.width(500.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 500.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (accounts.isNotEmpty()) {
@@ -110,22 +112,31 @@ internal fun AuthManageDialog(
                                 onClick = { onSwitch(acc.userId) },
                                 selected = isCur,
                                 leadingContent = { Icon(painterResource(Res.drawable.pfp), contentDescription = null, modifier = Modifier.size(24.dp)) },
-                                content = { Text(acc.userName) },
-                                supportingContent = { Text("@${acc.userAccount} • UID ${acc.userId}") },
-                                trailingContent = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        TextButton(
-                                            onClick = {
-                                                val token = onCopyRefreshToken(acc.userId)
-                                                if (token.isNullOrBlank()) {
-                                                    feedback = "该账号暂无可复制的 Refresh Token"
-                                                } else {
-                                                    clipboardManager.setText(AnnotatedString(token))
-                                                    feedback = "已复制 ${acc.userName} 的 Refresh Token"
-                                                }
-                                            }
-                                        ) { Text("复制 RT") }
-                                        TextButton(onClick = { onRemove(acc.userId) }) { Text("移除") }
+                                content = { Text(acc.userName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                supportingContent = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("@${acc.userAccount} • UID ${acc.userId}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    val token = onCopyRefreshToken(acc.userId)
+                                                    if (token.isNullOrBlank()) {
+                                                        feedback = "该账号暂无可复制的 Refresh Token"
+                                                    } else {
+                                                        clipboardManager.setText(AnnotatedString(token))
+                                                        feedback = "已复制 ${acc.userName} 的 Refresh Token"
+                                                    }
+                                                },
+                                                shape = CircleShape,
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                modifier = Modifier.height(30.dp)
+                                            ) { Text("复制 RT", style = typography.labelSmall, maxLines = 1) }
+                                            TextButton(
+                                                onClick = { onRemove(acc.userId) },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                modifier = Modifier.height(30.dp)
+                                            ) { Text("移除", style = typography.labelSmall, maxLines = 1) }
+                                        }
                                     }
                                 },
                                 colors = listItemColors,
@@ -136,16 +147,15 @@ internal fun AuthManageDialog(
                     HorizontalDivider()
                 }
 
-                SingleChoiceSegmentedButtonRow {
-                    listOf(1 to "浏览器 PKCE 登录", 0 to "Refresh Token 登录").forEachIndexed { idx, (m, label) ->
-                        SegmentedButton(
-                            selected = mode == m,
-                            onClick = { mode = m },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
-                            label = { Text(label) }
-                        )
-                    }
-                }
+                PtiloConnectedTabGroup(
+                    items = listOf(1, 0),
+                    selectedItem = mode,
+                    label = { m -> if (m == 1) "浏览器 PKCE 登录" else "Refresh Token 登录" },
+                    onSelect = { mode = it },
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 if (mode == 0) {
                     OutlinedTextField(

@@ -46,16 +46,15 @@ fun PtiloCardCustomizeDialog(
                 HorizontalDivider()
 
                 Text("图片裁剪比例", style = typography.labelLarge, color = colorScheme.primary)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    CardAspectMode.entries.forEachIndexed { idx, mode ->
-                        SegmentedButton(
-                            selected = settings.cardAspectMode == mode,
-                            onClick = { onUpdateSettings(settings.copy(cards = settings.cards.copy(cardAspectMode = mode))) },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = CardAspectMode.entries.size),
-                            label = { Text(mode.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
-                    }
-                }
+                PtiloConnectedTabGroup(
+                    items = CardAspectMode.entries,
+                    selectedItem = settings.cardAspectMode,
+                    label = { it.displayName },
+                    onSelect = { mode -> onUpdateSettings(settings.copy(cards = settings.cards.copy(cardAspectMode = mode))) },
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 FrameSliderRow("卡片最小列宽（密度）", "${settings.cardMinWidthDp} dp", settings.cardMinWidthDp.toFloat(), 140f..320f) {
                     onUpdateSettings(settings.copy(cards = settings.cards.copy(cardMinWidthDp = it.roundToInt())))

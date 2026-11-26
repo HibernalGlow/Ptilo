@@ -33,7 +33,7 @@ import tomato.shared.generated.resources.gavel
  * - 针对当前选中的作品，快速屏蔽其画师、作品 ID、或特定标签
  * - 实时同步至 PtiloMuteStore 与本地 SQLite
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PtiloMuteDialog(
     illust: IllustSummaryDto,
@@ -60,24 +60,26 @@ fun PtiloMuteDialog(
             color = colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
             modifier = Modifier
-                .widthIn(min = 380.dp, max = 520.dp)
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 520.dp)
                 .wrapContentHeight()
-                .padding(16.dp)
+                .padding(8.dp)
                 .then(entrance)
         ) {
             Column(
                 modifier = Modifier
-                    .padding(24.dp)
+                    .padding(20.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // 顶栏标题
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -97,11 +99,12 @@ fun PtiloMuteDialog(
                         }
                         Text(
                             text = "快捷屏蔽规则",
-                            style = typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            style = typography.titleLargeEmphasized,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(onClick = onDismiss) {
+                    FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
                     }
                 }
@@ -274,20 +277,37 @@ fun PtiloMuteDialog(
                         Text("该作品无可用标签", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                     }
 
-                    // 添加自定义标签输入框
+                    // 添加自定义标签输入框（M3E 填充型胶囊输入框 + 按钮）
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = customTagInput,
-                            onValueChange = { customTagInput = it },
-                            placeholder = { Text("输入自定义标签...") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                            shape = CircleShape
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.surfaceContainerHighest,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            TextField(
+                                value = customTagInput,
+                                onValueChange = { customTagInput = it },
+                                placeholder = {
+                                    Text(
+                                        "输入自定义标签...",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                singleLine = true,
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         FilledTonalButton(
                             onClick = {
                                 val tag = customTagInput.trim()
@@ -300,7 +320,7 @@ fun PtiloMuteDialog(
                             enabled = customTagInput.isNotBlank(),
                             shape = CircleShape
                         ) {
-                            Text("添加")
+                            Text("添加", maxLines = 1, softWrap = false)
                         }
                     }
                 }
