@@ -24,11 +24,8 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -158,7 +155,7 @@ internal fun PtiloIllustFeedLayout(
     Box(modifier = modifier.fillMaxSize()) {
         when {
             layoutMode == FeedLayoutMode.MASONRY -> {
-                val state = rememberLazyStaggeredGridState(initialViewport.first, initialViewport.second)
+                val state = rememberPtiloSafeStaggeredGridState(initialViewport.first, initialViewport.second)
                 LaunchedEffect(state, progressController, hasHeader) {
                     progressController?.bindScroller { index, offsetRatio ->
                         state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
@@ -167,13 +164,15 @@ internal fun PtiloIllustFeedLayout(
                 PtiloScrollToTopEffect { state.animateScrollToItem(0) }
                 ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, effectiveViewportChange)
                 FeedLoadMoreEffect(state, shouldAutoLoad, onLoadMore) {
-                    with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
+                    state.layoutInfo?.let { info ->
+                        isNearFeedEnd(info.totalItemsCount, info.visibleItemsInfo.maxOfOrNull { it.index })
+                    } ?: false
                 }
-                LazyVerticalStaggeredGrid(
+                PtiloSafeLazyVerticalStaggeredGrid(
+                    minCellWidth = minCardWidth,
                     state = state,
-                    columns = StaggeredGridCells.Adaptive(minCardWidth),
                     contentPadding = padding,
-                    horizontalArrangement = arrangement,
+                    horizontalSpacing = spacing,
                     verticalItemSpacing = spacing,
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -208,9 +207,13 @@ internal fun PtiloIllustFeedLayout(
             )
             settings.socialPostColumnMode == SocialPostColumnMode.DOUBLE -> {
                 val socialMinWidth = settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX).dp
+                val multiColumnThreshold = settings.socialMultiColumnThresholdDp.coerceIn(
+                    SOCIAL_MULTI_COLUMN_THRESHOLD_MIN,
+                    SOCIAL_MULTI_COLUMN_THRESHOLD_MAX
+                ).dp
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val columns = if (maxWidth >= socialMinWidth * 2 + spacing) {
-                        GridCells.Adaptive(minSize = socialMinWidth)
+                    val columns = if (maxWidth >= multiColumnThreshold) {
+                        GridCells.Adaptive(minSize = resolveSocialGridCellMinWidth(maxWidth, spacing, socialMinWidth))
                     } else {
                         GridCells.Fixed(2)
                     }

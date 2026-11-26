@@ -5,11 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -424,16 +421,18 @@ internal fun DiscoverArtistRankList(
     onOpenArtist: (Long, String) -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit
 ) {
-    val gridState = rememberLazyStaggeredGridState()
+    val gridState = rememberPtiloSafeStaggeredGridState()
     FeedLoadMoreEffect(gridState, hasMore && !isLoading, onLoadMore) {
-        with(gridState.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
+        gridState.layoutInfo?.let { info ->
+            isNearFeedEnd(info.totalItemsCount, info.visibleItemsInfo.maxOfOrNull { it.index })
+        } ?: false
     }
 
-    LazyVerticalStaggeredGrid(
+    PtiloSafeLazyVerticalStaggeredGrid(
+        minCellWidth = 310.dp,
         state = gridState,
-        columns = StaggeredGridCells.Adaptive(minSize = 310.dp),
         contentPadding = PaddingValues(bottom = bottomPadding + 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalSpacing = 12.dp,
         verticalItemSpacing = 12.dp,
         modifier = Modifier.fillMaxSize()
     ) {
@@ -561,16 +560,18 @@ internal fun DiscoverSeriesRankList(
     onOpenSeries: (ShaftSeriesRankItem) -> Unit,
     onOpenAuthor: (Long, String) -> Unit
 ) {
-    val gridState = rememberLazyStaggeredGridState()
+    val gridState = rememberPtiloSafeStaggeredGridState()
     FeedLoadMoreEffect(gridState, hasMore && !isLoading, onLoadMore) {
-        with(gridState.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
+        gridState.layoutInfo?.let { info ->
+            isNearFeedEnd(info.totalItemsCount, info.visibleItemsInfo.maxOfOrNull { it.index })
+        } ?: false
     }
 
-    LazyVerticalStaggeredGrid(
+    PtiloSafeLazyVerticalStaggeredGrid(
+        minCellWidth = 300.dp,
         state = gridState,
-        columns = StaggeredGridCells.Adaptive(minSize = 300.dp),
         contentPadding = PaddingValues(bottom = bottomPadding + 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalSpacing = 12.dp,
         verticalItemSpacing = 12.dp,
         modifier = Modifier.fillMaxSize()
     ) {

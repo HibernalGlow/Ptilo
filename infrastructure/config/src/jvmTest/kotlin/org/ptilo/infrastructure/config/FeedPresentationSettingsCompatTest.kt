@@ -33,6 +33,7 @@ class FeedPresentationSettingsCompatTest {
                 socialPostColumnMode = DOUBLE,
                 mergeSingleImagePosts = true,
                 socialFeedMinWidthDp = 360,
+                socialMultiColumnThresholdDp = 420,
             ),
             ptiloExtensions = PtiloExtensionSettings(
                 recommendedArtistsFeedLayout = SOCIAL,
@@ -53,6 +54,7 @@ class FeedPresentationSettingsCompatTest {
                 masonryMultiImageCarousel = true,
                 mergeSingleImagePosts = false,
                 socialFeedMinWidthDp = 620,
+                socialMultiColumnThresholdDp = 880,
             ),
             ptiloExtensions = allSocial.ptiloExtensions.copy(
                 recommendedArtistsFeedLayout = MASONRY,
@@ -80,6 +82,7 @@ class FeedPresentationSettingsCompatTest {
             assertEquals(settings.socialPostColumnMode, restored.socialPostColumnMode)
             assertEquals(settings.mergeSingleImagePosts, restored.mergeSingleImagePosts)
             assertEquals(settings.socialFeedMinWidthDp, restored.socialFeedMinWidthDp)
+            assertEquals(settings.socialMultiColumnThresholdDp, restored.socialMultiColumnThresholdDp)
             assertEquals(settings.ptiloExtensions.recommendedArtistsFeedLayout, restored.ptiloExtensions.recommendedArtistsFeedLayout)
             assertEquals(settings.ptiloExtensions.recommendedArtistPreviewCount, restored.ptiloExtensions.recommendedArtistPreviewCount)
             assertEquals(
@@ -100,6 +103,7 @@ class FeedPresentationSettingsCompatTest {
         assertEquals(MASONRY, restored.followingFeedLayout)
         assertEquals(MASONRY, restored.artistFeedLayout)
         assertEquals(760, restored.socialFeedMinWidthDp)
+        assertEquals(600, restored.socialMultiColumnThresholdDp)
         assertEquals(GRID, restored.multiImageLayoutMode)
         assertEquals(true, restored.feedPresentation.masonryMultiImageCarousel)
         assertEquals(SINGLE, restored.socialPostColumnMode)

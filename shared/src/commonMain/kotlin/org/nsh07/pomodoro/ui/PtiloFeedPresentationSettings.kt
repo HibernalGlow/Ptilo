@@ -85,6 +85,38 @@ internal fun PtiloFeedPresentationSettings(
                 valueRange = SOCIAL_MIN_WIDTH_MIN.toFloat()..SOCIAL_MIN_WIDTH_MAX.toFloat()
             )
         }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val multiColumnThreshold = settings.socialMultiColumnThresholdDp.coerceIn(
+                SOCIAL_MULTI_COLUMN_THRESHOLD_MIN,
+                SOCIAL_MULTI_COLUMN_THRESHOLD_MAX
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("外层多列触发阈值", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "$multiColumnThreshold dp",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Text(
+                "可用宽度达到该值时，自适应合并与双列模式外层切为多列网格。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Slider(
+                value = multiColumnThreshold.toFloat(),
+                onValueChange = {
+                    onUpdateSettings(
+                        settings.copy(
+                            feedPresentation = settings.feedPresentation.copy(
+                                socialMultiColumnThresholdDp = it.roundToInt()
+                            )
+                        )
+                    )
+                },
+                valueRange = SOCIAL_MULTI_COLUMN_THRESHOLD_MIN.toFloat()..SOCIAL_MULTI_COLUMN_THRESHOLD_MAX.toFloat()
+            )
+        }
         MasonryMultiImageCarouselSetting(settings.feedPresentation.masonryMultiImageCarousel) {
             onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(masonryMultiImageCarousel = it)))
         }

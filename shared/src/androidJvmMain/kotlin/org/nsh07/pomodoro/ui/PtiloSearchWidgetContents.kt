@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -327,10 +325,10 @@ internal fun ColumnScope.TrendingTagsWidgetContent(
                     .fillMaxWidth()
                     .heightIn(min = 200.dp, max = 460.dp)
             ) {
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Adaptive(minSize = if (scope.isCompact) 130.dp else 145.dp),
+                PtiloSafeLazyVerticalStaggeredGrid(
+                    minCellWidth = if (scope.isCompact) 130.dp else 145.dp,
                     contentPadding = PaddingValues(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalSpacing = 8.dp,
                     verticalItemSpacing = 8.dp,
                     modifier = Modifier.fillMaxSize()
                 ) {

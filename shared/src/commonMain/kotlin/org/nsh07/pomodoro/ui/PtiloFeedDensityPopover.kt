@@ -46,9 +46,12 @@ internal const val WATERFALL_MIN_WIDTH_DEFAULT = 210
 internal const val WATERFALL_SPACING_MIN = 4
 internal const val WATERFALL_SPACING_MAX = 24
 internal const val WATERFALL_SPACING_DEFAULT = 12
-internal const val SOCIAL_MIN_WIDTH_MIN = 300
+internal const val SOCIAL_MIN_WIDTH_MIN = 220
 internal const val SOCIAL_MIN_WIDTH_MAX = 760
 internal const val SOCIAL_MIN_WIDTH_DEFAULT = 460
+internal const val SOCIAL_MULTI_COLUMN_THRESHOLD_MIN = 320
+internal const val SOCIAL_MULTI_COLUMN_THRESHOLD_MAX = 1200
+internal const val SOCIAL_MULTI_COLUMN_THRESHOLD_DEFAULT = 600
 
 private enum class SocialDensityArrangement(val label: String) {
     SINGLE("单列"),
@@ -124,6 +127,10 @@ internal fun PtiloFeedDensityPanelContent(
     val waterfallWidth = settings.cardMinWidthDp.coerceIn(WATERFALL_MIN_WIDTH_MIN, WATERFALL_MIN_WIDTH_MAX)
     val gridSpacing = settings.cardGridSpacingDp.coerceIn(WATERFALL_SPACING_MIN, WATERFALL_SPACING_MAX)
     val socialWidth = settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX)
+    val multiColumnThreshold = settings.socialMultiColumnThresholdDp.coerceIn(
+        SOCIAL_MULTI_COLUMN_THRESHOLD_MIN,
+        SOCIAL_MULTI_COLUMN_THRESHOLD_MAX
+    )
     val socialArrangement = settings.currentSocialArrangement()
 
     Column(
@@ -156,6 +163,7 @@ internal fun PtiloFeedDensityPanelContent(
                             feedPresentation = settings.feedPresentation.copy(
                                 masonryMultiImageCarousel = true,
                                 socialFeedMinWidthDp = SOCIAL_MIN_WIDTH_DEFAULT,
+                                socialMultiColumnThresholdDp = SOCIAL_MULTI_COLUMN_THRESHOLD_DEFAULT,
                                 socialPostColumnMode = SocialPostColumnMode.SINGLE,
                                 mergeSingleImagePosts = false
                             )
@@ -280,6 +288,21 @@ internal fun PtiloFeedDensityPanelContent(
                         settings.copy(
                             feedPresentation = settings.feedPresentation.copy(
                                 socialFeedMinWidthDp = next.roundToInt()
+                            )
+                        )
+                    )
+                }
+            )
+            DensitySliderRow(
+                label = "外层多列阈值",
+                valueText = "$multiColumnThreshold dp",
+                value = multiColumnThreshold.toFloat(),
+                valueRange = SOCIAL_MULTI_COLUMN_THRESHOLD_MIN.toFloat()..SOCIAL_MULTI_COLUMN_THRESHOLD_MAX.toFloat(),
+                onValueChange = { next ->
+                    onUpdateSettings(
+                        settings.copy(
+                            feedPresentation = settings.feedPresentation.copy(
+                                socialMultiColumnThresholdDp = next.roundToInt()
                             )
                         )
                     )

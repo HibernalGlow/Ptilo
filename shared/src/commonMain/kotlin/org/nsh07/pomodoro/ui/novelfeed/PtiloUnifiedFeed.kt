@@ -17,11 +17,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,13 +39,18 @@ import org.nsh07.pomodoro.ui.PtiloDetailHighlightStore
 import org.nsh07.pomodoro.ui.PtiloFeedProgressController
 import org.nsh07.pomodoro.ui.PtiloIllustFeedLayout
 import org.nsh07.pomodoro.ui.PtiloResumeProgressBanner
+import org.nsh07.pomodoro.ui.PtiloSafeLazyVerticalStaggeredGrid
 import org.nsh07.pomodoro.ui.PtiloScrollToTopEffect
+import org.nsh07.pomodoro.ui.rememberPtiloSafeStaggeredGridState
 import org.nsh07.pomodoro.ui.ViewportChangeEffect
 import org.nsh07.pomodoro.ui.rememberSocialImagePage
 import org.nsh07.pomodoro.ui.PtiloIllustMasonryCard
 import org.nsh07.pomodoro.ui.PtiloSocialIllustPost
 import org.nsh07.pomodoro.ui.SOCIAL_MIN_WIDTH_MAX
 import org.nsh07.pomodoro.ui.SOCIAL_MIN_WIDTH_MIN
+import org.nsh07.pomodoro.ui.SOCIAL_MULTI_COLUMN_THRESHOLD_MAX
+import org.nsh07.pomodoro.ui.SOCIAL_MULTI_COLUMN_THRESHOLD_MIN
+import org.nsh07.pomodoro.ui.resolveSocialGridCellMinWidth
 import org.nsh07.pomodoro.ui.socialPostSpan
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
@@ -276,7 +278,7 @@ fun PtiloUnifiedFeedLayout(
             Box(modifier = modifier.fillMaxSize()) {
             when {
                 layoutMode == FeedLayoutMode.MASONRY -> {
-                    val state = rememberLazyStaggeredGridState(initialViewport.first, initialViewport.second)
+                    val state = rememberPtiloSafeStaggeredGridState(initialViewport.first, initialViewport.second)
                     val hasHeader = header != null
                     LaunchedEffect(state, progressController, merged, illustItems, hasHeader) {
                         progressController?.bindScroller { index, offsetRatio ->
@@ -286,14 +288,15 @@ fun PtiloUnifiedFeedLayout(
                     PtiloScrollToTopEffect { state.animateScrollToItem(0) }
                     ViewportChangeEffect({ state.firstVisibleItemIndex }, { state.firstVisibleItemScrollOffset }, effectiveViewportChange)
                     UnifiedAutoLoadEffect(state, shouldAutoLoad, onLoadMoreBoth) {
-                        val last = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
-                        last != null && last >= state.layoutInfo.totalItemsCount - 6
+                        val info = state.layoutInfo ?: return@UnifiedAutoLoadEffect false
+                        val last = info.visibleItemsInfo.maxOfOrNull { it.index }
+                        last != null && last >= info.totalItemsCount - 6
                     }
-                    LazyVerticalStaggeredGrid(
+                    PtiloSafeLazyVerticalStaggeredGrid(
+                        minCellWidth = minCardWidth,
                         state = state,
-                        columns = StaggeredGridCells.Adaptive(minCardWidth),
                         contentPadding = padding,
-                        horizontalArrangement = arrangement,
+                        horizontalSpacing = spacing,
                         verticalItemSpacing = spacing,
                         modifier = Modifier.fillMaxSize()
                     ) {
@@ -359,9 +362,13 @@ fun PtiloUnifiedFeedLayout(
                 }
                 settings.socialPostColumnMode == SocialPostColumnMode.DOUBLE -> {
                     val socialMinWidth = settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX).dp
+                    val multiColumnThreshold = settings.socialMultiColumnThresholdDp.coerceIn(
+                        SOCIAL_MULTI_COLUMN_THRESHOLD_MIN,
+                        SOCIAL_MULTI_COLUMN_THRESHOLD_MAX
+                    ).dp
                     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-                        val columns = if (maxWidth >= socialMinWidth * 2 + spacing) {
-                            GridCells.Adaptive(minSize = socialMinWidth)
+                        val columns = if (maxWidth >= multiColumnThreshold) {
+                            GridCells.Adaptive(minSize = resolveSocialGridCellMinWidth(maxWidth, spacing, socialMinWidth))
                         } else {
                             GridCells.Fixed(2)
                         }

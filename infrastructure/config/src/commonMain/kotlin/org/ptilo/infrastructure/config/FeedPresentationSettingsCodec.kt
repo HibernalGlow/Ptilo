@@ -50,6 +50,9 @@ internal fun PtiloSettings.withFeedPresentationSettings(
             socialFeedMinWidthDp = (extensions["socialFeedMinWidthDp"] as? JsonPrimitive)?.intOrNull
                 ?.coerceIn(SOCIAL_FEED_MIN_WIDTH_MIN, SOCIAL_FEED_MIN_WIDTH_MAX)
                 ?: DEFAULT_SOCIAL_FEED_MIN_WIDTH_DP,
+            socialMultiColumnThresholdDp = (extensions["socialMultiColumnThresholdDp"] as? JsonPrimitive)?.intOrNull
+                ?.coerceIn(SOCIAL_MULTI_COLUMN_THRESHOLD_MIN, SOCIAL_MULTI_COLUMN_THRESHOLD_MAX)
+                ?: DEFAULT_SOCIAL_MULTI_COLUMN_THRESHOLD_DP,
         ),
         ptiloExtensions = ptiloExtensions.copy(
             recommendedArtistsFeedLayout = extensions.enumSetting("recommendedArtistsFeedLayout", FeedLayoutMode.MASONRY),
@@ -93,6 +96,7 @@ internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettin
     put("socialPostColumnMode", settings.socialPostColumnMode.name)
     put("mergeSingleImagePosts", settings.mergeSingleImagePosts)
     put("socialFeedMinWidthDp", settings.socialFeedMinWidthDp)
+    put("socialMultiColumnThresholdDp", settings.socialMultiColumnThresholdDp)
     put("recommendedArtistsFeedLayout", settings.ptiloExtensions.recommendedArtistsFeedLayout.name)
     put("recommendedArtistPreviewCount", settings.ptiloExtensions.recommendedArtistPreviewCount)
     put("refreshRecommendedArtistsOnFollowingEnter", settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter)
@@ -113,9 +117,12 @@ internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettin
 internal const val RECOMMENDED_ARTIST_PREVIEW_MIN = 2
 internal const val RECOMMENDED_ARTIST_PREVIEW_MAX = 12
 internal const val DEFAULT_RECOMMENDED_ARTIST_PREVIEW_COUNT = 6
-internal const val SOCIAL_FEED_MIN_WIDTH_MIN = 300
+internal const val SOCIAL_FEED_MIN_WIDTH_MIN = 220
 internal const val SOCIAL_FEED_MIN_WIDTH_MAX = 760
 internal const val DEFAULT_SOCIAL_FEED_MIN_WIDTH_DP = 460
+internal const val SOCIAL_MULTI_COLUMN_THRESHOLD_MIN = 320
+internal const val SOCIAL_MULTI_COLUMN_THRESHOLD_MAX = 1200
+internal const val DEFAULT_SOCIAL_MULTI_COLUMN_THRESHOLD_DP = 600
 
 private inline fun <reified E : Enum<E>> JsonObject.enumSetting(key: String, default: E): E {
     val name = (get(key) as? JsonPrimitive)?.contentOrNull

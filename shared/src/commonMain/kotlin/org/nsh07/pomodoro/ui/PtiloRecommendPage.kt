@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -280,10 +278,10 @@ fun PtiloRecommendPage(
                             onAction = onRefresh
                         )
                     } else {
-                        LazyVerticalStaggeredGrid(
-                            columns = StaggeredGridCells.Adaptive(minSize = if (isCompact) 145.dp else 180.dp),
+                        PtiloSafeLazyVerticalStaggeredGrid(
+                            minCellWidth = if (isCompact) 145.dp else 180.dp,
                             contentPadding = PaddingValues(bottom = bottomPadding),
-                            horizontalArrangement = Arrangement.spacedBy(spacing),
+                            horizontalSpacing = spacing,
                             verticalItemSpacing = spacing,
                             modifier = Modifier.fillMaxSize()
                         ) {

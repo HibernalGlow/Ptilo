@@ -3,8 +3,6 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -124,9 +122,9 @@ fun PtiloIllustSeriesDialog(
                         actionLabel = null,
                         onAction = {}
                     )
-                    else -> LazyVerticalStaggeredGrid(
-                        columns = StaggeredGridCells.Adaptive(minSize = settings.cardMinWidthDp.coerceIn(140, 320).dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    else -> PtiloSafeLazyVerticalStaggeredGrid(
+                        minCellWidth = settings.cardMinWidthDp.coerceIn(140, 320).dp,
+                        horizontalSpacing = 12.dp,
                         verticalItemSpacing = 12.dp,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
