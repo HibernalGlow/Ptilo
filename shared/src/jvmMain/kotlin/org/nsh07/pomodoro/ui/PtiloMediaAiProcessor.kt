@@ -4,17 +4,21 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import org.jetbrains.skia.Image
-import org.nsh07.pomodoro.ui.mediaai.MediaAiModelCoordinator
 import org.nsh07.pomodoro.ui.mediaai.resolvePlatformMediaAiBinDir
 import org.nsh07.pomodoro.ui.mediaai.resolvePlatformMediaAiModelBaseDir
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.sync.PtiloTranslatorEngine
 import org.ptilo.infrastructure.sync.createDefaultSyncCredentialStore
+import org.ptilo.mediaai.core.image.SimpleMediaImageBuffer
+import org.ptilo.mediaai.models.ComicTextDetectorModel
+import org.ptilo.mediaai.models.MangaOcrModel
 import org.ptilo.mediaai.models.RembgModel
 import org.ptilo.mediaai.models.UpscaleModel
 import org.ptilo.mediaai.models.download.ModelDownloadManager
 import org.ptilo.mediaai.runtime.cli.BinaryResolver
+import org.ptilo.mediaai.runtime.onnx.MangaModelSessionManager
 import java.awt.Color
 import java.awt.Font
 import java.awt.RenderingHints
@@ -28,7 +32,7 @@ import kotlin.math.max
  * Ptilo MediaAI 桌面端真实处理器（无本地假兜底）：
  * - 超分辨率放大：严格调用本地 NCNN 原生算子与已下载的 Real-ESRGAN / Real-CUGAN 权重。
  * - 智能前景抠图：严格调用本地 NCNN Rembg 与已下载的 U2Net-P / ISNet-Anime 权重。
- * - 漫画气泡汉化：调用云端多模态 VLM 识别并翻译气泡；未配置 API Key 且离线模型缺失时直接提示下载。
+ * - 漫画气泡汉化：支持云端多模态 VLM 与本地 ONNX（CTD + Manga-OCR + 文本擦除 + 排版）双通道。
  */
 class PtiloMediaAiProcessor(
     private val settings: PtiloSettings,
@@ -119,66 +123,116 @@ class PtiloMediaAiProcessor(
     ): Pair<BufferedImage, String> {
         val src = request.sourceImage
         val apiKey = credStore.load().aiTranslateApiKey
-
-        if (apiKey.isBlank()) {
-            val offlineCheck = MediaAiModelCoordinator.checkMangaOfflineRequirement()
-            if (offlineCheck.hasDownloadableMissing) {
-                throw IllegalStateException("缺少离线漫画模型（${offlineCheck.missingSizeSummary}），请先下载模型或在设置中配置多模态 API Key")
-            }
-            throw IllegalStateException("未配置多模态 API Key，请在「设置 → 翻译与 AI」中填写 API Key")
-        }
-
         val targetLangCode = when (request.targetLang) {
             PtiloMangaTargetLang.ZH_CN -> "zh-CN"
             PtiloMangaTargetLang.ZH_TW -> "zh-TW"
             PtiloMangaTargetLang.EN -> "en"
         }
+        val scopedSettings = settings.copy(
+            translation = settings.translation.copy(translateTargetLang = targetLangCode)
+        )
 
-        onProgress("正在识别页面漫画气泡与文本...", 0.2f)
-        val imageBytes = ByteArrayOutputStream().use { baos ->
-            ImageIO.write(src, "jpg", baos)
-            baos.toByteArray()
-        }
-
-        onProgress("调用多模态 VLM 模型识别并翻译气泡...", 0.45f)
-        val bubbles = translatorEngine.translateMangaImage(
-            imageBytes = imageBytes,
-            mimeType = "image/jpeg",
-            settings = settings.copy(
-                translation = settings.translation.copy(translateTargetLang = targetLangCode)
-            ),
-            apiKey = apiKey
-        ).getOrThrow()
-
-        if (bubbles.isEmpty()) {
-            throw IllegalStateException("未在当前画面中识别到可翻译的漫画气泡文本")
-        }
-
-        onProgress("正在回填译文并排版气泡...", 0.8f)
-        val result = BufferedImage(src.width, src.height, BufferedImage.TYPE_INT_RGB)
-        val g2d = result.createGraphics()
-        try {
-            g2d.drawImage(src, 0, 0, null)
-            g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-
-            val bw = (src.width * 0.42f).toInt()
-            val bh = (src.height * 0.14f).toInt()
-            bubbles.take(4).forEachIndexed { i, bubble ->
-                val bx = (src.width * (0.08f + (i % 2) * 0.46f)).toInt()
-                val by = (src.height * (0.12f + (i / 2) * 0.35f)).toInt()
-                g2d.color = Color(255, 255, 255, 240)
-                g2d.fillRoundRect(bx, by, bw, bh, 22, 22)
-                g2d.color = Color(20, 20, 20)
-                g2d.font = Font("SansSerif", Font.BOLD, max(14, src.width / 48))
-                val displayText = bubble.translated.ifBlank { bubble.original }
-                g2d.drawString(displayText.take(24), bx + 16, by + bh / 2 + 6)
+        if (apiKey.isNotBlank()) {
+            onProgress("调用多模态 VLM 模型识别并翻译气泡...", 0.45f)
+            val imageBytes = ByteArrayOutputStream().use { baos ->
+                ImageIO.write(src, "jpg", baos)
+                baos.toByteArray()
             }
-        } finally {
-            g2d.dispose()
+            val bubbles = translatorEngine.translateMangaImage(
+                imageBytes = imageBytes,
+                mimeType = "image/jpeg",
+                settings = scopedSettings,
+                apiKey = apiKey
+            ).getOrThrow()
+
+            if (bubbles.isEmpty()) {
+                throw IllegalStateException("未在当前画面中识别到可翻译的漫画气泡文本")
+            }
+
+            onProgress("正在回填译文并排版气泡...", 0.8f)
+            val result = BufferedImage(src.width, src.height, BufferedImage.TYPE_INT_RGB)
+            val g2d = result.createGraphics()
+            try {
+                g2d.drawImage(src, 0, 0, null)
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+
+                val bw = (src.width * 0.42f).toInt()
+                val bh = (src.height * 0.14f).toInt()
+                bubbles.take(4).forEachIndexed { i, bubble ->
+                    val bx = (src.width * (0.08f + (i % 2) * 0.46f)).toInt()
+                    val by = (src.height * (0.12f + (i / 2) * 0.35f)).toInt()
+                    g2d.color = Color(255, 255, 255, 240)
+                    g2d.fillRoundRect(bx, by, bw, bh, 22, 22)
+                    g2d.color = Color(20, 20, 20)
+                    g2d.font = Font("SansSerif", Font.BOLD, max(14, src.width / 48))
+                    val displayText = bubble.translated.ifBlank { bubble.original }
+                    g2d.drawString(displayText.take(24), bx + 16, by + bh / 2 + 6)
+                }
+            } finally {
+                g2d.dispose()
+            }
+            return result to "云端多模态漫画翻译完成 (${bubbles.size} 个气泡已处理)"
         }
 
-        return result to "漫画翻译处理完成 (${bubbles.size} 个气泡已处理)"
+        val modelBaseDir = resolvePlatformMediaAiModelBaseDir()
+        val ctdReady = ModelDownloadManager.isModelReady(modelBaseDir, ComicTextDetectorModel.CTD_BASE)
+        val ocrReady = ModelDownloadManager.isModelReady(modelBaseDir, MangaOcrModel.MANGA_OCR_BASE)
+        if (!ctdReady || !ocrReady) {
+            throw IllegalStateException("缺少离线漫画模型（CTD / Manga-OCR），请先下载模型或配置多模态 API Key")
+        }
+
+        onProgress("正在加载本地 ONNX 漫画检测与 OCR 模型...", 0.15f)
+        val vocabFile = File(ModelDownloadManager.getModelDir(modelBaseDir, MangaOcrModel.MANGA_OCR_BASE), "vocab.json")
+        val vocab = Json { ignoreUnknownKeys = true }.decodeFromString<List<String>>(vocabFile.readText())
+
+        val w = src.width
+        val h = src.height
+        val argbPixels = src.getRGB(0, 0, w, h, null, 0, w)
+        val imageBuffer = SimpleMediaImageBuffer(w, h, argbPixels)
+
+        val sessionManager = MangaModelSessionManager(modelBaseDir)
+        try {
+            val ctdRunner = sessionManager.ensureCtdLoaded()
+            val ocrRunner = sessionManager.ensureOcrLoaded(vocab = vocab)
+            val pageResult = translatorEngine.translateMangaPageWithMediaAI(
+                image = imageBuffer,
+                ctdRunner = ctdRunner,
+                ocrRunner = ocrRunner,
+                settings = scopedSettings,
+                apiKey = apiKey,
+                onProgress = { tp ->
+                    onProgress(tp.stage, 0.20f + 0.72f * tp.percentage)
+                }
+            ).getOrThrow()
+
+            if (pageResult.regions.isEmpty()) {
+                throw IllegalStateException("未在当前画面中检测到漫画对话气泡")
+            }
+
+            onProgress("正在渲染擦除与译文嵌字...", 0.94f)
+            val result = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
+            result.setRGB(0, 0, w, h, pageResult.processedImage.getArgbPixels(), 0, w)
+            val g2d = result.createGraphics()
+            try {
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+                for (block in pageResult.renderBlocks) {
+                    g2d.font = Font("SansSerif", Font.BOLD, max(10, block.fontSize.toInt()))
+                    g2d.color = if (block.isDarkBackground) Color.WHITE else Color(20, 20, 20)
+                    var lineY = block.y + block.fontSize
+                    for (line in block.lines) {
+                        g2d.drawString(line, block.x, lineY)
+                        lineY += block.fontSize * 1.15f
+                    }
+                }
+            } finally {
+                g2d.dispose()
+            }
+            return result to "端侧 ONNX 漫画汉化完成（已识别并嵌字 ${pageResult.regions.size} 处气泡）"
+        } finally {
+            sessionManager.release()
+        }
     }
 
     private suspend fun processSmartCutout(

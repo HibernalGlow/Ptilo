@@ -115,18 +115,22 @@ object MediaAiModelCoordinator {
      * 对原本随包内置的模型（Real-ESRGAN / Real-CUGAN / U2Net-P）自动派生上游文件直链，确保全端可在线下载。
      */
     fun resolveDownloadableModel(model: DownloadableModel): DownloadableModel {
-        if (model.isDownloadable) return model
+        if (!model.downloadUrl.isNullOrBlank() || model.downloadFileUrls.isNotEmpty()) return model
         val repoBase = upstreamRepoBase ?: return model
         val derivedFileUrls = model.modelFiles.associateWith { fileName ->
             "$repoBase/raw/classic/app/src/main/assets/models/${model.assetDir}/$fileName"
         }
+        if (derivedFileUrls.isEmpty()) return model
         return object : DownloadableModel by model {
             override val downloadFileUrls: Map<String, String> = derivedFileUrls
+            override val isDownloadable: Boolean = true
         }
     }
 
-    fun isModelDownloadable(model: DownloadableModel): Boolean =
-        resolveDownloadableModel(model).isDownloadable
+    fun isModelDownloadable(model: DownloadableModel): Boolean {
+        val resolved = resolveDownloadableModel(model)
+        return !resolved.downloadUrl.isNullOrBlank() || resolved.downloadFileUrls.isNotEmpty()
+    }
 
     fun refreshAll(baseDir: File = resolvePlatformMediaAiModelBaseDir()) {
         val existing = _modelStates.value
