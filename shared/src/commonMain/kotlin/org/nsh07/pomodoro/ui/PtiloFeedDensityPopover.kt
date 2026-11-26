@@ -18,9 +18,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -177,22 +174,16 @@ internal fun PtiloFeedDensityPanelContent(
             }
         }
 
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            FeedLayoutMode.entries.forEachIndexed { index, mode ->
-                SegmentedButton(
-                    selected = currentMode == mode,
-                    onClick = { onSelectMode(mode) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = FeedLayoutMode.entries.size),
-                    label = {
-                        Text(
-                            text = if (mode == FeedLayoutMode.SOCIAL) "信息流" else mode.displayName,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
-        }
+        PtiloConnectedTabGroup(
+            items = FeedLayoutMode.entries,
+            selectedItem = currentMode,
+            label = { mode -> if (mode == FeedLayoutMode.SOCIAL) "信息流" else mode.displayName },
+            onSelect = onSelectMode,
+            fillWidth = true,
+            compact = true,
+            wrapWhenNarrow = true,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         DensitySectionCard(
             title = "瀑布流样式与密度",
@@ -222,23 +213,18 @@ internal fun PtiloFeedDensityPanelContent(
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("画幅宽高比", style = typography.bodySmall, color = colorScheme.onSurface)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    CardAspectMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = settings.cardAspectMode == mode,
-                            onClick = {
-                                onUpdateSettings(
-                                    settings.copy(cards = settings.cards.copy(cardAspectMode = mode))
-                                )
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = CardAspectMode.entries.size
-                            ),
-                            label = { Text(mode.compactLabel(), maxLines = 1, softWrap = false) }
-                        )
-                    }
-                }
+                PtiloConnectedTabGroup(
+                    items = CardAspectMode.entries,
+                    selectedItem = settings.cardAspectMode,
+                    label = { it.compactLabel() },
+                    onSelect = { mode ->
+                        onUpdateSettings(settings.copy(cards = settings.cards.copy(cardAspectMode = mode)))
+                    },
+                    fillWidth = true,
+                    compact = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
             Row(
                 modifier = Modifier
@@ -308,34 +294,31 @@ internal fun PtiloFeedDensityPanelContent(
                     )
                 }
             )
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SocialDensityArrangement.entries.forEachIndexed { index, option ->
-                    SegmentedButton(
-                        selected = socialArrangement == option,
-                        onClick = {
-                            val nextFeed = when (option) {
-                                SocialDensityArrangement.SINGLE -> settings.feedPresentation.copy(
-                                    mergeSingleImagePosts = false,
-                                    socialPostColumnMode = SocialPostColumnMode.SINGLE
-                                )
-                                SocialDensityArrangement.DOUBLE -> settings.feedPresentation.copy(
-                                    mergeSingleImagePosts = false,
-                                    socialPostColumnMode = SocialPostColumnMode.DOUBLE
-                                )
-                                SocialDensityArrangement.MERGED -> settings.feedPresentation.copy(
-                                    mergeSingleImagePosts = true
-                                )
-                            }
-                            onUpdateSettings(settings.copy(feedPresentation = nextFeed))
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = SocialDensityArrangement.entries.size
-                        ),
-                        label = { Text(option.label, maxLines = 1, softWrap = false) }
-                    )
-                }
-            }
+            PtiloConnectedTabGroup(
+                items = SocialDensityArrangement.entries,
+                selectedItem = socialArrangement,
+                label = { it.label },
+                onSelect = { option ->
+                    val nextFeed = when (option) {
+                        SocialDensityArrangement.SINGLE -> settings.feedPresentation.copy(
+                            mergeSingleImagePosts = false,
+                            socialPostColumnMode = SocialPostColumnMode.SINGLE
+                        )
+                        SocialDensityArrangement.DOUBLE -> settings.feedPresentation.copy(
+                            mergeSingleImagePosts = false,
+                            socialPostColumnMode = SocialPostColumnMode.DOUBLE
+                        )
+                        SocialDensityArrangement.MERGED -> settings.feedPresentation.copy(
+                            mergeSingleImagePosts = true
+                        )
+                    }
+                    onUpdateSettings(settings.copy(feedPresentation = nextFeed))
+                },
+                fillWidth = true,
+                compact = true,
+                wrapWhenNarrow = true,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

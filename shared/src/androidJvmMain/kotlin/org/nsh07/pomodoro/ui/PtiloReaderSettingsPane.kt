@@ -11,10 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -90,33 +87,28 @@ internal fun ReaderSettingsDetailPane(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         Text("控制点击大图时默认进入原生查看器还是 Shaft 漫画阅读器 V3（阅读器内随时可一键切换）")
                         val viewerModes = org.ptilo.core.domain.FullscreenImageViewerMode.entries
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            viewerModes.forEachIndexed { idx, mode ->
-                                SegmentedButton(
-                                    selected = settings.ptiloExtensions.defaultImageViewerMode == mode,
-                                    onClick = {
-                                        onUpdateSettings(
-                                            settings.copy(
-                                                ptiloExtensions = settings.ptiloExtensions.copy(defaultImageViewerMode = mode)
-                                            )
-                                        )
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = viewerModes.size),
-                                    modifier = Modifier.testTag("default_viewer_mode_${mode.name.lowercase()}"),
-                                    label = {
-                                        Text(
-                                            when (mode) {
-                                                org.ptilo.core.domain.FullscreenImageViewerMode.NATIVE -> "原生查看器"
-                                                org.ptilo.core.domain.FullscreenImageViewerMode.COMIC_V3 -> "漫画 V3"
-                                                org.ptilo.core.domain.FullscreenImageViewerMode.AUTO_COMIC_FOR_MULTI_PAGE -> "多图自动 V3"
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                        PtiloConnectedTabGroup(
+                            items = viewerModes,
+                            selectedItem = settings.ptiloExtensions.defaultImageViewerMode,
+                            label = { mode ->
+                                when (mode) {
+                                    org.ptilo.core.domain.FullscreenImageViewerMode.NATIVE -> "原生查看器"
+                                    org.ptilo.core.domain.FullscreenImageViewerMode.COMIC_V3 -> "漫画 V3"
+                                    org.ptilo.core.domain.FullscreenImageViewerMode.AUTO_COMIC_FOR_MULTI_PAGE -> "多图自动 V3"
+                                }
+                            },
+                            onSelect = { mode ->
+                                onUpdateSettings(
+                                    settings.copy(
+                                        ptiloExtensions = settings.ptiloExtensions.copy(defaultImageViewerMode = mode)
+                                    )
                                 )
-                            }
-                        }
+                            },
+                            fillWidth = true,
+                            wrapWhenNarrow = true,
+                            itemModifier = { mode -> Modifier.testTag("default_viewer_mode_${mode.name.lowercase()}") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 },
                 colors = listItemColors,
@@ -133,33 +125,28 @@ internal fun ReaderSettingsDetailPane(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         Text("控制作品详情与画廊中的多图浏览引擎与排版方式")
                         val readerModes = listOf(ImageReaderMode.PAGED, ImageReaderMode.ADAPTIVE)
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            readerModes.forEachIndexed { idx, mode ->
-                                SegmentedButton(
-                                    selected = settings.ptiloExtensions.imageReaderMode == mode,
-                                    onClick = {
-                                        onUpdateSettings(
-                                            settings.copy(
-                                                ptiloExtensions = settings.ptiloExtensions.copy(imageReaderMode = mode)
-                                            )
-                                        )
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = readerModes.size),
-                                    modifier = Modifier.testTag("reader_mode_${mode.name.lowercase()}"),
-                                    label = {
-                                        Text(
-                                            when (mode) {
-                                                ImageReaderMode.PAGED -> "分页浏览"
-                                                ImageReaderMode.ADAPTIVE -> "自适应多图"
-                                                ImageReaderMode.ENGINE -> "引擎布局"
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                        PtiloConnectedTabGroup(
+                            items = readerModes,
+                            selectedItem = settings.ptiloExtensions.imageReaderMode,
+                            label = { mode ->
+                                when (mode) {
+                                    ImageReaderMode.PAGED -> "分页浏览"
+                                    ImageReaderMode.ADAPTIVE -> "自适应多图"
+                                    ImageReaderMode.ENGINE -> "引擎布局"
+                                }
+                            },
+                            onSelect = { mode ->
+                                onUpdateSettings(
+                                    settings.copy(
+                                        ptiloExtensions = settings.ptiloExtensions.copy(imageReaderMode = mode)
+                                    )
                                 )
-                            }
-                        }
+                            },
+                            fillWidth = true,
+                            wrapWhenNarrow = true,
+                            itemModifier = { mode -> Modifier.testTag("reader_mode_${mode.name.lowercase()}") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 },
                 colors = listItemColors,
@@ -176,23 +163,22 @@ internal fun ReaderSettingsDetailPane(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         Text("左开适合常规图集，右开适合日漫阅读习惯")
                         val directions = listOf(1 to "左开（LTR）", 2 to "右开（RTL）")
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            directions.forEachIndexed { idx, (value, label) ->
-                                SegmentedButton(
-                                    selected = settings.ptiloExtensions.readerReadingDirection == value,
-                                    onClick = {
-                                        onUpdateSettings(
-                                            settings.copy(
-                                                ptiloExtensions = settings.ptiloExtensions.copy(readerReadingDirection = value)
-                                            )
-                                        )
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = directions.size),
-                                    modifier = Modifier.testTag("reader_direction_$value"),
-                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        PtiloConnectedTabGroup(
+                            items = directions.map { it.first },
+                            selectedItem = settings.ptiloExtensions.readerReadingDirection,
+                            label = { value -> directions.firstOrNull { it.first == value }?.second ?: "" },
+                            onSelect = { value ->
+                                onUpdateSettings(
+                                    settings.copy(
+                                        ptiloExtensions = settings.ptiloExtensions.copy(readerReadingDirection = value)
+                                    )
                                 )
-                            }
-                        }
+                            },
+                            fillWidth = true,
+                            wrapWhenNarrow = true,
+                            itemModifier = { value -> Modifier.testTag("reader_direction_$value") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 },
                 colors = listItemColors,
@@ -340,23 +326,24 @@ internal fun ReaderSettingsDetailPane(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         Text("在小说阅读器内一键导出时默认使用的文件格式")
                         val formats = listOf("" to "每次询问", "txt" to "TXT", "md" to "Markdown", "epub" to "EPUB")
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            formats.forEachIndexed { idx, (code, label) ->
-                                SegmentedButton(
-                                    selected = settings.defaultNovelExportFormat.equals(code, ignoreCase = true),
-                                    onClick = {
-                                        onUpdateSettings(
-                                            settings.copy(
-                                                novelReader = settings.novelReader.copy(defaultNovelExportFormat = code),
-                                                shaftNative = settings.shaftNative.copy(defaultNovelExportFormat = code)
-                                            )
-                                        )
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = formats.size),
-                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        PtiloConnectedTabGroup(
+                            items = formats.map { it.first },
+                            selectedItem = formats.firstOrNull {
+                                settings.defaultNovelExportFormat.equals(it.first, ignoreCase = true)
+                            }?.first ?: "",
+                            label = { code -> formats.first { it.first == code }.second },
+                            onSelect = { code ->
+                                onUpdateSettings(
+                                    settings.copy(
+                                        novelReader = settings.novelReader.copy(defaultNovelExportFormat = code),
+                                        shaftNative = settings.shaftNative.copy(defaultNovelExportFormat = code)
+                                    )
                                 )
-                            }
-                        }
+                            },
+                            fillWidth = true,
+                            wrapWhenNarrow = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 },
                 colors = listItemColors,

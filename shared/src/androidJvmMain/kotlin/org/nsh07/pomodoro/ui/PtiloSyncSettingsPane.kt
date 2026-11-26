@@ -694,16 +694,15 @@ internal fun PtiloSyncSettingsPane(
                 content = { Text("冲突合并策略") },
                 supportingContent = {
                     PtiloDisableSelection {
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                            SyncConflictPolicy.entries.forEachIndexed { idx, policy ->
-                                SegmentedButton(
-                                    selected = settings.syncConflictPolicy == policy,
-                                    onClick = { onUpdateSettings(settings.copy(sync = settings.sync.copy(syncConflictPolicy = policy))) },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = SyncConflictPolicy.entries.size),
-                                    label = { Text(policy.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                )
-                            }
-                        }
+                        PtiloConnectedTabGroup(
+                            items = SyncConflictPolicy.entries,
+                            selectedItem = settings.syncConflictPolicy,
+                            label = { it.displayName },
+                            onSelect = { policy -> onUpdateSettings(settings.copy(sync = settings.sync.copy(syncConflictPolicy = policy))) },
+                            fillWidth = true,
+                            wrapWhenNarrow = true,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                        )
                     }
                 },
                 colors = listItemColors,

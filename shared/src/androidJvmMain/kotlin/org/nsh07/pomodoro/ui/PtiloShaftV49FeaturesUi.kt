@@ -275,16 +275,13 @@ fun PtiloMangaTranslateDialogContent(
                 ) {
                     Text("漫画页面翻译", style = typography.titleLargeEmphasized)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SingleChoiceSegmentedButtonRow {
-                            listOf(false to "原图", true to "译文对照").forEachIndexed { idx, (tr, label) ->
-                                SegmentedButton(
-                                    selected = showTranslated == tr,
-                                    onClick = { showTranslated = tr },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
-                                    label = { Text(label, style = typography.labelSmall) }
-                                )
-                            }
-                        }
+                        PtiloConnectedTabGroup(
+                            items = listOf(false, true),
+                            selectedItem = showTranslated,
+                            label = { tr -> if (tr) "译文对照" else "原图" },
+                            onSelect = { showTranslated = it },
+                            compact = true
+                        )
                         FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
                             Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
                         }
@@ -588,16 +585,15 @@ internal fun PtiloAiAndTranslateSettingsPane(
                 content = { Text("默认翻译引擎") },
                 supportingContent = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            TranslateEngineType.entries.forEachIndexed { idx, eng ->
-                                SegmentedButton(
-                                    selected = settings.translateEngine == eng,
-                                    onClick = { onUpdateSettings(settings.copy(translation = settings.translation.copy(translateEngine = eng))) },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = TranslateEngineType.entries.size),
-                                    label = { Text(eng.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                )
-                            }
-                        }
+                        PtiloConnectedTabGroup(
+                            items = TranslateEngineType.entries,
+                            selectedItem = settings.translateEngine,
+                            label = { it.displayName },
+                            onSelect = { eng -> onUpdateSettings(settings.copy(translation = settings.translation.copy(translateEngine = eng))) },
+                            fillWidth = true,
+                            wrapWhenNarrow = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         if (settings.translateEngine == TranslateEngineType.OPENAI_COMPAT) {
                             OutlinedTextField(
                                 value = baseUrl,

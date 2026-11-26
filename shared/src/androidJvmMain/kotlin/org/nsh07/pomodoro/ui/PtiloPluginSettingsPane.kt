@@ -147,7 +147,10 @@ fun PtiloPluginSettingsPane(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Button(
                             onClick = {
                                 val picked = pickPtiloTextFile("选择 .ptplugin 插件包", ".ptplugin")
@@ -177,7 +180,7 @@ fun PtiloPluginSettingsPane(
                         ) {
                             Icon(painterResource(Res.drawable.folder), contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("本地安装 .ptplugin")
+                            Text("本地安装 .ptplugin", maxLines = 1, softWrap = false)
                         }
 
                         FilledTonalButton(
@@ -187,7 +190,7 @@ fun PtiloPluginSettingsPane(
                         ) {
                             Icon(painterResource(Res.drawable.add), contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("从 URL 安装")
+                            Text("从 URL 安装", maxLines = 1, softWrap = false)
                         }
                     }
 

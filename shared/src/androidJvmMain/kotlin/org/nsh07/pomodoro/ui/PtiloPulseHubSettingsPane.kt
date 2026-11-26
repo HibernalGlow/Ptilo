@@ -1,55 +1,41 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.data.TopicShape
-import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
-import org.nsh07.pomodoro.ui.theme.CustomColors.detailPaneTopBarColors
-import org.nsh07.pomodoro.ui.theme.LocalAppFonts
-import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.PANE_MAX_WIDTH
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.TopNotificationPosition
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.backup
+import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.monitoring
-import tomato.shared.generated.resources.query_stats
-import tomato.shared.generated.resources.restore
+import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.view_day
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
@@ -65,64 +51,33 @@ internal fun PulseHubSettingsDetailPane(
         onUpdateSettings(settings.copy(navigation = next))
     }
 
-    Box(contentAlignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            "通知与脉搏中枢",
-                            fontFamily = LocalAppFonts.current.topBarTitle
-                        )
-                    },
-                    navigationIcon = {
-                        if (onBack != null) {
-                            PtiloDisableSelection {
-                                FilledTonalIconButton(
-                                    onClick = onBack,
-                                    shapes = IconButtonDefaults.shapes(),
-                                    modifier = Modifier.padding(start = 8.dp)
-                                ) {
-                                    Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
-                                }
-                            }
-                        }
-                    },
-                    colors = detailPaneTopBarColors
-                )
-            },
-            containerColor = detailPaneTopBarColors.containerColor,
-            modifier = Modifier.widthIn(max = PANE_MAX_WIDTH).fillMaxSize()
-        ) { innerPadding ->
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 8.dp,
-                    bottom = bottomPadding + 20.dp,
-                    start = 16.dp,
-                    end = 16.dp
-                ),
-                modifier = Modifier.fillMaxSize()
-            ) {
+    DetailPaneScaffold(
+        title = "通知与脉搏中枢",
+        subtitle = "管理应用内弹窗通知与 Dock 脉搏摘要卡",
+        bottomPadding = bottomPadding + 20.dp,
+        onBack = onBack
+    ) {
                 // =====================================================================
                 // 区块一：应用内通知（独立系统，不依赖任何脉搏中枢或底栏）
                 // =====================================================================
                 item(key = "notif-section-header") {
                     SettingsSectionHeader(
                         title = "应用内通知",
-                        badge = "独立运行"
+                        badge = "独立运行",
+                        modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)
                     )
                 }
 
                 item(key = "notif-master") {
                     ExpressiveSwitchItem(
                         checked = nav.inAppNotificationsEnabled,
-                        icon = Res.drawable.restore,
+                        icon = Res.drawable.bolt,
                         title = "启用应用内通知",
                         description = "独立负责所有应用内提醒；关闭下方脉搏中枢或底栏按钮时仍会正常弹出",
                         index = 0,
                         count = 1,
-                        onCheckedChange = { updateNav(nav.copy(inAppNotificationsEnabled = it)) }
+                        onCheckedChange = { updateNav(nav.copy(inAppNotificationsEnabled = it)) },
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
 
@@ -130,12 +85,13 @@ internal fun PulseHubSettingsDetailPane(
                     item(key = "notif-types") {
                         ExpressiveSwitchItem(
                             checked = nav.inAppNotifyResumeProgress,
-                            icon = Res.drawable.restore,
+                            icon = Res.drawable.bolt,
                             title = "阅读进度恢复与跨设备接力",
                             description = "返回信息流或切换设备时提示一键恢复上次阅读位置",
                             index = 0,
                             count = 1,
-                            onCheckedChange = { updateNav(nav.copy(inAppNotifyResumeProgress = it)) }
+                            onCheckedChange = { updateNav(nav.copy(inAppNotifyResumeProgress = it)) },
+                            modifier = Modifier.padding(bottom = 8.dp)
                         )
                     }
 
@@ -306,7 +262,7 @@ internal fun PulseHubSettingsDetailPane(
                             )
                             ExpressiveBentoToggleCard(
                                 checked = nav.pulseHubMobileTopBarEnabled,
-                                icon = Res.drawable.restore,
+                                icon = Res.drawable.bolt,
                                 title = "移动端顶栏微胶囊",
                                 subtitle = "默认关闭，开启后在顶栏轮播状态",
                                 badgeShape = TopicShape.FLOWER,
@@ -324,7 +280,7 @@ internal fun PulseHubSettingsDetailPane(
                             ) {
                                 ExpressiveBentoToggleCard(
                                     checked = nav.pulseHubMobileCollapseSearchToButton,
-                                    icon = Res.drawable.query_stats,
+                                    icon = Res.drawable.search,
                                     title = "收拢搜索框为按钮",
                                     subtitle = "顶栏出现微胶囊时搜索缩为图标",
                                     badgeShape = TopicShape.CLOVER_4_LEAF,
@@ -411,7 +367,7 @@ internal fun PulseHubSettingsDetailPane(
                             )
                             ExpressiveBentoToggleCard(
                                 checked = nav.pulseHubShowPresetUpdatesCard,
-                                icon = Res.drawable.query_stats,
+                                icon = Res.drawable.search,
                                 title = "搜索预设更新",
                                 subtitle = "展示预设数量与新增作品提醒",
                                 badgeShape = TopicShape.COOKIE_7_SIDED,
@@ -516,8 +472,7 @@ internal fun PulseHubSettingsDetailPane(
                         }
                     }
                 }
-            }
-        }
+        item(key = "pulse-end-spacer") { Spacer(Modifier.height(12.dp)) }
     }
 }
 

@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.ExpressiveSwitchItem
 import org.nsh07.pomodoro.ui.FeedLayoutDestination
+import org.nsh07.pomodoro.ui.PtiloConnectedTabGroup
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
@@ -267,38 +268,40 @@ internal fun QuickReviewLayoutAndBehaviorSection(
             content = { Text("浏览布局") },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SegmentedButton(
-                            selected = !useStackMode && feedLayout == FeedLayoutMode.MASONRY,
-                            onClick = {
-                                onUseStackModeChange(false)
-                                onFeedLayoutChange(FeedLayoutMode.MASONRY)
-                            },
-                            enabled = !busy,
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                            modifier = Modifier.testTag("quick_review_layout_masonry"),
-                            label = { Text("瀑布流", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
-                        SegmentedButton(
-                            selected = !useStackMode && feedLayout == FeedLayoutMode.SOCIAL,
-                            onClick = {
-                                onUseStackModeChange(false)
-                                onFeedLayoutChange(FeedLayoutMode.SOCIAL)
-                            },
-                            enabled = !busy,
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                            modifier = Modifier.testTag("quick_review_layout_social"),
-                            label = { Text("信息流", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
-                        SegmentedButton(
-                            selected = useStackMode,
-                            onClick = { onUseStackModeChange(true) },
-                            enabled = !busy,
-                            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                            modifier = Modifier.testTag("quick_review_layout_stack"),
-                            label = { Text("卡片栈", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
+                    val selectedLayout = when {
+                        useStackMode -> "stack"
+                        feedLayout == FeedLayoutMode.SOCIAL -> "social"
+                        else -> "masonry"
                     }
+                    PtiloConnectedTabGroup(
+                        items = listOf("masonry", "social", "stack"),
+                        selectedItem = selectedLayout,
+                        label = { mode ->
+                            when (mode) {
+                                "masonry" -> "瀑布流"
+                                "social" -> "信息流"
+                                else -> "卡片栈"
+                            }
+                        },
+                        onSelect = { mode ->
+                            when (mode) {
+                                "masonry" -> {
+                                    onUseStackModeChange(false)
+                                    onFeedLayoutChange(FeedLayoutMode.MASONRY)
+                                }
+                                "social" -> {
+                                    onUseStackModeChange(false)
+                                    onFeedLayoutChange(FeedLayoutMode.SOCIAL)
+                                }
+                                else -> onUseStackModeChange(true)
+                            }
+                        },
+                        fillWidth = true,
+                        wrapWhenNarrow = true,
+                        itemEnabled = { !busy },
+                        itemModifier = { mode -> Modifier.testTag("quick_review_layout_$mode") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             colors = listItemColors,
@@ -358,16 +361,19 @@ internal fun QuickReviewSourceAndFilterSection(
             content = { Text("作品类型") },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    if (fixedSourceLabel != null) Text(media.label) else SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        QuickReviewMedia.entries.forEachIndexed { idx, option ->
-                            SegmentedButton(
-                                selected = media == option,
-                                onClick = { onMediaChange(option) },
-                                enabled = !busy,
-                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = QuickReviewMedia.entries.size),
-                                label = { Text(option.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            )
-                        }
+                    if (fixedSourceLabel != null) {
+                        Text(media.label)
+                    } else {
+                        PtiloConnectedTabGroup(
+                            items = QuickReviewMedia.entries,
+                            selectedItem = media,
+                            label = { it.label },
+                            onSelect = onMediaChange,
+                            fillWidth = true,
+                            wrapWhenNarrow = true,
+                            itemEnabled = { !busy },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             },
@@ -383,17 +389,16 @@ internal fun QuickReviewSourceAndFilterSection(
                     if (fixedSourceLabel != null) {
                         Text(fixedSourceLabel)
                     } else if (hasAccount) {
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            QuickReviewSource.entries.forEachIndexed { idx, option ->
-                                SegmentedButton(
-                                    selected = source == option,
-                                    onClick = { onSourceChange(option) },
-                                    enabled = !busy,
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = QuickReviewSource.entries.size),
-                                    label = { Text(option.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                )
-                            }
-                        }
+                        PtiloConnectedTabGroup(
+                            items = QuickReviewSource.entries,
+                            selectedItem = source,
+                            label = { it.label },
+                            onSelect = onSourceChange,
+                            fillWidth = true,
+                            wrapWhenNarrow = true,
+                            itemEnabled = { !busy },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     } else {
                         Text("未登录时使用本机浏览历史；登录后可选关注动态与收藏。")
                     }

@@ -28,9 +28,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.PtiloConnectedTabGroup
 import org.ptilo.core.domain.mirror.AgeFilter
 import org.ptilo.core.domain.mirror.AiFilter
 import org.ptilo.core.domain.mirror.BookmarkAuthorFacet
@@ -220,16 +218,15 @@ internal fun PtiloMirrorFilterSheetContent(
                     }
                 }
                 if (activeGroup.sorts.size > 1) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                        activeGroup.sorts.forEachIndexed { idx, sort ->
-                            SegmentedButton(
-                                selected = draft.sort == sort,
-                                onClick = { onDraftChange(draft.copy(sort = sort)) },
-                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = activeGroup.sorts.size),
-                                label = { Text(profile.sortDirectionLabel(sort), maxLines = 1) }
-                            )
-                        }
-                    }
+                    PtiloConnectedTabGroup(
+                        items = activeGroup.sorts,
+                        selectedItem = draft.sort,
+                        label = { profile.sortDirectionLabel(it) },
+                        onSelect = { onDraftChange(draft.copy(sort = it)) },
+                        fillWidth = true,
+                        wrapWhenNarrow = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    )
                 }
             }
 

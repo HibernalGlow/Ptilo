@@ -186,24 +186,24 @@ internal fun DownloadSettingsDetailPane(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                         Text("动图默认打包/转码格式", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                         PtiloDisableSelection {
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                val formats = listOf("ZIP 原始帧" to 0, "GIF 动图" to 1, "WebP 动图" to 2)
-                                formats.forEachIndexed { idx, (label, value) ->
-                                    SegmentedButton(
-                                        selected = settings.ugoiraSaveFormat == value,
-                                        onClick = {
-                                            onUpdateSettings(
-                                                settings.copy(
-                                                    download = settings.download.copy(ugoiraSaveFormat = value),
-                                                    shaftNative = settings.shaftNative.copy(ugoiraSaveFormat = value),
-                                                )
-                                            )
-                                        },
-                                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = formats.size),
-                                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            val formats = listOf("ZIP 原始帧" to 0, "GIF 动图" to 1, "WebP 动图" to 2)
+                            PtiloConnectedTabGroup(
+                                items = formats,
+                                selectedItem = formats.firstOrNull { it.second == settings.ugoiraSaveFormat } ?: formats.first(),
+                                label = { it.first },
+                                onSelect = { (_, value) ->
+                                    onUpdateSettings(
+                                        settings.copy(
+                                            download = settings.download.copy(ugoiraSaveFormat = value),
+                                            shaftNative = settings.shaftNative.copy(ugoiraSaveFormat = value),
+                                        )
                                     )
-                                }
-                            }
+                                },
+                                fillWidth = true,
+                                compact = true,
+                                wrapWhenNarrow = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }

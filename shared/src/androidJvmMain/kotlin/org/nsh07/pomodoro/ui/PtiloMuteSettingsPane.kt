@@ -30,6 +30,7 @@ import tomato.shared.generated.resources.add
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.delete
 import tomato.shared.generated.resources.gavel
+import tomato.shared.generated.resources.search
 
 enum class MuteCategoryTab(val label: String) {
     TAGS("标签屏蔽"),
@@ -88,26 +89,25 @@ fun MuteSettingsDetailPane(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    orderedCategories.forEachIndexed { index, tab ->
+                PtiloConnectedTabGroup(
+                    items = orderedCategories,
+                    selectedItem = selectedCategory,
+                    label = { tab ->
                         val count = when (tab) {
                             MuteCategoryTab.TAGS -> mutedTags.size
                             MuteCategoryTab.ARTISTS -> mutedUsers.size
                             MuteCategoryTab.WORKS -> mutedWorks.size
                         }
-                        SegmentedButton(
-                            selected = selectedCategory == tab,
-                            onClick = {
-                                selectedCategory = tab
-                                searchQuery = ""
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = orderedCategories.size),
-                            label = {
-                                Text("${tab.label} ($count)")
-                            }
-                        )
-                    }
-                }
+                        "${tab.label} ($count)"
+                    },
+                    onSelect = { tab ->
+                        selectedCategory = tab
+                        searchQuery = ""
+                    },
+                    fillWidth = true,
+                    wrapWhenNarrow = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 if (feedbackMessage != null) {
                     Surface(
@@ -145,12 +145,10 @@ fun MuteSettingsDetailPane(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                OutlinedTextField(
+                                MuteFilledTextField(
                                     value = newTagInput,
                                     onValueChange = { newTagInput = it },
-                                    placeholder = { Text("输入要屏蔽的 Tag (如: AI / R-18G)") },
-                                    singleLine = true,
-                                    shape = CircleShape,
+                                    placeholder = "输入要屏蔽的标签...",
                                     modifier = Modifier.weight(1f)
                                 )
                                 Button(
@@ -202,12 +200,11 @@ fun MuteSettingsDetailPane(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            OutlinedTextField(
+                            MuteFilledTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
-                                placeholder = { Text("在已屏蔽标签中搜索...") },
-                                singleLine = true,
-                                shape = CircleShape,
+                                placeholder = "搜索已屏蔽标签...",
+                                leadingSearchIcon = true,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(Modifier.width(8.dp))
@@ -290,20 +287,16 @@ fun MuteSettingsDetailPane(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                OutlinedTextField(
+                                MuteFilledTextField(
                                     value = newUserIdInput,
                                     onValueChange = { newUserIdInput = it },
-                                    placeholder = { Text("画师 UID (如: 123456)") },
-                                    singleLine = true,
-                                    shape = CircleShape,
+                                    placeholder = "画师 UID",
                                     modifier = Modifier.weight(1f)
                                 )
-                                OutlinedTextField(
+                                MuteFilledTextField(
                                     value = newUserNameInput,
                                     onValueChange = { newUserNameInput = it },
-                                    placeholder = { Text("画师名称 (选填)") },
-                                    singleLine = true,
-                                    shape = CircleShape,
+                                    placeholder = "名称 (选填)",
                                     modifier = Modifier.weight(1f)
                                 )
                                 Button(
@@ -338,12 +331,11 @@ fun MuteSettingsDetailPane(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            OutlinedTextField(
+                            MuteFilledTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
-                                placeholder = { Text("搜索画师名称或 UID...") },
-                                singleLine = true,
-                                shape = CircleShape,
+                                placeholder = "搜索画师/UID...",
+                                leadingSearchIcon = true,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(Modifier.width(8.dp))
@@ -427,20 +419,16 @@ fun MuteSettingsDetailPane(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                OutlinedTextField(
+                                MuteFilledTextField(
                                     value = newWorkIdInput,
                                     onValueChange = { newWorkIdInput = it },
-                                    placeholder = { Text("插画 ID (如: 98765432)") },
-                                    singleLine = true,
-                                    shape = CircleShape,
+                                    placeholder = "作品 ID",
                                     modifier = Modifier.weight(1f)
                                 )
-                                OutlinedTextField(
+                                MuteFilledTextField(
                                     value = newWorkTitleInput,
                                     onValueChange = { newWorkTitleInput = it },
-                                    placeholder = { Text("备注标题 (选填)") },
-                                    singleLine = true,
-                                    shape = CircleShape,
+                                    placeholder = "备注 (选填)",
                                     modifier = Modifier.weight(1f)
                                 )
                                 Button(
@@ -475,12 +463,11 @@ fun MuteSettingsDetailPane(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            OutlinedTextField(
+                            MuteFilledTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
-                                placeholder = { Text("搜索作品标题或 ID...") },
-                                singleLine = true,
-                                shape = CircleShape,
+                                placeholder = "搜索标题/ID...",
+                                leadingSearchIcon = true,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(Modifier.width(8.dp))
@@ -574,6 +561,53 @@ fun MuteSettingsDetailPane(
                     Text("取消")
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun MuteFilledTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    leadingSearchIcon: Boolean = false
+) {
+    Surface(
+        shape = CircleShape,
+        color = colorScheme.surfaceContainerHighest,
+        modifier = modifier.heightIn(min = 44.dp)
+    ) {
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = {
+                Text(
+                    text = placeholder,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingIcon = if (leadingSearchIcon) {
+                {
+                    Icon(
+                        painterResource(Res.drawable.search),
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else null,
+            singleLine = true,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                disabledContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent
+            ),
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
