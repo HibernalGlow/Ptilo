@@ -1,5 +1,7 @@
 package org.nsh07.pomodoro.ui.quickreview.stack
 
+import androidx.compose.runtime.MonotonicFrameClock
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -9,6 +11,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+private class TestFrameClock : MonotonicFrameClock {
+    private var frameTimeNanos = 0L
+    override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R {
+        frameTimeNanos += 16_000_000L
+        return onFrame(frameTimeNanos)
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class StackReviewEngineTest {
 
     @Test
@@ -101,7 +112,7 @@ class StackReviewEngineTest {
 
     @Test
     fun stateMachineHandlesSwitchUndoExpandAndSelectCard() = runTest {
-        val testScope = TestScope(StandardTestDispatcher(testScheduler))
+        val testScope = TestScope(StandardTestDispatcher(testScheduler) + TestFrameClock())
         val items = listOf(
             StackReviewItem("A", "Card A"),
             StackReviewItem("B", "Card B"),

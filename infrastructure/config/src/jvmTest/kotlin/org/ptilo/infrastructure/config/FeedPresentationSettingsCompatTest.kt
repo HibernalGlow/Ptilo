@@ -11,6 +11,7 @@ import org.ptilo.core.domain.FeedPresentationSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode.DOUBLE
 import org.ptilo.core.domain.SocialPostColumnMode.SINGLE
+import org.ptilo.core.domain.StackReviewSettings
 
 class FeedPresentationSettingsCompatTest {
     @Test
@@ -39,6 +40,13 @@ class FeedPresentationSettingsCompatTest {
                 recommendedArtistsFeedLayout = SOCIAL,
                 recommendedArtistPreviewCount = 9,
                 refreshRecommendedArtistsOnFollowingEnter = true,
+                quickReviewUseStackMode = true,
+                stackReview = StackReviewSettings(
+                    switchThresholdFraction = 0.22f,
+                    expandThresholdFraction = 0.72f,
+                    peekDistanceDp = 16f,
+                    enableRotation = false
+                ),
                 openSocialImageAtPage = false,
                 completeBatchAdvances = false
             ),
@@ -60,6 +68,8 @@ class FeedPresentationSettingsCompatTest {
                 recommendedArtistsFeedLayout = MASONRY,
                 recommendedArtistPreviewCount = 3,
                 refreshRecommendedArtistsOnFollowingEnter = false,
+                quickReviewUseStackMode = false,
+                stackReview = StackReviewSettings(),
                 openSocialImageAtPage = true,
                 completeBatchAdvances = true
             ),
@@ -89,6 +99,8 @@ class FeedPresentationSettingsCompatTest {
                 settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter,
                 restored.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter
             )
+            assertEquals(settings.ptiloExtensions.quickReviewUseStackMode, restored.ptiloExtensions.quickReviewUseStackMode)
+            assertEquals(settings.ptiloExtensions.stackReview, restored.ptiloExtensions.stackReview)
             assertEquals(settings.ptiloExtensions.openSocialImageAtPage, restored.ptiloExtensions.openSocialImageAtPage)
             assertEquals(settings.ptiloExtensions.completeBatchAdvances, restored.ptiloExtensions.completeBatchAdvances)
         }
@@ -111,6 +123,8 @@ class FeedPresentationSettingsCompatTest {
         assertEquals(MASONRY, restored.ptiloExtensions.recommendedArtistsFeedLayout)
         assertEquals(12, restored.ptiloExtensions.recommendedArtistPreviewCount)
         assertEquals(false, restored.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter)
+        assertEquals(false, restored.ptiloExtensions.quickReviewUseStackMode)
+        assertEquals(StackReviewSettings(), restored.ptiloExtensions.stackReview)
         assertEquals(true, restored.ptiloExtensions.openSocialImageAtPage)
         assertEquals(false, restored.ptiloExtensions.completeBatchAdvances)
     }

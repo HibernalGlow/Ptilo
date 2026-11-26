@@ -133,7 +133,22 @@ internal fun QuickReviewSettingsItem(
                 onSave = controller.save,
                 busy = controller.busy,
                 feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
-                onFeedLayoutChange = { mode -> onUpdateSettings(FeedLayoutDestination.QUICK_REVIEW.update(settings, mode)) },
+                onFeedLayoutChange = { mode ->
+                    val updated = FeedLayoutDestination.QUICK_REVIEW.update(settings, mode)
+                    onUpdateSettings(
+                        updated.copy(
+                            ptiloExtensions = updated.ptiloExtensions.copy(quickReviewUseStackMode = false)
+                        )
+                    )
+                },
+                useStackMode = settings.ptiloExtensions.quickReviewUseStackMode,
+                onUseStackModeChange = { enabled ->
+                    onUpdateSettings(
+                        settings.copy(
+                            ptiloExtensions = settings.ptiloExtensions.copy(quickReviewUseStackMode = enabled)
+                        )
+                    )
+                },
                 autoAdvance = settings.ptiloExtensions.completeBatchAdvances,
                 onAutoAdvanceChange = { enabled ->
                     onUpdateSettings(
@@ -165,6 +180,8 @@ internal fun QuickReviewSettingsContent(
     saveLabel: String = "保存回顾偏好",
     feedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
     onFeedLayoutChange: (FeedLayoutMode) -> Unit = {},
+    useStackMode: Boolean = false,
+    onUseStackModeChange: (Boolean) -> Unit = {},
     autoAdvance: Boolean = false,
     onAutoAdvanceChange: (Boolean) -> Unit = {},
     fixedSourceLabel: String? = null
@@ -185,6 +202,8 @@ internal fun QuickReviewSettingsContent(
         QuickReviewLayoutAndBehaviorSection(
             feedLayout = feedLayout,
             onFeedLayoutChange = onFeedLayoutChange,
+            useStackMode = useStackMode,
+            onUseStackModeChange = onUseStackModeChange,
             openDetailOnTap = openDetailOnTap,
             onOpenDetailOnTapChange = { openDetailOnTap = it },
             autoAdvance = autoAdvance,
@@ -227,6 +246,8 @@ internal fun QuickReviewSettingsContent(
 internal fun QuickReviewLayoutAndBehaviorSection(
     feedLayout: FeedLayoutMode,
     onFeedLayoutChange: (FeedLayoutMode) -> Unit,
+    useStackMode: Boolean = false,
+    onUseStackModeChange: (Boolean) -> Unit = {},
     openDetailOnTap: Boolean,
     onOpenDetailOnTapChange: (Boolean) -> Unit,
     autoAdvance: Boolean,
@@ -246,20 +267,37 @@ internal fun QuickReviewLayoutAndBehaviorSection(
             content = { Text("浏览布局") },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    val modes = listOf(FeedLayoutMode.MASONRY, FeedLayoutMode.SOCIAL)
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        modes.forEachIndexed { idx, option ->
-                            SegmentedButton(
-                                selected = feedLayout == option,
-                                onClick = { onFeedLayoutChange(option) },
-                                enabled = !busy,
-                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = modes.size),
-                                modifier = Modifier.testTag(
-                                    if (option == FeedLayoutMode.MASONRY) "quick_review_layout_masonry" else "quick_review_layout_social"
-                                ),
-                                label = { Text(if (option == FeedLayoutMode.MASONRY) "瀑布流" else "信息流") }
-                            )
-                        }
+                        SegmentedButton(
+                            selected = !useStackMode && feedLayout == FeedLayoutMode.MASONRY,
+                            onClick = {
+                                onUseStackModeChange(false)
+                                onFeedLayoutChange(FeedLayoutMode.MASONRY)
+                            },
+                            enabled = !busy,
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                            modifier = Modifier.testTag("quick_review_layout_masonry"),
+                            label = { Text("瀑布流", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                        SegmentedButton(
+                            selected = !useStackMode && feedLayout == FeedLayoutMode.SOCIAL,
+                            onClick = {
+                                onUseStackModeChange(false)
+                                onFeedLayoutChange(FeedLayoutMode.SOCIAL)
+                            },
+                            enabled = !busy,
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                            modifier = Modifier.testTag("quick_review_layout_social"),
+                            label = { Text("信息流", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                        SegmentedButton(
+                            selected = useStackMode,
+                            onClick = { onUseStackModeChange(true) },
+                            enabled = !busy,
+                            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                            modifier = Modifier.testTag("quick_review_layout_stack"),
+                            label = { Text("卡片栈", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
                     }
                 }
             },

@@ -17,6 +17,7 @@ import org.ptilo.core.domain.MultiImageLayoutMode
 import org.ptilo.core.domain.ReaderBindingPreset
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
+import org.ptilo.core.domain.StackReviewSettings
 import org.ptilo.core.domain.cardInformation
 
 internal fun PtiloSettings.withFeedPresentationSettings(
@@ -62,6 +63,8 @@ internal fun PtiloSettings.withFeedPresentationSettings(
             refreshRecommendedArtistsOnFollowingEnter =
                 (extensions["refreshRecommendedArtistsOnFollowingEnter"] as? JsonPrimitive)?.booleanOrNull ?: false,
             quickReviewFeedLayout = extensions.enumSetting("quickReviewFeedLayout", FeedLayoutMode.MASONRY),
+            quickReviewUseStackMode = (extensions["quickReviewUseStackMode"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            stackReview = readStackReviewSettings(extensions),
             openSocialImageAtPage = (extensions["openSocialImageAtPage"] as? JsonPrimitive)?.booleanOrNull ?: true,
             externalImageProgram = (extensions["externalImageProgram"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             externalNovelProgram = (extensions["externalNovelProgram"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
@@ -101,6 +104,8 @@ internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettin
     put("recommendedArtistPreviewCount", settings.ptiloExtensions.recommendedArtistPreviewCount)
     put("refreshRecommendedArtistsOnFollowingEnter", settings.ptiloExtensions.refreshRecommendedArtistsOnFollowingEnter)
     put("quickReviewFeedLayout", settings.ptiloExtensions.quickReviewFeedLayout.name)
+    put("quickReviewUseStackMode", settings.ptiloExtensions.quickReviewUseStackMode)
+    put("stackReview", cardInformationJson.encodeToJsonElement(StackReviewSettings.serializer(), settings.ptiloExtensions.stackReview.normalized()))
     put("openSocialImageAtPage", settings.ptiloExtensions.openSocialImageAtPage)
     put("externalImageProgram", settings.ptiloExtensions.externalImageProgram)
     put("externalNovelProgram", settings.ptiloExtensions.externalNovelProgram)
@@ -141,4 +146,11 @@ private fun PtiloSettings.readSocialCardInformation(extensions: JsonObject): Car
         overlayOpacity = profile.overlayOpacity.takeIf { it.isFinite() }?.coerceIn(0.2f, 0.95f) ?: 0.62f,
         titleMaxLines = profile.titleMaxLines.coerceIn(1, 3)
     )
+}
+
+private fun readStackReviewSettings(extensions: JsonObject): StackReviewSettings {
+    val decoded = extensions["stackReview"]?.let {
+        runCatching { cardInformationJson.decodeFromJsonElement(StackReviewSettings.serializer(), it) }.getOrNull()
+    }
+    return (decoded ?: StackReviewSettings()).normalized()
 }
