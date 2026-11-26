@@ -195,29 +195,10 @@ internal fun SearchPage(
     )
 
     var internalRankingPresetId by rememberSaveable { mutableStateOf(localRankingPresetId) }
-    LaunchedEffect(presetCollection?.active?.id) {
-        presetCollection?.active?.id?.let { next ->
-            internalRankingPresetId = next
-            onLocalRankingPresetIdChange?.invoke(next)
-        }
-    }
     val activeRankingPresetId = if (onLocalRankingPresetIdChange != null) {
         localRankingPresetId
     } else {
         internalRankingPresetId
-    }
-    val selectedRankingPreset = remember(
-        settings.searchPresets,
-        activeRankingPresetId,
-        presetCollection?.active?.id,
-        presetCollection?.summaries
-    ) {
-        resolveRankingPreset(
-            presets = settings.searchPresets,
-            selectedId = activeRankingPresetId,
-            activeId = presetCollection?.active?.id,
-            summaries = presetCollection?.summaries.orEmpty()
-        )
     }
     val presetsWithUpdates = settings.searchPresets.count { preset ->
         presetCollection?.summaries?.get(preset.id)?.let { it.unread > 0 }
@@ -328,7 +309,7 @@ internal fun SearchPage(
         searchOptions, isPremium, autocompleteState, windowTier,
         settings.searchPresets, presetCollection?.active?.id, presetCollection?.summaries,
         presetsWithUpdates, checkingPresets, settings.pinnedSearches, settings.searchHistory,
-        trendingTags, favoriteTags, selectedRankingPreset, selectedId, presetCollection?.accountId,
+        trendingTags, favoriteTags, selectedId, presetCollection?.accountId,
         navigation?.accountId, navigation?.pixiv, resolvedPixivUseCases
     ) {
         buildSearchWidgetDescriptors(
@@ -744,6 +725,9 @@ internal fun SearchPage(
                             onSelectPresetId = { nextId ->
                                 internalRankingPresetId = nextId
                                 onLocalRankingPresetIdChange?.invoke(nextId)
+                                if (onLocalRankingPresetIdChange == null) {
+                                    withLastLocalRankingPreset(settings, nextId)?.let(actualUpdateSettings)
+                                }
                             },
                             currentQuery = query,
                             currentFilter = effectiveFilter,

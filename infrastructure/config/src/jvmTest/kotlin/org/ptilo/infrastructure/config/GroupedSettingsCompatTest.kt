@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 import org.ptilo.core.domain.FeedLayoutMode
+import org.ptilo.core.domain.SearchSettings
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
@@ -53,5 +54,16 @@ class GroupedSettingsCompatTest {
         assertEquals(settings.cards, restored.cards)
         assertEquals(settings.feedPresentation, restored.feedPresentation)
         assertEquals(settings.novelReader.novelFontSize, restored.novelReader.novelFontSize)
+    }
+
+    @Test
+    fun lastLocalRankingPresetIdRoundTripsThroughShaftCompat() {
+        val base = ShaftSettingsCompat.importFromJson("{}").settings
+        val withLastPreset = base.copy(
+            search = SearchSettings(lastLocalRankingPresetId = "preset_3")
+        )
+        val exported = ShaftSettingsCompat.exportToJson(withLastPreset)
+        val restored = ShaftSettingsCompat.importFromJson(exported).settings
+        assertEquals("preset_3", restored.search.lastLocalRankingPresetId)
     }
 }

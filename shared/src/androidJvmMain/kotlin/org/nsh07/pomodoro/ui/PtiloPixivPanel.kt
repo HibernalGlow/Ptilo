@@ -82,6 +82,7 @@ fun PtiloMainScreen(
     // 收藏结论按账号持久化；账号切换后重新载入，避免推荐历史显示上一个账号的收藏态。
     val activeAccountId = authStatus?.activeAccount?.userId
     var localRankingPresetId by rememberSaveable(activeAccountId) { mutableStateOf<String?>(null) }
+    fun selectLocalRankingPreset(nextId: String?) { localRankingPresetId = nextId; withLastLocalRankingPreset(settings, nextId)?.let { settings = it; settingsRepository.save(it) } }
     var activeQuickReviewSession by remember(activeAccountId) { mutableStateOf<QuickReviewWorkspaceSession?>(null) }
     val shelfState = rememberDiscoverShelfState(pixivUseCases, activeAccountId)
     LaunchedEffect(activeAccountId) { PtiloBookmarkStore.refresh(activeAccountId) }
@@ -456,7 +457,7 @@ fun PtiloMainScreen(
             localRankingDelegate = { searchDelegate(mainSearch) },
             settingsDelegate = settingsDelegate,
             localRankingPresetId = localRankingPresetId,
-            onLocalRankingPresetIdChange = { localRankingPresetId = it }
+            onLocalRankingPresetIdChange = ::selectLocalRankingPreset
         )
 
         val effectiveSidebar = dockProfile.styleAt(windowTier) == DockStyle.SIDE_RAIL
@@ -719,7 +720,7 @@ fun PtiloMainScreen(
                                         bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
                                         onPopOutToBubble = popOutSearchToBubble,
                                         localRankingPresetId = localRankingPresetId,
-                                        onLocalRankingPresetIdChange = { localRankingPresetId = it },
+                                        onLocalRankingPresetIdChange = ::selectLocalRankingPreset,
                                         onPopOutLocalRankingToBubble = popOutLocalRankingToBubble,
                                         onSelectIllust = { selectedIllust = it }
                                     )

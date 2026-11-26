@@ -320,17 +320,35 @@ class PtiloSearchPresetCheckerTest {
     }
 
     @Test
-    fun resolveRankingPreset_prioritizesSelectedThenActiveThenCollectedThenFirst() {
+    fun resolveRankingPreset_onlyResolvesExplicitSelectionWithoutFallingBackToFirst() {
         val p1 = previewPreset().copy(id = "p1")
         val p2 = previewPreset().copy(id = "p2")
         val p3 = previewPreset().copy(id = "p3")
-        val summaries = mapOf("p2" to PresetRankTotals(10, 10, 100.0, 1000, 1000L, 0))
 
-        assertEquals(p3, resolveRankingPreset(listOf(p1, p2, p3), selectedId = "p3", activeId = "p1", summaries = summaries))
-        assertEquals(p1, resolveRankingPreset(listOf(p1, p2, p3), selectedId = "missing", activeId = "p1", summaries = summaries))
-        assertEquals(p2, resolveRankingPreset(listOf(p1, p2, p3), selectedId = null, activeId = null, summaries = summaries))
-        assertEquals(p1, resolveRankingPreset(listOf(p1, p2, p3), selectedId = null, activeId = null, summaries = emptyMap()))
-        assertEquals(null, resolveRankingPreset(emptyList(), selectedId = null, activeId = null, summaries = emptyMap()))
+        assertEquals(p3, resolveRankingPreset(listOf(p1, p2, p3), selectedId = "p3"))
+        assertEquals(null, resolveRankingPreset(listOf(p1, p2, p3), selectedId = "missing"))
+        assertEquals(null, resolveRankingPreset(listOf(p1, p2, p3), selectedId = null))
+        assertEquals(null, resolveRankingPreset(emptyList(), selectedId = null))
+    }
+
+    @Test
+    fun withLastLocalRankingPreset_andDeleteSearchPreset_keepRememberedPresetConsistent() {
+        val p1 = previewPreset().copy(id = "p1")
+        val p2 = previewPreset().copy(id = "p2")
+        val base = PtiloSettings(
+            search = SearchSettings(searchPresets = listOf(p1, p2), lastLocalRankingPresetId = null)
+        )
+
+        assertEquals(null, withLastLocalRankingPreset(base, null))
+        val updated = withLastLocalRankingPreset(base, "p2")!!
+        assertEquals("p2", updated.search.lastLocalRankingPresetId)
+        assertEquals(null, withLastLocalRankingPreset(updated, "p2"))
+
+        val afterDeleteOther = deleteSearchPresetFromSettings(updated, "p1")
+        assertEquals("p2", afterDeleteOther.search.lastLocalRankingPresetId)
+
+        val afterDeleteRemembered = deleteSearchPresetFromSettings(updated, "p2")
+        assertEquals(null, afterDeleteRemembered.search.lastLocalRankingPresetId)
     }
 
     private fun summary(id: Long, title: String) = IllustSummaryDto(
