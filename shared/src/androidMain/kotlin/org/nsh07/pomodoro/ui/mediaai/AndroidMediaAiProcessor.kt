@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import org.nsh07.pomodoro.ui.PtiloAiEnhanceType
 import org.nsh07.pomodoro.ui.PtiloCutoutModel
 import org.nsh07.pomodoro.ui.PtiloMangaTargetLang
@@ -16,10 +17,14 @@ import org.nsh07.pomodoro.ui.PtiloSrModel
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.sync.PtiloTranslatorEngine
 import org.ptilo.infrastructure.sync.createDefaultSyncCredentialStore
+import org.ptilo.mediaai.core.image.SimpleMediaImageBuffer
+import org.ptilo.mediaai.models.ComicTextDetectorModel
+import org.ptilo.mediaai.models.MangaOcrModel
 import org.ptilo.mediaai.models.RembgModel
 import org.ptilo.mediaai.models.UpscaleModel
 import org.ptilo.mediaai.models.download.ModelDownloadManager
 import org.ptilo.mediaai.runtime.cli.BinaryResolver
+import org.ptilo.mediaai.runtime.onnx.MangaModelSessionManager
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -31,8 +36,8 @@ data class AndroidMediaAiProcessOutput(
 
 /**
  * Android 端 MediaAI 真实处理器（无本地假兜底）：
- * - 超分辨率与智能抠图严格调度端侧 NCNN 原生算子与已下载权重；缺失模型或算子时直接报错引导下载，不做低质量重采样/色度假抠图兜底。
- * - 漫画汉化调用已配置的多模态 VLM 或离线漫画模型，缺失时直接报错提示。
+ * - 超分辨率与智能抠图严格调度端侧 NCNN 原生算子与已下载权重。
+ * - 漫画汉化支持云端多模态 VLM 与本地 ONNX（CTD + Manga-OCR + 文本擦除 + 排版）双通道。
  */
 class AndroidMediaAiProcessor(
     private val context: Context,
@@ -184,62 +189,129 @@ class AndroidMediaAiProcessor(
             PtiloMangaTargetLang.ZH_TW -> "zh-TW"
             PtiloMangaTargetLang.EN -> "en"
         }
-
-        if (apiKey.isBlank()) {
-            val offlineCheck = MediaAiModelCoordinator.checkMangaOfflineRequirement()
-            if (offlineCheck.hasDownloadableMissing) {
-                throw IllegalStateException("缺少离线漫画模型（${offlineCheck.missingSizeSummary}），请先下载模型或在设置中配置多模态 API Key")
-            }
-            throw IllegalStateException("离线漫画模型已就绪，请先在设置中配置翻译服务或等待离线 ONNX 嵌字管线启用")
-        }
-
-        onProgress("正在编码图像并检测漫画气泡...", 0.20f)
-        val imageBytes = ByteArrayOutputStream().use { baos ->
-            src.compress(Bitmap.CompressFormat.JPEG, 90, baos)
-            baos.toByteArray()
-        }
-
-        onProgress("调用多模态 VLM 识别并翻译气泡...", 0.50f)
-        val bubbles = translatorEngine.translateMangaImage(
-            imageBytes = imageBytes,
-            mimeType = "image/jpeg",
-            settings = settings.copy(
-                translation = settings.translation.copy(translateTargetLang = targetLangCode)
-            ),
-            apiKey = apiKey
-        ).getOrThrow()
-
-        if (bubbles.isEmpty()) {
-            throw IllegalStateException("未在当前画面中识别到可翻译的漫画气泡文本")
-        }
-
-        onProgress("正在排版回填译文气泡...", 0.85f)
-        val out = src.copy(Bitmap.Config.ARGB_8888, true)
-        val canvas = Canvas(out)
-        val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = AndroidColor.argb(238, 255, 255, 255)
-            style = Paint.Style.FILL
-        }
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = AndroidColor.rgb(24, 24, 24)
-            textSize = (src.width * 0.036f).coerceIn(20f, 44f)
-            isFakeBoldText = true
-        }
-
-        val bw = src.width * 0.42f
-        val bh = src.height * 0.13f
-        bubbles.take(4).forEachIndexed { idx, bubble ->
-            val bx = src.width * (0.06f + (idx % 2) * 0.46f)
-            val by = src.height * (0.10f + (idx / 2) * 0.34f)
-            canvas.drawRoundRect(RectF(bx, by, bx + bw, by + bh), 20f, 20f, bubblePaint)
-            val label = bubble.translated.ifBlank { bubble.original }.take(18)
-            canvas.drawText(label, bx + 16f, by + bh * 0.58f, textPaint)
-        }
-
-        onProgress("漫画汉化完成！", 1.0f)
-        AndroidMediaAiProcessOutput(
-            bitmap = out,
-            summary = "云端多模态汉化完成（共 ${bubbles.size} 个气泡）"
+        val scopedSettings = settings.copy(
+            translation = settings.translation.copy(translateTargetLang = targetLangCode)
         )
+
+        // 通道 1：已配置云端多模态 API Key 时走 VLM 识图翻译
+        if (apiKey.isNotBlank()) {
+            onProgress("正在编码图像并调用多模态 VLM 翻译...", 0.30f)
+            val imageBytes = ByteArrayOutputStream().use { baos ->
+                src.compress(Bitmap.CompressFormat.JPEG, 90, baos)
+                baos.toByteArray()
+            }
+            val bubbles = translatorEngine.translateMangaImage(
+                imageBytes = imageBytes,
+                mimeType = "image/jpeg",
+                settings = scopedSettings,
+                apiKey = apiKey
+            ).getOrThrow()
+
+            if (bubbles.isEmpty()) {
+                throw IllegalStateException("未在当前画面中识别到可翻译的漫画气泡文本")
+            }
+
+            onProgress("正在排版回填译文气泡...", 0.85f)
+            val out = src.copy(Bitmap.Config.ARGB_8888, true)
+            val canvas = Canvas(out)
+            val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = AndroidColor.argb(238, 255, 255, 255)
+                style = Paint.Style.FILL
+            }
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = AndroidColor.rgb(24, 24, 24)
+                textSize = (src.width * 0.036f).coerceIn(20f, 44f)
+                isFakeBoldText = true
+            }
+            val bw = src.width * 0.42f
+            val bh = src.height * 0.13f
+            bubbles.take(4).forEachIndexed { idx, bubble ->
+                val bx = src.width * (0.06f + (idx % 2) * 0.46f)
+                val by = src.height * (0.10f + (idx / 2) * 0.34f)
+                canvas.drawRoundRect(RectF(bx, by, bx + bw, by + bh), 20f, 20f, bubblePaint)
+                val label = bubble.translated.ifBlank { bubble.original }.take(18)
+                canvas.drawText(label, bx + 16f, by + bh * 0.58f, textPaint)
+            }
+            onProgress("漫画汉化完成！", 1.0f)
+            return@withContext AndroidMediaAiProcessOutput(
+                bitmap = out,
+                summary = "云端多模态汉化完成（共 ${bubbles.size} 个气泡）"
+            )
+        }
+
+        // 通道 2：离线端侧 ONNX 管线（CTD 气泡检测 + Manga-OCR 日文识别 + 擦除 + 译文嵌字）
+        val modelBaseDir = resolvePlatformMediaAiModelBaseDir()
+        val ctdReady = ModelDownloadManager.isModelReady(modelBaseDir, ComicTextDetectorModel.CTD_BASE)
+        val ocrReady = ModelDownloadManager.isModelReady(modelBaseDir, MangaOcrModel.MANGA_OCR_BASE)
+        if (!ctdReady || !ocrReady) {
+            throw IllegalStateException("缺少离线漫画模型（CTD / Manga-OCR），请先下载模型或配置多模态 API Key")
+        }
+
+        onProgress("正在加载端侧 ONNX 漫画检测与 OCR 模型...", 0.15f)
+        val vocabFile = File(ModelDownloadManager.getModelDir(modelBaseDir, MangaOcrModel.MANGA_OCR_BASE), "vocab.json")
+        val vocab = Json { ignoreUnknownKeys = true }.decodeFromString<List<String>>(vocabFile.readText())
+
+        val w = src.width
+        val h = src.height
+        val argbPixels = IntArray(w * h)
+        src.getPixels(argbPixels, 0, w, 0, 0, w, h)
+        val imageBuffer = SimpleMediaImageBuffer(w, h, argbPixels)
+
+        val sessionManager = MangaModelSessionManager(modelBaseDir)
+        try {
+            val ctdRunner = sessionManager.ensureCtdLoaded()
+            val ocrRunner = sessionManager.ensureOcrLoaded(vocab = vocab)
+            val pageResult = translatorEngine.translateMangaPageWithMediaAI(
+                image = imageBuffer,
+                ctdRunner = ctdRunner,
+                ocrRunner = ocrRunner,
+                settings = scopedSettings,
+                apiKey = apiKey,
+                onProgress = { tp ->
+                    onProgress(tp.stage, 0.20f + 0.72f * tp.percentage)
+                }
+            ).getOrThrow()
+
+            if (pageResult.regions.isEmpty()) {
+                throw IllegalStateException("未在当前画面中检测到漫画对话气泡")
+            }
+
+            onProgress("正在渲染擦除与译文嵌字...", 0.94f)
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            out.setPixels(pageResult.processedImage.getArgbPixels(), 0, w, 0, 0, w, h)
+            val canvas = Canvas(out)
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                isFakeBoldText = true
+            }
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                isFakeBoldText = true
+            }
+
+            for (block in pageResult.renderBlocks) {
+                val fg = if (block.isDarkBackground) AndroidColor.WHITE else AndroidColor.rgb(20, 20, 20)
+                val bg = if (block.isDarkBackground) AndroidColor.rgb(20, 20, 20) else AndroidColor.WHITE
+                textPaint.color = fg
+                textPaint.textSize = block.fontSize
+                strokePaint.color = bg
+                strokePaint.textSize = block.fontSize
+                strokePaint.strokeWidth = block.strokeWidth
+
+                var lineY = block.y + block.fontSize
+                for (line in block.lines) {
+                    canvas.drawText(line, block.x, lineY, strokePaint)
+                    canvas.drawText(line, block.x, lineY, textPaint)
+                    lineY += block.fontSize * 1.15f
+                }
+            }
+
+            onProgress("端侧漫画汉化完成！", 1.0f)
+            AndroidMediaAiProcessOutput(
+                bitmap = out,
+                summary = "端侧 ONNX 漫画汉化完成（已识别并嵌字 ${pageResult.regions.size} 处气泡）"
+            )
+        } finally {
+            sessionManager.release()
+        }
     }
 }
