@@ -70,7 +70,9 @@ internal fun DiscoverRankFilterBar(
         ShaftDiscoverSubChannel.YEAR_RANK,
         ShaftDiscoverSubChannel.TAG_RANK,
         ShaftDiscoverSubChannel.MONTH_RANK,
-        ShaftDiscoverSubChannel.SFW_RANK -> listOf(
+        ShaftDiscoverSubChannel.SFW_RANK,
+        ShaftDiscoverSubChannel.RECENT_HOT,
+        ShaftDiscoverSubChannel.SITE_RECOMMEND -> listOf(
             "illust" to "插画",
             "manga" to "漫画",
             "novel" to "小说"
@@ -90,13 +92,37 @@ internal fun DiscoverRankFilterBar(
         listOf("phone" to "手机竖屏", "desktop" to "桌面横屏")
     } else emptyList()
 
+    val lengthTabs = if (channel == ShaftDiscoverSubChannel.NOVEL_LENGTH_RANK) {
+        listOf("long" to "长篇 (≥5万字)", "medium" to "中篇 (2–5万字)", "short" to "短篇 (<2万字)")
+    } else emptyList()
+
+    val windowTabs: List<Pair<String?, String>> = when (channel) {
+        ShaftDiscoverSubChannel.RECENT_HOT -> listOf(
+            null to "实时",
+            "day" to "日榜",
+            "week" to "周榜",
+            "month" to "月榜"
+        )
+        ShaftDiscoverSubChannel.SITE_RECOMMEND -> listOf(
+            "day" to "日榜",
+            "week" to "周榜",
+            "month" to "月榜"
+        )
+        ShaftDiscoverSubChannel.TRENDING_ARTISTS -> listOf(
+            "day" to "今日",
+            "week" to "本周",
+            "month" to "本月"
+        )
+        else -> emptyList()
+    }
+
     val hasPicker = channel == ShaftDiscoverSubChannel.YEAR_RANK ||
         channel == ShaftDiscoverSubChannel.MONTH_RANK ||
         channel == ShaftDiscoverSubChannel.TAG_RANK
 
     val hasSearch = channel == ShaftDiscoverSubChannel.BOOKMARK_RANK
 
-    if (typeTabs.isEmpty() && screenTabs.isEmpty() && !hasPicker && !hasSearch && shelfState.subChannelNotice.value == null) {
+    if (typeTabs.isEmpty() && screenTabs.isEmpty() && lengthTabs.isEmpty() && windowTabs.isEmpty() && !hasPicker && !hasSearch && shelfState.subChannelNotice.value == null) {
         return
     }
 
@@ -104,7 +130,7 @@ internal fun DiscoverRankFilterBar(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (typeTabs.isNotEmpty() || screenTabs.isNotEmpty() || hasPicker) {
+        if (typeTabs.isNotEmpty() || screenTabs.isNotEmpty() || lengthTabs.isNotEmpty() || windowTabs.isNotEmpty() || hasPicker) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -128,6 +154,26 @@ internal fun DiscoverRankFilterBar(
                         selectedItem = selectedScreen,
                         label = { it.second },
                         onSelect = { shelfState.selectWallpaperScreen(it.first) },
+                        scrollable = false
+                    )
+                }
+                if (lengthTabs.isNotEmpty()) {
+                    val selectedLength = lengthTabs.firstOrNull { it.first == shelfState.subChannelNovelLength.value } ?: lengthTabs.first()
+                    PtiloConnectedTabGroup(
+                        items = lengthTabs,
+                        selectedItem = selectedLength,
+                        label = { it.second },
+                        onSelect = { shelfState.selectNovelLength(it.first) },
+                        scrollable = true
+                    )
+                }
+                if (windowTabs.isNotEmpty()) {
+                    val selectedWindow = windowTabs.firstOrNull { it.first == shelfState.subChannelTimeWindow.value } ?: windowTabs.first()
+                    PtiloConnectedTabGroup(
+                        items = windowTabs,
+                        selectedItem = selectedWindow,
+                        label = { it.second },
+                        onSelect = { shelfState.selectTimeWindow(it.first) },
                         scrollable = false
                     )
                 }
@@ -483,6 +529,7 @@ internal fun DiscoverArtistRankList(
                             Text(
                                 text = buildString {
                                     if (item.user.account.isNotBlank()) append("@${item.user.account} · ")
+                                    if (item.followCount > 0) append("${formatRankCount(item.followCount.toLong())} 人关注 · ")
                                     if (item.workCount > 0) append("${item.workCount} 作 · ")
                                     if (item.totalBookmarks > 0) append("${formatRankCount(item.totalBookmarks)} 收藏")
                                 }.trimEnd(' ', '·'),

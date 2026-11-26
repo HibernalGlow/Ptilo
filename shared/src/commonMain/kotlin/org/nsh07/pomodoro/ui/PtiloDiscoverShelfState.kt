@@ -51,6 +51,8 @@ class PtiloDiscoverShelfState(
     // Shaft 12-dimension filter & picker state
     val subChannelWorkType = mutableStateOf("illust")
     val subChannelWallpaperScreen = mutableStateOf("phone")
+    val subChannelNovelLength = mutableStateOf("long")
+    val subChannelTimeWindow = mutableStateOf<String?>(null)
     val subChannelYears = mutableStateOf<List<ShaftYearBucket>>(emptyList())
     val subChannelSelectedYear = mutableStateOf<String?>(null)
     val subChannelMonths = mutableStateOf<List<ShaftMonthBucket>>(emptyList())
@@ -158,8 +160,18 @@ class PtiloDiscoverShelfState(
         tagSearchJob?.cancel()
         activeSubChannel.value = channel
         clearSubChannelContent()
-        subChannelWorkType.value = if (channel == ShaftDiscoverSubChannel.SERIES_RANK) "manga" else "illust"
+        subChannelWorkType.value = when (channel) {
+            ShaftDiscoverSubChannel.SERIES_RANK -> "manga"
+            ShaftDiscoverSubChannel.NOVEL_LENGTH_RANK -> "novel"
+            else -> "illust"
+        }
         subChannelWallpaperScreen.value = "phone"
+        subChannelNovelLength.value = "long"
+        subChannelTimeWindow.value = when (channel) {
+            ShaftDiscoverSubChannel.SITE_RECOMMEND -> "month"
+            ShaftDiscoverSubChannel.TRENDING_ARTISTS -> "week"
+            else -> null
+        }
         subChannelYears.value = emptyList()
         subChannelSelectedYear.value = null
         subChannelMonths.value = emptyList()
@@ -202,6 +214,24 @@ class PtiloDiscoverShelfState(
         if (subChannelWallpaperScreen.value == screen) return
         activeSubChannelJob?.cancel()
         subChannelWallpaperScreen.value = screen
+        clearSubChannelContent()
+        loadSubChannelPage(channel, append = false)
+    }
+
+    fun selectNovelLength(length: String) {
+        val channel = activeSubChannel.value ?: return
+        if (subChannelNovelLength.value == length) return
+        activeSubChannelJob?.cancel()
+        subChannelNovelLength.value = length
+        clearSubChannelContent()
+        loadSubChannelPage(channel, append = false)
+    }
+
+    fun selectTimeWindow(window: String?) {
+        val channel = activeSubChannel.value ?: return
+        if (subChannelTimeWindow.value == window) return
+        activeSubChannelJob?.cancel()
+        subChannelTimeWindow.value = window
         clearSubChannelContent()
         loadSubChannelPage(channel, append = false)
     }
@@ -310,18 +340,23 @@ class PtiloDiscoverShelfState(
                         subChannelNextCursor.value = page.nextUrl
                         prefetch(page.items.flatMap { it.previews })
                         if (!append && merged.isEmpty()) {
-                            subChannelError.value = "暂未获取到画师榜单数据"
+                            subChannelError.value = page.error ?: "暂未获取到画师榜单数据"
                         }
                     }
                     ShaftDiscoverSubChannel.TRENDING_ARTISTS -> {
-                        val page = ShaftDiscoverClient.fetchArtistRankingsPage(sort = "total", limit = 30, nextUrl = cursor)
-                        subChannelArtistRanks.value = if (append) {
+                        val window = subChannelTimeWindow.value ?: "week"
+                        val page = ShaftDiscoverClient.fetchTrendingArtistsPage(window = window, limit = 30, nextUrl = cursor)
+                        val merged = if (append) {
                             (subChannelArtistRanks.value + page.items).distinctBy { it.user.id }
                         } else {
                             page.items
                         }
-                        subChannelUsers.value = subChannelArtistRanks.value.map { it.user }
+                        subChannelArtistRanks.value = merged
+                        subChannelUsers.value = merged.map { it.user }
                         subChannelNextCursor.value = page.nextUrl
+                        if (!append && merged.isEmpty()) {
+                            subChannelError.value = page.error ?: "暂未获取到人气画师数据"
+                        }
                     }
                     ShaftDiscoverSubChannel.SERIES_RANK -> {
                         val page = ShaftDiscoverClient.fetchDiscoverSeries(
@@ -340,7 +375,7 @@ class PtiloDiscoverShelfState(
                                 "榜单统计中，部分系列仍在回填"
                             } else null
                             if (page.items.isEmpty()) {
-                                subChannelError.value = "暂未获取到系列榜数据"
+                                subChannelError.value = page.error ?: "暂未获取到系列榜数据"
                             }
                         }
                     }
@@ -351,7 +386,11 @@ class PtiloDiscoverShelfState(
                     ShaftDiscoverSubChannel.TAG_RANK,
                     ShaftDiscoverSubChannel.WALLPAPER_RANK,
                     ShaftDiscoverSubChannel.MONTH_RANK,
-                    ShaftDiscoverSubChannel.SFW_RANK -> {
+                    ShaftDiscoverSubChannel.SFW_RANK,
+                    ShaftDiscoverSubChannel.UGOIRA_RANK,
+                    ShaftDiscoverSubChannel.NOVEL_LENGTH_RANK,
+                    ShaftDiscoverSubChannel.RECENT_HOT,
+                    ShaftDiscoverSubChannel.SITE_RECOMMEND -> {
                         loadShaftWorkOrNovelRank(channel, append, cursor)
                     }
                     ShaftDiscoverSubChannel.WALKTHROUGH -> {
@@ -412,6 +451,14 @@ class PtiloDiscoverShelfState(
                 ShaftDiscoverClient.buildMostBookmarkedPath(type = type, ai = "only")
             ShaftDiscoverSubChannel.SFW_RANK ->
                 ShaftDiscoverClient.buildMostBookmarkedPath(type = type, restrict = "sfw")
+            ShaftDiscoverSubChannel.UGOIRA_RANK ->
+                ShaftDiscoverClient.buildMostBookmarkedPath(type = "illust", tag = ShaftDiscoverClient.UGOIRA_TAG)
+            ShaftDiscoverSubChannel.NOVEL_LENGTH_RANK ->
+                ShaftDiscoverClient.buildMostBookmarkedPath(type = "novel", length = subChannelNovelLength.value)
+            ShaftDiscoverSubChannel.RECENT_HOT ->
+                ShaftDiscoverClient.buildRecentWorksPath(type = type, window = subChannelTimeWindow.value)
+            ShaftDiscoverSubChannel.SITE_RECOMMEND ->
+                ShaftDiscoverClient.buildTrendingWorksPath(type = type, window = subChannelTimeWindow.value ?: "month")
             ShaftDiscoverSubChannel.YEAR_RANK -> {
                 if (subChannelYears.value.isEmpty()) {
                     subChannelYears.value = ShaftDiscoverClient.fetchDiscoverYears(type = type)
@@ -468,7 +515,7 @@ class PtiloDiscoverShelfState(
                     "榜单统计中，部分作品仍在回填"
                 } else null
                 if (page.items.isEmpty()) {
-                    subChannelError.value = "暂无符合条件的小说作品"
+                    subChannelError.value = page.error ?: "暂无符合条件的小说作品"
                 }
             }
             return
@@ -489,15 +536,8 @@ class PtiloDiscoverShelfState(
             return
         }
 
-        if (!append && subChannelBookmarkQuery.value.isBlank() && channel != ShaftDiscoverSubChannel.TAG_RANK) {
-            val fallbackShelf = PtiloDiscoverWorkShelf.forChannel(channel)
-            if (fallbackShelf != null) {
-                handleIllustResponse(fallbackShelf.load(pixiv, limit = 30, cursor = null), append = false)
-                return
-            }
-        }
         if (!append) {
-            subChannelError.value = "暂无符合条件的作品"
+            subChannelError.value = page.error ?: "暂无符合条件的作品"
         }
     }
 

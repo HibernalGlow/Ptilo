@@ -18,7 +18,7 @@ sealed interface NovelFeedSource {
     data object Recommended : NovelFeedSource
     data object New : NovelFeedSource
     data class Following(val restrict: String = "all") : NovelFeedSource
-    data class Ranking(val mode: String) : NovelFeedSource
+    data class Ranking(val mode: String, val date: String? = null) : NovelFeedSource
     data class Search(val query: String, val sort: SearchSortType) : NovelFeedSource
     data object Bookmarks : NovelFeedSource
     data object Markers : NovelFeedSource
@@ -82,7 +82,7 @@ suspend fun PixivUseCases.fetchNovelFeed(source: NovelFeedSource, cursor: String
     val response = when (source) {
         NovelFeedSource.New -> getNewNovels(limit = 100, cursor = cursor)
         is NovelFeedSource.Following -> getFollowingNovels(source.restrict, limit = 100, cursor = cursor)
-        is NovelFeedSource.Ranking -> getNovelRanking(source.mode, limit = 100, cursor = cursor)
+        is NovelFeedSource.Ranking -> getNovelRanking(source.mode, date = source.date, limit = 100, cursor = cursor)
         is NovelFeedSource.Search -> searchNovels(source.query, source.sort, limit = 100, cursor = cursor)
         NovelFeedSource.Bookmarks -> listNovelBookmarks(limit = 100, cursor = cursor)
         is NovelFeedSource.Author -> getUserNovels(source.userId, limit = 100, cursor = cursor)

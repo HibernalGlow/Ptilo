@@ -82,6 +82,7 @@ internal fun DiscoverTabHost(
     onSelectRestrict: (String) -> Unit,
     channel: DiscoverChannel,
     period: RankingPeriod,
+    selectedDate: String? = null,
     items: List<IllustSummaryDto>,
     hasMore: Boolean,
     selectedId: Long?,
@@ -93,6 +94,7 @@ internal fun DiscoverTabHost(
     bottomPadding: Dp,
     onSelectChannel: (DiscoverChannel) -> Unit,
     onSelectPeriod: (RankingPeriod) -> Unit,
+    onSelectDate: (String?) -> Unit = {},
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenLogin: () -> Unit,
@@ -104,6 +106,14 @@ internal fun DiscoverTabHost(
     val navigation = LocalNovelNavigation.current
     val uriHandler = LocalUriHandler.current
     var showNovels by rememberSaveable { mutableStateOf(false) }
+    var showRankingDatePicker by remember { mutableStateOf(false) }
+    if (showRankingDatePicker) {
+        PtiloRankingDatePickerDialog(
+            currentDate = selectedDate,
+            onDateSelected = { picked -> onSelectDate(picked) },
+            onDismiss = { showRankingDatePicker = false }
+        )
+    }
     when (tab) {
         PtiloTab.DISCOVER -> PtiloPredictiveNavDisplay(
             backStack = if (showNovels && navigation != null) listOf("SHELF", "NOVELS") else listOf("SHELF"),
@@ -145,6 +155,9 @@ internal fun DiscoverTabHost(
                             navigation = navigation,
                             bottomPadding = bottomPadding,
                             showR18 = settings.showR18TabInRecommend,
+                            selectedDate = selectedDate,
+                            onOpenDatePicker = { showRankingDatePicker = true },
+                            onClearDate = { onSelectDate(null) },
                             contentSwitch = {
                                 PtiloMediaLensSelector(rankingLens, selectRankingLens, options = rankingOptions, compact = windowTier == PtiloWindowTier.PHONE)
                             }
@@ -152,9 +165,9 @@ internal fun DiscoverTabHost(
                     }
                 }
             } else {
-                DiscoverPage(
-                    channel = channel,
+                PtiloRankingPage(
                     period = period,
+                    selectedDate = selectedDate,
                     items = items,
                     hasMore = hasMore,
                     selectedId = selectedId,
@@ -164,8 +177,9 @@ internal fun DiscoverTabHost(
                     error = error,
                     isLoggedIn = isLoggedIn,
                     bottomPadding = bottomPadding,
-                    onSelectChannel = onSelectChannel,
                     onSelectPeriod = onSelectPeriod,
+                    onOpenDatePicker = { showRankingDatePicker = true },
+                    onClearDate = { onSelectDate(null) },
                     onRefresh = onRefresh,
                     onLoadMore = onLoadMore,
                     onOpenLogin = onOpenLogin,
@@ -175,7 +189,6 @@ internal fun DiscoverTabHost(
                         {
                             PtiloMediaLensSelector(
                                 rankingLens, selectRankingLens,
-                                modifier = Modifier.weight(1f, fill = false),
                                 options = rankingOptions,
                                 compact = windowTier == PtiloWindowTier.PHONE
                             )

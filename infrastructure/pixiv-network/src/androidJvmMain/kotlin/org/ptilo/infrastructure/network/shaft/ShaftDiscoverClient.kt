@@ -26,11 +26,13 @@ import org.ptilo.core.contracts.WorkTagDto
 object ShaftDiscoverClient {
     const val DEFAULT_BASE_URL = "http://36.138.103.18:30009"
 
+    const val UGOIRA_TAG = "うごイラ"
+
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .writeTimeout(5, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
             .build()
     }
 
@@ -38,6 +40,11 @@ object ShaftDiscoverClient {
         ignoreUnknownKeys = true
         isLenient = true
     }
+
+    private data class HttpJsonResult(
+        val json: JsonObject? = null,
+        val error: String? = null
+    )
 
     fun buildMostBookmarkedPath(
         type: String = "illust",
@@ -47,7 +54,8 @@ object ShaftDiscoverClient {
         month: String? = null,
         tag: String? = null,
         restrict: String? = null,
-        q: String? = null
+        q: String? = null,
+        length: String? = null
     ): String {
         val params = buildList {
             add("type=${encodeParam(type)}")
@@ -58,8 +66,38 @@ object ShaftDiscoverClient {
             if (!tag.isNullOrBlank()) add("tag=${encodeParam(tag)}")
             if (!restrict.isNullOrBlank()) add("restrict=${encodeParam(restrict)}")
             if (!q.isNullOrBlank()) add("q=${encodeParam(q)}")
+            if (type == "novel" && !length.isNullOrBlank()) add("length=${encodeParam(length)}")
         }
         return "api/v1/discover/most-bookmarked?${params.joinToString("&")}"
+    }
+
+    fun buildRecentWorksPath(
+        type: String = "illust",
+        limit: Int = 30,
+        window: String? = null
+    ): String {
+        val params = buildList {
+            add("type=${encodeParam(type)}")
+            add("limit=$limit")
+            if (!window.isNullOrBlank()) add("window=${encodeParam(window)}")
+        }
+        return "api/v1/recent/works?${params.joinToString("&")}"
+    }
+
+    fun buildTrendingWorksPath(
+        type: String = "illust",
+        window: String = "month",
+        limit: Int = 30,
+        sort: String = "bookmark"
+    ): String {
+        val params = listOf(
+            "type=${encodeParam(type)}",
+            "window=${encodeParam(window)}",
+            "limit=$limit",
+            "sort=${encodeParam(sort)}",
+            "include_meta=1"
+        )
+        return "api/v1/trending/works?${params.joinToString("&")}"
     }
 
     private fun encodeParam(value: String): String =
@@ -73,21 +111,26 @@ object ShaftDiscoverClient {
         return "$root/$cleanPath"
     }
 
-    private fun executeGet(url: String): JsonObject? {
+    private fun executeGet(url: String): HttpJsonResult {
         return try {
             val req = Request.Builder().url(url).build()
-            val resp = httpClient.newCall(req).execute()
-            if (!resp.isSuccessful) return null
-            val body = resp.body?.string().orEmpty()
-            if (body.isBlank()) return null
-            jsonParser.parseToJsonElement(body).jsonObject
-        } catch (_: Exception) {
-            null
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    return HttpJsonResult(error = "Shaft 榜单服务返回 HTTP ${resp.code}")
+                }
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) {
+                    return HttpJsonResult(error = "Shaft 榜单服务返回空响应")
+                }
+                HttpJsonResult(json = jsonParser.parseToJsonElement(body).jsonObject)
+            }
+        } catch (e: Exception) {
+            HttpJsonResult(error = "Shaft 榜单服务连接失败：${e.message ?: e::class.simpleName}")
         }
     }
 
     suspend fun fetchDiscover(baseUrl: String = DEFAULT_BASE_URL): Pair<List<IllustSummaryDto>, List<IllustSummaryDto>> = withContext(Dispatchers.IO) {
-        val rootObj = executeGet(resolveUrl("api/v1/discover", baseUrl))
+        val rootObj = executeGet(resolveUrl("api/v1/discover", baseUrl)).json
             ?: return@withContext emptyList<IllustSummaryDto>() to emptyList<IllustSummaryDto>()
         val siteItems = parseTrendingWorks(rootObj["site"]?.jsonObject?.get("items") as? JsonArray)
         val recentItems = parseTrendingWorks(rootObj["recent"]?.jsonObject?.get("items") as? JsonArray)
@@ -103,7 +146,8 @@ object ShaftDiscoverClient {
         pathOrUrl: String,
         baseUrl: String = DEFAULT_BASE_URL
     ): ShaftWorkPage = withContext(Dispatchers.IO) {
-        val rootObj = executeGet(resolveUrl(pathOrUrl, baseUrl)) ?: return@withContext ShaftWorkPage()
+        val res = executeGet(resolveUrl(pathOrUrl, baseUrl))
+        val rootObj = res.json ?: return@withContext ShaftWorkPage(error = res.error)
         val items = parseTrendingWorks(rootObj["items"] as? JsonArray)
         val nextUrl = rootObj["next_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         val complete = rootObj["complete"]?.jsonPrimitive?.booleanOrNull ?: true
@@ -114,7 +158,8 @@ object ShaftDiscoverClient {
         pathOrUrl: String,
         baseUrl: String = DEFAULT_BASE_URL
     ): ShaftNovelPage = withContext(Dispatchers.IO) {
-        val rootObj = executeGet(resolveUrl(pathOrUrl, baseUrl)) ?: return@withContext ShaftNovelPage()
+        val res = executeGet(resolveUrl(pathOrUrl, baseUrl))
+        val rootObj = res.json ?: return@withContext ShaftNovelPage(error = res.error)
         val items = parseTrendingNovels(rootObj["items"] as? JsonArray)
         val nextUrl = rootObj["next_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         val complete = rootObj["complete"]?.jsonPrimitive?.booleanOrNull ?: true
@@ -134,7 +179,8 @@ object ShaftDiscoverClient {
         baseUrl: String = DEFAULT_BASE_URL
     ): ShaftArtistRankPage = withContext(Dispatchers.IO) {
         val path = nextUrl ?: "api/v1/discover/artists?sort=${encodeParam(sort)}&limit=$limit"
-        val rootObj = executeGet(resolveUrl(path, baseUrl)) ?: return@withContext ShaftArtistRankPage()
+        val res = executeGet(resolveUrl(path, baseUrl))
+        val rootObj = res.json ?: return@withContext ShaftArtistRankPage(error = res.error)
         val arr = rootObj["user_previews"] as? JsonArray ?: return@withContext ShaftArtistRankPage()
         val items = arr.mapNotNull { previewEl ->
             val previewObj = previewEl as? JsonObject ?: return@mapNotNull null
@@ -152,7 +198,7 @@ object ShaftDiscoverClient {
             val previews = illustArr.orEmpty().mapNotNull { el ->
                 val bean = el as? JsonObject ?: return@mapNotNull null
                 val id = bean["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
-                parseIllustBean(bean = bean, targetId = id, bookmarkCount = null, views = null)?.copy(isBookmarked = false)
+                parseIllustBean(bean = bean, targetId = id, bookmarkCount = null, views = null)
             }
             val totalBookmarks = previewObj["total_bookmarks"]?.jsonPrimitive?.longOrNull ?: 0L
             val workCount = previewObj["work_count"]?.jsonPrimitive?.intOrNull ?: 0
@@ -167,6 +213,41 @@ object ShaftDiscoverClient {
         ShaftArtistRankPage(items = items, nextUrl = next)
     }
 
+    suspend fun fetchTrendingArtistsPage(
+        window: String = "week",
+        limit: Int = 30,
+        nextUrl: String? = null,
+        baseUrl: String = DEFAULT_BASE_URL
+    ): ShaftArtistRankPage = withContext(Dispatchers.IO) {
+        val path = nextUrl ?: "api/v1/trending/users?window=${encodeParam(window)}&limit=$limit"
+        val res = executeGet(resolveUrl(path, baseUrl))
+        val rootObj = res.json ?: return@withContext ShaftArtistRankPage(error = res.error)
+        val arr = rootObj["items"] as? JsonArray ?: return@withContext ShaftArtistRankPage()
+        val items = arr.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val uid = obj["target_id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+            if (uid == 0L) return@mapNotNull null
+            val meta = obj["meta"] as? JsonObject ?: return@mapNotNull null
+            val name = meta["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val account = meta["account"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (name.isBlank() && account.isBlank()) return@mapNotNull null
+            val avatarUrl = meta["avatar_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val followCount = obj["follow_count"]?.jsonPrimitive?.intOrNull ?: 0
+            ShaftArtistRankItem(
+                user = UserSummaryDto(
+                    id = uid,
+                    name = name.ifBlank { account },
+                    account = account,
+                    avatarUrl = avatarUrl,
+                    isFollowed = false
+                ),
+                followCount = followCount
+            )
+        }
+        val next = rootObj["next_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ShaftArtistRankPage(items = items, nextUrl = next)
+    }
+
     suspend fun fetchDiscoverSeries(
         type: String = "manga",
         limit: Int = 30,
@@ -174,7 +255,8 @@ object ShaftDiscoverClient {
         baseUrl: String = DEFAULT_BASE_URL
     ): ShaftSeriesRankPage = withContext(Dispatchers.IO) {
         val path = nextUrl ?: "api/v1/discover/series?type=${encodeParam(type)}&limit=$limit"
-        val rootObj = executeGet(resolveUrl(path, baseUrl)) ?: return@withContext ShaftSeriesRankPage()
+        val res = executeGet(resolveUrl(path, baseUrl))
+        val rootObj = res.json ?: return@withContext ShaftSeriesRankPage(error = res.error)
         val offset = rootObj["offset"]?.jsonPrimitive?.intOrNull ?: 0
         val complete = rootObj["complete"]?.jsonPrimitive?.booleanOrNull ?: true
         val next = rootObj["next_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -214,7 +296,7 @@ object ShaftDiscoverClient {
         type: String = "illust",
         baseUrl: String = DEFAULT_BASE_URL
     ): List<ShaftYearBucket> = withContext(Dispatchers.IO) {
-        val rootObj = executeGet(resolveUrl("api/v1/discover/years?type=${encodeParam(type)}", baseUrl))
+        val rootObj = executeGet(resolveUrl("api/v1/discover/years?type=${encodeParam(type)}", baseUrl)).json
             ?: return@withContext emptyList()
         val arr = rootObj["years"] as? JsonArray ?: return@withContext emptyList()
         arr.mapNotNull { el ->
@@ -229,7 +311,7 @@ object ShaftDiscoverClient {
         type: String = "illust",
         baseUrl: String = DEFAULT_BASE_URL
     ): List<ShaftMonthBucket> = withContext(Dispatchers.IO) {
-        val rootObj = executeGet(resolveUrl("api/v1/discover/months?type=${encodeParam(type)}", baseUrl))
+        val rootObj = executeGet(resolveUrl("api/v1/discover/months?type=${encodeParam(type)}", baseUrl)).json
             ?: return@withContext emptyList()
         val arr = rootObj["months"] as? JsonArray ?: return@withContext emptyList()
         arr.mapNotNull { el ->
@@ -248,7 +330,7 @@ object ShaftDiscoverClient {
     ): List<ShaftTagBucket> = withContext(Dispatchers.IO) {
         val qParam = if (!query.isNullOrBlank()) "&q=${encodeParam(query)}" else ""
         val path = "api/v1/discover/tags?type=${encodeParam(type)}&limit=$limit$qParam"
-        val rootObj = executeGet(resolveUrl(path, baseUrl)) ?: return@withContext emptyList()
+        val rootObj = executeGet(resolveUrl(path, baseUrl)).json ?: return@withContext emptyList()
         val arr = rootObj["tags"] as? JsonArray ?: return@withContext emptyList()
         arr.mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null
@@ -319,7 +401,6 @@ object ShaftDiscoverClient {
         val title = bean["title"]?.jsonPrimitive?.contentOrNull ?: meta?.get("title")?.jsonPrimitive?.contentOrNull.orEmpty()
         val xRestrict = bean["x_restrict"]?.jsonPrimitive?.intOrNull ?: meta?.get("x_restrict")?.jsonPrimitive?.intOrNull ?: 0
         val aiType = bean["illust_ai_type"]?.jsonPrimitive?.intOrNull ?: 0
-        val isBookmarked = bean["is_bookmarked"]?.jsonPrimitive?.booleanOrNull ?: false
         val tags = (bean["tags"] as? JsonArray).orEmpty().mapNotNull { item ->
             val tag = item as? JsonObject ?: return@mapNotNull null
             val name = (tag["name"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -345,7 +426,7 @@ object ShaftDiscoverClient {
             pageCount = pageCount,
             totalBookmarks = resolvedBookmarks,
             totalViews = resolvedViews,
-            isBookmarked = isBookmarked,
+            isBookmarked = false,
             isAi = aiType == 2,
             isR18 = xRestrict > 0,
             tags = tags.map { it.name },
@@ -394,7 +475,7 @@ object ShaftDiscoverClient {
                 authorName = authorName,
                 textLength = bean["text_length"]?.jsonPrimitive?.intOrNull ?: 0,
                 totalBookmarks = bookmarkCount,
-                isBookmarked = bean["is_bookmarked"]?.jsonPrimitive?.booleanOrNull ?: false,
+                isBookmarked = false,
                 seriesId = series?.get("id")?.jsonPrimitive?.longOrNull,
                 seriesTitle = series?.get("title")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() && it != "null" },
                 tags = tags.map { it.name },

@@ -50,12 +50,44 @@ enum class DiscoverChannel(val label: String) {
     MYPIXIV("好P友")
 }
 
-enum class RankingPeriod(val label: String, val apiMode: String) {
+enum class RankingCategory(val label: String) {
+    ILLUST("插画"),
+    MANGA("漫画")
+}
+
+enum class RankingPeriod(
+    val label: String,
+    val apiMode: String,
+    val category: RankingCategory = RankingCategory.ILLUST,
+    val isR18: Boolean = false
+) {
+    // ── 插画榜（对齐 Shaft RankIllustFeedFragment.ILLUST_MODES 14 档） ──
     DAY("今日", "day"),
     WEEK("本周", "week"),
     MONTH("本月", "month"),
+    DAY_AI("AI 生成", "day_ai"),
+    DAY_MALE("男性向", "day_male"),
+    DAY_FEMALE("女性向", "day_female"),
     ORIGINAL("原创", "week_original"),
-    ROOKIE("新人", "week_rookie")
+    ROOKIE("新人", "week_rookie"),
+    DAY_R18("R-18 日榜", "day_r18", isR18 = true),
+    WEEK_R18("R-18 周榜", "week_r18", isR18 = true),
+    DAY_MALE_R18("R-18 男性向", "day_male_r18", isR18 = true),
+    DAY_FEMALE_R18("R-18 女性向", "day_female_r18", isR18 = true),
+    DAY_R18_AI("R-18 AI", "day_r18_ai", isR18 = true),
+    WEEK_R18G("R-18G", "week_r18g", isR18 = true),
+
+    // ── 漫画榜（对齐 Shaft RankIllustFeedFragment.MANGA_MODES 5 档） ──
+    DAY_MANGA("今日", "day_manga", RankingCategory.MANGA),
+    WEEK_MANGA("本周", "week_manga", RankingCategory.MANGA),
+    MONTH_MANGA("本月", "month_manga", RankingCategory.MANGA),
+    WEEK_ROOKIE_MANGA("新人", "week_rookie_manga", RankingCategory.MANGA),
+    DAY_R18_MANGA("R-18", "day_r18_manga", RankingCategory.MANGA, isR18 = true);
+
+    companion object {
+        fun forCategory(category: RankingCategory, includeR18: Boolean): List<RankingPeriod> =
+            entries.filter { it.category == category && (includeR18 || !it.isR18) }
+    }
 }
 
 data class CachedFeed(
