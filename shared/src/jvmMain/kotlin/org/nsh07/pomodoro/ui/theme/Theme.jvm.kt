@@ -19,13 +19,13 @@ package org.nsh07.pomodoro.ui.theme
 
 import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.RippleDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
+import org.nsh07.pomodoro.ui.rememberPtiloMotionScheme
 
 @Composable
 actual fun TomatoTheme(
@@ -66,7 +66,7 @@ actual fun TomatoTheme(
         MaterialExpressiveTheme(
             colorScheme = scheme,
             typography = typography(),
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = rememberPtiloMotionScheme(),
             content = content
         )
     }
