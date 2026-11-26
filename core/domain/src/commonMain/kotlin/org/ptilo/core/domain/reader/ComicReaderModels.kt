@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 data class ComicReaderPreferences(
     val readingMode: String = "Paged",
     val pageDirection: String = "LTR",
-    val fitMode: String = "FitWidth",
+    val fitMode: String = "FitScreen",
     val flipAnim: String = "Slide",
     val backgroundDark: Boolean = true,
     val useSystemBrightness: Boolean = true,
@@ -30,7 +30,7 @@ data class ComicReaderPreferences(
     fun normalized(): ComicReaderPreferences = copy(
         readingMode = readingMode.takeIf { it in VALID_READING_MODES } ?: "Paged",
         pageDirection = pageDirection.takeIf { it in VALID_DIRECTIONS } ?: "LTR",
-        fitMode = fitMode.takeIf { it in VALID_FIT_MODES } ?: "FitWidth",
+        fitMode = fitMode.takeIf { it in VALID_FIT_MODES } ?: "FitScreen",
         flipAnim = flipAnim.takeIf { it in VALID_FLIP_ANIMS } ?: "Slide",
         customBrightness = customBrightness.safeRange(0.01f, 1f, 0.5f),
         warmFilterStrength = warmFilterStrength.safeRange(0f, 0.6f, 0f),

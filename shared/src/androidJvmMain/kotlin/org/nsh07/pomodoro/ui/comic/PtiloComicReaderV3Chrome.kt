@@ -122,12 +122,15 @@ internal fun ComicFloatingHeaderPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // 注意：backBadgeShape 为非凸多边形 Path（Cookie/Flower 等），在 macOS Skia Metal 下
+        // 传 shadowElevation > 0 会触发 SkShadowUtils 凹多边形三角剖分死循环卡死渲染线程；改用 tonalElevation + 细描边。
         Surface(
             onClick = { onInteract(); onClose() },
             shape = backBadgeShape,
             color = colorScheme.primaryContainer,
             contentColor = colorScheme.onPrimaryContainer,
-            shadowElevation = 10.dp,
+            tonalElevation = 6.dp,
+            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.28f)),
             modifier = Modifier.size(44.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -292,12 +295,14 @@ internal fun ComicFloatingSideRail(
             tooltip = { PlainTooltip { Text("阅读设置与外观") } },
             state = rememberTooltipState()
         ) {
+            // 非凸多边形 FAB 禁用 shadowElevation，规避 macOS Skia Metal _nDrawPicture 阴影剖分卡死
             Surface(
                 onClick = { onInteract(); onOpenSettings() },
                 shape = fabShape,
                 color = colorScheme.primary,
                 contentColor = colorScheme.onPrimary,
-                shadowElevation = 12.dp,
+                tonalElevation = 6.dp,
+                border = BorderStroke(1.dp, colorScheme.onPrimary.copy(alpha = 0.16f)),
                 modifier = Modifier.size(54.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -593,12 +598,14 @@ internal fun ComicCompactFloatingToolbar(
             }
         }
 
+        // 非凸多边形 FAB 禁用 shadowElevation，规避 macOS Skia Metal _nDrawPicture 阴影剖分卡死
         Surface(
             onClick = { onInteract(); onOpenSettings() },
             shape = fabShape,
             color = colorScheme.primary,
             contentColor = colorScheme.onPrimary,
-            shadowElevation = 12.dp,
+            tonalElevation = 6.dp,
+            border = BorderStroke(1.dp, colorScheme.onPrimary.copy(alpha = 0.16f)),
             modifier = Modifier.size(52.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
