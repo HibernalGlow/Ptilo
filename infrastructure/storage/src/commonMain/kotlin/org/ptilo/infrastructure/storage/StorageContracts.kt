@@ -28,4 +28,5 @@ interface PtiloStorageProvider {
     val presetCollectionRepository: org.ptilo.core.domain.PresetCollectionRepository
     val statisticsRepository: StatisticsRepository
     val feedProgressRepository: org.ptilo.core.domain.FeedProgressRepository
+    val bookmarkMirrorRepository: org.ptilo.core.domain.mirror.BookmarkMirrorRepository
 }

@@ -170,10 +170,16 @@ object PtiloBookmarkStore {
             // 服务端确认后再落盘：若用户未在此期间再次点击翻转，以最新状态为准落盘并通知
             if (_overrides.value[illust.id] == target) {
                 accountId?.let { runCatching { bookmarkRepository()?.set(it, illust.id, target) } }
+                val mirrorService = runCatching {
+                    KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<org.ptilo.core.application.mirror.BookmarkMirrorService>()
+                }.getOrNull()
                 if (target) {
                     PtiloArtistStatusStore.recordBookmarkedAuthor(illust.authorId)
                     recordBookmarkedWork(res.meta?.activeUserId, illust.id)
+                    mirrorService?.onIllustBookmarked(illust.copy(isBookmarked = true))
                     _bookmarkedEvents.tryEmit(illust.copy(isBookmarked = true))
+                } else {
+                    mirrorService?.onUnbookmarked(org.ptilo.core.domain.mirror.MirrorContentType.ILLUST, illust.id)
                 }
             }
             onMessage?.invoke(if (target) "已收藏 #${illust.id}" else "已取消收藏")

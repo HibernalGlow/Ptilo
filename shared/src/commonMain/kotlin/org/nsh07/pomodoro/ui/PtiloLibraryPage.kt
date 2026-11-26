@@ -137,6 +137,11 @@ fun PtiloLibraryPage(
     val (lens, selectLens) = ptiloMediaLensPreference(FeedMediaSurface.LIBRARY)
     var novelMarkersOnly by rememberSaveable { mutableStateOf(false) }
     var showBookmarkTagManager by rememberSaveable { mutableStateOf(false) }
+    var useBookmarkMirror by rememberSaveable(settings.shaftNative.bookmarkMirrorEnabled) {
+        mutableStateOf(settings.shaftNative.bookmarkMirrorEnabled)
+    }
+    val mirrorActive = subTab == LibrarySubTab.BOOKMARKS && isLoggedIn && effectiveAccountId > 0L &&
+        !novelMarkersOnly && settings.shaftNative.bookmarkMirrorEnabled && useBookmarkMirror
 
     val novelSource: NovelFeedSource? = when (subTab) {
         LibrarySubTab.BOOKMARKS -> if (novelMarkersOnly) NovelFeedSource.Markers else NovelFeedSource.Bookmarks
@@ -338,6 +343,21 @@ fun PtiloLibraryPage(
             }
         }
 
+        if (subTab == LibrarySubTab.BOOKMARKS && isLoggedIn && effectiveAccountId > 0L && settings.shaftNative.bookmarkMirrorEnabled && !useBookmarkMirror) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = false,
+                    onClick = { useBookmarkMirror = true },
+                    label = { Text("切换到本地镜像（倒序/多维筛选）") },
+                    shape = CircleShape
+                )
+            }
+        }
+
         if (novelNavigation != null && subTab == LibrarySubTab.BOOKMARKS && lens != PtiloMediaLens.PICTURES) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -445,6 +465,20 @@ fun PtiloLibraryPage(
                         subtitle = "与桌面端、CLI 共用同一登录态，收藏夹内容将自动同步。",
                         actionLabel = "立即登录",
                         onAction = onOpenLogin
+                    )
+                }
+                mirrorActive -> {
+                    org.nsh07.pomodoro.ui.mirror.PtiloBookmarkMirrorView(
+                        accountId = effectiveAccountId,
+                        lens = if (novelNavigation == null) PtiloMediaLens.PICTURES else lens,
+                        settings = settings,
+                        selectedIllustId = selectedId,
+                        bottomPadding = bottomPadding,
+                        minCardWidth = gridMinDp,
+                        spacing = spacing,
+                        onSelectIllust = onSelectIllust,
+                        onQuickDownload = onQuickDownload,
+                        onSwitchToOnline = { useBookmarkMirror = false }
                     )
                 }
                 (isLoading || (lens != PtiloMediaLens.PICTURES && novelSnapshot.loading)) &&

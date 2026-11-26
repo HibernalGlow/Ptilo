@@ -45,6 +45,15 @@ fun ptiloSharedCoreModule(platformName: String) = module {
     single { org.ptilo.core.application.statistics.StatisticsUseCases(get(), get(), get()) }
 
     single<org.ptilo.core.domain.PresetCollectionRepository> { get<PtiloStorageProvider>().presetCollectionRepository }
+    single<org.ptilo.core.domain.mirror.BookmarkMirrorRepository> { get<PtiloStorageProvider>().bookmarkMirrorRepository }
+    single {
+        org.ptilo.core.application.mirror.BookmarkMirrorService(
+            repository = get(),
+            gateway = get<PixivGateway>() as org.ptilo.core.domain.mirror.BookmarkMirrorGateway,
+            accountRepository = get(),
+            settingsRepository = get()
+        )
+    }
     single {
         org.ptilo.core.application.PresetCollectorUseCases(get(), get<PixivGateway>() as org.ptilo.core.domain.PresetCollectionGateway, get(), get(), mute = get())
     }
