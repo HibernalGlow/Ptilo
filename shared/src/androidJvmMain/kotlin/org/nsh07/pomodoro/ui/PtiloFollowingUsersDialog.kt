@@ -104,8 +104,13 @@ fun PtiloFollowingUsersDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var followedUsers by remember { mutableStateOf<List<PtiloFollowedUser>>(emptyList()) }
     var pendingUnfollowUser by remember { mutableStateOf<PtiloFollowedUser?>(null) }
+    var useLocalMirror by remember(settings.shaftNative.bookmarkMirrorEnabled) {
+        mutableStateOf(settings.shaftNative.bookmarkMirrorEnabled)
+    }
 
     val accountRepo: AccountRepository = koinInject()
+    val mirrorService: org.ptilo.core.application.mirror.BookmarkMirrorService = koinInject()
+    val activeAccountId = remember(accountRepo) { accountRepo.getActiveAccount()?.userId ?: 0L }
 
     fun loadFollowingUsers(page: Int = currentPage) {
         val safePage = page.coerceAtLeast(1)
@@ -256,17 +261,77 @@ fun PtiloFollowingUsersDialog(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("关注的创作者", style = if (isPhone) typography.titleLargeEmphasized else typography.headlineSmallEmphasized, color = colorScheme.onSurface)
-                            Text("本页 ${followedUsers.size} 位画师 · 支持作品预览与跳页", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
+                            Text(
+                                text = if (useLocalMirror && activeAccountId > 0L) "本地镜像 · 支持按昵称、账号和作品标签全量筛选" else "本页 ${followedUsers.size} 位画师 · 支持作品预览与跳页",
+                                style = typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            FilledTonalIconButton(onClick = { loadFollowingUsers(page = currentPage) }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(38.dp)) {
-                                Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新", modifier = Modifier.size(20.dp))
+                            if (activeAccountId > 0L && settings.shaftNative.bookmarkMirrorEnabled && !useLocalMirror) {
+                                FilledTonalButton(
+                                    onClick = { useLocalMirror = true },
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("本地镜像", style = typography.labelMedium)
+                                }
+                            }
+                            if (!useLocalMirror) {
+                                FilledTonalIconButton(onClick = { loadFollowingUsers(page = currentPage) }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(38.dp)) {
+                                    Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新", modifier = Modifier.size(20.dp))
+                                }
                             }
                             FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(38.dp)) {
                                 Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(20.dp))
                             }
                         }
                     }
+                    if (useLocalMirror && activeAccountId > 0L && settings.shaftNative.bookmarkMirrorEnabled) {
+                        org.nsh07.pomodoro.ui.mirror.PtiloFollowingMirrorContent(
+                            accountId = activeAccountId,
+                            settings = settings,
+                            isPhone = isPhone,
+                            onSelectUser = onSelectUser,
+                            onTogglePrivate = { user ->
+                                scope.launch {
+                                    val targetRestrict = if (user.isPrivate) "public" else "private"
+                                    val res = pixivUseCases.followUser(user.id, targetRestrict)
+                                    if (res.ok) {
+                                        mirrorService.onUserFollowed(
+                                            userId = user.id,
+                                            name = user.name,
+                                            account = user.account,
+                                            avatarUrl = user.avatarUrl,
+                                            restrict = org.ptilo.core.domain.mirror.MirrorRestrict.ofApiValue(targetRestrict)
+                                        )
+                                        onShowMessage(if (user.isPrivate) "已转为公开关注" else "已转为私密关注")
+                                    } else onShowMessage(res.error?.message ?: "切换状态失败")
+                                }
+                            },
+                            onRequestUnfollow = { pendingUnfollowUser = it },
+                            onRefollow = { user ->
+                                scope.launch {
+                                    val restrictVal = if (user.isPrivate) "private" else "public"
+                                    val res = pixivUseCases.followUser(user.id, restrictVal)
+                                    if (res.ok) {
+                                        mirrorService.onUserFollowed(
+                                            userId = user.id,
+                                            name = user.name,
+                                            account = user.account,
+                                            avatarUrl = user.avatarUrl,
+                                            restrict = org.ptilo.core.domain.mirror.MirrorRestrict.ofApiValue(restrictVal)
+                                        )
+                                        onShowMessage("已关注画师 ${user.name}")
+                                    } else onShowMessage(res.error?.message ?: "关注失败")
+                                }
+                            },
+                            onSwitchToOnline = { useLocalMirror = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
                     if (isPhone) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             FollowingFilterRow(selectedTab = selectedTab, onSelect = { selectedTab = it }, modifier = Modifier.fillMaxWidth())
@@ -331,6 +396,7 @@ fun PtiloFollowingUsersDialog(
                     onFirstPage = { loadFollowingUsers(page = 1) },
                     onJumpSubmit = ::jumpToPageFromInput
                 )
+                    }
             }
         }
         }
@@ -350,6 +416,7 @@ fun PtiloFollowingUsersDialog(
                         scope.launch {
                             val res = pixivUseCases.unfollowUser(uid)
                             if (res.ok) {
+                                mirrorService.onUnbookmarked(org.ptilo.core.domain.mirror.MirrorContentType.USER, uid)
                                 followedUsers = followedUsers.map {
                                     if (it.id == uid) it.copy(isFollowed = false) else it
                                 }

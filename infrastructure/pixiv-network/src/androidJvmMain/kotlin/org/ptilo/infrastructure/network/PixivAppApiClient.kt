@@ -38,7 +38,7 @@ import java.io.IOException
 class PixivAppApiClient(
     private val accountRepository: AccountRepository,
     private val authGateway: AuthGateway
-) : PixivGateway, PresetCollectionGateway {
+) : PixivGateway, PresetCollectionGateway, org.ptilo.core.domain.mirror.BookmarkMirrorGateway {
 
     private val apiHost = "https://app-api.pixiv.net"
     private val json = Json { ignoreUnknownKeys = true }
@@ -394,6 +394,27 @@ class PixivAppApiClient(
         val url = cursor ?: "$apiHost/v1/user/bookmarks/novel?user_id=$userId&restrict=public"
         parseNovelList(getJson(settings, url))
     }
+
+    override suspend fun fetchIllustBookmarksPage(
+        settings: PtiloSettings,
+        ownerUid: Long,
+        restrict: org.ptilo.core.domain.mirror.MirrorRestrict,
+        nextUrl: String?
+    ) = PixivBookmarkMirrorFetcher.fetchIllustBookmarks(::createClient, settings, ownerUid, restrict, nextUrl)
+
+    override suspend fun fetchNovelBookmarksPage(
+        settings: PtiloSettings,
+        ownerUid: Long,
+        restrict: org.ptilo.core.domain.mirror.MirrorRestrict,
+        nextUrl: String?
+    ) = PixivBookmarkMirrorFetcher.fetchNovelBookmarks(::createClient, settings, ownerUid, restrict, nextUrl)
+
+    override suspend fun fetchFollowingUsersPage(
+        settings: PtiloSettings,
+        ownerUid: Long,
+        restrict: org.ptilo.core.domain.mirror.MirrorRestrict,
+        nextUrl: String?
+    ) = PixivBookmarkMirrorFetcher.fetchFollowingUsers(::createClient, settings, ownerUid, restrict, nextUrl)
 
     override suspend fun getUserBookmarkIllustsByTag(
         settings: PtiloSettings,
