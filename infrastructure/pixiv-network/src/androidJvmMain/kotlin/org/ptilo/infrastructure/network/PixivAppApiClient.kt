@@ -274,22 +274,7 @@ class PixivAppApiClient(
     }
 
     override suspend fun getUserDetail(settings: PtiloSettings, userId: Long) = withContext(Dispatchers.IO) {
-        val obj = getJson(settings, "$apiHost/v1/user/detail?user_id=$userId")
-        val userObj = obj["user"]?.jsonObject ?: throw IOException("User #$userId not found")
-        val profileObj = obj["profile"]?.jsonObject
-        val user = parseUser(userObj)
-        org.ptilo.core.contracts.UserDetailDto(
-            id = user.id,
-            name = user.name,
-            account = user.account,
-            avatarUrl = user.avatarUrl,
-            comment = userObj["comment"]?.jsonPrimitive?.content.orEmpty(),
-            isFollowed = user.isFollowed,
-            totalIllusts = profileObj?.get("total_illusts")?.jsonPrimitive?.intOrNull ?: 0,
-            totalManga = profileObj?.get("total_manga")?.jsonPrimitive?.intOrNull ?: 0,
-            totalNovels = profileObj?.get("total_novels")?.jsonPrimitive?.intOrNull ?: 0,
-            totalFollowUsers = profileObj?.get("total_follow_users")?.jsonPrimitive?.intOrNull ?: 0
-        )
+        parseUserDetailDto(getJson(settings, "$apiHost/v1/user/detail?user_id=$userId"), userId, ::parseUser)
     }
 
     override suspend fun followUser(settings: PtiloSettings, userId: Long, restrict: String) = withContext(Dispatchers.IO) {
@@ -330,6 +315,19 @@ class PixivAppApiClient(
     override suspend fun getUserIllusts(settings: PtiloSettings, userId: Long, offset: Int, cursor: String?) = withContext(Dispatchers.IO) {
         val url = cursor ?: "$apiHost/v1/user/illusts?user_id=$userId&type=illust&offset=$offset"
         parseIllustList(getJson(settings, url))
+    }
+
+    override suspend fun getUserManga(settings: PtiloSettings, userId: Long, offset: Int, cursor: String?) = withContext(Dispatchers.IO) {
+        val url = cursor ?: "$apiHost/v1/user/illusts?user_id=$userId&type=manga&offset=$offset"
+        parseIllustList(getJson(settings, url))
+    }
+
+    override suspend fun getUserMangaSeries(settings: PtiloSettings, userId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        parseUserMangaSeriesPage(getJson(settings, cursor ?: "$apiHost/v1/user/illust-series?user_id=$userId"))
+    }
+
+    override suspend fun getUserNovelSeries(settings: PtiloSettings, userId: Long, cursor: String?) = withContext(Dispatchers.IO) {
+        parseUserNovelSeriesPage(getJson(settings, cursor ?: "$apiHost/v1/user/novel-series?user_id=$userId"))
     }
 
     override suspend fun addIllustBookmark(settings: PtiloSettings, illustId: Long, restrict: String) = withContext(Dispatchers.IO) {

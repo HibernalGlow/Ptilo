@@ -56,9 +56,18 @@ import org.nsh07.pomodoro.ui.DetailInspectorHost
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
 import org.nsh07.pomodoro.ui.PtiloDesktopImageCache
 import org.nsh07.pomodoro.ui.PtiloTabGroups
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import org.nsh07.pomodoro.ui.PtiloNovelSeriesDialog
+import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
+import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
+import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
 import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelFeed
+import org.nsh07.pomodoro.ui.novelfeed.PtiloNovelFeedList
+import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.nsh07.pomodoro.ui.novelfeed.rememberNovelFeedState
 import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
 import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
@@ -67,7 +76,10 @@ import org.nsh07.pomodoro.ui.showArtworkTabPicker
 import org.ptilo.core.application.DownloadAndTaskUseCases
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.contracts.UserDetailDto
+import org.ptilo.core.contracts.UserMangaSeriesItemDto
+import org.ptilo.core.contracts.UserNovelSeriesItemDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightContext
@@ -104,7 +116,19 @@ internal fun PtiloArtistWorkspaceHost(
 
     var profile by remember(workspace.workspaceId) { mutableStateOf<UserDetailDto?>(null) }
     var works by remember(workspace.workspaceId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
+    var manga by remember(workspace.workspaceId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
+    var mangaLoaded by remember(workspace.workspaceId) { mutableStateOf(false) }
+    var mangaSeries by remember(workspace.workspaceId) { mutableStateOf<List<UserMangaSeriesItemDto>>(emptyList()) }
+    var mangaSeriesLoaded by remember(workspace.workspaceId) { mutableStateOf(false) }
+    var novelSeries by remember(workspace.workspaceId) { mutableStateOf<List<UserNovelSeriesItemDto>>(emptyList()) }
+    var novelSeriesLoaded by remember(workspace.workspaceId) { mutableStateOf(false) }
     var bookmarks by remember(workspace.workspaceId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
+    var bookmarksLoaded by remember(workspace.workspaceId) { mutableStateOf(false) }
+    var bookmarkNovels by remember(workspace.workspaceId) { mutableStateOf<List<NovelSummaryDto>>(emptyList()) }
+    var bookmarkNovelsLoaded by remember(workspace.workspaceId) { mutableStateOf(false) }
+    var bookmarkSegment by remember(workspace.workspaceId) { mutableStateOf(0) } // 0=插画/漫画收藏, 1=小说收藏
+    var selectedTagFilter by remember(workspace.workspaceId) { mutableStateOf<String?>(null) }
+    var novelSeriesDialog by remember(workspace.workspaceId) { mutableStateOf<Pair<Long, String>?>(null) }
     var loading by remember(workspace.workspaceId) { mutableStateOf(true) }
     var followBusy by remember(workspace.workspaceId) { mutableStateOf(false) }
     var multiSelectMode by remember(workspace.workspaceId) { mutableStateOf(false) }
@@ -112,16 +136,22 @@ internal fun PtiloArtistWorkspaceHost(
     var selectedWorkIds by remember(workspace.workspaceId) { mutableStateOf<Set<Long>>(emptySet()) }
     var batchConfirmState by remember(workspace.workspaceId) { mutableStateOf<BatchDownloadConfirmState?>(null) }
 
-    val orderedArtistTabs = remember(workspace.workspaceId, settings.tabOrders, novelNavigation != null) {
-        resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB).map { key ->
-            when (key) {
-                "BOOKMARKS" -> 1
-                "NOVELS" -> 2
-                else -> 0
+    val orderedArtistTabs = remember(workspace.workspaceId, settings.tabOrders, novelNavigation != null, profile?.totalIllustSeries, profile?.totalNovelSeries) {
+        resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB)
+            .map(ArtistTabIds::fromKey)
+            .distinct()
+            .filter { tab ->
+                when (tab) {
+                    ArtistTabIds.NOVEL -> novelNavigation != null
+                    ArtistTabIds.MANGA_SERIES -> (profile?.totalIllustSeries ?: 0) > 0
+                    ArtistTabIds.NOVEL_SERIES -> novelNavigation != null && (profile?.totalNovelSeries ?: 0) > 0
+                    else -> true
+                }
             }
-        }.filter { it != 2 || novelNavigation != null }
     }
-    val currentTab = workspace.activeArtistTab.takeIf { it in orderedArtistTabs } ?: (orderedArtistTabs.firstOrNull() ?: 0)
+    val currentTab = workspace.activeArtistTab.takeIf { it in orderedArtistTabs } ?: (orderedArtistTabs.firstOrNull() ?: ArtistTabIds.ALL)
+
+    LaunchedEffect(currentTab) { selectedTagFilter = null }
 
     if (profile != null && workspace.artistId > 0L) {
         org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit(
@@ -143,47 +173,95 @@ internal fun PtiloArtistWorkspaceHost(
         loading = false
     }
 
-    LaunchedEffect(workspace.workspaceId, currentTab) {
-        if (currentTab == 1 && bookmarks.isEmpty()) {
-            loading = true
-            val loadedBookmarks = pixivUseCases.getUserBookmarks(workspace.artistId, limit = 40).data?.items.orEmpty()
-            bookmarks = loadedBookmarks
-            PtiloDesktopImageCache.prefetch(loadedBookmarks.map { it.previewUrl }, settings, maxCount = 16)
-            loading = false
+    LaunchedEffect(workspace.workspaceId, currentTab, profile?.totalManga, profile?.totalNovels, bookmarkSegment) {
+        when (currentTab) {
+            ArtistTabIds.ALL -> {
+                if (!mangaLoaded && (profile == null || profile!!.totalManga > 0)) {
+                    val loadedManga = pixivUseCases.getUserManga(workspace.artistId, limit = 40).data?.items.orEmpty()
+                    manga = loadedManga
+                    mangaLoaded = true
+                    PtiloDesktopImageCache.prefetch(loadedManga.map { it.previewUrl }, settings, maxCount = 8)
+                }
+                if (novelFeed != null && (profile == null || profile!!.totalNovels > 0)) {
+                    novelFeed.loadIfNeeded(NovelFeedSource.Author(workspace.artistId))
+                }
+            }
+            ArtistTabIds.MANGA -> if (!mangaLoaded) {
+                loading = true
+                val loadedManga = pixivUseCases.getUserManga(workspace.artistId, limit = 40).data?.items.orEmpty()
+                manga = loadedManga
+                mangaLoaded = true
+                PtiloDesktopImageCache.prefetch(loadedManga.map { it.previewUrl }, settings, maxCount = 16)
+                loading = false
+            }
+            ArtistTabIds.MANGA_SERIES -> if (!mangaSeriesLoaded) {
+                loading = true
+                mangaSeries = pixivUseCases.getUserMangaSeries(workspace.artistId, limit = 40).data?.items.orEmpty()
+                mangaSeriesLoaded = true
+                loading = false
+            }
+            ArtistTabIds.NOVEL_SERIES -> if (!novelSeriesLoaded) {
+                loading = true
+                novelSeries = pixivUseCases.getUserNovelSeries(workspace.artistId, limit = 40).data?.items.orEmpty()
+                novelSeriesLoaded = true
+                loading = false
+            }
+            ArtistTabIds.BOOKMARKS -> {
+                if (bookmarkSegment == 0 && !bookmarksLoaded) {
+                    loading = true
+                    val loadedBookmarks = pixivUseCases.getUserBookmarks(workspace.artistId, limit = 40).data?.items.orEmpty()
+                    bookmarks = loadedBookmarks
+                    bookmarksLoaded = true
+                    PtiloDesktopImageCache.prefetch(loadedBookmarks.map { it.previewUrl }, settings, maxCount = 16)
+                    loading = false
+                } else if (bookmarkSegment == 1 && !bookmarkNovelsLoaded) {
+                    loading = true
+                    bookmarkNovels = pixivUseCases.getUserBookmarkNovels(workspace.artistId, limit = 40).data?.items.orEmpty()
+                    bookmarkNovelsLoaded = true
+                    loading = false
+                }
+            }
         }
     }
 
-    LaunchedEffect(workspace.workspaceId, works.size, bookmarks.size, workspace.artworkTabs.size, loading) {
+    LaunchedEffect(workspace.workspaceId, works.size, manga.size, bookmarks.size, workspace.artworkTabs.size, loading) {
         manager.reportWorkspaceUsage(
             workspaceId = workspace.workspaceId,
             estimatedBytes = estimateArtistWorkspaceBytes(
-                worksCount = works.size,
+                worksCount = works.size + manga.size,
                 bookmarksCount = bookmarks.size,
                 artworkTabsCount = workspace.artworkTabs.size
             ),
-            itemCount = works.size + bookmarks.size + workspace.artworkTabs.size,
+            itemCount = works.size + manga.size + bookmarks.size + workspace.artworkTabs.size,
             isLoading = loading
         )
     }
 
-    val effectiveStyle = if (isPhone && workspace.activeWork != null) {
+    val activeNovel = workspace.activeNovel
+    val activeIllust = if (activeNovel == null) workspace.activeWork else null
+    val hasLocalDetail = activeNovel != null || activeIllust != null
+    val closeLocalDetail: () -> Unit = {
+        if (activeNovel != null) manager.closeNovelInWorkspace(workspace.workspaceId)
+        else activeIllust?.let { manager.closeArtworkTab(workspace.workspaceId, it.id) }
+    }
+    val effectiveStyle = if (isPhone && hasLocalDetail) {
         DetailPresentationStyle.FLOATING_CENTER
     } else {
         workspace.presentationState.style
     }
     val sidebarSide = workspace.presentationState.sidebarSide
-    val showDockedLeft = workspace.activeWork != null &&
+    val showDockedLeft = hasLocalDetail &&
         effectiveStyle == DetailPresentationStyle.SIDE_PANEL &&
         sidebarSide == DetailSidebarSide.LEFT &&
         workspace.presentationState.sidebarPinned
-    val showDockedRight = workspace.activeWork != null &&
+    val showDockedRight = hasLocalDetail &&
         effectiveStyle == DetailPresentationStyle.SIDE_PANEL &&
         sidebarSide == DetailSidebarSide.RIGHT &&
         workspace.presentationState.sidebarPinned
 
     @Composable
     fun renderWorkspaceDetail(style: DetailPresentationStyle, isWideOverlay: Boolean) {
-        val activeIllust = workspace.activeWork ?: return
+        if (!hasLocalDetail) return
         val detailContainerModifier = if (style == DetailPresentationStyle.SIDE_PANEL) {
             Modifier.fillMaxHeight()
         } else {
@@ -192,7 +270,7 @@ internal fun PtiloArtistWorkspaceHost(
         Column(modifier = detailContainerModifier) {
             DetailInspectorHost(
                 illust = activeIllust,
-                artworkTabs = if (showArtworkTabPicker(workspace.artworkTabs.size, settings.hideSingleArtworkTab)) {
+                artworkTabs = if (activeIllust != null && showArtworkTabPicker(workspace.artworkTabs.size, settings.hideSingleArtworkTab)) {
                     {
                         ArtworkTabPicker(
                             tabs = workspace.artworkTabs,
@@ -203,7 +281,7 @@ internal fun PtiloArtistWorkspaceHost(
                         )
                     }
                 } else null,
-                novel = null,
+                novel = activeNovel,
                 settings = settings.copy(
                     cards = settings.cards.copy(cardShowAuthorAvatar = false),
                     artworkDetail = workspace.detailSettings(settings.artworkDetail),
@@ -230,7 +308,7 @@ internal fun PtiloArtistWorkspaceHost(
                         cards = updated.cards.copy(cardShowAuthorAvatar = settings.cards.cardShowAuthorAvatar)
                     ))
                 },
-                onClose = { manager.closeArtworkTab(workspace.workspaceId, activeIllust.id) },
+                onClose = closeLocalDetail,
                 onOpenArtist = { target ->
                     if (target.authorId > 0L) {
                         manager.openArtist(
@@ -259,9 +337,38 @@ internal fun PtiloArtistWorkspaceHost(
                         onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
                     }
                 },
+                onStartReadingNovel = { novel ->
+                    manager.openNovel(novel.id, novel.title, novel.coverUrl, novelNavigation?.accountId)
+                },
+                onPinNovelBubble = { novel ->
+                    manager.openNovel(novel.id, novel.title, novel.coverUrl, novelNavigation?.accountId, focus = false)
+                    onShowMessage("已将《${novel.title.ifBlank { "小说 #${novel.id}" }}》挂入气泡栏")
+                },
+                onOpenNovelAuthor = { uid, name ->
+                    if (uid > 0L && uid != workspace.artistId) {
+                        manager.openArtist(
+                            artistId = uid,
+                            artistName = name,
+                            defaultPresentation = workspace.presentationState
+                        )
+                    } else if (uid == workspace.artistId) {
+                        closeLocalDetail()
+                    }
+                },
+                onSelectRelatedNovel = { related ->
+                    manager.openNovelInWorkspace(workspace.workspaceId, related)
+                },
+                onNovelTagClick = { tag ->
+                    manager.collapseToFeed()
+                    novelNavigation?.search?.invoke(tag)
+                },
+                onNovelBookmarkUpdated = { toggled ->
+                    manager.openNovelInWorkspace(workspace.workspaceId, toggled)
+                    novelNavigation?.updateBookmark(toggled)
+                },
                 onMessage = onShowMessage,
                 onRequireAuth = onRequireAuth,
-                onCollapsePlaceholder = { manager.closeArtworkTab(workspace.workspaceId, activeIllust.id) },
+                onCollapsePlaceholder = closeLocalDetail,
                 spotlightContext = DetailSpotlightContext.ARTIST_WORKSPACE
             )
         }
@@ -315,6 +422,13 @@ internal fun PtiloArtistWorkspaceHost(
                             modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            val allVisualWorks = remember(works, manga) { (works + manga).distinctBy { it.id } }
+                            val activeVisualList = when (currentTab) {
+                                ArtistTabIds.ALL -> allVisualWorks
+                                ArtistTabIds.MANGA -> manga
+                                ArtistTabIds.BOOKMARKS -> if (bookmarkSegment == 0) bookmarks else emptyList()
+                                else -> works
+                            }
                             ArtistWorkspaceToolbar(
                                 artistName = profile?.name ?: workspace.artistName,
                                 artistId = workspace.artistId,
@@ -327,11 +441,21 @@ internal fun PtiloArtistWorkspaceHost(
                                 followed = profile?.isFollowed == true,
                                 followEnabled = profile != null && !followBusy,
                                 recallRequest = novelNavigation?.let { nav ->
-                                    if (currentTab == 2) null else ptiloRecallRequest(
-                                        PtiloRecallSourceIds.ARTIST_WORKS, nav.accountId,
-                                        "artistId" to workspace.artistId.toString(), "contentType" to "artwork",
-                                        "tab" to if (currentTab == 1) "bookmarks" else "works"
-                                    )
+                                    when (currentTab) {
+                                        ArtistTabIds.ALL, ArtistTabIds.ILLUST, ArtistTabIds.MANGA -> ptiloRecallRequest(
+                                            PtiloRecallSourceIds.ARTIST_WORKS, nav.accountId,
+                                            "artistId" to workspace.artistId.toString(), "contentType" to "artwork", "tab" to "works"
+                                        )
+                                        ArtistTabIds.BOOKMARKS -> ptiloRecallRequest(
+                                            PtiloRecallSourceIds.ARTIST_WORKS, nav.accountId,
+                                            "artistId" to workspace.artistId.toString(), "contentType" to "artwork", "tab" to "bookmarks"
+                                        )
+                                        ArtistTabIds.NOVEL -> ptiloRecallRequest(
+                                            PtiloRecallSourceIds.ARTIST_WORKS, nav.accountId,
+                                            "artistId" to workspace.artistId.toString(), "contentType" to "novel"
+                                        )
+                                        else -> null
+                                    }
                                 },
                                 onOpenRecall = novelNavigation?.let { nav -> nav::openRecall },
                                 onSelectTab = { manager.setActiveArtistSubTab(workspace.workspaceId, it) },
@@ -354,13 +478,14 @@ internal fun PtiloArtistWorkspaceHost(
                                         }
                                     }
                                 },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                profile = profile,
+                                mangaCount = manga.size
                             )
 
-                            AnimatedVisibility(visible = multiSelectMode && showRangeSelectPanel && currentTab != 2) {
-                                val activeList = if (currentTab == 0) works else bookmarks
+                            AnimatedVisibility(visible = multiSelectMode && showRangeSelectPanel && activeVisualList.isNotEmpty()) {
                                 PtiloWorkspaceRangeSelectPanel(
-                                    allItems = activeList,
+                                    allItems = activeVisualList,
                                     selectedIds = selectedWorkIds,
                                     onApplySelection = { selectedWorkIds = it },
                                     onClosePanel = { showRangeSelectPanel = false }
@@ -372,106 +497,196 @@ internal fun PtiloArtistWorkspaceHost(
                                 transitionSpec = { fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             ) { tabIndex ->
-                                if (tabIndex == 2 && novelNavigation != null) {
-                                    Column(Modifier.fillMaxSize()) {
-                                        if (novelNavigation.accountId != null) {
-                                            androidx.compose.foundation.layout.Row(
-                                                Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.End
-                                            ) {
-                                                org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction(
-                                                    request = ptiloRecallRequest(
-                                                        PtiloRecallSourceIds.ARTIST_WORKS,
-                                                        novelNavigation.accountId,
-                                                        "artistId" to workspace.artistId.toString(),
-                                                        "contentType" to "novel"
-                                                    ),
-                                                    onOpen = novelNavigation::openRecall,
-                                                    contentDescription = "回顾该画师小说",
-                                                    tooltipText = "回顾该画师小说",
-                                                    size = 40.dp,
-                                                    morphGroupKey = "artist_workspace_novel_actions"
-                                                )
+                                val minCardWidth = if (isPhone) settings.cardMinWidthDp.coerceIn(135, 165).dp else settings.cardMinWidthDp.coerceIn(140, 320).dp
+                                val gridSpacing = settings.cardGridSpacingDp.coerceIn(4, 24).dp
+                                when (tabIndex) {
+                                    ArtistTabIds.ALL -> {
+                                        val novelSnapshot = novelFeed?.snapshot ?: FeedSnapshot()
+                                        if (loading && allVisualWorks.isEmpty() && novelSnapshot.items.isEmpty()) {
+                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载作者全部作品" })
                                             }
+                                        } else if (allVisualWorks.isEmpty() && novelSnapshot.items.isEmpty()) {
+                                            ExpressiveEmptyCard(
+                                                title = "暂无公开作品",
+                                                subtitle = "该作者尚未发布公开插画、漫画或小说。",
+                                                actionLabel = null,
+                                                onAction = {}
+                                            )
+                                        } else {
+                                            PtiloUnifiedFeedLayout(
+                                                lens = PtiloMediaLens.ALL,
+                                                illustItems = allVisualWorks,
+                                                novelSnapshot = novelSnapshot,
+                                                settings = settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = false)),
+                                                layoutMode = settings.artistFeedLayout,
+                                                selectedIllustId = workspace.activeWorkId,
+                                                bottomPadding = bottomPadding + 88.dp,
+                                                minCardWidth = minCardWidth,
+                                                spacing = gridSpacing,
+                                                onSelectIllust = { illust -> manager.openArtworkInWorkspace(workspace.workspaceId, illust) },
+                                                onQuickDownload = { illust ->
+                                                    scope.launch {
+                                                        onShowMessage("开始下载 #${illust.id}...")
+                                                        val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                                                        onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
+                                                    }
+                                                },
+                                                onOpenNovel = { novel -> manager.openNovelInWorkspace(workspace.workspaceId, novel) },
+                                                onSearchTag = { tag -> manager.collapseToFeed(); novelNavigation?.search?.invoke(tag) },
+                                                onLoadMoreNovels = { novelFeed?.loadMore() },
+                                                modifier = Modifier.fillMaxSize()
+                                            )
                                         }
+                                    }
+                                    ArtistTabIds.NOVEL -> if (novelNavigation != null) {
                                         PtiloNovelFeed(
                                             source = NovelFeedSource.Author(workspace.artistId),
                                             pixiv = pixivUseCases,
                                             accountId = novelNavigation.accountId,
                                             bottomPadding = bottomPadding + 84.dp,
-                                            onOpenNovel = { novel ->
-                                                manager.openNovel(novel.id, novel.title, novel.coverUrl, novelNavigation.accountId)
-                                            },
+                                            onOpenNovel = { novel -> manager.openNovelInWorkspace(workspace.workspaceId, novel) },
                                             feedState = novelFeed,
-                                            onSearchTag = {
-                                                manager.collapseToFeed()
-                                                novelNavigation.search(it)
-                                            }
+                                            onSearchTag = { manager.collapseToFeed(); novelNavigation.search(it) }
                                         )
                                     }
-                                    return@AnimatedContent
-                                }
-                                val currentItems = if (tabIndex == 0) works else bookmarks
-                                when {
-                                    loading && currentItems.isEmpty() -> {
-                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载画师作品" })
-                                        }
-                                    }
-                                    currentItems.isEmpty() -> {
-                                        ExpressiveEmptyCard(
-                                            title = "暂无公开作品",
-                                            subtitle = if (tabIndex == 0) "该画师尚未发布公开插画。" else "该画师未公开收藏列表。",
-                                            actionLabel = null,
-                                            onAction = {}
-                                        )
-                                    }
+                                    ArtistTabIds.MANGA_SERIES -> ArtistMangaSeriesTabContent(
+                                        items = mangaSeries,
+                                        loading = loading,
+                                        settings = settings,
+                                        bottomPadding = bottomPadding + 84.dp,
+                                        onOpenSeries = onOpenSeries
+                                    )
+                                    ArtistTabIds.NOVEL_SERIES -> ArtistNovelSeriesTabContent(
+                                        items = novelSeries,
+                                        loading = loading,
+                                        bottomPadding = bottomPadding + 84.dp,
+                                        onOpenNovelSeries = { sid, stitle -> novelSeriesDialog = sid to stitle }
+                                    )
+                                    ArtistTabIds.INFO -> ArtistInfoTabContent(
+                                        artistId = workspace.artistId,
+                                        fallbackName = workspace.artistName,
+                                        fallbackAvatar = workspace.avatarUrl,
+                                        profile = profile,
+                                        settings = settings,
+                                        pixivUseCases = pixivUseCases,
+                                        bottomPadding = bottomPadding + 84.dp,
+                                        onShowMessage = onShowMessage
+                                    )
                                     else -> {
-                                        val minCardWidth = if (isPhone) {
-                                            settings.cardMinWidthDp.coerceIn(135, 165).dp
-                                        } else {
-                                            settings.cardMinWidthDp.coerceIn(140, 320).dp
+                                        val isBookmarksTab = tabIndex == ArtistTabIds.BOOKMARKS
+                                        val rawItems = when (tabIndex) {
+                                            ArtistTabIds.MANGA -> manga
+                                            ArtistTabIds.BOOKMARKS -> bookmarks
+                                            else -> works
                                         }
-                                        val gridSpacing = settings.cardGridSpacingDp.coerceIn(4, 24).dp
-                                        val effectiveCardSettings = if (tabIndex == 0) {
-                                            settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = false))
-                                        } else {
-                                            settings
+                                        val topTags = remember(rawItems, isBookmarksTab) {
+                                            if (isBookmarksTab) emptyList()
+                                            else rawItems.flatMap { it.tags }.filter { it.isNotBlank() }
+                                                .groupingBy { it }.eachCount()
+                                                .entries.sortedByDescending { it.value }.take(14)
+                                                .map { it.key to it.value }
                                         }
-                                        PtiloIllustFeedLayout(
-                                            items = currentItems,
-                                            settings = effectiveCardSettings,
-                                            layoutMode = settings.artistFeedLayout,
-                                            selectedId = workspace.activeWorkId,
-                                            bottomPadding = bottomPadding + 88.dp,
-                                            minCardWidth = minCardWidth,
-                                            spacing = gridSpacing,
-                                            multiSelectMode = multiSelectMode,
-                                            selectedIds = selectedWorkIds,
-                                            itemKey = { _, illust -> "${workspace.workspaceId}_${tabIndex}_${illust.id}" },
-                                            onSelectIllust = { illust ->
-                                                if (multiSelectMode) {
-                                                    selectedWorkIds = if (illust.id in selectedWorkIds) selectedWorkIds - illust.id else selectedWorkIds + illust.id
-                                                } else {
-                                                    manager.openArtworkInWorkspace(workspace.workspaceId, illust)
+                                        val displayItems = remember(rawItems, selectedTagFilter) {
+                                            val tag = selectedTagFilter ?: return@remember rawItems
+                                            rawItems.filter { it.tags.contains(tag) }
+                                        }
+                                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (isBookmarksTab) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    FilterChip(
+                                                        selected = bookmarkSegment == 0,
+                                                        onClick = { bookmarkSegment = 0 },
+                                                        label = { Text("插画 / 漫画收藏") },
+                                                        shape = CircleShape
+                                                    )
+                                                    FilterChip(
+                                                        selected = bookmarkSegment == 1,
+                                                        onClick = { bookmarkSegment = 1 },
+                                                        label = { Text("小说收藏") },
+                                                        shape = CircleShape
+                                                    )
                                                 }
-                                            },
-                                            onLongClickIllust = { illust ->
-                                                if (!multiSelectMode) {
-                                                    multiSelectMode = true
-                                                    showRangeSelectPanel = true
-                                                    selectedWorkIds = selectedWorkIds + illust.id
+                                            } else if (topTags.isNotEmpty()) {
+                                                ArtistTagFilterStrip(
+                                                    tags = topTags,
+                                                    selectedTag = selectedTagFilter,
+                                                    onSelectTag = { selectedTagFilter = it }
+                                                )
+                                            }
+                                            if (isBookmarksTab && bookmarkSegment == 1) {
+                                                val entries = remember(bookmarkNovels) { bookmarkNovels.map { NovelFeedEntry(it) } }
+                                                PtiloNovelFeedList(
+                                                    snapshot = FeedSnapshot(items = entries, loading = loading && !bookmarkNovelsLoaded),
+                                                    bottomPadding = bottomPadding + 84.dp,
+                                                    onRefresh = {
+                                                        scope.launch {
+                                                            loading = true
+                                                            bookmarkNovels = pixivUseCases.getUserBookmarkNovels(workspace.artistId, limit = 40).data?.items.orEmpty()
+                                                            bookmarkNovelsLoaded = true
+                                                            loading = false
+                                                        }
+                                                    },
+                                                    onRetry = {},
+                                                    onLoadMore = {},
+                                                    onOpenNovel = { novel -> manager.openNovelInWorkspace(workspace.workspaceId, novel) },
+                                                    onSearchTag = { tag -> manager.collapseToFeed(); novelNavigation?.search?.invoke(tag) }
+                                                )
+                                            } else when {
+                                                loading && displayItems.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                    ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载画师作品" })
                                                 }
-                                            },
-                                            onQuickDownload = { illust ->
-                                                scope.launch {
-                                                    onShowMessage("开始下载 #${illust.id}...")
-                                                    val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
-                                                    onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
+                                                displayItems.isEmpty() -> ExpressiveEmptyCard(
+                                                    title = "暂无公开作品",
+                                                    subtitle = when (tabIndex) {
+                                                        ArtistTabIds.MANGA -> "该画师尚未发布公开漫画。"
+                                                        ArtistTabIds.BOOKMARKS -> "该画师未公开收藏列表。"
+                                                        else -> "该画师尚未发布公开插画。"
+                                                    },
+                                                    actionLabel = null,
+                                                    onAction = {}
+                                                )
+                                                else -> {
+                                                    val effectiveCardSettings = if (!isBookmarksTab) {
+                                                        settings.copy(cards = settings.cards.copy(cardShowAuthorAvatar = false))
+                                                    } else settings
+                                                    PtiloIllustFeedLayout(
+                                                        items = displayItems,
+                                                        settings = effectiveCardSettings,
+                                                        layoutMode = settings.artistFeedLayout,
+                                                        selectedId = workspace.activeWorkId,
+                                                        bottomPadding = bottomPadding + 88.dp,
+                                                        minCardWidth = minCardWidth,
+                                                        spacing = gridSpacing,
+                                                        multiSelectMode = multiSelectMode,
+                                                        selectedIds = selectedWorkIds,
+                                                        itemKey = { _, illust -> "${workspace.workspaceId}_${tabIndex}_${illust.id}" },
+                                                        onSelectIllust = { illust ->
+                                                            if (multiSelectMode) {
+                                                                selectedWorkIds = if (illust.id in selectedWorkIds) selectedWorkIds - illust.id else selectedWorkIds + illust.id
+                                                            } else {
+                                                                manager.openArtworkInWorkspace(workspace.workspaceId, illust)
+                                                            }
+                                                        },
+                                                        onLongClickIllust = { illust ->
+                                                            if (!multiSelectMode) {
+                                                                multiSelectMode = true
+                                                                showRangeSelectPanel = true
+                                                                selectedWorkIds = selectedWorkIds + illust.id
+                                                            }
+                                                        },
+                                                        onQuickDownload = { illust ->
+                                                            scope.launch {
+                                                                onShowMessage("开始下载 #${illust.id}...")
+                                                                val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
+                                                                onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
+                                                            }
+                                                        },
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
                                                 }
-                                            },
-                                            modifier = Modifier.fillMaxSize()
-                                        )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -490,7 +705,7 @@ internal fun PtiloArtistWorkspaceHost(
                 }
 
                 ArtistWorkspaceDock(
-                    hasActiveWork = workspace.activeWork != null,
+                    hasActiveWork = hasLocalDetail,
                     multiSelectMode = multiSelectMode,
                     selectedCount = selectedWorkIds.size,
                     onBack = { manager.navigateBackInWorkspace() },
@@ -505,11 +720,22 @@ internal fun PtiloArtistWorkspaceHost(
                         selectedWorkIds = emptySet()
                     },
                     onDownload = {
-                        val source = if (currentTab == 1) "画师收藏" else "画师作品"
+                        val source = when (currentTab) {
+                            ArtistTabIds.MANGA -> "画师漫画"
+                            ArtistTabIds.BOOKMARKS -> "画师收藏"
+                            ArtistTabIds.ALL -> "画师全部插画与漫画"
+                            else -> "画师插画"
+                        }
+                        val targetItems = when (currentTab) {
+                            ArtistTabIds.MANGA -> manga
+                            ArtistTabIds.BOOKMARKS -> bookmarks
+                            ArtistTabIds.ALL -> (works + manga).distinctBy { it.id }
+                            else -> works
+                        }
                         val ids = if (multiSelectMode) {
                             selectedWorkIds.toList()
                         } else {
-                            (if (currentTab == 1) bookmarks else works).map { it.id }
+                            targetItems.map { it.id }
                         }
                         if (ids.isEmpty()) {
                             onShowMessage("当前列表暂无可下载作品")
@@ -551,7 +777,7 @@ internal fun PtiloArtistWorkspaceHost(
 
                 // 悬浮侧栏（取消固定时）
                 AnimatedVisibility(
-                    visible = workspace.activeWork != null && effectiveStyle == DetailPresentationStyle.SIDE_PANEL && !workspace.presentationState.sidebarPinned,
+                    visible = hasLocalDetail && effectiveStyle == DetailPresentationStyle.SIDE_PANEL && !workspace.presentationState.sidebarPinned,
                     enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) {
                         if (sidebarSide == DetailSidebarSide.RIGHT) it else -it
                     },
@@ -564,7 +790,7 @@ internal fun PtiloArtistWorkspaceHost(
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = 0.24f))
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                                workspace.activeWorkId?.let { manager.closeArtworkTab(workspace.workspaceId, it) }
+                                closeLocalDetail()
                             },
                         contentAlignment = if (sidebarSide == DetailSidebarSide.RIGHT) Alignment.CenterEnd else Alignment.CenterStart
                     ) {
@@ -576,7 +802,7 @@ internal fun PtiloArtistWorkspaceHost(
 
                 // 悬浮居中详情
                 AnimatedVisibility(
-                    visible = workspace.activeWork != null && effectiveStyle == DetailPresentationStyle.FLOATING_CENTER,
+                    visible = hasLocalDetail && effectiveStyle == DetailPresentationStyle.FLOATING_CENTER,
                     enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.92f),
                     exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.92f)
                 ) {
@@ -585,7 +811,7 @@ internal fun PtiloArtistWorkspaceHost(
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = 0.58f))
                             .clickable {
-                                workspace.activeWorkId?.let { manager.closeArtworkTab(workspace.workspaceId, it) }
+                                closeLocalDetail()
                             }
                             .then(if (isPhone) Modifier.statusBarsPadding() else Modifier)
                             .padding(if (isPhone) 8.dp else 18.dp),
@@ -599,7 +825,7 @@ internal fun PtiloArtistWorkspaceHost(
 
                 // 圆顶展开详情
                 AnimatedVisibility(
-                    visible = workspace.activeWork != null && effectiveStyle == DetailPresentationStyle.DOME_SHEET,
+                    visible = hasLocalDetail && effectiveStyle == DetailPresentationStyle.DOME_SHEET,
                     enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { it },
                     exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { it }
                 ) {
@@ -608,7 +834,7 @@ internal fun PtiloArtistWorkspaceHost(
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = 0.50f))
                             .clickable {
-                                workspace.activeWorkId?.let { manager.closeArtworkTab(workspace.workspaceId, it) }
+                                closeLocalDetail()
                             },
                         contentAlignment = Alignment.BottomCenter
                     ) {
@@ -647,6 +873,22 @@ internal fun PtiloArtistWorkspaceHost(
                 }
             },
             onDismiss = { batchConfirmState = null }
+        )
+    }
+    novelSeriesDialog?.takeIf { LocalWorkspaceActive.current }?.let { (sid, stitle) ->
+        PtiloNovelSeriesDialog(
+            seriesId = sid,
+            initialTitle = stitle,
+            pixivUseCases = pixivUseCases,
+            onOpenNovel = { targetNovelId ->
+                novelSeriesDialog = null
+                scope.launch {
+                    val loaded = pixivUseCases.getNovelDetail(targetNovelId).data
+                    if (loaded != null) manager.openNovelInWorkspace(workspace.workspaceId, loaded)
+                    else manager.openNovel(targetNovelId, accountId = novelNavigation?.accountId)
+                }
+            },
+            onDismiss = { novelSeriesDialog = null }
         )
     }
 }

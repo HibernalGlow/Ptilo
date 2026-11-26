@@ -58,11 +58,16 @@ fun PtiloArtistDialog(
     val novelNavigation = LocalNovelNavigation.current
     var profile by remember(userId) { mutableStateOf<UserDetailDto?>(null) }
     val orderedArtistTabs = remember(userId, settings.tabOrders, novelNavigation != null) {
-        resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB).map { key ->
-            when (key) { "BOOKMARKS" -> 1; "NOVELS" -> 2; else -> 0 }
-        }.filter { it != 2 || novelNavigation != null }
+        resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB).mapNotNull { key ->
+            when (key) {
+                "ILLUST", "WORKS" -> 0
+                "BOOKMARKS" -> 1
+                "NOVEL", "NOVELS" -> if (novelNavigation != null) 2 else null
+                else -> null
+            }
+        }.distinct().ifEmpty { listOf(0, 1) }
     }
-    var tab by remember(userId) { mutableIntStateOf(orderedArtistTabs.firstOrNull() ?: 0) } // 0 = 作品, 1 = 收藏
+    var tab by remember(userId) { mutableIntStateOf(orderedArtistTabs.firstOrNull() ?: 0) }
     var works by remember(userId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
     var bookmarks by remember(userId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
     var loading by remember(userId) { mutableStateOf(true) }

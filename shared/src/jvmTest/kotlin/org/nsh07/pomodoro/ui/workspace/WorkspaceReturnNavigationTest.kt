@@ -11,6 +11,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -319,6 +320,35 @@ class WorkspaceReturnNavigationTest {
         manager.dismissWorkspace(novel.workspaceId)
 
         assertFocused(manager, artist.workspaceId)
+    }
+
+    @Test
+    fun backFromNovelOpenedInArtistReturnsToArtistThenClosesNovelDetailBeforeFeed() {
+        val manager = WorkspaceManager()
+        val artist = manager.openArtist(42L, "作者")
+        val novelB = NovelSummaryDto(
+            id = 9002L, title = "另一部新小说", authorId = 42L, authorName = "作者",
+            textLength = 3200, totalBookmarks = 120, isBookmarked = false, tags = emptyList()
+        )
+        manager.openNovelInWorkspace(artist.workspaceId, novelB)
+        assertTrue(manager.activeWorkspace!!.hasOpenLocalDetail)
+
+        val readerWs = manager.openNovel(novelB.id, novelB.title, accountId = 10L)
+        assertFocused(manager, readerWs.workspaceId)
+
+        // 1. 从小说阅读器返回：退回到画师工作区（保留刚才打开的小说详情），不会连带画师页一起退回主信息流
+        manager.navigateBackInWorkspace()
+        assertFocused(manager, artist.workspaceId)
+        assertEquals(novelB.id, manager.activeWorkspace?.activeNovel?.id)
+
+        // 2. 再返回：关闭画师工作区内的小说详情，停留在画师工作区
+        manager.navigateBackInWorkspace()
+        assertFocused(manager, artist.workspaceId)
+        assertNull(manager.activeWorkspace?.activeNovel)
+
+        // 3. 再返回：才收起画师工作区回到主信息流
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.isWorkspaceFocused)
     }
 
     @Test

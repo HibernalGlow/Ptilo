@@ -552,8 +552,60 @@ class PixivUseCases(
         }
     }
 
+    suspend fun getUserManga(userId: Long, limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<IllustSummaryDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getUserManga(settings, userId, cursor = cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "user.manga", activeUserId = accountRepository.getActiveAccount()?.userId)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取画师漫画失败", retryable = true)
+        }
+    }
+
+    suspend fun getUserMangaSeries(userId: Long, limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<org.ptilo.core.contracts.UserMangaSeriesItemDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getUserMangaSeries(settings, userId, cursor = cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit), nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "user.manga_series", activeUserId = accountRepository.getActiveAccount()?.userId)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取画师漫画系列失败", retryable = true)
+        }
+    }
+
+    suspend fun getUserNovelSeries(userId: Long, limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<org.ptilo.core.contracts.UserNovelSeriesItemDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getUserNovelSeries(settings, userId, cursor = cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit), nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "user.novel_series", activeUserId = accountRepository.getActiveAccount()?.userId)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取画师小说系列失败", retryable = true)
+        }
+    }
+
     suspend fun getUserBookmarks(userId: Long, limit: Int = 30, maxBookmarkId: Long? = null): PtiloResponse<PagedResult<IllustSummaryDto>> =
         loadUserBookmarks(userId, limit, maxBookmarkId)
+
+    suspend fun getUserBookmarkNovels(userId: Long, limit: Int = 30, cursor: String? = null): PtiloResponse<PagedResult<NovelSummaryDto>> {
+        val settings = settingsRepository.load()
+        return runCatching {
+            val paged = pixivGateway.getUserBookmarkNovels(settings, userId, cursor)
+            PtiloResponse.success(
+                data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
+                meta = PtiloMeta(command = "user.bookmark_novels", activeUserId = accountRepository.getActiveAccount()?.userId)
+            )
+        }.getOrElse { err ->
+            PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取画师小说收藏失败", retryable = true)
+        }
+    }
 
     suspend fun followUser(userId: Long, restrict: String = "public"): PtiloResponse<Map<String, String>> {
         val active = accountRepository.getActiveAccount()

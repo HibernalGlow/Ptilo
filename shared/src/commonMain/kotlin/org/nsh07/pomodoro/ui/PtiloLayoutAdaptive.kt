@@ -44,7 +44,7 @@ object PtiloTabGroups {
         DOWNLOAD_FILTER to listOf("ALL", "RUNNING", "COMPLETED", "FAILED"),
         SETTINGS_SECTION to listOf("NETWORK", "THEME", "APPEARANCE", "NAVIGATION", "CARDS", "READER", "BROWSE", "QUICK_REVIEW", "AI_TRANSLATE", "MUTE", "BACKUP", "DOWNLOAD", "ABOUT"),
         MUTE_CATEGORY to listOf("TAGS", "ARTISTS", "WORKS"),
-        ARTIST_TAB to listOf("WORKS", "NOVELS", "BOOKMARKS")
+        ARTIST_TAB to listOf("ALL", "ILLUST", "MANGA", "MANGA_SERIES", "NOVEL", "NOVEL_SERIES", "BOOKMARKS", "INFO")
     )
 
     val allGroupTitles: List<Pair<String, String>> = listOf(
@@ -138,9 +138,14 @@ internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrin
         else -> itemKey
     }
     PtiloTabGroups.ARTIST_TAB -> when (itemKey) {
-        "NOVELS" -> "小说"
-        "WORKS" -> "画师作品"
-        "BOOKMARKS" -> "画师收藏"
+        "ALL" -> "全部"
+        "ILLUST", "WORKS" -> "插画"
+        "MANGA" -> "漫画"
+        "MANGA_SERIES" -> "漫画系列"
+        "NOVEL", "NOVELS" -> "小说"
+        "NOVEL_SERIES" -> "小说系列"
+        "BOOKMARKS" -> "收藏"
+        "INFO" -> "资料"
         else -> itemKey
     }
     else -> itemKey
