@@ -335,10 +335,6 @@ internal fun IllustInspectorPane(
                     )
                     InspectorCommentsHeader(count = displayComments.size)
                     HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.28f))
-                } else if (artworkTabs != null) {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        artworkTabs()
-                    }
                 } else if (!isPhone && presentationStyle != DetailPresentationStyle.FLOATING_CENTER) {
                     PtiloDisableSelection {
                         IllustInspectorHeader(
@@ -510,6 +506,7 @@ internal fun IllustInspectorPane(
                                         isWatchLater = isWatchLater,
                                         settings = settings,
                                         isPhone = isPhone,
+                                        bottomPadding = bottomPadding,
                                         presentationStyle = presentationStyle,
                                         sidebarSide = sidebarSide,
                                         artworkTabs = artworkTabs,

@@ -50,7 +50,7 @@ private enum class PersonalProfileTab(val label: String) {
  * - 串联「关注的画师」管理弹窗与「切换/管理账号」入口
  * - 支持切换查看：我的收藏 / 我的作品 / 稍后再看 / 浏览历史
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun PtiloPersonalProfileDialog(
     activeAccount: AccountSummaryDto,
@@ -207,17 +207,21 @@ fun PtiloPersonalProfileDialog(
                                     }
                                 }
 
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Text(
                                             text = profile?.name ?: activeAccount.userName,
-                                            style = typography.headlineSmallEmphasized,
+                                            style = if (isPhone) typography.titleLargeEmphasized else typography.headlineSmallEmphasized,
                                             color = colorScheme.onSurface,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
                                         if (activeAccount.isPremium) {
                                             Surface(shape = CircleShape, color = colorScheme.tertiaryContainer) {
@@ -225,6 +229,8 @@ fun PtiloPersonalProfileDialog(
                                                     text = "Premium",
                                                     style = typography.labelSmall,
                                                     color = colorScheme.onTertiaryContainer,
+                                                    maxLines = 1,
+                                                    softWrap = false,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                 )
                                             }
@@ -233,7 +239,9 @@ fun PtiloPersonalProfileDialog(
                                     Text(
                                         text = "@${profile?.account?.takeIf { it.isNotBlank() } ?: activeAccount.userAccount} · UID ${activeAccount.userId}",
                                         style = typography.bodySmall,
-                                        color = colorScheme.onSurfaceVariant
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -302,10 +310,10 @@ fun PtiloPersonalProfileDialog(
                         }
 
                         // Expressive 统计指标胶囊行
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ProfileStatPill(
                                 label = "我的收藏",
@@ -462,8 +470,8 @@ private fun ProfileStatPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(value, style = typography.labelLarge, color = colorScheme.primary)
-            Text(label, style = typography.labelMedium, color = colorScheme.onSurfaceVariant)
+            Text(value, style = typography.labelLarge, color = colorScheme.primary, maxLines = 1, softWrap = false)
+            Text(label, style = typography.labelMedium, color = colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         }
     }
 }

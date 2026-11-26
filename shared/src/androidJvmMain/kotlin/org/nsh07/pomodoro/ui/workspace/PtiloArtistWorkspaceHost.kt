@@ -59,7 +59,6 @@ import org.nsh07.pomodoro.ui.PtiloTabGroups
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
-import org.nsh07.pomodoro.ui.PtiloNovelSeriesDialog
 import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
@@ -128,7 +127,6 @@ internal fun PtiloArtistWorkspaceHost(
     var bookmarkNovelsLoaded by remember(workspace.workspaceId) { mutableStateOf(false) }
     var bookmarkSegment by remember(workspace.workspaceId) { mutableStateOf(0) } // 0=插画/漫画收藏, 1=小说收藏
     var selectedTagFilter by remember(workspace.workspaceId) { mutableStateOf<String?>(null) }
-    var novelSeriesDialog by remember(workspace.workspaceId) { mutableStateOf<Pair<Long, String>?>(null) }
     var loading by remember(workspace.workspaceId) { mutableStateOf(true) }
     var followBusy by remember(workspace.workspaceId) { mutableStateOf(false) }
     var multiSelectMode by remember(workspace.workspaceId) { mutableStateOf(false) }
@@ -561,7 +559,7 @@ internal fun PtiloArtistWorkspaceHost(
                                         items = novelSeries,
                                         loading = loading,
                                         bottomPadding = bottomPadding + 84.dp,
-                                        onOpenNovelSeries = { sid, stitle -> novelSeriesDialog = sid to stitle }
+                                        onOpenNovelSeries = { sid, stitle -> manager.openNovelSeries(sid, stitle) }
                                     )
                                     ArtistTabIds.INFO -> ArtistInfoTabContent(
                                         artistId = workspace.artistId,
@@ -778,6 +776,7 @@ internal fun PtiloArtistWorkspaceHost(
                 // 悬浮侧栏（取消固定时）
                 AnimatedVisibility(
                     visible = hasLocalDetail && effectiveStyle == DetailPresentationStyle.SIDE_PANEL && !workspace.presentationState.sidebarPinned,
+                    modifier = Modifier.zIndex(20f),
                     enter = fadeIn(motion.fastEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) {
                         if (sidebarSide == DetailSidebarSide.RIGHT) it else -it
                     },
@@ -803,6 +802,7 @@ internal fun PtiloArtistWorkspaceHost(
                 // 悬浮居中详情
                 AnimatedVisibility(
                     visible = hasLocalDetail && effectiveStyle == DetailPresentationStyle.FLOATING_CENTER,
+                    modifier = Modifier.zIndex(20f),
                     enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.92f),
                     exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.92f)
                 ) {
@@ -873,22 +873,6 @@ internal fun PtiloArtistWorkspaceHost(
                 }
             },
             onDismiss = { batchConfirmState = null }
-        )
-    }
-    novelSeriesDialog?.takeIf { LocalWorkspaceActive.current }?.let { (sid, stitle) ->
-        PtiloNovelSeriesDialog(
-            seriesId = sid,
-            initialTitle = stitle,
-            pixivUseCases = pixivUseCases,
-            onOpenNovel = { targetNovelId ->
-                novelSeriesDialog = null
-                scope.launch {
-                    val loaded = pixivUseCases.getNovelDetail(targetNovelId).data
-                    if (loaded != null) manager.openNovelInWorkspace(workspace.workspaceId, loaded)
-                    else manager.openNovel(targetNovelId, accountId = novelNavigation?.accountId)
-                }
-            },
-            onDismiss = { novelSeriesDialog = null }
         )
     }
 }

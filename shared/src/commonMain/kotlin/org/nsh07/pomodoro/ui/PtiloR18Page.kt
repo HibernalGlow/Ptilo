@@ -98,12 +98,12 @@ fun PtiloR18Page(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "R-18 专区",
-                    style = typography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-                    color = colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                PtiloTomatoSectionTitle(
+                    title = "R-18 专区",
+                    style = typography.headlineMediumEmphasized,
+                    accentRole = ExpressiveShapeRole.HERO_DECOR,
+                    accentGroupKey = "r18_page_title",
+                    accentIndex = 1,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Surface(shape = CircleShape, color = colorScheme.errorContainer) {

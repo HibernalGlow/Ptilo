@@ -64,8 +64,8 @@ import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.delete
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
+import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.settings
 
 private data class HistoryBatchKey(val batch: RecommendationBatch?)
@@ -308,11 +308,10 @@ fun RecommendationHistoryPage(
             tonalElevation = 1.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            FlowRow(
+            Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (!embedded || selected != null) {
                     FilledTonalIconButton(
@@ -329,7 +328,7 @@ fun RecommendationHistoryPage(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f)
                 ) {
                     Text(
                         text = when {
@@ -338,8 +337,12 @@ fun RecommendationHistoryPage(
                             novelOnly && !isPhone -> "小说推荐历史"
                             else -> "推荐历史"
                         },
-                        style = typography.titleLargeEmphasized,
-                        color = colorScheme.onSurface
+                        style = if (isPhone) typography.titleMediumEmphasized else typography.titleLargeEmphasized,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Surface(
                         shape = CircleShape,
@@ -355,45 +358,72 @@ fun RecommendationHistoryPage(
                             },
                             style = typography.labelMedium,
                             color = colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                FilledTonalButton(
-                    onClick = { showLocator = true },
-                    enabled = !busy,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Icon(painterResource(Res.drawable.query_stats), contentDescription = null, modifier = Modifier.size(16.dp))
-                    if (!isPhone) {
+                if (isPhone) {
+                    FilledTonalIconButton(
+                        onClick = { showLocator = true },
+                        enabled = !busy,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(painterResource(Res.drawable.search), contentDescription = "定位批次", modifier = Modifier.size(18.dp))
+                    }
+                } else {
+                    FilledTonalButton(
+                        onClick = { showLocator = true },
+                        enabled = !busy,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Icon(painterResource(Res.drawable.search), contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("定位批次")
                     }
                 }
                 if (selected == null) {
-                    FilledTonalButton(
-                        onClick = { showPolicy = true },
-                        enabled = !busy,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.settings), contentDescription = null, modifier = Modifier.size(16.dp))
-                        if (!isPhone) {
-                            Spacer(Modifier.width(6.dp))
-                            Text("保留策略")
+                    if (isPhone) {
+                        FilledTonalIconButton(
+                            onClick = { showPolicy = true },
+                            enabled = !busy,
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.settings), contentDescription = "保留策略", modifier = Modifier.size(18.dp))
                         }
-                    }
-                    if (!novelOnly && !artistOnly) {
+                        if (!novelOnly && !artistOnly) {
+                            FilledTonalIconButton(
+                                onClick = { scope.launch { launchPicker() } },
+                                enabled = !busy,
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(painterResource(Res.drawable.backup), contentDescription = "导入 Shaft", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    } else {
                         FilledTonalButton(
-                            onClick = { scope.launch { launchPicker() } },
+                            onClick = { showPolicy = true },
                             enabled = !busy,
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                         ) {
-                            Icon(painterResource(Res.drawable.backup), contentDescription = null, modifier = Modifier.size(16.dp))
-                            if (!isPhone) {
+                            Icon(painterResource(Res.drawable.settings), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("保留策略")
+                        }
+                        if (!novelOnly && !artistOnly) {
+                            FilledTonalButton(
+                                onClick = { scope.launch { launchPicker() } },
+                                enabled = !busy,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Icon(painterResource(Res.drawable.backup), contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("导入 Shaft")
                             }
@@ -407,7 +437,8 @@ fun RecommendationHistoryPage(
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
                                 containerColor = colorScheme.errorContainer,
                                 contentColor = colorScheme.onErrorContainer
-                            )
+                            ),
+                            modifier = Modifier.size(38.dp)
                         ) {
                             Icon(
                                 painterResource(Res.drawable.delete),
@@ -415,7 +446,8 @@ fun RecommendationHistoryPage(
                                     artistOnly -> "清空画师推荐历史"
                                     novelOnly -> "清空小说推荐历史"
                                     else -> "清空全部"
-                                }
+                                },
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }

@@ -44,7 +44,6 @@ import org.ptilo.infrastructure.network.PixivNetworkFactory
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.clear
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
 
 private const val FOLLOWING_PAGE_SIZE = 30

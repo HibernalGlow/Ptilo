@@ -96,105 +96,165 @@ fun PtiloArtistDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) { entrance ->
-        Surface(
-            shape = shapes.extraLargeIncreased,
-            color = colorScheme.surface,
-            tonalElevation = 6.dp,
-            modifier = Modifier.fillMaxWidth(0.84f).fillMaxHeight(0.86f).then(entrance)
-        ) {
-            Column(modifier = Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // 头部：画师头像、昵称、统计、Expressive 关注切换与批量下载
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+        BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val isPhone = maxWidth < 600.dp
+            Surface(
+                shape = shapes.extraLargeIncreased,
+                color = colorScheme.surface,
+                tonalElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth(if (isPhone) 0.96f else 0.86f)
+                    .widthIn(max = 1040.dp)
+                    .fillMaxHeight(if (isPhone) 0.92f else 0.86f)
+                    .then(entrance)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(if (isPhone) 16.dp else 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        val avatarShape = rememberRoleMorphShape(
-                            role = ExpressiveShapeRole.AVATAR,
-                            groupKey = "artist_profile_$userId",
-                            index = 0
-                        )
-                        Box(modifier = Modifier.size(58.dp).clip(avatarShape)) {
-                            PtiloAsyncImage(
-                                url = profile?.avatarUrl.orEmpty(),
-                                settings = settings,
-                                contentDescription = profile?.name ?: initialUserName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                    val isFollowed = profile?.isFollowed == true
+                    val toggleFollow: () -> Unit = {
+                        if (!followBusy) {
+                            followBusy = true
+                            scope.launch {
+                                val res = if (isFollowed) pixivUseCases.unfollowUser(userId)
+                                else pixivUseCases.followUser(userId)
+                                if (res.ok) {
+                                    profile = profile?.copy(isFollowed = !isFollowed)
+                                    onShowMessage(if (!isFollowed) "已关注 ${profile?.name ?: initialUserName}" else "已取消关注")
+                                } else {
+                                    onShowMessage(res.error?.message ?: "操作失败")
+                                }
+                                followBusy = false
+                            }
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(profile?.name ?: initialUserName, style = typography.titleLargeEmphasized)
-                            Text(
-                                text = buildString {
-                                    append("UID $userId")
-                                    profile?.account?.takeIf { it.isNotBlank() }?.let { append(" • @$it") }
-                                    profile?.let {
-                                        append(" • 插画 ${it.totalIllusts} • 关注 ${it.totalFollowUsers}")
-                                    }
-                                },
-                                style = typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant
-                            )
+                    }
+                    val batchDownload: () -> Unit = {
+                        scope.launch {
+                            onShowMessage("开始批量下载画师 #$userId 作品...")
+                            val res = downloadUseCases.downloadUserIllustrations(userId, limit = 15)
+                            onShowMessage(if (res.ok) "已批量加入 ${res.data?.count ?: 0} 个下载任务" else (res.error?.message ?: "批量下载失败"))
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val isFollowed = profile?.isFollowed == true
-                        ToggleButton(
-                            checked = isFollowed,
-                            onCheckedChange = {
-                                if (followBusy) return@ToggleButton
-                                followBusy = true
-                                scope.launch {
-                                    val res = if (isFollowed) pixivUseCases.unfollowUser(userId)
-                                    else pixivUseCases.followUser(userId)
-                                    if (res.ok) {
-                                        profile = profile?.copy(isFollowed = !isFollowed)
-                                        onShowMessage(if (!isFollowed) "已关注 ${profile?.name ?: initialUserName}" else "已取消关注")
-                                    } else {
-                                        onShowMessage(res.error?.message ?: "操作失败")
-                                    }
-                                    followBusy = false
-                                }
-                            },
-                            enabled = !followBusy,
-                            colors = ToggleButtonDefaults.colors(
-                                containerColor = colorScheme.primaryContainer,
-                                contentColor = colorScheme.onPrimaryContainer,
-                                checkedContainerColor = colorScheme.tertiaryContainer,
-                                checkedContentColor = colorScheme.onTertiaryContainer
-                            ),
-                            shapes = ToggleButtonShapes(
-                                shape = shapes.medium,
-                                pressedShape = shapes.small,
-                                checkedShape = CircleShape
-                            )
+                    // 头部：窄屏拆成「头像+标题+关闭」与「关注+批量下载」两行，确保关闭按钮永不挤出屏幕
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(if (isFollowed) "已关注 ✓" else "+ 关注画师")
+                            val avatarShape = rememberRoleMorphShape(
+                                role = ExpressiveShapeRole.AVATAR,
+                                groupKey = "artist_profile_$userId",
+                                index = 0
+                            )
+                            Box(modifier = Modifier.size(if (isPhone) 48.dp else 58.dp).clip(avatarShape)) {
+                                PtiloAsyncImage(
+                                    url = profile?.avatarUrl.orEmpty(),
+                                    settings = settings,
+                                    contentDescription = profile?.name ?: initialUserName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = profile?.name ?: initialUserName,
+                                    style = if (isPhone) typography.titleMediumEmphasized else typography.titleLargeEmphasized,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = buildString {
+                                        append("UID $userId")
+                                        profile?.account?.takeIf { it.isNotBlank() }?.let { append(" • @$it") }
+                                        profile?.let {
+                                            append(" • 插画 ${it.totalIllusts} • 关注 ${it.totalFollowUsers}")
+                                        }
+                                    },
+                                    style = typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                    maxLines = if (isPhone) 2 else 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
-                        FilledTonalButton(
-                            onClick = {
-                                scope.launch {
-                                    onShowMessage("开始批量下载画师 #$userId 作品...")
-                                    val res = downloadUseCases.downloadUserIllustrations(userId, limit = 15)
-                                    onShowMessage(if (res.ok) "已批量加入 ${res.data?.count ?: 0} 个下载任务" else (res.error?.message ?: "批量下载失败"))
-                                }
-                            },
-                            shape = CircleShape
-                        ) {
-                            Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("批量下载")
+                        if (!isPhone) {
+                            ToggleButton(
+                                checked = isFollowed,
+                                onCheckedChange = { toggleFollow() },
+                                enabled = !followBusy,
+                                colors = ToggleButtonDefaults.colors(
+                                    containerColor = colorScheme.primaryContainer,
+                                    contentColor = colorScheme.onPrimaryContainer,
+                                    checkedContainerColor = colorScheme.tertiaryContainer,
+                                    checkedContentColor = colorScheme.onTertiaryContainer
+                                ),
+                                shapes = ToggleButtonShapes(
+                                    shape = shapes.medium,
+                                    pressedShape = shapes.small,
+                                    checkedShape = CircleShape
+                                )
+                            ) {
+                                Text(if (isFollowed) "已关注 ✓" else "+ 关注画师", maxLines = 1, softWrap = false)
+                            }
+                            FilledTonalButton(onClick = batchDownload, shape = CircleShape) {
+                                Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("批量下载", maxLines = 1, softWrap = false)
+                            }
                         }
 
                         FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
                             Icon(painterResource(Res.drawable.clear), contentDescription = "关闭")
                         }
                     }
-                }
+
+                    if (isPhone) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ToggleButton(
+                                checked = isFollowed,
+                                onCheckedChange = { toggleFollow() },
+                                enabled = !followBusy,
+                                colors = ToggleButtonDefaults.colors(
+                                    containerColor = colorScheme.primaryContainer,
+                                    contentColor = colorScheme.onPrimaryContainer,
+                                    checkedContainerColor = colorScheme.tertiaryContainer,
+                                    checkedContentColor = colorScheme.onTertiaryContainer
+                                ),
+                                shapes = ToggleButtonShapes(
+                                    shape = shapes.medium,
+                                    pressedShape = shapes.small,
+                                    checkedShape = CircleShape
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (isFollowed) "已关注 ✓" else "+ 关注画师", maxLines = 1, softWrap = false)
+                            }
+                            FilledTonalButton(
+                                onClick = batchDownload,
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("批量下载", maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
 
                 profile?.comment?.takeIf { it.isNotBlank() }?.let { comment ->
                     Text(
@@ -211,27 +271,21 @@ fun PtiloArtistDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    PtiloMobileTabStrip(
-                        selectedIndex = orderedArtistTabs.indexOf(tab),
-                        itemCount = orderedArtistTabs.size,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        items(orderedArtistTabs.size) { idx ->
-                            val targetTab = orderedArtistTabs[idx]
-                            val label = when (targetTab) {
-                                0 -> "插画 / 漫画 (${works.size})"
+                    PtiloConnectedTabGroup(
+                        items = orderedArtistTabs,
+                        selectedItem = tab,
+                        label = { targetTab ->
+                            when (targetTab) {
+                                0 -> "插画/漫画 (${works.size})"
                                 2 -> "小说"
                                 else -> "画师收藏 (${bookmarks.size})"
                             }
-                            PtiloMobileTabChip(
-                                label = label,
-                                selected = tab == targetTab,
-                                onClick = { tab = targetTab },
-                                index = idx,
-                                count = orderedArtistTabs.size
-                            )
-                        }
-                    }
+                        },
+                        onSelect = { tab = it },
+                        scrollable = true,
+                        compact = isPhone,
+                        modifier = Modifier.weight(1f)
+                    )
                     if (tab != 2) {
                         PtiloFeedLayoutSwitch(FeedLayoutDestination.ARTIST, settings, showLabel = false)
                     }
@@ -297,6 +351,7 @@ fun PtiloArtistDialog(
                     }
                 }
             }
+        }
         }
     }
 }

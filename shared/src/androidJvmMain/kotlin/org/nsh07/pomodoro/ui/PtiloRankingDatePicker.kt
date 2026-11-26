@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -36,7 +37,7 @@ import java.util.Locale
  * - 包含常用快捷跳转（今日、昨日、7天前、30天前、1年前、5年前）
  * - 严格限制未来日期不可选（Pixiv 榜单不存在未来数据）
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun PtiloRankingDatePickerDialog(
     currentDate: String?,
@@ -65,7 +66,8 @@ fun PtiloRankingDatePickerDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier
-                .width(420.dp)
+                .fillMaxWidth(0.96f)
+                .widthIn(max = 440.dp)
                 .wrapContentHeight(),
             shape = shapes.extraLargeIncreased,
             color = colorScheme.surfaceContainerHigh,
@@ -75,25 +77,29 @@ fun PtiloRankingDatePickerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Header with Time Machine Title
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "排行榜时光机",
                             style = typography.titleLargeEmphasized,
-                            color = colorScheme.onSurface
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "选择任意历史日期查看当日 Pixiv 榜单",
                             style = typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -105,15 +111,18 @@ fun PtiloRankingDatePickerDialog(
                         Text(
                             text = selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE),
                             style = typography.labelLargeEmphasized,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }
 
                 // Quick presets row
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     val presets = listOf(
                         "今日" to today,
@@ -136,10 +145,10 @@ fun PtiloRankingDatePickerDialog(
                                 containerColor = if (isSelected) colorScheme.primary else colorScheme.surfaceContainerHighest,
                                 contentColor = if (isSelected) colorScheme.onPrimary else colorScheme.onSurfaceVariant
                             ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            modifier = Modifier.weight(1f).height(32.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
                         ) {
-                            Text(label, style = typography.labelSmall, fontSize = 11.sp, maxLines = 1)
+                            Text(label, style = typography.labelSmall, fontSize = 11.sp, maxLines = 1, softWrap = false)
                         }
                     }
                 }
