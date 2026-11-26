@@ -308,7 +308,14 @@ data class PtiloExtensionSettings(
     // 快速回顾：点「完成」把整批标为已读后自动进入下一批
     val completeBatchAdvances: Boolean = false,
     // 统一小组件面板布局（按 boardId 隔离，如 me / discover / stats / following_recommended_artists）
-    val widgetBoards: Map<String, WidgetBoardLayout> = emptyMap()
+    val widgetBoards: Map<String, WidgetBoardLayout> = emptyMap(),
+    // 社区与外部扩展独立开关与主题色
+    val artlistsEnabled: Boolean = true,
+    val fanboxEnabled: Boolean = false,
+    val shaftCommunityEnabled: Boolean = false,
+    val plazaChatEnabled: Boolean = false,
+    val shaftCommunityBaseUrl: String = "",
+    val tagTranslationColorArgb: Long = 0L,
 )
 
 @Serializable
