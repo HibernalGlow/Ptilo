@@ -382,7 +382,6 @@ fun PtiloMangaTranslateDialogContent(
             githubProxyPrefix = githubProxyPrefix,
             isDownloadingBatch = isDownloadingOfflineBatch,
             batchError = offlineBatchError,
-            fallbackActionLabel = "继续使用云端/文本翻译",
             onSelectGithubProxy = { MediaAiModelCoordinator.setGithubProxyPrefix(it) },
             onStartDownloadAndContinue = {
                 if (isDownloadingOfflineBatch) return@MediaAiMissingModelPromptDialog
@@ -404,9 +403,6 @@ fun PtiloMangaTranslateDialogContent(
                 offlineDownloadJob = null
                 mangaOfflineCheck.missingDownloadable.forEach { MediaAiModelCoordinator.cancelDownload(it.id) }
                 isDownloadingOfflineBatch = false
-            },
-            onProceedWithFallback = {
-                showOfflineModelDialog = false
             },
             onDismiss = {
                 if (!isDownloadingOfflineBatch) showOfflineModelDialog = false

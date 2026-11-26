@@ -23,9 +23,6 @@ import kotlin.coroutines.coroutineContext
 
 object ModelDownloadManager {
 
-    /**
-     * MediaAI 全量内置/可下载模型目录，便于 UI 统一展示与巡检。
-     */
     val allCatalogModels: List<DownloadableModel> = buildList {
         addAll(UpscaleModel.entries)
         addAll(RembgModel.entries)
@@ -53,9 +50,6 @@ object ModelDownloadManager {
         return File(baseDir, model.assetDir)
     }
 
-    /**
-     * 统计指定模型已占用的本地磁盘字节数（未就绪或不存在时返回 0）。
-     */
     fun getInstalledSizeBytes(baseDir: File, model: DownloadableModel): Long {
         val modelDir = File(baseDir, model.assetDir)
         if (!modelDir.exists() || !modelDir.isDirectory) return 0L
@@ -64,9 +58,6 @@ object ModelDownloadManager {
             .sumOf { it.length() }
     }
 
-    /**
-     * 删除已下载的本地模型目录与残留临时包。
-     */
     fun deleteModel(baseDir: File, model: DownloadableModel): Boolean {
         val modelDir = File(baseDir, model.assetDir)
         val tempFile = File(baseDir, "${model.assetDir}_download.part")
@@ -88,9 +79,6 @@ object ModelDownloadManager {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /**
-     * 若本地源码或上游中存在打包模型资产，自动同步至 baseDir，避免重复网络下载。
-     */
     fun copyBundledModelsIfPresent(baseDir: File): Int {
         val searchRoots = listOf(
             File("upstream/pixiv-shaft/app/src/main/assets/models"),
@@ -128,66 +116,69 @@ object ModelDownloadManager {
                 return@withContext Result.success(targetDir)
             }
 
-            val rawUrl = model.downloadUrl
-                ?: return@withContext Result.failure(
-                    IllegalStateException("Model ${model.displayName} has no download URL and is not bundled.")
-                )
-            val urlString = urlTransformer(rawUrl)
-
             baseDir.mkdirs()
-            val isZip = rawUrl.endsWith(".zip", ignoreCase = true)
 
-            var currentUrl = urlString
-            var connection: HttpURLConnection
-            var redirectCount = 0
-            while (true) {
-                coroutineContext.ensureActive()
-                val url = URL(currentUrl)
-                connection = url.openConnection() as HttpURLConnection
-                connection.setRequestProperty("User-Agent", "Ptilo-MediaAI/1.0")
-                connection.connectTimeout = 15000
-                connection.readTimeout = 45000
-                connection.instanceFollowRedirects = true
-                val responseCode = connection.responseCode
-                if (responseCode in 300..399) {
-                    val location = connection.getHeaderField("Location")
-                        ?: throw IllegalStateException("Redirected with code $responseCode but missing Location header")
-                    currentUrl = location
-                    connection.disconnect()
-                    redirectCount++
-                    if (redirectCount > 5) throw IllegalStateException("Too many redirects: $redirectCount")
-                } else if (responseCode !in 200..299) {
-                    connection.disconnect()
-                    throw IllegalStateException("HTTP $responseCode while downloading ${model.displayName}")
-                } else {
-                    break
+            // 多文件直链下载模式（如 Real-ESRGAN / Real-CUGAN / U2Net-P 的 .bin + .param）
+            if (model.downloadUrl.isNullOrBlank() && model.downloadFileUrls.isNotEmpty()) {
+                stagingDir.deleteRecursively()
+                stagingDir.mkdirs()
+                val entries = model.downloadFileUrls.entries.toList()
+                var cumulativeBytes = 0L
+                entries.forEachIndexed { idx, (fileName, rawUrl) ->
+                    coroutineContext.ensureActive()
+                    val destFile = File(stagingDir, fileName)
+                    destFile.parentFile?.mkdirs()
+                    downloadSingleUrlToFile(
+                        rawUrl = rawUrl,
+                        urlTransformer = urlTransformer,
+                        destFile = destFile,
+                        stageLabel = "Downloading ${model.displayName} (${idx + 1}/${entries.size})..."
+                    ) { read, total ->
+                        val stepTotal = if (total > 0L) total else 0L
+                        onProgress(
+                            TaskProgress(
+                                current = (cumulativeBytes + read).toFloat(),
+                                total = if (stepTotal > 0L) (cumulativeBytes + stepTotal).toFloat() else 0f,
+                                stage = "Downloading ${model.displayName} ($fileName)..."
+                            )
+                        )
+                    }
+                    cumulativeBytes += destFile.length()
                 }
+
+                targetDir.deleteRecursively()
+                targetDir.mkdirs()
+                stagingDir.copyRecursively(targetDir, overwrite = true)
+                stagingDir.deleteRecursively()
+
+                if (!isModelReady(baseDir, model)) {
+                    targetDir.deleteRecursively()
+                    throw IllegalStateException("Downloaded files for ${model.displayName} are incomplete")
+                }
+
+                onProgress(TaskProgress(1f, 1f, "Ready"))
+                return@withContext Result.success(targetDir)
             }
 
-            val totalBytes = connection.contentLengthLong
-            var downloadedBytes = 0L
+            val rawUrl = model.downloadUrl
+                ?: return@withContext Result.failure(
+                    IllegalStateException("Model ${model.displayName} has no download URL.")
+                )
+            val isZip = rawUrl.endsWith(".zip", ignoreCase = true)
 
-            try {
-                connection.inputStream.use { input ->
-                    FileOutputStream(tempFile).use { output ->
-                        val buffer = ByteArray(32768)
-                        var read: Int
-                        while (input.read(buffer).also { read = it } != -1) {
-                            coroutineContext.ensureActive()
-                            output.write(buffer, 0, read)
-                            downloadedBytes += read
-                            onProgress(
-                                TaskProgress(
-                                    current = downloadedBytes.toFloat(),
-                                    total = if (totalBytes > 0) totalBytes.toFloat() else 0f,
-                                    stage = "Downloading ${model.displayName}..."
-                                )
-                            )
-                        }
-                    }
-                }
-            } finally {
-                connection.disconnect()
+            downloadSingleUrlToFile(
+                rawUrl = rawUrl,
+                urlTransformer = urlTransformer,
+                destFile = tempFile,
+                stageLabel = "Downloading ${model.displayName}..."
+            ) { read, total ->
+                onProgress(
+                    TaskProgress(
+                        current = read.toFloat(),
+                        total = if (total > 0L) total.toFloat() else 0f,
+                        stage = "Downloading ${model.displayName}..."
+                    )
+                )
             }
 
             coroutineContext.ensureActive()
@@ -227,7 +218,6 @@ object ModelDownloadManager {
                 }
                 tempFile.delete()
 
-                // 若 zip 内包含单层同名子目录，自动展平到 targetDir，确保 modelFiles 直接命中
                 val effectiveSource = resolveExtractedRoot(stagingDir, model)
                 targetDir.deleteRecursively()
                 targetDir.mkdirs()
@@ -258,6 +248,60 @@ object ModelDownloadManager {
             tempFile.delete()
             stagingDir.deleteRecursively()
             Result.failure(t)
+        }
+    }
+
+    private suspend fun downloadSingleUrlToFile(
+        rawUrl: String,
+        urlTransformer: (String) -> String,
+        destFile: File,
+        stageLabel: String,
+        onBytes: (read: Long, total: Long) -> Unit
+    ) {
+        var currentUrl = urlTransformer(rawUrl)
+        var connection: HttpURLConnection
+        var redirectCount = 0
+        while (true) {
+            coroutineContext.ensureActive()
+            val url = URL(currentUrl)
+            connection = url.openConnection() as HttpURLConnection
+            connection.setRequestProperty("User-Agent", "Ptilo-MediaAI/1.0")
+            connection.connectTimeout = 15000
+            connection.readTimeout = 45000
+            connection.instanceFollowRedirects = true
+            val responseCode = connection.responseCode
+            if (responseCode in 300..399) {
+                val location = connection.getHeaderField("Location")
+                    ?: throw IllegalStateException("Redirected with code $responseCode but missing Location header")
+                currentUrl = location
+                connection.disconnect()
+                redirectCount++
+                if (redirectCount > 5) throw IllegalStateException("Too many redirects: $redirectCount")
+            } else if (responseCode !in 200..299) {
+                connection.disconnect()
+                throw IllegalStateException("HTTP $responseCode ($stageLabel)")
+            } else {
+                break
+            }
+        }
+
+        val totalBytes = connection.contentLengthLong
+        var downloadedBytes = 0L
+        try {
+            connection.inputStream.use { input ->
+                FileOutputStream(destFile).use { output ->
+                    val buffer = ByteArray(32768)
+                    var read: Int
+                    while (input.read(buffer).also { read = it } != -1) {
+                        coroutineContext.ensureActive()
+                        output.write(buffer, 0, read)
+                        downloadedBytes += read
+                        onBytes(downloadedBytes, totalBytes)
+                    }
+                }
+            }
+        } finally {
+            connection.disconnect()
         }
     }
 

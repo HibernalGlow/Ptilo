@@ -72,14 +72,15 @@ data class MediaAiFeatureModelCheck(
 
 /**
  * 跨平台 MediaAI 端侧模型状态与下载协调中心（桌面端 + Android 移动端共享）。
- *
- * 统一负责：
- * - 检测每个 AI 功能所需的模型文件完整性
- * - 驱动可取消、带速度/进度反馈的在线模型下载与安全解压
- * - 维护全应用共享的响应式下载状态（弹窗/设置页实时同步）
- * - 支持 GitHub 镜像前缀切换，改善移动端弱网/直连 GitHub 慢的问题
+ * 所有目录模型均支持在线按需下载（含多文件直链模型与 Release ZIP 模型包）。
  */
 object MediaAiModelCoordinator {
+
+    private val upstreamRepoBase: String? by lazy {
+        RifeModel.RIFE_V4_6.downloadUrl
+            ?.substringBefore("/releases/download/")
+            ?.takeIf { it.startsWith("https://") }
+    }
 
     val githubMirrorPresets: List<Pair<String, String>> = listOf(
         "" to "直连 GitHub",
@@ -108,6 +109,24 @@ object MediaAiModelCoordinator {
         if (rawUrl.startsWith(cleanPrefix)) return rawUrl
         return "$cleanPrefix/$rawUrl"
     }
+
+    /**
+     * 解析模型实际可下载文件列表：优先使用模型自带的 downloadUrl / downloadFileUrls，
+     * 对原本随包内置的模型（Real-ESRGAN / Real-CUGAN / U2Net-P）自动派生上游文件直链，确保全端可在线下载。
+     */
+    fun resolveDownloadableModel(model: DownloadableModel): DownloadableModel {
+        if (model.isDownloadable) return model
+        val repoBase = upstreamRepoBase ?: return model
+        val derivedFileUrls = model.modelFiles.associateWith { fileName ->
+            "$repoBase/raw/classic/app/src/main/assets/models/${model.assetDir}/$fileName"
+        }
+        return object : DownloadableModel by model {
+            override val downloadFileUrls: Map<String, String> = derivedFileUrls
+        }
+    }
+
+    fun isModelDownloadable(model: DownloadableModel): Boolean =
+        resolveDownloadableModel(model).isDownloadable
 
     fun refreshAll(baseDir: File = resolvePlatformMediaAiModelBaseDir()) {
         val existing = _modelStates.value
@@ -191,7 +210,7 @@ object MediaAiModelCoordinator {
         val missingBundledOnly = mutableListOf<DownloadableModel>()
         for (model in models) {
             if (!ModelDownloadManager.isModelReady(baseDir, model)) {
-                if (model.downloadUrl != null) {
+                if (isModelDownloadable(model)) {
                     missingDownloadable.add(model)
                 } else {
                     missingBundledOnly.add(model)
@@ -218,9 +237,6 @@ object MediaAiModelCoordinator {
         return job
     }
 
-    /**
-     * 顺序下载多个缺失模型，全部成功返回 true，任一失败或被取消返回 false。
-     */
     suspend fun downloadModelsSequentially(
         models: List<DownloadableModel>,
         baseDir: File = resolvePlatformMediaAiModelBaseDir()
@@ -230,7 +246,7 @@ object MediaAiModelCoordinator {
                 updateModelState(buildStaticState(baseDir, model))
                 continue
             }
-            if (model.downloadUrl == null) continue
+            if (!isModelDownloadable(model)) return false
             val ok = executeSingleDownload(model, baseDir)
             if (!ok) return false
         }
@@ -268,12 +284,13 @@ object MediaAiModelCoordinator {
             updateModelState(buildStaticState(baseDir, model))
             return true
         }
-        if (model.downloadUrl == null) {
+        val effectiveModel = resolveDownloadableModel(model)
+        if (!effectiveModel.isDownloadable) {
             updateModelState(
                 MediaAiModelItemState(
                     model = model,
                     phase = MediaAiModelPhase.BUNDLED_UNAVAILABLE,
-                    errorMessage = "该模型为随包内置资产，暂未提供在线下载地址"
+                    errorMessage = "该模型暂未配置在线下载地址"
                 )
             )
             return false
@@ -295,7 +312,7 @@ object MediaAiModelCoordinator {
         return try {
             val result = ModelDownloadManager.downloadAndExtract(
                 baseDir = baseDir,
-                model = model,
+                model = effectiveModel,
                 urlTransformer = { raw -> wrapUrlWithProxy(raw) },
                 onProgress = { tp ->
                     val now = System.currentTimeMillis()
@@ -361,7 +378,7 @@ object MediaAiModelCoordinator {
                 progress = 1f,
                 installedSizeBytes = ModelDownloadManager.getInstalledSizeBytes(baseDir, model)
             )
-            model.downloadUrl == null -> MediaAiModelItemState(
+            !isModelDownloadable(model) -> MediaAiModelItemState(
                 model = model,
                 phase = MediaAiModelPhase.BUNDLED_UNAVAILABLE
             )

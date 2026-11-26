@@ -26,7 +26,12 @@ interface DownloadableModel {
     val modelFiles: List<String>
     val sizeLabel: String
     val downloadUrl: String?
+    val downloadFileUrls: Map<String, String>
+        get() = emptyMap()
     val bundledInApk: Boolean
+
+    val isDownloadable: Boolean
+        get() = !downloadUrl.isNullOrBlank() || downloadFileUrls.isNotEmpty()
 }
 
 @Serializable
@@ -39,6 +44,7 @@ data class ModelArtifact(
     override val modelFiles: List<String>,
     override val sizeLabel: String,
     override val downloadUrl: String? = null,
+    override val downloadFileUrls: Map<String, String> = emptyMap(),
     override val bundledInApk: Boolean = false,
     val precision: ModelPrecision = ModelPrecision.FP32,
     val expectedSha256: Map<String, String> = emptyMap(),

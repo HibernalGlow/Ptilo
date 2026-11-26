@@ -32,10 +32,7 @@ import tomato.shared.generated.resources.info
 import tomato.shared.generated.resources.stop
 
 /**
- * 紧凑型内联模型状态横幅（桌面与 360dp 手机窄屏自适应）。
- * - 模型齐全：展示轻量「端侧模型已就绪」提示条。
- * - 缺失可下载模型：醒目展示缺失模型与体积，并提供「一键下载」或实时下载进度 + 取消按钮。
- * - 仅缺随包模型：提示当前将自动走本地高质量兜底。
+ * 紧凑型内联模型状态横幅（桌面与 360dp 手机窄屏自适应，无本地兜底提示）。
  */
 @Composable
 fun MediaAiModelStatusBanner(
@@ -171,7 +168,12 @@ fun MediaAiModelStatusBanner(
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text(if (failedState != null) "重试下载" else "一键下载", style = typography.labelSmall)
+                            Text(
+                                text = if (failedState != null) "重试下载" else "一键下载",
+                                style = typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                     failedState?.errorMessage?.let { err ->
@@ -219,7 +221,7 @@ fun MediaAiModelStatusBanner(
         else -> {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = colorScheme.surfaceContainerHighest,
+                color = colorScheme.errorContainer.copy(alpha = 0.7f),
                 modifier = modifier.fillMaxWidth()
             ) {
                 Row(
@@ -230,13 +232,13 @@ fun MediaAiModelStatusBanner(
                     Icon(
                         painterResource(Res.drawable.info),
                         contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant,
+                        tint = colorScheme.onErrorContainer,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "未检测到内置权重（${check.missingBundledOnly.joinToString("、") { it.displayName }}），将自动使用本地高质量兜底处理",
+                        text = "缺少模型文件：${check.missingBundledOnly.joinToString("、") { it.displayName }}，请先下载安装后再执行",
                         style = typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant,
+                        color = colorScheme.onErrorContainer,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -249,10 +251,7 @@ fun MediaAiModelStatusBanner(
 
 /**
  * 缺失模型自动引导与下载弹窗（桌面与移动端统一 MD3E 样式，360dp 窄屏安全）。
- * 用户点击「开始 AI 处理」但缺少可下载模型时自动弹出，支持：
- * - 一键切换 GitHub 加速镜像（移动端弱网/直连优化）
- * - 实时逐个显示模型下载进度、已下载 MB 与速度
- * - 下载完成后自动继续执行原 AI 任务，或允许跳过直接走兜底处理
+ * 缺失模型时自动弹出，仅提供「立即下载并继续」与「取消」（移除本地兜底入口）。
  */
 @Composable
 fun MediaAiMissingModelPromptDialog(
@@ -261,11 +260,9 @@ fun MediaAiMissingModelPromptDialog(
     githubProxyPrefix: String,
     isDownloadingBatch: Boolean,
     batchError: String?,
-    fallbackActionLabel: String = "使用兜底继续",
     onSelectGithubProxy: (String) -> Unit,
     onStartDownloadAndContinue: () -> Unit,
     onCancelDownload: () -> Unit,
-    onProceedWithFallback: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -278,11 +275,9 @@ fun MediaAiMissingModelPromptDialog(
             githubProxyPrefix = githubProxyPrefix,
             isDownloadingBatch = isDownloadingBatch,
             batchError = batchError,
-            fallbackActionLabel = fallbackActionLabel,
             onSelectGithubProxy = onSelectGithubProxy,
             onStartDownloadAndContinue = onStartDownloadAndContinue,
             onCancelDownload = onCancelDownload,
-            onProceedWithFallback = onProceedWithFallback,
             onDismiss = onDismiss,
             modifier = Modifier
                 .fillMaxWidth()
@@ -299,11 +294,9 @@ fun MediaAiMissingModelPromptContent(
     githubProxyPrefix: String,
     isDownloadingBatch: Boolean,
     batchError: String?,
-    fallbackActionLabel: String = "使用兜底继续",
     onSelectGithubProxy: (String) -> Unit,
     onStartDownloadAndContinue: () -> Unit,
     onCancelDownload: () -> Unit,
-    onProceedWithFallback: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -320,7 +313,6 @@ fun MediaAiMissingModelPromptContent(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 标题栏
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -365,7 +357,6 @@ fun MediaAiMissingModelPromptContent(
                 }
             }
 
-            // 缺失模型列表（可滚动以防小屏溢出）
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -379,7 +370,6 @@ fun MediaAiMissingModelPromptContent(
                 }
             }
 
-            // GitHub 镜像快速切换（移动端尤其关键）
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "下载线路（GitHub 释放包）",
@@ -412,7 +402,6 @@ fun MediaAiMissingModelPromptContent(
                 )
             }
 
-            // 操作按钮区：移动端 360dp 下垂直友好布局，防止按钮文字被挤压换行
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -435,25 +424,18 @@ fun MediaAiMissingModelPromptContent(
                     ) {
                         Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("立即下载并继续 (${check.missingSizeSummary})")
+                        Text(
+                            text = "立即下载并继续 (${check.missingSizeSummary})",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    TextButton(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        FilledTonalButton(
-                            onClick = onProceedWithFallback,
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(fallbackActionLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        TextButton(
-                            onClick = onDismiss,
-                            shape = CircleShape
-                        ) {
-                            Text("暂不处理")
-                        }
+                        Text("取消")
                     }
                 }
             }
@@ -582,7 +564,6 @@ private fun PreviewMediaAiMissingModelPromptCompactDark() {
                 onSelectGithubProxy = {},
                 onStartDownloadAndContinue = {},
                 onCancelDownload = {},
-                onProceedWithFallback = {},
                 onDismiss = {}
             )
         }
