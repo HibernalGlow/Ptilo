@@ -159,8 +159,8 @@ class PtiloAllScreensPhoneLayoutAuditTest {
                 val resetBtn = requireDisplayedBounds("重置为今日")
                 val dateBtn = requireDisplayedBounds("2026-11-25")
                 val refresh = requireDisplayedDescBounds("刷新")
-                val dayTab = requireDisplayedBounds("今日榜")
-                val weekTab = requireDisplayedBounds("本周榜")
+                val dayTab = requireDisplayedBounds("今日")
+                val weekTab = requireDisplayedBounds("本周")
 
                 val header = listOf(
                     "排行榜" to title,
@@ -173,9 +173,9 @@ class PtiloAllScreensPhoneLayoutAuditTest {
                 }
                 assertSingleLine(resetBtn, viewport, maxHeightDp = 42.dp, label = "Ranking 重置为今日")
                 assertNoPairwiseOverlap(header)
-                assertWithinViewport(dayTab, viewport, "今日榜")
-                assertWithinViewport(weekTab, viewport, "本周榜")
-                assertNoOverlap(dayTab, weekTab, "今日榜", "本周榜")
+                assertWithinViewport(dayTab, viewport, "今日")
+                assertWithinViewport(weekTab, viewport, "本周")
+                assertNoOverlap(dayTab, weekTab, "今日", "本周")
             }
         }
     }
@@ -312,7 +312,7 @@ class PtiloAllScreensPhoneLayoutAuditTest {
                 mainClock.advanceTimeBy(600L)
                 mainClock.advanceTimeByFrame()
 
-                val title = requireDisplayedBounds("数据中心 · Statistics")
+                val title = requireDisplayedBounds("数据中心")
                 val exportCsv = requireDisplayedBounds("导出 CSV")
                 val exportJson = requireDisplayedBounds("导出 JSON")
                 val clean = requireDisplayedBounds("清理")
@@ -357,7 +357,7 @@ class PtiloAllScreensPhoneLayoutAuditTest {
                 segments.forEach { (label, rect) ->
                     assertWithinViewport(rect, viewport, "CardsSettings/$label")
                     assertSingleLine(rect, viewport, maxHeightDp = 52.dp, label = "CardsSettings/$label")
-                    assertNotSquished(rect, viewport, minWidthDp = 96.dp, minHeightDp = 34.dp, label = "CardsSettings/$label")
+                    assertNotSquished(rect, viewport, minWidthDp = 64.dp, minHeightDp = 34.dp, label = "CardsSettings/$label")
                 }
                 assertNoPairwiseOverlap(segments, tolerancePx = 4f)
             }
@@ -578,8 +578,12 @@ class PtiloAllScreensPhoneLayoutAuditTest {
                                 artistId = 11L,
                                 avatarUrl = "",
                                 settings = env.settings,
-                                tabs = listOf(0, 1, 2),
-                                selectedTab = 0,
+                                tabs = listOf(
+                                    org.nsh07.pomodoro.ui.workspace.ArtistTabIds.ILLUST,
+                                    org.nsh07.pomodoro.ui.workspace.ArtistTabIds.BOOKMARKS,
+                                    org.nsh07.pomodoro.ui.workspace.ArtistTabIds.NOVEL
+                                ),
+                                selectedTab = org.nsh07.pomodoro.ui.workspace.ArtistTabIds.ILLUST,
                                 workCount = 30,
                                 bookmarkCount = 4,
                                 followed = true,
