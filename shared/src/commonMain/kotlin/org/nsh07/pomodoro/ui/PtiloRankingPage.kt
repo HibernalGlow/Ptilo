@@ -46,6 +46,7 @@ fun PtiloRankingPage(
     onOpenLogin: () -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
+    headerTrailing: (@Composable RowScope.() -> Unit)? = null,
     accountId: Long? = null
 ) {
     val isCompact = windowTier == PtiloWindowTier.PHONE
@@ -78,9 +79,17 @@ fun PtiloRankingPage(
         settings = settings
     )
 
-    val orderedPeriods = remember(settings.tabOrders) {
-        resolveTabOrder(settings, PtiloTabGroups.RANKING_PERIOD)
-            .mapNotNull { key -> RankingPeriod.entries.find { it.name == key } }
+    val activeCategory = period.category
+    val includeR18 = settings.showR18TabInRecommend
+    val orderedPeriods = remember(activeCategory, includeR18, settings.tabOrders) {
+        val base = RankingPeriod.forCategory(activeCategory, includeR18)
+        if (activeCategory == RankingCategory.ILLUST) {
+            val preferred = resolveTabOrder(settings, PtiloTabGroups.RANKING_PERIOD)
+                .mapNotNull { key -> base.find { it.name == key } }
+            preferred + base.filterNot { it in preferred }
+        } else {
+            base
+        }
     }
 
     Column(
@@ -162,6 +171,7 @@ fun PtiloRankingPage(
                 ) {
                     titleBlock(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        headerTrailing?.invoke(this)
                         dateButtons()
                         refreshButton()
                     }
@@ -169,30 +179,34 @@ fun PtiloRankingPage(
             }
         }
 
-        // Period chips row
-        val periodChip: @Composable (RankingPeriod) -> Unit = { p ->
-            ToggleButton(
-                checked = p == period,
-                onCheckedChange = { if (it) onSelectPeriod(p) },
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = colorScheme.surfaceContainerHigh,
-                    contentColor = colorScheme.onSurfaceVariant,
-                    checkedContainerColor = colorScheme.secondaryContainer,
-                    checkedContentColor = colorScheme.onSecondaryContainer
-                ),
-                shapes = ToggleButtonShapes(
-                    shape = shapes.medium,
-                    pressedShape = shapes.small,
-                    checkedShape = CircleShape
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
-            ) {
-                Text("${p.label}榜", style = typography.labelLarge, maxLines = 1, softWrap = false)
-            }
-        }
-
-        PtiloFeedLayoutFilterBar(FeedLayoutDestination.RANKING, settings) {
-            orderedPeriods.forEach { periodChip(it) }
+        // Shaft 排行榜一级分类（插画 / 漫画）+ 完整模式横滑条
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PtiloConnectedTabGroup(
+                items = RankingCategory.entries,
+                selectedItem = activeCategory,
+                label = { it.label },
+                onSelect = { nextCat ->
+                    if (nextCat != activeCategory) {
+                        onSelectPeriod(RankingPeriod.forCategory(nextCat, includeR18).first())
+                    }
+                },
+                scrollable = false
+            )
+            PtiloConnectedTabGroup(
+                items = orderedPeriods,
+                selectedItem = orderedPeriods.firstOrNull { it == period } ?: orderedPeriods.first(),
+                label = { it.label },
+                onSelect = onSelectPeriod,
+                scrollable = true,
+                checkedContainerColor = colorScheme.secondaryContainer,
+                checkedContentColor = colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f)
+            )
+            PtiloFeedLayoutSwitch(FeedLayoutDestination.RANKING, settings, showLabel = !isCompact)
         }
 
         if (error != null && items.isNotEmpty()) {

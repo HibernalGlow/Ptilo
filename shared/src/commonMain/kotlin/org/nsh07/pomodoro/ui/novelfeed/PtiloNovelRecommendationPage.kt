@@ -158,6 +158,9 @@ internal fun PtiloNovelRanking(
     navigation: NovelNavigation,
     bottomPadding: Dp,
     showR18: Boolean,
+    selectedDate: String? = null,
+    onOpenDatePicker: (() -> Unit)? = null,
+    onClearDate: (() -> Unit)? = null,
     contentSwitch: (@Composable () -> Unit)? = null
 ) {
     var mode by rememberSaveable(navigation.accountId, showR18) { mutableStateOf("day") }
@@ -175,10 +178,18 @@ internal fun PtiloNovelRanking(
             scrollable = true,
             modifier = Modifier.weight(1f)
         )
+        if (!selectedDate.isNullOrBlank() && onClearDate != null) {
+            TextButton(onClick = onClearDate) { Text("今日") }
+        }
+        if (onOpenDatePicker != null) {
+            TextButton(onClick = onOpenDatePicker) {
+                Text(selectedDate?.takeIf { it.isNotBlank() } ?: "时光机")
+            }
+        }
         contentSwitch?.invoke()
     }
     PtiloNovelFeed(
-        NovelFeedSource.Ranking(mode), navigation.pixiv, navigation.accountId, bottomPadding,
+        NovelFeedSource.Ranking(mode, selectedDate), navigation.pixiv, navigation.accountId, bottomPadding,
         onOpenNovel = navigation.selectNovel, onOpenAuthor = navigation.author, onSearchTag = navigation.search
     )
 }

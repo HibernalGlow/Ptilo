@@ -69,17 +69,17 @@ internal class PtiloDiscoverWorkShelf private constructor(
             ShaftDiscoverSubChannel.NICE_FRIENDS to PtiloDiscoverWorkShelf("/v2/illust/mypixiv") { pixiv, limit, cursor ->
                 pixiv.getNiceFriendIllusts(limit = limit, cursor = cursor)
             },
-            ShaftDiscoverSubChannel.RECENT_HOT to ranking("api/v1/recent/works", "day"),
-            ShaftDiscoverSubChannel.SITE_RECOMMEND to ranking("api/v1/trending/works?window=month", "month", useRankingFeed = true),
-            ShaftDiscoverSubChannel.VIEW_RANK to ranking("api/v1/discover/most-viewed?type=illust", "day"),
-            ShaftDiscoverSubChannel.BOOKMARK_RANK to ranking("api/v1/discover/most-bookmarked?type=illust", "week"),
-            ShaftDiscoverSubChannel.AI_RANK to ranking("api/v1/discover/most-bookmarked?type=illust&ai=only", "day"),
-            ShaftDiscoverSubChannel.YEAR_RANK to ranking("api/v1/discover/most-bookmarked?type=illust", "month"),
-            ShaftDiscoverSubChannel.WALLPAPER_RANK to ranking("api/v1/discover/wallpapers?screen=phone", "week_original"),
-            ShaftDiscoverSubChannel.MONTH_RANK to ranking("api/v1/discover/most-bookmarked?type=illust", "month"),
-            ShaftDiscoverSubChannel.SFW_RANK to ranking("api/v1/discover/most-bookmarked?type=illust&restrict=sfw", "day"),
-            ShaftDiscoverSubChannel.UGOIRA_RANK to ranking("api/v1/trending/works?type=ugoira", "day"),
-            ShaftDiscoverSubChannel.TAG_RANK to ranking("api/v1/discover/most-bookmarked?type=illust", "day")
+            ShaftDiscoverSubChannel.RECENT_HOT to ranking(ShaftDiscoverClient.buildRecentWorksPath(type = "illust"), "day"),
+            ShaftDiscoverSubChannel.SITE_RECOMMEND to ranking(ShaftDiscoverClient.buildTrendingWorksPath(type = "illust", window = "month"), "month", useRankingFeed = true),
+            ShaftDiscoverSubChannel.VIEW_RANK to ranking("api/v1/discover/most-viewed?type=illust&limit=30", "day"),
+            ShaftDiscoverSubChannel.BOOKMARK_RANK to ranking(ShaftDiscoverClient.buildMostBookmarkedPath(type = "illust"), "week"),
+            ShaftDiscoverSubChannel.AI_RANK to ranking(ShaftDiscoverClient.buildMostBookmarkedPath(type = "illust", ai = "only"), "day"),
+            ShaftDiscoverSubChannel.YEAR_RANK to ranking(ShaftDiscoverClient.buildMostBookmarkedPath(type = "illust"), "month"),
+            ShaftDiscoverSubChannel.WALLPAPER_RANK to ranking("api/v1/discover/wallpapers?screen=phone&limit=30", "week_original"),
+            ShaftDiscoverSubChannel.MONTH_RANK to ranking(ShaftDiscoverClient.buildMostBookmarkedPath(type = "illust"), "month"),
+            ShaftDiscoverSubChannel.SFW_RANK to ranking(ShaftDiscoverClient.buildMostBookmarkedPath(type = "illust", restrict = "sfw"), "day"),
+            ShaftDiscoverSubChannel.UGOIRA_RANK to ranking(ShaftDiscoverClient.buildMostBookmarkedPath(type = "illust", tag = ShaftDiscoverClient.UGOIRA_TAG), "day"),
+            ShaftDiscoverSubChannel.TAG_RANK to ranking(ShaftDiscoverClient.buildMostBookmarkedPath(type = "illust"), "day")
         )
 
         fun forChannel(channel: ShaftDiscoverSubChannel?): PtiloDiscoverWorkShelf? = shelves[channel]

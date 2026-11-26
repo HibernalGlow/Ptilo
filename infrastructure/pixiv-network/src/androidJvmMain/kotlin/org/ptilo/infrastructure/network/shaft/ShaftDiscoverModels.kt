@@ -7,25 +7,29 @@ import org.ptilo.core.contracts.UserSummaryDto
 data class ShaftWorkPage(
     val items: List<IllustSummaryDto> = emptyList(),
     val nextUrl: String? = null,
-    val complete: Boolean = true
+    val complete: Boolean = true,
+    val error: String? = null
 )
 
 data class ShaftNovelPage(
     val items: List<NovelSummaryDto> = emptyList(),
     val nextUrl: String? = null,
-    val complete: Boolean = true
+    val complete: Boolean = true,
+    val error: String? = null
 )
 
 data class ShaftArtistRankItem(
     val user: UserSummaryDto,
     val previews: List<IllustSummaryDto> = emptyList(),
     val totalBookmarks: Long = 0L,
-    val workCount: Int = 0
+    val workCount: Int = 0,
+    val followCount: Int = 0
 )
 
 data class ShaftArtistRankPage(
     val items: List<ShaftArtistRankItem> = emptyList(),
-    val nextUrl: String? = null
+    val nextUrl: String? = null,
+    val error: String? = null
 )
 
 data class ShaftSeriesRankItem(
@@ -44,7 +48,8 @@ data class ShaftSeriesRankItem(
 data class ShaftSeriesRankPage(
     val items: List<ShaftSeriesRankItem> = emptyList(),
     val nextUrl: String? = null,
-    val complete: Boolean = true
+    val complete: Boolean = true,
+    val error: String? = null
 )
 
 data class ShaftYearBucket(

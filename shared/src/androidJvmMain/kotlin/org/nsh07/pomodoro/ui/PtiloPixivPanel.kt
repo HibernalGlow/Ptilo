@@ -158,6 +158,7 @@ fun PtiloMainScreen(
     var diagnostics by remember { mutableStateOf<DiagnosticReportDto?>(null) }
     var diagLoading by remember { mutableStateOf(false) }
     var snackbarMessage by remember { mutableStateOf<String?>(null) }
+    fun pinNovelBubble(n: NovelSummaryDto) { workspaceManager.openNovel(novelId = n.id, novelTitle = n.title, coverUrl = n.coverUrl, accountId = activeAccountId, focus = false); snackbarMessage = "已将《${n.title.ifBlank { "小说 #${n.id}" }}》挂入气泡栏" }
     var showExitConfirmDialog by remember { mutableStateOf(false) }; var settingsHasSubPage by remember { mutableStateOf(false) }
 
     LaunchedEffect(discoverState) {
@@ -502,9 +503,8 @@ fun PtiloMainScreen(
                     onSelectRelated = { selectedIllust = it }, onOpenViewer = { illust, pages, initial -> settings.rememberSocialImagePage(illust.id, initial); viewerPageUrls = pages.ifEmpty { listOf(illust.previewUrl) }; viewerInitialPage = initial; viewerIllust = illust },
                     onTagClick = onTagSearch,
                     onBookmarkUpdated = { toggled -> selectedIllust = toggled; discoverItems = discoverItems.map { if (it.id == toggled.id) toggled else it }; mainSearch.updateIllust(toggled) },
-                    onDownloadRequested = ::quickDownloadIllust, onStartReadingNovel = { novel -> openNovelWs(novel.id, novel.title, novel.coverUrl) },
-                    onOpenNovelAuthor = { uid, name -> openArtistWs(uid, name) },
-                    onNovelTagClick = onNovelTagSearch,
+                    onDownloadRequested = ::quickDownloadIllust, onStartReadingNovel = { openNovelWs(it.id, it.title, it.coverUrl) }, onPinNovelBubble = ::pinNovelBubble,
+                    onOpenNovelAuthor = ::openArtistWs, onSelectRelatedNovel = { selectedNovel = it }, onNovelTagClick = onNovelTagSearch,
                     onNovelBookmarkUpdated = { toggled -> selectedNovel = toggled; novelNavigation.updateBookmark(toggled) },
                     onMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true },
                     spotlightContext = detailSpotlightContext
@@ -697,23 +697,15 @@ fun PtiloMainScreen(
                                     PtiloTab.DISCOVER, PtiloTab.RANKING, PtiloTab.FOLLOWING -> DiscoverTabHost(
                                         tab = tab, shelfState = shelfState, restrict = discoverState.restrict.value,
                                         onSelectRestrict = { discoverState.load(DiscoverChannel.FOLLOWING, rankingPeriod, restrict = it) },
-                                        channel = discoverChannel,
-                                        period = rankingPeriod,
-                                        items = discoverItems,
-                                        hasMore = discoverNextCursor != null,
-                                        selectedId = selectedIllust?.id,
-                                        settings = settings,
-                                        windowTier = windowTier,
-                                        isLoading = discoverLoading,
-                                        error = discoverError,
+                                        channel = discoverChannel, period = rankingPeriod, selectedDate = discoverState.date.value,
+                                        items = discoverItems, hasMore = discoverNextCursor != null, selectedId = selectedIllust?.id,
+                                        settings = settings, windowTier = windowTier, isLoading = discoverLoading, error = discoverError,
                                         isLoggedIn = authStatus?.authenticated == true,
                                         bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
                                         onSelectChannel = { loadDiscover(channel = it, rankingPeriod, append = false) },
-                                        onSelectPeriod = { loadDiscover(discoverChannel, period = it, append = false) },
-                                        onRefresh = {
-                                            shapeProvider.onFeedRefreshed()
-                                            loadDiscover(discoverChannel, rankingPeriod, append = false, forceRefresh = true)
-                                        },
+                                        onSelectPeriod = { loadDiscover(DiscoverChannel.RANKING, period = it, append = false) },
+                                        onSelectDate = { discoverState.load(DiscoverChannel.RANKING, rankingPeriod, append = false, forceRefresh = true, date = it) },
+                                        onRefresh = { shapeProvider.onFeedRefreshed(); loadDiscover(discoverChannel, rankingPeriod, append = false, forceRefresh = true) },
                                         onLoadMore = { loadDiscover(discoverChannel, rankingPeriod, append = true) },
                                         onOpenLogin = { showAuthDialog = true },
                                         onOpenPictureSearch = { navigateToSearch(targetMode = 0) },
@@ -919,7 +911,7 @@ fun PtiloMainScreen(
                         onSearchTag = onTagSearch,
                         onBookmarkUpdated = { toggled -> selectedIllust = toggled; discoverItems = discoverItems.map { if (it.id == toggled.id) toggled else it }; mainSearch.updateIllust(toggled) },
                         onDownloadRequested = ::quickDownloadIllust,
-                        onStartReadingNovel = { novel -> openNovelWs(novel.id, novel.title, novel.coverUrl) }, onOpenNovelAuthor = { uid, name -> openArtistWs(uid, name) },
+                        onStartReadingNovel = { openNovelWs(it.id, it.title, it.coverUrl) }, onPinNovelBubble = ::pinNovelBubble, onOpenNovelAuthor = ::openArtistWs, onSelectRelatedNovel = { selectedNovel = it },
                         onNovelTagClick = onNovelTagSearch, onNovelBookmarkUpdated = { toggled -> selectedNovel = toggled; novelNavigation.updateBookmark(toggled) },
                         onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true },
                         onClearArtistTarget = modalOverlaysState.dismissArtistTarget, onClearSeriesTarget = modalOverlaysState.dismissSeriesTarget,
