@@ -746,7 +746,7 @@ fun PtiloAiEnhanceDialogDesktop(
         }
     }
 
-    // 缺失模型自动引导下载弹窗（桌面端一键下载并在完成后自动执行 AI 处理）
+    // 缺失模型自动引导下载弹窗（桌面端一键下载并在完成后自动执行 AI 处理，无本地兜底）
     pendingModelPromptCheck?.let { check ->
         MediaAiMissingModelPromptDialog(
             check = check,
@@ -754,7 +754,6 @@ fun PtiloAiEnhanceDialogDesktop(
             githubProxyPrefix = githubProxyPrefix,
             isDownloadingBatch = isDownloadingPromptBatch,
             batchError = promptBatchError,
-            fallbackActionLabel = "使用兜底继续",
             onSelectGithubProxy = { MediaAiModelCoordinator.setGithubProxyPrefix(it) },
             onStartDownloadAndContinue = {
                 if (isDownloadingPromptBatch) return@MediaAiMissingModelPromptDialog
@@ -791,7 +790,7 @@ fun PtiloAiEnhanceDialogDesktop(
                             isProcessing = false
                         }
                     } else {
-                        promptBatchError = "部分模型下载未完成，可切换加速线路重试，或点击下方使用兜底继续"
+                        promptBatchError = "部分模型下载未完成，可切换加速线路重试"
                     }
                 }
             },
@@ -800,35 +799,6 @@ fun PtiloAiEnhanceDialogDesktop(
                 promptDownloadJob = null
                 check.missingDownloadable.forEach { MediaAiModelCoordinator.cancelDownload(it.id) }
                 isDownloadingPromptBatch = false
-            },
-            onProceedWithFallback = {
-                pendingModelPromptCheck = null
-                isProcessing = true
-                errorMessage = null
-                savedFilePath = null
-                progressVal = 0f
-                progressStatus = "正在初始化..."
-                coroutineScope.launch {
-                    try {
-                        val req = PtiloAiEnhanceRequest(
-                            type = selectedType,
-                            sourceImage = originalBufferedImage,
-                            scaleFactor = scaleFactor,
-                            srModel = selectedSrModel,
-                            denoiseLevel = denoiseLevel,
-                            cutoutModel = selectedCutoutModel,
-                            targetLang = targetLang
-                        )
-                        enhanceResult = processor.process(req) { phase, prog ->
-                            progressStatus = phase
-                            progressVal = prog
-                        }
-                    } catch (e: Exception) {
-                        errorMessage = e.message ?: "处理失败"
-                    } finally {
-                        isProcessing = false
-                    }
-                }
             },
             onDismiss = {
                 if (!isDownloadingPromptBatch) pendingModelPromptCheck = null

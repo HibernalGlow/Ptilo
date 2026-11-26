@@ -542,31 +542,30 @@ fun PtiloAiEnhanceDialogAndroid(
                     }
                 }
 
-                // 6. 底部固定操作栏（始终可见，避免被裁切）
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                // 6. 底部固定操作栏（360dp 移动端窄屏防挤压布局）
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (durationMs > 0) {
                         Text(
-                            text = "耗时: ${durationMs}ms",
+                            text = "处理耗时: ${durationMs}ms",
                             style = typography.labelSmall,
                             color = colorScheme.outline
                         )
-                    } else {
-                        Spacer(Modifier.width(1.dp))
                     }
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         TextButton(
                             onClick = onDismiss,
-                            enabled = !isProcessing
+                            enabled = !isProcessing,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                         ) {
-                            Text("关闭")
+                            Text("关闭", maxLines = 1, softWrap = false)
                         }
 
                         if (enhancedBitmap != null) {
@@ -583,7 +582,9 @@ fun PtiloAiEnhanceDialogAndroid(
                                     }.onFailure {
                                         errorMessage = "保存失败: ${it.message}"
                                     }
-                                }
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
                                     painterResource(if (savedFilePath != null) Res.drawable.check else Res.drawable.folder),
@@ -591,7 +592,12 @@ fun PtiloAiEnhanceDialogAndroid(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (savedFilePath != null) "已保存至相册" else "保存到相册")
+                                Text(
+                                    text = if (savedFilePath != null) "已保存" else "保存相册",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
 
@@ -611,9 +617,16 @@ fun PtiloAiEnhanceDialogAndroid(
                                     launchProcessing()
                                 }
                             },
-                            enabled = !isProcessing
+                            enabled = !isProcessing,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Text(if (isProcessing) "处理中..." else "开始 AI 处理")
+                            Text(
+                                text = if (isProcessing) "处理中..." else "开始 AI 处理",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -621,7 +634,7 @@ fun PtiloAiEnhanceDialogAndroid(
         }
     }
 
-    // 缺失模型自动引导下载弹窗（移动端一键下载并在完成后自动执行 AI 处理）
+    // 缺失模型自动引导下载弹窗（移动端一键下载并在完成后自动执行 AI 处理，无本地兜底）
     pendingModelPromptCheck?.let { check ->
         MediaAiMissingModelPromptDialog(
             check = check,
@@ -629,7 +642,6 @@ fun PtiloAiEnhanceDialogAndroid(
             githubProxyPrefix = githubProxyPrefix,
             isDownloadingBatch = isDownloadingPromptBatch,
             batchError = promptBatchError,
-            fallbackActionLabel = if (selectedType == PtiloAiEnhanceType.MANGA_TRANSLATION) "仅用兜底预览" else "使用兜底继续",
             onSelectGithubProxy = { MediaAiModelCoordinator.setGithubProxyPrefix(it) },
             onStartDownloadAndContinue = {
                 if (isDownloadingPromptBatch) return@MediaAiMissingModelPromptDialog
@@ -643,7 +655,7 @@ fun PtiloAiEnhanceDialogAndroid(
                         pendingModelPromptCheck = null
                         launchProcessing()
                     } else {
-                        promptBatchError = "部分模型下载未完成，可切换上方加速线路后重试，或点击下方使用兜底继续"
+                        promptBatchError = "部分模型下载未完成，可切换上方加速线路后重试"
                     }
                 }
             },
@@ -652,10 +664,6 @@ fun PtiloAiEnhanceDialogAndroid(
                 promptDownloadJob = null
                 check.missingDownloadable.forEach { MediaAiModelCoordinator.cancelDownload(it.id) }
                 isDownloadingPromptBatch = false
-            },
-            onProceedWithFallback = {
-                pendingModelPromptCheck = null
-                launchProcessing()
             },
             onDismiss = {
                 if (!isDownloadingPromptBatch) {

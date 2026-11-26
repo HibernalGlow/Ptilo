@@ -27,7 +27,6 @@ import tomato.shared.generated.resources.stop
 
 /**
  * 「设置 → 翻译与 AI」中的 MediaAI 端侧模型管理面板（桌面与 360dp 手机窄屏自适应）。
- * 支持查看所有模型状态、磁盘占用、切换 GitHub 加速镜像，以及一键下载 / 取消 / 删除。
  */
 @Composable
 fun MediaAiModelManagerCard(
@@ -69,7 +68,7 @@ fun MediaAiModelManagerCard(
                         text = if (totalInstalledBytes > 0L) {
                             "已占用本地空间 ${formatMediaAiBytes(totalInstalledBytes)} · 缺失时在 AI 工坊自动引导下载"
                         } else {
-                            "按需下载端侧模型，支持离线抠图、补帧与漫画汉化"
+                            "全部端侧模型支持按需在线下载，缺失时自动弹出下载提示"
                         },
                         style = typography.bodySmall,
                         color = colorScheme.onSurfaceVariant,
@@ -79,7 +78,6 @@ fun MediaAiModelManagerCard(
                 }
             }
 
-            // GitHub 下载加速线路
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "模型下载加速线路",
@@ -101,12 +99,11 @@ fun MediaAiModelManagerCard(
                 }
             }
 
-            // 模型列表
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 allModels.forEach { model ->
                     val state = modelStates[model.id] ?: MediaAiModelItemState(
                         model = model,
-                        phase = if (model.downloadUrl == null) {
+                        phase = if (!MediaAiModelCoordinator.isModelDownloadable(model)) {
                             MediaAiModelPhase.BUNDLED_UNAVAILABLE
                         } else {
                             MediaAiModelPhase.NOT_INSTALLED
@@ -201,7 +198,7 @@ private fun MediaAiModelManagerRow(
                                     )
                                 }
                             }
-                            if (state.model.downloadUrl != null) {
+                            if (MediaAiModelCoordinator.isModelDownloadable(state.model)) {
                                 IconButton(
                                     onClick = onDelete,
                                     modifier = Modifier.size(32.dp)
@@ -233,7 +230,7 @@ private fun MediaAiModelManagerRow(
                     MediaAiModelPhase.BUNDLED_UNAVAILABLE -> {
                         Surface(shape = CircleShape, color = colorScheme.surfaceContainerHighest) {
                             Text(
-                                text = "随包内置",
+                                text = "暂不可下载",
                                 style = typography.labelSmall,
                                 color = colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
