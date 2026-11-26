@@ -66,6 +66,7 @@ data class ArtistWorkspace(
     val avatarUrl: String = "",
     val artworkTabs: List<IllustSummaryDto> = emptyList(),
     val activeWorkId: Long? = null,
+    val activeNovel: NovelSummaryDto? = null,
     val activeArtistTab: Int = 0,
     val presentationState: WorkspacePresentationState = WorkspacePresentationState(),
     val lastUsedAt: Long = 0L,
@@ -100,7 +101,7 @@ data class ArtistWorkspace(
     val hasOpenLocalDetail: Boolean
         get() = when (kind) {
             WorkspaceKind.SPECIAL_PANEL -> specialPanelDetail != null
-            WorkspaceKind.ARTIST -> activeWork != null
+            WorkspaceKind.ARTIST -> activeWork != null || activeNovel != null
             WorkspaceKind.NOVEL -> false
         }
 
@@ -521,9 +522,14 @@ class WorkspaceManager(
             hadDetail
         }
         WorkspaceKind.ARTIST -> {
-            val workId = ws.activeWorkId ?: ws.activeWork?.id
-            if (workId != null) closeArtworkTab(ws.workspaceId, workId)
-            workId != null
+            if (ws.activeNovel != null) {
+                closeNovelInWorkspace(ws.workspaceId)
+                true
+            } else {
+                val workId = ws.activeWorkId ?: ws.activeWork?.id
+                if (workId != null) closeArtworkTab(ws.workspaceId, workId)
+                workId != null
+            }
         }
         WorkspaceKind.NOVEL -> false
     }
@@ -581,6 +587,7 @@ class WorkspaceManager(
         workspaces[index] = ws.copy(
             artworkTabs = updatedTabs,
             activeWorkId = illust.id,
+            activeNovel = null,
             lastUsedAt = ++tick,
             dormant = false
         )
@@ -594,6 +601,24 @@ class WorkspaceManager(
         val remaining = ws.artworkTabs.filterNot { it.id == workId }
         val nextActive = if (ws.activeWorkId == workId) remaining.firstOrNull()?.id else ws.activeWorkId
         workspaces[index] = ws.copy(artworkTabs = remaining, activeWorkId = nextActive)
+    }
+
+    fun openNovelInWorkspace(workspaceId: String, novel: NovelSummaryDto) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        val ws = workspaces[index]
+        workspaces[index] = ws.copy(
+            activeNovel = novel,
+            lastUsedAt = ++tick,
+            dormant = false
+        )
+        recomputeLruDormancy()
+    }
+
+    fun closeNovelInWorkspace(workspaceId: String) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        workspaces[index] = workspaces[index].copy(activeNovel = null)
     }
 
     fun updatePresentation(

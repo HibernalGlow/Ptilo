@@ -145,6 +145,13 @@ internal fun PtiloSpecialPanelHost(
             onStartReadingNovel = { novel ->
                 manager.openNovel(novel.id, novel.title, novel.coverUrl, accountId = accountId)
             },
+            onPinNovelBubble = { novel ->
+                manager.openNovel(novel.id, novel.title, novel.coverUrl, accountId = accountId, focus = false)
+                onShowMessage("已将《${novel.title.ifBlank { "小说 #${novel.id}" }}》挂入气泡栏")
+            },
+            onSelectRelatedNovel = { related ->
+                manager.openSpecialPanelNovel(workspace.workspaceId, related)
+            },
             onNovelBookmarkUpdated = { novel ->
                 manager.openSpecialPanelNovel(workspace.workspaceId, novel)
                 novelNavigation?.updateBookmark(novel)

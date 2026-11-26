@@ -42,7 +42,9 @@ internal fun DetailInspectorHost(
     onBookmarkUpdated: (IllustSummaryDto) -> Unit,
     onDownloadRequested: (IllustSummaryDto) -> Unit,
     onStartReadingNovel: (NovelSummaryDto) -> Unit = {},
+    onPinNovelBubble: ((NovelSummaryDto) -> Unit)? = null,
     onOpenNovelAuthor: (Long, String) -> Unit = { _, _ -> },
+    onSelectRelatedNovel: ((NovelSummaryDto) -> Unit)? = null,
     onNovelTagClick: (String) -> Unit = onTagClick,
     onNovelBookmarkUpdated: (NovelSummaryDto) -> Unit = {},
     onMessage: (String?) -> Unit,
@@ -71,7 +73,9 @@ internal fun DetailInspectorHost(
             onUpdateSettings = onUpdateSettings,
             onClose = onClose,
             onStartReading = onStartReadingNovel,
+            onPinBubble = onPinNovelBubble,
             onOpenArtist = onOpenNovelAuthor,
+            onSelectRelatedNovel = onSelectRelatedNovel,
             onTagClick = onNovelTagClick,
             onBookmark = { current ->
                 val target = !current.isBookmarked
@@ -88,7 +92,8 @@ internal fun DetailInspectorHost(
                     }
                 }
             },
-            onMessage = onMessage
+            onMessage = onMessage,
+            spotlightContext = spotlightContext
         )
         return
     }

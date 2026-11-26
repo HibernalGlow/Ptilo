@@ -90,6 +90,12 @@ interface PixivGateway {
     suspend fun followUser(settings: PtiloSettings, userId: Long, restrict: String = "public")
     suspend fun unfollowUser(settings: PtiloSettings, userId: Long)
     suspend fun getUserIllusts(settings: PtiloSettings, userId: Long, offset: Int = 0, cursor: String? = null): PagedItems<PixivIllust>
+    suspend fun getUserManga(settings: PtiloSettings, userId: Long, offset: Int = 0, cursor: String? = null): PagedItems<PixivIllust> =
+        PagedItems(emptyList())
+    suspend fun getUserMangaSeries(settings: PtiloSettings, userId: Long, cursor: String? = null): PagedItems<org.ptilo.core.contracts.UserMangaSeriesItemDto> =
+        PagedItems(emptyList())
+    suspend fun getUserNovelSeries(settings: PtiloSettings, userId: Long, cursor: String? = null): PagedItems<org.ptilo.core.contracts.UserNovelSeriesItemDto> =
+        PagedItems(emptyList())
 
     suspend fun addIllustBookmark(settings: PtiloSettings, illustId: Long, restrict: String = "public")
     suspend fun deleteIllustBookmark(settings: PtiloSettings, illustId: Long)

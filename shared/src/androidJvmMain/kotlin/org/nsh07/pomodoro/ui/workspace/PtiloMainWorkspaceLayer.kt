@@ -191,7 +191,7 @@ internal fun PtiloMainWorkspaceLayer(
                                             novelId = ws.novelId,
                                             accountId = ws.novelAccountId,
                                             settings = settings,
-                                            onClose = { manager.collapseToFeed() },
+                                            onClose = { manager.navigateBackInWorkspace() },
                                             onShowMessage = { if (isForeground) onShowMessage(it) },
                                             initialMarkerPage = ws.novelMarkerPage,
                                             onProgressChanged = { pct ->

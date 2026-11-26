@@ -31,7 +31,8 @@ internal fun IllustInspectorHeader(
     spotlightContextLabel: String? = null,
     onToggleDefaultSpotlight: ((Boolean) -> Unit)? = null,
     contentLayout: org.ptilo.core.domain.DetailContentLayout = org.ptilo.core.domain.DetailContentLayout.CLASSIC,
-    onChangeContentLayout: ((org.ptilo.core.domain.DetailContentLayout) -> Unit)? = null
+    onChangeContentLayout: ((org.ptilo.core.domain.DetailContentLayout) -> Unit)? = null,
+    title: String = "作品详情"
 ) {
     val headerBadgeShape = rememberRoleMorphShape(
         role = ExpressiveShapeRole.FEATURE_BADGE,
@@ -70,7 +71,7 @@ internal fun IllustInspectorHeader(
                         }
                     }
                     Text(
-                        text = "作品详情",
+                        text = title,
                         style = typography.titleMediumEmphasized,
                         color = colorScheme.onSurface,
                         maxLines = 1,

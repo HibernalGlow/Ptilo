@@ -217,7 +217,40 @@ data class UserDetailDto(
     val totalIllusts: Int = 0,
     val totalManga: Int = 0,
     val totalNovels: Int = 0,
-    val totalFollowUsers: Int = 0
+    val totalFollowUsers: Int = 0,
+    val totalIllustSeries: Int = 0,
+    val totalNovelSeries: Int = 0,
+    val totalIllustBookmarksPublic: Int = 0,
+    val totalMypixivUsers: Int = 0,
+    val backgroundImageUrl: String = "",
+    val gender: String = "",
+    val region: String = "",
+    val birthDay: String = "",
+    val job: String = "",
+    val webpage: String = "",
+    val twitterAccount: String = "",
+    val twitterUrl: String = "",
+    val pawooUrl: String = "",
+    val isPremium: Boolean = false,
+    val workspaceInfo: Map<String, String> = emptyMap()
+)
+
+@Serializable
+data class UserMangaSeriesItemDto(
+    val id: Long,
+    val title: String,
+    val caption: String = "",
+    val coverUrl: String = "",
+    val workCount: Int = 0
+)
+
+@Serializable
+data class UserNovelSeriesItemDto(
+    val id: Long,
+    val title: String,
+    val caption: String = "",
+    val contentCount: Int = 0,
+    val totalCharacterCount: Int = 0
 )
 
 @Serializable
