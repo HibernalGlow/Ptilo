@@ -53,8 +53,8 @@ import tomato.shared.generated.resources.edit
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.open_in_browser
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.refresh
+import tomato.shared.generated.resources.search
 
 internal fun formatSearchPresetSubtitle(
     preset: SearchPreset,
@@ -122,7 +122,7 @@ internal fun SearchPresetPickerSheet(
                     shape = CircleShape,
                     leadingIcon = {
                         Icon(
-                            painterResource(Res.drawable.query_stats),
+                            painterResource(Res.drawable.search),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )

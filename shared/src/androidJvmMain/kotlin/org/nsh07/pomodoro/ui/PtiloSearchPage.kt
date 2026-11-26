@@ -48,7 +48,7 @@ import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.menu
-import tomato.shared.generated.resources.query_stats
+import tomato.shared.generated.resources.search
 import tomato.shared.generated.resources.view_day
 
 @OptIn(
@@ -453,7 +453,7 @@ internal fun SearchPage(
                                     items = listOf(false, true),
                                     selectedItem = isLocalTab,
                                     label = { if (it) "本地" else "搜索" },
-                                    leadingIcon = { if (it) Res.drawable.view_day else Res.drawable.query_stats },
+                                    leadingIcon = { if (it) Res.drawable.view_day else Res.drawable.search },
                                     onSelect = { local ->
                                         isLocalTabState = local
                                         isEditing = false
@@ -461,7 +461,7 @@ internal fun SearchPage(
                                     },
                                     fillWidth = true,
                                     adaptiveLabels = true,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.widthIn(max = 320.dp)
                                 )
                             }
                             // 「打开为气泡」统一从底栏上移到顶部操作区；沿用与设置页顶栏一致的气泡动作组件。
@@ -772,7 +772,7 @@ internal fun SearchPage(
                         modifier = Modifier.size(38.dp).testTag("search_toggle_results_widgets")
                     ) {
                         Icon(
-                            painterResource(if (showSearchResults) Res.drawable.arrow_back else Res.drawable.query_stats),
+                            painterResource(if (showSearchResults) Res.drawable.arrow_back else Res.drawable.search),
                             contentDescription = if (showSearchResults) "返回小组件看板" else "查看搜索结果"
                         )
                     }

@@ -42,7 +42,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.novelfeed.NOVEL_SEARCH_MODE
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
-import tomato.shared.generated.resources.query_stats
+import tomato.shared.generated.resources.search
 
 /**
  * Material 3 Expressive 搜索栏（SearchBar + InputChip FlowRow + SearchView 联想弹层）：
@@ -128,7 +128,7 @@ internal fun PtiloSearchBar(
                             )
                         } else {
                             Icon(
-                                painter = painterResource(Res.drawable.query_stats),
+                                painter = painterResource(Res.drawable.search),
                                 contentDescription = null,
                                 tint = colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)

@@ -227,6 +227,7 @@ internal fun PtiloIllustMasonryCard(
                     .aspectRatio(ratio)
                     .defaultMinSize(minHeight = if (useMultiCarousel) MASONRY_CAROUSEL_MIN_IMAGE_HEIGHT else MASONRY_CARD_MIN_IMAGE_HEIGHT)
             ) {
+                val containerWidth = maxWidth
                 val containerHeight = maxHeight
                 val isLandscape = ratio > 1.02f
                 val isConstrainedHeight = containerHeight < 168.dp
@@ -384,14 +385,20 @@ internal fun PtiloIllustMasonryCard(
                                         maxLines = if (allowTwoTagLines) 2 else 1
                                     )
                                 }
-                                if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
+                                if (settings.cardShowAuthorAvatar || settings.cardShowAuthor && illust.authorName.isNotBlank() || settings.cardShowBookmarks) {
+                                    val overlayAuthorLabel = if (settings.cardShowAuthor && illust.authorName.isNotBlank()) illust.authorName else ""
+                                    val overlayBookmarkLabel = if (settings.cardShowBookmarks) {
+                                        if (containerWidth < 210.dp) "♥${illust.totalBookmarks}" else "收藏 ${illust.totalBookmarks}"
+                                    } else null
                                     PtiloArtistIdentityRow(
                                         authorId = illust.authorId,
                                         authorName = illust.authorName,
                                         authorAvatarUrl = illust.authorAvatarUrl,
                                         settings = settings,
                                         showAvatar = settings.cardShowAuthorAvatar,
-                                        displayText = subtitleText,
+                                        displayText = overlayAuthorLabel,
+                                        trailingMeta = overlayBookmarkLabel,
+                                        compact = containerWidth < 210.dp,
                                         avatarSize = if (isTightCard) 18.dp else 20.dp,
                                         overlay = true,
                                         textStyle = if (isTightCard) typography.labelSmall else typography.bodySmall,
@@ -445,14 +452,18 @@ internal fun PtiloIllustMasonryCard(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Box(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
-                                    if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
+                                    if (settings.cardShowAuthorAvatar || (settings.cardShowAuthor && illust.authorName.isNotBlank()) || settings.cardShowBookmarks) {
+                                        val narrowAuthorLabel = if (settings.cardShowAuthor && illust.authorName.isNotBlank()) illust.authorName else ""
+                                        val narrowBookmarkLabel = if (settings.cardShowBookmarks) "♥${illust.totalBookmarks}" else null
                                         PtiloArtistIdentityRow(
                                             authorId = illust.authorId,
                                             authorName = illust.authorName,
                                             authorAvatarUrl = illust.authorAvatarUrl,
                                             settings = settings,
                                             showAvatar = settings.cardShowAuthorAvatar && cardWidth >= 104.dp,
-                                            displayText = subtitleText,
+                                            displayText = narrowAuthorLabel,
+                                            trailingMeta = narrowBookmarkLabel,
+                                            compact = true,
                                             avatarSize = 18.dp,
                                             overlay = false,
                                             textStyle = typography.labelSmall,
@@ -472,25 +483,40 @@ internal fun PtiloIllustMasonryCard(
                             }
                         }
                     } else {
+                        val isCompactBelowCard = cardWidth < 210.dp
+                        val authorLabel = if (settings.cardShowAuthor && illust.authorName.isNotBlank()) illust.authorName else ""
+                        val bookmarkLabel = if (settings.cardShowBookmarks) {
+                            if (isCompactBelowCard) "♥${illust.totalBookmarks}" else "收藏 ${illust.totalBookmarks}"
+                        } else null
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = if (isCompactBelowCard) 8.dp else 12.dp,
+                                    vertical = 9.dp
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = if (isCompactBelowCard) 4.dp else 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 PtiloCardTitle(illust, information)
                                 if (information.showTags) PtiloCardTags(illust, overlay = false)
-                                if (settings.cardShowAuthorAvatar || subtitleText.isNotEmpty()) {
+                                if (settings.cardShowAuthorAvatar || authorLabel.isNotEmpty() || bookmarkLabel != null) {
                                     PtiloArtistIdentityRow(
                                         authorId = illust.authorId,
                                         authorName = illust.authorName,
                                         authorAvatarUrl = illust.authorAvatarUrl,
                                         settings = settings,
                                         showAvatar = settings.cardShowAuthorAvatar,
-                                        displayText = subtitleText,
-                                        avatarSize = 22.dp,
+                                        displayText = authorLabel,
+                                        trailingMeta = bookmarkLabel,
+                                        compact = isCompactBelowCard,
+                                        avatarSize = if (isCompactBelowCard) 17.dp else 22.dp,
                                         overlay = false,
-                                        textStyle = typography.bodySmall,
+                                        textStyle = if (isCompactBelowCard) typography.labelSmall else typography.bodySmall,
                                         onClick = resolvedOpenArtist
                                     )
                                 }

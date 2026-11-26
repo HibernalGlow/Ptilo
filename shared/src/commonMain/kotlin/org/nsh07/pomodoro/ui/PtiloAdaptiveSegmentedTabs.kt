@@ -2,8 +2,11 @@ package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,7 +39,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -173,7 +182,7 @@ fun PtiloAdaptiveSegmentedTabs(
  * - 支持首尾半椭圆朝向与选中态完整椭圆形变，可选 `fillWidth` 等宽或 `scrollable` 横向滚动；
  * - 支持 `adaptiveLabels`：当提供 `leadingIcon` 且横向空间不足时，自动自适应退化为「纯图标」带 Tooltip，避免文字截断遮挡。
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun <T> PtiloConnectedTabGroup(
     items: List<T>,
@@ -183,20 +192,26 @@ fun <T> PtiloConnectedTabGroup(
     modifier: Modifier = Modifier,
     fillWidth: Boolean = false,
     scrollable: Boolean = false,
+    containerColor: Color = colorScheme.surfaceContainerHigh,
+    contentColor: Color = colorScheme.onSurfaceVariant,
     checkedContainerColor: Color = colorScheme.primaryContainer,
     checkedContentColor: Color = colorScheme.onPrimaryContainer,
     leadingIcon: ((T) -> DrawableResource?)? = null,
-    adaptiveLabels: Boolean = leadingIcon != null
+    adaptiveLabels: Boolean = leadingIcon != null,
+    compact: Boolean = false,
+    wrapWhenNarrow: Boolean = false,
+    itemEnabled: (T) -> Boolean = { true },
+    itemModifier: (T) -> Modifier = { Modifier }
 ) {
     if (items.isEmpty()) return
 
-    if (adaptiveLabels && leadingIcon != null) {
+    if (adaptiveLabels || wrapWhenNarrow) {
         val textMeasurer = rememberTextMeasurer()
-        val textStyle = typography.labelLarge
+        val textStyle = if (compact) typography.labelMedium else typography.labelLarge
         val density = LocalDensity.current
-        val iconSize = 16.dp
-        val gap = 6.dp
-        val horizontalPadding = 28.dp
+        val iconSize = if (compact) 14.dp else 16.dp
+        val gap = if (compact) 4.dp else 6.dp
+        val horizontalPadding = if (compact) 20.dp else 28.dp
 
         BoxWithConstraints(modifier) {
             val availablePx = with(density) { maxWidth.toPx() }
@@ -205,29 +220,71 @@ fun <T> PtiloConnectedTabGroup(
                     textMeasurer.measure(label(item), textStyle).size.width.toFloat()
                 } ?: 0f
             }
-            val showLabels = ptiloShowTabLabels(
-                availableWidthPx = availablePx,
-                tabCount = items.size,
-                maxLabelWidthPx = maxLabelWidthPx,
-                iconWidthPx = with(density) { iconSize.toPx() },
-                gapPx = with(density) { gap.toPx() },
-                horizontalPaddingPx = with(density) { horizontalPadding.toPx() },
-                forceIconOnly = false
-            )
+            val iconWidthPx = with(density) { iconSize.toPx() }
+            val gapPx = with(density) { gap.toPx() }
+            val horizPadPx = with(density) { horizontalPadding.toPx() }
+            val spacingPx = with(density) { (ButtonGroupDefaults.ConnectedSpaceBetween * (items.size - 1)).toPx() }
+            val totalRequiredWidthPx = items.sumOf { item ->
+                val w = textMeasurer.measure(label(item), textStyle).size.width.toFloat()
+                val iconW = if (leadingIcon?.invoke(item) != null) iconWidthPx + gapPx else 0f
+                (w + iconW + horizPadPx).toDouble()
+            }.toFloat() + spacingPx
+            val equalCellNeededPx = items.size * (
+                maxLabelWidthPx + (if (leadingIcon != null) iconWidthPx + gapPx else 0f) + horizPadPx
+                ) + spacingPx
+            val shouldWrap = wrapWhenNarrow &&
+                availablePx > 0f &&
+                (if (fillWidth) equalCellNeededPx > availablePx + 2f else totalRequiredWidthPx > availablePx + 2f)
 
-            PtiloConnectedTabGroupContent(
-                items = items,
-                selectedItem = selectedItem,
-                label = label,
-                onSelect = onSelect,
-                modifier = Modifier,
-                fillWidth = fillWidth,
-                scrollable = scrollable,
-                checkedContainerColor = checkedContainerColor,
-                checkedContentColor = checkedContentColor,
-                leadingIcon = leadingIcon,
-                showLabels = showLabels
-            )
+            val showLabels = if (adaptiveLabels && leadingIcon != null) {
+                ptiloShowTabLabels(
+                    availableWidthPx = availablePx,
+                    tabCount = items.size,
+                    maxLabelWidthPx = maxLabelWidthPx,
+                    iconWidthPx = iconWidthPx,
+                    gapPx = gapPx,
+                    horizontalPaddingPx = horizPadPx,
+                    forceIconOnly = false
+                )
+            } else {
+                true
+            }
+
+            if (shouldWrap) {
+                PtiloWrappedOptionGroup(
+                    items = items,
+                    selectedItem = selectedItem,
+                    label = label,
+                    onSelect = onSelect,
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    checkedContainerColor = checkedContainerColor,
+                    checkedContentColor = checkedContentColor,
+                    leadingIcon = leadingIcon,
+                    compact = compact,
+                    itemEnabled = itemEnabled,
+                    itemModifier = itemModifier
+                )
+            } else {
+                PtiloConnectedTabGroupContent(
+                    items = items,
+                    selectedItem = selectedItem,
+                    label = label,
+                    onSelect = onSelect,
+                    modifier = Modifier,
+                    fillWidth = fillWidth,
+                    scrollable = scrollable,
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    checkedContainerColor = checkedContainerColor,
+                    checkedContentColor = checkedContentColor,
+                    leadingIcon = leadingIcon,
+                    showLabels = showLabels,
+                    compact = compact,
+                    itemEnabled = itemEnabled,
+                    itemModifier = itemModifier
+                )
+            }
         }
     } else {
         PtiloConnectedTabGroupContent(
@@ -238,11 +295,88 @@ fun <T> PtiloConnectedTabGroup(
             modifier = modifier,
             fillWidth = fillWidth,
             scrollable = scrollable,
+            containerColor = containerColor,
+            contentColor = contentColor,
             checkedContainerColor = checkedContainerColor,
             checkedContentColor = checkedContentColor,
             leadingIcon = leadingIcon,
-            showLabels = true
+            showLabels = true,
+            compact = compact,
+            itemEnabled = itemEnabled,
+            itemModifier = itemModifier
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun <T> PtiloWrappedOptionGroup(
+    items: List<T>,
+    selectedItem: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    containerColor: Color,
+    contentColor: Color,
+    checkedContainerColor: Color,
+    checkedContentColor: Color,
+    leadingIcon: ((T) -> DrawableResource?)?,
+    compact: Boolean,
+    itemEnabled: (T) -> Boolean,
+    itemModifier: (T) -> Modifier
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items.forEach { item ->
+            val selected = item == selectedItem
+            val iconRes = leadingIcon?.invoke(item)
+            val itemLabel = label(item)
+            ToggleButton(
+                checked = selected,
+                onCheckedChange = { onSelect(item) },
+                enabled = itemEnabled(item),
+                shapes = ToggleButtonShapes(
+                    shape = CircleShape,
+                    pressedShape = ToggleButtonDefaults.pressedShape,
+                    checkedShape = CircleShape
+                ),
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    checkedContainerColor = checkedContainerColor,
+                    checkedContentColor = checkedContentColor
+                ),
+                contentPadding = PaddingValues(
+                    horizontal = if (compact) 10.dp else 14.dp,
+                    vertical = if (compact) 5.dp else 8.dp
+                ),
+                modifier = itemModifier(item)
+                    .heightIn(min = if (compact) 34.dp else 40.dp)
+                    .semantics {
+                        role = Role.Tab
+                        contentDescription = itemLabel
+                    }
+            ) {
+                if (iconRes != null) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(if (compact) 14.dp else 16.dp)
+                    )
+                    Spacer(Modifier.width(if (compact) 4.dp else 6.dp))
+                }
+                Text(
+                    text = itemLabel,
+                    style = (if (compact) typography.labelMedium else typography.labelLarge).copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
     }
 }
 
@@ -256,14 +390,43 @@ private fun <T> PtiloConnectedTabGroupContent(
     modifier: Modifier,
     fillWidth: Boolean,
     scrollable: Boolean,
+    containerColor: Color,
+    contentColor: Color,
     checkedContainerColor: Color,
     checkedContentColor: Color,
     leadingIcon: ((T) -> DrawableResource?)?,
-    showLabels: Boolean
+    showLabels: Boolean,
+    compact: Boolean,
+    itemEnabled: (T) -> Boolean,
+    itemModifier: (T) -> Modifier
 ) {
+    val isScrollable = scrollable && !fillWidth
+    val scrollState = if (isScrollable) rememberScrollState() else null
+    val fadeModifier = if (scrollState != null) {
+        Modifier
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                if (scrollState.canScrollForward && size.width > 24f) {
+                    val fadeWidthPx = 24.dp.toPx().coerceAtMost(size.width * 0.2f)
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Black, Color.Transparent),
+                            startX = size.width - fadeWidthPx,
+                            endX = size.width
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
+            }
+    } else {
+        Modifier
+    }
     val rowModifier = modifier
         .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
-        .then(if (scrollable && !fillWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+        .then(fadeModifier)
+        .then(if (scrollState != null) Modifier.horizontalScroll(scrollState) else Modifier)
+        .then(if (scrollState != null) Modifier.padding(end = 12.dp) else Modifier)
         .selectableGroup()
 
     Row(
@@ -281,19 +444,25 @@ private fun <T> PtiloConnectedTabGroupContent(
                 ToggleButton(
                     checked = selected,
                     onCheckedChange = { onSelect(item) },
+                    enabled = itemEnabled(item),
                     shapes = ptiloConnectedTabShapes(index, items.size),
                     colors = ToggleButtonDefaults.colors(
-                        containerColor = colorScheme.surfaceContainerHigh,
-                        contentColor = colorScheme.onSurfaceVariant,
+                        containerColor = containerColor,
+                        contentColor = contentColor,
                         checkedContainerColor = checkedContainerColor,
                         checkedContentColor = checkedContentColor
                     ),
                     contentPadding = PaddingValues(
-                        horizontal = if (showLabels) 14.dp else 10.dp,
-                        vertical = 8.dp
+                        horizontal = when {
+                            !showLabels -> if (compact) 8.dp else 10.dp
+                            compact -> 10.dp
+                            else -> 14.dp
+                        },
+                        vertical = if (compact) 4.dp else 8.dp
                     ),
-                    modifier = (if (fillWidth) Modifier.weight(1f) else Modifier)
-                        .heightIn(min = 40.dp)
+                    modifier = itemModifier(item)
+                        .then(if (fillWidth) Modifier.weight(1f) else Modifier)
+                        .heightIn(min = if (compact) 34.dp else 40.dp)
                         .semantics {
                             role = Role.Tab
                             contentDescription = itemLabel
@@ -303,16 +472,16 @@ private fun <T> PtiloConnectedTabGroupContent(
                         Icon(
                             painter = painterResource(iconRes),
                             contentDescription = if (showLabels) null else itemLabel,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(if (compact) 14.dp else 16.dp)
                         )
                     }
                     if (showLabels) {
                         if (iconRes != null) {
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(if (compact) 4.dp else 6.dp))
                         }
                         Text(
                             text = itemLabel,
-                            style = typography.labelLarge.copy(
+                            style = (if (compact) typography.labelMedium else typography.labelLarge).copy(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             ),
                             maxLines = 1,

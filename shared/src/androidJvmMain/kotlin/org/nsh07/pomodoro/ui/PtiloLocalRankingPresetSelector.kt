@@ -47,8 +47,8 @@ import org.ptilo.core.domain.PresetRankTotals
 import org.ptilo.core.domain.SearchPreset
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.clear
-import tomato.shared.generated.resources.query_stats
 import tomato.shared.generated.resources.restore
+import tomato.shared.generated.resources.search
 
 /**
  * 进入「本地热度榜」时的预设先选落脚页：
@@ -89,7 +89,7 @@ internal fun PtiloLocalRankingPresetSelector(
         modifier = modifier
             .fillMaxSize()
             .testTag("local_ranking_preset_selector"),
-        contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "selector_header") {
@@ -161,7 +161,7 @@ internal fun PtiloLocalRankingPresetSelector(
                     shape = CircleShape,
                     leadingIcon = {
                         Icon(
-                            painter = painterResource(Res.drawable.query_stats),
+                            painter = painterResource(Res.drawable.search),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
