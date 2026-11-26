@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
@@ -38,5 +39,22 @@ class PtiloMultiImageLayoutTest {
     @Test
     fun albumSpansBothColumnsEvenIfItsPageCountIsMissing() {
         assertEquals(2, socialPostSpan(work.copy(pageCount = 1, pageUrls = listOf("p0", "p1")), 2))
+    }
+
+    @Test
+    fun socialGridCellMinWidthCapsToAtLeastTwoColumnsWhenThresholdAllows() {
+        val capped = resolveSocialGridCellMinWidth(
+            maxWidth = 400.dp,
+            spacing = 8.dp,
+            socialMinWidth = 460.dp
+        )
+        assertEquals(196.dp, capped)
+
+        val uncapped = resolveSocialGridCellMinWidth(
+            maxWidth = 1000.dp,
+            spacing = 12.dp,
+            socialMinWidth = 360.dp
+        )
+        assertEquals(360.dp, uncapped)
     }
 }

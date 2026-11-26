@@ -148,6 +148,7 @@ data class FeedPresentationSettings(
     val socialPostColumnMode: SocialPostColumnMode = SocialPostColumnMode.SINGLE,
     val mergeSingleImagePosts: Boolean = false,
     val socialFeedMinWidthDp: Int = 460,
+    val socialMultiColumnThresholdDp: Int = 600,
 )
 
 @Serializable

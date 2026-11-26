@@ -1,8 +1,6 @@
 package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -144,10 +142,10 @@ fun DiscoverSubChannelView(
                 )
             }
             channel.isArticle -> {
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Adaptive(minSize = 232.dp),
+                PtiloSafeLazyVerticalStaggeredGrid(
+                    minCellWidth = 232.dp,
                     contentPadding = PaddingValues(bottom = bottomPadding + 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalSpacing = 12.dp,
                     verticalItemSpacing = 12.dp,
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -186,10 +184,10 @@ fun DiscoverSubChannelView(
                 )
             }
             channel.isUser -> {
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Adaptive(minSize = 180.dp),
+                PtiloSafeLazyVerticalStaggeredGrid(
+                    minCellWidth = 180.dp,
                     contentPadding = PaddingValues(bottom = bottomPadding + 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalSpacing = 10.dp,
                     verticalItemSpacing = 10.dp,
                     modifier = Modifier.fillMaxSize()
                 ) {

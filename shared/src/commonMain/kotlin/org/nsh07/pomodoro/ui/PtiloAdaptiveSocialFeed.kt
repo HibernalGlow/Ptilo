@@ -18,11 +18,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
@@ -119,9 +116,14 @@ internal fun <T> PtiloAdaptiveSocialFeed(
     }
 
     val socialMinWidth = settings.socialFeedMinWidthDp.coerceIn(SOCIAL_MIN_WIDTH_MIN, SOCIAL_MIN_WIDTH_MAX).dp
+    val multiColumnThreshold = settings.socialMultiColumnThresholdDp.coerceIn(
+        SOCIAL_MULTI_COLUMN_THRESHOLD_MIN,
+        SOCIAL_MULTI_COLUMN_THRESHOLD_MAX
+    ).dp
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        if (maxWidth >= socialMinWidth * 2 + spacing) {
-            val gridState = rememberLazyStaggeredGridState()
+        if (maxWidth >= multiColumnThreshold) {
+            val gridState = rememberPtiloSafeStaggeredGridState()
+            val effectiveMinWidth = resolveSocialGridCellMinWidth(maxWidth, spacing, socialMinWidth)
             LaunchedEffect(gridState, progressController, rows, hasHeader) {
                 progressController?.bindScroller { index, offsetRatio ->
                     gridState.animateScrollToItem(resolveRowScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
@@ -133,13 +135,15 @@ internal fun <T> PtiloAdaptiveSocialFeed(
                 if (gridState.isScrollInProgress) PtiloBookmarkArtistCueStore.dismiss()
             }
             FeedLoadMoreEffect(gridState, autoLoad, onLoadMore) {
-                with(gridState.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
+                gridState.layoutInfo?.let { info ->
+                    isNearFeedEnd(info.totalItemsCount, info.visibleItemsInfo.maxOfOrNull { it.index })
+                } ?: false
             }
-            LazyVerticalStaggeredGrid(
+            PtiloSafeLazyVerticalStaggeredGrid(
+                minCellWidth = effectiveMinWidth,
                 state = gridState,
-                columns = StaggeredGridCells.Adaptive(minSize = socialMinWidth),
                 contentPadding = padding,
-                horizontalArrangement = Arrangement.spacedBy(spacing),
+                horizontalSpacing = spacing,
                 verticalItemSpacing = spacing,
                 modifier = Modifier.fillMaxSize()
             ) {

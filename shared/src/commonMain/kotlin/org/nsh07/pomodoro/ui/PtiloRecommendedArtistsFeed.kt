@@ -14,10 +14,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -83,15 +80,17 @@ internal fun PtiloRecommendedArtistsFeed(
     val autoLoad = hasMore && !loadingMore && loadError == null
 
     if (layoutMode == FeedLayoutMode.MASONRY) {
-        val state = rememberLazyStaggeredGridState()
+        val state = rememberPtiloSafeStaggeredGridState()
         FeedLoadMoreEffect(state, autoLoad, onLoadMore) {
-            with(state.layoutInfo) { isNearFeedEnd(totalItemsCount, visibleItemsInfo.maxOfOrNull { it.index }) }
+            state.layoutInfo?.let { info ->
+                isNearFeedEnd(info.totalItemsCount, info.visibleItemsInfo.maxOfOrNull { it.index })
+            } ?: false
         }
-        LazyVerticalStaggeredGrid(
+        PtiloSafeLazyVerticalStaggeredGrid(
+            minCellWidth = minCardWidth,
             state = state,
-            columns = StaggeredGridCells.Adaptive(minCardWidth),
             contentPadding = padding,
-            horizontalArrangement = Arrangement.spacedBy(spacing),
+            horizontalSpacing = spacing,
             verticalItemSpacing = spacing,
             modifier = modifier.fillMaxSize()
         ) {

@@ -263,6 +263,7 @@ data class PtiloSettings(
     val socialPostColumnMode get() = feedPresentation.socialPostColumnMode
     val mergeSingleImagePosts get() = feedPresentation.mergeSingleImagePosts
     val socialFeedMinWidthDp get() = feedPresentation.socialFeedMinWidthDp
+    val socialMultiColumnThresholdDp get() = feedPresentation.socialMultiColumnThresholdDp
 
     val syncProvider get() = sync.syncProvider
     val syncAutoEnabled get() = sync.syncAutoEnabled

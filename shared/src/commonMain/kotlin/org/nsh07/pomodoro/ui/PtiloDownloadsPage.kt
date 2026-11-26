@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -383,10 +381,10 @@ fun DownloadsPage(
                         val illustTasks = filteredTasks.filterNot { it.isNovelTask() }
                         val novelTasks = filteredTasks.filter { it.isNovelTask() }
 
-                        LazyVerticalStaggeredGrid(
-                            columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
+                        PtiloSafeLazyVerticalStaggeredGrid(
+                            minCellWidth = gridMinDp,
                             contentPadding = PaddingValues(bottom = bottomPadding),
-                            horizontalArrangement = Arrangement.spacedBy(spacing),
+                            horizontalSpacing = spacing,
                             verticalItemSpacing = spacing,
                             modifier = Modifier.fillMaxSize()
                         ) {

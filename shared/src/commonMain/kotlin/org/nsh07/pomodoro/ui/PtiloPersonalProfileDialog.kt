@@ -7,8 +7,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -413,9 +411,9 @@ fun PtiloPersonalProfileDialog(
                                     )
                                 }
                                 else -> {
-                                    LazyVerticalStaggeredGrid(
-                                        columns = StaggeredGridCells.Adaptive(minSize = gridMinDp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    PtiloSafeLazyVerticalStaggeredGrid(
+                                        minCellWidth = gridMinDp,
+                                        horizontalSpacing = 12.dp,
                                         verticalItemSpacing = 12.dp,
                                         modifier = Modifier.fillMaxSize()
                                     ) {

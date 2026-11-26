@@ -1,5 +1,7 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import org.ptilo.core.contracts.IllustSummaryDto
 
 internal const val INITIAL_SOCIAL_GRID_IMAGES = 4
@@ -17,6 +19,15 @@ internal fun resolveIllustMediaUrls(illust: IllustSummaryDto): List<String> {
 
 internal fun socialPostSpan(illust: IllustSummaryDto, maxLineSpan: Int): Int =
     if (illust.pageCount > 1 || resolveIllustMediaUrls(illust).size > 1) maxLineSpan else 1
+
+internal fun resolveSocialGridCellMinWidth(
+    maxWidth: Dp,
+    spacing: Dp,
+    socialMinWidth: Dp
+): Dp {
+    val maxWidthForTwoCols = ((maxWidth - spacing) / 2f).coerceAtLeast(120.dp)
+    return minOf(socialMinWidth, maxWidthForTwoCols)
+}
 
 internal fun illustMediaAspectRatio(illust: IllustSummaryDto): Float =
     if (illust.width > 0 && illust.height > 0) {
