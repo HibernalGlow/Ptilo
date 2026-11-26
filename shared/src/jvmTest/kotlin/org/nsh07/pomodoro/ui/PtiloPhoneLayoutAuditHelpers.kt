@@ -70,6 +70,12 @@ import org.ptilo.core.domain.SearchSortType
 import org.ptilo.core.domain.ShaftSearchFilterV3
 import org.ptilo.core.domain.UgoiraMetadata
 import org.ptilo.core.domain.defaultPlatformFileSystem
+import org.ptilo.core.domain.mirror.BookmarkMirrorGateway
+import org.ptilo.core.domain.mirror.MirrorFetchedPage
+import org.ptilo.core.domain.mirror.MirrorIllustPayload
+import org.ptilo.core.domain.mirror.MirrorNovelPayload
+import org.ptilo.core.domain.mirror.MirrorRestrict
+import org.ptilo.core.domain.mirror.MirrorUserPreviewPayload
 import org.ptilo.infrastructure.storage.JvmPtiloStorageProvider
 import org.ptilo.infrastructure.storage.PtiloStorageProvider
 import org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource
@@ -114,7 +120,7 @@ internal class PhoneAuditEnvironment : AutoCloseable {
     val scope = CoroutineScope(SupervisorJob())
     val settings = PtiloSettings()
 
-    private val gateway = object : PixivGateway, PresetCollectionGateway {
+    private val gateway = object : PixivGateway, PresetCollectionGateway, BookmarkMirrorGateway {
         override suspend fun getWalkthroughIllusts(settings: PtiloSettings) = PagedItems<PixivIllust>(emptyList())
         override suspend fun getRecommendedIllusts(settings: PtiloSettings, cursor: String?) = PagedItems<PixivIllust>(emptyList())
         override suspend fun getFollowingIllusts(settings: PtiloSettings, restrict: String, cursor: String?) = PagedItems<PixivIllust>(emptyList())
@@ -149,6 +155,27 @@ internal class PhoneAuditEnvironment : AutoCloseable {
 
         override suspend fun collectionWork(accountId: Long, settings: PtiloSettings, id: Long): CollectedPresetWork =
             error("collectionWork not used in layout audit")
+
+        override suspend fun fetchIllustBookmarksPage(
+            settings: PtiloSettings,
+            ownerUid: Long,
+            restrict: MirrorRestrict,
+            nextUrl: String?
+        ) = MirrorFetchedPage<MirrorIllustPayload>(emptyList(), null)
+
+        override suspend fun fetchNovelBookmarksPage(
+            settings: PtiloSettings,
+            ownerUid: Long,
+            restrict: MirrorRestrict,
+            nextUrl: String?
+        ) = MirrorFetchedPage<MirrorNovelPayload>(emptyList(), null)
+
+        override suspend fun fetchFollowingUsersPage(
+            settings: PtiloSettings,
+            ownerUid: Long,
+            restrict: MirrorRestrict,
+            nextUrl: String?
+        ) = MirrorFetchedPage<MirrorUserPreviewPayload>(emptyList(), null)
     }
 
     private val authGateway = object : AuthGateway {
