@@ -56,6 +56,7 @@ import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.gavel
 import tomato.shared.generated.resources.globe
 import tomato.shared.generated.resources.refresh
+import tomato.shared.generated.resources.view_day
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -163,6 +164,15 @@ internal fun PtiloSettingsBentoHome(
                 selected = isSelected(PtiloSettingSection.QUICK_REVIEW),
                 onClick = { onSelectSection(PtiloSettingSection.QUICK_REVIEW) },
                 modifier = Modifier.fillMaxWidth().height(86.dp)
+            )
+        }
+
+        // Row 5b: StackReviewEngine 交互原型测试区
+        item(key = "bento-stack-review-lab-banner") {
+            StackReviewLabBannerBentoTile(
+                selected = isSelected(PtiloSettingSection.STACK_REVIEW_LAB),
+                onClick = { onSelectSection(PtiloSettingSection.STACK_REVIEW_LAB) },
+                modifier = Modifier.fillMaxWidth().height(80.dp)
             )
         }
 
@@ -694,6 +704,71 @@ private fun PulseHubBannerBentoTile(
                     lineHeight = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (nav.pulseHubEnabled) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StackReviewLabBannerBentoTile(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 26.dp,
+        containerColor = colorScheme.surfaceContainerHigh,
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(TopicShape.COOKIE_7_SIDED.toShape())
+                    .background(colorScheme.tertiaryContainer)
+            ) {
+                Icon(
+                    painterResource(Res.drawable.view_day),
+                    contentDescription = null,
+                    tint = colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "卡片栈回顾原型",
+                    style = typography.titleMediumEmphasized,
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "StackReviewEngine 堆叠拖拽、多卡展开与物理调参",
+                    style = typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.tertiaryContainer
+            ) {
+                Text(
+                    text = "原型测试",
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onTertiaryContainer,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                 )
             }
