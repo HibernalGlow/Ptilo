@@ -78,6 +78,26 @@ class PtiloFaultRegistryTest {
     }
 
     @Test
+    fun `restoreFault preserves original causeClass and stackTrace`() {
+        val snapshot = PtiloFeatureFault(
+            featureId = "tab:FOLLOWING",
+            featureTitle = "动态",
+            message = "boom",
+            causeClass = "java.lang.IllegalArgumentException",
+            stackTrace = "at Foo.bar(Foo.kt:42)",
+            timestampMs = 123456L,
+            quarantined = true,
+            hitCount = 1
+        )
+        PtiloFaultRegistry.restoreFault(snapshot)
+        val restored = PtiloFaultRegistry.faultFor("tab:FOLLOWING")
+        assertNotNull(restored)
+        assertEquals("java.lang.IllegalArgumentException", restored?.causeClass)
+        assertEquals("at Foo.bar(Foo.kt:42)", restored?.stackTrace)
+        assertTrue(PtiloFaultRegistry.isQuarantined("tab:FOLLOWING"))
+    }
+
+    @Test
     fun `buildUniqueLazyKeys disambiguates duplicate ids deterministically`() {
         val keys = buildUniqueLazyKeys(listOf(101L, 202L, 101L, 101L, 303L)) { it }
         assertEquals(5, keys.toSet().size)

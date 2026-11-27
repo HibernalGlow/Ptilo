@@ -85,6 +85,12 @@ object PtiloFaultRegistry {
         return recordFault(id, title, throwable, quarantine)
     }
 
+    /** 恢复跨进程重启前的故障快照（保留原始异常类名与堆栈）。 */
+    fun restoreFault(fault: PtiloFeatureFault) {
+        _faults.update { it + (fault.featureId to fault) }
+        _history.update { (listOf(fault) + it).take(MAX_HISTORY) }
+    }
+
     fun isQuarantined(featureId: String): Boolean =
         _faults.value[featureId]?.quarantined == true
 

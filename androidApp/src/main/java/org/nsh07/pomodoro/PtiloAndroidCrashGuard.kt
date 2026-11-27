@@ -51,14 +51,54 @@ object PtiloAndroidCrashGuard {
             val message = lines.getOrNull(3)?.takeIf { it.isNotBlank() } ?: "上次运行中发生异常，已自动隔离"
             val now = System.currentTimeMillis()
             if (now - ts in 0..RECENT_CRASH_WINDOW_MS) {
-                PtiloFaultRegistry.recordFault(
-                    featureId = featureId,
-                    featureTitle = featureTitle,
-                    throwable = IllegalStateException(message),
-                    quarantine = true
-                )
+                val restored = restorePersistedLogDetails(crashDir, ts)
+                if (restored != null) {
+                    PtiloFaultRegistry.restoreFault(
+                        PtiloFeatureFault(
+                            featureId = featureId,
+                            featureTitle = featureTitle,
+                            message = restored.first.ifBlank { message },
+                            causeClass = restored.second.ifBlank { "FatalException" },
+                            stackTrace = restored.third.ifBlank { message },
+                            timestampMs = ts,
+                            quarantined = true,
+                            hitCount = 1
+                        )
+                    )
+                } else {
+                    PtiloFaultRegistry.recordFault(
+                        featureId = featureId,
+                        featureTitle = featureTitle,
+                        throwable = IllegalStateException(message),
+                        quarantine = true
+                    )
+                }
             }
         }
+    }
+
+    private fun restorePersistedLogDetails(crashDir: File, expectedTs: Long): Triple<String, String, String>? {
+        val logFile = File(crashDir, "latest-crash.log")
+        if (!logFile.isFile) return null
+        val text = logFile.readText()
+        val lines = text.lines()
+        val logTs = lines.firstOrNull { it.startsWith("timestamp=") }
+            ?.removePrefix("timestamp=")?.toLongOrNull() ?: return null
+        if (logTs != expectedTs) return null
+        val causeClass = lines.firstOrNull { it.startsWith("causeClass=") }
+            ?.removePrefix("causeClass=").orEmpty()
+        val msgIdx = lines.indexOfFirst { it.startsWith("message=") }
+        val message = if (msgIdx >= 0) lines[msgIdx].removePrefix("message=") else ""
+        val traceMarkerIdx = lines.indexOf("--- stacktrace ---")
+        val traceStart = when {
+            traceMarkerIdx >= 0 -> traceMarkerIdx + 1
+            msgIdx >= 0 -> msgIdx + 1
+            else -> lines.indexOfFirst { it.startsWith("causeClass=") } + 1
+        }
+        val stackTrace = if (traceStart in 1..lines.lastIndex) {
+            lines.drop(traceStart).joinToString("\n").trim()
+        } else ""
+        return Triple(message, causeClass, stackTrace)
     }
 
     private fun writeSentinel(crashDir: File, fault: PtiloFeatureFault) {
@@ -80,7 +120,8 @@ object PtiloAndroidCrashGuard {
                 appendLine("featureId=${fault.featureId}")
                 appendLine("featureTitle=${fault.featureTitle}")
                 appendLine("causeClass=${fault.causeClass}")
-                appendLine("message=${fault.message}")
+                appendLine("message=${fault.message.replace("\n", " ")}")
+                appendLine("--- stacktrace ---")
                 appendLine(fault.stackTrace)
             }
             File(crashDir, "latest-crash.log").writeText(report)
