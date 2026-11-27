@@ -43,7 +43,9 @@ import org.ptilo.core.domain.SettingsRepository
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.info
 
-fun main() = application {
+fun main() {
+    PtiloDesktopCrashGuard.install()
+    application {
     FileKit.init(appId = "org.ptilo.desktop")
     PtiloOAuthCallbackBus.installDesktopUriHandler()
 
@@ -188,5 +190,6 @@ fun main() = application {
                 }
             }
         }
+    }
     }
 }
