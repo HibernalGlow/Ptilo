@@ -89,9 +89,10 @@ fun PtiloWidgetGrid(
     showHeaderBar: Boolean = true
 ) {
     var interaction by remember(isEditing, placements) { mutableStateOf<GridInteraction>(GridInteraction.Idle) }
-    val displayOrder = (interaction as? GridInteraction.Dragging)?.previewOrder ?: placements
+    val dedupedPlacements = remember(placements) { placements.distinctBy { it.id } }
+    val displayOrder = (interaction as? GridInteraction.Dragging)?.previewOrder ?: dedupedPlacements
     val visibleItems = remember(displayOrder, descriptors) {
-        displayOrder.filter { it.visible && it.id in descriptors }
+        displayOrder.filter { it.visible && it.id in descriptors }.distinctBy { it.id }
     }
     val hiddenItems = remember(placements, descriptors) {
         placements.filter { !it.visible && it.id in descriptors }
@@ -437,7 +438,12 @@ fun PtiloWidgetGrid(
 
                             Box(
                                 modifier = Modifier
-                                    .offset { IntOffset(drawX.roundToInt(), drawY.roundToInt()) }
+                                    .offset {
+                                        IntOffset(
+                                            if (drawX.isFinite()) drawX.roundToInt() else 0,
+                                            if (drawY.isFinite()) drawY.roundToInt() else 0
+                                        )
+                                    }
                                     .then(boxSizeModifier)
                                     .zIndex(if (isDraggingThis) 20f else if (isResizingThis) 10f else 2f)
                                     .graphicsLayer {

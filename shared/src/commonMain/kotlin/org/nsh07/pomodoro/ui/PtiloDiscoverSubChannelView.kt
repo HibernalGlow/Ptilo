@@ -75,15 +75,7 @@ fun DiscoverSubChannelView(
         shelfState.subChannelSeriesRanks.value.isEmpty()
 
     activeSeriesDialog?.let { series ->
-        if (series.type == "novel" && navigation != null) {
-            PtiloNovelSeriesDialog(
-                seriesId = series.seriesId,
-                initialTitle = series.title,
-                pixivUseCases = navigation.pixiv,
-                onOpenNovel = { novelId -> navigation.open(novelId, null) },
-                onDismiss = { activeSeriesDialog = null }
-            )
-        } else if (navigation != null) {
+        if (navigation != null) {
             PtiloIllustSeriesDialog(
                 seriesId = series.seriesId,
                 initialTitle = series.title,
@@ -167,7 +159,13 @@ fun DiscoverSubChannelView(
                     hasMore = shelfState.subChannelNextCursor.value != null,
                     isLoading = shelfState.subChannelLoading.value,
                     onLoadMore = { shelfState.loadMoreSubChannel() },
-                    onOpenSeries = { activeSeriesDialog = it },
+                    onOpenSeries = { series ->
+                        if (series.type == "novel" && navigation != null) {
+                            navigation.openNovelSeries(series.seriesId, series.title)
+                        } else {
+                            activeSeriesDialog = series
+                        }
+                    },
                     onOpenAuthor = { uid, name -> openArtistFromLocal?.invoke(uid, name) }
                 )
             }
