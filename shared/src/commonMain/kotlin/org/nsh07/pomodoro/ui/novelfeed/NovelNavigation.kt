@@ -38,10 +38,11 @@ internal class NovelNavigation(
     val openQuickReviewBubble: (RecallSessionRequest?) -> Unit = {},
     val openQuickReviewLocally: (RecallSessionRequest?) -> Unit = {},
     val updateSearchBookmark: (Long, Boolean) -> Unit = { _, _ -> },
-    val moveQuickReview: ((Boolean, QuickReviewWorkspaceSession) -> Unit)? = null
+    val moveQuickReview: ((Boolean, QuickReviewWorkspaceSession) -> Unit)? = null,
+    val openNovelSeries: (Long, String) -> Unit = { _, _ -> }
 ) {
     fun withSelection(selectNovel: (NovelSummaryDto) -> Unit): NovelNavigation =
-        NovelNavigation(pixiv, accountId, settings, feedStore, selectNovel, open, author, search, login, openQuickReviewBubble, openQuickReviewLocally, updateSearchBookmark, moveQuickReview)
+        NovelNavigation(pixiv, accountId, settings, feedStore, selectNovel, open, author, search, login, openQuickReviewBubble, openQuickReviewLocally, updateSearchBookmark, moveQuickReview, openNovelSeries)
 
     fun updateBookmark(novel: NovelSummaryDto) {
         feedStore.updateBookmark(novel.id, novel.isBookmarked)

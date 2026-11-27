@@ -38,6 +38,7 @@ import org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
+import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.spatial.SpatialNovelInspector
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.application.getNovelComments
@@ -84,6 +85,7 @@ internal fun NovelInspectorPane(
     ObserveReadVisit(novel.id, media = QuickReviewMedia.NOVELS, onFailure = onMessage)
     val scope = rememberCoroutineScope()
     val externalOpener = rememberPtiloExternalOpener()
+    val novelNav = LocalNovelNavigation.current
     val motion = motionScheme
 
     var detail by remember(novel.id) { mutableStateOf(novel) }
@@ -301,7 +303,11 @@ internal fun NovelInspectorPane(
                                 onStartReading = onStartReading,
                                 onPinBubble = onPinBubble,
                                 onOpenArtist = onOpenArtist,
-                                onOpenSeries = { sid, stitle -> seriesDialogTarget = sid to stitle },
+                                onOpenSeries = { sid, stitle ->
+                                    val nav = novelNav
+                                    if (nav != null) nav.openNovelSeries(sid, stitle)
+                                    else seriesDialogTarget = sid to stitle
+                                },
                                 onSelectRelatedNovel = onSelectRelatedNovel,
                                 onTagClick = onTagClick,
                                 onBookmark = onBookmark,

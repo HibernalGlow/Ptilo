@@ -1,18 +1,18 @@
 package org.nsh07.pomodoro.ui.spatial
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,67 +27,50 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
-import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
-import org.nsh07.pomodoro.ui.BookmarkArtistCuePlacement
-import org.nsh07.pomodoro.ui.DetailExternalOpenMenuButton
-import org.nsh07.pomodoro.ui.DetailMetricPill
 import org.nsh07.pomodoro.ui.DetailSectionHeader
-import org.nsh07.pomodoro.ui.DetailStyleSwitcher
-import org.nsh07.pomodoro.ui.ExpressiveShapeRole
 import org.nsh07.pomodoro.ui.InspectorCommentStrip
 import org.nsh07.pomodoro.ui.InspectorLoadStatus
 import org.nsh07.pomodoro.ui.LocalTagFavoriteSource
-import org.nsh07.pomodoro.ui.PtiloAsyncImage
-import org.nsh07.pomodoro.ui.PtiloAuthorAvatar
-import org.nsh07.pomodoro.ui.PtiloBookmarkArtistAnchor
-import org.nsh07.pomodoro.ui.PtiloExpressiveDialog
 import org.nsh07.pomodoro.ui.PtiloTagCollection
-import org.nsh07.pomodoro.ui.PtiloTranslateActionSlot
 import org.nsh07.pomodoro.ui.TagFavoriteSource
 import org.nsh07.pomodoro.ui.TagRepresentative
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
-import org.nsh07.pomodoro.ui.rememberInteractiveRoleMorphShape
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
 import org.nsh07.pomodoro.ui.tagRepresentative
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustCommentDto
-import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.contracts.WorkTagDto
 import org.ptilo.core.domain.DetailPresentationStyle
@@ -95,19 +78,19 @@ import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.clear
-import tomato.shared.generated.resources.favorite
-import tomato.shared.generated.resources.favorite_border
-import tomato.shared.generated.resources.keyboard_arrow_right
 import tomato.shared.generated.resources.mobile_text
-import tomato.shared.generated.resources.open_in_browser
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private enum class NovelGestureLock { NONE, SWIPE_RIGHT_AUTHOR, SWIPE_LEFT_READ, SWIPE_UP_COVER }
 
 /**
- * 新版小说空间详情画布（与插画 [SpatialAdaptiveInspector] 共享同一套无外框 Bento 语言）：
- * - 内容优先：封面采用右上角内嵌紧凑卡片（无封面时自动折叠让出宽度），点击可放大预览；
- * - 宽屏采用无外框双栏 Bento（左列：标题/作者/内嵌封面/操作 + 简介 + 标签；右列：评论 + 作者更多小说）；
- * - 窄屏 / 侧栏采用单列紧凑 Bento，首屏即见标题、内嵌封面、核心操作与简介；
- * - 完整支持气泡能力：收藏后画师快跳气泡、一键挂入阅读气泡栏、画师工作区与特殊气泡内本地切换。
+ * 新版小说空间详情画布（与插画 [SpatialAdaptiveInspector] 共享同一套无外框 Bento 语言与手势直觉）：
+ * - 内容优先：封面采用右上角内嵌紧凑卡片（无封面时自动折叠让出宽度），点击或上滑即可放大查看原封面；
+ * - 信息层级：标签与评论置于简介上方，首屏即可直达核心元信息与读者反馈；
+ * - 空间手势：右滑展开作者与更多小说侧栏（左滑收起），左滑直达阅读，在封面/顶部手势区上滑打开封面大图预览。
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -139,14 +122,28 @@ internal fun SpatialNovelInspector(
     onOpenFileWithProgram: suspend (String?) -> Result<Unit>,
     onMessage: (String?) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val spatialSpec = motionScheme.defaultSpatialSpec<Float>()
+    val fastSpatialSpec = motionScheme.fastSpatialSpec<Float>()
+
     val leftScroll = rememberScrollState()
     val rightScroll = rememberScrollState()
+    val drawerScroll = rememberScrollState()
     val authorState = rememberSpatialNovelAuthorState(rawNovel, pixivUseCases, onMessage)
     var showCoverPreview by remember(novel.id) { mutableStateOf(false) }
+
+    val authorDrawerProgress = remember(novel.id) { Animatable(0f) }
+    val leftReadProgress = remember(novel.id) { Animatable(0f) }
+    val coverSwipeProgress = remember(novel.id) { Animatable(0f) }
 
     LaunchedEffect(novel.id) {
         leftScroll.scrollTo(0)
         rightScroll.scrollTo(0)
+        drawerScroll.scrollTo(0)
+        authorDrawerProgress.snapTo(0f)
+        leftReadProgress.snapTo(0f)
+        coverSwipeProgress.snapTo(0f)
     }
 
     val heroBlock: @Composable (Boolean) -> Unit = { isWide ->
@@ -176,17 +173,9 @@ internal fun SpatialNovelInspector(
     val captionBlock: @Composable () -> Unit = {
         if (displayCaption.isNotBlank()) {
             SpatialBentoCard {
-                DetailSectionHeader(
-                    title = "简介",
-                    badgeText = "${displayCaption.length} 字",
-                    accentColor = colorScheme.primary
-                )
+                DetailSectionHeader(title = "简介", badgeText = "${displayCaption.length} 字", accentColor = colorScheme.primary)
                 PtiloSelectionContainer {
-                    Text(
-                        text = displayCaption,
-                        style = typography.bodyMedium,
-                        color = colorScheme.onSurface
-                    )
+                    Text(text = displayCaption, style = typography.bodyMedium, color = colorScheme.onSurface)
                 }
             }
         }
@@ -214,27 +203,11 @@ internal fun SpatialNovelInspector(
                             )
                         }
                     } else {
-                        DetailSectionHeader(
-                            title = "标签",
-                            badgeText = "${legacyLabels.size}",
-                            accentColor = colorScheme.secondary
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                        DetailSectionHeader(title = "标签", badgeText = "${legacyLabels.size}", accentColor = colorScheme.secondary)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             legacyLabels.forEach { label ->
-                                Surface(
-                                    onClick = { onTagClick(label) },
-                                    shape = CircleShape,
-                                    color = colorScheme.surfaceContainerHigh
-                                ) {
-                                    Text(
-                                        text = "#$label",
-                                        style = typography.labelSmall,
-                                        color = colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
+                                Surface(onClick = { onTagClick(label) }, shape = CircleShape, color = colorScheme.surfaceContainerHigh) {
+                                    Text(text = "#$label", style = typography.labelSmall, color = colorScheme.primary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                                 }
                             }
                         }
@@ -269,10 +242,14 @@ internal fun SpatialNovelInspector(
                         status = authorState.status,
                         settings = settings,
                         onSelectNovel = { target ->
+                            scope.launch { authorDrawerProgress.animateTo(0f, fastSpatialSpec) }
                             if (onSelectRelatedNovel != null) onSelectRelatedNovel(target)
                             else onStartReading(target)
                         },
-                        onOpenArtist = { onOpenArtist(rawNovel.authorId, rawNovel.authorName) },
+                        onOpenArtist = {
+                            scope.launch { authorDrawerProgress.animateTo(0f, fastSpatialSpec) }
+                            onOpenArtist(rawNovel.authorId, rawNovel.authorName)
+                        },
                         onRetry = authorState.onRetryNovels
                     )
                 }
@@ -284,22 +261,113 @@ internal fun SpatialNovelInspector(
         modifier = Modifier
             .fillMaxSize()
             .background(colorScheme.surfaceContainerLowest)
+            .pointerInput(novel.id, novel.coverUrl, rawNovel.authorId) {
+                val slopPx = with(density) { 14.dp.toPx() }
+                val drawerSpanPx = with(density) { 210.dp.toPx() }
+                val readSpanPx = with(density) { 130.dp.toPx() }
+                val coverSpanPx = with(density) { 115.dp.toPx() }
+                val coverZoneTopPx = with(density) { 230.dp.toPx() }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val startX = down.position.x
+                    val startY = down.position.y
+                    val startDrawer = authorDrawerProgress.value
+                    val startedNearTopRightCover = novel.coverUrl.isNotBlank() &&
+                        startX >= size.width * 0.56f &&
+                        startY <= coverZoneTopPx
+                    var lock = NovelGestureLock.NONE
+                    var accumDx = 0f
+                    var accumDy = 0f
+                    var lastDx = 0f
+                    var lastDy = 0f
+
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val delta = change.positionChange()
+                        if (delta.x == 0f && delta.y == 0f) continue
+                        accumDx += delta.x
+                        accumDy += delta.y
+                        lastDx = delta.x
+                        lastDy = delta.y
+
+                        if (lock == NovelGestureLock.NONE) {
+                            val absX = abs(accumDx)
+                            val absY = abs(accumDy)
+                            if (absX > slopPx && absX > absY * 1.25f) {
+                                lock = when {
+                                    startDrawer > 0.1f -> NovelGestureLock.SWIPE_RIGHT_AUTHOR
+                                    accumDx > 0f && rawNovel.authorId > 0L -> NovelGestureLock.SWIPE_RIGHT_AUTHOR
+                                    accumDx < 0f -> NovelGestureLock.SWIPE_LEFT_READ
+                                    else -> NovelGestureLock.NONE
+                                }
+                            } else if (startedNearTopRightCover && absY > slopPx && absY > absX * 1.25f && accumDy < 0f && startDrawer < 0.1f) {
+                                lock = NovelGestureLock.SWIPE_UP_COVER
+                            }
+                        }
+
+                        if (lock != NovelGestureLock.NONE) {
+                            change.consume()
+                            when (lock) {
+                                NovelGestureLock.SWIPE_RIGHT_AUTHOR -> {
+                                    val next = (authorDrawerProgress.value + delta.x / drawerSpanPx).coerceIn(0f, 1f)
+                                    scope.launch { authorDrawerProgress.snapTo(next) }
+                                }
+                                NovelGestureLock.SWIPE_LEFT_READ -> {
+                                    val next = (leftReadProgress.value - delta.x / readSpanPx).coerceIn(0f, 1f)
+                                    scope.launch { leftReadProgress.snapTo(next) }
+                                }
+                                NovelGestureLock.SWIPE_UP_COVER -> {
+                                    val next = (coverSwipeProgress.value - delta.y / coverSpanPx).coerceIn(0f, 1f)
+                                    scope.launch { coverSwipeProgress.snapTo(next) }
+                                }
+                                NovelGestureLock.NONE -> Unit
+                            }
+                        }
+                    }
+
+                    when (lock) {
+                        NovelGestureLock.SWIPE_RIGHT_AUTHOR -> {
+                            val open = authorDrawerProgress.value > 0.36f || (lastDx > 10f && authorDrawerProgress.value > 0.14f)
+                            scope.launch { authorDrawerProgress.animateTo(if (open) 1f else 0f, spatialSpec) }
+                        }
+                        NovelGestureLock.SWIPE_LEFT_READ -> {
+                            val trigger = leftReadProgress.value > 0.56f || (lastDx < -12f && leftReadProgress.value > 0.28f)
+                            scope.launch {
+                                if (trigger) {
+                                    leftReadProgress.snapTo(0f)
+                                    onStartReading(rawNovel)
+                                } else {
+                                    leftReadProgress.animateTo(0f, fastSpatialSpec)
+                                }
+                            }
+                        }
+                        NovelGestureLock.SWIPE_UP_COVER -> {
+                            val trigger = coverSwipeProgress.value > 0.42f || (lastDy < -10f && coverSwipeProgress.value > 0.22f)
+                            scope.launch {
+                                if (trigger && novel.coverUrl.isNotBlank()) {
+                                    coverSwipeProgress.snapTo(0f)
+                                    showCoverPreview = true
+                                } else {
+                                    coverSwipeProgress.animateTo(0f, fastSpatialSpec)
+                                }
+                            }
+                        }
+                        NovelGestureLock.NONE -> Unit
+                    }
+                }
+            }
     ) {
         val isWide = !isPhone && maxWidth >= 680.dp
+        val maxW = maxWidth
         if (isWide) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (showTopControls) {
-                    SpatialNovelTopBar(
-                        presentationStyle = presentationStyle,
-                        sidebarSide = sidebarSide,
-                        onChangeStyle = onChangeStyle,
-                        onClose = onClose
-                    )
+                    SpatialNovelTopBar(presentationStyle, sidebarSide, onChangeStyle, onClose)
                 }
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -307,22 +375,16 @@ internal fun SpatialNovelInspector(
                     verticalAlignment = Alignment.Top
                 ) {
                     Column(
-                        modifier = Modifier
-                            .weight(0.56f)
-                            .fillMaxHeight()
-                            .verticalScroll(leftScroll),
+                        modifier = Modifier.weight(0.56f).fillMaxHeight().verticalScroll(leftScroll),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         heroBlock(true)
-                        captionBlock()
                         tagsBlock()
+                        captionBlock()
                         Spacer(Modifier.height(16.dp))
                     }
                     Column(
-                        modifier = Modifier
-                            .weight(0.44f)
-                            .fillMaxHeight()
-                            .verticalScroll(rightScroll),
+                        modifier = Modifier.weight(0.44f).fillMaxHeight().verticalScroll(rightScroll),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         commentsBlock(true)
@@ -334,40 +396,24 @@ internal fun SpatialNovelInspector(
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(leftScroll)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxSize().verticalScroll(leftScroll).padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (showTopControls) {
-                        SpatialNovelTopBar(
-                            presentationStyle = presentationStyle,
-                            sidebarSide = sidebarSide,
-                            onChangeStyle = onChangeStyle,
-                            onClose = onClose
-                        )
+                        SpatialNovelTopBar(presentationStyle, sidebarSide, onChangeStyle, onClose)
                     } else if (isPhone && presentationStyle == DetailPresentationStyle.FLOATING_CENTER) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = colorScheme.tertiaryContainer,
-                                contentColor = colorScheme.onTertiaryContainer
-                            ) {
+                            Surface(shape = CircleShape, color = colorScheme.tertiaryContainer, contentColor = colorScheme.onTertiaryContainer) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Icon(
-                                        painterResource(Res.drawable.mobile_text),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(13.dp)
-                                    )
+                                    Icon(painterResource(Res.drawable.mobile_text), contentDescription = null, modifier = Modifier.size(13.dp))
                                     Text("小说详情", style = typography.labelMedium)
                                 }
                             }
@@ -380,615 +426,133 @@ internal fun SpatialNovelInspector(
                                 ),
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(
-                                    painterResource(Res.drawable.clear),
-                                    contentDescription = "关闭",
-                                    modifier = Modifier.size(15.dp)
-                                )
+                                Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(15.dp))
                             }
                         }
                     }
+                    SpatialNovelGestureHintBar(
+                        hasAuthor = rawNovel.authorId > 0L,
+                        hasCover = novel.coverUrl.isNotBlank(),
+                        onOpenAuthorDrawer = { scope.launch { authorDrawerProgress.animateTo(1f, spatialSpec) } },
+                        onOpenCover = { if (novel.coverUrl.isNotBlank()) showCoverPreview = true },
+                        onStartReading = { onStartReading(rawNovel) }
+                    )
                     heroBlock(false)
-                    captionBlock()
                     tagsBlock()
                     commentsBlock(false)
+                    captionBlock()
                     authorNovelsBlock()
                     Spacer(Modifier.height(24.dp))
                 }
             }
         }
+
+        val drawerP = authorDrawerProgress.value
+        if (drawerP > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.28f * drawerP))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        scope.launch { authorDrawerProgress.animateTo(0f, spatialSpec) }
+                    }
+            )
+            val drawerWidth = (maxW * if (isWide) 0.44f else 0.84f).coerceAtMost(380.dp)
+            val drawerWidthPx = with(density) { drawerWidth.toPx() }
+            Surface(
+                shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+                color = colorScheme.surfaceContainerLow,
+                tonalElevation = 8.dp,
+                shadowElevation = 14.dp,
+                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(drawerWidth)
+                    .fillMaxHeight()
+                    .offset { IntOffset(x = (-(1f - drawerP) * drawerWidthPx).roundToInt(), y = 0) }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize().verticalScroll(drawerScroll).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = "作者与更多作品", style = typography.titleSmallEmphasized, color = colorScheme.onSurface)
+                        FilledTonalIconButton(
+                            onClick = { scope.launch { authorDrawerProgress.animateTo(0f, spatialSpec) } },
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(painterResource(Res.drawable.arrow_back), contentDescription = "收起侧栏", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    authorNovelsBlock()
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        }
+
+        if (leftReadProgress.value > 0.04f) {
+            val p = leftReadProgress.value
+            val ready = p > 0.56f
+            Surface(
+                shape = CircleShape,
+                color = if (ready) colorScheme.primary else colorScheme.secondaryContainer,
+                contentColor = if (ready) colorScheme.onPrimary else colorScheme.onSecondaryContainer,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 12.dp)
+                    .alpha(p.coerceIn(0f, 1f))
+                    .graphicsLayer {
+                        val s = 0.86f + 0.16f * p
+                        scaleX = s
+                        scaleY = s
+                    }
+            ) {
+                Text(
+                    text = if (ready) "‹ 松手开始阅读" else "‹ 左滑开始阅读",
+                    style = typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+
+        if (coverSwipeProgress.value > 0.04f) {
+            val p = coverSwipeProgress.value
+            val ready = p > 0.42f
+            Surface(
+                shape = CircleShape,
+                color = if (ready) colorScheme.tertiary else colorScheme.tertiaryContainer,
+                contentColor = if (ready) colorScheme.onTertiary else colorScheme.onTertiaryContainer,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).alpha(p.coerceIn(0f, 1f))
+            ) {
+                Text(
+                    text = if (ready) "松手查看原封面" else "上滑查看原封面 ⌃",
+                    style = typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
+        }
     }
 
     if (showCoverPreview && novel.coverUrl.isNotBlank()) {
-        PtiloExpressiveDialog(
-            onDismissRequest = { showCoverPreview = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) { entrance ->
-            Surface(
-                shape = shapes.extraLargeIncreased,
-                color = colorScheme.surfaceContainerHigh,
-                tonalElevation = 8.dp,
-                modifier = Modifier
-                    .padding(24.dp)
-                    .fillMaxWidth(if (isPhone) 0.92f else 0.56f)
-                    .fillMaxHeight(0.76f)
-                    .then(entrance)
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    PtiloAsyncImage(
-                        url = novel.coverUrl,
-                        settings = settings,
-                        contentDescription = novel.title,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(16.dp)
-                    )
-                    FilledTonalIconButton(
-                        onClick = { showCoverPreview = false },
-                        shapes = IconButtonDefaults.shapes(),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = Color.Black.copy(alpha = 0.48f),
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(34.dp)
-                    ) {
-                        Icon(painterResource(Res.drawable.clear), contentDescription = "关闭封面预览", modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SpatialNovelTopBar(
-    presentationStyle: DetailPresentationStyle,
-    sidebarSide: DetailSidebarSide,
-    onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
-    onClose: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = colorScheme.surfaceContainer,
-            tonalElevation = 1.dp
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    painterResource(Res.drawable.mobile_text),
-                    contentDescription = null,
-                    tint = colorScheme.primary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = "小说详情",
-                    style = typography.labelLarge,
-                    color = colorScheme.onSurface
-                )
-            }
-        }
-        PtiloDisableSelection {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                DetailStyleSwitcher(presentationStyle, sidebarSide, onChangeStyle)
-                FilledTonalIconButton(
-                    onClick = onClose,
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        painterResource(Res.drawable.clear),
-                        contentDescription = "关闭",
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SpatialNovelHeroContent(
-    novel: NovelSummaryDto,
-    rawNovel: NovelSummaryDto,
-    settings: PtiloSettings,
-    spotlightContext: DetailSpotlightContext,
-    isWide: Boolean,
-    authorFollowed: Boolean?,
-    followBusy: Boolean,
-    onToggleFollow: () -> Unit,
-    onPreviewCover: () -> Unit,
-    onOpenArtist: () -> Unit,
-    onOpenSeries: ((Long, String) -> Unit)?,
-    onStartReading: () -> Unit,
-    onPinBubble: (() -> Unit)?,
-    onBookmark: () -> Unit,
-    onUpdateSettings: (PtiloSettings) -> Unit,
-    onOpenFileWithProgram: suspend (String?) -> Result<Unit>,
-    onMessage: (String?) -> Unit
-) {
-    val authorInteraction = remember { MutableInteractionSource() }
-    val authorHovered by authorInteraction.collectIsHoveredAsState()
-    val authorAvatarShape = rememberInteractiveRoleMorphShape(
-        role = ExpressiveShapeRole.AVATAR,
-        interactionSource = authorInteraction,
-        groupKey = "spatial_novel_author_avatar",
-        index = 0
-    )
-    val authorArrowShift by animateDpAsState(
-        targetValue = if (authorHovered) 3.dp else 0.dp,
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "spatial_novel_author_arrow"
-    )
-    val bookmarkAnchorAdapter = remember(rawNovel) {
-        IllustSummaryDto(
-            id = rawNovel.id,
-            title = rawNovel.title,
-            authorId = rawNovel.authorId,
-            authorName = rawNovel.authorName,
-            width = 0,
-            height = 0,
-            pageCount = 1,
-            totalBookmarks = rawNovel.totalBookmarks,
-            totalViews = 0,
-            isBookmarked = rawNovel.isBookmarked,
-            isAi = false,
-            isR18 = false,
-            tags = rawNovel.tags,
-            previewUrl = rawNovel.coverUrl,
-            authorAvatarUrl = rawNovel.authorAvatarUrl
+        SpatialNovelCoverPreviewDialog(
+            novel = novel,
+            settings = settings,
+            isPhone = isPhone,
+            onStartReading = {
+                showCoverPreview = false
+                onStartReading(rawNovel)
+            },
+            onDismiss = { showCoverPreview = false }
         )
     }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 顶部主信息 + 右上角自适应内嵌封面（无封面时不占空间）
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            PtiloSelectionContainer(modifier = Modifier.weight(1f)) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = novel.title.ifBlank { "小说 #${novel.id}" },
-                        style = if (isWide) typography.titleLargeEmphasized else typography.titleMediumEmphasized,
-                        color = colorScheme.onSurface,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    if (rawNovel.authorId > 0L) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            itemVerticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                onClick = onOpenArtist,
-                                interactionSource = authorInteraction,
-                                shape = CircleShape,
-                                color = if (authorHovered) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainerHigh
-                            ) {
-                                val isArtistWorkspace = spotlightContext == DetailSpotlightContext.ARTIST_WORKSPACE
-                                val showAuthorAvatar = !isArtistWorkspace && settings.cardShowAuthorAvatar
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                    modifier = Modifier.padding(
-                                        start = if (showAuthorAvatar) 4.dp else 10.dp,
-                                        end = 8.dp,
-                                        top = 4.dp,
-                                        bottom = 4.dp
-                                    )
-                                ) {
-                                    if (showAuthorAvatar) {
-                                        PtiloDisableSelection {
-                                            PtiloAuthorAvatar(
-                                                avatarUrl = rawNovel.authorAvatarUrl,
-                                                authorName = novel.authorName,
-                                                settings = settings,
-                                                size = 24.dp,
-                                                shape = authorAvatarShape
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = novel.authorName.ifBlank { "作者 #${rawNovel.authorId}" },
-                                        style = typography.labelLarge,
-                                        color = colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    PtiloDisableSelection {
-                                        Icon(
-                                            painterResource(Res.drawable.keyboard_arrow_right),
-                                            contentDescription = null,
-                                            tint = if (authorHovered) colorScheme.primary else colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(14.dp).offset(x = authorArrowShift)
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (authorFollowed != null) {
-                                PtiloDisableSelection {
-                                    ToggleButton(
-                                        checked = authorFollowed,
-                                        onCheckedChange = { onToggleFollow() },
-                                        enabled = !followBusy,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                        colors = ToggleButtonDefaults.colors(
-                                            containerColor = colorScheme.primaryContainer,
-                                            contentColor = colorScheme.onPrimaryContainer,
-                                            checkedContainerColor = colorScheme.tertiaryContainer,
-                                            checkedContentColor = colorScheme.onTertiaryContainer
-                                        ),
-                                        shapes = ToggleButtonShapes(
-                                            shape = shapes.medium,
-                                            pressedShape = shapes.small,
-                                            checkedShape = CircleShape
-                                        ),
-                                        modifier = Modifier.height(32.dp)
-                                    ) {
-                                        Text(
-                                            text = if (authorFollowed) "已关注 ✓" else "+ 关注",
-                                            style = typography.labelMedium
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    novel.seriesTitle?.takeIf { it.isNotBlank() }?.let { stitle ->
-                        val seriesId = rawNovel.seriesId
-                        val clickableSeries = seriesId != null && onOpenSeries != null
-                        Surface(
-                            onClick = { if (seriesId != null) onOpenSeries?.invoke(seriesId, stitle) },
-                            enabled = clickableSeries,
-                            shape = CircleShape,
-                            color = colorScheme.tertiaryContainer,
-                            contentColor = colorScheme.onTertiaryContainer
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
-                            ) {
-                                Text(
-                                    text = "系列 · 《$stitle》",
-                                    style = typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (clickableSeries) {
-                                    Icon(
-                                        painterResource(Res.drawable.keyboard_arrow_right),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (novel.textLength > 0) {
-                            DetailMetricPill(
-                                text = "${novel.textLength} 字",
-                                containerColor = colorScheme.secondaryContainer,
-                                contentColor = colorScheme.onSecondaryContainer
-                            )
-                        }
-                        DetailMetricPill(
-                            text = "收藏 ${novel.totalBookmarks}",
-                            containerColor = colorScheme.primaryContainer.copy(alpha = 0.72f),
-                            contentColor = colorScheme.onPrimaryContainer
-                        )
-                        DetailMetricPill(
-                            text = "#${novel.id}",
-                            containerColor = colorScheme.surfaceContainerHigh,
-                            contentColor = colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            // 右上角自适应内嵌封面（小面积占位，点击可看原封面）
-            if (novel.coverUrl.isNotBlank()) {
-                val coverWidth = if (isWide) 96.dp else 78.dp
-                val coverHeight = if (isWide) 132.dp else 108.dp
-                PtiloDisableSelection {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colorScheme.surfaceContainerHighest,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.28f)),
-                        tonalElevation = 2.dp,
-                        modifier = Modifier
-                            .size(width = coverWidth, height = coverHeight)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable(onClick = onPreviewCover)
-                    ) {
-                        PtiloAsyncImage(
-                            url = novel.coverUrl,
-                            settings = settings,
-                            contentDescription = novel.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-            }
-        }
-
-        // 操作区：开始阅读 + 收藏（含画师快跳气泡）+ 挂起为气泡 + 一键翻译 + 外部打开
-        PtiloDisableSelection {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = onStartReading,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f).height(40.dp)
-                ) {
-                    Icon(painterResource(Res.drawable.mobile_text), contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("开始阅读", style = typography.labelLarge, maxLines = 1)
-                }
-
-                PtiloBookmarkArtistAnchor(
-                    illust = bookmarkAnchorAdapter,
-                    settings = settings,
-                    bookmarked = rawNovel.isBookmarked,
-                    sourceKey = "spatial_novel_detail:${rawNovel.id}",
-                    onOpenArtist = if (rawNovel.authorId > 0L) onOpenArtist else null,
-                    placement = BookmarkArtistCuePlacement.ABOVE_CENTER,
-                    compact = true
-                ) { notifyBookmarkTap, heartModifier ->
-                    FilledTonalIconToggleButton(
-                        checked = rawNovel.isBookmarked,
-                        onCheckedChange = {
-                            notifyBookmarkTap()
-                            onBookmark()
-                        },
-                        shapes = IconButtonDefaults.toggleableShapes(),
-                        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                            containerColor = colorScheme.secondaryContainer,
-                            contentColor = colorScheme.onSecondaryContainer,
-                            checkedContainerColor = colorScheme.tertiaryContainer,
-                            checkedContentColor = colorScheme.onTertiaryContainer
-                        ),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            painterResource(if (rawNovel.isBookmarked) Res.drawable.favorite else Res.drawable.favorite_border),
-                            contentDescription = if (rawNovel.isBookmarked) "取消收藏" else "收藏",
-                            modifier = heartModifier.size(18.dp)
-                        )
-                    }
-                }
-
-                if (onPinBubble != null) {
-                    FilledTonalIconButton(
-                        onClick = onPinBubble,
-                        shapes = IconButtonDefaults.shapes(),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = colorScheme.surfaceContainerHigh,
-                            contentColor = colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            painterResource(Res.drawable.open_in_browser),
-                            contentDescription = "挂入阅读气泡栏",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                PtiloTranslateActionSlot()
-
-                DetailExternalOpenMenuButton(
-                    contentLabel = "小说",
-                    pixivUrl = "https://www.pixiv.net/novel/show.php?id=${rawNovel.id}",
-                    savedProgramPath = settings.ptiloExtensions.externalNovelProgram,
-                    onSaveProgramPath = { nextPath ->
-                        onUpdateSettings(
-                            settings.copy(
-                                ptiloExtensions = settings.ptiloExtensions.copy(
-                                    externalNovelProgram = nextPath
-                                )
-                            )
-                        )
-                    },
-                    onOpenFileWithProgram = onOpenFileWithProgram,
-                    onMessage = onMessage
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SpatialAuthorNovelsStrip(
-    authorName: String,
-    novels: List<NovelSummaryDto>,
-    status: InspectorLoadStatus,
-    settings: PtiloSettings,
-    onSelectNovel: (NovelSummaryDto) -> Unit,
-    onOpenArtist: () -> Unit,
-    onRetry: () -> Unit
-) {
-    if (status == InspectorLoadStatus.Ready && novels.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        DetailSectionHeader(
-            title = if (authorName.isNotBlank()) "$authorName 的更多小说" else "作者更多小说",
-            badgeText = if (novels.isNotEmpty()) "${novels.size}" else "…",
-            accentColor = colorScheme.primary,
-            trailingAction = {
-                TextButton(
-                    onClick = onOpenArtist,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    modifier = Modifier.height(26.dp)
-                ) {
-                    Text("主页 ›", style = typography.labelSmall)
-                }
-            }
-        )
-        when {
-            novels.isNotEmpty() -> {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    novels.take(6).forEach { item ->
-                        Surface(
-                            onClick = { onSelectNovel(item) },
-                            shape = shapes.large,
-                            color = colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.16f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (item.coverUrl.isNotBlank()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(width = 38.dp, height = 50.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(colorScheme.surfaceContainerHighest)
-                                    ) {
-                                        PtiloAsyncImage(
-                                            url = item.coverUrl,
-                                            settings = settings,
-                                            contentDescription = item.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        text = item.title.ifBlank { "小说 #${item.id}" },
-                                        style = typography.labelLarge,
-                                        color = colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = buildString {
-                                            if (item.textLength > 0) append("${item.textLength} 字 · ")
-                                            append("收藏 ${item.totalBookmarks}")
-                                            item.seriesTitle?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
-                                        },
-                                        style = typography.labelSmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Icon(
-                                    painterResource(Res.drawable.keyboard_arrow_right),
-                                    contentDescription = null,
-                                    tint = colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            status == InspectorLoadStatus.Loading -> {
-                Text(
-                    text = "正在加载作者更多小说…",
-                    style = typography.bodySmall,
-                    color = colorScheme.onSurfaceVariant
-                )
-            }
-            else -> {
-                TextButton(onClick = onRetry) {
-                    Text("作者小说加载失败 · 重试", style = typography.labelSmall)
-                }
-            }
-        }
-    }
-}
-
-internal class SpatialNovelAuthorState(
-    val followed: Boolean?,
-    val followBusy: Boolean,
-    val novels: List<NovelSummaryDto>,
-    val status: InspectorLoadStatus,
-    val onToggleFollow: () -> Unit,
-    val onRetryNovels: () -> Unit
-)
-
-@Composable
-private fun rememberSpatialNovelAuthorState(
-    novel: NovelSummaryDto,
-    pixivUseCases: PixivUseCases,
-    onMessage: (String?) -> Unit
-): SpatialNovelAuthorState {
-    val scope = rememberCoroutineScope()
-    var followed by remember(novel.authorId) { mutableStateOf<Boolean?>(null) }
-    var followBusy by remember(novel.authorId) { mutableStateOf(false) }
-    var novels by remember(novel.authorId) { mutableStateOf<List<NovelSummaryDto>>(emptyList()) }
-    var status by remember(novel.authorId) { mutableStateOf(InspectorLoadStatus.Loading) }
-    var refresh by remember(novel.authorId) { mutableIntStateOf(0) }
-
-    LaunchedEffect(novel.authorId, novel.id, refresh, pixivUseCases) {
-        if (novel.authorId <= 0L) {
-            status = InspectorLoadStatus.Ready
-            return@LaunchedEffect
-        }
-        status = InspectorLoadStatus.Loading
-        val profile = pixivUseCases.getUserProfile(novel.authorId).data
-        if (profile != null) followed = profile.isFollowed
-        val res = pixivUseCases.getUserNovels(novel.authorId, limit = 12)
-        if (res.ok) novels = res.data?.items.orEmpty().filter { it.id != novel.id }
-        status = if (res.ok) InspectorLoadStatus.Ready else InspectorLoadStatus.Failed
-    }
-
-    return SpatialNovelAuthorState(
-        followed = followed,
-        followBusy = followBusy,
-        novels = novels,
-        status = status,
-        onToggleFollow = {
-            val current = followed ?: return@SpatialNovelAuthorState
-            if (followBusy) return@SpatialNovelAuthorState
-            followBusy = true
-            scope.launch {
-                val res = if (current) pixivUseCases.unfollowUser(novel.authorId) else pixivUseCases.followUser(novel.authorId)
-                if (res.ok) {
-                    followed = !current
-                    onMessage(if (!current) "已关注 ${novel.authorName.ifBlank { "作者" }}" else "已取消关注")
-                } else {
-                    onMessage(res.error?.message ?: "关注操作失败")
-                }
-                followBusy = false
-            }
-        },
-        onRetryNovels = { refresh++ }
-    )
 }
