@@ -42,6 +42,7 @@ import org.nsh07.pomodoro.service.TimerManager
 class TomatoApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        PtiloAndroidCrashGuard.install(this)
 
         org.ptilo.core.domain.AndroidPlatformPaths.init(this)
         org.ptilo.infrastructure.network.PlatformDirectConnectBridge.init(this)
