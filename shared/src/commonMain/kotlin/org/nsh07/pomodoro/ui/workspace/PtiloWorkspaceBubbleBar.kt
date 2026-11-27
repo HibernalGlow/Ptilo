@@ -303,6 +303,7 @@ fun PtiloWorkspaceBubbleBarOverlay(
                                         val overflowSub = when (ws.kind) {
                                             WorkspaceKind.SPECIAL_PANEL -> ws.specialPanelKind?.subtitle ?: "特殊界面"
                                             WorkspaceKind.NOVEL -> "小说 · ${(ws.novelProgress * 100).toInt().coerceIn(0, 100)}%"
+                                            WorkspaceKind.NOVEL_SERIES -> if (ws.novelSeriesChapterCount > 0) "小说系列 · ${ws.novelSeriesChapterCount} 章" else "小说系列"
                                             WorkspaceKind.ARTIST -> "${ws.artworkTabs.size} 个作品"
                                         }
                                         val statusSuffix = when {

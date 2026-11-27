@@ -131,6 +131,11 @@ fun PtiloSidebarWorkspaceBubbles(
                                     if (ws.dormant) append(" · 休眠")
                                     else if (ws.backgroundLoading) append(" · 加载中")
                                 }
+                                WorkspaceKind.NOVEL_SERIES -> buildString {
+                                    append(if (ws.novelSeriesChapterCount > 0) "小说系列 · ${ws.novelSeriesChapterCount} 章" else "小说系列")
+                                    if (ws.dormant) append(" · 休眠")
+                                    else if (ws.backgroundLoading) append(" · 加载中")
+                                }
                                 WorkspaceKind.ARTIST -> buildString {
                                     if (ws.artworkTabs.isNotEmpty()) append("${ws.artworkTabs.size} 作品")
                                     if (ws.dormant) {

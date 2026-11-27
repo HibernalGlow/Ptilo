@@ -210,6 +210,19 @@ internal fun PtiloMainWorkspaceLayer(
                                         )
                                     }
                                 }
+                            } else if (ws.kind == WorkspaceKind.NOVEL_SERIES) {
+                                PtiloNovelSeriesWorkspaceHost(
+                                    workspace = ws,
+                                    manager = manager,
+                                    settings = settings,
+                                    pixivUseCases = pixivUseCases,
+                                    isPhone = isPhone,
+                                    bottomPadding = 16.dp,
+                                    onUpdateSettings = onUpdateSettings,
+                                    onSearchTag = onSearchTag,
+                                    onShowMessage = { if (isForeground) onShowMessage(it) },
+                                    onRequireAuth = onRequireAuth
+                                )
                             } else {
                                 PtiloArtistWorkspaceHost(
                                     workspace = ws,

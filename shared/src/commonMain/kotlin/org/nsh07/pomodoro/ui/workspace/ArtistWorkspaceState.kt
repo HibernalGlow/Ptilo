@@ -41,6 +41,7 @@ enum class WorkspaceWindowMode {
 enum class WorkspaceKind {
     ARTIST,
     NOVEL,
+    NOVEL_SERIES,
     SPECIAL_PANEL
 }
 
@@ -79,6 +80,10 @@ data class ArtistWorkspace(
     val novelAccountId: Long? = null,
     val novelProgress: Float = 0f,
     val novelMarkerPage: Int? = null,
+    val novelSeriesId: Long? = null,
+    val novelSeriesTitle: String = "",
+    val novelSeriesCoverUrl: String = "",
+    val novelSeriesChapterCount: Int = 0,
     val specialPanelKind: SpecialPanelKind? = null,
     val recommendedSeedUsers: List<UserSummaryDto> = emptyList(),
     val recommendedSeedCursor: String? = null,
@@ -102,12 +107,14 @@ data class ArtistWorkspace(
         get() = when (kind) {
             WorkspaceKind.SPECIAL_PANEL -> specialPanelDetail != null
             WorkspaceKind.ARTIST -> activeWork != null || activeNovel != null
+            WorkspaceKind.NOVEL_SERIES -> activeNovel != null
             WorkspaceKind.NOVEL -> false
         }
 
     val displayTitle: String
         get() = when (kind) {
             WorkspaceKind.NOVEL -> novelTitle.ifBlank { if (novelId != null) "小说 #$novelId" else "本地小说" }
+            WorkspaceKind.NOVEL_SERIES -> novelSeriesTitle.ifBlank { if (novelSeriesId != null) "小说系列 #$novelSeriesId" else "小说系列" }
             WorkspaceKind.SPECIAL_PANEL -> specialPanelKind?.title ?: "特殊界面"
             WorkspaceKind.ARTIST -> artistName.ifBlank { "画师 #$artistId" }
         }
@@ -308,6 +315,91 @@ class WorkspaceManager(
         }
         recomputeLruDormancy(protectedId = if (focus) id else selectedWorkspaceId)
         return workspaces.first { it.workspaceId == id }
+    }
+
+    fun openNovelSeries(
+        seriesId: Long,
+        seriesTitle: String = "",
+        coverUrl: String = "",
+        focus: Boolean = true,
+        initialWindowMode: WorkspaceWindowMode? = WorkspaceWindowMode.FLOATING
+    ): ArtistWorkspace {
+        val targetMode = initialWindowMode?.takeIf { it != WorkspaceWindowMode.COLLAPSED } ?: WorkspaceWindowMode.FLOATING
+        val existing = workspaces.firstOrNull {
+            it.kind == WorkspaceKind.NOVEL_SERIES && it.novelSeriesId == seriesId
+        }
+        if (existing != null) {
+            val idx = workspaces.indexOfFirst { it.workspaceId == existing.workspaceId }
+            if (idx >= 0) {
+                val cur = workspaces[idx]
+                workspaces[idx] = cur.copy(
+                    novelSeriesTitle = seriesTitle.ifBlank { cur.novelSeriesTitle },
+                    novelSeriesCoverUrl = coverUrl.ifBlank { cur.novelSeriesCoverUrl },
+                    preferredWindowMode = targetMode
+                )
+            }
+            if (focus) {
+                selectWorkspace(existing.workspaceId, collapseBar = true)
+                return activeWorkspace ?: existing
+            }
+            wakeInBackground(existing.workspaceId)
+            return workspaces.first { it.workspaceId == existing.workspaceId }
+        }
+        val id = "ws-${seq++}"
+        val now = ++tick
+        lastTick = now
+        val created = ArtistWorkspace(
+            workspaceId = id,
+            artistId = 0L,
+            artistName = "",
+            lastUsedAt = now,
+            dormant = false,
+            kind = WorkspaceKind.NOVEL_SERIES,
+            novelSeriesId = seriesId,
+            novelSeriesTitle = seriesTitle,
+            novelSeriesCoverUrl = coverUrl,
+            preferredWindowMode = targetMode
+        )
+        workspaces.add(0, created)
+        if (focus) {
+            recordWorkspaceSelection(id)
+            selectedWorkspaceId = id
+            windowMode = targetMode
+            barState = BubbleBarVisualState.COLLAPSED
+            overflowOpen = false
+        }
+        recomputeLruDormancy(protectedId = if (focus) id else selectedWorkspaceId)
+        return workspaces.first { it.workspaceId == id }
+    }
+
+    fun updateNovelSeriesMeta(
+        workspaceId: String,
+        title: String,
+        coverUrl: String = "",
+        chapterCount: Int = 0,
+        artistId: Long = 0L,
+        artistName: String = ""
+    ) {
+        val idx = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (idx < 0) return
+        val ws = workspaces[idx]
+        if (ws.kind != WorkspaceKind.NOVEL_SERIES) return
+        val nextTitle = title.ifBlank { ws.novelSeriesTitle }
+        val nextCover = coverUrl.ifBlank { ws.novelSeriesCoverUrl }
+        val nextCount = if (chapterCount > 0) chapterCount else ws.novelSeriesChapterCount
+        val nextArtistId = if (artistId > 0L) artistId else ws.artistId
+        val nextArtistName = artistName.ifBlank { ws.artistName }
+        if (ws.novelSeriesTitle != nextTitle || ws.novelSeriesCoverUrl != nextCover ||
+            ws.novelSeriesChapterCount != nextCount || ws.artistId != nextArtistId || ws.artistName != nextArtistName
+        ) {
+            workspaces[idx] = ws.copy(
+                novelSeriesTitle = nextTitle,
+                novelSeriesCoverUrl = nextCover,
+                novelSeriesChapterCount = nextCount,
+                artistId = nextArtistId,
+                artistName = nextArtistName
+            )
+        }
     }
 
     fun openSpecialPanel(
@@ -530,6 +622,12 @@ class WorkspaceManager(
                 if (workId != null) closeArtworkTab(ws.workspaceId, workId)
                 workId != null
             }
+        }
+        WorkspaceKind.NOVEL_SERIES -> {
+            if (ws.activeNovel != null) {
+                closeNovelInWorkspace(ws.workspaceId)
+                true
+            } else false
         }
         WorkspaceKind.NOVEL -> false
     }

@@ -351,7 +351,7 @@ fun PtiloMainScreen(
     val novelNavigation = NovelNavigation(pixivUseCases, activeAccountId, settings, novelFeedStore,
         selectNovel = { novel -> selectedIllust = null; selectedNovel = novel; detailSidebarClosed = false },
         open = { id, page -> val k = selectedNovel?.takeIf { it.id == id }; openNovelWs(id, k?.title.orEmpty(), k?.coverUrl.orEmpty(), page) },
-        author = { id, name -> openArtistWs(id, name) },
+        author = { id, name -> openArtistWs(id, name) }, openNovelSeries = { sid, stitle -> dismissFeedOverlays(); workspaceManager.openNovelSeries(sid, stitle) },
         search = { tag -> navigateToSearch(targetMode = NOVEL_SEARCH_MODE, query = tag) },
         login = { showAuthDialog = true },
         openQuickReviewBubble = { showReviewBubble(it) },

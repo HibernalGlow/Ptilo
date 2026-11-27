@@ -113,6 +113,7 @@ sealed interface FusedBarEntry {
         override val subtitle: String
             get() = when (workspace.kind) {
                 org.nsh07.pomodoro.ui.workspace.WorkspaceKind.NOVEL -> "小说工作区"
+                org.nsh07.pomodoro.ui.workspace.WorkspaceKind.NOVEL_SERIES -> "小说系列"
                 org.nsh07.pomodoro.ui.workspace.WorkspaceKind.SPECIAL_PANEL -> "快捷面板"
                 else -> "画师工作区 · ${workspace.artworkTabs.size} 件作品"
             }

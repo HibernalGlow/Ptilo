@@ -352,6 +352,32 @@ class WorkspaceReturnNavigationTest {
     }
 
     @Test
+    fun novelSeriesOpensAsFloatingBubbleAndClosesLocalDetailBeforeLeaving() {
+        val manager = WorkspaceManager()
+        val seriesWs = manager.openNovelSeries(555L, "测试小说系列")
+        assertEquals(WorkspaceKind.NOVEL_SERIES, seriesWs.kind)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+        assertFocused(manager, seriesWs.workspaceId)
+
+        val chapter = NovelSummaryDto(
+            id = 55501L, title = "第一章", authorId = 42L, authorName = "作者",
+            textLength = 2400, totalBookmarks = 88, isBookmarked = false, tags = emptyList()
+        )
+        manager.openNovelInWorkspace(seriesWs.workspaceId, chapter)
+        assertTrue(manager.activeWorkspace!!.hasOpenLocalDetail)
+
+        // 1. 返回先关闭系列气泡内的章节详情，系列悬浮气泡保持打开
+        manager.navigateBackInWorkspace()
+        assertFocused(manager, seriesWs.workspaceId)
+        assertNull(manager.activeWorkspace?.activeNovel)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+
+        // 2. 再次返回收起回主界面
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.isWorkspaceFocused)
+    }
+
+    @Test
     fun returningWakesDormantOriginAndUpdatesRecency() {
         val origin = ArtistWorkspace("origin", 1L, "原画师", lastUsedAt = 1L, dormant = true)
         val background = (2L..6L).map {
