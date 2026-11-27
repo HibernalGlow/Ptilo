@@ -139,4 +139,20 @@ class PtiloCliTest {
         assertEquals(0, historyRes.statusCode)
         assertTrue(historyRes.stdout.contains("\"ok\": true"))
     }
+
+    @Test
+    fun searchAndPresetRankHelpExposeContentTypeAndSecondaryFilters() {
+        val searchHelp = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("search illustrations --help")
+        assertEquals(0, searchHelp.statusCode)
+        assertTrue(searchHelp.stdout.contains("--type"))
+        assertTrue(searchHelp.stdout.contains("ugoira"))
+        assertTrue(searchHelp.stdout.contains("--target"))
+        assertTrue(searchHelp.stdout.contains("--ratio"))
+
+        val rankHelp = buildPtiloCli { JvmPtiloStorageProvider(tempDir) }.test("preset rank --help")
+        assertEquals(0, rankHelp.statusCode)
+        assertTrue(rankHelp.stdout.contains("--type"))
+        assertTrue(rankHelp.stdout.contains("--filter-keyword"))
+        assertTrue(rankHelp.stdout.contains("--hide-bookmarked"))
+    }
 }

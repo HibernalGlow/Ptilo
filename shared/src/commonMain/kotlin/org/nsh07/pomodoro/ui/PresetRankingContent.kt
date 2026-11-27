@@ -76,6 +76,7 @@ internal fun CollectedPresetWork.toIllustSummary(): IllustSummaryDto = IllustSum
     isR18 = restriction > 0,
     tags = tags,
     previewUrl = thumb,
+    type = type,
     authorAvatarUrl = authorAvatarUrl,
     createDate = publishedDay.orEmpty()
 )
@@ -327,6 +328,8 @@ internal fun PresetRankingFilters(
     change: (PresetRankQuery) -> Unit,
     dates: () -> Unit,
     formula: () -> Unit,
+    secondaryFilterCount: Int = 0,
+    onOpenSecondaryFilter: (() -> Unit)? = null,
     layoutSwitcher: (@Composable () -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
@@ -357,13 +360,38 @@ internal fun PresetRankingFilters(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // 排序胶囊条 + 现有瀑布流/信息流切换器
+        // 排序胶囊条 + 现有瀑布流/信息流切换器 + 结果二次筛选入口
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             layoutSwitcher?.invoke()
+            if (onOpenSecondaryFilter != null) {
+                val active = secondaryFilterCount > 0
+                Surface(
+                    shape = CircleShape,
+                    color = if (active) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh,
+                    border = if (active) BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.55f)) else null,
+                    modifier = Modifier
+                        .height(30.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            haptic.performSegmentTick()
+                            onOpenSecondaryFilter()
+                        }
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (active) "二次筛选 ($secondaryFilterCount)" else "二次筛选",
+                            style = typography.labelSmall,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (active) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
             Row(
                 modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

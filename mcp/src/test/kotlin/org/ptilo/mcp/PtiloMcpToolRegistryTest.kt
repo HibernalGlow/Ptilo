@@ -94,5 +94,9 @@ class PtiloMcpToolRegistryTest {
         assertTrue("list_bookmarks_by_tag" in names)
         assertTrue("rename_bookmark_tag" in names)
         assertTrue("delete_bookmark_tag" in names)
+        assertTrue("preset_rank" in names)
+        val searchSpec = registry.listToolSpecs().first { it.name == "search_illustrations" }
+        assertTrue(searchSpec.cliEquivalent.contains("--type"))
+        assertTrue(searchSpec.cliEquivalent.contains("ugoira"))
     }
 }

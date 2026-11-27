@@ -72,7 +72,8 @@ data class CliPresetRankItem(
     val bookmarks: Long?,
     val views: Long?,
     val score: Double?,
-    val tags: List<String>
+    val tags: List<String>,
+    val type: String = "illust"
 )
 
 @Serializable
@@ -83,7 +84,8 @@ data class CliPresetRankResult(
     val totalCount: Long,
     val measuredCount: Long,
     val totalViews: Long,
-    val rows: List<CliPresetRankItem>
+    val rows: List<CliPresetRankItem>,
+    val filteredCount: Long? = null
 )
 
 class PresetCommand : CliktCommand(name = "preset") {
@@ -294,11 +296,20 @@ class PresetRankCommand : CliktCommand(name = "rank") {
         "view_growth" to PresetRankSort.VIEW_GROWTH,
         "formula" to PresetRankSort.FORMULA
     ).default(PresetRankSort.BOOKMARKS)
+    private val filterKeyword by option("--filter-keyword", help = "二次筛选：标题/作者/标签关键词（不修改预设）")
+    private val contentType by option("--type", "--content-type", help = "二次筛选：作品类别 (all/illust_and_ugoira/illust/ugoira/manga)")
+    private val ai by option("--ai", help = "二次筛选：AI 过滤 (all/exclude_ai/only_ai)")
+    private val r18 by option("--r18", help = "二次筛选：R-18 过滤 (all/safe_only/r18_only)")
+    private val ratio by option("--ratio", help = "二次筛选：画幅 (landscape/portrait/square)")
+    private val resolution by option("--resolution", help = "二次筛选：清晰度 (above_3000/1000_2999/below_1000)")
+    private val minBookmarks by option("--min-bookmarks", help = "二次筛选：最小收藏数").int()
+    private val maxBookmarks by option("--max-bookmarks", help = "二次筛选：最大收藏数").int()
+    private val hideBookmarked by option("--hide-bookmarked", help = "二次筛选：过滤已收藏作品").flag(default = false)
     private val limit by option("--limit", help = "返回条数（1–200）").int().default(50)
     private val offset by option("--offset", help = "偏移量").int().default(0)
     private val format by option("--format", help = "非 --json 模式下的输出格式").choice("text", "csv").default("text")
 
-    override fun help(context: Context) = "查询或导出指定搜索预设的本地采集排行数据"
+    override fun help(context: Context) = "查询或导出指定搜索预设的本地采集排行数据（支持基于已有结果的临时二次筛选）"
 
     override fun run() = runBlocking {
         val services = checkNotNull(runtime.presetCollection)
@@ -310,7 +321,8 @@ class PresetRankCommand : CliktCommand(name = "rank") {
         }
         val accountId = services.accounts.getActiveAccount()?.userId
             ?: fail(ErrorCode.UNAUTHORIZED, "请先登录 Pixiv")
-        val preset = findPresetOrFail(services.settings.load().searchPresets, presetId, queryKeyword) { code, msg ->
+        val settings = services.settings.load()
+        val preset = findPresetOrFail(settings.searchPresets, presetId, queryKeyword) { code, msg ->
             fail(code, msg)
         }
         val parsedFrom = fromDate?.let {
@@ -321,18 +333,47 @@ class PresetRankCommand : CliktCommand(name = "rank") {
         }
         val revision = services.collector.activeRevision(preset)
             ?: fail(ErrorCode.UNAUTHORIZED, "请先登录 Pixiv")
+        val secondaryFilter = LocalRankingSecondaryFilter(
+            keyword = filterKeyword.orEmpty(),
+            contentType = contentType?.let(::parseCliContentType) ?: IllustContentType.IllustAndMangaAndUgoira,
+            aiMode = ai?.let(::parseCliAiMode) ?: ShaftAiMode.All,
+            r18Mode = r18?.let(::parseCliR18Mode) ?: ShaftR18Mode.All,
+            ratioPattern = ratio?.let(::parseCliRatioPattern),
+            resolutionBucket = resolution?.let(::parseCliResolutionBucket),
+            minBookmarks = minBookmarks,
+            maxBookmarks = maxBookmarks,
+            hideBookmarked = hideBookmarked
+        )
+        val safeLimit = limit.coerceIn(1, 200)
+        val safeOffset = offset.coerceAtLeast(0)
         val rankQuery = PresetRankQuery(
             fromDay = parsedFrom,
             toDay = parsedTo,
             sort = sort,
-            limit = limit.coerceIn(1, 200),
-            offset = offset.coerceAtLeast(0)
+            limit = safeLimit,
+            offset = safeOffset
         )
         val totals = services.collector.repository.totals(accountId, revision.id, rankQuery)
-        val rows = services.collector.repository.rank(accountId, revision.id, rankQuery, currentTimeMillis())
+        val now = currentTimeMillis()
+        val (rows, filteredCount) = if (!secondaryFilter.isActive) {
+            services.collector.repository.rank(accountId, revision.id, rankQuery, now) to null
+        } else {
+            val allMatched = mutableListOf<PresetRankRow>()
+            var pageOffset = 0
+            while (pageOffset < totals.count) {
+                val batch = services.collector.repository.rank(
+                    accountId, revision.id, rankQuery.copy(limit = 200, offset = pageOffset), now
+                )
+                if (batch.isEmpty()) break
+                allMatched += batch.filter { secondaryFilter.matches(it.work, settings) }
+                if (batch.size < 200) break
+                pageOffset += batch.size
+            }
+            allMatched.drop(safeOffset).take(safeLimit) to allMatched.size.toLong()
+        }
         val items = rows.mapIndexed { idx, row ->
             CliPresetRankItem(
-                rank = offset + idx + 1,
+                rank = safeOffset + idx + 1,
                 id = row.work.id,
                 title = row.work.title,
                 authorId = row.work.authorId,
@@ -341,7 +382,8 @@ class PresetRankCommand : CliktCommand(name = "rank") {
                 bookmarks = row.work.bookmarks,
                 views = row.work.views,
                 score = row.score,
-                tags = row.work.tags
+                tags = row.work.tags,
+                type = row.work.type
             )
         }
         val result = CliPresetRankResult(
@@ -351,18 +393,25 @@ class PresetRankCommand : CliktCommand(name = "rank") {
             totalCount = totals.count,
             measuredCount = totals.measured,
             totalViews = totals.totalViews,
-            rows = items
+            rows = items,
+            filteredCount = filteredCount
         )
         runtime.emit(PtiloResponse.success(result), CliPresetRankResult.serializer()) {
             if (format == "csv") {
                 exportPresetRankingCsv(rows)
             } else {
-                val header = "${preset.name}（${preset.query}） · 共 ${totals.count} 篇（已测 ${totals.measured} 篇，总浏览 ${totals.totalViews}）"
+                val filterSuffix = filteredCount?.let { " · 二次筛选命中 $it 篇" }.orEmpty()
+                val header = "${preset.name}（${preset.query}） · 共 ${totals.count} 篇（已测 ${totals.measured} 篇，总浏览 ${totals.totalViews}）$filterSuffix"
                 if (items.isEmpty()) "$header\n暂无匹配作品"
                 else buildString {
                     appendLine(header)
                     items.forEach { item ->
-                        appendLine("#${item.rank} [${item.id}] ${item.title} · ${item.author} · 收藏 ${item.bookmarks ?: "—"} · 浏览 ${item.views ?: "—"} · ${item.publishedDay ?: "—"}")
+                        val typeTag = when {
+                            item.type.equals("ugoira", ignoreCase = true) -> " [动图]"
+                            item.type.equals("manga", ignoreCase = true) -> " [漫画]"
+                            else -> ""
+                        }
+                        appendLine("#${item.rank} [${item.id}]$typeTag ${item.title} · ${item.author} · 收藏 ${item.bookmarks ?: "—"} · 浏览 ${item.views ?: "—"} · ${item.publishedDay ?: "—"}")
                     }
                 }.trimEnd()
             }

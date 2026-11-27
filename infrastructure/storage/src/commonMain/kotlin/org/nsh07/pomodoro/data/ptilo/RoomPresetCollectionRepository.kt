@@ -224,7 +224,8 @@ private suspend fun PooledConnection.saveWork(work: CollectedPresetWork, now: Lo
         height = work.height.takeIf { it > 0 } ?: old?.work?.height ?: 0,
         pageCount = work.pageCount.takeIf { it > 1 } ?: old?.work?.pageCount ?: work.pageCount,
         authorAvatarUrl = work.authorAvatarUrl.ifBlank { old?.work?.authorAvatarUrl.orEmpty() },
-        isBookmarked = work.isBookmarked || old?.work?.isBookmarked == true
+        isBookmarked = work.isBookmarked || old?.work?.isBookmarked == true,
+        type = work.type.ifBlank { old?.work?.type?.ifBlank { "illust" } ?: "illust" }
     )
     val complete = work.bookmarks != null && work.views != null
     val observed = if (complete || work.bookmarks != null || work.views != null) now else old?.observedAt
