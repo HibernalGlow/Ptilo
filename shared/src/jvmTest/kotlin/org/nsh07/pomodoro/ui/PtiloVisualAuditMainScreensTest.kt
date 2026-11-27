@@ -421,6 +421,40 @@ class PtiloVisualAuditMainScreensTest {
                 }
             }
 
+            if (platform == "mobile") {
+                runVisualAuditCapture(viewport, platform, "12b_library_bookmarks_device_dark") {
+                    VisualAuditShellHost(
+                        env = env,
+                        viewport = viewport,
+                        activeTab = PtiloTab.LIBRARY,
+                        darkTheme = true,
+                        showBackButton = true,
+                        subPageTitle = "收藏与历史"
+                    ) { t, pad ->
+                        PtiloLibraryPage(
+                            subTab = LibrarySubTab.BOOKMARKS,
+                            bookmarkItems = VisualAuditFixtures.illusts,
+                            historyItems = VisualAuditFixtures.illusts,
+                            selectedId = null,
+                            settings = env.settings,
+                            windowTier = t,
+                            isLoading = false,
+                            error = null,
+                            isLoggedIn = true,
+                            bottomPadding = pad,
+                            accountId = 1L,
+                            pixivUseCases = env.pixivUseCases,
+                            onSelectSubTab = {},
+                            onRefresh = {},
+                            onClearHistory = {},
+                            onOpenLogin = {},
+                            onSelectIllust = {},
+                            onQuickDownload = {}
+                        )
+                    }
+                }
+            }
+
             runVisualAuditCapture(viewport, platform, "13_library_mirror") {
                 VisualAuditHost(env, viewport) {
                     Box(Modifier.fillMaxSize().padding(16.dp)) {
