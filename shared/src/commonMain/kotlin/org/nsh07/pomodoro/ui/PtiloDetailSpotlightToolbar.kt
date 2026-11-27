@@ -436,11 +436,20 @@ internal fun DetailSpotlightQuickToolbar(
         PtiloReverseSearchDialog(illust = illust, settings = settings, onDismiss = { showReverseSearchDialog = false })
     }
     if (showAiEnhanceDialog) {
-        val currentPreviewBitmap = PtiloDesktopImageCache.peek(illust.previewUrl)
+        val pageRes = PtiloArtworkImageManager.getSequenceSnapshot(illust.id)?.pages?.getOrNull(activePageIndex)
+        val originalReady = (pageRes?.originalStatus as? PageOriginalImageStatus.Success)?.bitmap
+        val activeUrl = pageRes?.originalUrl ?: urls.getOrNull(activePageIndex) ?: illust.previewUrl
+        val currentPreviewBitmap = originalReady ?: PtiloDesktopImageCache.peek(activeUrl) ?: PtiloDesktopImageCache.peek(illust.previewUrl)
         PtiloAiEnhanceDialog(
             illust = illust,
             settings = settings,
             previewBitmap = currentPreviewBitmap,
+            pageIndex = activePageIndex,
+            sourceImageUrl = activeUrl,
+            onOpenCompareViewer = {
+                showAiEnhanceDialog = false
+                onOpenViewer()
+            },
             onDismiss = { showAiEnhanceDialog = false }
         )
     }

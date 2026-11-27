@@ -124,6 +124,14 @@ fun PtiloImageViewerOverlay(
             var rotationDeg by remember(illust.id, pageIndex) { mutableFloatStateOf(0f) }
             var isMirrored by remember(illust.id, pageIndex) { mutableStateOf(false) }
             var showChrome by remember(illust.id) { mutableStateOf(true) }
+            val aiEnhancedMap by PtiloAiEnhanceResultStore.results.collectAsState()
+            val activeAiEnhanced = aiEnhancedMap[illust.id to pageIndex]
+            var aiCompareMode by remember(illust.id, pageIndex, activeAiEnhanced?.createdAtMs) {
+                mutableStateOf(PtiloAiCompareMode.SPLIT)
+            }
+            var aiSplitPosition by remember(illust.id, pageIndex, activeAiEnhanced?.createdAtMs) {
+                mutableFloatStateOf(0.5f)
+            }
             var viewportSize by remember { mutableStateOf(IntSize.Zero) }
             val focusRequester = remember { FocusRequester() }
 
@@ -275,7 +283,7 @@ fun PtiloImageViewerOverlay(
                 Box(modifier = Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
                 HorizontalPager(
                     state = pagerState,
-                    userScrollEnabled = (targetScale <= 1.01f && rotationDeg % 360f == 0f),
+                    userScrollEnabled = (targetScale <= 1.01f && rotationDeg % 360f == 0f && !(activeAiEnhanced != null && aiCompareMode == PtiloAiCompareMode.SPLIT)),
                     beyondViewportPageCount = 1,
                     pageSpacing = 16.dp,
                     modifier = Modifier
@@ -369,11 +377,20 @@ fun PtiloImageViewerOverlay(
                                         translationY = offsetY
                                     }
                                 }
+                            val pageAiResult = aiEnhancedMap[illust.id to page]
                             if (isUgoira && ugoiraHandle != null && page == 0) {
                                 PtiloUgoiraCanvas(
                                     handle = ugoiraHandle,
                                     previewUrl = illust.previewUrl,
                                     settings = settings,
+                                    modifier = pageTransformModifier
+                                )
+                            } else if (pageAiResult != null) {
+                                PtiloAiComparePageCanvas(
+                                    page = pageAiResult,
+                                    mode = aiCompareMode,
+                                    splitPosition = aiSplitPosition,
+                                    onSplitPositionChange = { aiSplitPosition = it },
                                     modifier = pageTransformModifier
                                 )
                             } else {
@@ -397,6 +414,23 @@ fun PtiloImageViewerOverlay(
                     isViewerScene = true,
                     modifier = Modifier.fillMaxSize(),
                 )
+                if (activeAiEnhanced != null) {
+                    AnimatedVisibility(
+                        visible = showChrome,
+                        enter = fadeIn(motionScheme.fastEffectsSpec()),
+                        exit = fadeOut(motionScheme.fastEffectsSpec()),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 12.dp, start = 12.dp, end = 12.dp)
+                    ) {
+                        PtiloAiCompareControlPill(
+                            page = activeAiEnhanced,
+                            mode = aiCompareMode,
+                            onSelectMode = { aiCompareMode = it },
+                            onExitCompare = { PtiloAiEnhanceResultStore.clear(illust.id, pageIndex) }
+                        )
+                    }
+                }
                 }
 
                 // 动图播控胶囊：直接内嵌于 Classic 查看器底部栏上方，与所有原版工具按钮共享同一阅读器
@@ -527,6 +561,21 @@ fun PtiloImageViewerOverlay(
                     onDismiss = { showDanmakuConfig = false },
                 )
             }
+            if (showAiEnhanceDialog) {
+                val pageRes = sequence.pages.getOrNull(pageIndex)
+                val readyOriginal = (pageRes?.originalStatus as? PageOriginalImageStatus.Success)?.bitmap
+                val activeUrl = pageRes?.originalUrl ?: pageRes?.thumbnailUrl ?: illust.previewUrl
+                val currentPreviewBitmap = readyOriginal ?: PtiloDesktopImageCache.peek(activeUrl) ?: PtiloDesktopImageCache.peek(illust.previewUrl)
+                PtiloAiEnhanceDialog(
+                    illust = illust,
+                    settings = settings,
+                    previewBitmap = currentPreviewBitmap,
+                    pageIndex = pageIndex,
+                    sourceImageUrl = activeUrl,
+                    onOpenCompareViewer = { showAiEnhanceDialog = false },
+                    onDismiss = { showAiEnhanceDialog = false }
+                )
+            }
         }
 
     if (showUgoiraExportDialog && exportFrames.isNotEmpty()) {
@@ -534,16 +583,6 @@ fun PtiloImageViewerOverlay(
             illust = illust,
             frames = exportFrames,
             onDismiss = { showUgoiraExportDialog = false }
-        )
-    }
-
-    if (showAiEnhanceDialog) {
-        val currentPreviewBitmap = PtiloDesktopImageCache.peek(illust.previewUrl)
-        PtiloAiEnhanceDialog(
-            illust = illust,
-            settings = settings,
-            previewBitmap = currentPreviewBitmap,
-            onDismiss = { showAiEnhanceDialog = false }
         )
     }
 }
