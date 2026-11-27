@@ -49,6 +49,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.detail_dock_center
 import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.view_day
 
@@ -64,12 +65,38 @@ internal fun PtiloFeedLayoutSwitch(
 ) {
     val update = LocalPtiloUpdateFeedLayout.current ?: return
     val updateSettings = onUpdateSettings ?: LocalPtiloUpdateSettings.current
+    val supportsStackLayout = destination == FeedLayoutDestination.QUICK_REVIEW && updateSettings != null
+    val stackModeActive = supportsStackLayout && settings.ptiloExtensions.quickReviewUseStackMode
     FeedLayoutSwitch(
         current = destination.mode(settings),
         settings = settings,
         showLabel = showLabel,
         size = size,
-        onSelect = { update(destination, it) },
+        supportsStackLayout = supportsStackLayout,
+        stackModeActive = stackModeActive,
+        onSelect = { mode ->
+            if (stackModeActive && updateSettings != null) {
+                updateSettings(
+                    settings.copy(
+                        ptiloExtensions = settings.ptiloExtensions.copy(
+                            quickReviewFeedLayout = mode,
+                            quickReviewUseStackMode = false
+                        )
+                    )
+                )
+            } else {
+                update(destination, mode)
+            }
+        },
+        onSelectStackMode = if (supportsStackLayout && updateSettings != null) {
+            { enabled ->
+                updateSettings(
+                    settings.copy(
+                        ptiloExtensions = settings.ptiloExtensions.copy(quickReviewUseStackMode = enabled)
+                    )
+                )
+            }
+        } else null,
         onUpdateSettings = updateSettings
     )
 }
@@ -81,18 +108,47 @@ private fun FeedLayoutSwitch(
     settings: PtiloSettings,
     showLabel: Boolean,
     size: Dp = 44.dp,
+    supportsStackLayout: Boolean = false,
+    stackModeActive: Boolean = false,
     onSelect: (FeedLayoutMode) -> Unit,
+    onSelectStackMode: ((Boolean) -> Unit)? = null,
     onUpdateSettings: ((PtiloSettings) -> Unit)?
 ) {
     var showDensityMenu by remember { mutableStateOf(false) }
-    val target = current.otherLayout()
-    val label = if (target == FeedLayoutMode.SOCIAL) "信息流" else target.displayName
-    val iconRes = if (target == FeedLayoutMode.SOCIAL) Res.drawable.view_day else Res.drawable.grid_view
-    val currentLayout = Modifier.semantics { stateDescription = "当前：${current.displayName}" }
+    val currentLabel = when {
+        stackModeActive -> "卡片栈"
+        current == FeedLayoutMode.SOCIAL -> "信息流"
+        else -> current.displayName
+    }
+    val nextAction: () -> Unit
+    val targetLabel: String
+    val iconRes = when {
+        supportsStackLayout && stackModeActive -> {
+            targetLabel = FeedLayoutMode.MASONRY.displayName
+            nextAction = { onSelect(FeedLayoutMode.MASONRY) }
+            Res.drawable.grid_view
+        }
+        supportsStackLayout && current == FeedLayoutMode.SOCIAL -> {
+            targetLabel = "卡片栈"
+            nextAction = { onSelectStackMode?.invoke(true) }
+            Res.drawable.detail_dock_center
+        }
+        current == FeedLayoutMode.MASONRY -> {
+            targetLabel = "信息流"
+            nextAction = { onSelect(FeedLayoutMode.SOCIAL) }
+            Res.drawable.view_day
+        }
+        else -> {
+            targetLabel = FeedLayoutMode.MASONRY.displayName
+            nextAction = { onSelect(FeedLayoutMode.MASONRY) }
+            Res.drawable.grid_view
+        }
+    }
+    val currentLayout = Modifier.semantics { stateDescription = "当前：$currentLabel" }
     val tip = if (onUpdateSettings != null) {
-        "当前：${current.displayName} · 切换为${target.displayName}（长按调样式与密度）"
+        "当前：$currentLabel · 切换为$targetLabel（长按调样式与参数）"
     } else {
-        "当前：${current.displayName} · 切换为${target.displayName}"
+        "当前：$currentLabel · 切换为$targetLabel"
     }
     val openDensity: (() -> Unit)? = onUpdateSettings?.let { { showDensityMenu = true } }
 
@@ -117,7 +173,7 @@ private fun FeedLayoutSwitch(
                             interactionSource = interactionSource,
                             indication = ripple(),
                             role = Role.Button,
-                            onClick = { onSelect(target) },
+                            onClick = nextAction,
                             onLongClick = openDensity?.let { open ->
                                 {
                                     tooltipState.dismiss()
@@ -132,20 +188,20 @@ private fun FeedLayoutSwitch(
                     ) {
                         Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(label, style = typography.labelLarge, maxLines = 1, softWrap = false)
+                        Text(targetLabel, style = typography.labelLarge, maxLines = 1, softWrap = false)
                     }
                 }
             }
         } else {
             PtiloExpressiveIconAction(
                 icon = iconRes,
-                contentDescription = "切换为${target.displayName}",
+                contentDescription = "切换为$targetLabel",
                 tooltipText = tip,
-                onClick = { onSelect(target) },
+                onClick = nextAction,
                 onLongClick = openDensity,
-                selected = current == FeedLayoutMode.SOCIAL,
-                selectedContainerColor = colorScheme.secondaryContainer,
-                selectedContentColor = colorScheme.onSecondaryContainer,
+                selected = stackModeActive || current == FeedLayoutMode.SOCIAL,
+                selectedContainerColor = if (stackModeActive) colorScheme.tertiaryContainer else colorScheme.secondaryContainer,
+                selectedContentColor = if (stackModeActive) colorScheme.onTertiaryContainer else colorScheme.onSecondaryContainer,
                 size = size,
                 morphGroupKey = "feed_layout_switch",
                 morphIndex = 0,
@@ -158,7 +214,10 @@ private fun FeedLayoutSwitch(
                 expanded = showDensityMenu,
                 currentMode = current,
                 settings = settings,
+                supportsStackLayout = supportsStackLayout,
+                stackModeActive = stackModeActive,
                 onSelectMode = onSelect,
+                onSelectStackMode = onSelectStackMode,
                 onUpdateSettings = onUpdateSettings,
                 onDismiss = { showDensityMenu = false }
             )

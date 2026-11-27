@@ -45,9 +45,10 @@ class StackReviewState<T>(
     var config by mutableStateOf(initialConfig.normalized())
         private set
 
-    /** 当前实际渲染的纵向拖拽位移（像素） */
+    /** 当前实际渲染的纵向拖拽位移（像素）；拖拽态同步跟手，松手后交由弹簧驱动 */
     private val dragAnim = Animatable(0f)
-    val dragOffsetPx: Float get() = dragAnim.value
+    private var liveDragOffsetPx by mutableFloatStateOf(0f)
+    val dragOffsetPx: Float get() = if (phase == ReviewPhase.Dragging) liveDragOffsetPx else dragAnim.value
 
     /** 展开/收起过渡进度（0 = Collapsed，1 = Expanded） */
     private val expandAnim = Animatable(0f)
@@ -132,6 +133,7 @@ class StackReviewState<T>(
     fun onDragStart(): Boolean {
         if (phase != ReviewPhase.Collapsed || items.isEmpty()) return false
         activeAnimationJob?.cancel()
+        liveDragOffsetPx = dragAnim.value
         rawDragAccumulated = dragAnim.value
         phase = ReviewPhase.Dragging
         return true
@@ -140,34 +142,32 @@ class StackReviewState<T>(
     fun onDragDelta(deltaY: Float) {
         if (phase != ReviewPhase.Dragging) return
         rawDragAccumulated += deltaY
-        val damped = StackGeometry.applyRubberBand(
+        liveDragOffsetPx = StackGeometry.applyRubberBand(
             rawDragPx = rawDragAccumulated,
             maxDragPx = metrics.maxDragPx,
             enabled = config.enableRubberBand
         )
-        scope.launch {
-            dragAnim.snapTo(damped)
-        }
     }
 
     fun onDragCancel() {
         if (phase != ReviewPhase.Dragging) return
-        settleToReturn()
+        settleToReturn(startOffset = liveDragOffsetPx)
     }
 
     fun onDragEnd(velocityY: Float) {
         if (phase != ReviewPhase.Dragging) return
+        val currentDistance = liveDragOffsetPx
         val target = StackGeometry.resolveSettleTarget(
-            distancePx = dragAnim.value,
+            distancePx = currentDistance,
             velocityY = velocityY,
             metrics = metrics,
             config = config,
             hasNext = hasNext
         )
         when (target) {
-            SettleTarget.Return -> settleToReturn()
-            SettleTarget.Switch -> settleToSwitch(velocityY)
-            SettleTarget.Expand -> settleToExpand(velocityY)
+            SettleTarget.Return -> settleToReturn(startOffset = currentDistance)
+            SettleTarget.Switch -> settleToSwitch(velocityY, startOffset = currentDistance)
+            SettleTarget.Expand -> settleToExpand(velocityY, startOffset = currentDistance)
         }
     }
 
@@ -256,50 +256,56 @@ class StackReviewState<T>(
         }
     }
 
-    private fun settleToReturn() {
+    private fun settleToReturn(startOffset: Float = dragAnim.value) {
         activeAnimationJob?.cancel()
         phase = ReviewPhase.SettlingReturn
         activeAnimationJob = scope.launch {
+            dragAnim.snapTo(startOffset)
             dragAnim.animateTo(0f, animationSpec = springSpec())
+            liveDragOffsetPx = 0f
             rawDragAccumulated = 0f
             phase = ReviewPhase.Collapsed
         }
     }
 
-    private fun settleToSwitch(initialVelocity: Float) {
+    private fun settleToSwitch(initialVelocity: Float, startOffset: Float = dragAnim.value) {
         activeAnimationJob?.cancel()
         phase = ReviewPhase.SettlingSwitch
         val leavingItem = currentItem
         activeAnimationJob = scope.launch {
-            val exitDistance = (metrics.viewportHeightPx * 0.72f).coerceAtLeast(metrics.maxDragPx * 1.15f)
+            dragAnim.snapTo(startOffset)
+            val exitDistance = (metrics.cardHeightPx + 140f).coerceAtLeast(metrics.maxDragPx * 1.25f)
             dragAnim.animateTo(
                 targetValue = exitDistance,
                 initialVelocity = initialVelocity.coerceAtLeast(0f),
-                animationSpec = springSpec()
+                animationSpec = springSpec(dampingBoost = 0.06f)
             )
             commitCurrentToHistoryAndAdvance(leavingItem)
             dragAnim.snapTo(0f)
+            liveDragOffsetPx = 0f
             rawDragAccumulated = 0f
             phase = ReviewPhase.Collapsed
         }
     }
 
-    private fun settleToExpand(initialVelocity: Float) {
+    private fun settleToExpand(initialVelocity: Float, startOffset: Float = dragAnim.value) {
         activeAnimationJob?.cancel()
         phase = ReviewPhase.SettlingExpand
         val leavingItem = currentItem
         activeAnimationJob = scope.launch {
-            val exitDistance = (metrics.viewportHeightPx * 0.80f).coerceAtLeast(metrics.maxDragPx * 1.2f)
+            dragAnim.snapTo(startOffset)
+            val exitDistance = (metrics.cardHeightPx + 140f).coerceAtLeast(metrics.maxDragPx * 1.25f)
             dragAnim.animateTo(
                 targetValue = exitDistance,
                 initialVelocity = initialVelocity.coerceAtLeast(0f),
-                animationSpec = springSpec()
+                animationSpec = springSpec(dampingBoost = 0.06f)
             )
             commitCurrentToHistoryAndAdvance(leavingItem)
             dragAnim.snapTo(0f)
+            liveDragOffsetPx = 0f
             rawDragAccumulated = 0f
-            expandAnim.snapTo(0.82f)
-            expandAnim.animateTo(1f, animationSpec = springSpec(dampingBoost = 0.04f))
+            expandAnim.snapTo(0.2f)
+            expandAnim.animateTo(1f, animationSpec = springSpec(dampingBoost = 0.06f))
             phase = ReviewPhase.Expanded
         }
     }

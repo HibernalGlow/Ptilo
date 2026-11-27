@@ -115,8 +115,28 @@ internal object StackGeometry {
         return (relativeIndex - 1) * (expandedCardHeightPx + spacingPx)
     }
 
+    private fun collapsedAlpha(relativeIndex: Int): Float = when (relativeIndex) {
+        0 -> 1f
+        1 -> 0.92f
+        2 -> 0.72f
+        3 -> 0.48f
+        else -> 0.25f
+    }
+
+    private fun collapsedScale(relativeIndex: Int): Float =
+        (1f - relativeIndex * 0.045f).coerceAtLeast(0.84f)
+
+    private fun collapsedRotation(relativeIndex: Int, enableRotation: Boolean): Float {
+        if (!enableRotation || relativeIndex <= 0) return 0f
+        return if (relativeIndex % 2 == 1) -1.2f else 1.0f
+    }
+
+    private fun collapsedElevation(relativeIndex: Int): Float =
+        if (relativeIndex <= 0) 8f else (7f - relativeIndex * 1.8f).coerceAtLeast(1.5f)
+
     /**
      * 计算第 relativeIndex 张卡片（0 = 当前卡 A，1 = B，2 = C...）在当前拖拽状态下的视觉几何。
+     * 所有状态保持统一 24dp 圆角，避免切卡/展开过程中出现矩形与圆角的突兀跳变。
      */
     fun computeCardGeometry(
         relativeIndex: Int,
@@ -124,56 +144,92 @@ internal object StackGeometry {
         progress: Float,
         metrics: StackMetrics,
         config: StackReviewConfig,
-        density: Float
+        density: Float,
+        phase: ReviewPhase = ReviewPhase.Collapsed,
     ): CardGeometry {
         val normalized = config.normalized()
         val p = progress.coerceIn(0f, 1f)
-        val q = smoothstep(normalized.expandSmoothstepStart, 1.0f, p)
         val peekPx = normalized.peekDistanceDp * density
         val spacingPx = normalized.expandedCardSpacingDp * density
         val expandedCardH = metrics.viewportHeightPx * normalized.expandedCardHeightFraction
+        val unifiedCornerDp = 24f
 
-        if (relativeIndex == 0) {
-            val rotation = if (normalized.enableRotation) {
-                lerp(0f, 3.2f, p)
-            } else 0f
+        if (phase == ReviewPhase.SettlingSwitch) {
+            val exitDistance = (metrics.cardHeightPx + 64f * density).coerceAtLeast(metrics.maxDragPx * 1.15f)
+            val switchT = (dragDistancePx / exitDistance).coerceIn(0f, 1f)
+            val eased = smoothstep(0f, 1f, switchT)
+            if (relativeIndex == 0) {
+                val rotation = if (normalized.enableRotation) lerp(0f, 3.6f, eased) else 0f
+                return CardGeometry(
+                    offsetY = dragDistancePx,
+                    scale = lerp(1f, 0.92f, eased),
+                    alpha = lerp(1f, 0f, smoothstep(0.22f, 0.96f, switchT)),
+                    rotationZ = rotation,
+                    elevationDp = lerp(8f, 12f, eased),
+                    cornerRadiusDp = unifiedCornerDp,
+                )
+            }
+            val nextIdx = (relativeIndex - 1).coerceAtLeast(0)
             return CardGeometry(
-                offsetY = dragDistancePx,
-                scale = lerp(1f, 0.94f, p),
-                alpha = lerp(1f, 0.72f, smoothstep(0.55f, 1f, p)),
-                rotationZ = rotation,
-                elevationDp = lerp(10f, 14f, p),
-                cornerRadiusDp = lerp(28f, 24f, p),
+                offsetY = lerp(
+                    collapsedOffsetY(relativeIndex, peekPx, normalized.peekDecayRatio),
+                    collapsedOffsetY(nextIdx, peekPx, normalized.peekDecayRatio),
+                    eased
+                ),
+                scale = lerp(collapsedScale(relativeIndex), collapsedScale(nextIdx), eased),
+                alpha = lerp(collapsedAlpha(relativeIndex), collapsedAlpha(nextIdx), eased),
+                rotationZ = lerp(
+                    collapsedRotation(relativeIndex, normalized.enableRotation),
+                    collapsedRotation(nextIdx, normalized.enableRotation),
+                    eased
+                ),
+                elevationDp = lerp(collapsedElevation(relativeIndex), collapsedElevation(nextIdx), eased),
+                cornerRadiusDp = unifiedCornerDp,
             )
         }
 
-        val yCollapsed = collapsedOffsetY(relativeIndex, peekPx, normalized.peekDecayRatio)
-        val yExpanded = expandedOffsetY(relativeIndex, expandedCardH, spacingPx)
-        // 早期拖动手感：B 随拖拽略微上浮迎接用户，后期平滑插值到展开位置
-        val revealLift = if (relativeIndex == 1) -peekPx * 0.45f * smoothstep(0f, 0.35f, p) * (1f - q) else 0f
-        val y = lerp(yCollapsed + revealLift, yExpanded, q)
-
-        val collapsedScale = (1f - relativeIndex * 0.045f).coerceAtLeast(0.84f)
-        val targetScale = lerp(collapsedScale, 1f, smoothstep(0.05f, 0.85f, p))
-
-        val collapsedAlpha = when (relativeIndex) {
-            1 -> 0.92f
-            2 -> 0.72f
-            3 -> 0.48f
-            else -> 0.25f
-        }
-        val targetAlpha = lerp(collapsedAlpha, 1f, smoothstep(0.08f, 0.78f, p))
-
-        val collapsedRot = if (normalized.enableRotation) {
-            when (relativeIndex % 2) {
-                1 -> -1.2f
-                else -> 1.0f
+        val q = smoothstep(normalized.expandSmoothstepStart, 1.0f, p)
+        if (relativeIndex == 0) {
+            val rotation = if (normalized.enableRotation) lerp(0f, 3.0f, p) else 0f
+            val fadeAlpha = if (phase == ReviewPhase.SettlingExpand) {
+                val exitDistance = (metrics.cardHeightPx + 64f * density).coerceAtLeast(metrics.maxDragPx * 1.15f)
+                lerp(1f, 0f, smoothstep(0.20f, 0.92f, (dragDistancePx / exitDistance).coerceIn(0f, 1f)))
+            } else {
+                lerp(1f, 0.68f, smoothstep(0.58f, 1f, p))
             }
-        } else 0f
-        val targetRot = lerp(collapsedRot, 0f, smoothstep(0.10f, 0.75f, p))
+            return CardGeometry(
+                offsetY = dragDistancePx,
+                scale = lerp(1f, 0.94f, p),
+                alpha = fadeAlpha,
+                rotationZ = rotation,
+                elevationDp = lerp(8f, 13f, p),
+                cornerRadiusDp = unifiedCornerDp,
+            )
+        }
 
-        val elevation = lerp((8f - relativeIndex * 2f).coerceAtLeast(1f), 4f, q)
-        val corner = lerp(26f, 22f, q)
+        val nextIdx = (relativeIndex - 1).coerceAtLeast(0)
+        val switchPreviewT = smoothstep(0f, normalized.switchThresholdFraction.coerceAtLeast(0.12f), p)
+        val yCollapsed = collapsedOffsetY(relativeIndex, peekPx, normalized.peekDecayRatio)
+        val yPromoted = collapsedOffsetY(nextIdx, peekPx, normalized.peekDecayRatio)
+        val yStepped = lerp(yCollapsed, yPromoted, switchPreviewT * 0.85f)
+        val yExpanded = expandedOffsetY(relativeIndex, expandedCardH, spacingPx)
+        val y = lerp(yStepped, yExpanded, q)
+
+        val steppedScale = lerp(collapsedScale(relativeIndex), collapsedScale(nextIdx), switchPreviewT * 0.85f)
+        val targetScale = lerp(steppedScale, 1f, q)
+
+        val steppedAlpha = lerp(collapsedAlpha(relativeIndex), collapsedAlpha(nextIdx), switchPreviewT * 0.85f)
+        val targetAlpha = lerp(steppedAlpha, 1f, q)
+
+        val steppedRot = lerp(
+            collapsedRotation(relativeIndex, normalized.enableRotation),
+            collapsedRotation(nextIdx, normalized.enableRotation),
+            switchPreviewT * 0.85f
+        )
+        val targetRot = lerp(steppedRot, 0f, q)
+
+        val steppedElev = lerp(collapsedElevation(relativeIndex), collapsedElevation(nextIdx), switchPreviewT * 0.85f)
+        val elevation = lerp(steppedElev, 4f, q)
 
         return CardGeometry(
             offsetY = y,
@@ -181,7 +237,7 @@ internal object StackGeometry {
             alpha = targetAlpha,
             rotationZ = targetRot,
             elevationDp = elevation,
-            cornerRadiusDp = corner,
+            cornerRadiusDp = unifiedCornerDp,
         )
     }
 }

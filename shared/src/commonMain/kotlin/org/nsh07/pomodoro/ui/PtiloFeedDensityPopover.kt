@@ -35,6 +35,7 @@ import org.ptilo.core.domain.CardAspectMode
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
+import org.ptilo.core.domain.StackReviewSettings
 import kotlin.math.roundToInt
 
 internal const val WATERFALL_MIN_WIDTH_MIN = 140
@@ -54,6 +55,12 @@ private enum class SocialDensityArrangement(val label: String) {
     SINGLE("单列"),
     DOUBLE("双列"),
     MERGED("合并"),
+}
+
+private enum class FeedDensityLayoutOption(val label: String) {
+    MASONRY("瀑布流"),
+    SOCIAL("信息流"),
+    STACK("卡片栈"),
 }
 
 private fun PtiloSettings.currentSocialArrangement(): SocialDensityArrangement = when {
@@ -90,7 +97,10 @@ internal fun PtiloFeedDensityPopover(
     expanded: Boolean,
     currentMode: FeedLayoutMode,
     settings: PtiloSettings,
+    supportsStackLayout: Boolean = false,
+    stackModeActive: Boolean = false,
     onSelectMode: (FeedLayoutMode) -> Unit,
+    onSelectStackMode: ((Boolean) -> Unit)? = null,
     onUpdateSettings: (PtiloSettings) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -106,7 +116,10 @@ internal fun PtiloFeedDensityPopover(
         PtiloFeedDensityPanelContent(
             currentMode = currentMode,
             settings = settings,
+            supportsStackLayout = supportsStackLayout,
+            stackModeActive = stackModeActive,
             onSelectMode = onSelectMode,
+            onSelectStackMode = onSelectStackMode,
             onUpdateSettings = onUpdateSettings
         )
     }
@@ -117,7 +130,10 @@ internal fun PtiloFeedDensityPopover(
 internal fun PtiloFeedDensityPanelContent(
     currentMode: FeedLayoutMode,
     settings: PtiloSettings,
+    supportsStackLayout: Boolean = false,
+    stackModeActive: Boolean = false,
     onSelectMode: (FeedLayoutMode) -> Unit,
+    onSelectStackMode: ((Boolean) -> Unit)? = null,
     onUpdateSettings: (PtiloSettings) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -129,6 +145,17 @@ internal fun PtiloFeedDensityPanelContent(
         SOCIAL_MULTI_COLUMN_THRESHOLD_MAX
     )
     val socialArrangement = settings.currentSocialArrangement()
+    val stackConfig = settings.ptiloExtensions.stackReview.normalized()
+    val layoutOptions = if (supportsStackLayout) {
+        FeedDensityLayoutOption.entries
+    } else {
+        listOf(FeedDensityLayoutOption.MASONRY, FeedDensityLayoutOption.SOCIAL)
+    }
+    val selectedOption = when {
+        supportsStackLayout && stackModeActive -> FeedDensityLayoutOption.STACK
+        currentMode == FeedLayoutMode.SOCIAL -> FeedDensityLayoutOption.SOCIAL
+        else -> FeedDensityLayoutOption.MASONRY
+    }
 
     Column(
         modifier = modifier
@@ -163,7 +190,12 @@ internal fun PtiloFeedDensityPanelContent(
                                 socialMultiColumnThresholdDp = SOCIAL_MULTI_COLUMN_THRESHOLD_DEFAULT,
                                 socialPostColumnMode = SocialPostColumnMode.SINGLE,
                                 mergeSingleImagePosts = false
-                            )
+                            ),
+                            ptiloExtensions = if (supportsStackLayout) {
+                                settings.ptiloExtensions.copy(stackReview = StackReviewSettings())
+                            } else {
+                                settings.ptiloExtensions
+                            }
                         )
                     )
                 },
@@ -175,10 +207,16 @@ internal fun PtiloFeedDensityPanelContent(
         }
 
         PtiloConnectedTabGroup(
-            items = FeedLayoutMode.entries,
-            selectedItem = currentMode,
-            label = { mode -> if (mode == FeedLayoutMode.SOCIAL) "信息流" else mode.displayName },
-            onSelect = onSelectMode,
+            items = layoutOptions,
+            selectedItem = selectedOption,
+            label = { it.label },
+            onSelect = { option ->
+                when (option) {
+                    FeedDensityLayoutOption.MASONRY -> onSelectMode(FeedLayoutMode.MASONRY)
+                    FeedDensityLayoutOption.SOCIAL -> onSelectMode(FeedLayoutMode.SOCIAL)
+                    FeedDensityLayoutOption.STACK -> onSelectStackMode?.invoke(true)
+                }
+            },
             fillWidth = true,
             compact = true,
             wrapWhenNarrow = true,
@@ -187,7 +225,7 @@ internal fun PtiloFeedDensityPanelContent(
 
         DensitySectionCard(
             title = "瀑布流样式与密度",
-            active = currentMode == FeedLayoutMode.MASONRY
+            active = !stackModeActive && currentMode == FeedLayoutMode.MASONRY
         ) {
             DensitySliderRow(
                 label = "卡片列宽",
@@ -226,43 +264,25 @@ internal fun PtiloFeedDensityPanelContent(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-                    .toggleable(
-                        value = settings.feedPresentation.masonryMultiImageCarousel,
-                        role = Role.Switch,
-                        onValueChange = { enabled ->
-                            onUpdateSettings(
-                                settings.copy(
-                                    feedPresentation = settings.feedPresentation.copy(
-                                        masonryMultiImageCarousel = enabled
-                                    )
-                                )
+            DensitySwitchRow(
+                title = "多图轮播预览",
+                subtitle = "多图作品使用 Expressive 轮播展示",
+                checked = settings.feedPresentation.masonryMultiImageCarousel,
+                onCheckedChange = { enabled ->
+                    onUpdateSettings(
+                        settings.copy(
+                            feedPresentation = settings.feedPresentation.copy(
+                                masonryMultiImageCarousel = enabled
                             )
-                        }
-                    ),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("多图轮播预览", style = typography.bodySmall, color = colorScheme.onSurface)
-                    Text(
-                        "多图作品使用 Expressive 轮播展示",
-                        style = typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        )
                     )
                 }
-                Switch(checked = settings.feedPresentation.masonryMultiImageCarousel, onCheckedChange = null)
-            }
+            )
         }
 
         DensitySectionCard(
             title = "信息流密度",
-            active = currentMode == FeedLayoutMode.SOCIAL
+            active = !stackModeActive && currentMode == FeedLayoutMode.SOCIAL
         ) {
             DensitySliderRow(
                 label = "帖子列宽",
@@ -320,6 +340,103 @@ internal fun PtiloFeedDensityPanelContent(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+
+        if (supportsStackLayout) {
+            fun updateStack(transform: (StackReviewSettings) -> StackReviewSettings) {
+                onUpdateSettings(
+                    settings.copy(
+                        ptiloExtensions = settings.ptiloExtensions.copy(
+                            stackReview = transform(stackConfig).normalized()
+                        )
+                    )
+                )
+            }
+            DensitySectionCard(
+                title = "卡片栈手势与动效",
+                active = stackModeActive
+            ) {
+                DensitySliderRow(
+                    label = "下拉切卡阈值",
+                    valueText = "${(stackConfig.switchThresholdFraction * 100).roundToInt()}%",
+                    value = stackConfig.switchThresholdFraction,
+                    valueRange = 0.10f..0.45f,
+                    onValueChange = { next -> updateStack { it.copy(switchThresholdFraction = next) } }
+                )
+                DensitySliderRow(
+                    label = "深拉展开阈值",
+                    valueText = "${(stackConfig.expandThresholdFraction * 100).roundToInt()}%",
+                    value = stackConfig.expandThresholdFraction,
+                    valueRange = (stackConfig.switchThresholdFraction + 0.15f).coerceAtMost(0.85f)..0.90f,
+                    onValueChange = { next -> updateStack { it.copy(expandThresholdFraction = next) } }
+                )
+                DensitySliderRow(
+                    label = "下层露边距离",
+                    valueText = "${stackConfig.peekDistanceDp.roundToInt()} dp",
+                    value = stackConfig.peekDistanceDp,
+                    valueRange = 6f..24f,
+                    onValueChange = { next -> updateStack { it.copy(peekDistanceDp = next) } }
+                )
+                DensitySliderRow(
+                    label = "弹簧刚度",
+                    valueText = "${stackConfig.springStiffness.roundToInt()}",
+                    value = stackConfig.springStiffness,
+                    valueRange = 180f..700f,
+                    onValueChange = { next -> updateStack { it.copy(springStiffness = next) } }
+                )
+                DensitySliderRow(
+                    label = "弹簧阻尼",
+                    valueText = "${(stackConfig.springDampingRatio * 100).roundToInt()}%",
+                    value = stackConfig.springDampingRatio,
+                    valueRange = 0.65f..1.0f,
+                    onValueChange = { next -> updateStack { it.copy(springDampingRatio = next) } }
+                )
+                DensitySwitchRow(
+                    title = "拖拽微倾旋转",
+                    subtitle = "拖动与叠卡时保留轻微角度层次",
+                    checked = stackConfig.enableRotation,
+                    onCheckedChange = { enabled -> updateStack { it.copy(enableRotation = enabled) } }
+                )
+                DensitySwitchRow(
+                    title = "橡皮筋阻尼",
+                    subtitle = "反向拉动与过拉时柔和减速回弹",
+                    checked = stackConfig.enableRubberBand,
+                    onCheckedChange = { enabled -> updateStack { it.copy(enableRubberBand = enabled) } }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DensitySwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            ),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, style = typography.bodySmall, color = colorScheme.onSurface)
+            Text(
+                subtitle,
+                style = typography.labelSmall,
+                color = colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

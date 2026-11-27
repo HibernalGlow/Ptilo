@@ -174,4 +174,63 @@ class StackReviewEngineTest {
         assertEquals("C", state.currentItem?.id)
         assertFalse(state.hasNext)
     }
+
+    @Test
+    fun switchGeometryKeepsUnifiedCornerRadiusAndSeamlessPromotion() {
+        val config = StackReviewConfig()
+        val metrics = StackGeometry.computeMetrics(1000f, 700f, config)
+        val density = 2f
+        val fullExit = (metrics.cardHeightPx + 64f * density).coerceAtLeast(metrics.maxDragPx * 1.15f)
+
+        val leavingAtEnd = StackGeometry.computeCardGeometry(
+            relativeIndex = 0,
+            dragDistancePx = fullExit,
+            progress = 1f,
+            metrics = metrics,
+            config = config,
+            density = density,
+            phase = ReviewPhase.SettlingSwitch
+        )
+        val promotedB = StackGeometry.computeCardGeometry(
+            relativeIndex = 1,
+            dragDistancePx = fullExit,
+            progress = 1f,
+            metrics = metrics,
+            config = config,
+            density = density,
+            phase = ReviewPhase.SettlingSwitch
+        )
+        val promotedC = StackGeometry.computeCardGeometry(
+            relativeIndex = 2,
+            dragDistancePx = fullExit,
+            progress = 1f,
+            metrics = metrics,
+            config = config,
+            density = density,
+            phase = ReviewPhase.SettlingSwitch
+        )
+        val restingB = StackGeometry.computeCardGeometry(
+            relativeIndex = 1,
+            dragDistancePx = 0f,
+            progress = 0f,
+            metrics = metrics,
+            config = config,
+            density = density,
+            phase = ReviewPhase.Collapsed
+        )
+
+        assertEquals(24f, leavingAtEnd.cornerRadiusDp, 0.01f)
+        assertEquals(24f, promotedB.cornerRadiusDp, 0.01f)
+        assertEquals(24f, promotedC.cornerRadiusDp, 0.01f)
+        assertEquals(24f, restingB.cornerRadiusDp, 0.01f)
+
+        assertEquals(0f, leavingAtEnd.alpha, 0.01f)
+        assertEquals(0f, promotedB.offsetY, 0.01f)
+        assertEquals(1f, promotedB.scale, 0.01f)
+        assertEquals(1f, promotedB.alpha, 0.01f)
+        assertEquals(0f, promotedB.rotationZ, 0.01f)
+        assertEquals(restingB.offsetY, promotedC.offsetY, 0.01f)
+        assertEquals(restingB.scale, promotedC.scale, 0.01f)
+        assertEquals(restingB.alpha, promotedC.alpha, 0.01f)
+    }
 }
