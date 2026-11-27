@@ -412,7 +412,7 @@ object SpatialAdaptiveEngine {
             inset = baseInset
         )
         val initialMediaH = if (isMultiPage) {
-            min(baseTopReserve, (safeW * 0.80f / ratioClamped.coerceIn(0.45f, 2.2f)).coerceIn(220f, baseTopReserve))
+            min(baseTopReserve, (safeW * 0.80f / ratioClamped.coerceIn(0.45f, 2.2f)).coerceIn(min(220f, baseTopReserve), baseTopReserve))
         } else {
             baseFit.height
         }

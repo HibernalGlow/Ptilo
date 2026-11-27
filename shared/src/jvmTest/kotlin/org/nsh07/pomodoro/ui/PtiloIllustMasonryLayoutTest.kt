@@ -6,6 +6,7 @@ import org.ptilo.core.domain.CardAspectMode
 import org.ptilo.core.domain.PtiloSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PtiloIllustMasonryLayoutTest {
@@ -101,5 +102,28 @@ class PtiloIllustMasonryLayoutTest {
                 assertEquals(row.imageHeight.value, h, 0.5f)
             }
         }
+    }
+
+    @Test
+    fun `masonry carousel metrics stay valid below 112dp and degrade cleanly below 64dp`() {
+        val zero = resolveMasonryCarouselMetrics(0.dp)
+        assertFalse(zero.useCarousel)
+        assertTrue(zero.preferredItemWidth >= 1.dp)
+
+        val ultraNarrow = resolveMasonryCarouselMetrics(48.dp)
+        assertFalse(ultraNarrow.useCarousel)
+
+        // Exact crash width observed on 1200x2670 @ 520dpi (326px / 3.25 = 100.30769dp)
+        val narrow100 = resolveMasonryCarouselMetrics((326f / 3.25f).dp)
+        assertTrue(narrow100.useCarousel)
+        assertTrue(narrow100.preferredItemWidth <= (326f / 3.25f).dp)
+        assertTrue(narrow100.preferredItemWidth > 0.dp)
+        assertTrue(narrow100.minSmallItemWidth <= narrow100.maxSmallItemWidth)
+
+        val standard = resolveMasonryCarouselMetrics(180.dp)
+        assertTrue(standard.useCarousel)
+        assertEquals(180.dp * 0.84f, standard.preferredItemWidth)
+        assertEquals(18.dp, standard.minSmallItemWidth)
+        assertEquals(40.dp, standard.maxSmallItemWidth)
     }
 }

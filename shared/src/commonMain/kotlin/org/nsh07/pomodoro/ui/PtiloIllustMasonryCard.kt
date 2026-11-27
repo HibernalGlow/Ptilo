@@ -238,7 +238,9 @@ internal fun PtiloIllustMasonryCard(
                 // 保障图片中央最小净空安全距离（不受任何文字与按钮遮挡）
                 val minSafeClearance = maxOf(MASONRY_CARD_MIN_SAFE_CLEARANCE, containerHeight * 0.35f)
                 // 底部浮层最大高度预算，严格避免遮罩漫延到画面上半部
-                val maxOverlayHeight = (containerHeight - topReservedHeight - minSafeClearance).coerceIn(36.dp, containerHeight * 0.50f)
+                val maxOverlayUpper = (containerHeight * 0.50f).coerceAtLeast(1.dp)
+                val maxOverlayHeight = (containerHeight - topReservedHeight - minSafeClearance)
+                    .coerceIn(minOf(36.dp, maxOverlayUpper), maxOverlayUpper)
 
                 if (useMultiCarousel) {
                     PtiloMasonryMediaCarousel(
@@ -594,9 +596,43 @@ private fun PtiloCardQuickActions(
     }
 }
 
+internal data class MasonryCarouselMetrics(
+    val useCarousel: Boolean,
+    val preferredItemWidth: Dp,
+    val itemSpacing: Dp,
+    val minSmallItemWidth: Dp,
+    val maxSmallItemWidth: Dp
+)
+
+internal fun resolveMasonryCarouselMetrics(maxWidth: Dp): MasonryCarouselMetrics {
+    if (!maxWidth.value.isFinite() || maxWidth < 64.dp) {
+        return MasonryCarouselMetrics(
+            useCarousel = false,
+            preferredItemWidth = maxWidth.coerceAtLeast(1.dp),
+            itemSpacing = 4.dp,
+            minSmallItemWidth = 12.dp,
+            maxSmallItemWidth = 24.dp
+        )
+    }
+    // 窄卡（例如 Bento 单行多图 100.dp 左右）下界不能大于 maxWidth，避免 coerceIn 抛空区间异常
+    val minPreferred = minOf(112.dp, maxWidth * 0.80f)
+    val preferredWidth = (maxWidth * 0.84f).coerceIn(minPreferred, maxWidth)
+    val itemSpacing = if (maxWidth < 96.dp) 4.dp else 6.dp
+    val minSmall = minOf(18.dp, (maxWidth * 0.16f).coerceAtLeast(4.dp))
+    val maxSmall = maxOf(minSmall, minOf(40.dp, maxWidth * 0.32f))
+    return MasonryCarouselMetrics(
+        useCarousel = true,
+        preferredItemWidth = preferredWidth,
+        itemSpacing = itemSpacing,
+        minSmallItemWidth = minSmall,
+        maxSmallItemWidth = maxSmall
+    )
+}
+
 /**
  * 瀑布流多图 Material 3 Expressive 轮播组件：
  * - 采用官方 [HorizontalMultiBrowseCarousel] + [maskClip]，主图占据约 84% 卡片宽度，下一张自然露边；
+ * - 窄宽（< 64dp）自动退化为静态首图封面，64..112dp 按可用宽度等比收敛，杜绝窄卡越界异常；
  * - 点击任意页面直接进入详情对应页码；长按继续透传卡片多选/快捷菜单行为；
  * - 仅首图挂载共享元素键，保证从封面点开时延续缩放过渡动画。
  */
@@ -629,16 +665,46 @@ internal fun PtiloMasonryMediaCarousel(
     val itemShape = RoundedCornerShape(itemCornerRadius.coerceIn(6.dp, 24.dp))
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val preferredWidth = (maxWidth * 0.84f).coerceIn(112.dp, maxWidth)
+        val metrics = resolveMasonryCarouselMetrics(maxWidth)
+        if (!metrics.useCarousel) {
+            LaunchedEffect(illust.id) { onCurrentPageChange(0) }
+            val pageDesc = "${illust.title}，共 ${urls.size} 张"
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(itemShape)
+                    .background(colorScheme.surfaceContainerHigh)
+                    .testTag("masonry_carousel_fallback_${illust.id}")
+                    .semantics { contentDescription = pageDesc }
+                    .combinedClickable(
+                        role = Role.Button,
+                        onClickLabel = "查看第 1 张",
+                        onClick = { onSelectPage(0) },
+                        onLongClick = onLongClick
+                    )
+            ) {
+                PtiloAsyncImage(
+                    url = urls.first(),
+                    settings = settings,
+                    contentDescription = pageDesc,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .ptiloSharedArtwork(illust.id)
+                )
+            }
+            return@BoxWithConstraints
+        }
+
         HorizontalMultiBrowseCarousel(
             state = carouselState,
-            preferredItemWidth = preferredWidth,
+            preferredItemWidth = metrics.preferredItemWidth,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("masonry_carousel_${illust.id}"),
-            itemSpacing = 6.dp,
-            minSmallItemWidth = 18.dp,
-            maxSmallItemWidth = 40.dp,
+            itemSpacing = metrics.itemSpacing,
+            minSmallItemWidth = metrics.minSmallItemWidth,
+            maxSmallItemWidth = metrics.maxSmallItemWidth,
             contentPadding = PaddingValues(horizontal = 0.dp),
             flingBehavior = CarouselDefaults.singleAdvanceFlingBehavior(state = carouselState)
         ) { index ->
@@ -801,6 +867,59 @@ private fun PtiloMasonryMediaCarouselDarkPreview() {
                     onClick = {},
                     onDownload = {}
                 )
+            }
+        }
+    }
+}
+
+@Preview(name = "Masonry Carousel · Narrow 360dp", widthDp = 360, heightDp = 260)
+@Composable
+private fun PtiloMasonryMediaCarouselNarrowPreview() {
+    val sample = IllustSummaryDto(
+        id = 1003L,
+        title = "窄屏多图瀑布流样张",
+        authorId = 44L,
+        authorName = "示例画师 C",
+        width = 720,
+        height = 1200,
+        pageCount = 3,
+        totalBookmarks = 980,
+        totalViews = 4100,
+        isBookmarked = false,
+        isAi = false,
+        isR18 = false,
+        tags = listOf("竖图", "多图"),
+        previewUrl = "preview://sample/n1.jpg",
+        pageUrls = listOf(
+            "preview://sample/n1.jpg",
+            "preview://sample/n2.jpg",
+            "preview://sample/n3.jpg"
+        )
+    )
+    TomatoTheme(darkTheme = false, dynamicColor = false) {
+        Surface(color = colorScheme.surface) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(Modifier.width(100.dp)) {
+                    PtiloIllustMasonryCard(
+                        illust = sample,
+                        settings = PtiloSettings(),
+                        selected = false,
+                        onClick = {},
+                        onDownload = {}
+                    )
+                }
+                Box(Modifier.width(56.dp)) {
+                    PtiloIllustMasonryCard(
+                        illust = sample,
+                        settings = PtiloSettings(),
+                        selected = false,
+                        onClick = {},
+                        onDownload = {}
+                    )
+                }
             }
         }
     }
