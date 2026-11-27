@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg"
-     width="1200" height="316" viewBox="0 0 1200 316"
+     width="1200" height="392" viewBox="0 0 1200 392"
      role="img" aria-labelledby="title desc">
-  <title id="title">Ptilo 完整功能一览</title>
-  <desc id="desc">Ptilo 涵盖的 24 项核心能力胶囊矩阵：浏览发现、阅读器与媒体、直连网络与本地热度、CLI/MCP 与插件沙箱。</desc>
+  <title id="title">Ptilo Capability Matrix</title>
+  <desc id="desc">Ptilo 核心能力矩阵（16 个功能域）：统一流、榜单回溯、StackReview 卡片栈、工作区气泡、NovelReaderV3、漫画与 Ugoira、V3 筛选与搜图、Extended/Fanbox、ECH + No-SNI TLS、Shaft QUIC 自检、断点续传/Aria2、MediaAI 超分抠图、本地热度收集、WebDAV/GitHub 同步、19 组 CLI / 27+ MCP、Zipline .ptplugin 沙箱。</desc>
 
   <defs>
     <linearGradient id="capBg" x1="0" y1="0" x2="1" y2="1">
@@ -14,135 +14,115 @@
       <stop offset="0%" stop-color="#6D77B0" stop-opacity="0.28"/>
       <stop offset="100%" stop-color="#131926" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glowM" cx="56%" cy="22%" r="36%">
-      <stop offset="0%" stop-color="#CF7B88" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#131926" stop-opacity="0"/>
-    </radialGradient>
     <radialGradient id="glowR" cx="84%" cy="84%" r="40%">
-      <stop offset="0%" stop-color="#6EC9A8" stop-opacity="0.15"/>
+      <stop offset="0%" stop-color="#6EC9A8" stop-opacity="0.16"/>
       <stop offset="100%" stop-color="#131926" stop-opacity="0"/>
     </radialGradient>
     <clipPath id="capClip">
-      <rect width="1200" height="316" rx="22"/>
+      <rect width="1200" height="392" rx="22"/>
     </clipPath>
   </defs>
 
   <g clip-path="url(#capClip)">
-    <rect width="1200" height="316" fill="url(#capBg)"/>
-    <rect width="1200" height="316" fill="url(#glowL)"/>
-    <rect width="1200" height="316" fill="url(#glowM)"/>
-    <rect width="1200" height="316" fill="url(#glowR)"/>
+    <rect width="1200" height="392" fill="url(#capBg)"/>
+    <rect width="1200" height="392" fill="url(#glowL)"/>
+    <rect width="1200" height="392" fill="url(#glowR)"/>
 
     <!-- Header -->
-    <text x="40" y="44" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="18" font-weight="700">为日常重度刷图、追文与自动化工作流打造</text>
-    <text x="1160" y="44" text-anchor="end" fill="#99A3C4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="1.2">CAPABILITY MATRIX · 24 MODULES</text>
+    <text x="40" y="44" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="20" font-weight="700">为重度刷图、追文与自动化工作流打造的一体化引擎</text>
+    <text x="1160" y="44" text-anchor="end" fill="#99A3C4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" letter-spacing="1">CAPABILITY MATRIX · 16 CORE MODULES</text>
+    <line x1="40" y1="60" x2="1160" y2="60" stroke="#6D77B0" stroke-opacity="0.25" stroke-width="1"/>
 
-    <!-- Row 1: Browse & Discovery (Iris #9EA7D6) -->
-    <g transform="translate(40 68)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600">
-      <rect x="0" y="0" width="168" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#9EA7D6" stroke-opacity="0.28"/>
-      <circle cx="20" cy="21" r="4.5" fill="#9EA7D6"/>
-      <text x="34" y="26" fill="#E8ECF9">插画 / 小说统一流</text>
+    <!-- Row 1: Discovery & Spatial UI -->
+    <g transform="translate(40 76)">
+      <rect x="0" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#9EA7D6" stroke-opacity="0.28"/>
+      <rect x="12" y="14" width="4.5" height="38" rx="2.2" fill="#9EA7D6"/>
+      <text x="28" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">插画 / 小说统一流</text>
+      <text x="28" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">媒体透镜混排 · 可隐藏 R-18 页签</text>
 
-      <rect x="180" y="0" width="144" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#9EA7D6" stroke-opacity="0.28"/>
-      <circle cx="200" cy="21" r="4.5" fill="#7CC4F8"/>
-      <text x="214" y="26" fill="#E8ECF9">历史榜单回溯</text>
+      <rect x="284" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#9EA7D6" stroke-opacity="0.28"/>
+      <rect x="296" y="14" width="4.5" height="38" rx="2.2" fill="#7CC4F8"/>
+      <text x="312" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">榜单回溯与发现定制</text>
+      <text x="312" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">历史日期直达 · 可重排模块与推荐库</text>
 
-      <rect x="336" y="0" width="168" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#9EA7D6" stroke-opacity="0.28"/>
-      <circle cx="356" cy="21" r="4.5" fill="#CF7B88"/>
-      <text x="370" y="26" fill="#E8ECF9">可排序发现页模块</text>
+      <rect x="568" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#9EA7D6" stroke-opacity="0.28"/>
+      <rect x="580" y="14" width="4.5" height="38" rx="2.2" fill="#6EC9A8"/>
+      <text x="596" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">StackReview 卡片栈</text>
+      <text x="596" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">短拖切卡 · 深拖展开 · 瀑布流切换</text>
 
-      <rect x="516" y="0" width="174" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#9EA7D6" stroke-opacity="0.28"/>
-      <circle cx="536" cy="21" r="4.5" fill="#DEC27A"/>
-      <text x="550" y="26" fill="#E8ECF9">画师工作区与气泡</text>
-
-      <rect x="702" y="0" width="154" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#9EA7D6" stroke-opacity="0.28"/>
-      <circle cx="722" cy="21" r="4.5" fill="#6EC9A8"/>
-      <text x="736" y="26" fill="#E8ECF9">推荐历史批次库</text>
-
-      <rect x="868" y="0" width="252" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#9EA7D6" stroke-opacity="0.28"/>
-      <circle cx="888" cy="21" r="4.5" fill="#9EA7D6"/>
-      <text x="902" y="26" fill="#E8ECF9">6 档排序 · AI / R-18 / 尺寸筛选</text>
+      <rect x="852" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#9EA7D6" stroke-opacity="0.28"/>
+      <rect x="864" y="14" width="4.5" height="38" rx="2.2" fill="#DEC27A"/>
+      <text x="880" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">画师工作区与悬浮气泡</text>
+      <text x="880" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">侧栏嵌入 · 移动边缘把手 · 四态识别</text>
     </g>
 
-    <!-- Row 2: Readers & Media -->
-    <g transform="translate(40 124)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600">
-      <rect x="0" y="0" width="212" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#CF7B88" stroke-opacity="0.28"/>
-      <circle cx="20" cy="21" r="4.5" fill="#CF7B88"/>
-      <text x="34" y="26" fill="#E8ECF9">NovelReaderV3 · 插图锚点</text>
+    <!-- Row 2: Readers, Search & Extended -->
+    <g transform="translate(40 154)">
+      <rect x="0" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#CF7B88" stroke-opacity="0.28"/>
+      <rect x="12" y="14" width="4.5" height="38" rx="2.2" fill="#CF7B88"/>
+      <text x="28" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">NovelReaderV3 阅读器</text>
+      <text x="28" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">插图锚点 · 云书签 · GBK/UTF-8 导入</text>
 
-      <rect x="224" y="0" width="198" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#CF7B88" stroke-opacity="0.28"/>
-      <circle cx="244" cy="21" r="4.5" fill="#DEC27A"/>
-      <text x="258" y="26" fill="#E8ECF9">日漫 / 双页 / 条漫阅读器</text>
+      <rect x="284" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#CF7B88" stroke-opacity="0.28"/>
+      <rect x="296" y="14" width="4.5" height="38" rx="2.2" fill="#DEC27A"/>
+      <text x="312" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">漫画与 Ugoira 动图</text>
+      <text x="312" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">日漫 RTL / 双页 / 条漫 · GIF 导出</text>
 
-      <rect x="434" y="0" width="184" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#CF7B88" stroke-opacity="0.28"/>
-      <circle cx="454" cy="21" r="4.5" fill="#7CC4F8"/>
-      <text x="468" y="26" fill="#E8ECF9">Ugoira 播控与 GIF 导出</text>
+      <rect x="568" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#CF7B88" stroke-opacity="0.28"/>
+      <rect x="580" y="14" width="4.5" height="38" rx="2.2" fill="#7CC4F8"/>
+      <text x="596" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">V3 全维筛选与搜图</text>
+      <text x="596" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">6 档排序 · users入り · 四维以图搜图</text>
 
-      <rect x="630" y="0" width="160" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#CF7B88" stroke-opacity="0.28"/>
-      <circle cx="650" cy="21" r="4.5" fill="#6EC9A8"/>
-      <text x="664" y="26" fill="#E8ECF9">本地 TXT 小说导入</text>
-
-      <rect x="802" y="0" width="152" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#CF7B88" stroke-opacity="0.28"/>
-      <circle cx="822" cy="21" r="4.5" fill="#9EA7D6"/>
-      <text x="836" y="26" fill="#E8ECF9">四维以图搜图</text>
-
-      <rect x="966" y="0" width="154" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#CF7B88" stroke-opacity="0.28"/>
-      <circle cx="986" cy="21" r="4.5" fill="#DEC27A"/>
-      <text x="1000" y="26" fill="#E8ECF9">卡片四态与自定义</text>
+      <rect x="852" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#CF7B88" stroke-opacity="0.28"/>
+      <rect x="864" y="14" width="4.5" height="38" rx="2.2" fill="#9EA7D6"/>
+      <text x="880" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">扩展生态与 Bento 定制</text>
+      <text x="880" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">Extended / Fanbox · 动态配色引擎</text>
     </g>
 
-    <!-- Row 3: Network, Downloads & Local Engine -->
-    <g transform="translate(40 180)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600">
-      <rect x="0" y="0" width="188" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#DEC27A" stroke-opacity="0.28"/>
-      <circle cx="20" cy="21" r="4.5" fill="#DEC27A"/>
-      <text x="34" y="26" fill="#E8ECF9">PiPixiv ECH + DoH 直连</text>
+    <!-- Row 3: Network, Downloads & MediaAI -->
+    <g transform="translate(40 232)">
+      <rect x="0" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#DEC27A" stroke-opacity="0.28"/>
+      <rect x="12" y="14" width="4.5" height="38" rx="2.2" fill="#DEC27A"/>
+      <text x="28" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">PiPixiv ECH + DoH 直连</text>
+      <text x="28" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">OkHttpEch · No-SNI TLS · 5 档图床</text>
 
-      <rect x="200" y="0" width="186" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#DEC27A" stroke-opacity="0.28"/>
-      <circle cx="220" cy="21" r="4.5" fill="#6EC9A8"/>
-      <text x="234" y="26" fill="#E8ECF9">Shaft QUIC + 5 档图床</text>
+      <rect x="284" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#DEC27A" stroke-opacity="0.28"/>
+      <rect x="296" y="14" width="4.5" height="38" rx="2.2" fill="#6EC9A8"/>
+      <text x="312" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">Shaft QUIC 与直连自检</text>
+      <text x="312" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">Cronet · DNS/DoH/握手/节点全检</text>
 
-      <rect x="398" y="0" width="166" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#DEC27A" stroke-opacity="0.28"/>
-      <circle cx="418" cy="21" r="4.5" fill="#7CC4F8"/>
-      <text x="432" y="26" fill="#E8ECF9">全链路直连自检</text>
+      <rect x="568" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#DEC27A" stroke-opacity="0.28"/>
+      <rect x="580" y="14" width="4.5" height="38" rx="2.2" fill="#CF7B88"/>
+      <text x="596" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">断点续传与 Aria2 联动</text>
+      <text x="596" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">Room 3 持久化队列 · NAS 远程推送</text>
 
-      <rect x="576" y="0" width="194" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#DEC27A" stroke-opacity="0.28"/>
-      <circle cx="596" cy="21" r="4.5" fill="#CF7B88"/>
-      <text x="610" y="26" fill="#E8ECF9">断点续传与 Aria2 联动</text>
-
-      <rect x="782" y="0" width="174" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#DEC27A" stroke-opacity="0.28"/>
-      <circle cx="802" cy="21" r="4.5" fill="#9EA7D6"/>
-      <text x="816" y="26" fill="#E8ECF9">预设本地热度采集</text>
-
-      <rect x="968" y="0" width="152" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#DEC27A" stroke-opacity="0.28"/>
-      <circle cx="988" cy="21" r="4.5" fill="#6EC9A8"/>
-      <text x="1002" y="26" fill="#E8ECF9">SQLite 屏蔽与稍后</text>
+      <rect x="852" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#DEC27A" stroke-opacity="0.28"/>
+      <rect x="864" y="14" width="4.5" height="38" rx="2.2" fill="#7CC4F8"/>
+      <text x="880" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">MediaAI 本地推理</text>
+      <text x="880" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">ONNX/NCNN 超分 · 发丝抠图 · OCR</text>
     </g>
 
-    <!-- Row 4: CLI, MCP, Plugins & Expressive UI -->
-    <g transform="translate(40 236)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600">
-      <rect x="0" y="0" width="186" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#6EC9A8" stroke-opacity="0.28"/>
-      <circle cx="20" cy="21" r="4.5" fill="#6EC9A8"/>
-      <text x="34" y="26" fill="#E8ECF9">Agent-First JSON CLI</text>
+    <!-- Row 4: Presets, Sync, CLI/MCP & Plugins -->
+    <g transform="translate(40 310)">
+      <rect x="0" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#6EC9A8" stroke-opacity="0.28"/>
+      <rect x="12" y="14" width="4.5" height="38" rx="2.2" fill="#6EC9A8"/>
+      <text x="28" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">本地热度预设与离线库</text>
+      <text x="28" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">免会员采集 · 屏蔽 · Keep &amp; 稍后看</text>
 
-      <rect x="198" y="0" width="174" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#6EC9A8" stroke-opacity="0.28"/>
-      <circle cx="218" cy="21" r="4.5" fill="#7CC4F8"/>
-      <text x="232" y="26" fill="#E8ECF9">18+ MCP 工具契约</text>
+      <rect x="284" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#6EC9A8" stroke-opacity="0.28"/>
+      <rect x="296" y="14" width="4.5" height="38" rx="2.2" fill="#9EA7D6"/>
+      <text x="312" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">WebDAV / GitHub 云同步</text>
+      <text x="312" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">配置 · 历史 · 预设与小说书签同步</text>
 
-      <rect x="384" y="0" width="184" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#6EC9A8" stroke-opacity="0.28"/>
-      <circle cx="404" cy="21" r="4.5" fill="#CF7B88"/>
-      <text x="418" y="26" fill="#E8ECF9">Zipline .ptplugin 沙箱</text>
+      <rect x="568" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#6EC9A8" stroke-opacity="0.28"/>
+      <rect x="580" y="14" width="4.5" height="38" rx="2.2" fill="#DEC27A"/>
+      <text x="596" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">19 组 CLI · 27+ MCP 工具</text>
+      <text x="596" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">--json · --no-input · 单命令账号隔离</text>
 
-      <rect x="580" y="0" width="166" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#6EC9A8" stroke-opacity="0.28"/>
-      <circle cx="600" cy="21" r="4.5" fill="#DEC27A"/>
-      <text x="614" y="26" fill="#E8ECF9">多账号与单次隔离</text>
-
-      <rect x="758" y="0" width="194" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#6EC9A8" stroke-opacity="0.28"/>
-      <circle cx="778" cy="21" r="4.5" fill="#9EA7D6"/>
-      <text x="792" y="26" fill="#E8ECF9">MD3E 悬浮 Dock / 侧栏</text>
-
-      <rect x="964" y="0" width="156" height="42" rx="21" fill="#1F283D" fill-opacity="0.88" stroke="#6EC9A8" stroke-opacity="0.28"/>
-      <circle cx="984" cy="21" r="4.5" fill="#7CC4F8"/>
-      <text x="998" y="26" fill="#E8ECF9">中 / 英 / 日动态配色</text>
+      <rect x="852" y="0" width="268" height="66" rx="14" fill="#1E273D" fill-opacity="0.92" stroke="#6EC9A8" stroke-opacity="0.28"/>
+      <rect x="864" y="14" width="4.5" height="38" rx="2.2" fill="#CF7B88"/>
+      <text x="880" y="31" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="15.5" font-weight="700">Zipline .ptplugin 沙箱</text>
+      <text x="880" y="51" fill="#A9B3D1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5">Kotlin/JS 隔离 · 权限升级显式确认</text>
     </g>
   </g>
 </svg>

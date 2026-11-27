@@ -10,76 +10,72 @@
 
 <br><br>
 
-<img src="./assets/readme/badges.svg" width="100%" alt="Ptilo Badges: Kotlin 2.4.20, Compose Multiplatform 1.13, Material 3 Expressive, Desktop & Android, GPL-3.0, Room 3 WAL, PiPixiv ECH + Shaft QUIC, Zipline 1.28, 18+ MCP Tools, v2.0.1">
+<img src="./assets/readme/badges.svg" width="100%" alt="Ptilo Badges: Kotlin 2.4.20, Compose Multiplatform 1.13, Material 3 Expressive, Desktop & Android, GPL-3.0, Room 3 WAL, PiPixiv ECH + Shaft QUIC, Zipline 1.28, 27 Built-in + Ext MCP Tools, v2.0.1">
 
 <br>
 
-**Ptilo** is a cross-platform third-party Pixiv client built with Kotlin Multiplatform and Compose Multiplatform, spanning **Desktop (macOS / Windows / Linux)**, **Android**, an **Agent-First CLI (`ptilo`)**, and an **MCP tool boundary**.
+**Ptilo** is a cross-platform third-party Pixiv client and automation suite built with Kotlin Multiplatform and Compose Multiplatform, spanning **Desktop (macOS / Windows / Linux)**, **Android**, an **Agent-First CLI (`ptilo`)**, and an **MCP tool boundary**.
 
-Its Material 3 Expressive UI builds on [Tomato](https://github.com/nsh07/Tomato), its direct-connect ECH / No-SNI TLS transport compiles directly from [PiPixiv](https://github.com/darriousliu/PiPixiv), and its QUIC, search filters, resumable downloads, and diagnostics align with [Pixiv-Shaft](https://github.com/CeuiLiSA/Pixiv-Shaft). Desktop GUI, CLI, and MCP share the same core use cases and `~/.ptilo/ptilo_room.db` (Room 3 + SQLite WAL).
+Its Material 3 Expressive UI foundation builds on [Tomato](https://github.com/nsh07/Tomato), direct-connect ECH / No-SNI TLS transport compiles straight from [PiPixiv](https://github.com/darriousliu/PiPixiv), and QUIC, search filtering, readers, and resumable downloads align with [Pixiv-Shaft](https://github.com/CeuiLiSA/Pixiv-Shaft). Desktop GUI, CLI, and MCP share one core domain layer and `~/.ptilo/ptilo_room.db` (Room 3 + SQLite WAL).
 
 </div>
 
 > [!NOTE]
 > Ptilo is an unofficial third-party client for [Pixiv](https://www.pixiv.net), open-sourced for learning and personal use. All illustrations, manga, and novels remain copyrighted by their respective creators or Pixiv.
 
+## Live UI Across Desktop & Mobile
+
+> Verified renders across light and dark Olive-Tomato Material 3 Expressive themes:
+
 <div align="center">
-  <img src="./assets/readme/capabilities-en.svg" width="100%" alt="Ptilo 24-Module Capability Matrix">
+  <img src="./assets/readme/showcase-hero-en.png" width="100%" alt="Ptilo Desktop Dark Discover shell alongside Mobile Dark Bookmark Mirror and Mobile Light Recommendations">
 </div>
 
-## Features
+<br>
 
-<table>
-<tr>
-<td width="50%" valign="top">
+<div align="center">
+  <img src="./assets/readme/showcase-expressive-en.png" width="100%" alt="Ptilo Bento Settings grid, Dynamic Theme Engine, Floating Shortcut Hub & Workspace Bubbles, and StackReviewEngine interactive card stack">
+</div>
 
-#### Unified Stream & Discovery
-- Illustrations and novels coexist in one stream via a **media lens** and mixed-shape cards—no jarring full-mode switch; R-18 lives as a hideable tab inside Discover/Recommendations.
-- Daily / weekly / monthly / original / rookie / manga / R-18 rankings with a **historical date picker** to revisit any day.
-- Reorderable Discover shelf modules; Recommendation History archived with batch thumbnails and an auto-load-on-scroll toggle.
-- 6 sort orders, date windows, bookmark-count presets (`1000 / 5000 / 10000users入り`), three-way AI filter, and resolution filters in a single-screen non-scrolling layout.
+<br>
 
-#### Artist Workspace & Floating Bubbles
-- `PtiloArtistWorkspaceHost` keeps the navigation rail visible on desktop/tablet, trims the top bar to avatar, nickname, bio/stats, and follow toggle, and moves actions into a floating MD3E bottom pill bar.
-- **Workspace Bubble Bar** mixes circular artist bubbles and square novel progress bubbles: up to 3 embedded in the rail on desktop/tablet (overflow floats beside it), and a draggable edge handle on mobile.
-- Waterfall cards distinguish 4 artist states (followed, has bookmarked works, neutral, blocked) and highlight tags; bookmarking triggers an in-place conjoined pill animation to jump straight to the artist page.
+<div align="center">
+  <img src="./assets/readme/showcase-workflows-en.png" width="100%" alt="Ptilo zero-scroll V3 search filter sheet and historical ranking date travel">
+</div>
 
-#### Novel, Manga & Ugoira Readers
-- **NovelReaderV3 (CMP)**: ported from Shaft with embedded illustration markers along the progress bar (hover/tap to preview, long-press to jump), cloud marker sync, series TOC, local TXT import with GBK/UTF-8 detection, and TXT/Markdown export.
-- **Manga Reader**: RTL Japanese paging, two-page spread, vertical webtoon scroll, pinch/double-tap zoom, chapter drawer, and quick bookmarks.
-- **Ugoira & Reverse Search**: interactive Canvas frame player with GIF / WebP / ZIP export; built-in SauceNAO, Ascii2D, IQDB, and TinEye reverse search.
+## Capability Matrix & Core Features
 
-#### Search Presets & Local Popularity Ranker
-- Sort by popularity without Pixiv Premium by turning search queries into local presets with incremental collection and historical snapshot refreshes.
-- Runs even when the GUI is closed: enable background collection in the preset settings and schedule `ptilo --no-input --json preset collect` (e.g., via macOS `launchd`) using the shared DB lease.
+<div align="center">
+  <img src="./assets/readme/capabilities-en.svg" width="100%" alt="Ptilo 16 Core Capability Modules">
+</div>
 
-</td>
-<td width="50%" valign="top">
+### 1. Unified Stream, Custom Discovery & Spatial Workspace
 
-#### Dual-Upstream Direct Connect & Diagnostics
-- **App API & OAuth** prefer `upstream/pipixiv` ECH (Conscrypt) in direct mode, strictly verifying server certificates and hostnames without replaying OAuth POSTs.
-- **Image traffic** runs on an isolated No-SNI TLS path with 5 image-host mirrors (`pixiv.cat`, `pixiv.re`, `pixiv.nl`, or a custom host).
-- **Web & Downloads** align with `upstream/pixiv-shaft` QUIC (Cronet) and resumable downloads, while explicit HTTP / SOCKS5 and PxveAPI proxies always take priority.
-- Built-in **Shaft Direct-Test** (shared by GUI and `ptilo direct-test`): checks DNS pollution, IPv6, DoH, 5-second handshake sampling, CDN trace, sample image throughput, and live illust API probes.
+- **Unified Illust & Novel Stream**: Illustrations and novels share a single feed via a **media lens** and mixed-shape cards—no jarring mode switch; R-18 lives in a hideable Discover/Recommendations tab.
+- **Historical Rankings & Reorderable Discover**: Switch daily / weekly / monthly / original / rookie / manga / R-18 rankings with an interactive **date picker**, reorder Discover shelf modules, and archive recommendation history batches locally.
+- **`StackReviewEngine` Card-Stack Mode**: Flip quick-review batches between masonry grid and stacked tactile cards—short pull swaps cards while pulling past `68%` expands the stacked deck.
+- **Artist Workspace & Floating Bubbles**: `PtiloArtistWorkspaceHost` preserves the navigation rail on desktop/tablet, trims headers to essentials, moves actions into a floating pill bar, and pairs artist bubbles with novel-progress bubbles via rail slots or a draggable mobile handle.
 
-#### Resumable Downloads, Mute & Local Library
-- Persistent Room 3 download queue shared by Desktop GUI, CLI, and MCP with resume support, concurrency control, naming templates, one-click batch retry, and **Aria2 RPC** forwarding to a NAS.
-- **Mute System**: SQLite-backed tag, artist, and work muting with blurred card overlays ("tap to reveal") and a dedicated settings manager.
-- **Watch Later**: purely local offline gallery that never reports back to Pixiv.
+### 2. Deep Readers, V3 Filters & Extended Ecosystem
 
-#### Agent-First CLI & MCP Tool Boundary
-- All 16 CLI command groups support structured `--json` envelopes, headless `--no-input` execution, and deterministic exit codes.
-- Multi-account auth via embedded WebView PKCE, external `pixiv://` callback, or Refresh Token; pass `--account <uid>` for per-command isolation without changing the global active account.
-- `:mcp` exposes **18 built-in tool specs** plus dynamic tools contributed by enabled Zipline plugins for direct AI agent orchestration.
+- **NovelReaderV3 (CMP)**: Ported from Shaft with embedded illustration markers on the progress bar (hover/tap preview, long-press jump), cloud marker sync, series TOC, auto-detected `GBK/UTF-8` local TXT import, and TXT/Markdown export.
+- **Manga, Ugoira & Reverse Lookup**: Supports Japanese RTL paging, two-page spreads, vertical webtoon scrolling, interactive Canvas **Ugoira** playback with GIF / WebP / ZIP export, and SauceNAO / Ascii2D / IQDB / TinEye reverse search.
+- **Zero-Scroll V3 Filter Sheet & Client Secondary Filters**: Single-screen filter sheet packs 6 sort orders, `users入り` thresholds, date windows, aspect ratio, resolution buckets, content type, and three-way AI / R-18 toggles—reused for secondary filtering on local preset rankings.
+- **Extended, Community & Fanbox**: Includes adapters and UI sheets for Shaft extended APIs, community feeds, and Fanbox creator support.
 
-#### Zipline Plugin Sandbox (`.ptplugin`)
-- Runs Kotlin/JS guest plugins on Cash App Zipline `1.28.0` while keeping auth credentials, network proxies, and raw DB access strictly inside the host.
-- Protects against path traversal and oversized archives, verifies SHA-256, and pauses upgrades that request new permissions until approved in GUI or via `ptilo plugin approve`.
-- Supports query transformers, search providers, result filters, custom sorters, work actions, CLI commands, and MCP tools.
+### 3. Dual-Upstream Direct Connect, MediaAI & Local Vaults
 
-</td>
-</tr>
-</table>
+- **Dual-Upstream Transport**: App API & OAuth traffic prefer `upstream/pipixiv` Conscrypt **ECH** (strict cert/hostname verification, zero POST replay); image hosts use isolated **No-SNI TLS** with 5 mirrors; Web and downloads align with `upstream/pixiv-shaft` **Cronet QUIC**.
+- **Shared Direct Diagnostics**: In-app Direct Test and `ptilo direct-test` check DNS pollution, IPv6, DoH, 5-second handshake latency, CDN trace, sample image throughput, and live illust API probes.
+- **Resumable Queue & Aria2 RPC**: Persistent Room 3 download queue shared across Desktop, CLI, and MCP with concurrency limits, naming templates, batch retry, and remote **Aria2 RPC** pushing to a NAS.
+- **Local MediaAI Inference**: Built-in ONNX / NCNN pipeline (`ptilo ai`) supporting local upscaling (Real-ESRGAN / Real-CUGAN / edge sharpening), subject matting (Rembg / ISNet-Anime), and comic bubble OCR diagnostics.
+- **Local Popularity Ranker, Vaults & Cloud Sync**: Collect search presets incrementally on schedule (even with GUI closed) for local popularity sorting; includes SQLite tag/artist/work muting ("tap to reveal"), `Keep` library, offline `Watch Later`, and **WebDAV / GitHub** sync.
+
+### 4. Agent-First CLI, 27+ MCP Tools & Zipline Sandbox
+
+- **19 JSON CLI Command Groups**: Script browsing, search, preset collection, downloads, novel/ugoira export, bookmark-tag sync, cloud sync, and MediaAI with `--json` envelopes, `--no-input`, and `--account <uid>` single-command isolation.
+- **27 Built-in MCP Tool Specs**: Exposed via `:mcp` covering search, local rankings, bookmark tag governance, Keep/WatchLater, muting, exports, and download jobs—plus dynamic tools contributed by enabled plugins.
+- **Zipline Plugin Sandbox (`.ptplugin`)**: Runs Kotlin/JS plugins inside Cash App Zipline `1.28.0` with strict isolation from tokens, proxies, and DB handles; verifies SHA-256 and archive bounds and pauses permission-expanding upgrades for explicit approval.
 
 ## Architecture
 
@@ -87,9 +83,9 @@ Its Material 3 Expressive UI builds on [Tomato](https://github.com/nsh07/Tomato)
   <img src="./assets/readme/architecture.svg" width="100%" alt="Ptilo Four-Surface Clean Architecture">
 </div>
 
-- **Four Surfaces, One Core**: Desktop GUI (`:desktopApp`), Android (`:androidApp`), CLI (`:cli`), and MCP (`:mcp`) all invoke the same `:core:application` use cases and `:shared` layer.
-- **Unified Room 3 Storage**: Desktop GUI, CLI, and MCP share `~/.ptilo/ptilo_room.db` (first launch migrates read-only from legacy `~/.ptilo/ptilo.db` with verification); Android stores its own `ptilo_room.db` in app-private storage. See [`docs/PTILO_STORAGE_UPGRADE.md`](./docs/PTILO_STORAGE_UPGRADE.md).
-- **Clean Upstream Boundaries**: ECH / TLS / `DirectSocket` compile directly from `upstream/pipixiv` source roots, while QUIC, search enhancements, and resumable downloads connect through thin adapters to `upstream/pixiv-shaft`.
+- **Four Surfaces, One Core**: Desktop GUI (`:desktopApp`), Android (`:androidApp`), CLI (`:cli`), and MCP (`:mcp`) invoke the same `:core:application` use cases and `:shared` UI layer with zero duplicated business logic.
+- **Unified Room 3 Storage**: Desktop GUI, CLI, and MCP share `~/.ptilo/ptilo_room.db` (first launch migrates read-only from legacy `~/.ptilo/ptilo.db` with verification); Android uses its app-private `ptilo_room.db`. See [`docs/PTILO_STORAGE_UPGRADE.md`](./docs/PTILO_STORAGE_UPGRADE.md).
+- **Clean Upstream Boundaries**: ECH / TLS / `DirectSocket` compile straight from `upstream/pipixiv` source roots, while QUIC, Extended APIs, and resumable downloads connect through thin adapters to `upstream/pixiv-shaft`.
 
 ## Dual-Upstream Network Pipeline
 
@@ -106,8 +102,8 @@ See [`docs/PIXIV_DIRECT_CONNECT.md`](./docs/PIXIV_DIRECT_CONNECT.md) for routing
 | Platform | Target / Packaging | Notes |
 | --- | --- | --- |
 | **macOS** | Apple Silicon / Intel · `.dmg` / Homebrew Cask | Compose Hot Reload & `launchd` preset collection |
-| **Windows** | x86_64 · `.exe` | Native desktop installer sharing local DB with CLI |
-| **Linux** | x86_64 · `.AppImage` / `.deb` / `.rpm` | Desktop client with custom proxy & direct connect |
+| **Windows** | x86_64 · `.exe` | Native desktop installer sharing `~/.ptilo/ptilo_room.db` |
+| **Linux** | x86_64 · `.AppImage` / `.deb` / `.rpm` | Desktop client with custom proxy & Direct Mode |
 | **Android** | Android 8.0+ (Min SDK `26`, Target SDK `37`) | Adaptive phone/tablet layout, edge bubbles & Cronet QUIC |
 | **CLI / MCP** | JDK 21+ (OpenJDK 21 recommended) | `./gradlew :cli:installDist`, headless JSON & MCP tools |
 
@@ -125,7 +121,7 @@ git submodule update --init upstream/pixiv-shaft upstream/pipixiv
 # Run Desktop GUI
 ./gradlew :desktopApp:run
 
-# Run Desktop GUI with Compose Hot Reload
+# Run Desktop GUI with Compose Hot Reload (bypasses macOS Dock stall)
 ./desktopApp/scripts/hot-run.sh
 
 # Package native desktop installer (.dmg / .exe / .AppImage / .deb / .rpm)
@@ -135,7 +131,7 @@ git submodule update --init upstream/pixiv-shaft upstream/pipixiv
 ./gradlew :androidApp:assembleDebug
 ```
 
-> Use hot reload for UI iteration. After changing a data-model constructor, interface signature, or cross-module dependency, stop and relaunch so updated classes load cleanly. On macOS, if regular startup stalls on the Dock icon, run `./gradlew --no-daemon :desktopApp:run`.
+> Note: After changing a data-model constructor, interface signature, or cross-module dependency, restart the app instead of hot-reloading stale classes. On macOS, if regular startup stalls on the Dock icon, pass `--no-daemon` to `:desktopApp:run`.
 
 ### 3. Homebrew Install (macOS)
 
@@ -144,19 +140,19 @@ brew tap HibernalGlow/ptilo
 brew install --cask ptilo
 ```
 
-See [`homebrew/README.md`](./homebrew/README.md) for per-architecture DMGs, upgrade/uninstall commands, and release cask updates.
+See [`homebrew/README.md`](./homebrew/README.md) for Apple Silicon / Intel DMGs, upgrades, and cask automation.
 
-### 4. Agent-First CLI (`ptilo`)
+### 4. Agent-First CLI (`ptilo`) & MCP
 
 ```bash
 ./gradlew :cli:installDist
 alias ptilo="./cli/build/install/ptilo/bin/ptilo"
 ```
 
-Common workflows:
+Common automation workflows:
 
 ```bash
-# 1. Authenticate (browser PKCE, --refresh-token, or headless --no-input)
+# 1. Authenticate (embedded/browser PKCE, --refresh-token, or headless --no-input)
 ptilo auth login
 ptilo auth list
 
@@ -164,8 +160,9 @@ ptilo auth list
 ptilo direct-test --skip-image
 ptilo direct-test --illust 12345678 --json
 
-# 3. Search illustrations as structured JSON
-ptilo search illustrations "Ptilopsis" --sort POPULAR_DESC --ai HIDE_AI --limit 20 --json
+# 3. Search with V3 filters and structured JSON envelopes
+ptilo search illustrations "Ptilopsis" \
+  --type illust_and_ugoira --sort POPULAR_DESC --ai EXCLUDE_AI --limit 20 --json
 
 # 4. Browse historical rankings, download originals, export novels & ugoira
 ptilo feed home --mode day --date 2026-11-01
@@ -173,37 +170,51 @@ ptilo download illustration <illust_id> -o ./downloads
 ptilo novel export <novel_id> --format md -o ./novels
 ptilo ugoira export <illust_id> --format gif -o ./ugoira
 
-# 5. Run local popularity preset collection (ideal for scheduled jobs)
+# 5. Run preset collector, cloud sync & local MediaAI self-check
 ptilo --no-input --json preset collect --mode incremental
+ptilo sync --policy merge --json
+ptilo ai test --json
 
-# 6. Manage Zipline plugins & inspect MCP tool specs
+# 6. Manage Zipline plugins & inspect MCP tool contracts
 ptilo plugin list
 ptilo plugin install ./example.ptplugin
 ptilo mcp tools --json
 ```
 
 <details>
-<summary><b>All 16 CLI command groups &amp; 18+ MCP tools</b></summary>
+<summary><b>View all 19 CLI command groups &amp; 27 built-in MCP tools</b></summary>
+
+#### CLI Command Groups
 
 | Group | Subcommands | Purpose |
 | --- | --- | --- |
-| `auth` | `status` / `login` / `list` / `switch` / `remove` / `copy-token` | Multi-account PKCE / Refresh Token login & switching |
+| `auth` | `status` / `login` / `list` / `switch` / `remove` / `copy-token` | Multi-account PKCE / Refresh Token auth & switching |
 | `feed` | `home` / `following` / `following-users` / `history` / `new` / `mypixiv` / `spotlight` / `notifications` | Rankings (with date travel), following, spotlight, notifications & history |
-| `search` | `illustrations` / `novels` / `users` / `trending` | Artwork, novel, and artist search plus live trending tags |
-| `preset` | `collect` | Incremental local preset collection & snapshot refreshes |
+| `search` | `illustrations` / `novels` / `users` / `trending` | V3 multi-axis search (`--type`, `--ratio`, `--resolution`, AI/R-18) & trending tags |
+| `preset` | `list` / `collect` / `rank` | Incremental local preset collection, snapshots & secondary ranking |
 | `user` | `info` / `works` / `bookmarks` / `follow` / `unfollow` | Artist profiles, works/bookmarks & follow actions |
 | `illustration` | `info` / `related` / `comments` / `comment` | Illustration metadata, related works & comments |
-| `bookmarks` | `list` / `add` / `remove` | Manage personal Pixiv bookmarks |
+| `bookmarks` | `list` / `tags` / `tag rename\|delete\|sync-favorites` / `add` / `remove` | Personal bookmarks & batch bookmark-tag governance |
 | `download` | `illustration` / `user` / `novel` / `caption` | Original artwork, batch artist download, novel & caption export |
 | `novel` | `read` / `export` / `recommended` / `new` / `ranking` / `following` | Novel reader, TXT/Markdown export & novel feeds |
-| `ugoira` | `export` | Extract Ugoira frames and export GIF / ZIP |
-| `mute` | `list` / `add` / `remove` | Manage muted tags, artists, and individual works |
+| `ugoira` | `export` / `verify` | Extract Ugoira frames (GIF / WebP / ZIP) & decode verification |
+| `mute` | `list` / `add` / `remove` | Manage muted tags, artists & individual works |
 | `watchlater` | `list` / `add` / `remove` | Local offline Watch Later gallery |
+| `keep` | `list` / `add` / `remove` / `toggle` / `status` | Idempotent local Keep collection vault |
+| `sync` | `--policy merge\|local\|remote` / `--test` | Trigger WebDAV / GitHub cloud sync |
+| `ai` / `ai-test` | `test` / `download` / `upscale` / `matting` | MediaAI model management, ONNX/NCNN check, upscale & matting |
 | `settings` | `get` / `set` / `export` / `import` / `diagnostics` / `direct-test` | Shaft-compatible JSON config round-trip (sanitized) & diagnostics |
 | `direct-test` | *(top-level shortcut)* | Alias for `ptilo settings direct-test` |
-| `tasks` | `list` / `status` / `cancel` / `retry` | Inspect, cancel, and batch-retry shared download jobs |
+| `tasks` | `list` / `status` / `cancel` / `retry` | Inspect, cancel & batch-retry shared download jobs |
 | `plugin` | `list` / `install` / `enable` / `disable` / `approve` / `uninstall` / `commands` / `run` | Manage `.ptplugin` Zipline plugins, permissions & commands |
-| `mcp` | `tools` | List 18 built-in MCP tool specs plus plugin-contributed tools |
+| `mcp` | `tools` | List 27 built-in MCP tool specs plus plugin-contributed tools |
+
+#### Built-in MCP Tools (`27` Core Specs + Dynamic `.ptplugin` Tools)
+
+- **Auth & Discovery**: `auth_status` · `search_illustrations` · `preset_rank` · `search_novels` · `get_illustration` · `get_following_users`
+- **Bookmarks & Tags**: `add_bookmark` · `remove_bookmark` · `list_bookmark_tags` · `list_bookmarks_by_tag` · `rename_bookmark_tag` · `delete_bookmark_tag`
+- **Downloads & Exports**: `download_illustration` · `get_download_task` · `read_novel` · `export_novel` · `export_ugoira`
+- **Moderation & Local Vaults**: `list_mutes` · `add_mute` · `remove_mute` · `list_watch_later` · `add_watch_later` · `remove_watch_later` · `list_keeps` · `add_keep` · `remove_keep` · `check_keep`
 
 </details>
 
@@ -214,11 +225,11 @@ ptilo mcp tools --json
 </div>
 
 - Exact dependency versions live in [`gradle/libs.versions.toml`](./gradle/libs.versions.toml) (Kotlin `2.4.20`, Compose Multiplatform `1.13.0-beta02`, Room `3.0.3`, OkHttp `5.3.2`, Conscrypt `2.9.0`, Cronet `143.7445.0`, Zipline `1.28.0`).
-- Engineering guardrails in [`AGENTS.md`](./AGENTS.md) enforce a hard **≤ 1000 physical lines per file** ceiling outside `upstream/`, alongside module `jvmTest` and cross-platform build checks.
+- Engineering guardrails in [`AGENTS.md`](./AGENTS.md) enforce a hard **≤ 1000 physical lines per file** ceiling outside `upstream/`, alongside module `jvmTest` and cross-platform build checks; see [`docs/MEDIA_AI_ARCHITECTURE.md`](./docs/MEDIA_AI_ARCHITECTURE.md) for local inference details.
 
 ## Color Impression: Amidst the Clouds
 
-**Ptilo** takes its name from *Ptilopsis*, drawing its palette from Arknights' 0011/Rhyme outfit *Amidst the Clouds* (抚云间): Ink Peak and Cloud Xuan for calm reading contrast, Iris Mist echoing the owl-feather mark in `assets/ptilo_icon.svg`, and restrained Crescent Gold and Rosy Seal accents.
+**Ptilo** takes its name from *Ptilopsis*, drawing its signature palette from Arknights' 0011/Rhyme outfit *Amidst the Clouds* (抚云间): Ink Peak and Cloud Xuan for calm contrast, Iris Mist echoing the owl-feather mark in [`assets/ptilo_icon.svg`](./assets/ptilo_icon.svg), and restrained Crescent Gold and Rosy Seal accents—complemented inside the app by switchable Material Kolor presets.
 
 <div align="center">
   <img src="./assets/readme/palette-strip.svg" width="100%" alt="Amidst the Clouds color palette: Ink Peak #1B2332, Cloud Xuan #F5F6FA, Iris Mist #6D77B0, Cloud Slate #99A3C4, Crescent Gold #DEC27A, Rosy Seal #CF7B88">
@@ -235,7 +246,7 @@ Enable Direct Mode and DoH in Settings: App API and OAuth traffic prefer PiPixiv
 <details>
 <summary><b>Can I rank works by popularity without Pixiv Premium?</b></summary>
 <br>
-Yes. Alongside popularity preview and <code>users入り</code> thresholds, you can save search presets and let Ptilo collect incremental snapshots locally—even while the GUI is closed via <code>ptilo preset collect</code>—then rank the collected pool by bookmark count locally.
+Yes. Alongside popularity preview and <code>users入り</code> thresholds, you can save search presets and let Ptilo collect incremental snapshots locally—even while the GUI is closed via <code>ptilo preset collect</code>—then rank and secondary-filter the collected pool locally.
 </details>
 
 <details>
@@ -253,7 +264,7 @@ No. Zipline plugins run inside a sandboxed JS guest runtime and never receive OA
 ## Acknowledgements & License
 
 - **[nsh07/Tomato](https://github.com/nsh07/Tomato)** — Material 3 Expressive UI foundation and motion components.
-- **[CeuiLiSA/Pixiv-Shaft](https://github.com/CeuiLiSA/Pixiv-Shaft)** — QUIC, search filters, resumable downloads, NovelReaderV3, and direct-connect diagnostics.
+- **[CeuiLiSA/Pixiv-Shaft](https://github.com/CeuiLiSA/Pixiv-Shaft)** — QUIC, search filters, extended community APIs, NovelReaderV3, and direct-connect diagnostics.
 - **[darriousliu/PiPixiv](https://github.com/darriousliu/PiPixiv)** — ECH / No-SNI TLS and `DirectSocketFactory` transport layer.
 - **[Cash App Zipline](https://github.com/cashapp/zipline)** — Multiplatform Kotlin/JS plugin sandbox runtime.
 
