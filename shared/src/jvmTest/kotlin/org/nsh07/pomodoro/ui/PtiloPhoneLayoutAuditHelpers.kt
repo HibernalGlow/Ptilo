@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsNode
@@ -118,7 +119,7 @@ internal class PhoneAuditEnvironment : AutoCloseable {
     private val tempDir = Files.createTempDirectory("ptilo-phone-audit").toFile()
     val storage: JvmPtiloStorageProvider = JvmPtiloStorageProvider(tempDir)
     val scope = CoroutineScope(SupervisorJob())
-    val settings = PtiloSettings()
+    val settings = loadAuditDeviceSettings(defaultPresets = emptyList(), preserveWidgetBoards = false)
 
     private val gateway = object : PixivGateway, PresetCollectionGateway, BookmarkMirrorGateway {
         override suspend fun getWalkthroughIllusts(settings: PtiloSettings) = PagedItems<PixivIllust>(emptyList())
@@ -293,7 +294,12 @@ internal fun PhoneAuditContentHost(
         LocalInspectionMode provides true
     ) {
         Box(modifier = Modifier.size(viewport.width, viewport.height)) {
-            TomatoTheme(darkTheme = darkTheme, dynamicColor = false) {
+            TomatoTheme(
+                darkTheme = darkTheme,
+                seedColor = Color(settings.seedColorArgb),
+                dynamicColor = false,
+                blackTheme = settings.blackTheme
+            ) {
                 ProvideExpressiveShapes(settings = settings) {
                     ProvidePtiloFeedLocals(
                         navigation = env.novelNavigation,

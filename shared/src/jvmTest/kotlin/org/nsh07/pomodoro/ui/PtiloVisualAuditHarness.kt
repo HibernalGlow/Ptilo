@@ -148,9 +148,7 @@ internal class VisualAuditEnvironment : AutoCloseable {
     private val tempDir = Files.createTempDirectory("ptilo-visual-audit").toFile()
     val storage: JvmPtiloStorageProvider = JvmPtiloStorageProvider(tempDir)
     val scope = CoroutineScope(SupervisorJob())
-    val settings = PtiloSettings(
-        search = SearchSettings(searchPresets = VisualAuditFixtures.searchPresets)
-    )
+    val settings = loadAuditDeviceSettings(defaultPresets = VisualAuditFixtures.searchPresets)
 
     private val gateway = object : PixivGateway, PresetCollectionGateway, BookmarkMirrorGateway {
         override suspend fun getWalkthroughIllusts(settings: PtiloSettings) =
@@ -329,6 +327,7 @@ internal class VisualAuditEnvironment : AutoCloseable {
         storage.keepRepository.addKeep(101L, 1_700_000_000_000L)
         storage.keepRepository.addKeep(102L, 1_700_000_100_000L)
         storage.keepRepository.addKeep(103L, 1_700_000_200_000L)
+        seedVisualAuditMirrorRows(storage, VisualAuditFixtures.illusts)
         runBlocking {
             VisualAuditFixtures.illusts.forEach {
                 storage.historyRepository.recordVisit(
@@ -476,7 +475,12 @@ internal fun VisualAuditHost(
     val hubController = androidx.compose.runtime.remember { PtiloGlobalHubController() }
     val notificationCenter = androidx.compose.runtime.remember { PtiloNotificationCenter() }
     Box(modifier = Modifier.size(viewport.width, viewport.height)) {
-        TomatoTheme(darkTheme = darkTheme, dynamicColor = false) {
+        TomatoTheme(
+            darkTheme = darkTheme,
+            seedColor = Color(settings.seedColorArgb),
+            dynamicColor = false,
+            blackTheme = settings.blackTheme
+        ) {
             ProvideExpressiveShapes(settings = settings) {
                 ProvidePtiloFeedLocals(
                     navigation = env.novelNavigation,
@@ -509,6 +513,8 @@ internal fun VisualAuditShellHost(
     darkTheme: Boolean = false,
     floatingIslands: Boolean = false,
     expandedSidebar: Boolean = true,
+    showBackButton: Boolean = false,
+    subPageTitle: String? = null,
     workspaceManager: WorkspaceManager? = null,
     content: @Composable (windowTier: PtiloWindowTier, bottomPadding: Dp) -> Unit
 ) {
@@ -539,6 +545,8 @@ internal fun VisualAuditShellHost(
                     snackbarMessage = null,
                     searchQuery = "",
                     activeDownloadCount = 2,
+                    showBackButton = showBackButton,
+                    subPageTitle = subPageTitle,
                     applyStatusBarsPadding = false,
                     onSearchQueryChange = {},
                     onSubmitSearch = {},
