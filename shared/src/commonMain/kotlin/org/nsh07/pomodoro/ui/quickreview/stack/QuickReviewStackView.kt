@@ -240,7 +240,7 @@ private fun QuickReviewStackIllustCard(
                 illust = illust,
                 urls = mediaUrls,
                 settings = settings,
-                itemCornerRadius = 22.dp,
+                itemCornerRadius = 24.dp,
                 showPageDots = false,
                 onSelectPage = { pageIdx -> onOpenDetail(pageIdx) },
                 onCurrentPageChange = { activePage = it },

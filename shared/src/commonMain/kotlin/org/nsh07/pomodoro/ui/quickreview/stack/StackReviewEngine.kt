@@ -34,6 +34,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,43 +166,49 @@ fun <T> StackReviewEngine(
                 val visibleIndices = (state.currentIndex..endIndex).reversed()
                 val progress = state.dragProgress
                 val densityValue = density.density
+                val cardShape = remember { RoundedCornerShape(24.dp) }
 
                 visibleIndices.forEach { absoluteIndex ->
                     val relativeIndex = absoluteIndex - state.currentIndex
                     val item = state.items[absoluteIndex]
-                    val geometry = StackGeometry.computeCardGeometry(
-                        relativeIndex = relativeIndex,
-                        dragDistancePx = state.dragOffsetPx,
-                        progress = progress,
-                        metrics = state.metrics,
-                        config = state.config,
-                        density = densityValue
-                    )
-                    val shape = RoundedCornerShape(geometry.cornerRadiusDp.dp)
-                    val isFocused = relativeIndex == 0
+                    key(item.id) {
+                        val geometry = StackGeometry.computeCardGeometry(
+                            relativeIndex = relativeIndex,
+                            dragDistancePx = state.dragOffsetPx,
+                            progress = progress,
+                            metrics = state.metrics,
+                            config = state.config,
+                            density = densityValue,
+                            phase = state.phase
+                        )
+                        val isFocused = relativeIndex == 0
 
-                    Surface(
-                        shape = shape,
-                        color = colorScheme.surfaceContainerLow,
-                        shadowElevation = geometry.elevationDp.dp,
-                        border = BorderStroke(
-                            width = if (isFocused) 1.dp else 0.75.dp,
-                            color = colorScheme.outlineVariant.copy(alpha = if (isFocused) 0.55f else 0.30f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(cardHeightDp)
-                            .zIndex((visibleCount - relativeIndex).toFloat())
-                            .graphicsLayer {
-                                translationY = geometry.offsetY
-                                scaleX = geometry.scale
-                                scaleY = geometry.scale
-                                alpha = geometry.alpha
-                                rotationZ = geometry.rotationZ
-                            }
-                            .testTag("stack_card_${item.id}")
-                    ) {
-                        cardContent(item, false, isFocused)
+                        Surface(
+                            shape = cardShape,
+                            color = colorScheme.surfaceContainerLow,
+                            shadowElevation = 0.dp,
+                            border = BorderStroke(
+                                width = if (isFocused) 1.dp else 0.75.dp,
+                                color = colorScheme.outlineVariant.copy(alpha = if (isFocused) 0.55f else 0.30f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(cardHeightDp)
+                                .zIndex((visibleCount - relativeIndex).toFloat())
+                                .graphicsLayer {
+                                    translationY = geometry.offsetY
+                                    scaleX = geometry.scale
+                                    scaleY = geometry.scale
+                                    alpha = geometry.alpha
+                                    rotationZ = geometry.rotationZ
+                                    shape = cardShape
+                                    clip = true
+                                    shadowElevation = geometry.elevationDp * densityValue
+                                }
+                                .testTag("stack_card_${item.id}")
+                        ) {
+                            cardContent(item, false, isFocused)
+                        }
                     }
                 }
 
@@ -291,7 +299,7 @@ private fun <T> ExpandedCardsSpace(
             contentPadding = PaddingValues(bottom = 12.dp)
         ) {
             itemsIndexed(remainingItems, key = { _, item -> item.id }) { idx, item ->
-                val shape = RoundedCornerShape(22.dp)
+                val shape = RoundedCornerShape(24.dp)
                 Surface(
                     shape = shape,
                     color = colorScheme.surfaceContainerLow,
