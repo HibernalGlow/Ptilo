@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
 import org.nsh07.pomodoro.ui.PtiloCenteredStatusBox
+import org.nsh07.pomodoro.ui.PtiloScrollAwayHeader
 import org.nsh07.pomodoro.ui.novelfeed.FeedSnapshot
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
@@ -134,91 +136,95 @@ fun PtiloBookmarkMirrorView(
         }
     }
 
-    Column(
+    PtiloScrollAwayHeader(
+        enabled = rows.isNotEmpty() && !isLoading,
+        resetKey = Triple(shelf.key, filter.hasAnyCondition, rows.isEmpty()),
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        PtiloMirrorControlBar(
-            profile = profile,
-            restrict = restrict,
-            filter = filter,
-            shelfState = shelfState,
-            isActiveSyncing = isActiveSyncing,
-            totalInShelf = totalInShelf,
-            matchedCount = matchedCount,
-            onSelectRestrict = { restrict = it },
-            onKeywordChange = { kw -> filter = filter.copy(keyword = kw) },
-            onQuickToggleReverse = {
-                val nextSort = if (filter.sort == BookmarkSort.BOOKMARK_NEWEST) {
-                    BookmarkSort.BOOKMARK_OLDEST
-                } else {
-                    BookmarkSort.BOOKMARK_NEWEST
-                }
-                filter = filter.copy(sort = nextSort)
-            },
-            onOpenFilterSheet = { showFilterSheet = true },
-            onClearFilter = { filter = BookmarkFilter(shelfKey = shelf.key, sort = filter.sort) },
-            onSyncNow = { mirrorService.syncNow(shelf) },
-            onRebuildShelf = { mirrorService.rebuildShelf(shelf) },
-            onSwitchToOnline = onSwitchToOnline
-        )
-
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                isLoading && rows.isEmpty() -> {
-                    PtiloCenteredStatusBox(bottomPadding = bottomPadding) {
-                        ContainedLoadingIndicator(
-                            modifier = Modifier.semantics { contentDescription = "正在加载本地镜像" }
+        header = {
+            PtiloMirrorControlBar(
+                profile = profile,
+                restrict = restrict,
+                filter = filter,
+                shelfState = shelfState,
+                isActiveSyncing = isActiveSyncing,
+                totalInShelf = totalInShelf,
+                matchedCount = matchedCount,
+                onSelectRestrict = { restrict = it },
+                onKeywordChange = { kw -> filter = filter.copy(keyword = kw) },
+                onQuickToggleReverse = {
+                    val nextSort = if (filter.sort == BookmarkSort.BOOKMARK_NEWEST) {
+                        BookmarkSort.BOOKMARK_OLDEST
+                    } else {
+                        BookmarkSort.BOOKMARK_NEWEST
+                    }
+                    filter = filter.copy(sort = nextSort)
+                },
+                onOpenFilterSheet = { showFilterSheet = true },
+                onClearFilter = { filter = BookmarkFilter(shelfKey = shelf.key, sort = filter.sort) },
+                onSyncNow = { mirrorService.syncNow(shelf) },
+                onRebuildShelf = { mirrorService.rebuildShelf(shelf) },
+                onSwitchToOnline = onSwitchToOnline,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+        },
+        content = {
+            Box(modifier = Modifier.fillMaxSize()) {
+                when {
+                    isLoading && rows.isEmpty() -> {
+                        PtiloCenteredStatusBox(bottomPadding = bottomPadding) {
+                            ContainedLoadingIndicator(
+                                modifier = Modifier.semantics { contentDescription = "正在加载本地镜像" }
+                            )
+                        }
+                    }
+                    rows.isEmpty() -> {
+                        ExpressiveEmptyCard(
+                            title = if (filter.hasAnyCondition) profile.emptyFilteredTitle else profile.emptyTitle,
+                            subtitle = when {
+                                filter.hasAnyCondition -> "可以清空部分筛选条件或更换搜索关键词。"
+                                isActiveSyncing -> "正在后台静默同步你的收藏，稍候即会自动刷新。"
+                                else -> "点击「立即同步」开始将整份收藏列表镜像到本地 SQLite。"
+                            },
+                            actionLabel = if (filter.hasAnyCondition) "清空筛选" else "立即同步",
+                            onAction = {
+                                if (filter.hasAnyCondition) {
+                                    filter = BookmarkFilter(shelfKey = shelf.key)
+                                } else {
+                                    mirrorService.syncNow(shelf)
+                                }
+                            },
+                            bottomPadding = bottomPadding
+                        )
+                    }
+                    else -> {
+                        val effectiveLens = if (contentType == MirrorContentType.NOVEL) PtiloMediaLens.NOVELS else PtiloMediaLens.PICTURES
+                        PtiloUnifiedFeedLayout(
+                            lens = effectiveLens,
+                            illustItems = illustItems,
+                            novelSnapshot = novelSnapshot,
+                            settings = settings,
+                            layoutMode = settings.libraryFeedLayout,
+                            selectedIllustId = selectedIllustId,
+                            bottomPadding = bottomPadding,
+                            minCardWidth = minCardWidth,
+                            spacing = spacing,
+                            illustHasMore = contentType == MirrorContentType.ILLUST && rows.size < matchedCount,
+                            illustLoading = isLoadingMore,
+                            onLoadMoreIllusts = ::loadMore,
+                            onSelectIllust = onSelectIllust,
+                            onQuickDownload = onQuickDownload,
+                            onOpenNovel = { novel -> novelNavigation?.selectNovel?.invoke(novel) },
+                            onOpenAuthor = novelNavigation?.author,
+                            onSearchTag = novelNavigation?.search,
+                            onRefreshNovels = { mirrorService.syncNow(shelf) },
+                            onRetryNovels = { mirrorService.syncNow(shelf) },
+                            onLoadMoreNovels = ::loadMore
                         )
                     }
                 }
-                rows.isEmpty() -> {
-                    ExpressiveEmptyCard(
-                        title = if (filter.hasAnyCondition) profile.emptyFilteredTitle else profile.emptyTitle,
-                        subtitle = when {
-                            filter.hasAnyCondition -> "可以清空部分筛选条件或更换搜索关键词。"
-                            isActiveSyncing -> "正在后台静默同步你的收藏，稍候即会自动刷新。"
-                            else -> "点击「立即同步」开始将整份收藏列表镜像到本地 SQLite。"
-                        },
-                        actionLabel = if (filter.hasAnyCondition) "清空筛选" else "立即同步",
-                        onAction = {
-                            if (filter.hasAnyCondition) {
-                                filter = BookmarkFilter(shelfKey = shelf.key)
-                            } else {
-                                mirrorService.syncNow(shelf)
-                            }
-                        },
-                        bottomPadding = bottomPadding
-                    )
-                }
-                else -> {
-                    val effectiveLens = if (contentType == MirrorContentType.NOVEL) PtiloMediaLens.NOVELS else PtiloMediaLens.PICTURES
-                    PtiloUnifiedFeedLayout(
-                        lens = effectiveLens,
-                        illustItems = illustItems,
-                        novelSnapshot = novelSnapshot,
-                        settings = settings,
-                        layoutMode = settings.libraryFeedLayout,
-                        selectedIllustId = selectedIllustId,
-                        bottomPadding = bottomPadding,
-                        minCardWidth = minCardWidth,
-                        spacing = spacing,
-                        illustHasMore = contentType == MirrorContentType.ILLUST && rows.size < matchedCount,
-                        illustLoading = isLoadingMore,
-                        onLoadMoreIllusts = ::loadMore,
-                        onSelectIllust = onSelectIllust,
-                        onQuickDownload = onQuickDownload,
-                        onOpenNovel = { novel -> novelNavigation?.selectNovel?.invoke(novel) },
-                        onOpenAuthor = novelNavigation?.author,
-                        onSearchTag = novelNavigation?.search,
-                        onRefreshNovels = { mirrorService.syncNow(shelf) },
-                        onRetryNovels = { mirrorService.syncNow(shelf) },
-                        onLoadMoreNovels = ::loadMore
-                    )
-                }
             }
         }
-    }
+    )
 
     if (showFilterSheet) {
         PtiloMirrorFilterSheet(

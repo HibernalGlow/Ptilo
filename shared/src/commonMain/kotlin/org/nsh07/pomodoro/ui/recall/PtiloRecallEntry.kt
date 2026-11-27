@@ -59,7 +59,7 @@ fun PtiloRecallEntryAction(
         contentDescription = contentDescription,
         tooltipText = tooltipText,
         onClick = { onOpen(request) },
-        size = size.coerceAtLeast(38.dp),
+        size = size.coerceAtLeast(34.dp),
         containerColor = containerColor,
         contentColor = contentColor,
         morphGroupKey = morphGroupKey,

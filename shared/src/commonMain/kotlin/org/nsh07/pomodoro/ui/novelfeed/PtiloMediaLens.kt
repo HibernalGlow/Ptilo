@@ -202,7 +202,8 @@ fun PtiloMediaLensMenuButton(
     onSelect: (PtiloMediaLens) -> Unit,
     modifier: Modifier = Modifier,
     options: List<PtiloMediaLens> = PtiloMediaLens.entries,
-    counts: Map<PtiloMediaLens, Int> = emptyMap()
+    counts: Map<PtiloMediaLens, Int> = emptyMap(),
+    size: Dp = 44.dp
 ) {
     if (options.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
@@ -223,7 +224,7 @@ fun PtiloMediaLensMenuButton(
             tooltipText = "媒介筛选：${selected.label}",
             onClick = { expanded = true },
             selected = selected != PtiloMediaLens.ALL,
-            size = 44.dp,
+            size = size,
             selectedContainerColor = selectedContainer,
             selectedContentColor = selectedContent,
             morphGroupKey = "media_lens_menu",
