@@ -83,8 +83,8 @@ class PtiloDiscoverShelfState(
         scope.launch {
             try {
                 if (primeTags.value.isEmpty() || forceRefresh) {
-                    val rawJson = withContext(Dispatchers.IO) {
-                        try {
+                    val parsed = withContext(Dispatchers.IO) {
+                        val rawJson = try {
                             Res.readBytes("files/pixiv_prime/prime_index.json").decodeToString()
                         } catch (_: Throwable) {
                             try {
@@ -95,11 +95,14 @@ class PtiloDiscoverShelfState(
                                 ""
                             }
                         }
+                        if (rawJson.isNotBlank()) {
+                            runCatching { PrimeTagsParser.parse(rawJson).distinctBy { it.tag.name } }
+                                .getOrDefault(emptyList())
+                        } else emptyList()
                     }
-                    if (rawJson.isNotBlank()) {
-                        val parsed = PrimeTagsParser.parse(rawJson)
+                    if (parsed.isNotEmpty()) {
                         primeTags.value = parsed
-                        railPrimeTags.value = parsed.shuffled().take(15)
+                        railPrimeTags.value = parsed.shuffled().take(15).distinctBy { it.tag.name }
                     }
                 }
 
@@ -123,32 +126,42 @@ class PtiloDiscoverShelfState(
                     }.getOrDefault(emptyList<IllustSummaryDto>() to emptyList<IllustSummaryDto>())
                 }
 
-                val latest = latestDeferred.await()
-                val spotlight = spotlightDeferred.await()
+                val latest = latestDeferred.await().distinctBy { it.id }
+                val spotlight = spotlightDeferred.await().distinctBy { it.id }
                 val (shaftSite, shaftRecent) = shaftDiscoverDeferred.await()
 
-                val finalSite = if (shaftSite.isNotEmpty()) shaftSite else {
-                    val fallback = pixiv.getRankingFeed(mode = "month", limit = 12)
-                    if (fallback.ok) fallback.data?.items.orEmpty() else emptyList()
-                }
+                val finalSite = (if (shaftSite.isNotEmpty()) shaftSite else {
+                    runCatching {
+                        val fallback = pixiv.getRankingFeed(mode = "month", limit = 12)
+                        if (fallback.ok) fallback.data?.items.orEmpty() else emptyList()
+                    }.getOrDefault(emptyList())
+                }).distinctBy { it.id }
 
-                val finalRecent = if (shaftRecent.isNotEmpty()) shaftRecent else {
-                    val fallback = pixiv.getHomeFeed(mode = "day", limit = 12)
-                    if (fallback.ok) fallback.data?.items.orEmpty() else emptyList()
-                }
+                val finalRecent = (if (shaftRecent.isNotEmpty()) shaftRecent else {
+                    runCatching {
+                        val fallback = pixiv.getHomeFeed(mode = "day", limit = 12)
+                        if (fallback.ok) fallback.data?.items.orEmpty() else emptyList()
+                    }.getOrDefault(emptyList())
+                }).distinctBy { it.id }
 
                 shelves.value = ShaftDiscoverShelvesDto(
                     siteRecommend = finalSite,
                     recentHot = finalRecent,
                     latest = latest,
                     spotlightArticles = spotlight,
-                    primeTags = railPrimeTags.value
+                    primeTags = railPrimeTags.value.distinctBy { it.tag.name }
                 )
-                prefetch((finalSite + finalRecent + latest).distinctBy { it.id })
+                runCatching { prefetch((finalSite + finalRecent + latest).distinctBy { it.id }) }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (e: Exception) {
-                error.value = e.message ?: "发现货架加载失败"
+            } catch (t: Throwable) {
+                org.ptilo.core.domain.PtiloFaultRegistry.recordFault(
+                    featureId = "discover:shelves",
+                    featureTitle = "发现货架",
+                    throwable = t,
+                    quarantine = false
+                )
+                error.value = t.message ?: "发现货架加载失败"
             } finally {
                 isLoading.value = false
             }
@@ -273,9 +286,16 @@ class PtiloDiscoverShelfState(
                     type = subChannelWorkType.value,
                     limit = 50,
                     query = query.trim().ifBlank { null }
-                )
+                ).distinctBy { it.tag }
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (t: Throwable) {
+                org.ptilo.core.domain.PtiloFaultRegistry.recordFault(
+                    featureId = "discover:tag_search",
+                    featureTitle = "发现标签搜索",
+                    throwable = t,
+                    quarantine = false
+                )
             } finally {
                 subChannelTagsLoading.value = false
             }
@@ -322,7 +342,7 @@ class PtiloDiscoverShelfState(
                         val resp = pixiv.getSpotlightArticles(category = "illust", limit = 20, cursor = cursor)
                         if (resp.ok) {
                             val data = resp.data!!
-                            subChannelArticles.value = if (append) subChannelArticles.value + data.items else data.items
+                            subChannelArticles.value = (if (append) subChannelArticles.value + data.items else data.items).distinctBy { it.id }
                             subChannelNextCursor.value = data.nextCursor
                         } else subChannelError.value = resp.error?.message
                     }
@@ -423,8 +443,14 @@ class PtiloDiscoverShelfState(
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (e: Exception) {
-                subChannelError.value = e.message ?: "加载失败"
+            } catch (t: Throwable) {
+                org.ptilo.core.domain.PtiloFaultRegistry.recordFault(
+                    featureId = "discover:subchannel:${channel.name}",
+                    featureTitle = channel.title,
+                    throwable = t,
+                    quarantine = false
+                )
+                subChannelError.value = t.message ?: "加载失败"
             } finally {
                 subChannelLoading.value = false
             }

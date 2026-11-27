@@ -53,11 +53,13 @@ internal fun buildBentoRows(
 
     fun commitRow(scale: Float) {
         if (pending.isEmpty()) return
+        val safeScale = if (scale.isFinite() && scale > 0.05f) scale else 1f
         rows += BentoRow(
             cells = pending.map { (illust, ratio) ->
-                BentoCell(illust, (targetImageHeight.value * ratio * scale).dp)
+                val safeRatio = if (ratio.isFinite() && ratio > 0.05f) ratio else 1f
+                BentoCell(illust, (targetImageHeight.value * safeRatio * safeScale).dp.coerceAtLeast(1.dp))
             },
-            imageHeight = (targetImageHeight.value * scale).dp
+            imageHeight = (targetImageHeight.value * safeScale).dp.coerceAtLeast(1.dp)
         )
         pending.clear()
         pendingRawWidth = 0f
@@ -65,11 +67,13 @@ internal fun buildBentoRows(
 
     fun scaleFor(rawWidth: Float, count: Int): Float {
         val available = (maxWidth - gap * (count - 1)).value
-        return if (rawWidth > 0f && available > 0f) available / rawWidth else 1f
+        val candidate = if (rawWidth.isFinite() && rawWidth > 0f && available > 0f) available / rawWidth else 1f
+        return if (candidate.isFinite() && candidate > 0.05f) candidate else 1f
     }
 
     for (illust in illusts) {
-        val ratio = ptiloIllustAspectRatio(illust, settings.cardAspectMode)
+        val rawRatio = ptiloIllustAspectRatio(illust, settings.cardAspectMode)
+        val ratio = if (rawRatio.isFinite() && rawRatio > 0.05f) rawRatio else 1f
         val itemRawWidth = targetImageHeight.value * ratio
 
         if (pending.isNotEmpty() && minCardWidth > 0.dp) {

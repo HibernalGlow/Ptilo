@@ -152,6 +152,12 @@ internal fun PtiloIllustFeedLayout(
     }
 
     val hasHeader = header != null
+    val safeItemKeys = androidx.compose.runtime.remember(items, itemKey) {
+        org.ptilo.core.domain.buildUniqueLazyKeys(items.indices.toList()) { idx -> itemKey(idx, items[idx]) }
+    }
+    val safeItemKey: (Int, IllustSummaryDto) -> Any = { idx, illust ->
+        safeItemKeys.getOrElse(idx) { "${itemKey(idx, illust)}#$idx" }
+    }
     Box(modifier = modifier.fillMaxSize()) {
         when {
             layoutMode == FeedLayoutMode.MASONRY -> {
@@ -177,7 +183,7 @@ internal fun PtiloIllustFeedLayout(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
-                    itemsIndexed(items, key = itemKey) { _, illust ->
+                    itemsIndexed(items, key = safeItemKey) { _, illust ->
                         Box(Modifier.animateItem(fadeInSpec = itemFadeSpec, placementSpec = placementSpec, fadeOutSpec = itemFadeSpec)) {
                             card(illust)
                         }
@@ -188,7 +194,7 @@ internal fun PtiloIllustFeedLayout(
             settings.mergeSingleImagePosts -> PtiloAdaptiveSocialFeed(
                 items = items,
                 illustOf = { it },
-                itemKey = itemKey,
+                itemKey = safeItemKey,
                 settings = settings,
                 selectedId = selectedId,
                 padding = padding,
@@ -237,7 +243,7 @@ internal fun PtiloIllustFeedLayout(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
-                        itemsIndexed(items, key = itemKey, span = { _, illust ->
+                        itemsIndexed(items, key = safeItemKey, span = { _, illust ->
                             GridItemSpan(socialPostSpan(illust, maxLineSpan))
                         }) { _, illust ->
                             Box(Modifier.animateItem(fadeInSpec = itemFadeSpec, placementSpec = placementSpec, fadeOutSpec = itemFadeSpec)) {
@@ -267,7 +273,7 @@ internal fun PtiloIllustFeedLayout(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (header != null) item { header() }
-                    itemsIndexed(items, key = itemKey) { _, illust ->
+                    itemsIndexed(items, key = safeItemKey) { _, illust ->
                         Box(Modifier.animateItem(fadeInSpec = itemFadeSpec, placementSpec = placementSpec, fadeOutSpec = itemFadeSpec)) {
                             card(illust)
                         }

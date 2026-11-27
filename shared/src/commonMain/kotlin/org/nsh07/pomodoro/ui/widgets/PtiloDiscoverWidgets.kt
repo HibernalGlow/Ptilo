@@ -169,12 +169,12 @@ internal fun buildDiscoverWidgetDescriptors(
         ) {
             when {
                 isCompact -> {
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(4.dp))
                     Text("${articles.size}", style = typography.headlineSmallEmphasized, color = colorScheme.secondary)
                     Text(articles.firstOrNull()?.title ?: "精选专题", style = typography.labelSmall, color = colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 isWide -> {
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(4.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         articles.take(3).forEach { article ->
                             WidgetSelectablePill(article.title, false, { if (!isEditing) onArticleClick(article) }, Modifier.weight(1f))
@@ -187,12 +187,14 @@ internal fun buildDiscoverWidgetDescriptors(
                             Text("暂无特辑内容", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                         }
                     } else {
+                        val safeArticles = articles.distinctBy { it.id }
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            items(articles, key = { it.id }) { article ->
+                            items(safeArticles.size, key = { idx -> "${safeArticles[idx].id}_$idx" }) { idx ->
+                                val article = safeArticles[idx]
                                 PixivisionCard(article = article, settings = settings, onClick = { if (!isEditing) onArticleClick(article) })
                             }
                         }
@@ -224,12 +226,12 @@ internal fun buildDiscoverWidgetDescriptors(
         ) {
             when {
                 isCompact -> {
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(4.dp))
                     Text("${tags.size}", style = typography.headlineSmallEmphasized, color = colorScheme.tertiary)
                     Text(tags.firstOrNull()?.tag?.name?.let { "#$it" } ?: "热门标签", style = typography.labelSmall, color = colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 isWide -> {
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(4.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         tags.take(4).forEach { item ->
                             WidgetSelectablePill("#${item.tag.name}", false, { if (!isEditing) onSelectTagSearch(item.tag.name) }, Modifier.weight(1f))
@@ -242,13 +244,14 @@ internal fun buildDiscoverWidgetDescriptors(
                             Text("暂无热度标签", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                         }
                     } else {
+                        val safeTags = tags.distinctBy { it.tag.name }
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            items(tags.size, key = { tags[it].tag.name }) { idx ->
-                                val item = tags[idx]
+                            items(safeTags.size, key = { idx -> "${safeTags[idx].tag.name}_$idx" }) { idx ->
+                                val item = safeTags[idx]
                                 PrimeTagCard(
                                     item = item,
                                     settings = settings,
@@ -398,17 +401,19 @@ private fun illustShelfDescriptor(
     ) {
         when {
             isCompact -> {
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(4.dp))
                 Text("${illusts.size}", style = typography.headlineSmallEmphasized, color = colorScheme.primary)
                 Text(illusts.firstOrNull()?.title ?: "点击查看全部", style = typography.labelSmall, color = colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             isWide -> {
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(4.dp))
+                val safePreview = illusts.distinctBy { it.id }.take(8)
                 LazyRow(
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(illusts.take(8), key = { it.id }) { work ->
+                    items(safePreview.size, key = { idx -> "${safePreview[idx].id}_$idx" }) { idx ->
+                        val work = safePreview[idx]
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = colorScheme.surfaceContainerHigh,
@@ -471,12 +476,12 @@ private fun chipGroupWidgetDescriptor(
     ) {
         when {
             isCompact -> {
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(4.dp))
                 Text("${entries.size} 频道", style = typography.titleSmallEmphasized, color = colorScheme.primary)
                 Text(entries.take(2).joinToString(" · ") { it.second }, style = typography.labelSmall, color = colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             isWide -> {
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(4.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(entries, key = { it.first.name }) { (channel, label) ->
                         AssistChip(
