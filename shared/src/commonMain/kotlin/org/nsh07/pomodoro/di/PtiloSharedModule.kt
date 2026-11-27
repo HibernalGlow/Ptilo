@@ -74,6 +74,12 @@ fun ptiloSharedCoreModule(platformName: String) = module {
         )
     }
     single { DownloadAndTaskUseCases(get<PixivGateway>(), get<DownloadGateway>(), get(), get(), get()) }
+    single { org.ptilo.core.application.PixivExtendedUseCases(get(), get(), get(), get()) }
+    single<org.ptilo.core.domain.DownloadPolicyEngine> { org.ptilo.core.application.ShaftDownloadPolicyEngine(get()) }
+    single<org.ptilo.core.domain.ExifMetadataWriter> { org.ptilo.core.application.NoOpExifMetadataWriter() }
+    single { org.ptilo.core.application.PtiloP1UseCases(get(), get(), get(), get(), get()) }
+    single { org.ptilo.core.application.ShaftCommunityUseCases(get(), get(), get()) }
+    single { org.ptilo.core.application.FanboxUseCases(get(), get()) }
     single { SettingsUseCases(get(), get<NetworkDiagnosticsGateway>(), get()) }
     single {
         PtiloPluginHost(

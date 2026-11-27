@@ -108,6 +108,230 @@ val syncShaftSearchApi = tasks.register<SyncShaftSearchApi>("syncShaftSearchApi"
     apiSource.set(layout.buildDirectory.file("generated/shaft-search-api/ShaftIllustSearchApi.kt"))
 }
 
+abstract class SyncShaftExtendedApis : DefaultTask() {
+    @get:InputFile abstract val upstreamAppApi: RegularFileProperty
+    @get:InputFile abstract val upstreamWebApi: RegularFileProperty
+    @get:OutputFile abstract val outputSource: RegularFileProperty
+
+    private fun extractMethod(source: String, methodName: String, returnType: String): String {
+        val sig = "    suspend fun $methodName("
+        val sigIdx = source.indexOf(sig)
+        check(sigIdx >= 0) { "Shaft API method not found: $methodName" }
+        val blockStart = listOf(
+            source.lastIndexOf("    @FormUrlEncoded", sigIdx),
+            source.lastIndexOf("    @GET", sigIdx),
+            source.lastIndexOf("    @POST", sigIdx)
+        ).filter { it >= 0 }.minOrNull()?.let { earliest ->
+            // Pick the contiguous annotation block immediately above suspend fun
+            val linesBefore = source.substring(0, sigIdx).lines()
+            var firstAnnLine = linesBefore.size
+            for (i in linesBefore.lastIndex downTo 0) {
+                val trimmed = linesBefore[i].trim()
+                if (trimmed.startsWith("@")) {
+                    firstAnnLine = i
+                } else if (trimmed.isNotEmpty()) {
+                    break
+                }
+            }
+            linesBefore.take(firstAnnLine).joinToString("\n").length + if (firstAnnLine > 0) 1 else 0
+        } ?: error("Annotation not found for $methodName")
+        val retToken = "): $returnType"
+        val retIdx = source.indexOf(retToken, sigIdx)
+        check(retIdx > sigIdx) { "Return type $returnType not found for $methodName" }
+        return source.substring(blockStart, retIdx) + "): ResponseBody"
+    }
+
+    @TaskAction
+    fun generate() {
+        val appSrc = upstreamAppApi.get().asFile.readText()
+        val webSrc = upstreamWebApi.get().asFile.readText()
+        val appMethods = listOf(
+            "generalGet" to "ResponseBody",
+            "getUsersWhoLikeThisIllust" to "ListSimpleUser",
+            "getUsersWhoLikeThisNovel" to "ListSimpleUser",
+            "getUserRequestPlans" to "ceui.pixiv.ui.user.UserRequestPlansResponse",
+            "getIllustComments" to "CommentResponse",
+            "postIllustComment" to "PostCommentResponse",
+            "getIllustReportTopicList" to "IllustReportTopicListResponse",
+            "popularPreviewNovel" to "NovelResponse",
+            "searchNovel" to "NovelResponse"
+        ).joinToString("\n\n") { (name, ret) -> extractMethod(appSrc, name, ret) }
+
+        val webMethods = listOf(
+            "getUserWorkTags" to "WebResponse<List<UserWorkTag>>",
+            "getUserIllustsByTag" to "WebResponse<UserTagIllustBody>",
+            "getUserNovelsByTag" to "WebResponse<UserTagNovelBody>",
+            "searchNovelsGroupedBySeries" to "WebResponse<WebNovelSearchBody>"
+        ).joinToString("\n\n") { (name, ret) -> extractMethod(webSrc, name, ret) }
+
+        outputSource.get().asFile.apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                package org.ptilo.infrastructure.network.shaft
+
+                import okhttp3.ResponseBody
+                import retrofit2.http.Field
+                import retrofit2.http.FormUrlEncoded
+                import retrofit2.http.GET
+                import retrofit2.http.Header
+                import retrofit2.http.POST
+                import retrofit2.http.Path
+                import retrofit2.http.Query
+                import retrofit2.http.Url
+
+                internal interface ShaftExtendedAppApi {
+                $appMethods
+                }
+
+                internal interface ShaftExtendedWebApi {
+                $webMethods
+                }
+                """.trimIndent() + "\n"
+            )
+        }
+    }
+}
+
+val syncShaftExtendedApis = tasks.register<SyncShaftExtendedApis>("syncShaftExtendedApis") {
+    upstreamAppApi.set(rootProject.layout.projectDirectory.file("upstream/pixiv-shaft/app/src/main/java/ceui/pixiv/api/API.kt"))
+    upstreamWebApi.set(rootProject.layout.projectDirectory.file("upstream/pixiv-shaft/app/src/main/java/ceui/pixiv/api/PixivWebApi.kt"))
+    outputSource.set(layout.buildDirectory.file("generated/shaft-extended-api/ShaftExtendedApis.kt"))
+}
+
+abstract class SyncShaftCommunityAndFanboxApis : DefaultTask() {
+    @get:InputFile abstract val artlistApi: RegularFileProperty
+    @get:InputFile abstract val plazaApi: RegularFileProperty
+    @get:InputFile abstract val chatApi: RegularFileProperty
+    @get:InputFile abstract val pixshaftApi: RegularFileProperty
+    @get:InputFile abstract val fanboxApi: RegularFileProperty
+    @get:OutputFile abstract val outputSource: RegularFileProperty
+
+    private fun extractMethod(source: String, methodName: String): String {
+        val sigRegex = Regex("""suspend\s+fun\s+${Regex.escape(methodName)}\s*\(""")
+        val match = sigRegex.find(source) ?: error("Upstream API method not found: $methodName")
+        val sigIdx = match.range.first
+        val linesBefore = source.substring(0, sigIdx).lines()
+        val sigLineIdx = linesBefore.lastIndex
+        var firstAnnLine = sigLineIdx
+        val sigLinePrefix = linesBefore[sigLineIdx].trim()
+        if (!sigLinePrefix.startsWith("@")) {
+            for (i in sigLineIdx - 1 downTo 0) {
+                val trimmed = linesBefore[i].trim()
+                if (trimmed.startsWith("@") && !trimmed.contains("suspend fun") && !trimmed.contains("):")) {
+                    firstAnnLine = i
+                } else {
+                    break
+                }
+            }
+        }
+        val blockStart = if (firstAnnLine == 0) 0 else linesBefore.take(firstAnnLine).joinToString("\n").length + 1
+        val openParen = source.indexOf('(', sigIdx)
+        var depth = 0
+        var closeParen = -1
+        for (i in openParen until source.length) {
+            when (source[i]) {
+                '(' -> depth++
+                ')' -> {
+                    depth--
+                    if (depth == 0) {
+                        closeParen = i
+                        break
+                    }
+                }
+            }
+        }
+        check(closeParen > openParen) { "Unbalanced parens in $methodName" }
+        var snippet = source.substring(blockStart, closeParen + 1)
+        snippet = snippet.replace("retrofit2.http.", "")
+        snippet = snippet.replace(Regex("""(@Body\s+\w+\s*:\s*)[A-Za-z0-9_.<>?]+"""), "$1RequestBody")
+        return "    " + snippet.trimStart() + ": ResponseBody"
+    }
+
+    @TaskAction
+    fun generate() {
+        val artlistSrc = artlistApi.get().asFile.readText()
+        val plazaSrc = plazaApi.get().asFile.readText()
+        val chatSrc = chatApi.get().asFile.readText()
+        val pixshaftSrc = pixshaftApi.get().asFile.readText()
+        val fanboxSrc = fanboxApi.get().asFile.readText()
+
+        val upstreamOrigin = Regex("""https://[a-z0-9.-]+""").find(pixshaftSrc)?.value?.trimEnd('/')?.plus("/")
+            ?: "https://localhost/"
+
+        val artlistMethods = listOf("lists", "detail", "works", "nextWorks", "create", "edit", "delete", "add", "remove", "save", "unsave")
+            .joinToString("\n\n") { extractMethod(artlistSrc, it) }
+        val plazaMethods = listOf("feed", "post", "create", "like", "unlike", "report", "delete")
+            .joinToString("\n\n") { extractMethod(plazaSrc, it) }
+        val chatMethods = listOf("history", "listConversations", "markRead")
+            .joinToString("\n\n") { extractMethod(chatSrc, it) }
+        val pixshaftMethods = listOf(
+            "corpusWorks", "corpusTags", "fetchNana7miQuotaRaw", "fetchTranslateQuotaRaw",
+            "afdianClaim", "referralState", "referralBind", "referralClaim", "referralActivate",
+            "bindStatus", "bindRequest", "bindConfirm", "restoreRequest", "restoreConfirm"
+        ).joinToString("\n\n") { extractMethod(pixshaftSrc, it) }
+        val fanboxMethods = listOf(
+            "postListHome", "postListHomeByUrl", "creatorListRecommended",
+            "postGet", "postGetComments", "planListCreator"
+        ).joinToString("\n\n") { extractMethod(fanboxSrc, it) }
+
+        outputSource.get().asFile.apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                // Generated from upstream/pixiv-shaft. Do not edit.
+                package org.ptilo.infrastructure.network.shaft
+
+                import okhttp3.RequestBody
+                import okhttp3.ResponseBody
+                import retrofit2.http.Body
+                import retrofit2.http.DELETE
+                import retrofit2.http.GET
+                import retrofit2.http.Header
+                import retrofit2.http.PATCH
+                import retrofit2.http.POST
+                import retrofit2.http.PUT
+                import retrofit2.http.Path
+                import retrofit2.http.Query
+                import retrofit2.http.Url
+
+                internal const val SHAFT_UPSTREAM_COMMUNITY_BASE_URL: String = "$upstreamOrigin"
+
+                internal interface ShaftArtlistRawApi {
+                $artlistMethods
+                }
+
+                internal interface ShaftPlazaRawApi {
+                $plazaMethods
+                }
+
+                internal interface ShaftChatRawApi {
+                $chatMethods
+                }
+
+                internal interface ShaftPixshaftRawApi {
+                $pixshaftMethods
+                }
+
+                internal interface ShaftFanboxRawApi {
+                $fanboxMethods
+                }
+                """.trimIndent() + "\n"
+            )
+        }
+    }
+}
+
+val syncShaftCommunityAndFanboxApis = tasks.register<SyncShaftCommunityAndFanboxApis>("syncShaftCommunityAndFanboxApis") {
+    val root = rootProject.layout.projectDirectory
+    artlistApi.set(root.file("upstream/pixiv-shaft/app/src/main/java/ceui/pixiv/ui/artlist/ArtlistApi.kt"))
+    plazaApi.set(root.file("upstream/pixiv-shaft/app/src/main/java/ceui/pixiv/plaza/PlazaApi.kt"))
+    chatApi.set(root.file("upstream/pixiv-shaft/app/src/main/java/ceui/pixiv/chat/api/ShaftChatApi.kt"))
+    pixshaftApi.set(root.file("upstream/pixiv-shaft/app/src/main/java/ceui/pixiv/shaftapi/PixshaftApi.kt"))
+    fanboxApi.set(root.file("upstream/pixiv-shaft/app/src/main/java/ceui/pixiv/api/FanboxApi.kt"))
+    outputSource.set(layout.buildDirectory.file("generated/shaft-community-api/ShaftCommunityAndFanboxApis.kt"))
+}
+
 // Keep the upstream transfer algorithms intact and exclude Android URI/display entry points.
 val syncUpstreamShaftTransferSources = tasks.register("syncUpstreamShaftTransferSources") {
     val sourceRoot = rootProject.file("upstream/pixiv-shaft/app/src/main/java")
@@ -209,6 +433,8 @@ kotlin {
             kotlin.srcDir(syncUpstreamShaftNetworkSources)
             kotlin.srcDir(syncUpstreamShaftTransferSources)
             kotlin.srcDir(syncShaftSearchApi.map { it.apiSource.get().asFile.parentFile })
+            kotlin.srcDir(syncShaftExtendedApis.map { it.outputSource.get().asFile.parentFile })
+            kotlin.srcDir(syncShaftCommunityAndFanboxApis.map { it.outputSource.get().asFile.parentFile })
             dependencies {
                 api(libs.okhttp)
                 implementation(project(":infrastructure:pipixiv-transport"))

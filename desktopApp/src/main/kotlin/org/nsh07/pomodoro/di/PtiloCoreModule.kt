@@ -21,7 +21,20 @@ val ptiloCoreModule = module {
     single<PtiloStorageProvider> { JvmPtiloStorageProvider() }
     single<AuthGateway> { OkHttpPixivAuthGateway() }
     single<PixivGateway> { PixivAppApiClient(get(), get()) }
+    single<org.ptilo.core.domain.PixivExtendedGateway> { org.ptilo.infrastructure.network.shaft.ShaftExtendedAdapter(get(), get()) }
+    single<org.ptilo.core.domain.ShaftCommunityGateway> {
+        org.ptilo.infrastructure.network.shaft.ShaftCommunityAdapter(
+            accountRepository = get(),
+            localStoreDir = java.io.File(System.getProperty("user.home"), ".ptilo/community")
+        )
+    }
+    single<org.ptilo.core.domain.FanboxGateway> { org.ptilo.infrastructure.network.shaft.ShaftFanboxAdapter() }
     single<DownloadGateway> { PixivDownloadClient() }
+    single<org.ptilo.core.domain.NovelExportGateway> { org.ptilo.infrastructure.storage.DefaultNovelExportGateway(get()) }
+    single<org.ptilo.core.domain.UgoiraClipEngine> { org.ptilo.infrastructure.storage.DefaultUgoiraClipEngine(get()) }
+    single<org.ptilo.core.domain.SnapshotArchiveRepository> {
+        org.ptilo.infrastructure.storage.FileSnapshotArchiveRepository(java.io.File(System.getProperty("user.home"), ".ptilo/snapshots"))
+    }
     single<NetworkDiagnosticsGateway> { PixivDiagnosticsClient() }
     single<org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource> {
         org.nsh07.pomodoro.ui.FileShaftRecommendationCacheSource(java.io.File(System.getProperty("user.home"), ".ptilo/shaft-feed-cache"))
