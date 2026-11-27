@@ -265,7 +265,8 @@ fun DiscoverSubChannelView(
                         autoLoadMore = settings.autoLoadMoreRecommendations && shelfState.subChannelError.value == null,
                         onLoadMore = { shelfState.loadMoreSubChannel() },
                         onSelectIllust = onSelectIllust,
-                        onQuickDownload = onQuickDownload
+                        onQuickDownload = onQuickDownload,
+                        muteContext = org.ptilo.core.domain.MuteFilterContext.DISCOVER
                     )
                 }
             }

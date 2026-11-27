@@ -306,6 +306,7 @@ internal fun PresetRankingHost(
             onQuickDownload = onQuickDownload,
             progressController = progressController,
             header = headerBlock,
+            muteContext = MuteFilterContext.LOCAL_RANKING,
             itemContent = { illust, card ->
                 val rankEntry = rankLookup[illust.id]
                 Box(modifier = Modifier.fillMaxWidth()) {

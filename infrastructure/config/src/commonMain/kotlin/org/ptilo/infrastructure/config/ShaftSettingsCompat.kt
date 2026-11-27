@@ -43,6 +43,7 @@ import org.ptilo.core.domain.DockStyle
 import org.ptilo.core.domain.DownloadSettings
 import org.ptilo.core.domain.FeedProgressResumeMode
 import org.ptilo.core.domain.ImageHostMode
+import org.ptilo.core.domain.MuteFilterSettings
 import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.NovelReaderSettings
 import org.ptilo.core.domain.PinnedAuthor
@@ -273,6 +274,9 @@ object ShaftSettingsCompat {
                 aiTagCustomTags = aiTags,
                 hideBookmarkedInFeeds = extObj["hideBookmarkedInFeeds"]?.jsonPrimitive?.booleanOrNull ?: false,
                 filterMutedInFeeds = extObj["filterMutedInFeeds"]?.jsonPrimitive?.booleanOrNull ?: false,
+                muteFilter = extObj["muteFilter"]?.let {
+                    runCatching { json.decodeFromJsonElement(MuteFilterSettings.serializer(), it) }.getOrNull()
+                } ?: MuteFilterSettings(),
                 rememberFeedProgress = extObj["rememberFeedProgress"]?.jsonPrimitive?.booleanOrNull ?: true,
                 feedProgressResumeMode = extObj["feedProgressResumeMode"]?.let {
                     runCatching { FeedProgressResumeMode.valueOf(it.jsonPrimitive.content) }.getOrNull()
@@ -937,6 +941,7 @@ object ShaftSettingsCompat {
                     put("aiTagAssistEnabled", settings.aiTagAssistEnabled)
                     put("hideBookmarkedInFeeds", settings.hideBookmarkedInFeeds)
                     put("filterMutedInFeeds", settings.filterMutedInFeeds)
+                    put("muteFilter", json.encodeToJsonElement(MuteFilterSettings.serializer(), settings.browsing.muteFilter))
                     put("showR18TabInRecommend", settings.showR18TabInRecommend)
                     put("presetCollectionConditions", json.encodeToJsonElement(org.ptilo.core.domain.PresetCollectionConditions.serializer(), settings.search.collectionConditions))
                     put("hideSearchObstruction", settings.hideSearchObstruction)

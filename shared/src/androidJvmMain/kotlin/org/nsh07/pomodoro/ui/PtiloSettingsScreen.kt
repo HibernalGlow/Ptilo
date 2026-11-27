@@ -520,7 +520,8 @@ fun PtiloSettingsScreen(
                     PtiloSettingSection.MUTE -> PtiloCollectionManagementPane(
                         settings = settings,
                         bottomPadding = bottomPadding,
-                        onBack = compactBack
+                        onBack = compactBack,
+                        onUpdateSettings = onUpdateSettings
                     )
 
                     PtiloSettingSection.BACKUP -> PtiloSyncSettingsPane(

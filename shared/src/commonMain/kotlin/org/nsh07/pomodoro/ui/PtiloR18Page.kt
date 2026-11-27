@@ -176,6 +176,7 @@ fun PtiloR18Page(
                 onLoadMore = onLoadMore,
                 loadMoreLabel = "加载更多",
                 progressController = progressController,
+                muteContext = org.ptilo.core.domain.MuteFilterContext.DISCOVER,
             )
         }
     }

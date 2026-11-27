@@ -703,6 +703,7 @@ internal fun SearchPage(
                                     onLoadMore = onLoadMore,
                                     loadMoreLabel = "加载更多搜索结果",
                                     progressController = progressController,
+                                    muteContext = MuteFilterContext.SEARCH,
                                 )
                             }
                         }

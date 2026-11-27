@@ -69,10 +69,12 @@ import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
 import org.nsh07.pomodoro.ui.novelfeed.PtiloMediaLens
 import org.nsh07.pomodoro.ui.novelfeed.PtiloUnifiedFeedLayout
 import org.nsh07.pomodoro.ui.quickreview.stack.QuickReviewStackView
+import org.nsh07.pomodoro.ui.rememberFilteredIllusts
 import org.nsh07.pomodoro.ui.rememberRoleMorphShape
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
+import org.ptilo.core.domain.MuteFilterContext
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.play
@@ -228,12 +230,17 @@ internal fun QuickReviewPage(
             },
             content = {
                 if (activeBatch != null) {
+                    val visibleReviewWorks = rememberFilteredIllusts(
+                        items = activeBatch.works,
+                        settings = settings,
+                        context = MuteFilterContext.QUICK_REVIEW
+                    )
                     CompositionLocalProvider(LocalFeedViewportCapture provides viewportCapture) {
                         androidx.compose.runtime.key(activeBatch.id) {
-                            FollowingImageMarks(accountId, activeBatch.works) {
+                            FollowingImageMarks(accountId, visibleReviewWorks) {
                                 if (useStackMode) {
                                     QuickReviewStackView(
-                                        works = activeBatch.works,
+                                        works = visibleReviewWorks,
                                         settings = settings,
                                         bottomPadding = feedBottomPadding,
                                         onSelectIllust = onSelectIllust,
@@ -247,7 +254,7 @@ internal fun QuickReviewPage(
                                 } else {
                                     PtiloUnifiedFeedLayout(
                                         lens = reviewLens,
-                                        illustItems = activeBatch.works,
+                                        illustItems = visibleReviewWorks,
                                         novelSnapshot = novelSnapshot,
                                         settings = settings,
                                         layoutMode = settings.ptiloExtensions.quickReviewFeedLayout,
@@ -262,6 +269,7 @@ internal fun QuickReviewPage(
                                         onSearchTag = onSearchTag,
                                         initialViewport = activeBatch.scrollIndex to activeBatch.scrollOffset,
                                         onViewportChange = { index, offset -> onAction(QuickReviewCommand.SaveViewport(index, offset)) },
+                                        muteContext = MuteFilterContext.QUICK_REVIEW,
                                         modifier = Modifier.fillMaxSize().testTag("quick_review_feed")
                                     )
                                 }
