@@ -86,7 +86,10 @@ expect fun PtiloAiEnhanceDialog(
     illust: IllustSummaryDto,
     settings: PtiloSettings,
     previewBitmap: ImageBitmap?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    pageIndex: Int = 0,
+    sourceImageUrl: String? = null,
+    onOpenCompareViewer: (() -> Unit)? = null
 )
 
 @Composable
