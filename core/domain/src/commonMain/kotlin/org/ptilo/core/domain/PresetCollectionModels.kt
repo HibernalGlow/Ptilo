@@ -109,7 +109,8 @@ data class CollectedPresetWork(
     val height: Int = 0,
     val pageCount: Int = 1,
     val authorAvatarUrl: String = "",
-    val isBookmarked: Boolean = false
+    val isBookmarked: Boolean = false,
+    val type: String = "illust"
 )
 
 data class PresetWorkUpdate(

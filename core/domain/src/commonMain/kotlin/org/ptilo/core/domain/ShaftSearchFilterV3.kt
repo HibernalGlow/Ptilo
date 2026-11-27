@@ -101,6 +101,48 @@ fun ShaftSearchFilterV3.resolvedDateRange(todayIso: String): Pair<String?, Strin
     return durationBucket?.toDateRange(LocalDate.parse(todayIso)) ?: (startDate to endDate)
 }
 
+/** 客户端按 Pixiv 原生 `type` 字段判定作品类别（兼容 popular-preview 等忽略服务端参数的端点）。 */
+fun IllustContentType.accepts(workType: String): Boolean = when (this) {
+    IllustContentType.IllustAndMangaAndUgoira -> true
+    IllustContentType.IllustAndUgoira ->
+        workType.equals("illust", ignoreCase = true) || workType.equals("ugoira", ignoreCase = true)
+    IllustContentType.Illust -> workType.equals("illust", ignoreCase = true)
+    IllustContentType.Ugoira -> workType.equals("ugoira", ignoreCase = true)
+    IllustContentType.Manga -> workType.equals("manga", ignoreCase = true)
+}
+
+/** 客户端按实际宽高判定长宽比；缺少尺寸元数据时保守放行。 */
+fun RatioPattern.accepts(width: Int, height: Int): Boolean {
+    if (width <= 0 || height <= 0) return true
+    return when (this) {
+        RatioPattern.Landscape -> width > height
+        RatioPattern.Portrait -> height > width
+        RatioPattern.Square -> width == height
+    }
+}
+
+/** 客户端按长边像素判定分辨率档位；缺少尺寸元数据时保守放行。 */
+fun ResolutionBucket.accepts(width: Int, height: Int): Boolean {
+    if (width <= 0 || height <= 0) return true
+    val longEdge = maxOf(width, height)
+    val minBound = widthMin ?: heightMin
+    val maxBound = widthMax ?: heightMax
+    if (minBound != null && longEdge < minBound) return false
+    if (maxBound != null && longEdge > maxBound) return false
+    return true
+}
+
+/** 客户端按投稿日期前缀（YYYY-MM-DD）校验时间区间；缺少日期或格式不可解析时保守放行。 */
+fun ShaftSearchFilterV3.acceptsDateRange(createDateIso: String, todayIso: String): Boolean {
+    val (start, end) = resolvedDateRange(todayIso)
+    if (start == null && end == null) return true
+    val day = createDateIso.trim().take(10)
+    if (day.length < 10 || runCatching { LocalDate.parse(day) }.isFailure) return true
+    if (start != null && day < start) return false
+    if (end != null && day > end) return false
+    return true
+}
+
 /** 兼容旧版 [SearchPreset] 还原为 Shaft V3 筛选器。 */
 fun filterFromSearchPreset(preset: SearchPreset): ShaftSearchFilterV3 {
     preset.filterV3?.let { return it }

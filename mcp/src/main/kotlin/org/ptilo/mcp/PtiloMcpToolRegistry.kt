@@ -5,6 +5,12 @@ import org.ptilo.core.application.AuthUseCases
 import org.ptilo.core.application.DownloadAndTaskUseCases
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.application.SettingsUseCases
+import org.ptilo.core.application.pixivPublicationDay
+import org.ptilo.core.application.searchIllustrationsV3
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.PagedResult
+import org.ptilo.core.contracts.PtiloResponse
+import org.ptilo.core.domain.*
 import org.ptilo.plugins.api.PluginMcpToolResult
 import org.ptilo.plugins.host.PtiloPluginHost
 
@@ -27,7 +33,16 @@ class PtiloMcpToolRegistry(
 ) {
     fun listBuiltInToolSpecs(): List<McpToolSpec> = listOf(
         McpToolSpec("auth_status", "ptilo auth status", "查看当前 Pixiv 登录状态与已保存账号数"),
-        McpToolSpec("search_illustrations", "ptilo search illustrations", "按关键词、6 档排序、AI/R18/尺寸筛选搜索插画"),
+        McpToolSpec(
+            "search_illustrations",
+            "ptilo search illustrations <keyword> [--type all|illust_and_ugoira|illust|ugoira|manga] [--target partial|exact|title] [--sort ...] [--ai ...] [--r18 ...] [--ratio ...] [--resolution ...] [--min-bookmarks N] [--start-date YYYY-MM-DD] [--end-date YYYY-MM-DD]",
+            "按关键词、作品类别（含纯动图 ugoira）、匹配方式、6 档排序、画幅/清晰度/收藏数/日期及 AI/R18 筛选搜索插画（热度预览自动本地兜底）"
+        ),
+        McpToolSpec(
+            "preset_rank",
+            "ptilo preset rank --preset <id> [--type all|illust_and_ugoira|illust|ugoira|manga] [--filter-keyword <word>] [--ai ...] [--r18 ...] [--ratio ...] [--resolution ...] [--min-bookmarks N] [--hide-bookmarked]",
+            "查询本地热度榜并在已有采集结果上进行临时二次筛选（不修改预设）"
+        ),
         McpToolSpec("search_novels", "ptilo search novels", "按关键词与排序搜索 Pixiv 小说"),
         McpToolSpec("get_illustration", "ptilo illustration info", "获取指定插画的详细元数据"),
         McpToolSpec("add_bookmark", "ptilo bookmarks add", "收藏指定插画"),
@@ -53,6 +68,49 @@ class PtiloMcpToolRegistry(
         McpToolSpec("remove_keep", "ptilo keep remove <artwork_id>", "将指定作品从本地留存移除"),
         McpToolSpec("check_keep", "ptilo keep status <artwork_id>", "查询指定作品的本地留存状态")
     )
+
+    suspend fun searchIllustrations(
+        query: String,
+        contentType: IllustContentType = IllustContentType.IllustAndMangaAndUgoira,
+        searchTarget: ShaftSearchTarget = ShaftSearchTarget.PartialMatchForTags,
+        sort: String = ShaftSortType.POPULAR_DESC,
+        aiMode: ShaftAiMode = ShaftAiMode.All,
+        r18Mode: ShaftR18Mode = ShaftR18Mode.All,
+        ratioPattern: RatioPattern? = null,
+        resolutionBucket: ResolutionBucket? = null,
+        minBookmarks: Int? = null,
+        maxBookmarks: Int? = null,
+        durationBucket: DurationBucket? = null,
+        startDate: String? = null,
+        endDate: String? = null,
+        hideBookmarked: Boolean = false,
+        limit: Int = 20,
+        offset: Int = 0,
+        cursor: String? = null
+    ): PtiloResponse<PagedResult<IllustSummaryDto>> {
+        val filter = ShaftSearchFilterV3(
+            sort = ShaftSortType.sanitize(sort) ?: ShaftSortType.POPULAR_DESC,
+            searchTarget = searchTarget,
+            bookmarkRange = if (minBookmarks != null || maxBookmarks != null) BookmarkRangeSpec(minBookmarks, maxBookmarks) else null,
+            durationBucket = durationBucket,
+            startDate = startDate,
+            endDate = endDate,
+            aiMode = aiMode,
+            bookmarkFilter = hideBookmarked,
+            r18Mode = r18Mode,
+            ratioPattern = ratioPattern,
+            resolutionBucket = resolutionBucket,
+            contentType = contentType
+        )
+        return pixivUseCases.searchIllustrationsV3(
+            query = query,
+            filter = filter,
+            todayIso = pixivPublicationDay(currentTimeMillis()).toString(),
+            limit = limit,
+            offset = offset,
+            cursor = cursor
+        )
+    }
 
     fun listToolSpecs(): List<McpToolSpec> {
         val base = listBuiltInToolSpecs()

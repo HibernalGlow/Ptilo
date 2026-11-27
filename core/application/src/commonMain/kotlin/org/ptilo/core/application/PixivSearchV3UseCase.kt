@@ -10,6 +10,8 @@ import org.ptilo.core.domain.PtiloAiTagRules
 import org.ptilo.core.domain.ShaftAiMode
 import org.ptilo.core.domain.ShaftSearchFilterV3
 import org.ptilo.core.domain.ShaftSearchOptionsResponse
+import org.ptilo.core.domain.accepts
+import org.ptilo.core.domain.acceptsDateRange
 import org.ptilo.core.domain.currentTimeMillis
 
 /**
@@ -43,6 +45,18 @@ suspend fun PixivUseCases.searchIllustrationsV3(
                 return@filter false
             }
             if (filter.bookmarkFilter && illust.isBookmarked) {
+                return@filter false
+            }
+            if (!filter.contentType.accepts(illust.type)) {
+                return@filter false
+            }
+            if (filter.ratioPattern != null && !filter.ratioPattern!!.accepts(illust.width, illust.height)) {
+                return@filter false
+            }
+            if (filter.resolutionBucket != null && !filter.resolutionBucket!!.accepts(illust.width, illust.height)) {
+                return@filter false
+            }
+            if (!filter.acceptsDateRange(illust.createDate, todayIso)) {
                 return@filter false
             }
             // Shaft applies the higher of the API range and the keyword bucket as a local minimum.

@@ -46,6 +46,7 @@ internal fun PresetRankingHost(
     var versions by remember(preset.id, accountId) { mutableStateOf(emptyList<PresetCollectionRevision>()) }
     var versionId by remember(preset.id, accountId) { mutableStateOf<String?>(null) }
     var query by remember(preset.id) { mutableStateOf(PresetRankQuery()) }
+    var secondaryFilter by remember(preset.id) { mutableStateOf(LocalRankingSecondaryFilter()) }
     var rows by remember(preset.id, accountId) { mutableStateOf(emptyList<PresetRankRow>()) }
     var totals by remember(preset.id, accountId) { mutableStateOf<PresetRankTotals?>(null) }
     var run by remember(preset.id, accountId) { mutableStateOf<PresetCollectionRun?>(null) }
@@ -55,7 +56,7 @@ internal fun PresetRankingHost(
     var exportNotice by remember { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var shownLimit by remember(preset.id, versionId, query) { mutableIntStateOf(50) }
+    var shownLimit by remember(preset.id, versionId, query, secondaryFilter) { mutableIntStateOf(50) }
     var refreshTick by remember { mutableIntStateOf(0) }
     val syncedRevision by importedCollectionsRevision.collectAsState()
     val observedVersion = versions.firstOrNull { it.id == versionId } ?: versions.firstOrNull()
@@ -71,7 +72,8 @@ internal fun PresetRankingHost(
         PtiloWindowTier.DESKTOP -> 12.dp
     }
 
-    LaunchedEffect(preset, accountId, versionId, query, shownLimit, refreshTick, syncedRevision) {
+    val scanAllForFilter = secondaryFilter.isActive
+    LaunchedEffect(preset, accountId, versionId, query, shownLimit, scanAllForFilter, refreshTick, syncedRevision) {
         val id = accountId ?: return@LaunchedEffect
         try {
             val active = withContext(Dispatchers.IO) { collector.activeRevision(preset) } ?: return@LaunchedEffect
@@ -85,8 +87,22 @@ internal fun PresetRankingHost(
                 if (selected == active.id) repo.markSeen(id, selected, now)
                 val summary = repo.totals(id, selected, query)
                 if (summary.lastObservedAt != lastRead || totals != summary || rows.isEmpty() || lastRead == null) {
-                    rows = (0 until shownLimit step 50).flatMap { offset ->
-                        repo.rank(id, selected, query.copy(limit = 50, offset = offset), now)
+                    rows = if (scanAllForFilter) {
+                        val targetCount = summary.count.coerceAtMost(4_000L).toInt()
+                        val loaded = mutableListOf<PresetRankRow>()
+                        var offset = 0
+                        while (offset < targetCount) {
+                            val batch = repo.rank(id, selected, query.copy(limit = 200, offset = offset), now)
+                            if (batch.isEmpty()) break
+                            loaded += batch
+                            if (batch.size < 200) break
+                            offset += batch.size
+                        }
+                        loaded
+                    } else {
+                        (0 until shownLimit step 50).flatMap { offset ->
+                            repo.rank(id, selected, query.copy(limit = 50, offset = offset), now)
+                        }
                     }
                     totals = summary
                     lastRead = summary.lastObservedAt
@@ -147,11 +163,21 @@ internal fun PresetRankingHost(
         else -> "立即更新"
     }
 
-    val illustItems = remember(rows) { rows.map { it.work.toIllustSummary() } }
-    val rankLookup = remember(rows) {
-        rows.mapIndexed { index, row -> row.work.id to (index + 1 to row) }.toMap()
+    val filteredRows = remember(rows, secondaryFilter, settings) {
+        if (!secondaryFilter.isActive) rows else rows.filter { secondaryFilter.matches(it.work, settings) }
     }
-    val hasMore = rows.isNotEmpty() && rows.size >= shownLimit && (totals?.count ?: 0L) > rows.size
+    val visibleRows = remember(filteredRows, shownLimit, secondaryFilter.isActive) {
+        if (secondaryFilter.isActive) filteredRows.take(shownLimit) else filteredRows
+    }
+    val illustItems = remember(visibleRows) { visibleRows.map { it.work.toIllustSummary() } }
+    val rankLookup = remember(visibleRows) {
+        visibleRows.mapIndexed { index, row -> row.work.id to (index + 1 to row) }.toMap()
+    }
+    val hasMore = if (secondaryFilter.isActive) {
+        filteredRows.size > visibleRows.size
+    } else {
+        rows.isNotEmpty() && rows.size >= shownLimit && (totals?.count ?: 0L) > rows.size
+    }
 
     val dateWindowHash = remember(query.fromDay, query.toDay, query.fromEpochMs, query.toEpochMs) {
         "${query.fromDay}_${query.toDay}_${query.fromEpochMs}_${query.toEpochMs}".hashCode().toString(16)
@@ -199,7 +225,7 @@ internal fun PresetRankingHost(
                 primaryLabel = primaryLabel,
                 canControl = canControl,
                 hasVersions = versions.size > 1,
-                hasRows = rows.isNotEmpty(),
+                hasRows = filteredRows.isNotEmpty(),
                 onPrimaryAction = {
                     exportNotice = null
                     val task = run
@@ -213,12 +239,12 @@ internal fun PresetRankingHost(
                 onOpenSettings = { dialog = "settings" },
                 onOpenVersions = { dialog = "versions" },
                 onExportCsv = {
-                    clipboard.setText(AnnotatedString(exportPresetRankingCsv(rows)))
-                    exportNotice = "已复制 ${rows.size} 条排行数据为 CSV"
+                    clipboard.setText(AnnotatedString(exportPresetRankingCsv(filteredRows)))
+                    exportNotice = "已复制 ${filteredRows.size} 条排行数据为 CSV"
                 },
                 onExportJson = {
-                    clipboard.setText(AnnotatedString(exportPresetRankingJson(rows)))
-                    exportNotice = "已复制 ${rows.size} 条排行数据为 JSON"
+                    clipboard.setText(AnnotatedString(exportPresetRankingJson(filteredRows)))
+                    exportNotice = "已复制 ${filteredRows.size} 条排行数据为 JSON"
                 }
             )
             PresetRankingFilters(
@@ -226,7 +252,16 @@ internal fun PresetRankingHost(
                 change = { query = it; exportNotice = null },
                 dates = { dialog = "filter" },
                 formula = { dialog = "formula" },
+                secondaryFilterCount = secondaryFilter.activeCount,
+                onOpenSecondaryFilter = { dialog = "secondary_filter" },
                 layoutSwitcher = { PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings) }
+            )
+            LocalRankingActiveFilterRibbon(
+                filter = secondaryFilter,
+                matchedCount = filteredRows.size,
+                scannedCount = rows.size,
+                onChange = { secondaryFilter = it; exportNotice = null },
+                onOpenSheet = { dialog = "secondary_filter" }
             )
         }
     }
@@ -346,6 +381,12 @@ internal fun PresetRankingHost(
                     )
                 }
             }
+        )
+        "secondary_filter" -> LocalRankingSecondaryFilterSheet(
+            windowTier = windowTier,
+            filter = secondaryFilter,
+            onChange = { secondaryFilter = it; exportNotice = null },
+            onDismiss = { dialog = null }
         )
         "formula" -> PresetRankingFormulaDialog(query.weights, { dialog = null }) {
             query = query.copy(sort = PresetRankSort.FORMULA, weights = it)

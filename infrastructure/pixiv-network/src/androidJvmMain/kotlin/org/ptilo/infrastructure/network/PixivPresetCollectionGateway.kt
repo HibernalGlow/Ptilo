@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.ptilo.core.domain.CollectedPresetWork
 import org.ptilo.core.domain.PixivIllust
 import org.ptilo.core.domain.PresetCollectionNetworkException
+import org.ptilo.core.domain.accepts
 import retrofit2.HttpException
 import java.io.IOException
 import java.time.ZonedDateTime
@@ -30,7 +31,8 @@ internal fun PixivIllust.toCollectedWork(json: JsonObject): CollectedPresetWork 
         height = height,
         pageCount = pageCount,
         authorAvatarUrl = user.avatarUrl,
-        isBookmarked = isBookmarked
+        isBookmarked = isBookmarked,
+        type = type.ifBlank { "illust" }
     )
 }
 
@@ -53,6 +55,9 @@ internal inline fun <T> collectionRequest(block: () -> T): T = try {
 internal fun collectionMatches(work: PixivIllust, bookmarks: Long?, filter: org.ptilo.core.domain.ShaftSearchFilterV3,
                                settings: org.ptilo.core.domain.PtiloSettings): Boolean {
     if (filter.bookmarkFilter && work.isBookmarked) return false
+    if (!filter.contentType.accepts(work.type)) return false
+    if (filter.ratioPattern != null && !filter.ratioPattern!!.accepts(work.width, work.height)) return false
+    if (filter.resolutionBucket != null && !filter.resolutionBucket!!.accepts(work.width, work.height)) return false
     val min = maxOf(filter.bookmarkRange?.min ?: 0, filter.keywordUsersBucket.min)
     val max = filter.bookmarkRange?.max
     if (bookmarks != null && (bookmarks < min || (max != null && bookmarks > max))) return false
