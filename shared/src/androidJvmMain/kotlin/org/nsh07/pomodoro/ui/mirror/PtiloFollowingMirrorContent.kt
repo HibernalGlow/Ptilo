@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +33,7 @@ import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
 import org.nsh07.pomodoro.ui.FollowingUserPreviewCard
 import org.nsh07.pomodoro.ui.PtiloFollowedUser
+import org.nsh07.pomodoro.ui.PtiloScrollAwayHeader
 import org.nsh07.pomodoro.ui.PtiloUserPreviewThumb
 import org.ptilo.core.application.mirror.BookmarkMirrorMapper
 import org.ptilo.core.application.mirror.BookmarkMirrorService
@@ -121,91 +123,95 @@ fun PtiloFollowingMirrorContent(
         rows.map { row -> row.toFollowedUser(isPrivate = restrict == MirrorRestrict.PRIVATE) }
     }
 
-    Column(
+    PtiloScrollAwayHeader(
+        enabled = users.isNotEmpty() && !isLoading,
+        resetKey = Triple(shelf.key, filter.hasAnyCondition, users.isEmpty()),
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        PtiloMirrorControlBar(
-            profile = profile,
-            restrict = restrict,
-            filter = filter,
-            shelfState = shelfState,
-            isActiveSyncing = isActiveSyncing,
-            totalInShelf = totalInShelf,
-            matchedCount = matchedCount,
-            onSelectRestrict = { restrict = it },
-            onKeywordChange = { kw -> filter = filter.copy(keyword = kw) },
-            onQuickToggleReverse = {
-                val nextSort = if (filter.sort == BookmarkSort.BOOKMARK_NEWEST) {
-                    BookmarkSort.BOOKMARK_OLDEST
-                } else {
-                    BookmarkSort.BOOKMARK_NEWEST
-                }
-                filter = filter.copy(sort = nextSort)
-            },
-            onOpenFilterSheet = { showFilterSheet = true },
-            onClearFilter = { filter = BookmarkFilter(shelfKey = shelf.key, sort = filter.sort) },
-            onSyncNow = { mirrorService.syncNow(shelf) },
-            onRebuildShelf = { mirrorService.rebuildShelf(shelf) },
-            onSwitchToOnline = onSwitchToOnline
-        )
-
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                isLoading && users.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        ContainedLoadingIndicator(
-                            modifier = Modifier.semantics { contentDescription = "正在加载关注本地镜像" }
-                        )
+        header = {
+            PtiloMirrorControlBar(
+                profile = profile,
+                restrict = restrict,
+                filter = filter,
+                shelfState = shelfState,
+                isActiveSyncing = isActiveSyncing,
+                totalInShelf = totalInShelf,
+                matchedCount = matchedCount,
+                onSelectRestrict = { restrict = it },
+                onKeywordChange = { kw -> filter = filter.copy(keyword = kw) },
+                onQuickToggleReverse = {
+                    val nextSort = if (filter.sort == BookmarkSort.BOOKMARK_NEWEST) {
+                        BookmarkSort.BOOKMARK_OLDEST
+                    } else {
+                        BookmarkSort.BOOKMARK_NEWEST
                     }
-                }
-                users.isEmpty() -> {
-                    ExpressiveEmptyCard(
-                        title = if (filter.hasAnyCondition) profile.emptyFilteredTitle else profile.emptyTitle,
-                        subtitle = when {
-                            filter.hasAnyCondition -> "可以尝试清空筛选条件或更换画师名/标签关键词。"
-                            isActiveSyncing -> "正在后台静默同步你的关注列表，稍候自动显示。"
-                            else -> "点击「立即同步」将关注画师列表镜像到本地，支持按名字和作品标签极速搜索。"
-                        },
-                        actionLabel = if (filter.hasAnyCondition) "清空筛选" else "立即同步",
-                        onAction = {
-                            if (filter.hasAnyCondition) {
-                                filter = BookmarkFilter(shelfKey = shelf.key)
-                            } else {
-                                mirrorService.syncNow(shelf)
-                            }
-                        }
-                    )
-                }
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(users, key = { it.id }) { user ->
-                            FollowingUserPreviewCard(
-                                user = user,
-                                settings = settings,
-                                isPhone = isPhone,
-                                onSelectUser = { onSelectUser(user.id, user.name) },
-                                onTogglePrivate = { onTogglePrivate(user) },
-                                onRequestUnfollow = { onRequestUnfollow(user) },
-                                onRefollow = { onRefollow(user) }
+                    filter = filter.copy(sort = nextSort)
+                },
+                onOpenFilterSheet = { showFilterSheet = true },
+                onClearFilter = { filter = BookmarkFilter(shelfKey = shelf.key, sort = filter.sort) },
+                onSyncNow = { mirrorService.syncNow(shelf) },
+                onRebuildShelf = { mirrorService.rebuildShelf(shelf) },
+                onSwitchToOnline = onSwitchToOnline,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+        },
+        content = {
+            Box(modifier = Modifier.fillMaxSize()) {
+                when {
+                    isLoading && users.isEmpty() -> {
+                        Box(Modifier.fillMaxSize(), Alignment.Center) {
+                            ContainedLoadingIndicator(
+                                modifier = Modifier.semantics { contentDescription = "正在加载关注本地镜像" }
                             )
                         }
-                        if (users.size < matchedCount) {
-                            item(key = "mirror_load_more") {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    FilledTonalButton(
-                                        onClick = ::loadMore,
-                                        enabled = !isLoadingMore,
-                                        shape = CircleShape,
-                                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
+                    }
+                    users.isEmpty() -> {
+                        ExpressiveEmptyCard(
+                            title = if (filter.hasAnyCondition) profile.emptyFilteredTitle else profile.emptyTitle,
+                            subtitle = when {
+                                filter.hasAnyCondition -> "可以尝试清空筛选条件或更换画师名/标签关键词。"
+                                isActiveSyncing -> "正在后台静默同步你的关注列表，稍候自动显示。"
+                                else -> "点击「立即同步」将关注画师列表镜像到本地，支持按名字和作品标签极速搜索。"
+                            },
+                            actionLabel = if (filter.hasAnyCondition) "清空筛选" else "立即同步",
+                            onAction = {
+                                if (filter.hasAnyCondition) {
+                                    filter = BookmarkFilter(shelfKey = shelf.key)
+                                } else {
+                                    mirrorService.syncNow(shelf)
+                                }
+                            }
+                        )
+                    }
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(users, key = { it.id }) { user ->
+                                FollowingUserPreviewCard(
+                                    user = user,
+                                    settings = settings,
+                                    isPhone = isPhone,
+                                    onSelectUser = { onSelectUser(user.id, user.name) },
+                                    onTogglePrivate = { onTogglePrivate(user) },
+                                    onRequestUnfollow = { onRequestUnfollow(user) },
+                                    onRefollow = { onRefollow(user) }
+                                )
+                            }
+                            if (users.size < matchedCount) {
+                                item(key = "mirror_load_more") {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text(if (isLoadingMore) "正在加载..." else "加载更多（已显示 ${users.size} / $matchedCount 位）")
+                                        FilledTonalButton(
+                                            onClick = ::loadMore,
+                                            enabled = !isLoadingMore,
+                                            shape = CircleShape,
+                                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(if (isLoadingMore) "正在加载..." else "加载更多（已显示 ${users.size} / $matchedCount 位）")
+                                        }
                                     }
                                 }
                             }
@@ -214,7 +220,7 @@ fun PtiloFollowingMirrorContent(
                 }
             }
         }
-    }
+    )
 
     if (showFilterSheet) {
         PtiloMirrorFilterSheet(

@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.domain.FeedLayoutMode
@@ -58,6 +59,7 @@ internal fun PtiloFeedLayoutSwitch(
     destination: FeedLayoutDestination,
     settings: PtiloSettings,
     showLabel: Boolean = false,
+    size: Dp = 44.dp,
     onUpdateSettings: ((PtiloSettings) -> Unit)? = null
 ) {
     val update = LocalPtiloUpdateFeedLayout.current ?: return
@@ -66,6 +68,7 @@ internal fun PtiloFeedLayoutSwitch(
         current = destination.mode(settings),
         settings = settings,
         showLabel = showLabel,
+        size = size,
         onSelect = { update(destination, it) },
         onUpdateSettings = updateSettings
     )
@@ -77,6 +80,7 @@ private fun FeedLayoutSwitch(
     current: FeedLayoutMode,
     settings: PtiloSettings,
     showLabel: Boolean,
+    size: Dp = 44.dp,
     onSelect: (FeedLayoutMode) -> Unit,
     onUpdateSettings: ((PtiloSettings) -> Unit)?
 ) {
@@ -107,7 +111,7 @@ private fun FeedLayoutSwitch(
                     color = colorScheme.secondaryContainer,
                     contentColor = colorScheme.onSecondaryContainer,
                     modifier = currentLayout
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = size)
                         .clip(shape)
                         .combinedClickable(
                             interactionSource = interactionSource,
@@ -142,7 +146,7 @@ private fun FeedLayoutSwitch(
                 selected = current == FeedLayoutMode.SOCIAL,
                 selectedContainerColor = colorScheme.secondaryContainer,
                 selectedContentColor = colorScheme.onSecondaryContainer,
-                size = 44.dp,
+                size = size,
                 morphGroupKey = "feed_layout_switch",
                 morphIndex = 0,
                 modifier = currentLayout

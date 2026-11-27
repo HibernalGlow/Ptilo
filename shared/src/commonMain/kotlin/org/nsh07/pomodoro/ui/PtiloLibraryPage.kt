@@ -6,7 +6,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -173,7 +175,13 @@ fun PtiloLibraryPage(
         }
     }
 
-    val hasLibraryFeedItems = bookmarkItems.isNotEmpty() || historyItems.isNotEmpty() || watchLaterItems.isNotEmpty() || novelSnapshot.items.isNotEmpty()
+    val hasLibraryFeedItems = mirrorActive || bookmarkItems.isNotEmpty() || historyItems.isNotEmpty() || watchLaterItems.isNotEmpty() || novelSnapshot.items.isNotEmpty()
+    val actionSize = if (isPhone) 36.dp else 44.dp
+    val showSwitchToMirrorChip = subTab == LibrarySubTab.BOOKMARKS && isLoggedIn && effectiveAccountId > 0L &&
+        settings.shaftNative.bookmarkMirrorEnabled && !useBookmarkMirror
+    val showNovelExtras = novelNavigation != null && subTab == LibrarySubTab.BOOKMARKS && lens != PtiloMediaLens.PICTURES
+    val hasInlineExtras = showSwitchToMirrorChip || showNovelExtras
+
     PtiloScrollAwayHeader(
         // 桌面档同样让页头随内容滚走：固定页头会把瀑布流锁在自己的区域里滚动。
         enabled = hasLibraryFeedItems && !isLoading,
@@ -182,8 +190,10 @@ fun PtiloLibraryPage(
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = if (isPhone) 6.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isPhone) 6.dp else 10.dp)
         ) {
 
         // Expressive Connected Button Group 分段顶栏 + 计数徽章 + 空间自适应图标化 + 独立刷新/操作（支持自定义顺序）
@@ -214,6 +224,55 @@ fun PtiloLibraryPage(
                 )
             }
         }
+        val renderInlineExtras: @Composable (Boolean) -> Unit = { compact ->
+            if (showSwitchToMirrorChip) {
+                FilterChip(
+                    selected = false,
+                    onClick = { useBookmarkMirror = true },
+                    label = {
+                        Text(
+                            text = if (compact) "本地镜像" else "切换到本地镜像",
+                            style = typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    shape = CircleShape,
+                    modifier = if (compact) Modifier.height(32.dp) else Modifier
+                )
+            }
+            if (showNovelExtras && novelNavigation != null) {
+                FilterChip(
+                    selected = novelMarkersOnly,
+                    onClick = { novelMarkersOnly = !novelMarkersOnly },
+                    label = { Text("云端书签", style = typography.labelMedium, maxLines = 1, softWrap = false) },
+                    leadingIcon = if (novelMarkersOnly) {
+                        {
+                            Icon(
+                                painter = painterResource(Res.drawable.check),
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize)
+                            )
+                        }
+                    } else null,
+                    shape = CircleShape,
+                    modifier = if (compact) Modifier.height(32.dp) else Modifier
+                )
+                FilledTonalButton(
+                    onClick = { novelNavigation.open(null, null) },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 12.dp, vertical = 4.dp),
+                    modifier = if (compact) Modifier.height(32.dp) else Modifier
+                ) {
+                    Text(
+                        text = if (compact) "导入 TXT" else "导入本地 TXT",
+                        style = typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
         val renderActions: @Composable () -> Unit = {
             PtiloExpressiveActionGroup {
                 val reviewingMarkers = subTab == LibrarySubTab.BOOKMARKS && novelMarkersOnly && lens != PtiloMediaLens.PICTURES
@@ -236,6 +295,7 @@ fun PtiloLibraryPage(
                         ),
                         onOpen = novelNavigation::openRecall,
                         contentDescription = recallLabel,
+                        size = actionSize,
                         morphGroupKey = "library_recall",
                         morphIndex = 0
                     )
@@ -246,12 +306,13 @@ fun PtiloLibraryPage(
                     else -> null
                 }
                 if (layoutDestination != null && lens != PtiloMediaLens.NOVELS) {
-                    PtiloFeedLayoutSwitch(layoutDestination, settings)
+                    PtiloFeedLayoutSwitch(layoutDestination, settings, size = actionSize)
                 }
                 if (novelNavigation != null && subTab != LibrarySubTab.WATCH_LATER && subTab != LibrarySubTab.KEEP) {
                     PtiloMediaLensMenuButton(
                         selected = lens,
-                        onSelect = selectLens
+                        onSelect = selectLens,
+                        size = actionSize
                     )
                 }
                 if (subTab == LibrarySubTab.HISTORY && (historyItems.isNotEmpty() || novelSnapshot.items.isNotEmpty())) {
@@ -259,7 +320,7 @@ fun PtiloLibraryPage(
                         icon = Res.drawable.delete,
                         contentDescription = "清空历史",
                         tooltipText = "清空历史",
-                        size = 44.dp,
+                        size = actionSize,
                         containerColor = colorScheme.errorContainer,
                         contentColor = colorScheme.onErrorContainer,
                         morphGroupKey = "library_actions",
@@ -272,7 +333,7 @@ fun PtiloLibraryPage(
                     contentDescription = "刷新",
                     tooltipText = "刷新收藏库",
                     enabled = !(isLoading || novelSnapshot.loading),
-                    size = 44.dp,
+                    size = actionSize,
                     morphGroupKey = "library_actions",
                     morphIndex = 1,
                     onClick = {
@@ -286,7 +347,7 @@ fun PtiloLibraryPage(
                         contentDescription = "管理标签",
                         tooltipText = "管理标签",
                         selected = showBookmarkTagManager,
-                        size = 44.dp,
+                        size = actionSize,
                         morphGroupKey = "library_actions",
                         morphIndex = 2,
                         onClick = { showBookmarkTagManager = true }
@@ -297,7 +358,7 @@ fun PtiloLibraryPage(
                         icon = Res.drawable.favorite,
                         contentDescription = "关注画师",
                         tooltipText = "关注画师",
-                        size = 44.dp,
+                        size = actionSize,
                         morphGroupKey = "library_actions",
                         morphIndex = 3,
                         onClick = onOpenFollowingUsers
@@ -306,7 +367,7 @@ fun PtiloLibraryPage(
                         icon = Res.drawable.pfp,
                         contentDescription = "个人主页",
                         tooltipText = "个人主页",
-                        size = 44.dp,
+                        size = actionSize,
                         morphGroupKey = "library_actions",
                         morphIndex = 4,
                         onClick = onOpenPersonalProfile
@@ -320,14 +381,25 @@ fun PtiloLibraryPage(
             if (wrapPhoneHeader) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     renderTabs(Modifier.fillMaxWidth())
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (hasInlineExtras) {
+                            Row(
+                                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                renderInlineExtras(true)
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
                         renderActions()
                     }
                 }
@@ -338,54 +410,15 @@ fun PtiloLibraryPage(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     renderTabs(Modifier.weight(1f))
-                    renderActions()
-                }
-            }
-        }
-
-        if (subTab == LibrarySubTab.BOOKMARKS && isLoggedIn && effectiveAccountId > 0L && settings.shaftNative.bookmarkMirrorEnabled && !useBookmarkMirror) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = false,
-                    onClick = { useBookmarkMirror = true },
-                    label = { Text("切换到本地镜像（倒序/多维筛选）") },
-                    shape = CircleShape
-                )
-            }
-        }
-
-        if (novelNavigation != null && subTab == LibrarySubTab.BOOKMARKS && lens != PtiloMediaLens.PICTURES) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = novelMarkersOnly,
-                    onClick = { novelMarkersOnly = !novelMarkersOnly },
-                    label = { Text("云端书签") },
-                    leadingIcon = if (novelMarkersOnly) {
-                        {
-                            Icon(
-                                painter = painterResource(Res.drawable.check),
-                                contentDescription = null,
-                                modifier = Modifier.size(FilterChipDefaults.IconSize)
-                            )
+                    if (hasInlineExtras) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            renderInlineExtras(false)
                         }
-                    } else null,
-                    shape = CircleShape
-                )
-                Spacer(Modifier.weight(1f))
-                FilledTonalButton(
-                    onClick = { novelNavigation.open(null, null) },
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text("导入本地 TXT", style = typography.labelMedium)
+                    }
+                    renderActions()
                 }
             }
         }
