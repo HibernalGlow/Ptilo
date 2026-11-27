@@ -54,15 +54,15 @@
       <rect x="564" y="0" width="7" height="104" rx="3.5" fill="#1B2332"/>
       <text x="586" y="30" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700">Agent-First CLI (:cli)</text>
       <text x="586" y="54" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">Clikt 5 · --json · --no-input</text>
-      <text x="586" y="74" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">16 Command Groups · --account</text>
-      <text x="586" y="92" fill="#1B2332" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">preset collect · direct-test</text>
+      <text x="586" y="74" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">19 Command Groups · --account</text>
+      <text x="586" y="92" fill="#1B2332" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">preset collect · direct-test · ai</text>
 
       <!-- MCP Tool Boundary -->
       <rect x="846" y="0" width="266" height="104" rx="14" fill="#FFFFFF" stroke="#CF7B88" stroke-width="1.5"/>
       <rect x="846" y="0" width="7" height="104" rx="3.5" fill="#CF7B88"/>
       <text x="868" y="30" fill="#1B2332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700">MCP Boundary (:mcp)</text>
       <text x="868" y="54" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">PtiloMcpToolRegistry</text>
-      <text x="868" y="74" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">18 Built-in + Plugin Tools</text>
+      <text x="868" y="74" fill="#55607A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">27 Built-in + Plugin Tools</text>
       <text x="868" y="92" fill="#B85B6B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">AI Agent Ready Contracts</text>
     </g>
 
@@ -78,7 +78,7 @@
     <g transform="translate(44 224)">
       <rect x="0" y="0" width="746" height="92" rx="16" fill="url(#coreBar)"/>
       <text x="26" y="34" fill="#F5F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" font-weight="700">Core Application &amp; Domain (:core:contracts · :core:domain · :core:application)</text>
-      <text x="26" y="60" fill="#B9C2DC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13">Auth · Unified Illust/Novel Feed · Search &amp; Preset Collector · Bookmarks · History · Mute · WatchLater · Downloads</text>
+      <text x="26" y="60" fill="#B9C2DC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">Auth · Unified Feed · Search V3 &amp; Presets · Extended/Fanbox · MediaAI · Sync · Downloads</text>
       <text x="26" y="80" fill="#DEC27A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">Shared UI (:shared) · Koin 4.2 DI · Zero Platform Leakage</text>
 
       <!-- Zipline Plugin Host -->

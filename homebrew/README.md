@@ -37,8 +37,8 @@ brew install --cask https://raw.githubusercontent.com/HibernalGlow/Ptilo/feat/to
 
 ## 前置条件 / 当前限制
 
-- `HibernalGlow/Ptilo` 目前是私有仓库且尚无已发布 Release，因此 Cask 中的下载地址与 `sha256` 暂为占位值，安装会失败。
-- 待首个 Release 发布且资产可下载后，维护者按下方步骤更新并推送 tap；若仓库保持私有，外部用户仍无法下载资产，需先公开仓库或将资产托管到可公开访问的位置。
+- `HibernalGlow/Ptilo` 尚无已发布 Release，因此 Cask 中的下载地址与 `sha256` 暂为占位值，安装会失败。
+- 待首个 Release 发布且资产可下载后，维护者按下方步骤更新并推送 tap。
 
 ## 维护者：发版后更新 Cask
 
