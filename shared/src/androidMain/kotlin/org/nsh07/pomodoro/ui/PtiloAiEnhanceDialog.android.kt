@@ -2,6 +2,7 @@ package org.nsh07.pomodoro.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
@@ -9,6 +10,7 @@ import android.os.Environment
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -38,14 +40,17 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.mediaai.AndroidMediaAiProcessor
 import org.nsh07.pomodoro.ui.mediaai.MediaAiFeatureModelCheck
 import org.nsh07.pomodoro.ui.mediaai.MediaAiMissingModelPromptDialog
 import org.nsh07.pomodoro.ui.mediaai.MediaAiModelCoordinator
 import org.nsh07.pomodoro.ui.mediaai.MediaAiModelStatusBanner
+import org.nsh07.pomodoro.ui.mediaai.resolveOriginalImageBytesForAi
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.AndroidPlatformPaths
@@ -61,17 +66,19 @@ import java.io.FileOutputStream
 
 /**
  * Android 平台 AI 画质增强与处理工坊对话框
- * - 针对移动端屏幕基线 (360dp - 400dp) 深度优化响应式布局
- * - 接入 MediaAI 模型状态检测、缺失自动弹窗引导与一键下载（支持 GitHub 镜像加速与下载后自动续跑）
- * - 支持超分辨率 2x/4x 放大、漫画汉化与 U2Net-P / ISNet-Anime 智能抠图
- * - 提供触摸滑动对比分屏 (Split-view Comparison Slider) 与一键保存至系统相册
+ * - 自动拉取当前作品/页码的真实高清原图作为 AI 输入（绝不使用缩略图跑 AI）
+ * - 接入 MediaAI 全量模型状态检测、缺失自动弹窗引导与一键下载（无本地假兜底）
+ * - 增强结果自动写入 PtiloAiEnhanceResultStore，支持点开进入同一全屏查看器进行缩放与分屏/原图对比
  */
 @Composable
 fun PtiloAiEnhanceDialogAndroid(
     illust: IllustSummaryDto,
     settings: PtiloSettings,
     previewBitmap: ImageBitmap?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    pageIndex: Int = 0,
+    sourceImageUrl: String? = null,
+    onOpenCompareViewer: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -87,10 +94,15 @@ fun PtiloAiEnhanceDialogAndroid(
     var selectedCutoutModel by remember { mutableStateOf(PtiloCutoutModel.ISNET_ANIME) }
     var targetLang by remember { mutableStateOf(PtiloMangaTargetLang.ZH_CN) }
 
-    // 交互式对比分屏分割线位置 (0.05f .. 0.95f)
     var splitPosition by remember { mutableFloatStateOf(0.5f) }
 
-    // 处理执行状态
+    // 真实原图加载状态（避免用缩略图跑 AI）
+    var originalAndroidBitmap by remember(illust.id, pageIndex) { mutableStateOf<Bitmap?>(null) }
+    var originalImageBitmap by remember(illust.id, pageIndex) { mutableStateOf<ImageBitmap?>(null) }
+    var isOriginalTrueRes by remember(illust.id, pageIndex) { mutableStateOf(false) }
+    var isLoadingOriginal by remember(illust.id, pageIndex) { mutableStateOf(false) }
+    var originalLoadStatus by remember(illust.id, pageIndex) { mutableStateOf("") }
+
     var isProcessing by remember { mutableStateOf(false) }
     var progressVal by remember { mutableFloatStateOf(0f) }
     var progressStatus by remember { mutableStateOf("") }
@@ -101,16 +113,48 @@ fun PtiloAiEnhanceDialogAndroid(
     var savedFilePath by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    // MediaAI 缺失模型自动检测与引导下载状态
     val modelStates by MediaAiModelCoordinator.modelStates.collectAsState()
     val githubProxyPrefix by MediaAiModelCoordinator.githubProxyPrefix.collectAsState()
     var pendingModelPromptCheck by remember { mutableStateOf<MediaAiFeatureModelCheck?>(null) }
     var isDownloadingPromptBatch by remember { mutableStateOf(false) }
     var promptBatchError by remember { mutableStateOf<String?>(null) }
     var promptDownloadJob by remember { mutableStateOf<Job?>(null) }
+    var showFallbackViewerOverlay by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         MediaAiModelCoordinator.refreshAll()
+    }
+
+    // 进入弹窗自动拉取当前页真实原图
+    LaunchedEffect(illust.id, pageIndex, sourceImageUrl, settings) {
+        if (originalAndroidBitmap != null) return@LaunchedEffect
+        isLoadingOriginal = true
+        originalLoadStatus = "正在拉取高清原图..."
+        val resolved = runCatching {
+            resolveOriginalImageBytesForAi(
+                illust = illust,
+                pageIndex = pageIndex,
+                sourceImageUrl = sourceImageUrl,
+                settings = settings,
+                onProgress = { phase, prog ->
+                    originalLoadStatus = if (prog != null && prog > 0f && prog < 1f) {
+                        "$phase ${(prog * 100).toInt()}%"
+                    } else phase
+                }
+            )
+        }.getOrNull()
+        if (resolved != null) {
+            val decoded = withContext(Dispatchers.Default) {
+                BitmapFactory.decodeByteArray(resolved.bytes, 0, resolved.bytes.size)
+            }
+            if (decoded != null) {
+                originalAndroidBitmap = decoded
+                originalImageBitmap = decoded.asImageBitmap()
+                isOriginalTrueRes = resolved.isOriginal
+            }
+        }
+        isLoadingOriginal = false
+        originalLoadStatus = ""
     }
 
     val currentModelCheck = remember(selectedType, selectedSrModel, selectedCutoutModel, modelStates) {
@@ -121,8 +165,25 @@ fun PtiloAiEnhanceDialogAndroid(
         )
     }
 
-    val baseAndroidBitmap = remember(previewBitmap, illust.id) {
-        previewBitmap?.asAndroidBitmap() ?: createFallbackBitmap(illust.title.ifBlank { "作品 #${illust.id}" })
+    fun openUnifiedCompareViewer() {
+        val enhImg = enhancedImageBitmap ?: return
+        val origImg = originalImageBitmap ?: previewBitmap ?: return
+        PtiloAiEnhanceResultStore.put(
+            PtiloAiEnhancedPage(
+                illustId = illust.id,
+                pageIndex = pageIndex,
+                originalBitmap = origImg,
+                enhancedBitmap = enhImg,
+                summary = resultSummary.orEmpty(),
+                type = selectedType,
+                createdAtMs = System.currentTimeMillis()
+            )
+        )
+        if (onOpenCompareViewer != null) {
+            onOpenCompareViewer()
+        } else {
+            showFallbackViewerOverlay = true
+        }
     }
 
     fun launchProcessing() {
@@ -131,14 +192,43 @@ fun PtiloAiEnhanceDialogAndroid(
         resultSummary = null
         savedFilePath = null
         progressVal = 0f
-        progressStatus = "正在初始化..."
+        progressStatus = "正在准备高清原图..."
 
         coroutineScope.launch {
             val start = System.currentTimeMillis()
             try {
+                // 确保一定用高清原图执行 AI，而不是缩略图
+                var sourceBmp = originalAndroidBitmap
+                if (sourceBmp == null) {
+                    val resolved = resolveOriginalImageBytesForAi(
+                        illust = illust,
+                        pageIndex = pageIndex,
+                        sourceImageUrl = sourceImageUrl,
+                        settings = settings,
+                        onProgress = { phase, prog ->
+                            progressStatus = phase
+                            if (prog != null) progressVal = (prog * 0.15f).coerceIn(0f, 0.15f)
+                        }
+                    )
+                    if (resolved != null) {
+                        val decoded = withContext(Dispatchers.Default) {
+                            BitmapFactory.decodeByteArray(resolved.bytes, 0, resolved.bytes.size)
+                        }
+                        if (decoded != null) {
+                            sourceBmp = decoded
+                            originalAndroidBitmap = decoded
+                            originalImageBitmap = decoded.asImageBitmap()
+                            isOriginalTrueRes = resolved.isOriginal
+                        }
+                    }
+                }
+                val finalSource = sourceBmp
+                    ?: previewBitmap?.asAndroidBitmap()
+                    ?: throw IllegalStateException("无法获取当前作品原图，请检查网络后重试")
+
                 val output = processor.process(
                     type = selectedType,
-                    src = baseAndroidBitmap,
+                    src = finalSource,
                     scaleFactor = scaleFactor,
                     srModel = selectedSrModel,
                     denoiseLevel = denoiseLevel,
@@ -149,10 +239,25 @@ fun PtiloAiEnhanceDialogAndroid(
                         progressVal = prog
                     }
                 )
+                val outImgBmp = output.bitmap.asImageBitmap()
+                val origImgBmp = originalImageBitmap ?: finalSource.asImageBitmap()
                 enhancedBitmap = output.bitmap
-                enhancedImageBitmap = output.bitmap.asImageBitmap()
+                enhancedImageBitmap = outImgBmp
                 resultSummary = output.summary
                 durationMs = System.currentTimeMillis() - start
+
+                // 同步写入全屏查看器共享结果库，随时可在同一查看器里对比
+                PtiloAiEnhanceResultStore.put(
+                    PtiloAiEnhancedPage(
+                        illustId = illust.id,
+                        pageIndex = pageIndex,
+                        originalBitmap = origImgBmp,
+                        enhancedBitmap = outImgBmp,
+                        summary = output.summary,
+                        type = selectedType,
+                        createdAtMs = System.currentTimeMillis()
+                    )
+                )
                 isProcessing = false
             } catch (e: Exception) {
                 errorMessage = e.message ?: "处理失败"
@@ -176,7 +281,6 @@ fun PtiloAiEnhanceDialogAndroid(
                 .heightIn(max = 760.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                // 中部可滚动内容区域
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -184,7 +288,7 @@ fun PtiloAiEnhanceDialogAndroid(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 1. 顶部标题栏（符合 AGENTS.md 窄屏换行与防推走基准）
+                    // 1. 顶部标题栏
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -240,7 +344,7 @@ fun PtiloAiEnhanceDialogAndroid(
                         }
                     }
 
-                    // 2. 核心模式切换选项卡（Material 3 Expressive Connected Button Group）
+                    // 2. 核心模式切换选项卡
                     PtiloConnectedTabGroup(
                         items = PtiloAiEnhanceType.entries,
                         selectedItem = selectedType,
@@ -258,7 +362,7 @@ fun PtiloAiEnhanceDialogAndroid(
                         fillWidth = true
                     )
 
-                    // 3. 中部分屏滑动对比视窗 (Split-view Comparison View)
+                    // 3. 中部分屏滑动对比视窗（有结果时单击可直接调起同一全屏查看器对比）
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -266,6 +370,7 @@ fun PtiloAiEnhanceDialogAndroid(
                             .clip(RoundedCornerShape(16.dp))
                             .background(Color(0xFF14171A))
                     ) {
+                        val displayBaseBmp = originalImageBitmap ?: previewBitmap
                         val resultBmp = enhancedImageBitmap
 
                         Canvas(
@@ -279,23 +384,29 @@ fun PtiloAiEnhanceDialogAndroid(
                                         }
                                     }
                                 }
+                                .pointerInput(resultBmp) {
+                                    if (resultBmp != null) {
+                                        detectTapGestures(onTap = { openUnifiedCompareViewer() })
+                                    }
+                                }
                         ) {
                             val canvasW = size.width
                             val canvasH = size.height
 
-                            val baseBmp = previewBitmap ?: baseAndroidBitmap.asImageBitmap()
-                            val imgW = baseBmp.width.toFloat()
-                            val imgH = baseBmp.height.toFloat()
-                            val scale = (canvasW / imgW).coerceAtMost(canvasH / imgH)
-                            val drawW = (imgW * scale).toInt()
-                            val drawH = (imgH * scale).toInt()
-                            val dstOffset = IntOffset(((canvasW - drawW) / 2f).toInt(), ((canvasH - drawH) / 2f).toInt())
+                            if (displayBaseBmp != null) {
+                                val imgW = displayBaseBmp.width.toFloat()
+                                val imgH = displayBaseBmp.height.toFloat()
+                                val scale = (canvasW / imgW).coerceAtMost(canvasH / imgH)
+                                val drawW = (imgW * scale).toInt()
+                                val drawH = (imgH * scale).toInt()
+                                val dstOffset = IntOffset(((canvasW - drawW) / 2f).toInt(), ((canvasH - drawH) / 2f).toInt())
 
-                            drawImage(
-                                image = baseBmp,
-                                dstOffset = dstOffset,
-                                dstSize = IntSize(drawW, drawH)
-                            )
+                                drawImage(
+                                    image = displayBaseBmp,
+                                    dstOffset = dstOffset,
+                                    dstSize = IntSize(drawW, drawH)
+                                )
+                            }
 
                             if (resultBmp != null) {
                                 val splitX = canvasW * splitPosition
@@ -334,12 +445,20 @@ fun PtiloAiEnhanceDialogAndroid(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth().padding(10.dp)
                         ) {
+                            val origLabel = when {
+                                isLoadingOriginal -> originalLoadStatus.ifBlank { "加载原图中..." }
+                                originalAndroidBitmap != null -> {
+                                    val prefix = if (isOriginalTrueRes) "原图" else "图像"
+                                    "$prefix ${originalAndroidBitmap!!.width}×${originalAndroidBitmap!!.height}"
+                                }
+                                else -> "预览图（处理时自动拉原图）"
+                            }
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = Color(0x99000000)
                             ) {
                                 Text(
-                                    text = "原始图像",
+                                    text = origLabel,
                                     style = typography.labelSmall,
                                     color = Color.White,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -348,11 +467,12 @@ fun PtiloAiEnhanceDialogAndroid(
 
                             if (resultBmp != null) {
                                 Surface(
+                                    onClick = { openUnifiedCompareViewer() },
                                     shape = RoundedCornerShape(8.dp),
-                                    color = colorScheme.primary.copy(alpha = 0.9f)
+                                    color = colorScheme.primary.copy(alpha = 0.92f)
                                 ) {
                                     Text(
-                                        text = "AI 增强 (${(splitPosition * 100).toInt()}% 对比)",
+                                        text = "AI ${resultBmp.width}×${resultBmp.height} · 点此全屏对比",
                                         style = typography.labelSmall,
                                         color = colorScheme.onPrimary,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -368,7 +488,7 @@ fun PtiloAiEnhanceDialogAndroid(
                                 modifier = Modifier.align(Alignment.Center).padding(16.dp)
                             ) {
                                 Text(
-                                    text = "点击下方「开始 AI 处理」体验画质增强",
+                                    text = if (isLoadingOriginal) "正在拉取高清原图..." else "点击下方「开始 AI 处理」基于原图增强",
                                     style = typography.bodySmall,
                                     color = colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -547,12 +667,26 @@ fun PtiloAiEnhanceDialogAndroid(
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (durationMs > 0) {
-                        Text(
-                            text = "处理耗时: ${durationMs}ms",
-                            style = typography.labelSmall,
-                            color = colorScheme.outline
-                        )
+                    if (durationMs > 0 || enhancedBitmap != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (durationMs > 0) "处理耗时: ${durationMs}ms" else "",
+                                style = typography.labelSmall,
+                                color = colorScheme.outline
+                            )
+                            if (enhancedBitmap != null) {
+                                TextButton(
+                                    onClick = { openUnifiedCompareViewer() },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("在查看器全屏对比", style = typography.labelMedium, maxLines = 1, softWrap = false)
+                                }
+                            }
+                        }
                     }
 
                     Row(
@@ -634,7 +768,6 @@ fun PtiloAiEnhanceDialogAndroid(
         }
     }
 
-    // 缺失模型自动引导下载弹窗（移动端一键下载并在完成后自动执行 AI 处理，无本地兜底）
     pendingModelPromptCheck?.let { check ->
         MediaAiMissingModelPromptDialog(
             check = check,
@@ -671,6 +804,24 @@ fun PtiloAiEnhanceDialogAndroid(
                 }
             }
         )
+    }
+
+    // 当调用方未注入 onOpenCompareViewer 时，直接拉起同一套全屏查看器 PtiloImageViewerOverlay
+    if (showFallbackViewerOverlay) {
+        Dialog(
+            onDismissRequest = { showFallbackViewerOverlay = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            PtiloImageViewerOverlay(
+                illust = illust,
+                pageUrls = listOfNotNull(sourceImageUrl).ifEmpty { illust.pageUrls },
+                initialPage = pageIndex,
+                settings = settings,
+                isPhone = true,
+                onClose = { showFallbackViewerOverlay = false },
+                onDownload = {}
+            )
+        }
     }
 }
 

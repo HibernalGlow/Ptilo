@@ -76,7 +76,12 @@ import ceui.pixiv.ui.comic.reader.ComicStatsTracker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.ui.PageOriginalImageStatus
+import org.nsh07.pomodoro.ui.PtiloAiCompareControlPill
+import org.nsh07.pomodoro.ui.PtiloAiCompareMode
+import org.nsh07.pomodoro.ui.PtiloAiComparePageCanvas
 import org.nsh07.pomodoro.ui.PtiloAiEnhanceDialog
+import org.nsh07.pomodoro.ui.PtiloAiEnhanceResultStore
 import org.nsh07.pomodoro.ui.PtiloArtworkImageManager
 import org.nsh07.pomodoro.ui.PtiloBookmarkStore
 import org.nsh07.pomodoro.ui.PtiloDesktopImageCache
@@ -216,6 +221,14 @@ internal fun PtiloComicReaderV3Overlay(
         var targetScale by remember(illust.id, currentPage) { mutableFloatStateOf(1f) }
         var offsetX by remember(illust.id, currentPage) { mutableFloatStateOf(0f) }
         var offsetY by remember(illust.id, currentPage) { mutableFloatStateOf(0f) }
+        val aiEnhancedMap by PtiloAiEnhanceResultStore.results.collectAsState()
+        val activeAiEnhanced = aiEnhancedMap[illust.id to currentPage]
+        var aiCompareMode by remember(illust.id, currentPage, activeAiEnhanced?.createdAtMs) {
+            mutableStateOf(PtiloAiCompareMode.SPLIT)
+        }
+        var aiSplitPosition by remember(illust.id, currentPage, activeAiEnhanced?.createdAtMs) {
+            mutableFloatStateOf(0.5f)
+        }
         var viewportSize by remember { mutableStateOf(IntSize.Zero) }
         val focusRequester = remember { FocusRequester() }
 
@@ -456,7 +469,7 @@ internal fun PtiloComicReaderV3Overlay(
                 HorizontalPager(
                     state = pagerState,
                     reverseLayout = pageDirection == ComicReaderSettings.PageDirection.RTL,
-                    userScrollEnabled = targetScale <= 1.01f,
+                    userScrollEnabled = targetScale <= 1.01f && !(activeAiEnhanced != null && aiCompareMode == PtiloAiCompareMode.SPLIT),
                     beyondViewportPageCount = prefs.preloadAhead.coerceIn(1, 3),
                     modifier = Modifier
                         .fillMaxSize()
@@ -530,11 +543,21 @@ internal fun PtiloComicReaderV3Overlay(
                                     translationY = offsetY
                                 }
                             }
+                        val pageAiResult = aiEnhancedMap[illust.id to page]
                         if (isUgoira && ugoiraHandle != null && page == 0) {
                             PtiloUgoiraCanvas(
                                 handle = ugoiraHandle,
                                 previewUrl = illust.previewUrl,
                                 settings = settings,
+                                modifier = pageTransformModifier
+                            )
+                        } else if (pageAiResult != null) {
+                            PtiloAiComparePageCanvas(
+                                page = pageAiResult,
+                                mode = aiCompareMode,
+                                splitPosition = aiSplitPosition,
+                                onSplitPositionChange = { aiSplitPosition = it },
+                                contentScale = contentScale,
                                 modifier = pageTransformModifier
                             )
                         } else {
@@ -606,6 +629,24 @@ internal fun PtiloComicReaderV3Overlay(
                 isViewerScene = true,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (activeAiEnhanced != null) {
+                AnimatedVisibility(
+                    visible = showChrome,
+                    enter = fadeIn(motion.fastEffectsSpec()),
+                    exit = fadeOut(motion.fastEffectsSpec()),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 64.dp, start = 12.dp, end = 12.dp)
+                ) {
+                    PtiloAiCompareControlPill(
+                        page = activeAiEnhanced,
+                        mode = aiCompareMode,
+                        onSelectMode = { aiCompareMode = it },
+                        onExitCompare = { PtiloAiEnhanceResultStore.clear(illust.id, currentPage) }
+                    )
+                }
+            }
 
             if (prefs.warmFilterStrength > 0.005f) {
                 Box(
@@ -832,10 +873,17 @@ internal fun PtiloComicReaderV3Overlay(
             PtiloReverseSearchDialog(illust = illust, settings = settings, onDismiss = { showReverseSearchDialog = false })
         }
         if (showAiEnhanceDialog) {
+            val pageRes = sequence.pages.getOrNull(currentPage)
+            val readyOriginal = (pageRes?.originalStatus as? PageOriginalImageStatus.Success)?.bitmap
+            val activeUrl = pageRes?.originalUrl ?: pageRes?.thumbnailUrl ?: illust.previewUrl
+            val currentPreviewBitmap = readyOriginal ?: PtiloDesktopImageCache.peek(activeUrl) ?: PtiloDesktopImageCache.peek(illust.previewUrl)
             PtiloAiEnhanceDialog(
                 illust = illust,
                 settings = settings,
-                previewBitmap = PtiloDesktopImageCache.peek(illust.previewUrl),
+                previewBitmap = currentPreviewBitmap,
+                pageIndex = currentPage,
+                sourceImageUrl = activeUrl,
+                onOpenCompareViewer = { showAiEnhanceDialog = false },
                 onDismiss = { showAiEnhanceDialog = false }
             )
         }
