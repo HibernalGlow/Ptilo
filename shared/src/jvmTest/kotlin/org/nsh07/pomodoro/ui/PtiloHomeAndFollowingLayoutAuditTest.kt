@@ -369,4 +369,75 @@ class PtiloHomeAndFollowingLayoutAuditTest {
             }
         }
     }
+
+    @Test
+    fun multiImageMasonryCard_rendersNarrowBentoAndCompactWidthsWithoutCoerceRangeCrash() = withPhoneAuditEnvironment { env ->
+        val multiPageWork = PhoneAuditFixtures.illusts[0].copy(
+            id = 9001L,
+            width = 720,
+            height = 1200,
+            pageCount = 4,
+            pageUrls = listOf(
+                "preview://sample/1.jpg",
+                "preview://sample/2.jpg",
+                "preview://sample/3.jpg",
+                "preview://sample/4.jpg"
+            )
+        )
+        val viewport520Dpi = PhoneViewportSpec(
+            label = "2670x1200@3.25 (520dpi)",
+            width = (1200f / 3.25f).dp,
+            height = (2670f / 3.25f).dp,
+            density = androidx.compose.ui.unit.Density(3.25f, 1f)
+        )
+        listOf(viewport520Dpi, PhoneAuditViewports.NARROW_360).forEach { viewport ->
+            runPhoneAuditUiTest(viewport) {
+                setContent {
+                    PhoneAuditContentHost(env = env, viewport = viewport) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(modifier = Modifier.width((326f / 3.25f).dp)) {
+                                    PtiloIllustMasonryCard(
+                                        illust = multiPageWork,
+                                        settings = env.settings,
+                                        selected = false,
+                                        onClick = {},
+                                        onDownload = {}
+                                    )
+                                }
+                                Box(modifier = Modifier.width(48.dp)) {
+                                    PtiloIllustMasonryCard(
+                                        illust = multiPageWork.copy(id = 9002L),
+                                        settings = env.settings,
+                                        selected = false,
+                                        onClick = {},
+                                        onDownload = {}
+                                    )
+                                }
+                            }
+                            PtiloDiscoverBentoGrid(
+                                illusts = listOf(
+                                    multiPageWork.copy(id = 9003L),
+                                    multiPageWork.copy(id = 9004L, width = 1600, height = 1000),
+                                    multiPageWork.copy(id = 9005L)
+                                ),
+                                settings = env.settings,
+                                windowTier = PtiloWindowTier.PHONE,
+                                onSelectIllust = {},
+                                onQuickDownload = {},
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+                waitForIdle()
+            }
+        }
+    }
 }
