@@ -210,11 +210,17 @@ actual fun PtiloAiEnhanceDialog(
     illust: IllustSummaryDto,
     settings: PtiloSettings,
     previewBitmap: ImageBitmap?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    pageIndex: Int,
+    sourceImageUrl: String?,
+    onOpenCompareViewer: (() -> Unit)?
 ) = PtiloAiEnhanceDialogAndroid(
     illust = illust,
     settings = settings,
     previewBitmap = previewBitmap,
+    pageIndex = pageIndex,
+    sourceImageUrl = sourceImageUrl,
+    onOpenCompareViewer = onOpenCompareViewer,
     onDismiss = onDismiss
 )
 
