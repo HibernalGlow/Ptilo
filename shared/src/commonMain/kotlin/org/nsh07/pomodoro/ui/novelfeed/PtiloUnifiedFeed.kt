@@ -50,11 +50,14 @@ import org.nsh07.pomodoro.ui.SOCIAL_MIN_WIDTH_MAX
 import org.nsh07.pomodoro.ui.SOCIAL_MIN_WIDTH_MIN
 import org.nsh07.pomodoro.ui.SOCIAL_MULTI_COLUMN_THRESHOLD_MAX
 import org.nsh07.pomodoro.ui.SOCIAL_MULTI_COLUMN_THRESHOLD_MIN
+import org.nsh07.pomodoro.ui.rememberFilteredIllusts
+import org.nsh07.pomodoro.ui.rememberFilteredNovelEntries
 import org.nsh07.pomodoro.ui.resolveSocialGridCellMinWidth
 import org.nsh07.pomodoro.ui.socialPostSpan
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.FeedLayoutMode
+import org.ptilo.core.domain.MuteFilterContext
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
 
@@ -138,13 +141,19 @@ fun PtiloUnifiedFeedLayout(
     modifier: Modifier = Modifier,
     onViewportChange: ((Int, Int) -> Unit)? = null,
     progressController: PtiloFeedProgressController? = null,
-    initialViewport: Pair<Int, Int> = 0 to 0
+    initialViewport: Pair<Int, Int> = 0 to 0,
+    muteContext: MuteFilterContext? = null
 ) {
+    val filteredIllusts = rememberFilteredIllusts(illustItems, settings, muteContext)
+    val filteredNovelItems = rememberFilteredNovelEntries(novelSnapshot.items, settings, muteContext)
+    val filteredNovelSnapshot = remember(novelSnapshot, filteredNovelItems) {
+        if (filteredNovelItems === novelSnapshot.items) novelSnapshot else novelSnapshot.copy(items = filteredNovelItems)
+    }
     val motion = motionScheme
     when (lens) {
         PtiloMediaLens.PICTURES -> {
             PtiloIllustFeedLayout(
-                items = illustItems,
+                items = filteredIllusts,
                 settings = settings,
                 layoutMode = layoutMode,
                 selectedId = selectedIllustId,
@@ -166,7 +175,7 @@ fun PtiloUnifiedFeedLayout(
         }
         PtiloMediaLens.NOVELS -> {
             PtiloNovelFeedList(
-                snapshot = novelSnapshot,
+                snapshot = filteredNovelSnapshot,
                 bottomPadding = bottomPadding,
                 onRefresh = onRefreshNovels,
                 onRetry = onRetryNovels,
@@ -180,8 +189,8 @@ fun PtiloUnifiedFeedLayout(
             )
         }
         PtiloMediaLens.ALL -> {
-            val merged = remember(illustItems, novelSnapshot.items) {
-                mergeUnifiedFeed(illustItems, novelSnapshot.items)
+            val merged = remember(filteredIllusts, filteredNovelSnapshot.items) {
+                mergeUnifiedFeed(filteredIllusts, filteredNovelSnapshot.items)
             }
             val anyHasMore = illustHasMore || novelSnapshot.nextCursor != null
             val anyLoading = illustLoading || novelSnapshot.loading

@@ -1,5 +1,9 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -9,7 +13,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.koin.mp.KoinPlatformTools
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.NovelSummaryDto
+import org.ptilo.core.domain.MuteFilterContext
 import org.ptilo.core.domain.MuteRepository
+import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.currentTimeMillis
 
 sealed class MuteReason {
@@ -81,6 +88,7 @@ object PtiloMuteStore {
 
     fun isTagMuted(tag: String): Boolean {
         val trimmed = tag.trim().lowercase()
+        if (trimmed.isEmpty()) return false
         return _mutedTags.value.any { it.tag.trim().lowercase() == trimmed }
     }
 
@@ -101,6 +109,34 @@ object PtiloMuteStore {
         for (tag in illust.tags) {
             if (isTagMuted(tag)) {
                 PtiloArtistStatusStore.recordMutedWorkAuthor(illust.authorId)
+                return MuteReason.TagMuted(tag)
+            }
+        }
+        for (detail in illust.tagDetails) {
+            if (isTagMuted(detail.name)) {
+                PtiloArtistStatusStore.recordMutedWorkAuthor(illust.authorId)
+                return MuteReason.TagMuted(detail.name)
+            }
+            val translated = detail.translatedName
+            if (!translated.isNullOrBlank() && isTagMuted(translated)) {
+                PtiloArtistStatusStore.recordMutedWorkAuthor(illust.authorId)
+                return MuteReason.TagMuted(translated)
+            }
+        }
+        return null
+    }
+
+    fun checkNovelMuteReason(novel: NovelSummaryDto): MuteReason? {
+        if (isWorkMuted(novel.id)) {
+            val title = _mutedWorks.value.find { it.workId == novel.id }?.title ?: novel.title
+            return MuteReason.WorkMuted(novel.id, title)
+        }
+        if (isUserMuted(novel.authorId)) {
+            val name = _mutedUsers.value.find { it.userId == novel.authorId }?.userName ?: novel.authorName
+            return MuteReason.UserMuted(novel.authorId, name)
+        }
+        for (tag in novel.tags) {
+            if (isTagMuted(tag)) {
                 return MuteReason.TagMuted(tag)
             }
         }
@@ -156,5 +192,84 @@ object PtiloMuteStore {
         val snapshot = _mutedWorks.value
         _mutedWorks.value = emptyList()
         scope.launch { snapshot.forEach { runCatching { repo()?.removeMuteWork(it.workId, "illust") } } }
+    }
+}
+
+internal fun filterMutedIllusts(
+    items: List<IllustSummaryDto>,
+    settings: PtiloSettings,
+    context: MuteFilterContext?,
+    mutedTags: List<MutedTag> = PtiloMuteStore.mutedTags.value,
+    mutedUsers: List<MutedUser> = PtiloMuteStore.mutedUsers.value,
+    mutedWorks: List<MutedWork> = PtiloMuteStore.mutedWorks.value
+): List<IllustSummaryDto> {
+    if (context == null || items.isEmpty() || !settings.browsing.muteFilter.isEnabledFor(context)) return items
+    if (mutedTags.isEmpty() && mutedUsers.isEmpty() && mutedWorks.isEmpty()) return items
+    val tagSet = mutedTags.mapTo(hashSetOf()) { it.tag.trim().lowercase() }
+    val userSet = mutedUsers.mapTo(hashSetOf()) { it.userId }
+    val workSet = mutedWorks.mapTo(hashSetOf()) { it.workId }
+    return items.filterNot { illust ->
+        illust.id in workSet ||
+            illust.authorId in userSet ||
+            illust.tags.any { it.trim().lowercase() in tagSet } ||
+            illust.tagDetails.any { detail ->
+                detail.name.trim().lowercase() in tagSet ||
+                    (!detail.translatedName.isNullOrBlank() && detail.translatedName!!.trim().lowercase() in tagSet)
+            }
+    }
+}
+
+internal fun filterMutedNovels(
+    items: List<NovelSummaryDto>,
+    settings: PtiloSettings,
+    context: MuteFilterContext?,
+    mutedTags: List<MutedTag> = PtiloMuteStore.mutedTags.value,
+    mutedUsers: List<MutedUser> = PtiloMuteStore.mutedUsers.value,
+    mutedWorks: List<MutedWork> = PtiloMuteStore.mutedWorks.value
+): List<NovelSummaryDto> {
+    if (context == null || items.isEmpty() || !settings.browsing.muteFilter.isEnabledFor(context)) return items
+    if (mutedTags.isEmpty() && mutedUsers.isEmpty() && mutedWorks.isEmpty()) return items
+    val tagSet = mutedTags.mapTo(hashSetOf()) { it.tag.trim().lowercase() }
+    val userSet = mutedUsers.mapTo(hashSetOf()) { it.userId }
+    val workSet = mutedWorks.mapTo(hashSetOf()) { it.workId }
+    return items.filterNot { novel ->
+        novel.id in workSet ||
+            novel.authorId in userSet ||
+            novel.tags.any { it.trim().lowercase() in tagSet }
+    }
+}
+
+@Composable
+internal fun rememberFilteredIllusts(
+    items: List<IllustSummaryDto>,
+    settings: PtiloSettings,
+    context: MuteFilterContext?
+): List<IllustSummaryDto> {
+    if (context == null || !settings.browsing.muteFilter.isEnabledFor(context)) return items
+    val mutedTags by PtiloMuteStore.mutedTags.collectAsState()
+    val mutedUsers by PtiloMuteStore.mutedUsers.collectAsState()
+    val mutedWorks by PtiloMuteStore.mutedWorks.collectAsState()
+    return remember(items, settings.browsing.muteFilter, context, mutedTags, mutedUsers, mutedWorks) {
+        filterMutedIllusts(items, settings, context, mutedTags, mutedUsers, mutedWorks)
+    }
+}
+
+@Composable
+internal fun rememberFilteredNovelEntries(
+    entries: List<org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry>,
+    settings: PtiloSettings,
+    context: MuteFilterContext?
+): List<org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry> {
+    if (context == null || !settings.browsing.muteFilter.isEnabledFor(context)) return entries
+    val mutedTags by PtiloMuteStore.mutedTags.collectAsState()
+    val mutedUsers by PtiloMuteStore.mutedUsers.collectAsState()
+    val mutedWorks by PtiloMuteStore.mutedWorks.collectAsState()
+    return remember(entries, settings.browsing.muteFilter, context, mutedTags, mutedUsers, mutedWorks) {
+        if (mutedTags.isEmpty() && mutedUsers.isEmpty() && mutedWorks.isEmpty()) entries
+        else {
+            val allowedIds = filterMutedNovels(entries.map { it.novel }, settings, context, mutedTags, mutedUsers, mutedWorks)
+                .mapTo(hashSetOf()) { it.id }
+            entries.filter { it.novel.id in allowedIds }
+        }
     }
 }

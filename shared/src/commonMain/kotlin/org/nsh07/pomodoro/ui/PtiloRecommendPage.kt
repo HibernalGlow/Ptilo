@@ -263,9 +263,19 @@ fun PtiloRecommendPage(
                             onRetryNovels = { novelFeedState?.retry() },
                             onLoadMoreNovels = { novelFeedState?.loadMore() },
                             header = if (rankingPreviewItems.isEmpty() || lens == PtiloMediaLens.NOVELS) null else {
-                                { RecommendRankingStrip(rankingPreviewItems, settings, onOpenFullRanking, onSelectIllust) }
+                                {
+                                    val filteredStrip = rememberFilteredIllusts(
+                                        rankingPreviewItems,
+                                        settings,
+                                        org.ptilo.core.domain.MuteFilterContext.DISCOVER
+                                    )
+                                    if (filteredStrip.isNotEmpty()) {
+                                        RecommendRankingStrip(filteredStrip, settings, onOpenFullRanking, onSelectIllust)
+                                    }
+                                }
                             },
-                            progressController = recommendProgressController
+                            progressController = recommendProgressController,
+                            muteContext = org.ptilo.core.domain.MuteFilterContext.DISCOVER
                         )
                     }
                 } else {

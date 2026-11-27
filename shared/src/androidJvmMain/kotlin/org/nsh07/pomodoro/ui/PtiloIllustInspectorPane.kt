@@ -257,6 +257,11 @@ internal fun IllustInspectorPane(
         if (resolvedType == illust.type && resolvedTagStrings == illust.tags) illust
         else illust.copy(type = resolvedType, tags = resolvedTagStrings)
     }
+    val filteredRelatedItems = rememberFilteredIllusts(
+        items = relatedItems,
+        settings = settings,
+        context = org.ptilo.core.domain.MuteFilterContext.RELATED
+    )
     val displayIllust = effectiveIllust.withTranslatedText(translation)
     val displayTags = detailTags.map { it.withTranslatedText(translation) }
     val displayComments = comments.map { it.withTranslatedText(translation) }
@@ -266,7 +271,7 @@ internal fun IllustInspectorPane(
         displayTags = displayTags,
         displayTagStrings = displayIllust.tags,
         displayComments = displayComments,
-        relatedItems = relatedItems,
+        relatedItems = filteredRelatedItems,
         danmakuSettings = settings.artworkDetail.danmaku,
         pixivUseCases = pixivUseCases,
         ptiloSettings = settings,
@@ -498,7 +503,7 @@ internal fun IllustInspectorPane(
                                         pageUrls = pageUrls,
                                         activePageIndex = activePageIndex,
                                         resolvedSeries = resolvedSeries,
-                                        relatedItems = relatedItems,
+                                        relatedItems = filteredRelatedItems,
                                         relatedStatus = relatedStatus,
                                         comments = displayComments,
                                         commentsStatus = commentsStatus,

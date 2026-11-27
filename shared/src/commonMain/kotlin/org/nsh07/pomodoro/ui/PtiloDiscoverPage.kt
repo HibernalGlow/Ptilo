@@ -339,7 +339,12 @@ fun DiscoverPage(
                 onLoadMore = onLoadMore,
                 onSelectIllust = onSelectIllust,
                 onQuickDownload = onQuickDownload,
-                progressController = progressController
+                progressController = progressController,
+                muteContext = if (channel == DiscoverChannel.FOLLOWING || channel == DiscoverChannel.MYPIXIV) {
+                    org.ptilo.core.domain.MuteFilterContext.FOLLOWING
+                } else {
+                    org.ptilo.core.domain.MuteFilterContext.DISCOVER
+                }
             )
         }
             }

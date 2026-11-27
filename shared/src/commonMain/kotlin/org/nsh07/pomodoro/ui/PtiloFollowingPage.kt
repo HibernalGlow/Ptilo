@@ -252,7 +252,8 @@ fun PtiloFollowingPage(
                     onRefreshNovels = { novelFeedState?.refresh() },
                     onRetryNovels = { novelFeedState?.retry() },
                     onLoadMoreNovels = { novelFeedState?.loadMore() },
-                    progressController = progressController
+                    progressController = progressController,
+                    muteContext = org.ptilo.core.domain.MuteFilterContext.FOLLOWING
                 )
             }
         }

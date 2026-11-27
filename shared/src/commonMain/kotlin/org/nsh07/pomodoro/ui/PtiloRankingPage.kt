@@ -239,6 +239,7 @@ fun PtiloRankingPage(
                 onLoadMore = onLoadMore,
                 loadMoreLabel = "加载更多排行作品",
                 progressController = progressController,
+                muteContext = org.ptilo.core.domain.MuteFilterContext.DISCOVER,
             )
         }
     }

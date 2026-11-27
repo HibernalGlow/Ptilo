@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
+import org.ptilo.core.domain.MuteFilterContext
 import org.ptilo.core.domain.PtiloSettings
 import java.text.SimpleDateFormat
 import java.util.*
@@ -51,8 +52,11 @@ fun MuteSettingsDetailPane(
     settings: PtiloSettings = PtiloSettings(),
     bottomPadding: Dp,
     onBack: (() -> Unit)? = null,
-    managementHeader: (@Composable () -> Unit)? = null
+    managementHeader: (@Composable () -> Unit)? = null,
+    onUpdateSettings: ((PtiloSettings) -> Unit)? = null
 ) {
+    val updateSettings = onUpdateSettings ?: LocalPtiloUpdateSettings.current
+    val muteFilter = settings.browsing.muteFilter
     val orderedCategories = remember(settings.tabOrders) {
         resolveTabOrder(settings, PtiloTabGroups.MUTE_CATEGORY)
             .mapNotNull { key -> MuteCategoryTab.entries.find { it.name == key } }
@@ -81,6 +85,77 @@ fun MuteSettingsDetailPane(
         onBack = onBack
     ) {
         if (managementHeader != null) item(key = "management-header") { managementHeader() }
+        if (updateSettings != null) {
+            item(key = "mute-context-scope") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("启用内容屏蔽过滤", style = typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "命中屏蔽标签、画师或作品时，按所选上下文自动隐藏",
+                                    style = typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = muteFilter.enabled,
+                                onCheckedChange = { checked ->
+                                    updateSettings(
+                                        settings.copy(
+                                            browsing = settings.browsing.copy(
+                                                muteFilter = muteFilter.copy(enabled = checked)
+                                            )
+                                        )
+                                    )
+                                }
+                            )
+                        }
+                        AnimatedVisibility(visible = muteFilter.enabled) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    "按上下文分别控制是否过滤：",
+                                    style = typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    MuteFilterContext.entries.forEach { ctx ->
+                                        val active = muteFilter.isEnabledFor(ctx)
+                                        FilterChip(
+                                            selected = active,
+                                            onClick = {
+                                                updateSettings(
+                                                    settings.copy(
+                                                        browsing = settings.browsing.copy(
+                                                            muteFilter = muteFilter.withContext(ctx, !active)
+                                                        )
+                                                    )
+                                                )
+                                            },
+                                            label = { Text(ctx.displayName, maxLines = 1) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // 分段导航切换 Tab
         item {
             Column(

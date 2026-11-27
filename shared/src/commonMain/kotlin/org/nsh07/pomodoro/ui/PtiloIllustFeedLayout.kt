@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.FeedLayoutMode
+import org.ptilo.core.domain.MuteFilterContext
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
 
@@ -74,8 +75,10 @@ internal fun PtiloIllustFeedLayout(
     itemContent: @Composable (IllustSummaryDto, @Composable () -> Unit) -> Unit = { _, card -> card() },
     onViewportChange: ((Int, Int) -> Unit)? = null,
     progressController: PtiloFeedProgressController? = null,
-    initialViewport: Pair<Int, Int> = 0 to 0
+    initialViewport: Pair<Int, Int> = 0 to 0,
+    muteContext: MuteFilterContext? = null
 ) {
+    val filteredItems = rememberFilteredIllusts(items, settings, muteContext)
     val card: @Composable (IllustSummaryDto) -> Unit = { illust ->
         val isHighlighted = progressController?.highlightWorkId == illust.id
         HighlightPulseCardContainer(isHighlighted = isHighlighted) {
@@ -128,7 +131,7 @@ internal fun PtiloIllustFeedLayout(
             }
         }
     } else null
-    val shouldAutoLoad = autoLoadMore && hasMore && !isLoading && items.isNotEmpty()
+    val shouldAutoLoad = autoLoadMore && hasMore && !isLoading && filteredItems.isNotEmpty()
     val padding = PaddingValues(bottom = bottomPadding)
     val arrangement = Arrangement.spacedBy(spacing)
     // 统一列表增删/筛选补位动效：新增淡入、移除淡出、其余条目按默认空间规格滑到新位置。
@@ -152,8 +155,8 @@ internal fun PtiloIllustFeedLayout(
     }
 
     val hasHeader = header != null
-    val safeItemKeys = androidx.compose.runtime.remember(items, itemKey) {
-        org.ptilo.core.domain.buildUniqueLazyKeys(items.indices.toList()) { idx -> itemKey(idx, items[idx]) }
+    val safeItemKeys = androidx.compose.runtime.remember(filteredItems, itemKey) {
+        org.ptilo.core.domain.buildUniqueLazyKeys(filteredItems.indices.toList()) { idx -> itemKey(idx, filteredItems[idx]) }
     }
     val safeItemKey: (Int, IllustSummaryDto) -> Any = { idx, illust ->
         safeItemKeys.getOrElse(idx) { "${itemKey(idx, illust)}#$idx" }
@@ -183,7 +186,7 @@ internal fun PtiloIllustFeedLayout(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
-                    itemsIndexed(items, key = safeItemKey) { _, illust ->
+                    itemsIndexed(filteredItems, key = safeItemKey) { _, illust ->
                         Box(Modifier.animateItem(fadeInSpec = itemFadeSpec, placementSpec = placementSpec, fadeOutSpec = itemFadeSpec)) {
                             card(illust)
                         }
@@ -192,7 +195,7 @@ internal fun PtiloIllustFeedLayout(
                 }
             }
             settings.mergeSingleImagePosts -> PtiloAdaptiveSocialFeed(
-                items = items,
+                items = filteredItems,
                 illustOf = { it },
                 itemKey = safeItemKey,
                 settings = settings,
@@ -243,7 +246,7 @@ internal fun PtiloIllustFeedLayout(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
-                        itemsIndexed(items, key = safeItemKey, span = { _, illust ->
+                        itemsIndexed(filteredItems, key = safeItemKey, span = { _, illust ->
                             GridItemSpan(socialPostSpan(illust, maxLineSpan))
                         }) { _, illust ->
                             Box(Modifier.animateItem(fadeInSpec = itemFadeSpec, placementSpec = placementSpec, fadeOutSpec = itemFadeSpec)) {
@@ -273,7 +276,7 @@ internal fun PtiloIllustFeedLayout(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (header != null) item { header() }
-                    itemsIndexed(items, key = safeItemKey) { _, illust ->
+                    itemsIndexed(filteredItems, key = safeItemKey) { _, illust ->
                         Box(Modifier.animateItem(fadeInSpec = itemFadeSpec, placementSpec = placementSpec, fadeOutSpec = itemFadeSpec)) {
                             card(illust)
                         }
