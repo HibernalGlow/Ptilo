@@ -171,6 +171,7 @@ fun PtiloBottomDockBar(
     globalHubSlot: (@Composable () -> Unit)? = null,
     globalHubAnchor: GlobalHubAnchor = settings.navigation.globalHubAnchor
 ) {
+    if (visibleTabs.isEmpty() && workspaceSlot == null && globalHubSlot == null) return
     val profile = settings.activeDockProfile
     val strings = LocalPtiloStrings.current
     val motion = motionScheme

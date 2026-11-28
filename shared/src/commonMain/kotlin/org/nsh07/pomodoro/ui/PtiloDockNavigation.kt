@@ -23,7 +23,7 @@ private val defaultDockOrder = listOf(
 )
 
 internal val PtiloTab.isRequiredInDock: Boolean
-    get() = this == PtiloTab.RECOMMEND || this == PtiloTab.DISCOVER || this == PtiloTab.ME
+    get() = false
 
 /** Preserve the saved order and insert new tabs next to their default neighbors. */
 internal fun DockProfile.orderedTabs(): List<PtiloTab> {
@@ -38,13 +38,17 @@ internal fun DockProfile.orderedTabs(): List<PtiloTab> {
     return result
 }
 
-internal fun DockProfile.showsTab(tab: PtiloTab): Boolean = tab.isRequiredInDock || tab.name !in hiddenTabs
+internal fun DockProfile.showsTab(tab: PtiloTab): Boolean = tab.name !in hiddenTabs
 
 internal fun DockProfile.visibleTabs(): List<PtiloTab> = orderedTabs().filter { showsTab(it) }
 
 internal fun DockProfile.initialTab(): PtiloTab {
     val visibleTabs = visibleTabs()
-    return visibleTabs.find { it.name == startupTab } ?: visibleTabs.first()
+    return visibleTabs.find { it.name == startupTab }
+        ?: visibleTabs.firstOrNull()
+        ?: orderedTabs().find { it.name == startupTab }
+        ?: orderedTabs().firstOrNull()
+        ?: PtiloTab.RECOMMEND
 }
 
 private val floatingIslandBottomTabs = setOf(PtiloTab.QUICK_REVIEW, PtiloTab.SETTINGS)
@@ -54,7 +58,6 @@ internal fun List<PtiloTab>.partitionForFloatingIslands(): Pair<List<PtiloTab>, 
     filterNot { it in floatingIslandBottomTabs } to filter { it in floatingIslandBottomTabs }
 
 internal fun DockProfile.withTabVisibility(tab: PtiloTab, visible: Boolean): DockProfile {
-    if (tab.isRequiredInDock) return this
     return copy(
         hiddenTabs = if (visible) hiddenTabs - tab.name else (hiddenTabs + tab.name).distinct(),
         startupTab = startupTab.takeUnless { !visible && it == tab.name }

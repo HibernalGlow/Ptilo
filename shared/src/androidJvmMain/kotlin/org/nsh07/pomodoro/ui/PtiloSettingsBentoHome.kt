@@ -167,11 +167,12 @@ internal fun PtiloSettingsBentoHome(
             )
         }
 
-        // Row 5b: StackReviewEngine 交互原型测试区
-        item(key = "bento-stack-review-lab-banner") {
-            StackReviewLabBannerBentoTile(
-                selected = isSelected(PtiloSettingSection.STACK_REVIEW_LAB),
-                onClick = { onSelectSection(PtiloSettingSection.STACK_REVIEW_LAB) },
+        // Row 5b: 卡片栈回顾正式设置入口
+        item(key = "bento-stack-review-banner") {
+            StackReviewBannerBentoTile(
+                enabled = settings.ptiloExtensions.quickReviewUseStackMode,
+                selected = isSelected(PtiloSettingSection.STACK_REVIEW),
+                onClick = { onSelectSection(PtiloSettingSection.STACK_REVIEW) },
                 modifier = Modifier.fillMaxWidth().height(80.dp)
             )
         }
@@ -257,6 +258,16 @@ internal fun PtiloSettingsBentoHome(
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
             }
+        }
+
+        // Row 6b: 多图源与 Booru 站点管理
+        item(key = "bento-booru-sources-banner") {
+            BooruSourcesBannerBentoTile(
+                settings = settings,
+                selected = isSelected(PtiloSettingSection.BOORU_SOURCES),
+                onClick = { onSelectSection(PtiloSettingSection.BOORU_SOURCES) },
+                modifier = Modifier.fillMaxWidth().height(80.dp)
+            )
         }
 
         // Row 7: 同步与备份 + 关于 Ptilo
@@ -712,7 +723,8 @@ private fun PulseHubBannerBentoTile(
 }
 
 @Composable
-private fun StackReviewLabBannerBentoTile(
+private fun StackReviewBannerBentoTile(
+    enabled: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -745,14 +757,14 @@ private fun StackReviewLabBannerBentoTile(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "卡片栈回顾原型",
+                    text = "卡片栈回顾",
                     style = typography.titleMediumEmphasized,
                     color = colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "StackReviewEngine 堆叠拖拽、多卡展开与物理调参",
+                    text = "空间堆叠浏览、双阈值展开与物理参数设置",
                     style = typography.labelSmall,
                     color = colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -761,14 +773,82 @@ private fun StackReviewLabBannerBentoTile(
             }
             Surface(
                 shape = CircleShape,
-                color = colorScheme.tertiaryContainer
+                color = if (enabled) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest
             ) {
                 Text(
-                    text = "原型测试",
+                    text = if (enabled) "已启用" else "未启用",
                     fontSize = 10.sp,
                     lineHeight = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colorScheme.onTertiaryContainer,
+                    color = if (enabled) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BooruSourcesBannerBentoTile(
+    settings: PtiloSettings,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val booru = settings.ptiloExtensions.booru
+    val activeCount = booru.enabledSites().size
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 26.dp,
+        containerColor = colorScheme.surfaceContainerHigh,
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(TopicShape.CLOVER_4_LEAF.toShape())
+                    .background(colorScheme.primaryContainer)
+            ) {
+                Icon(
+                    painterResource(Res.drawable.globe),
+                    contentDescription = null,
+                    tint = colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "多图源与 Booru",
+                    style = typography.titleMediumEmphasized,
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Danbooru / Gelbooru / Moebooru / e621 · 独立代理与黑名单",
+                    style = typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = if (activeCount > 0) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest
+            ) {
+                Text(
+                    text = if (activeCount > 0) "已启用 $activeCount 站" else "未启用",
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (activeCount > 0) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                 )
             }

@@ -420,14 +420,16 @@ private fun DockAndMorphologyPage(
             Surface(shape = RoundedCornerShape(22.dp), color = colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
                     Text("启动默认页", style = typography.labelLarge, color = colorScheme.primary)
+                    val startupCandidates = visibleTabs.ifEmpty { orderedTabs }
+                    val firstLabel = startupCandidates.firstOrNull()?.label(strings) ?: PtiloTab.RECOMMEND.label(strings)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
                             selected = editedProfile.startupTab == null,
                             onClick = { onUpdateProfile(editedProfile.copy(startupTab = null)) },
-                            label = { Text("跟随首项 · ${visibleTabs.first().label(strings)}") },
+                            label = { Text("跟随首项 · $firstLabel") },
                             shape = CircleShape
                         )
-                        visibleTabs.forEach { tab ->
+                        startupCandidates.forEach { tab ->
                             FilterChip(
                                 selected = editedProfile.startupTab == tab.name,
                                 onClick = { onUpdateProfile(editedProfile.copy(startupTab = tab.name)) },
@@ -442,34 +444,31 @@ private fun DockAndMorphologyPage(
 
         item(key = "dock-entries-and-order") {
             Surface(shape = RoundedCornerShape(22.dp), color = colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(14.dp)) {
-                    Text("Dock 独立入口与顺序", style = typography.labelLarge, color = colorScheme.primary)
-                    orderedTabs.forEachIndexed { index, tab ->
-                        val label = tab.label(strings)
-                        fun moveTo(target: Int) {
-                            val next = orderedTabs.toMutableList().apply { add(target, removeAt(index)) }
-                            onUpdateProfile(editedProfile.copy(tabOrder = next.map { it.name }))
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(label, style = typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                if (tab.isRequiredInDock) {
-                                    Text("核心入口 · 始终显示", style = typography.labelSmall, color = colorScheme.onSurfaceVariant)
-                                }
-                            }
-                            TextButton(onClick = { moveTo(index - 1) }, enabled = index > 0, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(36.dp)) { Text("↑") }
-                            TextButton(onClick = { moveTo(index + 1) }, enabled = index < orderedTabs.lastIndex, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(36.dp)) { Text("↓") }
-                            if (!tab.isRequiredInDock) {
-                                Switch(
-                                    checked = editedProfile.showsTab(tab),
-                                    onCheckedChange = { onUpdateProfile(editedProfile.withTabVisibility(tab, it)) }
-                                )
-                            }
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Dock 独立入口与顺序", style = typography.labelLarge, color = colorScheme.primary)
+                        Text(
+                            "按住左侧抓手或长按条目即可拖动排序，所有入口均可自由开关",
+                            style = typography.labelSmall,
+                            color = colorScheme.onSurfaceVariant
+                        )
                     }
+                    PtiloReorderableOrderList(
+                        items = orderedTabs,
+                        keyOf = { it.name },
+                        labelOf = { it.label(strings) },
+                        iconOf = { it.icon },
+                        isItemActive = { editedProfile.showsTab(it) },
+                        onReorder = { next ->
+                            onUpdateProfile(editedProfile.copy(tabOrder = next.map { it.name }))
+                        },
+                        trailingContent = { tab ->
+                            Switch(
+                                checked = editedProfile.showsTab(tab),
+                                onCheckedChange = { onUpdateProfile(editedProfile.withTabVisibility(tab, it)) }
+                            )
+                        }
+                    )
                 }
             }
         }
@@ -733,41 +732,12 @@ private fun TabOrdersAndGesturesPage(
                                 ) { Text("重置", style = typography.labelSmall) }
                             }
                         }
-                        orderedItems.forEachIndexed { idx, itemKey ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("${idx + 1}. ${tabItemDisplayName(groupKey, itemKey, s)}", style = typography.bodyMedium)
-                                Row {
-                                    TextButton(
-                                        onClick = {
-                                            val mutable = orderedItems.toMutableList()
-                                            val tmp = mutable[idx - 1]
-                                            mutable[idx - 1] = mutable[idx]
-                                            mutable[idx] = tmp
-                                            onUpdateSettings(updateTabOrder(settings, groupKey, mutable))
-                                        },
-                                        enabled = idx > 0,
-                                        contentPadding = PaddingValues(0.dp),
-                                        modifier = Modifier.size(34.dp)
-                                    ) { Text("↑") }
-                                    TextButton(
-                                        onClick = {
-                                            val mutable = orderedItems.toMutableList()
-                                            val tmp = mutable[idx + 1]
-                                            mutable[idx + 1] = mutable[idx]
-                                            mutable[idx] = tmp
-                                            onUpdateSettings(updateTabOrder(settings, groupKey, mutable))
-                                        },
-                                        enabled = idx < orderedItems.lastIndex,
-                                        contentPadding = PaddingValues(0.dp),
-                                        modifier = Modifier.size(34.dp)
-                                    ) { Text("↓") }
-                                }
-                            }
-                        }
+                        PtiloReorderableOrderList(
+                            items = orderedItems,
+                            keyOf = { it },
+                            labelOf = { itemKey -> tabItemDisplayName(groupKey, itemKey, s) },
+                            onReorder = { next -> onUpdateSettings(updateTabOrder(settings, groupKey, next)) }
+                        )
                     }
                 }
             }

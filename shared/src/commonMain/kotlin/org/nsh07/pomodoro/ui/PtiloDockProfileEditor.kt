@@ -90,7 +90,9 @@ internal fun PtiloDockProfileEditor(
 private fun DockStartupPicker(profile: DockProfile, onUpdateProfile: (DockProfile) -> Unit) {
     val strings = LocalPtiloStrings.current
     val visibleTabs = remember(profile) { profile.visibleTabs() }
-    val selectedTab = visibleTabs.firstOrNull { it.name == profile.startupTab }
+    val startupCandidates = remember(profile, visibleTabs) { visibleTabs.ifEmpty { profile.orderedTabs() } }
+    val selectedTab = startupCandidates.firstOrNull { it.name == profile.startupTab }
+    val firstLabel = startupCandidates.firstOrNull()?.label(strings) ?: PtiloTab.RECOMMEND.label(strings)
     var expanded by remember { mutableStateOf(false) }
     Surface(shape = shapes.largeIncreased, color = colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -98,14 +100,14 @@ private fun DockStartupPicker(profile: DockProfile, onUpdateProfile: (DockProfil
             Text("下次打开应用时生效，不影响 Dock 的排列。", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
             Box {
                 OutlinedButton(onClick = { expanded = true }) {
-                    Text(selectedTab?.label(strings) ?: "跟随 Dock 首项 · ${visibleTabs.first().label(strings)}")
+                    Text(selectedTab?.label(strings) ?: "跟随 Dock 首项 · $firstLabel")
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     DropdownMenuItem(text = { Text("跟随 Dock 首项") }, onClick = {
                         expanded = false
                         onUpdateProfile(profile.copy(startupTab = null))
                     })
-                    visibleTabs.forEach { tab ->
+                    startupCandidates.forEach { tab ->
                         DropdownMenuItem(text = { Text(tab.label(strings)) }, onClick = {
                             expanded = false
                             onUpdateProfile(profile.copy(startupTab = tab.name))
@@ -122,43 +124,36 @@ private fun DockNavigationOrder(profile: DockProfile, onUpdateProfile: (DockProf
     val strings = LocalPtiloStrings.current
     val orderedTabs = remember(profile) { profile.orderedTabs() }
     Surface(shape = shapes.largeIncreased, color = colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-            orderedTabs.forEachIndexed { index, tab ->
-                val label = tab.label(strings)
-                fun moveTo(target: Int) {
-                    val newOrder = orderedTabs.toMutableList().apply { add(target, removeAt(index)) }
-                    onUpdateProfile(profile.copy(tabOrder = newOrder.map { it.name }))
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(10.dp)
+        ) {
+            Text(
+                "按住左侧抓手或长按条目即可拖动排序，所有入口均可开关",
+                style = typography.labelSmall,
+                color = colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            PtiloReorderableOrderList(
+                items = orderedTabs,
+                keyOf = { it.name },
+                labelOf = { it.label(strings) },
+                iconOf = { it.icon },
+                isItemActive = { profile.showsTab(it) },
+                onReorder = { next ->
+                    onUpdateProfile(profile.copy(tabOrder = next.map { it.name }))
+                },
+                trailingContent = { tab ->
+                    val label = tab.label(strings)
+                    Switch(
+                        checked = profile.showsTab(tab),
+                        onCheckedChange = { onUpdateProfile(profile.withTabVisibility(tab, it)) },
+                        modifier = Modifier.semantics { contentDescription = "在 Dock 显示$label" }
+                    )
                 }
-                Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(label, style = typography.bodyMedium)
-                        if (tab.isRequiredInDock) Text("始终显示", style = typography.labelSmall, color = colorScheme.onSurfaceVariant)
-                    }
-                    DockMoveButton("↑", "上移$label", index > 0) { moveTo(index - 1) }
-                    DockMoveButton("↓", "下移$label", index < orderedTabs.lastIndex) { moveTo(index + 1) }
-                    if (!tab.isRequiredInDock) {
-                        Switch(
-                            checked = profile.showsTab(tab),
-                            onCheckedChange = { onUpdateProfile(profile.withTabVisibility(tab, it)) },
-                            modifier = Modifier.semantics { contentDescription = "在 Dock 显示$label" }
-                        )
-                    } else {
-                        Spacer(Modifier.width(52.dp))
-                    }
-                }
-            }
+            )
         }
     }
-}
-
-@Composable
-private fun DockMoveButton(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.size(48.dp).semantics { contentDescription = description }
-    ) { Text(symbol) }
 }
 
 @Composable

@@ -216,7 +216,7 @@ internal fun resolvePtiloTopBarNavigationState(
         isInMeSub = isInMeSub,
         isInQuickTopBarPage = isInQuickTopBarPage,
         isWorkspaceFocused = workspaceManager.isWorkspaceFocused,
-        activeWorkspaceName = workspaceManager.activeWorkspace?.artistName,
+        activeWorkspaceName = workspaceManager.activeWorkspace?.displayTitle,
         hasModalDetail = hasModalDetail
     )
 

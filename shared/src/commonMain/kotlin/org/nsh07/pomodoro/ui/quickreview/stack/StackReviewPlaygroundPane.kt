@@ -170,13 +170,13 @@ private enum class StackFeelPreset(val label: String, val config: StackReviewCon
 }
 
 /**
- * 设置页内的 StackReviewEngine 交互原型测试区：
- * - 完全离线可交互，内置 8 张示例卡片，直接验证堆叠、短拖切卡、长拖多卡展开与历史撤销；
- * - 实时展示状态机阶段与拖拽进度，并开放全部核心物理/几何参数供自由调优。
+ * 卡片栈回顾正式设置页：
+ * - 内置实时手感预览舞台，修改参数后无需离开设置页即可直接试拖体验；
+ * - 所有开关、手感预设与物理/几何参数实时持久化并同步至快速回顾页。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun StackReviewPlaygroundPane(
+internal fun StackReviewSettingsPane(
     settings: PtiloSettings = PtiloSettings(),
     onUpdateSettings: (PtiloSettings) -> Unit = {},
     bottomPadding: Dp,
@@ -185,7 +185,7 @@ internal fun StackReviewPlaygroundPane(
 ) {
     val jumpSections = remember {
         listOf(
-            SettingJumpSection("交互原型舞台", 0, Res.drawable.grid_view),
+            SettingJumpSection("实时手感预览", 0, Res.drawable.grid_view),
             SettingJumpSection("手感预设与阈值", 2, Res.drawable.bolt),
             SettingJumpSection("几何与弹簧参数", 4, Res.drawable.palette),
         )
@@ -209,14 +209,14 @@ internal fun StackReviewPlaygroundPane(
     val stackState = rememberStackReviewState(items = deckItems, config = config)
 
     DetailPaneScaffold(
-        title = "卡片栈回顾原型",
-        subtitle = "StackReviewEngine 交互实验室 · 下拉短拖切卡 / 长拖展开多卡",
+        title = "卡片栈回顾",
+        subtitle = "空间堆叠浏览设置 · 下拉短拖切卡 / 深拉展开多卡",
         bottomPadding = bottomPadding,
         onBack = onBack,
         sections = jumpSections,
         initialJumpItemIndex = initialJumpItemIndex
     ) {
-        // 0: 交互测试舞台
+        // 0: 实时手感预览舞台
         item(key = "stack-stage") {
             Surface(
                 shape = shapes.extraLarge,
@@ -235,7 +235,7 @@ internal fun StackReviewPlaygroundPane(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                text = "交互测试区",
+                                text = "实时手感预览",
                                 style = typography.titleMediumEmphasized,
                                 color = colorScheme.onSurface,
                                 maxLines = 1,
@@ -744,18 +744,18 @@ private fun PlaygroundSwitchRow(
     }
 }
 
-@Preview(name = "StackReviewPlayground · Light 360dp", widthDp = 360, heightDp = 780)
+@Preview(name = "StackReviewSettings · Light 360dp", widthDp = 360, heightDp = 780)
 @Composable
-private fun StackReviewPlaygroundLightPreview() {
+private fun StackReviewSettingsLightPreview() {
     TomatoTheme(darkTheme = false, dynamicColor = false) {
-        StackReviewPlaygroundPane(bottomPadding = 24.dp, onBack = {})
+        StackReviewSettingsPane(bottomPadding = 24.dp, onBack = {})
     }
 }
 
-@Preview(name = "StackReviewPlayground · Dark 360dp", widthDp = 360, heightDp = 780)
+@Preview(name = "StackReviewSettings · Dark 360dp", widthDp = 360, heightDp = 780)
 @Composable
-private fun StackReviewPlaygroundDarkPreview() {
+private fun StackReviewSettingsDarkPreview() {
     TomatoTheme(darkTheme = true, dynamicColor = false) {
-        StackReviewPlaygroundPane(bottomPadding = 24.dp, onBack = {})
+        StackReviewSettingsPane(bottomPadding = 24.dp, onBack = {})
     }
 }
