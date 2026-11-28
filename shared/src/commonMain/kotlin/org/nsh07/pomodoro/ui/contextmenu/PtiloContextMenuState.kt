@@ -70,6 +70,7 @@ class PtiloContextMenuState(
 
     fun setPinLocation(itemId: String, location: PinLocation) {
         pinOverrides = pinOverrides + (itemId to location)
+        PtiloContextMenuStore.save(menuKey, this)
     }
 
     fun moveItem(location: PinLocation, fromIndex: Int, toIndex: Int, currentIds: List<String>) {
@@ -78,6 +79,7 @@ class PtiloContextMenuState(
         val item = list.removeAt(fromIndex)
         list.add(toIndex, item)
         orderOverrides = orderOverrides + (location to list)
+        PtiloContextMenuStore.save(menuKey, this)
     }
 
     fun toggleSelection(itemId: String, isRadio: Boolean = false, siblingIds: List<String> = emptyList()) {
@@ -134,5 +136,9 @@ class PtiloContextMenuState(
 fun rememberPtiloContextMenuState(
     menuKey: String = "default"
 ): PtiloContextMenuState {
-    return remember(menuKey) { PtiloContextMenuState(menuKey) }
+    return remember(menuKey) {
+        PtiloContextMenuState(menuKey).also { state ->
+            PtiloContextMenuStore.restore(menuKey, state)
+        }
+    }
 }

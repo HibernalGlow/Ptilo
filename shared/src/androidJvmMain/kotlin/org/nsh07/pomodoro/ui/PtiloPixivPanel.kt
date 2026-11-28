@@ -352,7 +352,7 @@ fun PtiloMainScreen(
         selectNovel = { novel -> selectedIllust = null; selectedNovel = novel; detailSidebarClosed = false },
         open = { id, page -> val k = selectedNovel?.takeIf { it.id == id }; openNovelWs(id, k?.title.orEmpty(), k?.coverUrl.orEmpty(), page) },
         author = { id, name -> openArtistWs(id, name) }, openNovelSeries = { sid, stitle -> dismissFeedOverlays(); workspaceManager.openNovelSeries(sid, stitle) },
-        search = { tag -> navigateToSearch(targetMode = NOVEL_SEARCH_MODE, query = tag) },
+        search = onNovelTagSearch,
         login = { showAuthDialog = true },
         openQuickReviewBubble = { showReviewBubble(it) },
         updateSearchBookmark = searchSessions::updateNovelBookmark,
@@ -924,13 +924,15 @@ fun PtiloMainScreen(
                         spotlightContext = detailSpotlightContext, isWorkspaceFocused = workspaceManager.isWorkspaceFocused
                     )
                 }
+                val wsTagRouter = if (workspaceManager.activeWorkspace?.let { it.kind == WorkspaceKind.NOVEL || it.kind == WorkspaceKind.NOVEL_SERIES || it.activeNovel != null || it.specialPanelNovel != null } == true) novelTagRouter else illustTagRouter
+                CompositionLocalProvider(LocalTagSearchRouter provides wsTagRouter) {
                 PtiloMainWorkspaceLayer(
                     manager = workspaceManager, accountId = activeAccountId,
                     settings = settings, pixivUseCases = pixivUseCases, downloadUseCases = downloadUseCases,
                     isPhone = isPhone, windowTier = windowTier, hasSideRail = effectiveSidebar, hideBubbleBar = reader.target != null || viewerIllust != null,
                     suppressPhoneFloatingBubble = if (showModalDetail) false else dockProfile.suppressPhoneFloatingBubble(isPhone),
                     collapsedTopBarActions = collapsedTopBarActions, mobileTopBarScrollState = mobileTopBarScrollState, topBarToolsExpanded = topBarToolsExpanded, onTopBarToolsExpandedChange = { topBarToolsExpanded = it },
-                    backHandlerEnabled = true,
+                    backHandlerEnabled = !modalOverlaysState.hasActiveDialog && viewerIllust == null && reader.target == null,
                     specialPanelSlots = specialPanelSlots,
                     onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
                     onQuickDownload = ::quickDownloadIllust,
@@ -938,6 +940,7 @@ fun PtiloMainScreen(
                     onOpenViewer = { target, pages, initial -> settings.rememberSocialImagePage(target.id, initial); viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target },
                     onSearchTag = onTagSearch, onShowMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }
                 )
+                }
                 PtiloGlobalHubOverlayHost(globalHubController, workspaceManager, settings, collapsedTopBarActions, useMobileCollapsibleTopBar && mobileTopBarScrollState.isCollapsed,
                     onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) }, onOpenDiscoverFeed = { handleSelectTab(PtiloTab.DISCOVER) })
                 // 查看器必须位于画师工作区之上，否则从工作区详情打开的大图会被整层遮住。

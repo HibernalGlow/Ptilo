@@ -21,3 +21,10 @@ internal actual fun Modifier.ptiloTagMenuClickable(
     onLongClick = onOpenMenu,
     onLongClickLabel = if (onOpenMenu != null) "打开标签菜单" else null
 )
+
+internal actual val ptiloPreferRightClickMenu: Boolean = false
+
+@Composable
+internal actual fun Modifier.ptiloSecondaryMenuTrigger(
+    onOpenMenu: (() -> Unit)?
+): Modifier = this

@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 
 /**
@@ -19,13 +20,12 @@ actual fun Modifier.ptiloContextMenuTrigger(
     .pointerInput(enabled, state) {
         if (!enabled) return@pointerInput
 
-        // 监听鼠标右键 (Secondary Button) 点击
+        // 监听鼠标右键 (Secondary Button) 按下事件
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent()
-                val isSecondary = event.button == PointerButton.Secondary
-                if (isSecondary) {
-                    val change = event.changes.firstOrNull()
+                if (event.type == PointerEventType.Press && event.button == PointerButton.Secondary) {
+                    val change = event.changes.firstOrNull { !it.isConsumed }
                     if (change != null) {
                         val pos = change.position
                         state.show(pos)

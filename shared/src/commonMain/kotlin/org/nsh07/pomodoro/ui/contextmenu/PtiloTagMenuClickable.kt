@@ -18,3 +18,12 @@ internal expect fun Modifier.ptiloTagMenuClickable(
     onClickLabel: String? = null,
     role: Role? = null
 ): Modifier
+
+/** 桌面端优先提示并响应鼠标右键菜单，移动端提示并响应长按。 */
+internal expect val ptiloPreferRightClickMenu: Boolean
+
+/** 跨平台二级菜单触发器：桌面端监听鼠标右键与 Shift+F10，移动端保持原样由长按触发。 */
+@Composable
+internal expect fun Modifier.ptiloSecondaryMenuTrigger(
+    onOpenMenu: (() -> Unit)?
+): Modifier
