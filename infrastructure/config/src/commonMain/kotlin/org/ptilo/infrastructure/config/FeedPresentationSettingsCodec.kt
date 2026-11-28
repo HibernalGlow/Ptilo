@@ -81,7 +81,12 @@ internal fun PtiloSettings.withFeedPresentationSettings(
             readerRadialConfigJson = (extensions["readerRadialConfigJson"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             completeBatchAdvances = (extensions["completeBatchAdvances"] as? JsonPrimitive)?.booleanOrNull ?: false,
             widgetBoards = readWidgetBoards(extensions),
-            booru = readBooruSourcesSettings(extensions)
+            booru = readBooruSourcesSettings(extensions),
+            workspaces = readWorkspaceSettings(extensions),
+            tagWorkspace = readTagWorkspaceSettings(extensions),
+            unifiedSearch = readUnifiedSearchSettings(extensions),
+            subscriptions = readSubscriptionSettings(extensions),
+            discovery = readDiscoverySettings(extensions)
         ),
     )
 }
@@ -127,6 +132,11 @@ internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettin
     put("completeBatchAdvances", settings.ptiloExtensions.completeBatchAdvances)
     putWidgetBoards(settings.ptiloExtensions.widgetBoards)
     putBooruSourcesSettings(settings.ptiloExtensions.booru)
+    putWorkspaceSettings(settings.ptiloExtensions.workspaces)
+    putTagWorkspaceSettings(settings.ptiloExtensions.tagWorkspace)
+    putUnifiedSearchSettings(settings.ptiloExtensions.unifiedSearch)
+    putSubscriptionSettings(settings.ptiloExtensions.subscriptions)
+    putDiscoverySettings(settings.ptiloExtensions.discovery)
 }
 
 internal const val RECOMMENDED_ARTIST_PREVIEW_MIN = 2
