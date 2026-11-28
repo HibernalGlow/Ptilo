@@ -116,6 +116,7 @@ internal fun PtiloFeedPresentationSettings(
         MasonryMultiImageCarouselSetting(settings.feedPresentation.masonryMultiImageCarousel) {
             onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(masonryMultiImageCarousel = it)))
         }
+        FeedStepScrollSettingsGroup(settings = settings, onUpdateSettings = onUpdateSettings)
         EnumChoiceRow(
             label = "多图排列",
             selected = settings.multiImageLayoutMode,
@@ -138,6 +139,89 @@ internal fun PtiloFeedPresentationSettings(
                 onSelected = { onUpdateSettings(settings.copy(feedPresentation = settings.feedPresentation.copy(socialPostColumnMode = it))) }
             )
         }
+    }
+}
+
+@Composable
+internal fun FeedStepScrollSettingsGroup(
+    settings: PtiloSettings,
+    onUpdateSettings: (PtiloSettings) -> Unit
+) {
+    val masonryEnabled = settings.feedPresentation.masonrySwipeStepScroll
+    val socialEnabled = settings.feedPresentation.socialSwipeStepScroll
+    val thresholdDp = settings.feedPresentation.feedSwipeStepThresholdDp
+        .coerceIn(FEED_SWIPE_STEP_THRESHOLD_MIN, FEED_SWIPE_STEP_THRESHOLD_MAX)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FeedStepScrollSwitchRow(
+            title = "瀑布流轻滑平滑翻项",
+            subtitle = "开启后上滑一定距离自动平滑滚到下一行/下一项，下滑返回上一项",
+            checked = masonryEnabled,
+            onCheckedChange = {
+                onUpdateSettings(
+                    settings.copy(feedPresentation = settings.feedPresentation.copy(masonrySwipeStepScroll = it))
+                )
+            }
+        )
+        FeedStepScrollSwitchRow(
+            title = "信息流轻滑平滑翻项",
+            subtitle = "开启后上滑一定距离自动平滑滚到下一条帖子，下滑返回上一条",
+            checked = socialEnabled,
+            onCheckedChange = {
+                onUpdateSettings(
+                    settings.copy(feedPresentation = settings.feedPresentation.copy(socialSwipeStepScroll = it))
+                )
+            }
+        )
+        if (masonryEnabled || socialEnabled) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("轻滑翻项触发距离", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "$thresholdDp dp",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = thresholdDp.toFloat(),
+                    onValueChange = {
+                        onUpdateSettings(
+                            settings.copy(
+                                feedPresentation = settings.feedPresentation.copy(
+                                    feedSwipeStepThresholdDp = it.roundToInt()
+                                )
+                            )
+                        )
+                    },
+                    valueRange = FEED_SWIPE_STEP_THRESHOLD_MIN.toFloat()..FEED_SWIPE_STEP_THRESHOLD_MAX.toFloat()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedStepScrollSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

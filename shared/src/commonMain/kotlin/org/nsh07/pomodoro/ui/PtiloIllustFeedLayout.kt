@@ -33,15 +33,29 @@ import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.ui.contextmenu.PtiloContextMenuItem
+import org.nsh07.pomodoro.ui.contextmenu.PtiloMenuSceneContext
+import org.nsh07.pomodoro.ui.contextmenu.PtiloSceneContextMenuHost
+import org.nsh07.pomodoro.ui.contextmenu.rememberPtiloContextMenuState
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.MuteFilterContext
@@ -68,6 +82,7 @@ internal fun PtiloIllustFeedLayout(
     multiSelectMode: Boolean = false,
     selectedIds: Set<Long> = emptySet(),
     onLongClickIllust: ((IllustSummaryDto) -> Unit)? = null,
+    extraContextMenuItems: ((IllustSummaryDto) -> List<PtiloContextMenuItem>)? = null,
     itemKey: (Int, IllustSummaryDto) -> Any = { _, illust -> illust.id },
     loadMoreLabel: String = "加载更多作品",
     header: (@Composable () -> Unit)? = null,
@@ -79,6 +94,17 @@ internal fun PtiloIllustFeedLayout(
     muteContext: MuteFilterContext? = null
 ) {
     val filteredItems = rememberFilteredIllusts(items, settings, muteContext)
+    val menuScope = rememberCoroutineScope()
+    val feedMenuState = rememberPtiloContextMenuState(PtiloMenuSceneContext.MENU_KEY_FEED_ILLUST)
+    var activeMenuIllust by remember { mutableStateOf<IllustSummaryDto?>(null) }
+    var localScrollToTop by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val scrollToTopDispatcher = LocalScrollToTopDispatcher.current
+    val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
+    val openArtistFromLocal = LocalPtiloOpenArtist.current
+    val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
+    val keptIds by PtiloKeepStore.keptIds.collectAsState()
+    val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
     val card: @Composable (IllustSummaryDto) -> Unit = { illust ->
         val isHighlighted = progressController?.highlightWorkId == illust.id
         HighlightPulseCardContainer(isHighlighted = isHighlighted) {
@@ -94,7 +120,14 @@ internal fun PtiloIllustFeedLayout(
                     open()
                 }
                 val download = { onQuickDownload(illust) }
-                val longClick = onLongClickIllust?.let { handler -> { handler(illust) } }
+                val longClick: () -> Unit = {
+                    if (multiSelectMode && onLongClickIllust != null) {
+                        onLongClickIllust(illust)
+                    } else {
+                        activeMenuIllust = illust
+                        feedMenuState.show(Offset.Zero)
+                    }
+                }
                 when (layoutMode) {
                     FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(
                         illust = illust,
@@ -166,6 +199,7 @@ internal fun PtiloIllustFeedLayout(
             layoutMode == FeedLayoutMode.MASONRY -> {
                 val state = rememberPtiloSafeStaggeredGridState(initialViewport.first, initialViewport.second)
                 LaunchedEffect(state, progressController, hasHeader) {
+                    localScrollToTop = { menuScope.launch { state.animateScrollToItem(0) } }
                     progressController?.bindScroller { index, offsetRatio ->
                         state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
                     }
@@ -183,7 +217,13 @@ internal fun PtiloIllustFeedLayout(
                     contentPadding = padding,
                     horizontalSpacing = spacing,
                     verticalItemSpacing = spacing,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .ptiloStepScroll(
+                            enabled = settings.feedPresentation.masonrySwipeStepScroll,
+                            thresholdDp = settings.feedPresentation.feedSwipeStepThresholdDp,
+                            state = state
+                        )
                 ) {
                     if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
                     itemsIndexed(filteredItems, key = safeItemKey) { _, illust ->
@@ -228,6 +268,7 @@ internal fun PtiloIllustFeedLayout(
                     }
                     val state = rememberLazyGridState(initialViewport.first, initialViewport.second)
                     LaunchedEffect(state, progressController, hasHeader) {
+                        localScrollToTop = { menuScope.launch { state.animateScrollToItem(0) } }
                         progressController?.bindScroller { index, offsetRatio ->
                             state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
                         }
@@ -243,7 +284,13 @@ internal fun PtiloIllustFeedLayout(
                         contentPadding = padding,
                         horizontalArrangement = arrangement,
                         verticalArrangement = arrangement,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .ptiloStepScroll(
+                                enabled = settings.feedPresentation.socialSwipeStepScroll,
+                                thresholdDp = settings.feedPresentation.feedSwipeStepThresholdDp,
+                                state = state
+                            )
                     ) {
                         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
                         itemsIndexed(filteredItems, key = safeItemKey, span = { _, illust ->
@@ -260,6 +307,7 @@ internal fun PtiloIllustFeedLayout(
             else -> {
                 val state = rememberLazyListState(initialViewport.first, initialViewport.second)
                 LaunchedEffect(state, progressController, hasHeader) {
+                    localScrollToTop = { menuScope.launch { state.animateScrollToItem(0) } }
                     progressController?.bindScroller { index, offsetRatio ->
                         state.animateScrollToItem(resolveScrollTarget(index, offsetRatio), (offsetRatio * 500).toInt())
                     }
@@ -273,7 +321,13 @@ internal fun PtiloIllustFeedLayout(
                     state = state,
                     contentPadding = padding,
                     verticalArrangement = arrangement,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .ptiloStepScroll(
+                            enabled = settings.feedPresentation.socialSwipeStepScroll,
+                            thresholdDp = settings.feedPresentation.feedSwipeStepThresholdDp,
+                            state = state
+                        )
                 ) {
                     if (header != null) item { header() }
                     itemsIndexed(filteredItems, key = safeItemKey) { _, illust ->
@@ -294,6 +348,51 @@ internal fun PtiloIllustFeedLayout(
                     .padding(top = 8.dp)
             )
         }
+
+        val targetIllust = activeMenuIllust
+        val feedSceneContext = targetIllust?.let { item ->
+            val pixivUrl = "https://www.pixiv.net/artworks/${item.id}"
+            val isBookmarked = bookmarkOverrides[item.id] ?: item.isBookmarked
+            val isKept = item.id in keptIds
+            val isWatchLater = watchLaterItems.any { it.id == item.id }
+            val isMuted = PtiloMuteStore.isWorkMuted(item.id)
+            val scrollToTop: (() -> Unit)? = localScrollToTop ?: scrollToTopDispatcher?.let { d -> { d.trigger() } }
+            PtiloMenuSceneContext.FeedIllust(
+                illust = item,
+                bookmarked = isBookmarked,
+                isKept = isKept,
+                isWatchLater = isWatchLater,
+                isMuted = isMuted,
+                onOpenDetail = {
+                    PtiloDetailHighlightStore.markDetailEntered(item.id)
+                    onSelectIllust(item)
+                },
+                onToggleBookmark = { PtiloBookmarkStore.toggle(item) },
+                onToggleKeep = { PtiloKeepStore.toggle(item) },
+                onToggleWatchLater = { PtiloWatchLaterStore.toggle(item) },
+                onDownload = { onQuickDownload(item) },
+                onOpenArtist = if (item.authorId > 0L && openArtistFromLocal != null) {
+                    { openArtistFromLocal(item.authorId, item.authorName) }
+                } else null,
+                onScrollToTop = scrollToTop,
+                onEnterMultiSelect = onLongClickIllust?.let { handler -> { handler(item) } },
+                onToggleMuteWork = {
+                    if (isMuted) PtiloMuteStore.unmuteWork(item.id)
+                    else PtiloMuteStore.muteWork(item.id, item.title)
+                },
+                onCopyLink = { clipboard.setText(AnnotatedString(pixivUrl)) },
+                onOpenInBrowser = { runCatching { uriHandler.openUri(pixivUrl) } },
+                extraItems = extraContextMenuItems?.invoke(item).orEmpty()
+            )
+        }
+        PtiloSceneContextMenuHost(
+            state = feedMenuState,
+            context = feedSceneContext,
+            onDismissRequest = {
+                feedMenuState.dismiss()
+                activeMenuIllust = null
+            }
+        )
     }
 }
 

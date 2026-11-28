@@ -31,6 +31,9 @@ class FeedPresentationSettingsCompatTest {
                 artistFeedLayout = SOCIAL,
                 multiImageLayoutMode = TILED,
                 masonryMultiImageCarousel = false,
+                masonrySwipeStepScroll = true,
+                socialSwipeStepScroll = true,
+                feedSwipeStepThresholdDp = 96,
                 socialPostColumnMode = DOUBLE,
                 mergeSingleImagePosts = true,
                 socialFeedMinWidthDp = 360,
@@ -60,6 +63,9 @@ class FeedPresentationSettingsCompatTest {
                 r18FeedLayout = MASONRY,
                 artistFeedLayout = MASONRY,
                 masonryMultiImageCarousel = true,
+                masonrySwipeStepScroll = false,
+                socialSwipeStepScroll = true,
+                feedSwipeStepThresholdDp = 54,
                 mergeSingleImagePosts = false,
                 socialFeedMinWidthDp = 620,
                 socialMultiColumnThresholdDp = 880,
@@ -89,6 +95,9 @@ class FeedPresentationSettingsCompatTest {
             assertEquals(settings.artistFeedLayout, restored.artistFeedLayout)
             assertEquals(settings.multiImageLayoutMode, restored.multiImageLayoutMode)
             assertEquals(settings.feedPresentation.masonryMultiImageCarousel, restored.feedPresentation.masonryMultiImageCarousel)
+            assertEquals(settings.feedPresentation.masonrySwipeStepScroll, restored.feedPresentation.masonrySwipeStepScroll)
+            assertEquals(settings.feedPresentation.socialSwipeStepScroll, restored.feedPresentation.socialSwipeStepScroll)
+            assertEquals(settings.feedPresentation.feedSwipeStepThresholdDp, restored.feedPresentation.feedSwipeStepThresholdDp)
             assertEquals(settings.socialPostColumnMode, restored.socialPostColumnMode)
             assertEquals(settings.mergeSingleImagePosts, restored.mergeSingleImagePosts)
             assertEquals(settings.socialFeedMinWidthDp, restored.socialFeedMinWidthDp)
@@ -118,6 +127,9 @@ class FeedPresentationSettingsCompatTest {
         assertEquals(600, restored.socialMultiColumnThresholdDp)
         assertEquals(GRID, restored.multiImageLayoutMode)
         assertEquals(true, restored.feedPresentation.masonryMultiImageCarousel)
+        assertEquals(false, restored.feedPresentation.masonrySwipeStepScroll)
+        assertEquals(false, restored.feedPresentation.socialSwipeStepScroll)
+        assertEquals(72, restored.feedPresentation.feedSwipeStepThresholdDp)
         assertEquals(SINGLE, restored.socialPostColumnMode)
         assertEquals(false, restored.mergeSingleImagePosts)
         assertEquals(MASONRY, restored.ptiloExtensions.recommendedArtistsFeedLayout)
