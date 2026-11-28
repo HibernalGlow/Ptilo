@@ -59,6 +59,7 @@ kotlin {
 
         val jvmTest by getting {
             dependencies {
+                implementation(project(":infrastructure:config"))
                 implementation(libs.okhttp.mockwebserver)
                 implementation(libs.junit4)
             }

@@ -317,6 +317,11 @@ data class PtiloExtensionSettings(
     val shaftCommunityBaseUrl: String = "",
     val tagTranslationColorArgb: Long = 0L,
     val booru: org.ptilo.core.domain.source.BooruSourcesSettings = org.ptilo.core.domain.source.BooruSourcesSettings(),
+    val workspaces: org.ptilo.core.domain.workspace.WorkspaceSettings = org.ptilo.core.domain.workspace.WorkspaceSettings(),
+    val tagWorkspace: org.ptilo.core.domain.source.TagWorkspaceSettings = org.ptilo.core.domain.source.TagWorkspaceSettings(),
+    val unifiedSearch: org.ptilo.core.domain.source.UnifiedSearchSettings = org.ptilo.core.domain.source.UnifiedSearchSettings(),
+    val subscriptions: org.ptilo.core.domain.source.SubscriptionSettings = org.ptilo.core.domain.source.SubscriptionSettings(),
+    val discovery: org.ptilo.core.domain.source.DiscoverySettings = org.ptilo.core.domain.source.DiscoverySettings(),
 )
 
 @Serializable
