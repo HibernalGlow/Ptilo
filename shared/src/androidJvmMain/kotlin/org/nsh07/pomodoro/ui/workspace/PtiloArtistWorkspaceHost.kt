@@ -54,8 +54,10 @@ import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.activeDockProfile
 import org.nsh07.pomodoro.ui.DetailInspectorHost
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
+import org.nsh07.pomodoro.ui.LocalOpenArtistScopedSearch
 import org.nsh07.pomodoro.ui.PtiloDesktopImageCache
 import org.nsh07.pomodoro.ui.PtiloTabGroups
+import org.nsh07.pomodoro.ui.SearchArtistFilter
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
@@ -425,6 +427,7 @@ internal fun PtiloArtistWorkspaceHost(
                                 ArtistTabIds.BOOKMARKS -> if (bookmarkSegment == 0) bookmarks else emptyList()
                                 else -> works
                             }
+                            val openArtistScopedSearch = LocalOpenArtistScopedSearch.current
                             ArtistWorkspaceToolbar(
                                 artistName = profile?.name ?: workspace.artistName,
                                 artistId = workspace.artistId,
@@ -436,6 +439,17 @@ internal fun PtiloArtistWorkspaceHost(
                                 bookmarkCount = bookmarks.size,
                                 followed = profile?.isFollowed == true,
                                 followEnabled = profile != null && !followBusy,
+                                onSearchInArtist = openArtistScopedSearch?.let { openSearch ->
+                                    {
+                                        openSearch(
+                                            SearchArtistFilter(
+                                                userId = workspace.artistId,
+                                                name = profile?.name ?: workspace.artistName,
+                                                avatarUrl = profile?.avatarUrl ?: workspace.avatarUrl
+                                            )
+                                        )
+                                    }
+                                },
                                 recallRequest = novelNavigation?.let { nav ->
                                     when (currentTab) {
                                         ArtistTabIds.ALL, ArtistTabIds.ILLUST, ArtistTabIds.MANGA -> ptiloRecallRequest(

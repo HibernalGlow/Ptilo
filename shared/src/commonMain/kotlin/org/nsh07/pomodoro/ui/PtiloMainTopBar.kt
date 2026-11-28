@@ -186,41 +186,47 @@ fun PtiloMainTopBar(
                     enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
                     exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AnimatedVisibility(
-                            visible = !effectiveSidebar && !showBackButton && (!isPhone || brandVisibility.showLogo),
-                            enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
-                            exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
+                    PtiloWorkspaceSwitcherAnchor(
+                        settings = settings,
+                        onUpdateSettings = null
+                    ) { activeWs ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            PtiloExpressiveLogo(size = if (isPhone) 30.dp else 32.dp)
-                        }
-                        AnimatedVisibility(
-                            visible = subPageTitle != null || (!isPhone || brandVisibility.showTitle),
-                            enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
-                            exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
-                        ) {
-                            AnimatedContent(
-                                targetState = subPageTitle ?: "Ptilo",
-                                transitionSpec = {
-                                    val enteringSub = targetState != "Ptilo"
-                                    val dir = if (enteringSub) 1 else -1
-                                    (fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { it / 3 * dir })
-                                        .togetherWith(fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { -it / 3 * dir })
-                                },
-                                label = "topbar_title_transition"
-                            ) { titleText ->
-                                Text(
-                                    text = titleText,
-                                    style = (if (isPhone) typography.titleLargeEmphasized else typography.headlineSmallEmphasized)
-                                        .copy(fontFamily = appFonts.topBarTitle),
-                                    color = colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = if (subPageTitle != null && isPhone) Modifier.widthIn(max = 160.dp) else Modifier
-                                )
+                            AnimatedVisibility(
+                                visible = !effectiveSidebar && !showBackButton && (!isPhone || brandVisibility.showLogo),
+                                enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                                exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
+                            ) {
+                                PtiloExpressiveLogo(size = if (isPhone) 30.dp else 32.dp)
+                            }
+                            AnimatedVisibility(
+                                visible = subPageTitle != null || (!isPhone || brandVisibility.showTitle),
+                                enter = expandHorizontally(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                                exit = shrinkHorizontally(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
+                            ) {
+                                val rootTitle = activeWs?.name ?: "Ptilo"
+                                AnimatedContent(
+                                    targetState = subPageTitle ?: rootTitle,
+                                    transitionSpec = {
+                                        val enteringSub = targetState != rootTitle
+                                        val dir = if (enteringSub) 1 else -1
+                                        (fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { it / 3 * dir })
+                                            .togetherWith(fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { -it / 3 * dir })
+                                    },
+                                    label = "topbar_title_transition"
+                                ) { titleText ->
+                                    Text(
+                                        text = titleText,
+                                        style = (if (isPhone) typography.titleLargeEmphasized else typography.headlineSmallEmphasized)
+                                            .copy(fontFamily = appFonts.topBarTitle),
+                                        color = colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = if (subPageTitle != null && isPhone) Modifier.widthIn(max = 160.dp) else Modifier
+                                    )
+                                }
                             }
                         }
                     }

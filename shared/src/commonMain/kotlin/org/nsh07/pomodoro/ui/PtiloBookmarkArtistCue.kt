@@ -40,7 +40,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -186,6 +188,7 @@ internal fun PtiloBookmarkArtistAnchor(
     val resolvedOpenArtist: (() -> Unit)? = onOpenArtist ?: if (illust.authorId > 0L && openArtistFromLocal != null) {
         { openArtistFromLocal(illust.authorId, illust.authorName) }
     } else null
+    val latestOpenArtist by rememberUpdatedState(resolvedOpenArtist)
 
     val haptic = LocalHapticFeedback.current
     val motion = motionScheme
@@ -216,6 +219,16 @@ internal fun PtiloBookmarkArtistAnchor(
 
     var mountPopup by remember(sourceKey) { mutableStateOf(false) }
     var pillVisible by remember(sourceKey) { mutableStateOf(false) }
+    var pendingOpenArtist by remember(sourceKey) { mutableStateOf(false) }
+
+    LaunchedEffect(pendingOpenArtist) {
+        if (!pendingOpenArtist) return@LaunchedEffect
+        // 先让 Popup 脱离组合并完成一帧提交，再触发页面跳转，
+        // 规避 Compose Desktop (CMP-10884) 在指针事件派发期间销毁 Popup 宿主引发 RootNodeOwner is already disposed
+        withFrameNanos { }
+        pendingOpenArtist = false
+        latestOpenArtist?.invoke()
+    }
 
     LaunchedEffect(isActive, cueToken) {
         if (isActive) {
@@ -285,9 +298,13 @@ internal fun PtiloBookmarkArtistAnchor(
                     compact = compact,
                     overlayStyle = overlayStyle,
                     onClick = {
-                        haptic.performConfirm()
-                        PtiloBookmarkArtistCueStore.dismiss(sourceKey)
-                        resolvedOpenArtist()
+                        if (!pendingOpenArtist) {
+                            haptic.performConfirm()
+                            pillVisible = false
+                            mountPopup = false
+                            PtiloBookmarkArtistCueStore.dismiss(sourceKey)
+                            pendingOpenArtist = true
+                        }
                     },
                     onTimeout = { PtiloBookmarkArtistCueStore.dismiss(sourceKey) }
                 )
