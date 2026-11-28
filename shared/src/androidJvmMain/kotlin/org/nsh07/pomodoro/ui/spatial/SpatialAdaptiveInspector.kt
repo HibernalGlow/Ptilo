@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -69,7 +71,10 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -83,8 +88,13 @@ import org.nsh07.pomodoro.ui.InspectorCommentStrip
 import org.nsh07.pomodoro.ui.InspectorLoadStatus
 import org.nsh07.pomodoro.ui.InspectorRelatedPreview
 import org.nsh07.pomodoro.ui.InspectorTagsModule
-// import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarBar
-// import org.nsh07.pomodoro.ui.LocalDetailSpotlightToolbarOverlay
+import org.nsh07.pomodoro.ui.PtiloKeepStore
+import org.nsh07.pomodoro.ui.PtiloMuteStore
+import org.nsh07.pomodoro.ui.PtiloWatchLaterStore
+import org.nsh07.pomodoro.ui.contextmenu.PtiloMenuSceneContext
+import org.nsh07.pomodoro.ui.contextmenu.PtiloSceneContextMenuHost
+import org.nsh07.pomodoro.ui.contextmenu.ptiloContextMenuTrigger
+import org.nsh07.pomodoro.ui.contextmenu.rememberPtiloContextMenuState
 import org.nsh07.pomodoro.ui.PtiloAsyncImage
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
@@ -186,6 +196,11 @@ internal fun SpatialAdaptiveInspector(
     val bottomScrollState = rememberScrollState()
     val sideScrollState = rememberScrollState()
     val leftWingScrollState = rememberScrollState()
+    val detailMenuState = rememberPtiloContextMenuState(PtiloMenuSceneContext.MENU_KEY_ARTWORK_DETAIL)
+    val keptIds by PtiloKeepStore.keptIds.collectAsState()
+    val isKept = illust.id in keptIds
+    val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
     LaunchedEffect(illust.id) {
         bottomScrollState.scrollTo(0)
         sideScrollState.scrollTo(0)
@@ -471,12 +486,15 @@ internal fun SpatialAdaptiveInspector(
                             carouselHeightDp = mediaH,
                             onOpenViewer = onOpenViewer,
                             onCurrentPageChange = onSelectPage,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .ptiloContextMenuTrigger(state = detailMenuState, enabled = true),
                             activePageIndex = activePageIndex,
                             // 多图必须保留轮播项底板与描边，这样相邻页面露出边缘才清晰可见
                             spotlightExpanded = !isMultiPage && geom.stage == ImagePresentationStage.FULL,
                             // 空间详情页已配备底部/侧栏缩略图列，隐藏轮播图左下角冗余指示点
-                            showPageDots = false
+                            showPageDots = false,
+                            onLongClick = { detailMenuState.show(Offset.Zero) }
                         )
                         // 弹出模式快捷工具条覆盖层已注释停用
                         // LocalDetailSpotlightToolbarOverlay.current?.invoke(this)
@@ -909,6 +927,56 @@ internal fun SpatialAdaptiveInspector(
                     onRestoreToFull = ::restoreToFull,
                     onExpandSidePanel = { scope.launch { expandX.animateTo(0f, spatialSpec) } },
                     onClose = onClose
+                )
+
+                val pixivUrl = "https://www.pixiv.net/artworks/${illust.id}"
+                val isMuted = PtiloMuteStore.isWorkMuted(illust.id)
+                PtiloSceneContextMenuHost(
+                    state = detailMenuState,
+                    context = PtiloMenuSceneContext.ArtworkDetail(
+                        illust = illust,
+                        activePageIndex = activePageIndex,
+                        pageCount = urls.size,
+                        bookmarked = bookmarked,
+                        isKept = isKept,
+                        isWatchLater = isWatchLater,
+                        isMuted = isMuted,
+                        onOpenViewer = { onOpenViewer(urls, activePageIndex) },
+                        onToggleBookmark = onBookmark,
+                        onToggleKeep = {
+                            val kept = PtiloKeepStore.toggle(illust)
+                            onMessage(if (kept) "已加入本地留存" else "已移出本地留存")
+                        },
+                        onToggleWatchLater = {
+                            PtiloWatchLaterStore.toggle(illust)
+                            onMessage(if (isWatchLater) "已移出稍后再看" else "已加入稍后再看")
+                        },
+                        onDownload = onDownload,
+                        onOpenArtist = onOpenArtist,
+                        onOpenComments = { onOpenComments(null) },
+                        onOpenSeries = resolvedSeries?.let { (sid, title) -> { onOpenSeries(sid, title) } },
+                        onScrollToTop = {
+                            scope.launch { bottomScrollState.animateScrollTo(0) }
+                            scope.launch { sideScrollState.animateScrollTo(0) }
+                            scope.launch { leftWingScrollState.animateScrollTo(0) }
+                        },
+                        onRestoreLayout = ::restoreToFull,
+                        onCopyLink = {
+                            clipboard.setText(AnnotatedString(pixivUrl))
+                            onMessage("已复制作品链接")
+                        },
+                        onOpenInBrowser = { runCatching { uriHandler.openUri(pixivUrl) } },
+                        onToggleMuteWork = {
+                            if (isMuted) {
+                                PtiloMuteStore.unmuteWork(illust.id)
+                                onMessage("已解除屏蔽")
+                            } else {
+                                PtiloMuteStore.muteWork(illust.id, illust.title)
+                                onMessage("已屏蔽该作品")
+                            }
+                        },
+                        onCloseDetail = onClose
+                    )
                 )
             }
         }

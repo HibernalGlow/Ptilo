@@ -221,7 +221,7 @@ internal fun PtiloNovelSeriesWorkspaceHost(
                     Modifier
                         .background(Color.Black.copy(alpha = 0.22f))
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            manager.collapseToFeed()
+                            manager.navigateBackInWorkspace()
                         }
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                 } else Modifier
@@ -694,7 +694,6 @@ internal fun PtiloNovelSeriesWorkspaceHost(
                                     onSelectRelated = {},
                                     onOpenViewer = { _, _, _ -> },
                                     onTagClick = { tag ->
-                                        manager.collapseToFeed()
                                         onSearchTag(tag)
                                     },
                                     onBookmarkUpdated = {},
@@ -724,7 +723,6 @@ internal fun PtiloNovelSeriesWorkspaceHost(
                                         manager.openNovelInWorkspace(workspace.workspaceId, related)
                                     },
                                     onNovelTagClick = { tag ->
-                                        manager.collapseToFeed()
                                         novelNavigation?.search?.invoke(tag)
                                     },
                                     onNovelBookmarkUpdated = { toggled ->

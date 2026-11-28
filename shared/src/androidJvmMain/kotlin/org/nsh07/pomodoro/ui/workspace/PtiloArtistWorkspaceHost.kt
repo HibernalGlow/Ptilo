@@ -320,7 +320,6 @@ internal fun PtiloArtistWorkspaceHost(
                 onSelectRelated = { related -> manager.openArtworkInWorkspace(workspace.workspaceId, related) },
                 onOpenViewer = onOpenViewer,
                 onTagClick = { tag ->
-                    manager.collapseToFeed()
                     onSearchTag(tag)
                 },
                 onBookmarkUpdated = { toggled ->
@@ -357,7 +356,6 @@ internal fun PtiloArtistWorkspaceHost(
                     manager.openNovelInWorkspace(workspace.workspaceId, related)
                 },
                 onNovelTagClick = { tag ->
-                    manager.collapseToFeed()
                     novelNavigation?.search?.invoke(tag)
                 },
                 onNovelBookmarkUpdated = { toggled ->
@@ -382,7 +380,7 @@ internal fun PtiloArtistWorkspaceHost(
                     Modifier
                         .background(Color.Black.copy(alpha = 0.22f))
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            manager.collapseToFeed()
+                            manager.navigateBackInWorkspace()
                         }
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                 } else {
@@ -531,7 +529,7 @@ internal fun PtiloArtistWorkspaceHost(
                                                     }
                                                 },
                                                 onOpenNovel = { novel -> manager.openNovelInWorkspace(workspace.workspaceId, novel) },
-                                                onSearchTag = { tag -> manager.collapseToFeed(); novelNavigation?.search?.invoke(tag) },
+                                                onSearchTag = { tag -> novelNavigation?.search?.invoke(tag) },
                                                 onLoadMoreNovels = { novelFeed?.loadMore() },
                                                 modifier = Modifier.fillMaxSize()
                                             )
@@ -545,7 +543,7 @@ internal fun PtiloArtistWorkspaceHost(
                                             bottomPadding = bottomPadding + 84.dp,
                                             onOpenNovel = { novel -> manager.openNovelInWorkspace(workspace.workspaceId, novel) },
                                             feedState = novelFeed,
-                                            onSearchTag = { manager.collapseToFeed(); novelNavigation.search(it) }
+                                            onSearchTag = { novelNavigation.search(it) }
                                         )
                                     }
                                     ArtistTabIds.MANGA_SERIES -> ArtistMangaSeriesTabContent(
@@ -628,7 +626,7 @@ internal fun PtiloArtistWorkspaceHost(
                                                     onRetry = {},
                                                     onLoadMore = {},
                                                     onOpenNovel = { novel -> manager.openNovelInWorkspace(workspace.workspaceId, novel) },
-                                                    onSearchTag = { tag -> manager.collapseToFeed(); novelNavigation?.search?.invoke(tag) }
+                                                    onSearchTag = { tag -> novelNavigation?.search?.invoke(tag) }
                                                 )
                                             } else when {
                                                 loading && displayItems.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

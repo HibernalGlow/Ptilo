@@ -3,10 +3,13 @@ package org.nsh07.pomodoro.ui.workspace
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
@@ -446,6 +449,95 @@ class WorkspaceReturnNavigationTest {
         onNodeWithTag("workspace_fused_capsule").performClick()
         assertEquals(listOf(only.workspaceId), selected)
         assertEquals(0, expanded)
+    }
+
+    @Test
+    fun backFromFloatingSearchOpenedInsideArtistBubbleReturnsToArtistBeforeFeed() {
+        val manager = WorkspaceManager()
+        val artist = manager.openArtist(88L, "画师A")
+        manager.openArtworkInWorkspace(artist.workspaceId, work(8801L))
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+
+        val search = manager.openSpecialPanel(
+            SpecialPanelKind.SEARCH,
+            singleInstance = true,
+            initialWindowMode = WorkspaceWindowMode.FLOATING
+        )
+        assertFocused(manager, search.workspaceId)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+
+        // 1. 从悬浮搜索气泡返回：回到上一层画师气泡（恢复全屏态与作品详情），不直接退回无气泡主信息流
+        manager.navigateBackInWorkspace()
+        assertFocused(manager, artist.workspaceId)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+        assertEquals(8801L, manager.activeWorkspace?.activeWork?.id)
+
+        // 2. 再返回：关闭画师气泡内的作品详情，留在画师气泡
+        manager.navigateBackInWorkspace()
+        assertFocused(manager, artist.workspaceId)
+        assertNull(manager.activeWorkspace?.activeWork)
+
+        // 3. 再返回：才收起回无气泡主信息流
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.isWorkspaceFocused)
+    }
+
+    @Test
+    fun backFromReusedFloatingSearchOpenedInsideArtistBubbleReturnsToArtist() {
+        val manager = WorkspaceManager()
+        // 后台已有一个旧搜索气泡
+        val existingSearch = manager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = true)
+        manager.collapseToFeed()
+
+        val artist = manager.openArtist(99L, "画师B")
+        val reusedSearch = manager.openSpecialPanel(
+            SpecialPanelKind.SEARCH,
+            singleInstance = true,
+            initialWindowMode = WorkspaceWindowMode.FLOATING
+        )
+        assertEquals(existingSearch.workspaceId, reusedSearch.workspaceId)
+        assertFocused(manager, reusedSearch.workspaceId)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+
+        manager.navigateBackInWorkspace()
+        assertFocused(manager, artist.workspaceId)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.isWorkspaceFocused)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun tappingFloatingStageScrimFromNestedSearchReturnsToArtistBubbleInsteadOfFeed() = runComposeUiTest {
+        val manager = WorkspaceManager()
+        val artist = manager.openArtist(108L, "画师C")
+        val search = manager.openSpecialPanel(
+            SpecialPanelKind.SEARCH,
+            singleInstance = true,
+            initialWindowMode = WorkspaceWindowMode.FLOATING
+        )
+        assertFocused(manager, search.workspaceId)
+        assertEquals(WorkspaceWindowMode.FLOATING, manager.windowMode)
+
+        setContent {
+            TomatoTheme(darkTheme = false, dynamicColor = false) {
+                PtiloWorkspaceFloatingStage(
+                    manager = manager,
+                    settings = PtiloSettings(),
+                    isPhone = true
+                ) {
+                    Box(Modifier.size(200.dp))
+                }
+            }
+        }
+
+        waitForIdle()
+        onNodeWithTag("workspace_floating_stage").performTouchInput { click(Offset(2f, 2f)) }
+        waitForIdle()
+
+        assertFocused(manager, artist.workspaceId)
+        assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
     }
 
     private fun work(id: Long) = IllustSummaryDto(

@@ -78,7 +78,7 @@ internal fun PtiloWorkspaceFloatingStage(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
-            ) { manager.collapseToFeed() }
+            ) { manager.navigateBackInWorkspace() }
             .testTag("workspace_floating_stage")
     ) {
         Column(

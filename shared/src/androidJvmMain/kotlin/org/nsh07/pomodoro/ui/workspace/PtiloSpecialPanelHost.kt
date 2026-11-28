@@ -137,8 +137,8 @@ internal fun PtiloSpecialPanelHost(
             onOpenSeries = onOpenSeries,
             onSelectRelated = { related -> manager.openSpecialPanelWork(workspace.workspaceId, related) },
             onOpenViewer = onOpenViewer,
-            onTagClick = { tag -> closeDetail(); onSearchTag(tag) },
-            onNovelTagClick = { tag -> closeDetail(); novelNavigation?.search?.invoke(tag) },
+            onTagClick = { tag -> onSearchTag(tag) },
+            onNovelTagClick = { tag -> novelNavigation?.search?.invoke(tag) },
             onOpenNovelAuthor = { id, name ->
                 if (id > 0L) manager.openArtist(id, name, defaultPresentation = localPresentation)
             },
@@ -192,7 +192,7 @@ internal fun PtiloSpecialPanelHost(
                     Modifier
                         .background(Color.Black.copy(alpha = 0.22f))
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            manager.collapseToFeed()
+                            manager.navigateBackInWorkspace()
                         }
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                 } else {
