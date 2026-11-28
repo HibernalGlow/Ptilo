@@ -23,6 +23,7 @@ interface PtiloStorageProvider {
     val muteRepository: MuteRepository
     val watchLaterRepository: WatchLaterRepository
     val keepRepository: KeepRepository
+    val multiSourceKeepRepository: org.ptilo.core.domain.source.MultiSourceKeepRepository
     val bookmarkStateRepository: BookmarkStateRepository
     val recommendationHistoryRepository: org.ptilo.core.domain.RecommendationHistoryRepository
     val presetCollectionRepository: org.ptilo.core.domain.PresetCollectionRepository

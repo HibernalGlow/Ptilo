@@ -218,4 +218,5 @@ object PtiloPluginServices {
     const val EVENTS = "ptilo.ext.events"
     const val MCP_TOOLS = "ptilo.ext.mcp_tools"
     const val STATS_WIDGETS = "ptilo.ext.stats_widgets"
+    const val ARTWORK_SOURCES = "ptilo.ext.artwork_sources"
 }

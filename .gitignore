@@ -22,6 +22,7 @@ local.properties
 /ref/Flare/
 /ref/Rhythm/
 /ref/NeriPlayer/
+/ref/BooruFlow/
 
 # JVM crash logs
 hs_err_pid*.log
