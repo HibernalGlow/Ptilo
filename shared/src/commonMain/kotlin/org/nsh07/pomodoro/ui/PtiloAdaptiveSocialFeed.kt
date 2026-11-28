@@ -145,7 +145,13 @@ internal fun <T> PtiloAdaptiveSocialFeed(
                 contentPadding = padding,
                 horizontalSpacing = spacing,
                 verticalItemSpacing = spacing,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .ptiloStepScroll(
+                        enabled = settings.feedPresentation.socialSwipeStepScroll,
+                        thresholdDp = settings.feedPresentation.feedSwipeStepThresholdDp,
+                        state = gridState
+                    )
             ) {
                 if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
                 items(rows, key = { itemKey(it.anchorIndex, items[it.anchorIndex]) }) { row ->
@@ -180,7 +186,13 @@ internal fun <T> PtiloAdaptiveSocialFeed(
                 state = listState,
                 contentPadding = padding,
                 verticalArrangement = Arrangement.spacedBy(spacing),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .ptiloStepScroll(
+                        enabled = settings.feedPresentation.socialSwipeStepScroll,
+                        thresholdDp = settings.feedPresentation.feedSwipeStepThresholdDp,
+                        state = listState
+                    )
             ) {
                 if (header != null) item { header() }
                 items(rows, key = { itemKey(it.anchorIndex, items[it.anchorIndex]) }) { row ->

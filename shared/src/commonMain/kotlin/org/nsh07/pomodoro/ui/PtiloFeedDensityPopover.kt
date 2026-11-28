@@ -186,6 +186,9 @@ internal fun PtiloFeedDensityPanelContent(
                             ),
                             feedPresentation = settings.feedPresentation.copy(
                                 masonryMultiImageCarousel = true,
+                                masonrySwipeStepScroll = false,
+                                socialSwipeStepScroll = false,
+                                feedSwipeStepThresholdDp = FEED_SWIPE_STEP_THRESHOLD_DEFAULT,
                                 socialFeedMinWidthDp = SOCIAL_MIN_WIDTH_DEFAULT,
                                 socialMultiColumnThresholdDp = SOCIAL_MULTI_COLUMN_THRESHOLD_DEFAULT,
                                 socialPostColumnMode = SocialPostColumnMode.SINGLE,
@@ -278,6 +281,20 @@ internal fun PtiloFeedDensityPanelContent(
                     )
                 }
             )
+            DensitySwitchRow(
+                title = "轻滑平滑翻项",
+                subtitle = "上滑一定距离平滑滚到下一项，下滑返回上一项",
+                checked = settings.feedPresentation.masonrySwipeStepScroll,
+                onCheckedChange = { enabled ->
+                    onUpdateSettings(
+                        settings.copy(
+                            feedPresentation = settings.feedPresentation.copy(
+                                masonrySwipeStepScroll = enabled
+                            )
+                        )
+                    )
+                }
+            )
         }
 
         DensitySectionCard(
@@ -338,6 +355,20 @@ internal fun PtiloFeedDensityPanelContent(
                 compact = true,
                 wrapWhenNarrow = true,
                 modifier = Modifier.fillMaxWidth()
+            )
+            DensitySwitchRow(
+                title = "轻滑平滑翻项",
+                subtitle = "上滑一定距离平滑滚到下一条，下滑返回上一条",
+                checked = settings.feedPresentation.socialSwipeStepScroll,
+                onCheckedChange = { enabled ->
+                    onUpdateSettings(
+                        settings.copy(
+                            feedPresentation = settings.feedPresentation.copy(
+                                socialSwipeStepScroll = enabled
+                            )
+                        )
+                    )
+                }
             )
         }
 

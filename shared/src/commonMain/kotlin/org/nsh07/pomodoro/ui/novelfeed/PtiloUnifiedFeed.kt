@@ -43,6 +43,7 @@ import org.nsh07.pomodoro.ui.PtiloSafeLazyVerticalStaggeredGrid
 import org.nsh07.pomodoro.ui.PtiloScrollToTopEffect
 import org.nsh07.pomodoro.ui.rememberPtiloSafeStaggeredGridState
 import org.nsh07.pomodoro.ui.ViewportChangeEffect
+import org.nsh07.pomodoro.ui.ptiloStepScroll
 import org.nsh07.pomodoro.ui.rememberSocialImagePage
 import org.nsh07.pomodoro.ui.PtiloIllustMasonryCard
 import org.nsh07.pomodoro.ui.PtiloSocialIllustPost
@@ -307,7 +308,13 @@ fun PtiloUnifiedFeedLayout(
                         contentPadding = padding,
                         horizontalSpacing = spacing,
                         verticalItemSpacing = spacing,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .ptiloStepScroll(
+                                enabled = settings.feedPresentation.masonrySwipeStepScroll,
+                                thresholdDp = settings.feedPresentation.feedSwipeStepThresholdDp,
+                                state = state
+                            )
                     ) {
                         if (header != null) item(span = StaggeredGridItemSpan.FullLine) { header() }
                         items(
@@ -400,7 +407,13 @@ fun PtiloUnifiedFeedLayout(
                             contentPadding = padding,
                             horizontalArrangement = arrangement,
                             verticalArrangement = arrangement,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .ptiloStepScroll(
+                                    enabled = settings.feedPresentation.socialSwipeStepScroll,
+                                    thresholdDp = settings.feedPresentation.feedSwipeStepThresholdDp,
+                                    state = state
+                                )
                         ) {
                             if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
                             items(
@@ -440,7 +453,13 @@ fun PtiloUnifiedFeedLayout(
                         state = state,
                         contentPadding = padding,
                         verticalArrangement = arrangement,
-                        modifier = modifier.fillMaxSize()
+                        modifier = modifier
+                            .fillMaxSize()
+                            .ptiloStepScroll(
+                                enabled = settings.feedPresentation.socialSwipeStepScroll,
+                                thresholdDp = settings.feedPresentation.feedSwipeStepThresholdDp,
+                                state = state
+                            )
                     ) {
                         if (header != null) item { header() }
                         items(merged, key = { it.stableKey }) { item ->

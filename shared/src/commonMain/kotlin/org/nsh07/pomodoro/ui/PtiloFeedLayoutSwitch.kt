@@ -46,6 +46,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.contextmenu.ptiloPreferRightClickMenu
+import org.nsh07.pomodoro.ui.contextmenu.ptiloSecondaryMenuTrigger
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
@@ -145,8 +147,9 @@ private fun FeedLayoutSwitch(
         }
     }
     val currentLayout = Modifier.semantics { stateDescription = "当前：$currentLabel" }
+    val secondaryHint = if (ptiloPreferRightClickMenu) "右键调样式与参数" else "长按调样式与参数"
     val tip = if (onUpdateSettings != null) {
-        "当前：$currentLabel · 切换为$targetLabel（长按调样式与参数）"
+        "当前：$currentLabel · 切换为$targetLabel（$secondaryHint）"
     } else {
         "当前：$currentLabel · 切换为$targetLabel"
     }
@@ -157,6 +160,12 @@ private fun FeedLayoutSwitch(
             val tooltipState = rememberTooltipState()
             val interactionSource = remember { MutableInteractionSource() }
             val shape = RoundedCornerShape(14.dp)
+            val openWithDismiss = openDensity?.let { open ->
+                {
+                    tooltipState.dismiss()
+                    open()
+                }
+            }
             TooltipBox(
                 positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
                 tooltip = { PlainTooltip { Text(tip) } },
@@ -169,17 +178,13 @@ private fun FeedLayoutSwitch(
                     modifier = currentLayout
                         .heightIn(min = size)
                         .clip(shape)
+                        .ptiloSecondaryMenuTrigger(openWithDismiss)
                         .combinedClickable(
                             interactionSource = interactionSource,
                             indication = ripple(),
                             role = Role.Button,
                             onClick = nextAction,
-                            onLongClick = openDensity?.let { open ->
-                                {
-                                    tooltipState.dismiss()
-                                    open()
-                                }
-                            }
+                            onLongClick = openWithDismiss
                         )
                 ) {
                     Row(

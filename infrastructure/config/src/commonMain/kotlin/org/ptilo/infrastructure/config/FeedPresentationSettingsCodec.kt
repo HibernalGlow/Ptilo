@@ -46,6 +46,11 @@ internal fun PtiloSettings.withFeedPresentationSettings(
             artistFeedLayout = extensions.enumSetting("artistFeedLayout", FeedLayoutMode.MASONRY),
             multiImageLayoutMode = extensions.enumSetting("multiImageLayoutMode", MultiImageLayoutMode.GRID),
             masonryMultiImageCarousel = (extensions["masonryMultiImageCarousel"] as? JsonPrimitive)?.booleanOrNull ?: true,
+            masonrySwipeStepScroll = (extensions["masonrySwipeStepScroll"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            socialSwipeStepScroll = (extensions["socialSwipeStepScroll"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            feedSwipeStepThresholdDp = (extensions["feedSwipeStepThresholdDp"] as? JsonPrimitive)?.intOrNull
+                ?.coerceIn(FEED_SWIPE_STEP_THRESHOLD_MIN, FEED_SWIPE_STEP_THRESHOLD_MAX)
+                ?: DEFAULT_FEED_SWIPE_STEP_THRESHOLD_DP,
             socialPostColumnMode = extensions.enumSetting("socialPostColumnMode", SocialPostColumnMode.SINGLE),
             mergeSingleImagePosts = (extensions["mergeSingleImagePosts"] as? JsonPrimitive)?.booleanOrNull ?: false,
             socialFeedMinWidthDp = (extensions["socialFeedMinWidthDp"] as? JsonPrimitive)?.intOrNull
@@ -75,7 +80,8 @@ internal fun PtiloSettings.withFeedPresentationSettings(
             readerBindingsJson = (extensions["readerBindingsJson"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             readerRadialConfigJson = (extensions["readerRadialConfigJson"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             completeBatchAdvances = (extensions["completeBatchAdvances"] as? JsonPrimitive)?.booleanOrNull ?: false,
-            widgetBoards = readWidgetBoards(extensions)
+            widgetBoards = readWidgetBoards(extensions),
+            booru = readBooruSourcesSettings(extensions)
         ),
     )
 }
@@ -96,6 +102,9 @@ internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettin
     put("artistFeedLayout", settings.artistFeedLayout.name)
     put("multiImageLayoutMode", settings.multiImageLayoutMode.name)
     put("masonryMultiImageCarousel", settings.feedPresentation.masonryMultiImageCarousel)
+    put("masonrySwipeStepScroll", settings.feedPresentation.masonrySwipeStepScroll)
+    put("socialSwipeStepScroll", settings.feedPresentation.socialSwipeStepScroll)
+    put("feedSwipeStepThresholdDp", settings.feedPresentation.feedSwipeStepThresholdDp)
     put("socialPostColumnMode", settings.socialPostColumnMode.name)
     put("mergeSingleImagePosts", settings.mergeSingleImagePosts)
     put("socialFeedMinWidthDp", settings.socialFeedMinWidthDp)
@@ -117,6 +126,7 @@ internal fun JsonObjectBuilder.putFeedPresentationSettings(settings: PtiloSettin
     put("readerRadialConfigJson", settings.ptiloExtensions.readerRadialConfigJson)
     put("completeBatchAdvances", settings.ptiloExtensions.completeBatchAdvances)
     putWidgetBoards(settings.ptiloExtensions.widgetBoards)
+    putBooruSourcesSettings(settings.ptiloExtensions.booru)
 }
 
 internal const val RECOMMENDED_ARTIST_PREVIEW_MIN = 2
@@ -128,6 +138,9 @@ internal const val DEFAULT_SOCIAL_FEED_MIN_WIDTH_DP = 460
 internal const val SOCIAL_MULTI_COLUMN_THRESHOLD_MIN = 320
 internal const val SOCIAL_MULTI_COLUMN_THRESHOLD_MAX = 1200
 internal const val DEFAULT_SOCIAL_MULTI_COLUMN_THRESHOLD_DP = 600
+internal const val FEED_SWIPE_STEP_THRESHOLD_MIN = 36
+internal const val FEED_SWIPE_STEP_THRESHOLD_MAX = 180
+internal const val DEFAULT_FEED_SWIPE_STEP_THRESHOLD_DP = 72
 
 private inline fun <reified E : Enum<E>> JsonObject.enumSetting(key: String, default: E): E {
     val name = (get(key) as? JsonPrimitive)?.contentOrNull
