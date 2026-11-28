@@ -78,6 +78,9 @@ internal fun PtiloSidebarOverlay(
         )
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalPtiloSettingsSnapshot provides settings,
+    ) {
     when (dockProfile.sidebarStyle) {
         SidebarStyle.FLOATING_ISLANDS -> PtiloFloatingNavigationIslands(
             visibleTabs = visibleTabs,
@@ -112,6 +115,7 @@ internal fun PtiloSidebarOverlay(
                 pulseHubSlot = pulseHubSlot,
             )
         }
+    }
     }
 }
 

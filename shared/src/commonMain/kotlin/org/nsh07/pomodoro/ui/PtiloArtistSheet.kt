@@ -33,8 +33,9 @@ import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.UserDetailDto
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.download
+import tomato.shared.generated.resources.search
 
 /**
  * 迁移自 Pixiv-Shaft 的画师主页（User Profile）视图（Material 3 Expressive 规范）：
@@ -56,6 +57,7 @@ fun PtiloArtistDialog(
     val scope = rememberCoroutineScope()
     val motion = motionScheme
     val novelNavigation = LocalNovelNavigation.current
+    val openArtistScopedSearch = LocalOpenArtistScopedSearch.current
     var profile by remember(userId) { mutableStateOf<UserDetailDto?>(null) }
     val orderedArtistTabs = remember(userId, settings.tabOrders, novelNavigation != null) {
         resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB).mapNotNull { key ->
@@ -207,6 +209,19 @@ fun PtiloArtistDialog(
                             ) {
                                 Text(if (isFollowed) "已关注 ✓" else "+ 关注画师", maxLines = 1, softWrap = false)
                             }
+                            openArtistScopedSearch?.let { openSearch ->
+                                FilledTonalButton(
+                                    onClick = {
+                                        onDismiss()
+                                        openSearch(SearchArtistFilter(userId, profile?.name ?: initialUserName, profile?.avatarUrl.orEmpty()))
+                                    },
+                                    shape = CircleShape
+                                ) {
+                                    Icon(painterResource(Res.drawable.search), contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("搜作品", maxLines = 1, softWrap = false)
+                                }
+                            }
                             FilledTonalButton(onClick = batchDownload, shape = CircleShape) {
                                 Icon(painterResource(Res.drawable.download), contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -243,6 +258,20 @@ fun PtiloArtistDialog(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(if (isFollowed) "已关注 ✓" else "+ 关注画师", maxLines = 1, softWrap = false)
+                            }
+                            openArtistScopedSearch?.let { openSearch ->
+                                FilledTonalButton(
+                                    onClick = {
+                                        onDismiss()
+                                        openSearch(SearchArtistFilter(userId, profile?.name ?: initialUserName, profile?.avatarUrl.orEmpty()))
+                                    },
+                                    shape = CircleShape,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(painterResource(Res.drawable.search), contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("搜作品", maxLines = 1, softWrap = false)
+                                }
                             }
                             FilledTonalButton(
                                 onClick = batchDownload,

@@ -55,7 +55,10 @@ internal fun rememberPtiloSearchSessions(
                     if (updated != current) latestCommit(updated)
                 },
                 prefetch = { PtiloDesktopImageCache.prefetch(it, latestSettings(), maxCount = 16) },
-                accountId = accountId
+                accountId = accountId,
+                searchByArtists = { artists, word, filter, cursor ->
+                    searchIllustrationsByArtists(pixiv, artists, word, filter, cursor)
+                }
             )
         }
     }

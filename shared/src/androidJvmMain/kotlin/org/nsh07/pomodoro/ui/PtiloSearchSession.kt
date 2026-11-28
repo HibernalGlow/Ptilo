@@ -37,14 +37,22 @@ internal class PtiloSearchSession(
     private val onSubmit: (query: String, word: String) -> Unit,
     private val onFirstPage: (presetId: String, page: SearchPresetFirstPage) -> Unit,
     private val prefetch: (List<String>) -> Unit,
-    private val accountId: Long?
+    private val accountId: Long?,
+    private val searchByArtists: (suspend (List<SearchArtistFilter>, String, ShaftSearchFilterV3, String?) -> PtiloResponse<PagedResult<IllustSummaryDto>>)? = null
 ) {
-    private data class Request(val mode: Int, val word: String, val filter: ShaftSearchFilterV3)
+    private data class Request(
+        val mode: Int,
+        val word: String,
+        val filter: ShaftSearchFilterV3,
+        val artists: List<SearchArtistFilter> = emptyList()
+    )
 
     var mode by mutableIntStateOf(initialMode)
     var query by mutableStateOf("")
         private set
     var filter by mutableStateOf(initialFilter)
+        private set
+    var artistFilters by mutableStateOf<List<SearchArtistFilter>>(emptyList())
         private set
     var novelSort by mutableStateOf(SearchSortType.DATE_DESC)
     var activePresetId by mutableStateOf<String?>(null)
@@ -69,11 +77,39 @@ internal class PtiloSearchSession(
     fun updateQuery(value: String) {
         query = value
         activePresetId = null
-        if (value.isBlank()) {
+        if (value.isBlank() && artistFilters.isEmpty()) {
             clearResults()
             request = null
             novelSearch = null
         }
+    }
+
+    fun setArtistFilters(artists: List<SearchArtistFilter>, autoSubmit: Boolean = true) {
+        val deduped = artists.filter { it.userId > 0L }.distinctBy { it.userId }
+        artistFilters = deduped
+        activePresetId = null
+        if (deduped.isNotEmpty() && mode != 0) mode = 0
+        if (autoSubmit) {
+            if (deduped.isNotEmpty() || query.isNotBlank()) submit(query)
+            else {
+                clearResults()
+                request = null
+            }
+        }
+    }
+
+    fun addArtistFilter(artist: SearchArtistFilter, autoSubmit: Boolean = true) {
+        if (artist.userId <= 0L) return
+        val next = (artistFilters.filterNot { it.userId == artist.userId } + artist)
+        setArtistFilters(next, autoSubmit = autoSubmit)
+    }
+
+    fun removeArtistFilter(userId: Long, autoSubmit: Boolean = true) {
+        setArtistFilters(artistFilters.filterNot { it.userId == userId }, autoSubmit = autoSubmit)
+    }
+
+    fun clearArtistFilters(autoSubmit: Boolean = true) {
+        setArtistFilters(emptyList(), autoSubmit = autoSubmit)
     }
 
     fun submit(value: String = query, filterOverride: ShaftSearchFilterV3? = null) {
@@ -84,14 +120,15 @@ internal class PtiloSearchSession(
         clearResults()
         request = null
         novelSearch = null
-        if (word.isBlank()) return
-        onSubmit(trimmed, word)
+        val scopedArtists = if (mode == 0) artistFilters else emptyList()
+        if (word.isBlank() && scopedArtists.isEmpty()) return
+        if (word.isNotBlank()) onSubmit(trimmed, word)
         if (mode == NOVEL_SEARCH_MODE) {
             val source = NovelFeedSource.Search(word, compatibleNovelSort(novelSort))
             novelSearch = source
             if (!dormant && accountId != null) novelFeed.load(source)
         } else {
-            val submitted = Request(mode, word, filter)
+            val submitted = Request(mode, word, filter, scopedArtists)
             request = submitted
             if (!dormant) load(submitted, presetId = activePresetId)
         }
@@ -119,7 +156,11 @@ internal class PtiloSearchSession(
                         prefetch(userItems.map { it.avatarUrl })
                     } else error = response.error?.message ?: "搜索画师失败"
                 } else {
-                    val response = searchIllusts(submitted.word, submitted.filter, cursor)
+                    val response = if (submitted.artists.isNotEmpty() && searchByArtists != null) {
+                        searchByArtists.invoke(submitted.artists, submitted.word, submitted.filter, cursor)
+                    } else {
+                        searchIllusts(submitted.word, submitted.filter, cursor)
+                    }
                     ensureActive()
                     if (!isCurrentAccount()) return@launch
                     if (response.ok) {
@@ -127,7 +168,7 @@ internal class PtiloSearchSession(
                         items = if (cursor == null) incoming else (items + incoming).distinctBy { it.id }
                         nextCursor = response.data?.nextCursor?.takeIf { it.isNotBlank() && it != cursor }
                         prefetch(incoming.map { it.previewUrl })
-                        if (cursor == null && response.data != null) {
+                        if (cursor == null && response.data != null && submitted.artists.isEmpty()) {
                             val firstPage = SearchPresetFirstPage(accountId, submitted.word, submitted.filter, incoming)
                             presetFirstPage = firstPage
                             if (presetId != null) onFirstPage(presetId, firstPage)
@@ -154,6 +195,7 @@ internal class PtiloSearchSession(
         mode = source.mode
         query = source.query
         filter = source.filter
+        artistFilters = source.artistFilters
         novelSort = source.novelSort
         activePresetId = source.activePresetId
         novelSearch = source.novelSearch

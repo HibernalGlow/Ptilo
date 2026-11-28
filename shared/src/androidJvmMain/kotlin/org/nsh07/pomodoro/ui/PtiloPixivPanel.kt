@@ -70,9 +70,10 @@ fun PtiloMainScreen(
     val strings = LocalPtiloStrings.current
 
     var settings by remember { mutableStateOf(settingsRepository.load()) }
+    val activeWorkspace = remember(settings.ptiloExtensions.workspaces) { settings.ptiloExtensions.workspaces.activeWorkspace() }
     val dockProfile = remember(settings) { settings.activeDockProfile }
-    val visibleTabs = remember(dockProfile) { dockProfile.visibleTabs() }
-    var activeTab by remember { mutableStateOf(dockProfile.initialTab()) }
+    val visibleTabs = remember(dockProfile, activeWorkspace) { resolveWorkspaceVisibleTabs(dockProfile, activeWorkspace) }
+    var activeTab by remember { mutableStateOf(resolveWorkspaceHomeTab(activeWorkspace, visibleTabs, dockProfile.initialTab())) }
     var meSubDest by remember { mutableStateOf(MeSubDestination.ROOT) }
     var quickBackTab by remember { mutableStateOf(PtiloTab.DISCOVER) }
 
@@ -292,27 +293,14 @@ fun PtiloMainScreen(
         }
     }
 
-    fun navigateToSearch(
-        targetMode: Int? = null,
-        query: String? = null,
-        forceBubble: Boolean = false,
-        forceTab: Boolean = false,
-        preferredWindowMode: WorkspaceWindowMode? = null
-    ) {
+    fun navigateToSearch(targetMode: Int? = null, query: String? = null, forceBubble: Boolean = false, forceTab: Boolean = false, preferredWindowMode: WorkspaceWindowMode? = null, artistFilter: SearchArtistFilter? = null) {
         val focusedSearch = focusedSearchWorkspace()
         // 标题栏搜索框与 dock 点击等价，一律进入普通搜索页；只有标签跳转/已聚焦气泡才挂起气泡。
-        val openInBubble = !forceTab && (focusedSearch != null ||
-            (forceBubble && settings.navigation.specialPanelBubblesEnabled) || shouldOpenSearchInBubble(settings, visibleTabs))
+        val openInBubble = !forceTab && (focusedSearch != null || (forceBubble && settings.navigation.specialPanelBubblesEnabled) || shouldOpenSearchInBubble(settings, visibleTabs))
         val session = if (openInBubble) {
-            val ws = focusedSearch ?: workspaceManager.openSpecialPanel(
-                SpecialPanelKind.SEARCH,
-                singleInstance = settings.navigation.specialBubbleSingleInstance,
-                initialWindowMode = preferredWindowMode
-            )
-            if (preferredWindowMode != null) {
-                workspaceManager.setWindowMode(preferredWindowMode)
-            }
-            if (!query.isNullOrBlank()) workspaceManager.closeSpecialPanelWork(ws.workspaceId)
+            val ws = focusedSearch ?: workspaceManager.openSpecialPanel(SpecialPanelKind.SEARCH, singleInstance = settings.navigation.specialBubbleSingleInstance, initialWindowMode = preferredWindowMode)
+            if (preferredWindowMode != null) workspaceManager.setWindowMode(preferredWindowMode)
+            if (!query.isNullOrBlank() || artistFilter != null) workspaceManager.closeSpecialPanelWork(ws.workspaceId)
             searchSessions.forWorkspace(ws.workspaceId)
         } else {
             workspaceManager.collapseToFeed()
@@ -322,12 +310,12 @@ fun PtiloMainScreen(
         }
         val modeChanged = targetMode != null && targetMode != session.mode
         if (targetMode != null) session.mode = targetMode
-        if (!query.isNullOrBlank()) {
-            session.activePresetId = null
-            session.submit(query)
+        if (artistFilter != null) {
+            session.mode = 0; session.updateQuery(query.orEmpty()); session.setArtistFilters(listOf(artistFilter), autoSubmit = true)
+        } else if (!query.isNullOrBlank()) {
+            session.activePresetId = null; session.submit(query)
         } else if (modeChanged && session.query.isNotBlank()) {
-            session.activePresetId = null
-            session.submit()
+            session.activePresetId = null; session.submit()
         }
     }
 
@@ -377,13 +365,16 @@ fun PtiloMainScreen(
         updateFeedLayout = { destination, mode -> settings = destination.update(settings, mode); settingsRepository.save(settings) },
         updateTabOrder = { groupKey, newOrder -> settings = updateTabOrder(settings, groupKey, newOrder); settingsRepository.save(settings) },
         updateSettings = { updated -> settings = updated; settingsRepository.save(updated) }) {
+    PtiloWorkspaceSwitchEffect(activeWorkspace, visibleTabs, activeTab) { targetTab, ws ->
+        dismissFeedOverlays(); workspaceManager.collapseToFeed(); activeTab = targetTab; showToastMessage("已切换工作空间：${ws.name}")
+    }
     CompositionLocalProvider(
+        LocalPtiloSettingsSnapshot provides settings,
         LocalOpenRecommendedArtistsBubble provides { u, c -> openSpecialPanelWs(SpecialPanelKind.RECOMMENDED_ARTISTS, u, c) },
+        LocalOpenArtistScopedSearch provides { artist -> navigateToSearch(targetMode = 0, artistFilter = artist) },
         LocalOpenManagedBookmark provides { work ->
             openArtistWs(work.authorId, work.authorName)
-            workspaceManager.activeWorkspace?.takeIf { it.artistId == work.authorId }?.let {
-                workspaceManager.openArtworkInWorkspace(it.workspaceId, work)
-            }
+            workspaceManager.activeWorkspace?.takeIf { it.artistId == work.authorId }?.let { workspaceManager.openArtworkInWorkspace(it.workspaceId, work) }
         }
     ) {
     ProvideExpressiveShapes(settings = settings) {

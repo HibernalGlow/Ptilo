@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -40,6 +41,7 @@ import org.ptilo.core.domain.recall.RecallSessionRequest
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.add
 import tomato.shared.generated.resources.check
+import tomato.shared.generated.resources.search
 
 internal object ArtistTabIds {
     const val ALL = 0
@@ -81,6 +83,7 @@ internal fun ArtistWorkspaceToolbar(
     onChangeFollow: (Boolean) -> Unit,
     recallRequest: RecallSessionRequest? = null,
     onOpenRecall: ((RecallSessionRequest) -> Unit)? = null,
+    onSearchInArtist: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     profile: UserDetailDto? = null,
     mangaCount: Int = 0
@@ -152,6 +155,16 @@ internal fun ArtistWorkspaceToolbar(
 
             if (showLayoutSwitch) {
                 PtiloFeedLayoutSwitch(FeedLayoutDestination.ARTIST, settings, showLabel = false)
+            }
+
+            if (onSearchInArtist != null) {
+                FilledTonalIconButton(
+                    onClick = onSearchInArtist,
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(painterResource(Res.drawable.search), contentDescription = "在该画师作品中搜索")
+                }
             }
 
             if (recallRequest != null && onOpenRecall != null) {
