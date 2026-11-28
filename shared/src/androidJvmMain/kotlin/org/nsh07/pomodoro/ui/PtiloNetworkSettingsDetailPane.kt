@@ -40,7 +40,8 @@ internal fun NetworkSettingsDetailPane(
     initialJumpItemIndex: Int? = null,
     onUpdateSettings: (PtiloSettings) -> Unit,
     onRunDiagnostics: () -> Unit,
-    onSubPageActiveChange: (Boolean) -> Unit = {}
+    onSubPageActiveChange: (Boolean) -> Unit = {},
+    onOpenBooruSources: (() -> Unit)? = null
 ) {
     val s = LocalPtiloStrings.current
     var showDirectTest by remember { mutableStateOf(false) }
@@ -284,6 +285,31 @@ internal fun NetworkSettingsDetailPane(
                 colors = listItemColors,
                 shapes = segmentedListItemShapes(1, 2)
             )
+        }
+        if (onOpenBooruSources != null) {
+            item(key = "booru-network-shortcut") {
+                val booru = settings.ptiloExtensions.booru
+                val enabledCount = booru.enabledSites().size
+                val accountCount = booru.sites.count { it.hasAccountCredentials() }
+                val customProxyCount = booru.sites.count {
+                    it.proxy.mode != org.ptilo.core.domain.source.BooruProxyMode.FOLLOW_GLOBAL
+                }
+                Spacer(Modifier.height(14.dp))
+                SegmentedListItem(
+                    onClick = onOpenBooruSources,
+                    leadingContent = {
+                        PtiloDisableSelection {
+                            Icon(painterResource(Res.drawable.globe), null)
+                        }
+                    },
+                    content = { Text("多图源站点账号与独立网络配置") },
+                    supportingContent = {
+                        Text("已启用 $enabledCount 站 · $accountCount 站已配账号 · $customProxyCount 站独立代理/直连")
+                    },
+                    colors = listItemColors,
+                    shapes = segmentedListItemShapes(0, 1)
+                )
+            }
         }
     }
 }

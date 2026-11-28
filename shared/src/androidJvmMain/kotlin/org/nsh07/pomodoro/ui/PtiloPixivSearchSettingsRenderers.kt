@@ -48,6 +48,10 @@ internal data class PtiloPixivSearchDelegate(
     val filterV3: ShaftSearchFilterV3,
     val searchOptions: ShaftSearchOptionsResponse?,
     val isPremium: Boolean,
+    val artistFilters: List<SearchArtistFilter> = emptyList(),
+    val onArtistFiltersChange: (List<SearchArtistFilter>) -> Unit = {},
+    val onRemoveArtistFilter: (Long) -> Unit = {},
+    val onClearArtistFilters: () -> Unit = {},
     val onModeChange: (Int) -> Unit,
     val onQueryChange: (String) -> Unit,
     val onSearch: (String) -> Unit,
@@ -188,6 +192,10 @@ internal data class PtiloPixivSearchDelegate(
             searchOptions = searchOptions,
             isPremium = isPremium,
             onFilterV3Change = onFilterV3Change,
+            artistFilters = artistFilters,
+            onArtistFiltersChange = onArtistFiltersChange,
+            onRemoveArtistFilter = onRemoveArtistFilter,
+            onClearArtistFilters = onClearArtistFilters,
             onUpdateSettings = onUpdateSettings
         )
     }
@@ -453,9 +461,13 @@ internal fun pixivSearchDelegate(
     filterV3 = session.filter,
     searchOptions = searchOptions,
     isPremium = isPremium,
+    artistFilters = session.artistFilters,
+    onArtistFiltersChange = { session.setArtistFilters(it) },
+    onRemoveArtistFilter = { session.removeArtistFilter(it) },
+    onClearArtistFilters = { session.clearArtistFilters() },
     onModeChange = { next ->
         session.mode = next
-        if (session.query.isNotBlank()) session.submit()
+        if (session.query.isNotBlank() || (next == 0 && session.artistFilters.isNotEmpty())) session.submit()
     },
     onQueryChange = session::updateQuery,
     onSearch = {

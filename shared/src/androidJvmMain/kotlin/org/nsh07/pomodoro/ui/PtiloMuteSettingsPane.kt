@@ -3,6 +3,7 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +54,7 @@ fun MuteSettingsDetailPane(
     bottomPadding: Dp,
     onBack: (() -> Unit)? = null,
     managementHeader: (@Composable () -> Unit)? = null,
+    embedded: Boolean = false,
     onUpdateSettings: ((PtiloSettings) -> Unit)? = null
 ) {
     val updateSettings = onUpdateSettings ?: LocalPtiloUpdateSettings.current
@@ -78,13 +80,8 @@ fun MuteSettingsDetailPane(
 
     val dateFormatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
 
-    DetailPaneScaffold(
-        title = if (managementHeader == null) "屏蔽管理" else LocalPtiloStrings.current.catMuteTitle,
-        subtitle = "过滤不感兴趣的标签、画师或单品插画",
-        bottomPadding = bottomPadding,
-        onBack = onBack
-    ) {
-        if (managementHeader != null) item(key = "management-header") { managementHeader() }
+    val listContent: LazyListScope.() -> Unit = {
+        if (!embedded && managementHeader != null) item(key = "management-header") { managementHeader() }
         if (updateSettings != null) {
             item(key = "mute-context-scope") {
                 Surface(
@@ -608,6 +605,23 @@ fun MuteSettingsDetailPane(
                 }
             }
         }
+    }
+
+    if (embedded) {
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 16.dp),
+            modifier = Modifier.fillMaxSize(),
+            content = listContent
+        )
+    } else {
+        DetailPaneScaffold(
+            title = if (managementHeader == null) "屏蔽管理" else LocalPtiloStrings.current.catMuteTitle,
+            subtitle = "过滤不感兴趣的标签、画师或单品插画",
+            bottomPadding = bottomPadding,
+            onBack = onBack,
+            content = listContent
+        )
     }
 
     if (showClearDialog) {
