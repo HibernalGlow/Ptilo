@@ -187,6 +187,74 @@ class BooruSourceRegistry(
         return BooruSourceDiagnostics.diagnose(site, client)
     }
 
+    suspend fun verifyAccountSafely(site: BooruSiteConfig): BooruAccountVerifyResult {
+        val client = BooruHttpClientFactory.buildClient(site, globalProxyProvider(), baseClient)
+        return BooruSourceDiagnostics.verifyAccount(site, client)
+    }
+
+    fun supportsPools(site: BooruSiteConfig): Boolean = site.engineType == BooruEngineType.DANBOORU_V2
+
+    fun supportsNotes(site: BooruSiteConfig): Boolean = site.engineType == BooruEngineType.DANBOORU_V2
+
+    suspend fun listPoolsSafely(
+        site: BooruSiteConfig,
+        query: String = "",
+        page: Int = 1
+    ): List<org.ptilo.core.domain.source.ArtworkPool> {
+        val featureId = "source:booru:${site.id}"
+        return try {
+            val source = createSource(site) as? org.ptilo.core.domain.source.PoolCapable ?: return emptyList()
+            source.listPools(query, page)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            PtiloFaultRegistry.recordFault(featureId, "Booru 图集池: ${site.displayName}", t, quarantine = false)
+            emptyList()
+        }
+    }
+
+    suspend fun getPoolPostsSafely(
+        settings: BooruSourcesSettings,
+        site: BooruSiteConfig,
+        poolId: String,
+        page: Int = 1
+    ): Result<ArtworkPage> {
+        val featureId = "source:booru:${site.id}"
+        return try {
+            val source = createSource(site) as? org.ptilo.core.domain.source.PoolCapable
+                ?: return Result.failure(UnsupportedOperationException("${site.displayName} 暂不支持图集池"))
+            val rawPage = source.getPoolPosts(poolId, page)
+            val effectiveRating = minRating(null, site.maxRating, settings.defaultMaxRating)
+            val filtered = BooruFilterEvaluator.filterArtworks(
+                items = rawPage.items,
+                maxRating = effectiveRating,
+                blacklistRules = settings.globalBlacklistTags + site.blacklistTags
+            )
+            Result.success(rawPage.copy(items = filtered))
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            PtiloFaultRegistry.recordFault(featureId, "Booru 图集作品: ${site.displayName}", t, quarantine = false)
+            Result.failure(t)
+        }
+    }
+
+    suspend fun getTranslationNotesSafely(
+        site: BooruSiteConfig,
+        nativeId: String
+    ): List<org.ptilo.core.domain.source.ArtworkTranslationNote> {
+        val featureId = "source:booru:${site.id}"
+        return try {
+            val source = createSource(site) as? org.ptilo.core.domain.source.TranslationNotesCapable ?: return emptyList()
+            source.getTranslationNotes(nativeId)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            PtiloFaultRegistry.recordFault(featureId, "Booru 翻译便签: ${site.displayName}", t, quarantine = false)
+            emptyList()
+        }
+    }
+
     private fun minRating(
         requested: ContentRating?,
         siteMax: ContentRating,

@@ -17,8 +17,12 @@ enum class BooruProxyMode(val displayName: String) {
 data class BooruProxyConfig(
     val mode: BooruProxyMode = BooruProxyMode.FOLLOW_GLOBAL,
     val host: String = "",
-    val port: Int = 7890
-)
+    val port: Int = 7890,
+    val username: String = "",
+    val password: String = ""
+) {
+    fun hasAuth(): Boolean = username.isNotBlank() && password.isNotBlank()
+}
 
 @Serializable
 data class BooruSiteConfig(
@@ -31,7 +35,16 @@ data class BooruSiteConfig(
     val username: String = "",
     val apiKey: String = "",
     val userId: String = "",
+    val passwordHash: String = "",
+    val authToken: String = "",
+    val accountDisplayName: String = "",
     val customUserAgent: String = "",
+    val cookieHeader: String = "",
+    val customReferer: String = "",
+    val imageProxyPrefix: String = "",
+    val customHeaders: Map<String, String> = emptyMap(),
+    val connectTimeoutSeconds: Int = 15,
+    val readTimeoutSeconds: Int = 20,
     val minRequestIntervalMs: Long = 250L,
     val maxRating: ContentRating = ContentRating.SENSITIVE,
     val proxy: BooruProxyConfig = BooruProxyConfig(),
@@ -44,8 +57,54 @@ data class BooruSiteConfig(
         else -> minRequestIntervalMs.coerceAtLeast(100L)
     }
 
-    fun effectiveUserAgent(): String =
-        customUserAgent.trim().ifEmpty { DEFAULT_BOORU_USER_AGENT }
+    fun effectiveUserAgent(globalDefaultUa: String = ""): String =
+        customUserAgent.trim()
+            .ifEmpty { globalDefaultUa.trim() }
+            .ifEmpty { DEFAULT_BOORU_USER_AGENT }
+
+    fun effectiveReferer(): String =
+        customReferer.trim().ifEmpty { "${normalizedBaseUrl()}/" }
+
+    fun effectiveConnectTimeoutSeconds(globalDefault: Int = 15): Int =
+        (if (connectTimeoutSeconds > 0) connectTimeoutSeconds else globalDefault).coerceIn(5, 120)
+
+    fun effectiveReadTimeoutSeconds(globalDefault: Int = 20): Int =
+        (if (readTimeoutSeconds > 0) readTimeoutSeconds else globalDefault).coerceIn(5, 180)
+
+    fun effectiveMediaUrl(rawUrl: String): String {
+        val cleanPrefix = imageProxyPrefix.trim()
+        if (cleanPrefix.isEmpty() || rawUrl.isBlank()) return rawUrl
+        return if (cleanPrefix.endsWith("/") || cleanPrefix.endsWith("=")) {
+            "$cleanPrefix$rawUrl"
+        } else {
+            "$cleanPrefix/$rawUrl"
+        }
+    }
+
+    fun hasAccountCredentials(): Boolean = when (engineType) {
+        BooruEngineType.DANBOORU_V2, BooruEngineType.E621 ->
+            (username.isNotBlank() && apiKey.isNotBlank()) || cookieHeader.isNotBlank()
+        BooruEngineType.GELBOORU_DAPI ->
+            (userId.isNotBlank() && apiKey.isNotBlank()) || cookieHeader.isNotBlank()
+        BooruEngineType.MOEBOORU ->
+            (username.isNotBlank() && (passwordHash.isNotBlank() || apiKey.isNotBlank())) || cookieHeader.isNotBlank()
+        BooruEngineType.WALLHAVEN ->
+            apiKey.isNotBlank() || cookieHeader.isNotBlank()
+        BooruEngineType.ANIME_PICTURES ->
+            authToken.isNotBlank() || cookieHeader.isNotBlank() || (username.isNotBlank() && passwordHash.isNotBlank())
+    }
+
+    fun credentialStatusSummary(): String {
+        val verified = accountDisplayName.trim()
+        return when {
+            verified.isNotEmpty() -> "已验证 · $verified"
+            hasAccountCredentials() && username.isNotBlank() -> "已配置账号 · ${username.trim()}"
+            hasAccountCredentials() && apiKey.isNotBlank() -> "已配置 API Key"
+            authToken.isNotBlank() -> "已配置 Token"
+            cookieHeader.isNotBlank() -> "已同步 Cookie"
+            else -> "游客访问"
+        }
+    }
 
     companion object {
         const val DEFAULT_BOORU_USER_AGENT = "Ptilo/2.0 (Compose Multiplatform Image Client)"
@@ -58,7 +117,12 @@ data class BooruSourcesSettings(
     val activeSourceId: String = SourceIds.PIXIV,
     val globalBlacklistTags: List<String> = emptyList(),
     val defaultMaxRating: ContentRating = ContentRating.SENSITIVE,
-    val sites: List<BooruSiteConfig> = BooruPresetSites.defaults()
+    val sites: List<BooruSiteConfig> = BooruPresetSites.defaults(),
+    val customTagTranslations: Map<String, String> = emptyMap(),
+    val defaultUserAgent: String = "",
+    val defaultConnectTimeoutSeconds: Int = 15,
+    val defaultReadTimeoutSeconds: Int = 20,
+    val retryCount: Int = 1
 ) {
     fun enabledSites(): List<BooruSiteConfig> =
         if (!enabled) emptyList() else sites.filter { it.enabled && it.baseUrl.isNotBlank() }

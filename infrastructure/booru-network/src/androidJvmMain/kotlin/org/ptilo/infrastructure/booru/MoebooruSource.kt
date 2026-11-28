@@ -60,6 +60,7 @@ class MoebooruSource(
         if (tagQuery.isNotEmpty()) {
             urlBuilder.addQueryParameter("tags", tagQuery)
         }
+        appendAuthParams(urlBuilder)
         val body = client.executeBooruGet(site, urlBuilder.build().toString(), rateLimiter)
         val array = BooruJson.instance.parseToJsonElement(body) as? JsonArray ?: return ArtworkPage(site.id, emptyList())
         val items = array.mapNotNull { it.asJsonObjectOrNull()?.let(::parsePost) }
@@ -73,11 +74,10 @@ class MoebooruSource(
             PopularPeriod.WEEK -> "1w"
             PopularPeriod.MONTH -> "1m"
         }
-        val url = "$baseUrl/post/popular_recent.json".toHttpUrl().newBuilder()
+        val urlBuilder = "$baseUrl/post/popular_recent.json".toHttpUrl().newBuilder()
             .addQueryParameter("period", periodParam)
-            .build()
-            .toString()
-        val body = client.executeBooruGet(site, url, rateLimiter)
+        appendAuthParams(urlBuilder)
+        val body = client.executeBooruGet(site, urlBuilder.build().toString(), rateLimiter)
         val array = BooruJson.instance.parseToJsonElement(body) as? JsonArray ?: return ArtworkPage(site.id, emptyList())
         val items = array.mapNotNull { it.asJsonObjectOrNull()?.let(::parsePost) }.take(limit.coerceIn(1, 100))
         return ArtworkPage(sourceId = site.id, items = items, nextCursor = null, hasMore = false)
@@ -96,13 +96,12 @@ class MoebooruSource(
     override suspend fun autocompleteTags(prefix: String, limit: Int): List<TagSuggestion> {
         val clean = prefix.trim()
         if (clean.isEmpty()) return emptyList()
-        val url = "$baseUrl/tag.json".toHttpUrl().newBuilder()
+        val urlBuilder = "$baseUrl/tag.json".toHttpUrl().newBuilder()
             .addQueryParameter("name", clean)
             .addQueryParameter("order", "count")
             .addQueryParameter("limit", limit.coerceIn(1, 30).toString())
-            .build()
-            .toString()
-        val body = client.executeBooruGet(site, url, rateLimiter)
+        appendAuthParams(urlBuilder)
+        val body = client.executeBooruGet(site, urlBuilder.build().toString(), rateLimiter)
         val array = BooruJson.instance.parseToJsonElement(body) as? JsonArray ?: return emptyList()
         return array.mapNotNull { el ->
             val obj = el.asJsonObjectOrNull() ?: return@mapNotNull null
@@ -117,7 +116,16 @@ class MoebooruSource(
     }
 
     override fun resolveMediaHeaders(url: String): Map<String, String> =
-        mapOf("User-Agent" to site.effectiveUserAgent(), "Referer" to "$baseUrl/")
+        buildBooruMediaHeaders(site)
+
+    private fun appendAuthParams(builder: okhttp3.HttpUrl.Builder) {
+        val login = site.username.trim()
+        val hash = site.passwordHash.trim().ifEmpty { site.apiKey.trim() }
+        if (login.isNotEmpty() && hash.isNotEmpty()) {
+            builder.addQueryParameter("login", login)
+            builder.addQueryParameter("password_hash", hash)
+        }
+    }
 
     private fun parsePost(obj: JsonObject): UnifiedArtwork? {
         val id = obj.longOrNull("id")?.toString() ?: obj.strOrNull("id") ?: return null

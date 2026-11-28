@@ -92,7 +92,7 @@ class WallhavenSource(
     }
 
     override fun resolveMediaHeaders(url: String): Map<String, String> =
-        mapOf("User-Agent" to site.effectiveUserAgent(), "Referer" to "$baseUrl/")
+        buildBooruMediaHeaders(site)
 
     private suspend fun fetchPage(url: String, pageNum: Int): ArtworkPage {
         val body = client.executeBooruGet(site, url, rateLimiter)

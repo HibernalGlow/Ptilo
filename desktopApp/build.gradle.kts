@@ -61,6 +61,17 @@ dependencies {
     implementation("org.openjfx:javafx-media:$jfxVersion:$jfxClassifier")
     implementation("org.openjfx:javafx-web:$jfxVersion:$jfxClassifier")
     implementation("org.openjfx:javafx-swing:$jfxVersion:$jfxClassifier")
+
+    // 跨平台桌面端视频硬解运行库（open-ani/mediamp 0.5.1 libmpv + FFmpeg + dav1d，通吃 WebM/VP9/AV1/MP4）
+    val mediampVersion = libs.versions.mediamp.get()
+    val mediampRuntimeArtifact = when {
+        osName.contains("mac") && (osArch.contains("aarch64") || osArch.contains("arm")) -> "mediamp-mpv-runtime-macos-arm64"
+        osName.contains("mac") -> "mediamp-mpv-runtime-macos-x64"
+        osName.contains("win") && (osArch.contains("aarch64") || osArch.contains("arm")) -> "mediamp-mpv-runtime-windows-arm64"
+        osName.contains("win") -> "mediamp-mpv-runtime-windows-x64"
+        else -> "mediamp-mpv-runtime-linux-x64"
+    }
+    runtimeOnly("org.openani.mediamp:$mediampRuntimeArtifact:$mediampVersion")
 }
 
 compose.desktop {

@@ -76,7 +76,8 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(
                 LocalIsPlus provides true,
-                LocalPtiloStrings provides ptiloStringsFor(appLanguage)
+                LocalPtiloStrings provides ptiloStringsFor(appLanguage),
+                org.ptilo.infrastructure.mediaplayer.LocalPtiloVideoPlayerBackend provides org.ptilo.infrastructure.mediaplayer.MediampVideoPlayerBackend
             ) {
                 PtiloTomatoTheme(
                     darkTheme = darkTheme,

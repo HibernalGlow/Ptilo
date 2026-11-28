@@ -61,6 +61,11 @@ private enum class DownloadTypeFilter(val label: String) {
     NOVEL("小说")
 }
 
+private enum class DownloadSourceTab(val label: String) {
+    PIXIV("Pixiv"),
+    BOORU("Booru")
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun DownloadsPage(
@@ -97,10 +102,16 @@ fun DownloadsPage(
     var filterIndex by remember { mutableIntStateOf(orderedFilters.firstOrNull() ?: 0) }
     var viewMode by remember { mutableStateOf(DownloadViewMode.CARDS) }
     var typeFilter by remember { mutableStateOf(DownloadTypeFilter.ALL) }
+    var sourceTab by remember { mutableStateOf(DownloadSourceTab.PIXIV) }
 
-    val runningCount = tasks.count { it.state == "QUEUED" || it.state == "RUNNING" }
-    val completedCount = tasks.count { it.state == "COMPLETED" }
-    val failedCount = tasks.count { it.state == "FAILED" || it.state == "CANCELLED" }
+    val booruSummary = org.nsh07.pomodoro.ui.booru.rememberBooruDownloadSummary(settings)
+    val pixivRunning = tasks.count { it.state == "QUEUED" || it.state == "RUNNING" || it.state == "PAUSED" }
+    val pixivCompleted = tasks.count { it.state == "COMPLETED" }
+    val pixivFailed = tasks.count { it.state == "FAILED" || it.state == "CANCELLED" }
+    val runningCount = if (sourceTab == DownloadSourceTab.BOORU) booruSummary.running else pixivRunning
+    val completedCount = if (sourceTab == DownloadSourceTab.BOORU) booruSummary.completed else pixivCompleted
+    val failedCount = if (sourceTab == DownloadSourceTab.BOORU) booruSummary.failed else pixivFailed
+    val activeTotalCount = if (sourceTab == DownloadSourceTab.BOORU) booruSummary.total else tasks.size
     val hasIllusts = tasks.any { !it.isNovelTask() }
     val hasNovels = tasks.any { it.isNovelTask() }
 
@@ -156,8 +167,13 @@ fun DownloadsPage(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Surface(shape = RoundedCornerShape(10.dp), color = colorScheme.secondaryContainer) {
+                    val badgeText = if (sourceTab == DownloadSourceTab.BOORU) {
+                        "Booru ${booruSummary.total}"
+                    } else {
+                        "${filteredTasks.size}/${tasks.size}"
+                    }
                     Text(
-                        text = "${filteredTasks.size}/${tasks.size}",
+                        text = badgeText,
                         style = typography.labelMedium,
                         color = colorScheme.onSecondaryContainer,
                         maxLines = 1,
@@ -294,13 +310,28 @@ fun DownloadsPage(
                         1 -> "进行中 ($runningCount)"
                         2 -> "已完成 ($completedCount)"
                         3 -> "失败 ($failedCount)"
-                        else -> "全部 (${tasks.size})"
+                        else -> "全部 ($activeTotalCount)"
                     }
                 },
                 onSelect = { filterIndex = it },
                 scrollable = true
             )
-            if (hasIllusts && hasNovels) {
+            if (settings.ptiloExtensions.booru.enabled) {
+                PtiloConnectedTabGroup(
+                    items = DownloadSourceTab.entries,
+                    selectedItem = sourceTab,
+                    label = { tab ->
+                        when (tab) {
+                            DownloadSourceTab.PIXIV -> "Pixiv (${tasks.size})"
+                            DownloadSourceTab.BOORU -> "Booru (${booruSummary.total})"
+                        }
+                    },
+                    onSelect = { sourceTab = it },
+                    checkedContainerColor = colorScheme.tertiaryContainer,
+                    checkedContentColor = colorScheme.onTertiaryContainer
+                )
+            }
+            if (sourceTab == DownloadSourceTab.PIXIV && hasIllusts && hasNovels) {
                 PtiloConnectedTabGroup(
                     items = DownloadTypeFilter.entries,
                     selectedItem = typeFilter,
@@ -316,7 +347,14 @@ fun DownloadsPage(
         }, // end header slot
         content = {
             Box(Modifier.fillMaxSize()) {
-        if (filteredTasks.isEmpty()) {
+        if (sourceTab == DownloadSourceTab.BOORU) {
+            org.nsh07.pomodoro.ui.booru.PtiloBooruDownloadsPanel(
+                settings = settings,
+                filterIndex = filterIndex,
+                bottomPadding = bottomPadding,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (filteredTasks.isEmpty()) {
             ExpressiveEmptyCard(
                 title = if (tasks.isEmpty()) "暂无下载任务" else "当前筛选下无任务",
                 subtitle = if (tasks.isEmpty()) {

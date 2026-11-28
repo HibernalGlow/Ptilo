@@ -37,6 +37,8 @@ fun ptiloSharedCoreModule(platformName: String) = module {
     single<MuteRepository> { get<PtiloStorageProvider>().muteRepository }
     single<WatchLaterRepository> { get<PtiloStorageProvider>().watchLaterRepository }
     single<org.ptilo.core.domain.KeepRepository> { get<PtiloStorageProvider>().keepRepository }
+    single<org.ptilo.core.domain.source.MultiSourceKeepRepository> { get<PtiloStorageProvider>().multiSourceKeepRepository }
+    single<org.ptilo.core.domain.source.BooruDownloadTaskRepository> { get<PtiloStorageProvider>().booruDownloadTaskRepository }
     single<BookmarkStateRepository> { get<PtiloStorageProvider>().bookmarkStateRepository }
     single<org.ptilo.core.domain.RecommendationHistoryRepository> { get<PtiloStorageProvider>().recommendationHistoryRepository }
     single<org.ptilo.core.domain.FeedProgressRepository> { get<PtiloStorageProvider>().feedProgressRepository }
