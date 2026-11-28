@@ -169,7 +169,8 @@ private fun FeedLayoutSwitch(
             TooltipBox(
                 positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
                 tooltip = { PlainTooltip { Text(tip) } },
-                state = tooltipState
+                state = tooltipState,
+                enableUserInput = openWithDismiss == null || ptiloPreferRightClickMenu
             ) {
                 Surface(
                     shape = shape,

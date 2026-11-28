@@ -54,6 +54,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.contextmenu.ptiloSecondaryMenuTrigger
 
 /**
  * 移植自 Rhythm (`RhythmButtonGroup.kt`) 的 Compose Multiplatform 连接式按钮组：
@@ -174,6 +175,7 @@ fun RowScope.PtiloRhythmActionSegment(
             .then(if (useWeight) Modifier.weight(animWeight) else Modifier)
             .height(height)
             .clip(shape)
+            .ptiloSecondaryMenuTrigger(if (enabled) onLongClick else null)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,

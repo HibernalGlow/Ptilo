@@ -45,12 +45,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.contextmenu.PtiloContextMenuItem
 import org.nsh07.pomodoro.ui.contextmenu.PtiloMenuSceneContext
@@ -97,6 +104,9 @@ internal fun PtiloIllustFeedLayout(
     val menuScope = rememberCoroutineScope()
     val feedMenuState = rememberPtiloContextMenuState(PtiloMenuSceneContext.MENU_KEY_FEED_ILLUST)
     var activeMenuIllust by remember { mutableStateOf<IllustSummaryDto?>(null) }
+    var lastPressOffsetInFeed by remember { mutableStateOf(Offset.Zero) }
+    var feedRootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val cardBoundsInFeed = remember { mutableMapOf<Long, IntRect>() }
     var localScrollToTop by remember { mutableStateOf<(() -> Unit)?>(null) }
     val scrollToTopDispatcher = LocalScrollToTopDispatcher.current
     val clipboard = LocalClipboardManager.current
@@ -105,10 +115,42 @@ internal fun PtiloIllustFeedLayout(
     val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
     val keptIds by PtiloKeepStore.keptIds.collectAsState()
     val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
+    val trackCardBounds: (Long, LayoutCoordinates) -> Unit = { illustId, coords ->
+        val root = feedRootCoords
+        if (root != null && root.isAttached && coords.isAttached) {
+            val rect = root.localBoundingBoxOf(coords, clipBounds = false)
+            cardBoundsInFeed[illustId] = IntRect(
+                left = rect.left.roundToInt(),
+                top = rect.top.roundToInt(),
+                right = rect.right.roundToInt(),
+                bottom = rect.bottom.roundToInt()
+            )
+        }
+    }
+    val trackedItemContent: @Composable (IllustSummaryDto, @Composable () -> Unit) -> Unit = { illust, content ->
+        Box(
+            modifier = Modifier.onGloballyPositioned { coords ->
+                trackCardBounds(illust.id, coords)
+            }
+        ) {
+            itemContent(illust, content)
+        }
+    }
+    val openIllustContextMenu: (IllustSummaryDto) -> Unit = { illust ->
+        if (multiSelectMode && onLongClickIllust != null) {
+            onLongClickIllust(illust)
+        } else {
+            activeMenuIllust = illust
+            feedMenuState.show(
+                offset = lastPressOffsetInFeed,
+                avoidRect = cardBoundsInFeed[illust.id]
+            )
+        }
+    }
     val card: @Composable (IllustSummaryDto) -> Unit = { illust ->
         val isHighlighted = progressController?.highlightWorkId == illust.id
         HighlightPulseCardContainer(isHighlighted = isHighlighted) {
-            itemContent(illust) {
+            trackedItemContent(illust) {
                 val selected = if (multiSelectMode) illust.id in selectedIds else illust.id == selectedId
                 val open = {
                     PtiloDetailHighlightStore.markDetailEntered(illust.id)
@@ -120,14 +162,7 @@ internal fun PtiloIllustFeedLayout(
                     open()
                 }
                 val download = { onQuickDownload(illust) }
-                val longClick: () -> Unit = {
-                    if (multiSelectMode && onLongClickIllust != null) {
-                        onLongClickIllust(illust)
-                    } else {
-                        activeMenuIllust = illust
-                        feedMenuState.show(Offset.Zero)
-                    }
-                }
+                val longClick: () -> Unit = { openIllustContextMenu(illust) }
                 when (layoutMode) {
                     FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(
                         illust = illust,
@@ -194,7 +229,23 @@ internal fun PtiloIllustFeedLayout(
     val safeItemKey: (Int, IllustSummaryDto) -> Any = { idx, illust ->
         safeItemKeys.getOrElse(idx) { "${itemKey(idx, illust)}#$idx" }
     }
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { feedRootCoords = it }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Press) {
+                            event.changes.firstOrNull()?.let { change ->
+                                lastPressOffsetInFeed = change.position
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
         when {
             layoutMode == FeedLayoutMode.MASONRY -> {
                 val state = rememberPtiloSafeStaggeredGridState(initialViewport.first, initialViewport.second)
@@ -246,10 +297,11 @@ internal fun PtiloIllustFeedLayout(
                 onLoadMore = onLoadMore,
                 onSelectIllust = onSelectIllust,
                 onQuickDownload = onQuickDownload,
+                onLongClickIllust = openIllustContextMenu,
                 modifier = Modifier.fillMaxSize(),
                 header = header,
                 footer = endContent,
-                itemContent = itemContent,
+                itemContent = trackedItemContent,
                 onViewportChange = effectiveViewportChange,
                 progressController = progressController,
                 renderPost = card

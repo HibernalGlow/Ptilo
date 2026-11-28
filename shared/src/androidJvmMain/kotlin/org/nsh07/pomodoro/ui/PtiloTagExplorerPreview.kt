@@ -65,11 +65,12 @@ private fun TagExplorerPreview(dark: Boolean, index: Boolean, editing: Boolean) 
         onClear = {},
         onInspect = {},
         onInspectTag = {},
+        onRemoveTag = {},
         onEdit = {}
     )
     val footer: (@Composable () -> Unit)? = if (editing) {{ ExplorerSelectionBar(selected, false, {}, {}, {}) }} else null
     TomatoTheme(darkTheme = dark, dynamicColor = false) {
-        DetailPaneScaffold("标签探索器", "收藏标签的个人索引", 88.dp, onBack = {}, footer = footer) {
+        DetailPaneScaffold("收藏与屏蔽", "管理收藏标签、Pixiv 收藏分类、已关注画师与作品", 88.dp, onBack = {}, footer = footer) {
             item { ExplorerNavigation(listOf("收藏", "屏蔽"), 0) {} }
             item { OfficialFavoriteFilters(OfficialFavoriteTab.TAGS, false, false, "", {}, {}, {}, {}) }
             tagExplorer(session)
