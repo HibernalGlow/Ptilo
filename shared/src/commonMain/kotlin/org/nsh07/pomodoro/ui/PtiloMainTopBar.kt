@@ -56,7 +56,6 @@ fun PtiloMainTopBar(
     windowTier: PtiloWindowTier,
     effectiveSidebar: Boolean,
     authStatus: AuthStatusDto?,
-    snackbarMessage: String?,
     searchQuery: String,
     activeDownloadCount: Int = 0,
     showBackButton: Boolean = false,
@@ -79,7 +78,6 @@ fun PtiloMainTopBar(
     val appFonts = LocalAppFonts.current
     val provider = LocalExpressiveShapeProvider.current
     val isPhone = windowTier == PtiloWindowTier.PHONE
-    val isDesktop = windowTier == PtiloWindowTier.DESKTOP
     val startPadding = when {
         effectiveSidebar -> 20.dp
         ptiloNeedsMacTrafficLightInset -> 74.dp
@@ -116,6 +114,38 @@ fun PtiloMainTopBar(
             actionCount = actionCount,
             hasWorkspaceBubble = hasActiveWorkspaceBubble
         )
+        val showBrandInTopBar = if (settings.topBarShowLogo) {
+            (!effectiveSidebar || subPageTitle != null) &&
+                (subPageTitle != null || brandVisibility.showLogo || brandVisibility.showTitle)
+        } else {
+            subPageTitle != null
+        }
+        val pulseHubHost = LocalPulseHubHost.current
+        val canHostMobilePulse = isPhone && !effectiveSidebar && !showBackButton && subPageTitle == null
+        val activePulseCard = if (canHostMobilePulse) pulseHubHost?.currentCard() else null
+        val showMobilePulsePill = canHostMobilePulse && activePulseCard != null
+        val hasVisibleContent = hasVisibleMainTopBarContent(
+            isPhone = isPhone,
+            effectiveSidebar = effectiveSidebar,
+            showBackButton = showBackButton,
+            showBrandInTopBar = showBrandInTopBar,
+            showHostBadge = settings.topBarShowHostBadge,
+            showTopSearch = showTopSearch,
+            showMobilePulsePill = showMobilePulsePill,
+            hasGroupedActions = hasGroupedActions,
+            hasWorkspaceBubble = workspaceBubbleSlot != null && hasActiveWorkspaceBubble,
+            showAccount = settings.topBarShowAccount
+        )
+
+        if (!hasVisibleContent) {
+            val emptyTopHeight = when {
+                isPhone -> 0.dp
+                !effectiveSidebar && ptiloNeedsMacTrafficLightInset -> 36.dp
+                else -> 12.dp
+            }
+            Spacer(Modifier.fillMaxWidth().height(emptyTopHeight))
+            return@BoxWithConstraints
+        }
 
         Row(
             modifier = Modifier
@@ -227,10 +257,6 @@ fun PtiloMainTopBar(
             }
         }
 
-        val pulseHubHost = LocalPulseHubHost.current
-        val canHostMobilePulse = isPhone && !effectiveSidebar && !showBackButton && subPageTitle == null
-        val activePulseCard = if (canHostMobilePulse) pulseHubHost?.currentCard() else null
-        val showMobilePulsePill = canHostMobilePulse && activePulseCard != null
         val collapseSearchToButton = showTopSearch && showMobilePulsePill && settings.navigation.pulseHubMobileCollapseSearchToButton
         val stackTightButtons = showMobilePulsePill && settings.navigation.pulseHubMobileStackButtonsWhenTight &&
             (this@BoxWithConstraints.maxWidth < 430.dp || actionCount + (if (hasActiveWorkspaceBubble) 1 else 0) >= 3)
@@ -323,22 +349,7 @@ fun PtiloMainTopBar(
             }
         }
 
-        if (isDesktop && snackbarMessage != null) {
-            Surface(shape = shapes.medium, color = colorScheme.secondaryContainer) {
-                Text(
-                    text = snackbarMessage,
-                    style = typography.labelSmall,
-                    color = colorScheme.onSecondaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 220.dp).padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-            }
-        }
-
         // 侧栏存在时这些操作已合并进侧栏底部，顶栏不再重复显示。
-        val hasGroupedActions = !effectiveSidebar &&
-            (settings.navigation.topBarShowQuickReview || settings.navigation.topBarShowSync || settings.topBarShowDownloads || settings.topBarShowSettings)
         val compactActions = if (hasGroupedActions) buildList {
             if (settings.navigation.topBarShowQuickReview) {
                 add(TopBarCompactActionItem(Res.drawable.play, strings.tabQuickReview, activeTab == PtiloTab.QUICK_REVIEW, 0, onOpenQuickReview))
