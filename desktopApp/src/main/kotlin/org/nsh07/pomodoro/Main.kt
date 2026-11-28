@@ -102,6 +102,10 @@ fun main() {
         CompositionLocalProvider(
             LocalIsPlus provides true,
             LocalPtiloStrings provides ptiloStringsFor(appLanguage),
+            org.ptilo.infrastructure.mediaplayer.LocalPtiloVideoPlayerBackend provides org.ptilo.infrastructure.mediaplayer.MediampVideoPlayerBackend,
+            org.nsh07.pomodoro.ui.booru.LocalPtiloDesktopWebVerifyLauncher provides org.nsh07.pomodoro.ui.booru.PtiloDesktopWebVerifyLauncher { siteName, targetUrl, onExtracted, onError ->
+                org.nsh07.pomodoro.ui.PtiloBooruEmbeddedVerifyBrowser.open(siteName, targetUrl, onExtracted, onError)
+            },
             org.nsh07.pomodoro.ui.LocalPtiloOAuthLauncher provides org.nsh07.pomodoro.ui.PtiloOAuthLoginLauncher { loginUrl, onCallback, onError ->
                 org.nsh07.pomodoro.ui.PtiloEmbeddedLoginBrowser.open(loginUrl, onCallback, onError)
             }

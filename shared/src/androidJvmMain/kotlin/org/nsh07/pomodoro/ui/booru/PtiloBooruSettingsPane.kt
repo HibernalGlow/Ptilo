@@ -6,20 +6,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -37,7 +31,6 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,17 +38,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
-import org.ptilo.infrastructure.booru.BooruDiagnosticResult
-import org.ptilo.infrastructure.booru.BooruSourceRegistry
-import org.ptilo.infrastructure.booru.GlobalProxyFallback
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.vinceglb.filekit.readString
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.rememberFilePickerLauncher
+import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.rememberFileSaverLauncher
 import org.nsh07.pomodoro.ui.theme.CustomColors.detailPaneTopBarColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
@@ -63,10 +56,12 @@ import org.ptilo.core.contracts.ContentRating
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.source.BooruEngineType
 import org.ptilo.core.domain.source.BooruPresetSites
-import org.ptilo.core.domain.source.BooruProxyConfig
-import org.ptilo.core.domain.source.BooruProxyMode
 import org.ptilo.core.domain.source.BooruSiteConfig
 import org.ptilo.core.domain.source.BooruSourcesSettings
+import org.ptilo.core.domain.source.BooruTagTranslator
+import org.ptilo.infrastructure.booru.BooruDiagnosticResult
+import org.ptilo.infrastructure.booru.BooruSourceRegistry
+import org.ptilo.infrastructure.booru.GlobalProxyFallback
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.globe
@@ -103,6 +98,7 @@ internal fun BooruSourcesSettingsDetailPane(
     var blacklistInput by remember(booru.globalBlacklistTags) {
         mutableStateOf(booru.globalBlacklistTags.joinToString("\n"))
     }
+    var defaultUaInput by remember(booru.defaultUserAgent) { mutableStateOf(booru.defaultUserAgent) }
 
     fun updateBooru(transform: (BooruSourcesSettings) -> BooruSourcesSettings) {
         val next = transform(booru)
@@ -127,7 +123,7 @@ internal fun BooruSourcesSettingsDetailPane(
                         }
                     }
                 },
-                title = { Text("多图源与 Booru", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text("多图源、账号与网络", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 colors = detailPaneTopBarColors
             )
         },
@@ -148,7 +144,7 @@ internal fun BooruSourcesSettingsDetailPane(
                     onClick = { updateBooru { it.copy(enabled = !it.enabled) } },
                     leadingContent = { Icon(painterResource(Res.drawable.globe), contentDescription = null) },
                     content = { Text("启用 Booru 多图源浏览与搜索") },
-                    supportingContent = { Text("开启后可在搜索页顶部一键切换 Pixiv 与已启用的 Booru 站点") },
+                    supportingContent = { Text("点击下方站点即可分别配置网站账号、API Key、过盾 Cookie 与独立代理") },
                     trailingContent = {
                         Switch(
                             checked = booru.enabled,
@@ -158,6 +154,45 @@ internal fun BooruSourcesSettingsDetailPane(
                     colors = listItemColors,
                     shapes = segmentedListItemShapes(0, 1)
                 )
+            }
+
+            item(key = "booru-global-network") {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Text("全局多图源网络策略", style = typography.titleSmall, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = defaultUaInput,
+                            onValueChange = { defaultUaInput = it },
+                            label = { Text("默认 User-Agent（单站未覆盖时生效）") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text("超时与失败自动重试（当前 ${booru.retryCount} 次）", style = typography.labelMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(0, 1, 2, 3).forEach { count ->
+                                FilterChip(
+                                    selected = booru.retryCount == count,
+                                    onClick = { updateBooru { it.copy(retryCount = count) } },
+                                    label = { Text(if (count == 0) "不重试" else "重试 $count 次") }
+                                )
+                            }
+                            if (defaultUaInput.trim() != booru.defaultUserAgent) {
+                                FilledTonalButton(
+                                    onClick = { updateBooru { it.copy(defaultUserAgent = defaultUaInput.trim()) } },
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                ) { Text("应用 UA") }
+                            }
+                        }
+                    }
+                }
             }
 
             item(key = "booru-default-rating") {
@@ -193,13 +228,14 @@ internal fun BooruSourcesSettingsDetailPane(
             }
 
             item(key = "booru-sites-header") {
+                val configuredAccounts = booru.sites.count { it.hasAccountCredentials() }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "站点实例（${booru.sites.count { it.enabled }} / ${booru.sites.size} 已启用）",
+                        text = "站点实例（${booru.sites.count { it.enabled }} 启用 · $configuredAccounts 已配账号）",
                         style = typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = colorScheme.primary,
@@ -224,7 +260,7 @@ internal fun BooruSourcesSettingsDetailPane(
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text(if (diagnosing) "诊断中..." else "连接诊断", maxLines = 1)
+                            Text(if (diagnosing) "诊断中..." else "批量诊断", maxLines = 1)
                         }
                         FilledTonalButton(
                             onClick = { creatingNewSite = true },
@@ -239,20 +275,46 @@ internal fun BooruSourcesSettingsDetailPane(
 
             itemsIndexed(booru.sites, key = { _, site -> site.id }) { index, site ->
                 val diag = diagResults[site.id]
+                val hasCred = site.hasAccountCredentials()
                 SegmentedListItem(
                     onClick = { editingSite = site },
                     content = {
-                        Text(
-                            text = site.displayName,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = site.displayName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = if (hasCred) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest
+                            ) {
+                                Text(
+                                    text = site.credentialStatusSummary(),
+                                    style = typography.labelSmall,
+                                    color = if (hasCred) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     },
                     supportingContent = {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "${site.engineType.displayName} · ${site.normalizedBaseUrl()} · ${site.proxy.mode.displayName}",
-                                maxLines = 2,
+                                text = "${site.engineType.displayName} · ${site.normalizedBaseUrl()}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${site.proxy.mode.displayName} · 超时 ${site.connectTimeoutSeconds}s/${site.readTimeoutSeconds}s · 限流 ${site.effectiveMinRequestIntervalMs()}ms",
+                                style = typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (diag != null) {
@@ -336,6 +398,107 @@ internal fun BooruSourcesSettingsDetailPane(
                     }
                 }
             }
+
+            item(key = "booru-tag-dict-import") {
+                var dictInput by remember { mutableStateOf("") }
+                var dictFeedback by remember { mutableStateOf<String?>(null) }
+                val pickDictFile = rememberFilePickerLauncher(mimeType = "*/*") { file ->
+                    scope.launch {
+                        runCatching { file.readString() }
+                            .onSuccess { raw ->
+                                val parsed = BooruTagTranslator.parseImportText(raw)
+                                if (parsed.isNotEmpty()) {
+                                    updateBooru { it.copy(customTagTranslations = it.customTagTranslations + parsed) }
+                                    dictFeedback = "已从文件导入 ${parsed.size} 条标签译文"
+                                } else {
+                                    dictFeedback = "文件中未识别到有效词条（支持 CSV / TSV / JSON）"
+                                }
+                            }
+                            .onFailure { err ->
+                                dictFeedback = "读取词库文件失败：${err.message}"
+                            }
+                    }
+                }
+                val exportDictFile = rememberFileSaverLauncher(
+                    suggestedName = "ptilo-booru-tags",
+                    extension = "csv",
+                    content = {
+                        booru.customTagTranslations.entries.joinToString("\n") { (k, v) -> "$k,$v" }
+                    }
+                )
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Text(
+                            text = "自定义标签翻译词库（已导入 ${booru.customTagTranslations.size} 条）",
+                            style = typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "支持从本地文件导入或直接粘贴 CSV（tag,译文）、TSV 或 JSON 映射，自动覆盖内置词典。",
+                            style = typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { scope.launch { pickDictFile() } },
+                                shape = CircleShape
+                            ) { Text("从文件导入 (.csv/.json)") }
+                            if (booru.customTagTranslations.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = { exportDictFile() },
+                                    shape = CircleShape
+                                ) { Text("导出 CSV") }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = dictInput,
+                            onValueChange = { dictInput = it },
+                            minLines = 2,
+                            maxLines = 5,
+                            placeholder = { Text("例如：blue_sky,蓝天\nsunset,日落") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        dictFeedback?.let { msg ->
+                            Text(msg, style = typography.labelSmall, color = colorScheme.primary)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            OutlinedButton(
+                                enabled = booru.customTagTranslations.isNotEmpty(),
+                                onClick = {
+                                    updateBooru { it.copy(customTagTranslations = emptyMap()) }
+                                    dictFeedback = "已清空自定义词库"
+                                }
+                            ) { Text("清空词库") }
+                            Button(
+                                enabled = dictInput.isNotBlank(),
+                                onClick = {
+                                    val parsed = BooruTagTranslator.parseImportText(dictInput)
+                                    if (parsed.isNotEmpty()) {
+                                        updateBooru { it.copy(customTagTranslations = it.customTagTranslations + parsed) }
+                                        dictInput = ""
+                                        dictFeedback = "已导入 ${parsed.size} 条标签译文"
+                                    } else {
+                                        dictFeedback = "未识别到有效词条，请检查 CSV/JSON 格式"
+                                    }
+                                }
+                            ) { Text("导入并合并") }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -354,6 +517,7 @@ internal fun BooruSourcesSettingsDetailPane(
         BooruSiteEditorDialog(
             initial = activeDialogSite,
             isNew = creatingNewSite,
+            registry = diagRegistry,
             onDismiss = {
                 editingSite = null
                 creatingNewSite = false
@@ -381,162 +545,4 @@ internal fun BooruSourcesSettingsDetailPane(
             } else null
         )
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BooruSiteEditorDialog(
-    initial: BooruSiteConfig,
-    isNew: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (BooruSiteConfig) -> Unit,
-    onDelete: (() -> Unit)? = null
-) {
-    var displayName by remember(initial) { mutableStateOf(initial.displayName) }
-    var baseUrl by remember(initial) { mutableStateOf(initial.baseUrl) }
-    var engineType by remember(initial) { mutableStateOf(initial.engineType) }
-    var username by remember(initial) { mutableStateOf(initial.username) }
-    var userId by remember(initial) { mutableStateOf(initial.userId) }
-    var apiKey by remember(initial) { mutableStateOf(initial.apiKey) }
-    var customUa by remember(initial) { mutableStateOf(initial.customUserAgent) }
-    var maxRating by remember(initial) { mutableStateOf(initial.maxRating) }
-    var proxyMode by remember(initial) { mutableStateOf(initial.proxy.mode) }
-    var proxyHost by remember(initial) { mutableStateOf(initial.proxy.host) }
-    var proxyPort by remember(initial) { mutableStateOf(initial.proxy.port.toString()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (isNew) "添加自定义 Booru 站点" else "编辑站点：${initial.displayName}") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            ) {
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it },
-                    label = { Text("站点名称") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = baseUrl,
-                    onValueChange = { baseUrl = it },
-                    label = { Text("Base URL（如 https://safebooru.donmai.us）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("协议引擎", style = typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BooruEngineType.entries.forEach { engine ->
-                        FilterChip(
-                            selected = engineType == engine,
-                            onClick = { engineType = engine },
-                            label = { Text(engine.displayName) }
-                        )
-                    }
-                }
-                Text("最高内容分级", style = typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(ContentRating.GENERAL, ContentRating.SENSITIVE, ContentRating.QUESTIONABLE, ContentRating.EXPLICIT).forEach { r ->
-                        FilterChip(
-                            selected = maxRating == r,
-                            onClick = { maxRating = r },
-                            label = { Text(r.displayName) }
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
-                    label = { Text("账号 Login（Danbooru / e621 可选）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = userId,
-                    onValueChange = { userId = it },
-                    label = { Text("User ID（Gelbooru DAPI 必填）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    label = { Text("API Key（可选 / Gelbooru 必填）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = customUa,
-                    onValueChange = { customUa = it },
-                    label = { Text("自定义 User-Agent（留空使用 Ptilo 默认）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("分站点代理", style = typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BooruProxyMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = proxyMode == mode,
-                            onClick = { proxyMode = mode },
-                            label = { Text(mode.displayName) }
-                        )
-                    }
-                }
-                if (proxyMode == BooruProxyMode.HTTP || proxyMode == BooruProxyMode.SOCKS5) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = proxyHost,
-                            onValueChange = { proxyHost = it },
-                            label = { Text("主机") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1.4f)
-                        )
-                        OutlinedTextField(
-                            value = proxyPort,
-                            onValueChange = { proxyPort = it.filter(Char::isDigit) },
-                            label = { Text("端口") },
-                            singleLine = true,
-                            modifier = Modifier.weight(0.8f)
-                        )
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("删除", color = colorScheme.error) }
-                }
-                TextButton(onClick = onDismiss) { Text("取消") }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = displayName.isNotBlank() && baseUrl.trim().startsWith("http"),
-                onClick = {
-                    onSave(
-                        initial.copy(
-                            displayName = displayName.trim(),
-                            baseUrl = baseUrl.trim().trimEnd('/'),
-                            engineType = engineType,
-                            username = username.trim(),
-                            userId = userId.trim(),
-                            apiKey = apiKey.trim(),
-                            customUserAgent = customUa.trim(),
-                            maxRating = maxRating,
-                            proxy = BooruProxyConfig(
-                                mode = proxyMode,
-                                host = proxyHost.trim(),
-                                port = proxyPort.toIntOrNull()?.coerceIn(1, 65535) ?: 7890
-                            )
-                        )
-                    )
-                }
-            ) {
-                Text("保存")
-            }
-        }
-    )
 }

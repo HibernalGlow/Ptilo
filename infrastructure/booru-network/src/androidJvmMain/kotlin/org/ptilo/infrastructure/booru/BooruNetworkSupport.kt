@@ -1,7 +1,9 @@
 package org.ptilo.infrastructure.booru
 
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -16,6 +18,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import okhttp3.Authenticator
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -67,15 +70,36 @@ data class GlobalProxyFallback(
     val port: Int = 7890
 )
 
+object BooruPasswordHashHelper {
+    private val HEX_40_REGEX = Regex("^[0-9a-fA-F]{40}$")
+
+    fun isAlreadySha1Hex(value: String): Boolean = HEX_40_REGEX.matches(value.trim())
+
+    /**
+     * 计算 Moebooru 兼容的 SHA-1 password_hash：
+     * - Yande.re / 标准 Moebooru 盐值模板：`choujin-steiner--<password>--`
+     * - Konachan 盐值模板：`So-I-Heard-You-Like-Mupkids-?--<password>--`
+     */
+    fun computeMoebooruHash(plainPassword: String, saltTemplate: String = "choujin-steiner--%s--"): String {
+        val raw = saltTemplate.replace("%s", plainPassword)
+        val digest = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+}
+
 object BooruHttpClientFactory {
     fun buildClient(
         site: BooruSiteConfig,
         globalProxy: GlobalProxyFallback = GlobalProxyFallback(),
-        baseClient: OkHttpClient? = null
+        baseClient: OkHttpClient? = null,
+        globalConnectTimeoutSeconds: Int = 15,
+        globalReadTimeoutSeconds: Int = 20
     ): OkHttpClient {
+        val connectSec = site.effectiveConnectTimeoutSeconds(globalConnectTimeoutSeconds).toLong()
+        val readSec = site.effectiveReadTimeoutSeconds(globalReadTimeoutSeconds).toLong()
         val builder = (baseClient?.newBuilder() ?: OkHttpClient.Builder())
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(connectSec, TimeUnit.SECONDS)
+            .readTimeout(readSec, TimeUnit.SECONDS)
             .followRedirects(true)
 
         val resolvedProxy = when (site.proxy.mode) {
@@ -91,6 +115,15 @@ object BooruHttpClientFactory {
         }
         if (resolvedProxy != null) {
             builder.proxy(resolvedProxy)
+        }
+        if (site.proxy.mode == BooruProxyMode.HTTP && site.proxy.hasAuth()) {
+            val credential = Credentials.basic(site.proxy.username.trim(), site.proxy.password)
+            builder.proxyAuthenticator(Authenticator { _, response ->
+                if (response.request.header("Proxy-Authorization") != null) return@Authenticator null
+                response.request.newBuilder()
+                    .header("Proxy-Authorization", credential)
+                    .build()
+            })
         }
         return builder.build()
     }
@@ -110,40 +143,103 @@ internal object BooruJson {
     }
 }
 
+internal fun Request.Builder.applyBooruHeaders(
+    site: BooruSiteConfig,
+    useBasicAuth: Boolean = false,
+    useBearerToken: Boolean = false,
+    includeAcceptJson: Boolean = true,
+    globalDefaultUa: String = ""
+): Request.Builder {
+    header("User-Agent", site.effectiveUserAgent(globalDefaultUa))
+    if (includeAcceptJson) {
+        header("Accept", "application/json")
+    }
+    if (site.customReferer.isNotBlank()) {
+        header("Referer", site.customReferer.trim())
+    }
+    if (site.cookieHeader.isNotBlank()) {
+        header("Cookie", site.cookieHeader.trim())
+    }
+    if (useBasicAuth && site.username.isNotBlank() && site.apiKey.isNotBlank()) {
+        header("Authorization", Credentials.basic(site.username.trim(), site.apiKey.trim()))
+    } else if (useBearerToken && site.authToken.isNotBlank()) {
+        val token = site.authToken.trim()
+        header("Authorization", if (token.startsWith("Bearer ", ignoreCase = true)) token else "Bearer $token")
+    }
+    site.customHeaders.forEach { (k, v) ->
+        val key = k.trim()
+        val value = v.trim()
+        if (key.isNotEmpty() && value.isNotEmpty()) {
+            header(key, value)
+        }
+    }
+    return this
+}
+
+internal fun buildBooruMediaHeaders(site: BooruSiteConfig): Map<String, String> = buildMap {
+    put("User-Agent", site.effectiveUserAgent())
+    put("Referer", site.effectiveReferer())
+    if (site.cookieHeader.isNotBlank()) {
+        put("Cookie", site.cookieHeader.trim())
+    }
+    site.customHeaders.forEach { (k, v) ->
+        val key = k.trim()
+        val value = v.trim()
+        if (key.isNotEmpty() && value.isNotEmpty()) put(key, value)
+    }
+}
+
 internal suspend fun OkHttpClient.executeBooruGet(
     site: BooruSiteConfig,
     url: String,
     rateLimiter: SiteRateLimiter,
-    useBasicAuth: Boolean = false
+    useBasicAuth: Boolean = false,
+    useBearerToken: Boolean = false,
+    retryCount: Int = 0
 ): String {
-    rateLimiter.acquire()
-    return withContext(Dispatchers.IO) {
-        val reqBuilder = Request.Builder()
-            .url(url)
-            .get()
-            .header("User-Agent", site.effectiveUserAgent())
-            .header("Accept", "application/json")
-        if (useBasicAuth && site.username.isNotBlank() && site.apiKey.isNotBlank()) {
-            reqBuilder.header("Authorization", Credentials.basic(site.username.trim(), site.apiKey.trim()))
-        }
-        newCall(reqBuilder.build()).execute().use { response ->
-            val body = response.body.string()
-            if (response.code == 401) {
-                throw BooruAuthRequiredException(
-                    sourceId = site.id,
-                    message = "${site.displayName} 需要有效凭据（HTTP 401），请在「设置 → 多图源与 Booru」填写 API Key / User ID 或账号。"
-                )
+    val maxAttempts = (retryCount.coerceIn(0, 3)) + 1
+    var lastError: Throwable? = null
+    for (attempt in 1..maxAttempts) {
+        rateLimiter.acquire()
+        try {
+            return withContext(Dispatchers.IO) {
+                val request = Request.Builder()
+                    .url(url)
+                    .get()
+                    .applyBooruHeaders(site = site, useBasicAuth = useBasicAuth, useBearerToken = useBearerToken)
+                    .build()
+                newCall(request).execute().use { response ->
+                    val body = response.body.string()
+                    if (response.code == 401) {
+                        throw BooruAuthRequiredException(
+                            sourceId = site.id,
+                            message = "${site.displayName} 需要有效凭据（HTTP 401），请在「设置 → 多图源与 Booru → 账号与凭据」配置账号或 API Key。"
+                        )
+                    }
+                    if (!response.isSuccessful) {
+                        throw BooruHttpException(
+                            sourceId = site.id,
+                            statusCode = response.code,
+                            message = "${site.displayName} 请求失败（HTTP ${response.code}）"
+                        )
+                    }
+                    body
+                }
             }
-            if (!response.isSuccessful) {
-                throw BooruHttpException(
-                    sourceId = site.id,
-                    statusCode = response.code,
-                    message = "${site.displayName} 请求失败（HTTP ${response.code}）"
-                )
-            }
-            body
+        } catch (authErr: BooruAuthRequiredException) {
+            throw authErr
+        } catch (httpErr: BooruHttpException) {
+            val retryable = httpErr.statusCode == 502 || httpErr.statusCode == 504
+            lastError = httpErr
+            if (!retryable || attempt >= maxAttempts) throw httpErr
+            delay(400L * attempt)
+        } catch (ioErr: IOException) {
+            lastError = ioErr
+            if (attempt >= maxAttempts) throw ioErr
+            delay(400L * attempt)
         }
     }
+    throw lastError ?: IOException("${site.displayName} 请求失败")
 }
 
 internal fun JsonObject.str(key: String): String =

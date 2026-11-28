@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -35,6 +36,7 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -62,14 +64,16 @@ import org.ptilo.core.contracts.UnifiedArtwork
 import org.ptilo.core.domain.DownloadTaskState
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.defaultPlatformFileSystem
+import org.ptilo.core.domain.source.ArtworkPool
 import org.ptilo.core.domain.source.ArtworkQuery
+import org.ptilo.core.domain.source.BooruDownloadTaskRepository
 import org.ptilo.core.domain.source.BooruSiteConfig
 import org.ptilo.core.domain.source.BooruTagTranslator
 import org.ptilo.core.domain.source.MultiSourceKeepRepository
 import org.ptilo.core.domain.source.PopularPeriod
 import org.ptilo.core.domain.source.TagSuggestion
 import org.ptilo.core.domain.source.extractPixivIllustId
-import org.ptilo.infrastructure.booru.BooruDownloadManager
+import org.ptilo.infrastructure.booru.BooruGlobalDownloadHub
 import org.ptilo.infrastructure.booru.BooruHttpClientFactory
 import org.ptilo.infrastructure.booru.BooruSourceRegistry
 import org.ptilo.infrastructure.booru.GlobalProxyFallback
@@ -78,7 +82,8 @@ import tomato.shared.generated.resources.search
 
 private enum class BooruFeedMode(val label: String) {
     SEARCH("标签搜索"),
-    POPULAR("热门榜单")
+    POPULAR("热门榜单"),
+    POOLS("图集 Pool")
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -89,10 +94,16 @@ internal fun PtiloBooruBrowsePane(
     settings: PtiloSettings,
     bottomPadding: Dp,
     onQueryChange: (String) -> Unit,
+    onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
     onOpenPixivIllust: ((Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val localUpdateSettings = org.nsh07.pomodoro.ui.LocalPtiloUpdateSettings.current
+    val actualUpdateSettings: (PtiloSettings) -> Unit = { updated ->
+        onUpdateSettings?.invoke(updated) ?: localUpdateSettings?.invoke(updated)
+    }
     val scope = rememberCoroutineScope()
+    val customDict = settings.ptiloExtensions.booru.customTagTranslations
     val globalProxy = remember(settings.desktopProxyType, settings.desktopProxyHost, settings.desktopProxyPort) {
         GlobalProxyFallback(
             type = settings.desktopProxyType,
@@ -103,12 +114,21 @@ internal fun PtiloBooruBrowsePane(
     val registry = remember(globalProxy) {
         BooruSourceRegistry(globalProxyProvider = { globalProxy })
     }
-    val downloadManager = remember(settings.desktopDownloadDir, globalProxy) {
+    val downloadPersistence: BooruDownloadTaskRepository? = remember {
+        runCatching {
+            org.koin.mp.KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<BooruDownloadTaskRepository>()
+        }.getOrNull()
+    }
+    val downloadManager = remember(settings.desktopDownloadDir, globalProxy, downloadPersistence) {
         val baseDir = settings.desktopDownloadDir.takeIf { it.isNotBlank() }
             ?: defaultPlatformFileSystem().defaultDownloadsDir()
-        BooruDownloadManager(
+        BooruGlobalDownloadHub.getOrCreate(
             rootDir = File(baseDir, "Booru"),
-            clientFactory = { targetSite -> BooruHttpClientFactory.buildClient(targetSite, globalProxy) }
+            persistence = downloadPersistence,
+            clientFactory = { targetSite ->
+                if (targetSite != null) BooruHttpClientFactory.buildClient(targetSite, globalProxy)
+                else okhttp3.OkHttpClient()
+            }
         )
     }
     val keepRepo: MultiSourceKeepRepository? = remember {
@@ -118,9 +138,22 @@ internal fun PtiloBooruBrowsePane(
     }
 
     val supportsPopular = remember(site.engineType) { registry.supportsPopular(site) }
+    val supportsPools = remember(site.engineType) { registry.supportsPools(site) }
+    val availableModes = remember(supportsPopular, supportsPools) {
+        buildList {
+            add(BooruFeedMode.SEARCH)
+            if (supportsPopular) add(BooruFeedMode.POPULAR)
+            if (supportsPools) add(BooruFeedMode.POOLS)
+        }
+    }
     var feedMode by remember(site.id) { mutableStateOf(BooruFeedMode.SEARCH) }
     var popularPeriod by remember(site.id) { mutableStateOf(PopularPeriod.DAY) }
     var popularPage by remember(site.id) { mutableIntStateOf(1) }
+
+    var poolQuery by remember(site.id) { mutableStateOf("") }
+    var pools by remember(site.id) { mutableStateOf<List<ArtworkPool>>(emptyList()) }
+    var activePool by remember(site.id) { mutableStateOf<ArtworkPool?>(null) }
+    var poolPage by remember(site.id) { mutableIntStateOf(1) }
 
     var inputText by remember(query) { mutableStateOf(query) }
     var items by remember(site.id) { mutableStateOf<List<UnifiedArtwork>>(emptyList()) }
@@ -133,12 +166,43 @@ internal fun PtiloBooruBrowsePane(
     var selectionMode by remember(site.id) { mutableStateOf(false) }
     var selectedKeys by remember(site.id) { mutableStateOf<Set<MediaKey>>(emptySet()) }
     var showQueueDialog by remember { mutableStateOf(false) }
+    var showTagWorkspace by remember { mutableStateOf(false) }
     val downloadTasks by downloadManager.tasks.collectAsState()
     val activeDownloadCount = downloadTasks.count {
         it.state == DownloadTaskState.QUEUED || it.state == DownloadTaskState.RUNNING
     }
 
+    fun loadPools(q: String) {
+        scope.launch {
+            loading = true
+            errorMessage = null
+            pools = registry.listPoolsSafely(site, query = q.trim(), page = 1)
+            loading = false
+        }
+    }
+
+    fun loadPoolPosts(pool: ArtworkPool, append: Boolean = false) {
+        scope.launch {
+            loading = true
+            errorMessage = null
+            val targetPage = if (append) poolPage + 1 else 1
+            registry.getPoolPostsSafely(settings.ptiloExtensions.booru, site, pool.id, page = targetPage)
+                .onSuccess { page ->
+                    poolPage = targetPage
+                    items = if (append) (items + page.items).distinctBy { it.key } else page.items
+                    nextCursor = page.nextCursor
+                }
+                .onFailure { err -> errorMessage = err.message ?: "图集加载失败" }
+            loading = false
+        }
+    }
+
     fun runLoad(raw: String, mode: BooruFeedMode = feedMode, period: PopularPeriod = popularPeriod, append: Boolean = false) {
+        if (mode == BooruFeedMode.POOLS) {
+            val pool = activePool
+            if (pool != null) loadPoolPosts(pool, append = append) else loadPools(poolQuery)
+            return
+        }
         scope.launch {
             loading = true
             errorMessage = null
@@ -164,7 +228,7 @@ internal fun PtiloBooruBrowsePane(
         }
     }
 
-    LaunchedEffect(site.id, feedMode, popularPeriod) {
+    LaunchedEffect(site.id, feedMode, popularPeriod, activePool?.id) {
         runLoad(inputText, mode = feedMode, period = popularPeriod, append = false)
     }
 
@@ -187,17 +251,19 @@ internal fun PtiloBooruBrowsePane(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            // 模式、周期与批量/下载队列控制栏（对齐 BooruFlow 热门与批量队列体验）
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                if (supportsPopular) {
-                    items(BooruFeedMode.entries, key = { it.name }) { mode ->
+                if (availableModes.size > 1) {
+                    items(availableModes, key = { it.name }) { mode ->
                         FilterChip(
                             selected = feedMode == mode,
-                            onClick = { feedMode = mode },
+                            onClick = {
+                                feedMode = mode
+                                if (mode != BooruFeedMode.POOLS) activePool = null
+                            },
                             label = { Text(mode.label, maxLines = 1) }
                         )
                     }
@@ -221,6 +287,12 @@ internal fun PtiloBooruBrowsePane(
                         label = { Text(if (selectionMode) "退出批量 (${selectedKeys.size})" else "批量下载", maxLines = 1) }
                     )
                 }
+                item(key = "tag-workspace") {
+                    AssistChip(
+                        onClick = { showTagWorkspace = true },
+                        label = { Text("标签工作台", maxLines = 1) }
+                    )
+                }
                 item(key = "download-queue") {
                     AssistChip(
                         onClick = { showQueueDialog = true },
@@ -234,7 +306,73 @@ internal fun PtiloBooruBrowsePane(
                 }
             }
 
-            if (feedMode == BooruFeedMode.SEARCH) {
+            if (feedMode == BooruFeedMode.POOLS && activePool == null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = poolQuery,
+                        onValueChange = { poolQuery = it },
+                        singleLine = true,
+                        placeholder = { Text("搜索图集 Pool 名称…", maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilledTonalButton(onClick = { loadPools(poolQuery) }, shape = CircleShape) {
+                        Text("搜索")
+                    }
+                }
+            } else if (feedMode == BooruFeedMode.POOLS && activePool != null) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            TextButton(onClick = { activePool = null }) { Text("← 返回图集") }
+                            Text(
+                                text = "${activePool!!.name} (${activePool!!.postCount} 张)",
+                                style = typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (items.isNotEmpty()) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        downloadManager.enqueueBatch(items, site)
+                                        showQueueDialog = true
+                                    },
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                ) {
+                                    Text("下载本页 (${items.size})", style = typography.labelMedium)
+                                }
+                            }
+                        }
+                        activePool!!.description.takeIf { it.isNotBlank() }?.let { desc ->
+                            Text(
+                                text = desc,
+                                style = typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            } else if (feedMode == BooruFeedMode.SEARCH) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -276,7 +414,7 @@ internal fun PtiloBooruBrowsePane(
                                     runLoad(updated, append = false)
                                 },
                                 label = {
-                                    val display = BooruTagTranslator.formatLabel(tag.name, tag.translatedName)
+                                    val display = BooruTagTranslator.formatLabel(tag.name, tag.translatedName, customDict)
                                     Text(
                                         text = if (tag.postCount > 0) "$display (${tag.postCount})" else display,
                                         maxLines = 1
@@ -293,6 +431,60 @@ internal fun PtiloBooruBrowsePane(
             }
 
             when {
+                feedMode == BooruFeedMode.POOLS && activePool == null -> {
+                    if (loading && pools.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ContainedLoadingIndicator() }
+                    } else if (pools.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("未找到图集 Pool", color = colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(bottom = bottomPadding + 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(pools, key = { it.id }) { pool ->
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable {
+                                        activePool = pool
+                                    }
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(14.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = pool.name,
+                                                style = typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text("${pool.postCount} 张", style = typography.labelMedium, color = colorScheme.primary)
+                                        }
+                                        if (pool.description.isNotBlank()) {
+                                            Text(
+                                                text = pool.description,
+                                                style = typography.bodySmall,
+                                                color = colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 loading && items.isEmpty() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         ContainedLoadingIndicator()
@@ -422,6 +614,7 @@ internal fun PtiloBooruBrowsePane(
             onSelectRelated = { related -> selectedArtwork = related },
             onTagClick = { clickedTag ->
                 selectedArtwork = null
+                activePool = null
                 feedMode = BooruFeedMode.SEARCH
                 inputText = clickedTag
                 onQueryChange(clickedTag)
@@ -435,6 +628,28 @@ internal fun PtiloBooruBrowsePane(
         BooruDownloadQueueDialog(
             downloadManager = downloadManager,
             onDismiss = { showQueueDialog = false }
+        )
+    }
+
+    if (showTagWorkspace) {
+        PtiloTagWorkspaceDialog(
+            settings = settings,
+            currentQuery = inputText,
+            loadedArtworks = items,
+            onUpdateSettings = actualUpdateSettings,
+            onApplyQuery = { composed ->
+                feedMode = BooruFeedMode.SEARCH
+                activePool = null
+                inputText = composed
+                onQueryChange(composed)
+                runLoad(composed, mode = BooruFeedMode.SEARCH, append = false)
+            },
+            onAppendTag = { tag ->
+                val updated = if (inputText.isBlank()) tag else "${inputText.trimEnd()} $tag"
+                inputText = updated
+                onQueryChange(updated)
+            },
+            onDismiss = { showTagWorkspace = false }
         )
     }
 }

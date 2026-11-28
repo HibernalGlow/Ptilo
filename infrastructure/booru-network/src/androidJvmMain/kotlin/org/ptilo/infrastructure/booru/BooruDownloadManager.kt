@@ -1,6 +1,7 @@
 package org.ptilo.infrastructure.booru
 
 import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,8 @@ import okhttp3.Request
 import org.ptilo.core.contracts.MediaKey
 import org.ptilo.core.contracts.UnifiedArtwork
 import org.ptilo.core.domain.DownloadTaskState
+import org.ptilo.core.domain.source.BooruDownloadTaskRepository
+import org.ptilo.core.domain.source.BooruPersistedDownloadTask
 import org.ptilo.core.domain.source.BooruSiteConfig
 
 data class BooruDownloadTask(
@@ -35,18 +38,50 @@ data class BooruDownloadTask(
 ) {
     val progressFraction: Float
         get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+
+    fun toPersisted(): BooruPersistedDownloadTask = BooruPersistedDownloadTask(
+        key = key,
+        sourceDisplayName = sourceDisplayName,
+        title = title,
+        mediaUrl = mediaUrl,
+        destFilePath = destFilePath,
+        state = state,
+        downloadedBytes = downloadedBytes,
+        totalBytes = totalBytes,
+        errorMessage = errorMessage,
+        createdAt = createdAt
+    )
+
+    companion object {
+        fun fromPersisted(p: BooruPersistedDownloadTask): BooruDownloadTask {
+            val restoredState = if (p.state == DownloadTaskState.RUNNING || p.state == DownloadTaskState.QUEUED) {
+                DownloadTaskState.PAUSED
+            } else p.state
+            return BooruDownloadTask(
+                key = p.key,
+                sourceDisplayName = p.sourceDisplayName,
+                title = p.title,
+                mediaUrl = p.mediaUrl,
+                destFilePath = p.destFilePath,
+                state = restoredState,
+                downloadedBytes = p.downloadedBytes,
+                totalBytes = p.totalBytes,
+                errorMessage = p.errorMessage,
+                createdAt = p.createdAt
+            )
+        }
+    }
 }
 
 /**
- * Booru 批量下载队列管理器（对齐 BooruFlow 下载体系）：
- * - 按 `MediaKey` 严格去重，绝不重复入队同一作品；
- * - 入队即刻启动下载（支持并发限流信号量）；
- * - 按图源分目录归档保存（`<rootDir>/<sourceId>/<nativeId>.<ext>`）；
- * - 支持单项/批量入队、取消、失败重试与清理已完成记录。
+ * Booru 批量下载队列管理器（Room 持久化 + HTTP Range 断点续传 + 防重入队 + 按源分目录归档）。
  */
 class BooruDownloadManager(
     private val rootDir: File,
-    private val clientFactory: (BooruSiteConfig) -> OkHttpClient = { BooruHttpClientFactory.buildClient(it) },
+    private val clientFactory: (BooruSiteConfig?) -> OkHttpClient = { site ->
+        if (site != null) BooruHttpClientFactory.buildClient(site) else OkHttpClient()
+    },
+    private val persistence: BooruDownloadTaskRepository? = null,
     maxConcurrency: Int = 3,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
@@ -54,12 +89,11 @@ class BooruDownloadManager(
     private val activeJobs = ConcurrentHashMap<MediaKey, Job>()
     private val siteCache = ConcurrentHashMap<MediaKey, BooruSiteConfig>()
 
-    private val _tasks = MutableStateFlow<List<BooruDownloadTask>>(emptyList())
+    private val _tasks = MutableStateFlow(
+        persistence?.listAll()?.map { BooruDownloadTask.fromPersisted(it) }.orEmpty()
+    )
     val tasks: StateFlow<List<BooruDownloadTask>> = _tasks.asStateFlow()
 
-    /**
-     * 入队单个作品并立即开始下载；若相同 `MediaKey` 已在队列中且未取消/未失败，则直接跳过防重。
-     */
     fun enqueue(artwork: UnifiedArtwork, site: BooruSiteConfig): Boolean {
         val url = artwork.originalUrl().ifBlank { artwork.sampleUrl() }
         if (url.isBlank()) return false
@@ -78,9 +112,8 @@ class BooruDownloadManager(
             state = DownloadTaskState.QUEUED
         )
         siteCache[artwork.key] = site
-        _tasks.update { list ->
-            listOf(task) + list.filterNot { it.key == artwork.key }
-        }
+        _tasks.update { list -> listOf(task) + list.filterNot { it.key == artwork.key } }
+        persistTask(task)
         launchDownload(task, site)
         return true
     }
@@ -93,41 +126,68 @@ class BooruDownloadManager(
         return added
     }
 
-    fun retry(key: MediaKey): Boolean {
+    /** 暂停正在进行的下载并保留 `.part` 临时文件，后续可通过 [resume] 发送 HTTP Range 续传。 */
+    fun pause(key: MediaKey): Boolean {
         val task = _tasks.value.firstOrNull { it.key == key } ?: return false
-        val site = siteCache[key] ?: return false
-        if (task.state == DownloadTaskState.RUNNING || task.state == DownloadTaskState.QUEUED) return false
+        if (task.state != DownloadTaskState.RUNNING && task.state != DownloadTaskState.QUEUED) return false
+        activeJobs.remove(key)?.cancel()
+        val partSize = partFileFor(task.destFilePath).takeIf { it.exists() }?.length() ?: task.downloadedBytes
+        updateTask(key, persist = true) {
+            it.copy(state = DownloadTaskState.PAUSED, downloadedBytes = partSize, errorMessage = null)
+        }
+        return true
+    }
+
+    /** 恢复已暂停/失败/取消的任务；若磁盘存在 `.part` 文件则自动发起 `Range: bytes=<offset>-` 续传。 */
+    fun resume(key: MediaKey, siteOverride: BooruSiteConfig? = null): Boolean {
+        val task = _tasks.value.firstOrNull { it.key == key } ?: return false
+        if (task.state == DownloadTaskState.RUNNING || task.state == DownloadTaskState.QUEUED || task.state == DownloadTaskState.COMPLETED) {
+            return false
+        }
+        val site = siteOverride ?: siteCache[key]
+        if (site != null) siteCache[key] = site
+        val partSize = partFileFor(task.destFilePath).takeIf { it.exists() }?.length() ?: 0L
         val reset = task.copy(
             state = DownloadTaskState.QUEUED,
-            downloadedBytes = 0L,
+            downloadedBytes = partSize,
             errorMessage = null
         )
         _tasks.update { list -> list.map { if (it.key == key) reset else it } }
+        persistTask(reset)
         launchDownload(reset, site)
         return true
     }
 
+    fun retry(key: MediaKey, siteOverride: BooruSiteConfig? = null): Boolean = resume(key, siteOverride)
+
     fun cancel(key: MediaKey) {
         activeJobs.remove(key)?.cancel()
-        _tasks.update { list ->
-            list.map {
-                if (it.key == key && (it.state == DownloadTaskState.QUEUED || it.state == DownloadTaskState.RUNNING)) {
-                    it.copy(state = DownloadTaskState.CANCELLED, errorMessage = "已取消")
-                } else it
-            }
+        val task = _tasks.value.firstOrNull { it.key == key }
+        if (task != null) {
+            runCatching { partFileFor(task.destFilePath).delete() }
+        }
+        updateTask(key, persist = true) {
+            if (it.state == DownloadTaskState.QUEUED || it.state == DownloadTaskState.RUNNING || it.state == DownloadTaskState.PAUSED) {
+                it.copy(state = DownloadTaskState.CANCELLED, errorMessage = "已取消")
+            } else it
         }
     }
 
     fun clearCompleted() {
         _tasks.update { list -> list.filterNot { it.state == DownloadTaskState.COMPLETED } }
+        runCatching { persistence?.clearCompleted() }
     }
 
     fun resolveDestinationFile(artwork: UnifiedArtwork): File {
         val safeSource = artwork.key.sourceId.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val ext = guessExtension(artwork)
         val safeId = artwork.key.nativeId.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val sourceDir = File(rootDir, safeSource)
-        return File(sourceDir, "${safeId}.$ext")
+        return File(File(rootDir, safeSource), "$safeId.$ext")
+    }
+
+    private fun partFileFor(destFilePath: String): File {
+        val dest = File(destFilePath)
+        return File(dest.parentFile, "${dest.name}.part")
     }
 
     private fun guessExtension(artwork: UnifiedArtwork): String {
@@ -138,46 +198,78 @@ class BooruDownloadManager(
         return if (candidate in setOf("jpg", "jpeg", "png", "webp", "gif", "webm", "mp4")) candidate else "jpg"
     }
 
-    private fun launchDownload(task: BooruDownloadTask, site: BooruSiteConfig) {
+    private fun launchDownload(task: BooruDownloadTask, site: BooruSiteConfig?) {
         activeJobs[task.key]?.cancel()
         val job = scope.launch {
             semaphore.withPermit {
-                updateTask(task.key) { it.copy(state = DownloadTaskState.RUNNING, errorMessage = null) }
+                updateTask(task.key, persist = true) { it.copy(state = DownloadTaskState.RUNNING, errorMessage = null) }
                 try {
-                    val client = clientFactory(site)
-                    val req = Request.Builder()
-                        .url(task.mediaUrl)
-                        .get()
-                        .header("User-Agent", site.effectiveUserAgent())
-                        .header("Referer", "${site.normalizedBaseUrl()}/")
-                        .build()
                     val destFile = File(task.destFilePath)
                     destFile.parentFile?.mkdirs()
-                    val tempFile = File(destFile.parentFile, "${destFile.name}.part")
-                    client.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) {
-                            throw BooruHttpException(site.id, resp.code, "下载失败（HTTP ${resp.code}）")
+                    val tempFile = partFileFor(task.destFilePath)
+                    val existingBytes = if (tempFile.exists()) tempFile.length().coerceAtLeast(0L) else 0L
+
+                    val reqBuilder = Request.Builder()
+                        .url(task.mediaUrl)
+                        .get()
+                        .header("User-Agent", site?.effectiveUserAgent() ?: BooruSiteConfig.DEFAULT_BOORU_USER_AGENT)
+                    if (site != null) {
+                        reqBuilder.header("Referer", "${site.normalizedBaseUrl()}/")
+                        if (site.cookieHeader.isNotBlank()) {
+                            reqBuilder.header("Cookie", site.cookieHeader.trim())
                         }
+                    }
+                    if (existingBytes > 0L) {
+                        reqBuilder.header("Range", "bytes=$existingBytes-")
+                    }
+
+                    val client = clientFactory(site)
+                    client.newCall(reqBuilder.build()).execute().use { resp ->
+                        if (resp.code == 416 && existingBytes > 0L) {
+                            // 远端返回 Range Not Satisfiable，说明临时文件已完整或需重下，直接完成校验
+                            if (destFile.exists()) destFile.delete()
+                            tempFile.renameTo(destFile)
+                            updateTask(task.key, persist = true) {
+                                it.copy(
+                                    state = DownloadTaskState.COMPLETED,
+                                    downloadedBytes = destFile.length(),
+                                    totalBytes = destFile.length()
+                                )
+                            }
+                            return@withPermit
+                        }
+                        if (!resp.isSuccessful) {
+                            throw BooruHttpException(task.key.sourceId, resp.code, "下载失败（HTTP ${resp.code}）")
+                        }
+                        val isPartial = resp.code == 206 && existingBytes > 0L
                         val body = resp.body
-                        val total = body.contentLength().coerceAtLeast(0L)
-                        updateTask(task.key) { it.copy(totalBytes = total) }
-                        var downloaded = 0L
+                        val bodyLen = body.contentLength().coerceAtLeast(0L)
+                        val startOffset = if (isPartial) existingBytes else 0L
+                        val total = if (bodyLen > 0L) startOffset + bodyLen else 0L
+                        updateTask(task.key, persist = false) { it.copy(downloadedBytes = startOffset, totalBytes = total) }
+
+                        var downloaded = startOffset
+                        var lastPersistBytes = startOffset
                         val buffer = ByteArray(16 * 1024)
                         body.byteStream().use { input ->
-                            tempFile.outputStream().use { output ->
+                            FileOutputStream(tempFile, isPartial).use { output ->
                                 while (true) {
                                     val read = input.read(buffer)
                                     if (read <= 0) break
                                     output.write(buffer, 0, read)
                                     downloaded += read
-                                    updateTask(task.key) { it.copy(downloadedBytes = downloaded, totalBytes = total) }
+                                    val shouldPersist = downloaded - lastPersistBytes >= 256 * 1024
+                                    if (shouldPersist) lastPersistBytes = downloaded
+                                    updateTask(task.key, persist = shouldPersist) {
+                                        it.copy(downloadedBytes = downloaded, totalBytes = total)
+                                    }
                                 }
                             }
                         }
                     }
                     if (destFile.exists()) destFile.delete()
                     tempFile.renameTo(destFile)
-                    updateTask(task.key) {
+                    updateTask(task.key, persist = true) {
                         it.copy(
                             state = DownloadTaskState.COMPLETED,
                             downloadedBytes = destFile.length(),
@@ -187,7 +279,7 @@ class BooruDownloadManager(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Throwable) {
-                    updateTask(task.key) {
+                    updateTask(task.key, persist = true) {
                         it.copy(
                             state = DownloadTaskState.FAILED,
                             errorMessage = t.message ?: "下载异常"
@@ -201,7 +293,49 @@ class BooruDownloadManager(
         activeJobs[task.key] = job
     }
 
-    private fun updateTask(key: MediaKey, transform: (BooruDownloadTask) -> BooruDownloadTask) {
-        _tasks.update { list -> list.map { if (it.key == key) transform(it) else it } }
+    private fun updateTask(
+        key: MediaKey,
+        persist: Boolean,
+        transform: (BooruDownloadTask) -> BooruDownloadTask
+    ) {
+        var updatedItem: BooruDownloadTask? = null
+        _tasks.update { list ->
+            list.map { item ->
+                if (item.key == key) transform(item).also { updatedItem = it } else item
+            }
+        }
+        if (persist) {
+            updatedItem?.let(::persistTask)
+        }
     }
+
+    private fun persistTask(task: BooruDownloadTask) {
+        runCatching { persistence?.upsert(task.toPersisted()) }
+    }
+}
+
+/**
+ * 全局跨页面 Booru 下载队列中枢：供 Booru 浏览页与 Ptilo 主「下载中心」共享同一持久化队列实例。
+ */
+object BooruGlobalDownloadHub {
+    @Volatile
+    private var manager: BooruDownloadManager? = null
+
+    fun getOrCreate(
+        rootDir: File,
+        persistence: BooruDownloadTaskRepository? = null,
+        clientFactory: (BooruSiteConfig?) -> OkHttpClient = { site ->
+            if (site != null) BooruHttpClientFactory.buildClient(site) else OkHttpClient()
+        }
+    ): BooruDownloadManager {
+        return manager ?: synchronized(this) {
+            manager ?: BooruDownloadManager(
+                rootDir = rootDir,
+                clientFactory = clientFactory,
+                persistence = persistence
+            ).also { manager = it }
+        }
+    }
+
+    fun currentOrNull(): BooruDownloadManager? = manager
 }

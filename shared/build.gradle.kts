@@ -154,6 +154,7 @@ kotlin {
             api(project(":infrastructure:storage"))
             api(project(":infrastructure:pixiv-network"))
             api(project(":infrastructure:booru-network"))
+            api(project(":infrastructure:media-player"))
             api(project(":infrastructure:sync"))
             api(project(":plugins:ptilo-host"))
             api(libs.kotlinx.serialization.json)
@@ -180,6 +181,7 @@ kotlin {
             implementation(libs.vico.compose.m3)
             implementation(libs.kizitonwose.calendar.compose.multiplatform)
             implementation(libs.material.kolor)
+            implementation(libs.reorderable)
 
             implementation(libs.filekit.core) // file handling
         }

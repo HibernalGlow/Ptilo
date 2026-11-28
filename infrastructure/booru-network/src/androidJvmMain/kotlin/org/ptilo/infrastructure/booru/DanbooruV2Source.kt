@@ -180,7 +180,7 @@ class DanbooruV2Source(
     }
 
     override fun resolveMediaHeaders(url: String): Map<String, String> =
-        mapOf("User-Agent" to site.effectiveUserAgent(), "Referer" to "$baseUrl/")
+        buildBooruMediaHeaders(site)
 
     private fun parsePost(obj: JsonObject): UnifiedArtwork? {
         val id = obj.longOrNull("id")?.toString() ?: obj.strOrNull("id") ?: return null

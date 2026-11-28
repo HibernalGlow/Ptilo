@@ -79,7 +79,7 @@ class AnimePicturesSource(
 
     override suspend fun getDetail(nativeId: String): UnifiedArtwork? {
         val url = "$baseUrl/api/v3/posts/${nativeId.trim()}?lang=en"
-        val body = client.executeBooruGet(site, url, rateLimiter)
+        val body = client.executeBooruGet(site, url, rateLimiter, useBearerToken = true)
         val root = BooruJson.instance.parseToJsonElement(body).asJsonObjectOrNull() ?: return null
         val post = root["post"]?.asJsonObjectOrNull() ?: root
         val tags = (root["tags"] as? JsonArray)?.mapNotNull { el ->
@@ -92,10 +92,10 @@ class AnimePicturesSource(
     }
 
     override fun resolveMediaHeaders(url: String): Map<String, String> =
-        mapOf("User-Agent" to site.effectiveUserAgent(), "Referer" to "$baseUrl/")
+        buildBooruMediaHeaders(site)
 
     private suspend fun fetchPage(url: String, pageIndex: Int): ArtworkPage {
-        val body = client.executeBooruGet(site, url, rateLimiter)
+        val body = client.executeBooruGet(site, url, rateLimiter, useBearerToken = true)
         val root = BooruJson.instance.parseToJsonElement(body).asJsonObjectOrNull()
             ?: return ArtworkPage(site.id, emptyList())
         val posts = root["posts"] as? JsonArray ?: return ArtworkPage(site.id, emptyList())

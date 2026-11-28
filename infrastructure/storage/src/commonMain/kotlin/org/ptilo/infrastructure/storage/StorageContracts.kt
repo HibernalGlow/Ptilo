@@ -24,6 +24,7 @@ interface PtiloStorageProvider {
     val watchLaterRepository: WatchLaterRepository
     val keepRepository: KeepRepository
     val multiSourceKeepRepository: org.ptilo.core.domain.source.MultiSourceKeepRepository
+    val booruDownloadTaskRepository: org.ptilo.core.domain.source.BooruDownloadTaskRepository
     val bookmarkStateRepository: BookmarkStateRepository
     val recommendationHistoryRepository: org.ptilo.core.domain.RecommendationHistoryRepository
     val presetCollectionRepository: org.ptilo.core.domain.PresetCollectionRepository

@@ -112,7 +112,7 @@ class GelbooruDapiSource(
     }
 
     override fun resolveMediaHeaders(url: String): Map<String, String> =
-        mapOf("User-Agent" to site.effectiveUserAgent(), "Referer" to "$baseUrl/")
+        buildBooruMediaHeaders(site)
 
     private fun appendAuthParams(builder: okhttp3.HttpUrl.Builder) {
         if (site.apiKey.isNotBlank() && site.userId.isNotBlank()) {

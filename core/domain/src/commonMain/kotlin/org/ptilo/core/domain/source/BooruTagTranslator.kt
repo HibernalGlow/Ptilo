@@ -77,4 +77,44 @@ object BooruTagTranslator {
         val zh = translated?.takeIf { it.isNotBlank() } ?: translate(tag, customOverrides)
         return if (zh != null && !zh.equals(tag, ignoreCase = true)) "$tag · $zh" else tag
     }
+
+    /**
+     * 解析用户导入的标签词库文本：
+     * - 支持 JSON 对象 `{"tag":"译文"}`
+     * - 支持 CSV (`tag,译文`)、TSV (`tag\t译文`)、`tag=译文` 或 `tag: 译文`（忽略 `#` 注释行与空行）
+     */
+    fun parseImportText(raw: String): Map<String, String> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptyMap()
+        if (trimmed.startsWith("{")) {
+            val parsedJson = runCatching {
+                kotlinx.serialization.json.Json.decodeFromString<Map<String, String>>(trimmed)
+            }.getOrNull()
+            if (parsedJson != null) {
+                return parsedJson.entries
+                    .mapNotNull { (k, v) ->
+                        val nk = k.trim().lowercase().replace(' ', '_')
+                        val nv = v.trim()
+                        if (nk.isNotEmpty() && nv.isNotEmpty()) nk to nv else null
+                    }
+                    .toMap()
+            }
+        }
+        val result = LinkedHashMap<String, String>()
+        trimmed.lineSequence().forEach { line ->
+            val clean = line.trim()
+            if (clean.isEmpty() || clean.startsWith("#")) return@forEach
+            val sep = listOf('\t', ',', '=', ':').firstOrNull { clean.contains(it) } ?: return@forEach
+            val idx = clean.indexOf(sep)
+            val key = clean.substring(0, idx).trim().trim('"').lowercase().replace(' ', '_')
+            val value = clean.substring(idx + 1).trim().trim('"')
+            if (key.isNotEmpty() && value.isNotEmpty()) {
+                result[key] = value
+            }
+        }
+        return result
+    }
+
+    fun exportAsCsv(customOverrides: Map<String, String>): String =
+        customOverrides.entries.sortedBy { it.key }.joinToString("\n") { (k, v) -> "$k,$v" }
 }
