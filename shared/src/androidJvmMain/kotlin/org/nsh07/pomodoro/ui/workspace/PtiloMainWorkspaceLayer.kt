@@ -167,7 +167,7 @@ internal fun PtiloMainWorkspaceLayer(
                                                 Modifier
                                                     .background(Color.Black.copy(alpha = 0.22f))
                                                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                                                        manager.collapseToFeed()
+                                                        manager.navigateBackInWorkspace()
                                                     }
                                                     .padding(horizontal = 16.dp, vertical = 14.dp)
                                             } else {

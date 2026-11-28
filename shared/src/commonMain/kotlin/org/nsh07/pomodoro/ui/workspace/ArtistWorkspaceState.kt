@@ -642,7 +642,7 @@ class WorkspaceManager(
         if (selectedWorkspaceId == workspaceId) {
             val returnId = workspaceBackStack.lastOrNull().takeIf { isWorkspaceFocused }
             if (returnId != null) {
-                selectWorkspace(returnId)
+                selectWorkspace(returnId, collapseBar = true, recordCurrentInBackStack = false)
             } else {
                 selectedWorkspaceId = null
                 lastWakeupMessage = null
