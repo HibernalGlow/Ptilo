@@ -13,7 +13,16 @@ private val sampleTags = listOf(
     ExplorerTag("旅途"), ExplorerTag("Waves", 9), ExplorerTag("風景", 7), ExplorerTag("街角的咖啡店", 12)
 )
 
-@Preview(name = "标签探索器 · 窄屏云视图", widthDp = 360, heightDp = 780)
+private val samplePreviews: Map<String, TagRepresentative?> = mapOf(
+    ExplorerTag("夜色").key to TagRepresentative(101L, "月下海岸", "preview://night", false, TagRepresentative.Origin.BOOKMARK),
+    ExplorerTag("Archive", 35).key to TagRepresentative(102L, "归档速写集", "preview://archive", false, TagRepresentative.Origin.BOOKMARK),
+    ExplorerTag("海辺の風景", 89).key to TagRepresentative(103L, "海边灯塔与晚霞", "preview://sea", false, TagRepresentative.Origin.BOOKMARK),
+    ExplorerTag("暖光", 17).key to TagRepresentative(104L, "黄昏的窗台", "preview://warm", false, TagRepresentative.Origin.POPULAR),
+    ExplorerTag("构图参考", 42).key to TagRepresentative(105L, "俯视街景构图", "preview://comp", false, TagRepresentative.Origin.TRENDING),
+    ExplorerTag("壁纸", 121).key to TagRepresentative(106L, "星空与云海", "preview://wall", false, TagRepresentative.Origin.BOOKMARK)
+)
+
+@Preview(name = "标签探索器 · 窄屏画廊预览", widthDp = 360, heightDp = 780)
 @Composable
 private fun TagExplorerCloudPreview() = TagExplorerPreview(dark = false, index = false, editing = false)
 
@@ -21,7 +30,7 @@ private fun TagExplorerCloudPreview() = TagExplorerPreview(dark = false, index =
 @Composable
 private fun TagExplorerIndexPreview() = TagExplorerPreview(dark = true, index = true, editing = true)
 
-@Preview(name = "标签探索器 · 窄屏深色云与多选", widthDp = 360, heightDp = 780)
+@Preview(name = "标签探索器 · 窄屏深色画廊与多选", widthDp = 360, heightDp = 780)
 @Composable
 private fun TagExplorerCloudSelectionPreview() = TagExplorerPreview(dark = true, index = false, editing = true)
 
@@ -29,16 +38,34 @@ private fun TagExplorerCloudSelectionPreview() = TagExplorerPreview(dark = true,
 @Composable
 private fun TagExplorerPhonePreview() = TagExplorerPreview(dark = true, index = false, editing = true)
 
-@Preview(name = "标签探索器 · 宽屏索引", widthDp = 840, heightDp = 800)
+@Preview(name = "标签探索器 · 宽屏画廊预览", widthDp = 840, heightDp = 800)
 @Composable
-private fun TagExplorerWidePreview() = TagExplorerPreview(dark = false, index = true, editing = false)
+private fun TagExplorerWidePreview() = TagExplorerPreview(dark = true, index = false, editing = false)
 
 @Composable
 private fun TagExplorerPreview(dark: Boolean, index: Boolean, editing: Boolean) {
     val selected = if (editing) sampleTags.take(3) else emptyList()
     val session = TagExplorerSession(
-        sampleTags, "", index, null, selected.map { it.key }.toSet(), selected, sampleTags.size, 121,
-        false, null, null, {}, {}, {}, {}, {}, {}, {}
+        visible = sampleTags,
+        query = "",
+        index = index,
+        letter = null,
+        selection = selected.map { it.key }.toSet(),
+        selected = selected,
+        total = sampleTags.size,
+        maxCount = 121,
+        busy = false,
+        status = null,
+        retry = null,
+        previews = samplePreviews,
+        onQuery = {},
+        onIndex = {},
+        onLetter = {},
+        onSelect = {},
+        onClear = {},
+        onInspect = {},
+        onInspectTag = {},
+        onEdit = {}
     )
     val footer: (@Composable () -> Unit)? = if (editing) {{ ExplorerSelectionBar(selected, false, {}, {}, {}) }} else null
     TomatoTheme(darkTheme = dark, dynamicColor = false) {
