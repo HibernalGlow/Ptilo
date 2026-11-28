@@ -91,4 +91,34 @@ class ComicReaderStoreAndModeTest {
             fsB.deleteRecursively(fsB.defaultConfigDir())
         }
     }
+
+    @Test
+    fun wheelPageStepperAbsorbsInertialBurstIntoSingleFlip() {
+        val stepper = ComicWheelPageStepper()
+        // 模拟 macOS 触控板 / MOS 平滑滚动：单次拨动产生 25 帧连续事件（总时长 400ms）
+        val deltas = listOf(
+            0.12f, 0.25f, 0.40f, 0.55f, 0.50f, 0.42f, 0.35f, 0.28f, 0.22f, 0.18f,
+            0.15f, 0.12f, 0.10f, 0.08f, 0.07f, 0.06f, 0.05f, 0.04f, 0.03f, 0.02f,
+            0.02f, 0.01f, 0.01f, 0.01f, 0.01f
+        )
+        var flips = 0
+        deltas.forEachIndexed { idx, d ->
+            flips += stepper.onScroll(d, nowMs = idx * 16L)
+        }
+        assertEquals(1, flips)
+
+        // 手势停顿 > 90ms 后再次拨动，应正常翻下一页
+        assertEquals(1, stepper.onScroll(0.15f, nowMs = 600L))
+    }
+
+    @Test
+    fun wheelPageStepperRespondsToSingleNotchAndQuickReverse() {
+        val stepper = ComicWheelPageStepper()
+        // 普通鼠标低速单格（macOS 上可能为 0.1）立即响应
+        assertEquals(1, stepper.onScroll(0.10f, nowMs = 100L))
+        // 冷却期内同向抖动被忽略
+        assertEquals(0, stepper.onScroll(0.20f, nowMs = 200L))
+        // 反向超过 reverseCooldownMs(120ms) 即可快速回翻
+        assertEquals(-1, stepper.onScroll(-0.15f, nowMs = 250L))
+    }
 }

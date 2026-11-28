@@ -66,6 +66,9 @@ import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import ceui.pixiv.ui.comic.reader.ComicPagePrefetcher
@@ -85,6 +88,7 @@ import org.nsh07.pomodoro.ui.PtiloAiEnhanceResultStore
 import org.nsh07.pomodoro.ui.PtiloArtworkImageManager
 import org.nsh07.pomodoro.ui.PtiloBookmarkStore
 import org.nsh07.pomodoro.ui.PtiloDesktopImageCache
+import org.nsh07.pomodoro.ui.PtiloKeepStore
 import org.nsh07.pomodoro.ui.PtiloMuteDialog
 import org.nsh07.pomodoro.ui.PtiloReverseSearchDialog
 import org.nsh07.pomodoro.ui.PtiloUgoiraCanvas
@@ -95,6 +99,9 @@ import org.nsh07.pomodoro.ui.PtiloUgoiraPlayer
 import org.nsh07.pomodoro.ui.PtiloViewerPageContent
 import org.nsh07.pomodoro.ui.rememberPtiloUgoiraPlaybackHandle
 import org.nsh07.pomodoro.ui.PtiloWatchLaterStore
+import org.nsh07.pomodoro.ui.contextmenu.PtiloMenuSceneContext
+import org.nsh07.pomodoro.ui.contextmenu.PtiloSceneContextMenuHost
+import org.nsh07.pomodoro.ui.contextmenu.rememberPtiloContextMenuState
 import org.nsh07.pomodoro.ui.ViewerArtworkInfoDialog
 import org.nsh07.pomodoro.ui.ViewerPageThumbsDialog
 import org.nsh07.pomodoro.ui.danmaku.DanmakuAction
@@ -113,6 +120,7 @@ private enum class ComicSheetPanel(val title: String) {
     SERIES("系列目录"),
     MORE("更多操作")
 }
+
 
 /**
  * 移植自 `upstream/pixiv-shaft` 的全屏漫画/长图阅读器 V3（Material 3 Expressive，与小说阅读器 V3 同源交互范式）：
@@ -240,8 +248,13 @@ internal fun PtiloComicReaderV3Overlay(
 
         val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
         val isBookmarked = bookmarkOverrides[illust.id] ?: illust.isBookmarked
+        val keptIds by PtiloKeepStore.keptIds.collectAsState()
+        val isKept = illust.id in keptIds
         val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
         val isWatchLater = remember(watchLaterItems, illust.id) { watchLaterItems.any { it.id == illust.id } }
+        val readerMenuState = rememberPtiloContextMenuState(PtiloMenuSceneContext.MENU_KEY_IMAGE_READER)
+        val clipboard = LocalClipboardManager.current
+        val uriHandler = LocalUriHandler.current
 
         val upstreamPrefetcher = remember(illust.id) { ComicPagePrefetcher(scope) }
         val upstreamStatsTracker = remember(illust.id, accountId) {
@@ -466,6 +479,7 @@ internal fun PtiloComicReaderV3Overlay(
 
             // 全屏主阅读画布
             if (readingMode == ComicReaderSettings.ReadingMode.Paged) {
+                val wheelPageStepper = remember(illust.id) { ComicWheelPageStepper() }
                 HorizontalPager(
                     state = pagerState,
                     reverseLayout = pageDirection == ComicReaderSettings.PageDirection.RTL,
@@ -473,15 +487,17 @@ internal fun PtiloComicReaderV3Overlay(
                     beyondViewportPageCount = prefs.preloadAhead.coerceIn(1, 3),
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(illust.id, currentPage, pageCount) {
+                        .pointerInput(illust.id, pageCount) {
                             awaitPointerEventScope {
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     if (event.type == PointerEventType.Scroll) {
                                         val delta = event.changes.firstOrNull()?.scrollDelta ?: Offset.Zero
                                         if (event.keyboardModifiers.isShiftPressed || targetScale <= 1.01f) {
-                                            if (delta.y > 0f) stepPage(forward = true)
-                                            else if (delta.y < 0f) stepPage(forward = false)
+                                            val nowMs = System.nanoTime() / 1_000_000L
+                                            val step = wheelPageStepper.onScroll(delta.y, nowMs)
+                                            if (step > 0) stepPage(forward = true)
+                                            else if (step < 0) stepPage(forward = false)
                                         } else if (delta.y != 0f) {
                                             val factor = (1f - delta.y * 0.14f).coerceIn(0.7f, 1.35f)
                                             targetScale = (targetScale * factor).coerceIn(1f, 5f)
@@ -526,6 +542,10 @@ internal fun PtiloComicReaderV3Overlay(
                                                         offsetX = (viewportSize.width / 2f - tap.x) * 0.85f
                                                         offsetY = (viewportSize.height / 2f - tap.y) * 0.85f
                                                     }
+                                                },
+                                                onLongPress = { tap ->
+                                                    cancelAutoHide()
+                                                    readerMenuState.show(tap)
                                                 }
                                             )
                                         }
@@ -587,7 +607,10 @@ internal fun PtiloComicReaderV3Overlay(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(illust.id, readingMode) {
-                            detectTapGestures(onTap = { cancelAutoHide(); showChrome = !showChrome })
+                            detectTapGestures(
+                                onTap = { cancelAutoHide(); showChrome = !showChrome },
+                                onLongPress = { tap -> cancelAutoHide(); readerMenuState.show(tap) }
+                            )
                         }
                 ) {
                     items(count = pageCount, key = { idx -> "${illust.id}_webtoon_$idx" }) { page ->
@@ -845,6 +868,48 @@ internal fun PtiloComicReaderV3Overlay(
                     }
                 }
             }
+
+            val pixivUrl = "https://www.pixiv.net/artworks/${illust.id}"
+            PtiloSceneContextMenuHost(
+                state = readerMenuState,
+                context = PtiloMenuSceneContext.ImageReader(
+                    illust = illust,
+                    pageIndex = currentPage,
+                    pageCount = pageCount,
+                    isV3Reader = true,
+                    bookmarked = isBookmarked,
+                    isKept = isKept,
+                    isWatchLater = isWatchLater,
+                    showChrome = showChrome,
+                    onToggleChrome = { cancelAutoHide(); showChrome = !showChrome },
+                    onToggleBookmark = { onBookmark?.invoke() ?: PtiloBookmarkStore.toggle(illust) },
+                    onToggleKeep = {
+                        val kept = PtiloKeepStore.toggle(illust)
+                        onShowMessage(if (kept) "已加入本地留存" else "已移出本地留存")
+                    },
+                    onToggleWatchLater = {
+                        PtiloWatchLaterStore.toggle(illust)
+                        onShowMessage(if (isWatchLater) "已移出稍后再看" else "已加入稍后再看")
+                    },
+                    onDownload = onDownload,
+                    onJumpFirstPage = if (pageCount > 1) { { jumpToPage(0, animated = true) } } else null,
+                    onOpenThumbs = if (pageCount > 1) { { showThumbsDialog = true } } else null,
+                    onOpenBookmarks = { activePanel = ComicSheetPanel.BOOKMARKS },
+                    onOpenSettings = { activePanel = ComicSheetPanel.SETTINGS },
+                    onOpenAiEnhance = { showAiEnhanceDialog = true },
+                    onOpenReverseSearch = { showReverseSearchDialog = true },
+                    onOpenInfo = { showInfoDialog = true },
+                    onOpenArtist = onOpenArtist,
+                    onSwitchReaderMode = onSwitchToNativeViewer?.let { fn -> { fn(currentPage) } },
+                    onCopyLink = {
+                        clipboard.setText(AnnotatedString(pixivUrl))
+                        onShowMessage("已复制作品链接")
+                    },
+                    onOpenInBrowser = { runCatching { uriHandler.openUri(pixivUrl) } },
+                    onOpenMute = { showMuteDialog = true },
+                    onCloseReader = onClose
+                )
+            )
         }
 
         if (showThumbsDialog) {
