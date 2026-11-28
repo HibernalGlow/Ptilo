@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import org.jetbrains.compose.resources.DrawableResource
 import org.ptilo.core.contracts.IllustSummaryDto
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.archive_filled
@@ -63,6 +64,8 @@ fun ProvidePtiloContextMenuContributors(
 sealed interface PtiloMenuSceneContext {
     val menuKey: String
     val headerTitle: String
+    val headerSubtitle: String? get() = null
+    val headerIcon: DrawableResource? get() = null
     val extraItems: List<PtiloContextMenuItem>
 
     /** 瀑布流 / 信息流作品卡片上下文 */
@@ -88,6 +91,11 @@ sealed interface PtiloMenuSceneContext {
     ) : PtiloMenuSceneContext {
         override val menuKey: String = MENU_KEY_FEED_ILLUST
         override val headerTitle: String = illust.title.ifBlank { "作品 #${illust.id}" }
+        override val headerSubtitle: String? = listOfNotNull(
+            illust.authorName.takeIf { it.isNotBlank() },
+            "收藏 ${illust.totalBookmarks}"
+        ).joinToString(" · ").ifBlank { null }
+        override val headerIcon: DrawableResource = Res.drawable.grid_view
     }
 
     /** 图片阅读器上下文（同时覆盖 ComicReaderV3 与 Native PtiloImageViewer） */
@@ -125,6 +133,8 @@ sealed interface PtiloMenuSceneContext {
         override val headerTitle: String =
             if (pageCount > 1) "${illust.title.ifBlank { "#${illust.id}" }} · ${pageIndex + 1}/$pageCount"
             else illust.title.ifBlank { "作品 #${illust.id}" }
+        override val headerSubtitle: String? = illust.authorName.takeIf { it.isNotBlank() } ?: "图片阅读器"
+        override val headerIcon: DrawableResource = Res.drawable.style
     }
 
     /** 作品详情页上下文（SpatialAdaptiveInspector 等详情宿主） */
@@ -155,6 +165,8 @@ sealed interface PtiloMenuSceneContext {
     ) : PtiloMenuSceneContext {
         override val menuKey: String = MENU_KEY_ARTWORK_DETAIL
         override val headerTitle: String = illust.title.ifBlank { "作品 #${illust.id}" }
+        override val headerSubtitle: String? = illust.authorName.takeIf { it.isNotBlank() }
+        override val headerIcon: DrawableResource = Res.drawable.info
     }
 
     /** 通用扩展场景：任意业务模块可零样板复用同一菜单体系 */
@@ -601,6 +613,8 @@ fun PtiloSceneContextMenuHost(
         state = state,
         items = items,
         headerTitle = context.headerTitle,
+        headerSubtitle = context.headerSubtitle,
+        headerIcon = context.headerIcon,
         modifier = modifier,
         onDismissRequest = onDismissRequest
     )

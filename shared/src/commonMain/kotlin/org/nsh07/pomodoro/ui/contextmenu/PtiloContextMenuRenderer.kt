@@ -1,6 +1,7 @@
 package org.nsh07.pomodoro.ui.contextmenu
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -31,7 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.resolveMenuItemShape
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.check
@@ -46,15 +50,18 @@ import tomato.shared.generated.resources.edit
  * 4. 支持子菜单多级在容器内部「原地垂直展开与箭头同步旋转」，高度平滑形变；
  * 5. 提供防误触的独立「编辑与排序模式」，支持项的上移/下移/拖拽重排与 Pin 位置切换。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PtiloContextMenuContainer(
     state: PtiloContextMenuState,
     items: List<PtiloContextMenuItem>,
     modifier: Modifier = Modifier,
     headerTitle: String? = null,
-    minWidth: Dp = 230.dp,
-    maxWidth: Dp = 340.dp,
-    maxHeight: Dp = 560.dp,
+    headerSubtitle: String? = null,
+    headerIcon: DrawableResource? = null,
+    minWidth: Dp = 220.dp,
+    maxWidth: Dp = 296.dp,
+    maxHeight: Dp = Dp.Unspecified,
     onDismissRequest: () -> Unit = { state.dismiss() }
 ) {
     if (!state.isExpanded) return
@@ -63,9 +70,10 @@ fun PtiloContextMenuContainer(
         mutableStateOf(PtiloMenuPlacementDecision(isPoppingUpward = false, isAligningToLeft = false))
     }
 
-    val positioner = remember(state.anchorOffset) {
+    val positioner = remember(state.anchorOffset, state.anchorAvoidRect) {
         PtiloAdaptivePopupPositioner(
             pressOffset = state.anchorOffset,
+            avoidRect = state.anchorAvoidRect,
             onPlacementDecided = { placement = it }
         )
     }
@@ -73,7 +81,7 @@ fun PtiloContextMenuContainer(
     val transformOrigin = remember(placement) {
         TransformOrigin(
             pivotFractionX = if (placement.isAligningToLeft) 1.0f else 0.0f,
-            pivotFractionY = if (placement.isPoppingUpward) 1.0f else 0.0f
+            pivotFractionY = if (placement.isPoppingUpward) 0.85f else 0.15f
         )
     }
 
@@ -82,83 +90,83 @@ fun PtiloContextMenuContainer(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     ) {
-        var visible by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { visible = true }
+        val visibleState = remember(state.anchorOffset, state.anchorAvoidRect) {
+            MutableTransitionState(false).apply { targetState = true }
+        }
 
         AnimatedVisibility(
-            visible = visible,
+            visibleState = visibleState,
             enter = fadeIn(motionScheme.fastEffectsSpec()) +
-                scaleIn(motionScheme.defaultSpatialSpec(), transformOrigin = transformOrigin),
+                scaleIn(
+                    animationSpec = motionScheme.fastSpatialSpec(),
+                    initialScale = 0.92f,
+                    transformOrigin = transformOrigin
+                ) +
+                slideInHorizontally(animationSpec = motionScheme.fastSpatialSpec()) {
+                    if (placement.isAligningToLeft) 14 else -14
+                },
             exit = fadeOut(motionScheme.fastEffectsSpec()) +
-                scaleOut(motionScheme.fastSpatialSpec(), transformOrigin = transformOrigin)
+                scaleOut(
+                    animationSpec = motionScheme.fastEffectsSpec(),
+                    targetScale = 0.96f,
+                    transformOrigin = transformOrigin
+                )
         ) {
-            Surface(
-                shape = shapes.largeIncreased,
-                color = colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
-                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.38f)),
+            val (topItems, normalItems, bottomItems) = state.resolveStructuredItems(items)
+            val sections = buildList {
+                if (topItems.isNotEmpty()) add(Triple("已固定置顶", PinLocation.TOP, topItems))
+                if (normalItems.isNotEmpty()) {
+                    val label = if (topItems.isNotEmpty() || bottomItems.isNotEmpty()) "常规操作" else null
+                    add(Triple(label, PinLocation.NONE, normalItems))
+                }
+                if (bottomItems.isNotEmpty()) add(Triple("已固定置底", PinLocation.BOTTOM, bottomItems))
+            }
+
+            Column(
                 modifier = modifier
                     .widthIn(min = minWidth, max = maxWidth)
-                    .heightIn(max = maxHeight)
+                    .then(if (maxHeight != Dp.Unspecified) Modifier.heightIn(max = maxHeight) else Modifier.wrapContentHeight())
+                    .verticalScroll(rememberScrollState())
+                    .animateContentSize(animationSpec = motionScheme.fastSpatialSpec())
             ) {
-                val (topItems, normalItems, bottomItems) = state.resolveStructuredItems(items)
+                // --- 独立悬浮头部胶囊（与标签 PtiloExpressiveMenuHeader 风格完全一致） ---
+                ContextMenuTopToolbar(
+                    headerTitle = headerTitle,
+                    headerSubtitle = headerSubtitle,
+                    headerIcon = headerIcon,
+                    isEditMode = state.isEditMode,
+                    onToggleEditMode = { state.isEditMode = !state.isEditMode },
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
 
-                Column(
-                    modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp, vertical = 8.dp)
-                        .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())
-                ) {
-                    // --- 顶部标题与编辑模式入口栏 ---
-                    ContextMenuTopToolbar(
-                        headerTitle = headerTitle,
-                        isEditMode = state.isEditMode,
-                        onToggleEditMode = { state.isEditMode = !state.isEditMode }
-                    )
-
-                    // --- 1. 顶部 Pin 区域 ---
-                    if (topItems.isNotEmpty()) {
-                        ContextMenuSectionBlock(
-                            sectionLabel = "已固定置顶",
-                            items = topItems,
-                            state = state,
-                            location = PinLocation.TOP,
-                            depth = 0
-                        )
-                    }
-
-                    // --- 2. 普通项区域 ---
-                    if (normalItems.isNotEmpty()) {
-                        if (topItems.isNotEmpty()) {
-                            HorizontalDivider(
-                                color = colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                // --- 分段独立的 M3E DropdownMenuGroup 卡片 ---
+                sections.forEachIndexed { groupIndex, (label, location, groupItems) ->
+                    val groupShape = MenuDefaults.groupShape(groupIndex, sections.size)
+                    DropdownMenuGroup(shapes = groupShape) {
+                        if (!label.isNullOrBlank()) {
+                            Text(
+                                text = label,
+                                style = typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             )
                         }
-                        ContextMenuSectionBlock(
-                            sectionLabel = if (topItems.isNotEmpty() || bottomItems.isNotEmpty()) "常规操作" else null,
-                            items = normalItems,
-                            state = state,
-                            location = PinLocation.NONE,
-                            depth = 0
-                        )
-                    }
-
-                    // --- 3. 底部 Pin 区域 ---
-                    if (bottomItems.isNotEmpty()) {
-                        if (topItems.isNotEmpty() || normalItems.isNotEmpty()) {
-                            HorizontalDivider(
-                                color = colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                        val itemIds = remember(groupItems) { groupItems.map { it.id } }
+                        groupItems.forEachIndexed { index, item ->
+                            ContextMenuItemView(
+                                item = item,
+                                state = state,
+                                location = location,
+                                itemIndex = index,
+                                totalCount = groupItems.size,
+                                currentIds = itemIds,
+                                depth = 0,
+                                itemShape = resolveMenuItemShape(index, groupItems.size)
                             )
                         }
-                        ContextMenuSectionBlock(
-                            sectionLabel = "已固定置底",
-                            items = bottomItems,
-                            state = state,
-                            location = PinLocation.BOTTOM,
-                            depth = 0
-                        )
+                    }
+                    if (groupIndex < sections.lastIndex) {
+                        Spacer(Modifier.height(MenuDefaults.GroupSpacing))
                     }
                 }
             }
@@ -167,102 +175,92 @@ fun PtiloContextMenuContainer(
 }
 
 /**
- * 顶部标题与编辑模式切换工具条
+ * 顶部悬浮头部胶囊（对齐 PtiloExpressiveMenuHeader）+ 编辑排序切换
  */
 @Composable
 private fun ContextMenuTopToolbar(
     headerTitle: String?,
+    headerSubtitle: String?,
+    headerIcon: DrawableResource?,
     isEditMode: Boolean,
-    onToggleEditMode: () -> Unit
+    onToggleEditMode: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     if (headerTitle.isNullOrBlank() && !isEditMode) return
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+    Surface(
+        shape = shapes.large,
+        color = colorScheme.surfaceContainerHighest.copy(alpha = 0.95f),
+        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = modifier.fillMaxWidth()
     ) {
-        if (!headerTitle.isNullOrBlank()) {
-            Text(
-                text = if (isEditMode) "自定义排序与固定" else headerTitle,
-                style = typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = if (isEditMode) colorScheme.primary else colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-        } else {
-            Text(
-                text = "自定义排序与固定",
-                style = typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = colorScheme.primary
-            )
-        }
-
-        Surface(
-            shape = CircleShape,
-            color = if (isEditMode) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest,
-            modifier = Modifier.clip(CircleShape).clickable(onClick = onToggleEditMode)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Icon(
-                    painter = painterResource(if (isEditMode) Res.drawable.check else Res.drawable.edit),
-                    contentDescription = if (isEditMode) "完成编辑" else "自定义排序",
-                    tint = if (isEditMode) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = if (isEditMode) "完成" else "排序",
-                    style = typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
-                    color = if (isEditMode) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant
-                )
+            if (headerIcon != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.primaryContainer.copy(alpha = 0.75f),
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(headerIcon),
+                            contentDescription = null,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
             }
-        }
-    }
-}
 
-/**
- * 单个区域块渲染（支持独立重排与编辑操作）
- */
-@Composable
-private fun ContextMenuSectionBlock(
-    sectionLabel: String?,
-    items: List<PtiloContextMenuItem>,
-    state: PtiloContextMenuState,
-    location: PinLocation,
-    depth: Int
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        if (!sectionLabel.isNullOrBlank()) {
-            Text(
-                text = sectionLabel,
-                style = typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
-                color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-            )
-        }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = if (isEditMode) "自定义排序与固定" else headerTitle.orEmpty(),
+                    style = typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (isEditMode) colorScheme.primary else colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!headerSubtitle.isNullOrBlank() && !isEditMode) {
+                    Text(
+                        text = headerSubtitle,
+                        style = typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
 
-        val itemIds = remember(items) { items.map { it.id } }
-
-        items.forEachIndexed { index, item ->
-            ContextMenuItemView(
-                item = item,
-                state = state,
-                location = location,
-                itemIndex = index,
-                totalCount = items.size,
-                currentIds = itemIds,
-                depth = depth
-            )
+            Surface(
+                shape = CircleShape,
+                color = if (isEditMode) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh,
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onToggleEditMode)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(if (isEditMode) Res.drawable.check else Res.drawable.edit),
+                        contentDescription = if (isEditMode) "完成编辑" else "自定义排序",
+                        tint = if (isEditMode) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = if (isEditMode) "完成" else "排序",
+                        style = typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                        color = if (isEditMode) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }
@@ -279,7 +277,8 @@ private fun ContextMenuItemView(
     itemIndex: Int,
     totalCount: Int,
     currentIds: List<String>,
-    depth: Int
+    depth: Int,
+    itemShape: Shape = RoundedCornerShape(12.dp)
 ) {
     val isExpanded = state.isItemExpanded(item.id)
     val isSelected = state.isSelected(item)
@@ -316,7 +315,7 @@ private fun ContextMenuItemView(
         else -> colorScheme.onSurfaceVariant
     }
 
-    val rowShape = RoundedCornerShape(12.dp)
+    val rowShape = itemShape
 
     Column(
         modifier = Modifier
@@ -360,8 +359,8 @@ private fun ContextMenuItemView(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 // 1. 前缀图标 / 状态标记
                 Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
@@ -378,7 +377,7 @@ private fun ContextMenuItemView(
                                 painter = painterResource(Res.drawable.check),
                                 contentDescription = "已选择",
                                 tint = colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                         item.iconContent != null -> {
@@ -389,7 +388,7 @@ private fun ContextMenuItemView(
                                 painter = painterResource(item.icon),
                                 contentDescription = null,
                                 tint = iconColor,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
