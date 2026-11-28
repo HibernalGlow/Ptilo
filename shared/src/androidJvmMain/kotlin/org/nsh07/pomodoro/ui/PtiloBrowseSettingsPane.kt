@@ -1,35 +1,66 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
-import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
-import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
+import org.nsh07.pomodoro.data.TopicShape
+import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
+import org.nsh07.pomodoro.ui.theme.CustomColors.detailPaneTopBarColors
+import org.nsh07.pomodoro.ui.theme.LocalAppFonts
+import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.PANE_MAX_WIDTH
 import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.FeedProgressRepository
 import org.ptilo.core.domain.FeedProgressResumeMode
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.bolt
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.clear
@@ -40,6 +71,22 @@ import tomato.shared.generated.resources.grid_view
 import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.restore
 import tomato.shared.generated.resources.search
+
+private enum class BrowseSettingsPage(val label: String) {
+    HISTORY_STAR("足迹与收藏"),
+    FILTER_STAR("已收藏过滤"),
+    NOVEL_COMMENT("小说与评论"),
+    PROGRESS("进度记忆")
+}
+
+private data class BrowseToggleSpec(
+    val title: String,
+    val subtitle: String,
+    val icon: DrawableResource,
+    val shape: TopicShape,
+    val checked: Boolean,
+    val onCheckedChange: (Boolean) -> Unit
+)
 
 @Composable
 internal fun QuickReviewSettingsDetailPane(
@@ -60,26 +107,26 @@ internal fun QuickReviewSettingsDetailPane(
         )
     }
 
-    var layout by androidx.compose.runtime.saveable.rememberSaveable(saved) {
-        androidx.compose.runtime.mutableStateOf(saved?.layout ?: org.nsh07.pomodoro.ui.quickreview.QuickReviewLayout.GRID)
+    var layout by rememberSaveable(saved) {
+        mutableStateOf(saved?.layout ?: org.nsh07.pomodoro.ui.quickreview.QuickReviewLayout.GRID)
     }
-    var source by androidx.compose.runtime.saveable.rememberSaveable(saved) {
-        androidx.compose.runtime.mutableStateOf(saved?.source ?: org.nsh07.pomodoro.ui.quickreview.QuickReviewSource.FOLLOWING)
+    var source by rememberSaveable(saved) {
+        mutableStateOf(saved?.source ?: org.nsh07.pomodoro.ui.quickreview.QuickReviewSource.FOLLOWING)
     }
-    var size by androidx.compose.runtime.saveable.rememberSaveable(saved) {
-        androidx.compose.runtime.mutableStateOf(saved?.batchSize?.takeIf { it > 0 }?.toString().orEmpty())
+    var size by rememberSaveable(saved) {
+        mutableStateOf(saved?.batchSize?.takeIf { it > 0 }?.toString().orEmpty())
     }
-    var filterRead by androidx.compose.runtime.saveable.rememberSaveable(saved) {
-        androidx.compose.runtime.mutableStateOf(saved?.filterRead ?: true)
+    var filterRead by rememberSaveable(saved) {
+        mutableStateOf(saved?.filterRead ?: true)
     }
-    var includePartial by androidx.compose.runtime.saveable.rememberSaveable(saved) {
-        androidx.compose.runtime.mutableStateOf(saved?.includePartialImages ?: true)
+    var includePartial by rememberSaveable(saved) {
+        mutableStateOf(saved?.includePartialImages ?: true)
     }
-    var media by androidx.compose.runtime.saveable.rememberSaveable(saved) {
-        androidx.compose.runtime.mutableStateOf(saved?.media ?: org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia.ILLUSTRATIONS)
+    var media by rememberSaveable(saved) {
+        mutableStateOf(saved?.media ?: org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia.ILLUSTRATIONS)
     }
-    var openDetailOnTap by androidx.compose.runtime.saveable.rememberSaveable(saved) {
-        androidx.compose.runtime.mutableStateOf(saved?.openDetailOnImageTap ?: true)
+    var openDetailOnTap by rememberSaveable(saved) {
+        mutableStateOf(saved?.openDetailOnImageTap ?: true)
     }
     val parsed = org.nsh07.pomodoro.ui.quickreview.parseReviewSize(size)
     val next = parsed?.let {
@@ -97,7 +144,6 @@ internal fun QuickReviewSettingsDetailPane(
         onBack = onBack
     ) {
         if (saved != null) {
-            // 0
             item(key = "qr-layout-behavior") {
                 org.nsh07.pomodoro.ui.quickreview.QuickReviewLayoutAndBehaviorSection(
                     feedLayout = FeedLayoutDestination.QUICK_REVIEW.mode(settings),
@@ -115,9 +161,7 @@ internal fun QuickReviewSettingsDetailPane(
                     busy = controller.busy
                 )
             }
-            // 1
             item(key = "qr-spacer-1") { Spacer(Modifier.height(12.dp)) }
-            // 2
             item(key = "qr-source-filter") {
                 org.nsh07.pomodoro.ui.quickreview.QuickReviewSourceAndFilterSection(
                     hasAccount = controller.hasAccount,
@@ -132,9 +176,7 @@ internal fun QuickReviewSettingsDetailPane(
                     busy = controller.busy
                 )
             }
-            // 3
             item(key = "qr-spacer-2") { Spacer(Modifier.height(12.dp)) }
-            // 4
             item(key = "qr-batch-size") {
                 org.nsh07.pomodoro.ui.quickreview.QuickReviewBatchSizeSection(
                     size = size,
@@ -146,9 +188,7 @@ internal fun QuickReviewSettingsDetailPane(
                     busy = controller.busy
                 )
             }
-            // 5
             item(key = "qr-spacer-3") { Spacer(Modifier.height(12.dp)) }
-            // 6
             item(key = "qr-reset") {
                 org.nsh07.pomodoro.ui.quickreview.QuickReviewResetSection(
                     hasBatch = controller.hasBatch,
@@ -163,7 +203,7 @@ internal fun QuickReviewSettingsDetailPane(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                     Text(controller.error, color = colorScheme.error, style = typography.bodyMedium)
                     if (saved == null) {
-                        androidx.compose.material3.TextButton(onClick = controller.retry) { Text("重试") }
+                        TextButton(onClick = controller.retry) { Text("重试") }
                     }
                 }
             }
@@ -171,6 +211,7 @@ internal fun QuickReviewSettingsDetailPane(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun BrowseSettingsDetailPane(
     settings: PtiloSettings,
@@ -179,307 +220,389 @@ internal fun BrowseSettingsDetailPane(
     initialJumpItemIndex: Int? = null,
     onUpdateSettings: (PtiloSettings) -> Unit
 ) {
-    val jumpSections = remember {
-        listOf(
-            SettingJumpSection("足迹、收藏与关注", 0, Res.drawable.favorite),
-            SettingJumpSection("已收藏作品过滤", 8, Res.drawable.grid_view),
-            SettingJumpSection("小说与评论过滤", 14, Res.drawable.gavel),
-            SettingJumpSection("进度记忆", 18, Res.drawable.restore)
-        )
-    }
+    val scope = rememberCoroutineScope()
     val progressRepository = koinInject<FeedProgressRepository>()
     val accountRepository = koinInject<AccountRepository>()
-    val scope = rememberCoroutineScope()
-    var clearMessage by remember { androidx.compose.runtime.mutableStateOf("") }
-    DetailPaneScaffold(
-        title = "浏览与过滤",
-        subtitle = "足迹历史、私密收藏与关注、已收藏过滤、小说字数与评论过滤",
-        bottomPadding = bottomPadding,
-        sections = jumpSections,
-        initialJumpItemIndex = initialJumpItemIndex,
-        onBack = onBack
+    var clearMessage by remember { mutableStateOf("") }
+    val pagerState = rememberPagerState(pageCount = { BrowseSettingsPage.entries.size })
+
+    LaunchedEffect(initialJumpItemIndex) {
+        val targetPage = when {
+            initialJumpItemIndex == null -> return@LaunchedEffect
+            initialJumpItemIndex >= 18 -> 3
+            initialJumpItemIndex >= 14 -> 2
+            initialJumpItemIndex >= 8 -> 1
+            else -> 0
+        }
+        pagerState.animateScrollToPage(targetPage)
+    }
+
+    val activeFilterCount = listOf(
+        settings.filterRankBookmarked,
+        settings.filterRecmdBookmarked,
+        settings.searchFilterBookmarked,
+        settings.filterComment
+    ).count { it }
+
+    Box(contentAlignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text("浏览与过滤", fontFamily = LocalAppFonts.current.topBarTitle)
+                    },
+                    navigationIcon = {
+                        if (onBack != null) {
+                            PtiloDisableSelection {
+                                FilledTonalIconButton(
+                                    onClick = onBack,
+                                    shapes = IconButtonDefaults.shapes(),
+                                    modifier = Modifier.padding(start = 8.dp)
+                                ) {
+                                    Icon(painterResource(Res.drawable.arrow_back), contentDescription = "返回")
+                                }
+                            }
+                        }
+                    },
+                    colors = detailPaneTopBarColors
+                )
+            },
+            containerColor = detailPaneTopBarColors.containerColor,
+            modifier = Modifier.widthIn(max = PANE_MAX_WIDTH).fillMaxSize()
+        ) { innerPadding ->
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = innerPadding.calculateTopPadding())
+                    .padding(horizontal = 16.dp)
+            ) {
+                BrowseStatusSummaryStage(
+                    settings = settings,
+                    activeFilterCount = activeFilterCount
+                )
+
+                PtiloDisableSelection {
+                    PtiloConnectedTabGroup(
+                        items = BrowseSettingsPage.entries,
+                        selectedItem = BrowseSettingsPage.entries[pagerState.currentPage],
+                        label = { it.label },
+                        onSelect = { target ->
+                            scope.launch { pagerState.animateScrollToPage(target.ordinal) }
+                        },
+                        fillWidth = true,
+                        compact = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) { pageIndex ->
+                    when (BrowseSettingsPage.entries[pageIndex]) {
+                        BrowseSettingsPage.HISTORY_STAR -> BrowseToggleGridPage(
+                            specs = listOf(
+                                BrowseToggleSpec("记录足迹", "查看作品保存历史", Res.drawable.restore, TopicShape.ARCH, settings.saveViewHistory) {
+                                    onUpdateSettings(settings.copy(history = settings.history.copy(saveViewHistory = it)))
+                                },
+                                BrowseToggleSpec("收藏插入相关推荐", "推荐流自动插入关联", Res.drawable.bolt, TopicShape.SUNNY, settings.showRelatedWhenStar) {
+                                    onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(showRelatedWhenStar = it)))
+                                },
+                                BrowseToggleSpec("默认私密收藏", "新收藏默认私密", Res.drawable.favorite, TopicShape.FLOWER, settings.privateStar) {
+                                    onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(privateStar = it)))
+                                },
+                                BrowseToggleSpec("允许取消收藏", "再点一次取消收藏", Res.drawable.clear, TopicShape.COOKIE_7_SIDED, settings.deleteStarIllust) {
+                                    onUpdateSettings(settings.copy(browsing = settings.browsing.copy(deleteStarIllust = it)))
+                                },
+                                BrowseToggleSpec("收藏后自动关注", "收藏时顺便关注画师", Res.drawable.check, TopicShape.CLOVER_4_LEAF, settings.autoFollowAfterStar) {
+                                    onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(autoFollowAfterStar = it)))
+                                },
+                                BrowseToggleSpec("默认私密关注", "新关注默认私密", Res.drawable.contrast, TopicShape.COOKIE_9_SIDED, settings.privateFollow) {
+                                    onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(privateFollow = it)))
+                                }
+                            ),
+                            bottomPadding = bottomPadding
+                        )
+
+                        BrowseSettingsPage.FILTER_STAR -> BrowseToggleGridPage(
+                            specs = listOf(
+                                BrowseToggleSpec("榜单过滤已收藏", "日榜/周榜/月榜跳过", Res.drawable.grid_view, TopicShape.COOKIE_9_SIDED, settings.filterRankBookmarked) {
+                                    onUpdateSettings(settings.copy(browsing = settings.browsing.copy(filterRankBookmarked = it)))
+                                },
+                                BrowseToggleSpec("推荐流过滤已收藏", "发现页跳过已收藏", Res.drawable.bolt, TopicShape.SOFT_BURST, settings.filterRecmdBookmarked) {
+                                    onUpdateSettings(settings.copy(browsing = settings.browsing.copy(filterRecmdBookmarked = it)))
+                                },
+                                BrowseToggleSpec("搜索过滤已收藏", "检索结果跳过已收藏", Res.drawable.search, TopicShape.CLOVER_4_LEAF, settings.searchFilterBookmarked) {
+                                    onUpdateSettings(settings.copy(browsing = settings.browsing.copy(searchFilterBookmarked = it)))
+                                },
+                                BrowseToggleSpec("推荐页自动加载", "触底自动拉取下一页", Res.drawable.refresh, TopicShape.SUNNY, settings.autoLoadMoreRecommendations) {
+                                    onUpdateSettings(settings.copy(browsing = settings.browsing.copy(autoLoadMoreRecommendations = it)))
+                                }
+                            ),
+                            bottomPadding = bottomPadding
+                        )
+
+                        BrowseSettingsPage.NOVEL_COMMENT -> NovelAndCommentFilterPage(
+                            settings = settings,
+                            bottomPadding = bottomPadding,
+                            onUpdateSettings = onUpdateSettings
+                        )
+
+                        BrowseSettingsPage.PROGRESS -> FeedProgressMemoryPage(
+                            settings = settings,
+                            clearMessage = clearMessage,
+                            bottomPadding = bottomPadding,
+                            onUpdateSettings = onUpdateSettings,
+                            onClearProgress = {
+                                scope.launch {
+                                    val uid = accountRepository.getActiveAccount()?.userId ?: 0L
+                                    progressRepository.clearAllCheckpoints(uid)
+                                    clearMessage = "已清除所有流派浏览进度"
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowseStatusSummaryStage(
+    settings: PtiloSettings,
+    activeFilterCount: Int
+) {
+    val resumeLabel = when (settings.feedProgressResumeMode) {
+        FeedProgressResumeMode.BANNER -> "胶囊提示"
+        FeedProgressResumeMode.AUTO -> "自动滚动"
+        FeedProgressResumeMode.MANUAL -> "仅手动"
+    }
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        // 0: 第 1 组：浏览足迹、收藏与关注偏好
-        item {
-            Text(
-                text = "足迹、收藏与关注",
-                style = typography.titleMediumEmphasized,
-                color = colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-            )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(12.dp)
+        ) {
+            Surface(shape = CircleShape, color = colorScheme.primaryContainer) {
+                Text(
+                    text = if (activeFilterCount > 0) "过滤已开 $activeFilterCount 项" else "未开启过滤",
+                    style = typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+            Surface(shape = CircleShape, color = colorScheme.secondaryContainer) {
+                Text(
+                    text = if (settings.saveViewHistory) "足迹开" else "足迹关",
+                    style = typography.labelSmall,
+                    color = colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                )
+            }
+            Surface(shape = CircleShape, color = colorScheme.tertiaryContainer) {
+                Text(
+                    text = if (settings.rememberFeedProgress) "进度 · $resumeLabel" else "进度记忆关",
+                    style = typography.labelSmall,
+                    color = colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                )
+            }
         }
-        // 1
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.saveViewHistory,
-                icon = Res.drawable.restore,
-                title = "记录足迹",
-                description = "查看作品时保存到历史足迹",
-                index = 0, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(history = settings.history.copy(saveViewHistory = it))) }
-            )
-        }
-        // 2
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.showRelatedWhenStar,
-                icon = Res.drawable.bolt,
-                title = "收藏后自动插入相关推荐",
-                description = "在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方并同步更新推荐历史",
-                index = 1, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(showRelatedWhenStar = it))) }
-            )
-        }
-        // 3
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.privateStar,
-                icon = Res.drawable.favorite,
-                title = "默认私密收藏",
-                description = "添加收藏时默认使用私密收藏模式",
-                index = 2, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(privateStar = it))) }
-            )
-        }
-        // 4
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.deleteStarIllust,
-                icon = Res.drawable.clear,
-                title = "允许取消收藏",
-                description = "再次点击已收藏按钮时取消收藏",
-                index = 3, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(deleteStarIllust = it))) }
-            )
-        }
-        // 5
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.autoFollowAfterStar,
-                icon = Res.drawable.check,
-                title = "收藏后自动关注",
-                description = "收藏画作后自动关注该作者",
-                index = 4, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(autoFollowAfterStar = it))) }
-            )
-        }
-        // 6
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.privateFollow,
-                icon = Res.drawable.contrast,
-                title = "默认私密关注",
-                description = "关注画师时默认使用私密关注模式",
-                index = 5, count = 6,
-                onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(privateFollow = it))) }
-            )
-        }
+    }
+}
 
-        // 7
-        item { Spacer(Modifier.height(14.dp)) }
+@Composable
+private fun BrowseToggleGridPage(
+    specs: List<BrowseToggleSpec>,
+    bottomPadding: Dp
+) {
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        specs.chunked(2).forEachIndexed { rowIdx, pair ->
+            item(key = "browse-toggle-row-$rowIdx") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    pair.forEach { spec ->
+                        ExpressiveBentoToggleCard(
+                            checked = spec.checked,
+                            icon = spec.icon,
+                            title = spec.title,
+                            subtitle = spec.subtitle,
+                            badgeShape = spec.shape,
+                            onCheckedChange = spec.onCheckedChange,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
 
-        // 8: 第 2 组：已收藏过滤
-        item {
-            Text(
-                text = "已收藏作品过滤",
-                style = typography.titleMediumEmphasized,
-                color = colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-            )
-        }
-        // 9
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.filterRankBookmarked,
-                icon = Res.drawable.grid_view,
-                title = "榜单过滤已收藏",
-                description = "在日榜/周榜/月榜中自动过滤已收藏的作品",
-                index = 0, count = 4,
-                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(filterRankBookmarked = it))) }
-            )
-        }
-        // 10
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.filterRecmdBookmarked,
-                icon = Res.drawable.bolt,
-                title = "推荐流过滤已收藏",
-                description = "在首页发现推荐流中自动过滤已收藏的作品",
-                index = 1, count = 4,
-                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(filterRecmdBookmarked = it))) }
-            )
-        }
-        // 11
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.searchFilterBookmarked,
-                icon = Res.drawable.search,
-                title = "搜索过滤已收藏",
-                description = "在搜索结果中自动过滤已收藏的作品",
-                index = 2, count = 4,
-                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(searchFilterBookmarked = it))) }
-            )
-        }
-        // 12
-        item {
-            ExpressiveSwitchItem(
-                checked = settings.autoLoadMoreRecommendations,
-                icon = Res.drawable.refresh,
-                title = "推荐页自动向下加载",
-                description = "滚动接近推荐列表底部时自动加载下一页，并同步更新当前推荐历史批次",
-                index = 3, count = 4,
-                onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(autoLoadMoreRecommendations = it))) }
-            )
-        }
-
-        // 13
-        item { Spacer(Modifier.height(14.dp)) }
-
-        // 14: 第 3 组：评论过滤与小说长度过滤
-        item {
-            Text(
-                text = "小说与评论过滤",
-                style = typography.titleMediumEmphasized,
-                color = colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-            )
-        }
-        // 15
-        item {
+@Composable
+private fun NovelAndCommentFilterPage(
+    settings: PtiloSettings,
+    bottomPadding: Dp,
+    onUpdateSettings: (PtiloSettings) -> Unit
+) {
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item(key = "comment-spam-switch") {
             ExpressiveSwitchItem(
                 checked = settings.filterComment,
                 icon = Res.drawable.gavel,
                 title = "过滤垃圾评论",
                 description = "自动拦截纯表情、滥发与广告引流评论",
-                index = 0, count = 2,
+                index = 0,
+                count = 1,
                 onCheckedChange = { onUpdateSettings(settings.copy(bookmarks = settings.bookmarks.copy(filterComment = it))) }
             )
         }
-        // 16
-        item {
-            SegmentedListItem(
-                onClick = {},
-                colors = listItemColors,
-                shapes = segmentedListItemShapes(1, 2),
-                content = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                        Text("小说过滤规则（0 或留空表示不限）", style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
-                                value = if (settings.novelFilterMinTextLength <= 0) "" else settings.novelFilterMinTextLength.toString(),
-                                onValueChange = { onUpdateSettings(settings.copy(
-                                    novelReader = settings.novelReader.copy(
-                                        novelFilterMinTextLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0,
-                                    ),
-                                )) },
-                                label = { Text("最小字数") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = if (settings.novelFilterMaxTextLength <= 0) "" else settings.novelFilterMaxTextLength.toString(),
-                                onValueChange = { onUpdateSettings(settings.copy(
-                                    novelReader = settings.novelReader.copy(
-                                        novelFilterMaxTextLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0,
-                                    ),
-                                )) },
-                                label = { Text("最大字数") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+        item(key = "novel-filter-rules") {
+            Surface(shape = RoundedCornerShape(24.dp), color = colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                    Text("小说字数与标签广告过滤（0 或留空为不限）", style = typography.labelLarge, color = colorScheme.primary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(
-                            value = if (settings.novelFilterMaxTagNameLength <= 0) "" else settings.novelFilterMaxTagNameLength.toString(),
-                            onValueChange = { onUpdateSettings(settings.copy(
-                                novelReader = settings.novelReader.copy(
-                                    novelFilterMaxTagNameLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0,
-                                ),
-                            )) },
-                            label = { Text("标签最大长度（过滤引流广告）") },
+                            value = if (settings.novelFilterMinTextLength <= 0) "" else settings.novelFilterMinTextLength.toString(),
+                            onValueChange = {
+                                onUpdateSettings(
+                                    settings.copy(
+                                        novelReader = settings.novelReader.copy(
+                                            novelFilterMinTextLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0
+                                        )
+                                    )
+                                )
+                            },
+                            label = { Text("最小字数") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            shape = shapes.large,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = if (settings.novelFilterMaxTextLength <= 0) "" else settings.novelFilterMaxTextLength.toString(),
+                            onValueChange = {
+                                onUpdateSettings(
+                                    settings.copy(
+                                        novelReader = settings.novelReader.copy(
+                                            novelFilterMaxTextLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0
+                                        )
+                                    )
+                                )
+                            },
+                            label = { Text("最大字数") },
+                            singleLine = true,
+                            shape = shapes.large,
+                            modifier = Modifier.weight(1f)
                         )
                     }
+                    OutlinedTextField(
+                        value = if (settings.novelFilterMaxTagNameLength <= 0) "" else settings.novelFilterMaxTagNameLength.toString(),
+                        onValueChange = {
+                            onUpdateSettings(
+                                settings.copy(
+                                    novelReader = settings.novelReader.copy(
+                                        novelFilterMaxTagNameLength = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0
+                                    )
+                                )
+                            )
+                        },
+                        label = { Text("标签最大长度（过滤引流广告）") },
+                        singleLine = true,
+                        shape = shapes.large,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-            )
+            }
         }
+    }
+}
 
-        // 17
-        item { Spacer(Modifier.height(14.dp)) }
-
-        // 18: 第 4 组：进度记忆
-        item {
-            Text(
-                text = "进度记忆",
-                style = typography.titleMediumEmphasized,
-                color = colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-            )
-        }
-        // 19
-        item {
+@Composable
+private fun FeedProgressMemoryPage(
+    settings: PtiloSettings,
+    clearMessage: String,
+    bottomPadding: Dp,
+    onUpdateSettings: (PtiloSettings) -> Unit,
+    onClearProgress: () -> Unit
+) {
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item(key = "progress-remember-switch") {
             ExpressiveSwitchItem(
                 checked = settings.rememberFeedProgress,
                 icon = Res.drawable.restore,
                 title = "记住瀑布流浏览进度",
-                description = "浏览排行榜、推荐流、关注动态与搜索结果时自动记录浏览进度",
-                index = 0, count = 3,
+                description = "浏览排行榜、推荐流、关注动态与搜索结果时自动记录位置断点",
+                index = 0,
+                count = 1,
                 onCheckedChange = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(rememberFeedProgress = it))) }
             )
         }
-        // 20
-        item {
-            SegmentedListItem(
-                onClick = {},
-                colors = listItemColors,
-                shapes = segmentedListItemShapes(1, 3),
-                content = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp).fillMaxWidth()) {
-                        Text("恢复方式", style = typography.bodyMedium)
-                        val choices = listOf(
-                            FeedProgressResumeMode.BANNER to "胶囊提示",
-                            FeedProgressResumeMode.AUTO to "自动滚动",
-                            FeedProgressResumeMode.MANUAL to "仅手动"
-                        )
-                        PtiloConnectedTabGroup(
-                            items = choices,
-                            selectedItem = choices.first { it.first == settings.feedProgressResumeMode },
-                            label = { it.second },
-                            onSelect = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(feedProgressResumeMode = it.first))) }
-                        )
-                    }
+        item(key = "progress-resume-mode") {
+            Surface(shape = RoundedCornerShape(24.dp), color = colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                    Text("进度恢复方式", style = typography.labelLarge, color = colorScheme.primary)
+                    val choices = listOf(
+                        FeedProgressResumeMode.BANNER to "胶囊提示",
+                        FeedProgressResumeMode.AUTO to "自动滚动",
+                        FeedProgressResumeMode.MANUAL to "仅手动"
+                    )
+                    PtiloConnectedTabGroup(
+                        items = choices,
+                        selectedItem = choices.first { it.first == settings.feedProgressResumeMode },
+                        label = { it.second },
+                        onSelect = { onUpdateSettings(settings.copy(browsing = settings.browsing.copy(feedProgressResumeMode = it.first))) },
+                        fillWidth = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-            )
+            }
         }
-        // 21
-        item {
-            SegmentedListItem(
-                onClick = {
-                    scope.launch {
-                        val uid = accountRepository.getActiveAccount()?.userId ?: 0L
-                        progressRepository.clearAllCheckpoints(uid)
-                        clearMessage = "已清除所有流派浏览进度"
+        item(key = "progress-clear-action") {
+            Surface(shape = RoundedCornerShape(24.dp), color = colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(14.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("清除所有浏览进度", style = typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (clearMessage.isNotEmpty()) clearMessage else "清除当前账号所有流派的本地位置书签与最近浏览进度",
+                            style = typography.bodySmall,
+                            color = if (clearMessage.isNotEmpty()) colorScheme.primary else colorScheme.onSurfaceVariant
+                        )
                     }
-                },
-                colors = listItemColors,
-                shapes = segmentedListItemShapes(2, 3),
-                content = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    FilledTonalButton(
+                        onClick = onClearProgress,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colorScheme.errorContainer,
+                            contentColor = colorScheme.onErrorContainer
+                        )
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("清除所有浏览进度", style = typography.bodyMedium, color = colorScheme.error)
-                            Text(
-                                if (clearMessage.isNotEmpty()) clearMessage else "清除当前账号所有流派的本地位置书签与最近浏览进度",
-                                style = typography.bodySmall,
-                                color = if (clearMessage.isNotEmpty()) colorScheme.primary else colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text("清除")
                     }
                 }
-            )
+            }
         }
     }
 }

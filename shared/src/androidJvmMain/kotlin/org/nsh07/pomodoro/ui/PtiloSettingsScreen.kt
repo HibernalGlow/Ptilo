@@ -437,7 +437,8 @@ fun PtiloSettingsScreen(
                         initialJumpItemIndex = pendingJumpIndex,
                         onUpdateSettings = onUpdateSettings,
                         onRunDiagnostics = onRunDiagnostics,
-                        onSubPageActiveChange = { nestedSubPageActive = it }
+                        onSubPageActiveChange = { nestedSubPageActive = it },
+                        onOpenBooruSources = { selectedSection = PtiloSettingSection.BOORU_SOURCES }
                     )
 
                     PtiloSettingSection.THEME -> ThemeSettingsDetailPane(
