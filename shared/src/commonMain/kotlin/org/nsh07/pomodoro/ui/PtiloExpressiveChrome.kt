@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.data.TopicShape
+import org.nsh07.pomodoro.ui.contextmenu.ptiloPreferRightClickMenu
 import org.nsh07.pomodoro.ui.contextmenu.ptiloSecondaryMenuTrigger
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import tomato.shared.generated.resources.Res
@@ -227,7 +228,8 @@ fun PtiloExpressiveIconAction(
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
             tooltip = { PlainTooltip { Text(tooltipText) } },
-            state = tooltipState
+            state = tooltipState,
+            enableUserInput = onLongClick == null || ptiloPreferRightClickMenu
         ) {
             buttonBody()
         }

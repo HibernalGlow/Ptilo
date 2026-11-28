@@ -2,6 +2,7 @@ package org.nsh07.pomodoro.ui.contextmenu
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntRect
 
 /**
  * 上下文菜单集中式统一状态管理：
@@ -19,8 +20,12 @@ class PtiloContextMenuState(
     var isExpanded by mutableStateOf(false)
         private set
 
-    /** 触发长按/右键时的屏幕绝对坐标点 */
+    /** 触发长按/右键时的局部坐标点（相对于菜单宿主容器） */
     var anchorOffset by mutableStateOf(Offset.Zero)
+        private set
+
+    /** 可选避让区域（如被右键的作品卡片外框），菜单将优先贴靠其左右两侧避免遮挡图片 */
+    var anchorAvoidRect by mutableStateOf<IntRect?>(null)
         private set
 
     /** 原地展开的子菜单 ID 集合（支持多级嵌套展开） */
@@ -39,13 +44,15 @@ class PtiloContextMenuState(
     /** 选中态缓存（用于单选/多选项） */
     var selectionMap by mutableStateOf<Map<String, Boolean>>(emptyMap())
 
-    fun show(offset: Offset) {
+    fun show(offset: Offset, avoidRect: IntRect? = null) {
         anchorOffset = offset
+        anchorAvoidRect = avoidRect
         isExpanded = true
     }
 
     fun dismiss() {
         isExpanded = false
+        anchorAvoidRect = null
         // 退出时退出编辑模式，保留折叠状态或根据需要重置
         isEditMode = false
     }

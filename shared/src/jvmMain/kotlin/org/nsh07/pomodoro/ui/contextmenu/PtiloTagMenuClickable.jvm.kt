@@ -15,6 +15,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -57,27 +58,30 @@ internal actual fun Modifier.ptiloTagMenuClickable(
             )
         }
     }
-    val clickable = withMenuShortcuts.clickable(
+    val withSecondaryTrigger = if (onOpenMenu == null) {
+        withMenuShortcuts
+    } else {
+        withMenuShortcuts.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    if (event.type == PointerEventType.Press &&
+                        (event.button == PointerButton.Secondary || event.buttons.isSecondaryPressed) &&
+                        event.changes.any { !it.isConsumed }
+                    ) {
+                        event.changes.forEach { it.consume() }
+                        openMenu?.invoke()
+                    }
+                }
+            }
+        }
+    }
+    return withSecondaryTrigger.clickable(
         interactionSource = interactionSource,
         onClick = onClick,
         onClickLabel = onClickLabel,
         role = role
     )
-    if (onOpenMenu == null) return clickable
-    return clickable.pointerInput(Unit) {
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent()
-                if (event.type == PointerEventType.Press &&
-                    event.button == PointerButton.Secondary &&
-                    event.changes.any { !it.isConsumed }
-                ) {
-                    event.changes.forEach { it.consume() }
-                    openMenu?.invoke()
-                }
-            }
-        }
-    }
 }
 
 internal actual val ptiloPreferRightClickMenu: Boolean = true
@@ -103,7 +107,7 @@ internal actual fun Modifier.ptiloSecondaryMenuTrigger(
                 while (true) {
                     val event = awaitPointerEvent()
                     if (event.type == PointerEventType.Press &&
-                        event.button == PointerButton.Secondary &&
+                        (event.button == PointerButton.Secondary || event.buttons.isSecondaryPressed) &&
                         event.changes.any { !it.isConsumed }
                     ) {
                         event.changes.forEach { it.consume() }
