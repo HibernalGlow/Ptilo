@@ -118,48 +118,12 @@ private fun PtiloPageTabOrderSettings(settings: PtiloSettings, onUpdateSettings:
                         }
                     }
                 }
-                orderedItems.forEachIndexed { idx, itemKey ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "${idx + 1}. ${tabItemDisplayName(groupKey, itemKey, strings)}",
-                            style = typography.bodyMedium
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(
-                                onClick = {
-                                    if (idx > 0) {
-                                        val mutable = orderedItems.toMutableList()
-                                        val tmp = mutable[idx - 1]
-                                        mutable[idx - 1] = mutable[idx]
-                                        mutable[idx] = tmp
-                                        onUpdateSettings(updateTabOrder(settings, groupKey, mutable))
-                                    }
-                                },
-                                enabled = idx > 0,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) { Text("↑") }
-                            TextButton(
-                                onClick = {
-                                    if (idx < orderedItems.lastIndex) {
-                                        val mutable = orderedItems.toMutableList()
-                                        val tmp = mutable[idx + 1]
-                                        mutable[idx + 1] = mutable[idx]
-                                        mutable[idx] = tmp
-                                        onUpdateSettings(updateTabOrder(settings, groupKey, mutable))
-                                    }
-                                },
-                                enabled = idx < orderedItems.lastIndex,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) { Text("↓") }
-                        }
-                    }
-                }
+                PtiloReorderableOrderList(
+                    items = orderedItems,
+                    keyOf = { it },
+                    labelOf = { itemKey -> tabItemDisplayName(groupKey, itemKey, strings) },
+                    onReorder = { next -> onUpdateSettings(updateTabOrder(settings, groupKey, next)) }
+                )
             }
         }
     }

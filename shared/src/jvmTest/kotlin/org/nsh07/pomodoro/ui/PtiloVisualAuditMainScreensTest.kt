@@ -22,7 +22,7 @@ import org.nsh07.pomodoro.ui.quickreview.QuickReviewBatchSnapshot
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewPage
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewPageState
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewSource
-import org.nsh07.pomodoro.ui.quickreview.stack.StackReviewPlaygroundPane
+import org.nsh07.pomodoro.ui.quickreview.stack.StackReviewSettingsPane
 import org.nsh07.pomodoro.ui.stats.PtiloStatisticsPage
 import org.nsh07.pomodoro.ui.workspace.BubbleBarVisualState
 import org.nsh07.pomodoro.ui.workspace.PtiloWorkspaceBubbleBarOverlay
@@ -611,7 +611,7 @@ class PtiloVisualAuditMainScreensTest {
 
             runVisualAuditCapture(viewport, platform, "21_quick_review_stack_lab") {
                 VisualAuditHost(env, viewport) {
-                    StackReviewPlaygroundPane(
+                    StackReviewSettingsPane(
                         settings = env.settings,
                         onUpdateSettings = {},
                         bottomPadding = 24.dp,

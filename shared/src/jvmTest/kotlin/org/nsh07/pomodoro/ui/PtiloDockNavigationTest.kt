@@ -26,15 +26,50 @@ class PtiloDockNavigationTest {
     }
 
     @Test
-    fun hidingStartupEntryClearsItAndRequiredEntriesStayVisible() {
+    fun hidingStartupEntryClearsItAndAllEntriesCanBeHidden() {
         val profile = DockPlatform.MOBILE.defaultProfile().copy(startupTab = "FOLLOWING")
         val edited = profile.withTabVisibility(PtiloTab.FOLLOWING, false)
         assertNull(edited.startupTab)
         assertFalse(edited.showsTab(PtiloTab.FOLLOWING))
-        listOf(PtiloTab.RECOMMEND, PtiloTab.DISCOVER, PtiloTab.ME).forEach { tab ->
-            assertEquals(edited, edited.withTabVisibility(tab, false))
-            assertTrue(edited.copy(hiddenTabs = listOf(tab.name)).showsTab(tab))
+
+        var allHidden = edited
+        PtiloTab.entries.forEach { tab ->
+            allHidden = allHidden.withTabVisibility(tab, false)
+            assertFalse(allHidden.showsTab(tab))
         }
+        assertTrue(allHidden.visibleTabs().isEmpty())
+        assertEquals(allHidden.orderedTabs().first(), allHidden.initialTab())
+    }
+
+    @Test
+    fun dragReorderMovesItemsAcrossMidpointsCleanly() {
+        val initial = listOf(PtiloTab.RECOMMEND, PtiloTab.DISCOVER, PtiloTab.SEARCH, PtiloTab.LIBRARY)
+        val heights = initial.associate { it.name to 100 }
+        val (afterDown, offsetDown, movedDown) = stepDragReorder(
+            items = initial,
+            draggedKey = PtiloTab.RECOMMEND.name,
+            dragOffsetY = 160f,
+            itemHeightsPx = heights,
+            spacingPx = 10f,
+            defaultHeightPx = 100f,
+            keyOf = { it.name }
+        )
+        assertTrue(movedDown)
+        assertEquals(listOf(PtiloTab.DISCOVER, PtiloTab.RECOMMEND, PtiloTab.SEARCH, PtiloTab.LIBRARY), afterDown)
+        assertEquals(50f, offsetDown)
+
+        val (afterUp, offsetUp, movedUp) = stepDragReorder(
+            items = afterDown,
+            draggedKey = PtiloTab.LIBRARY.name,
+            dragOffsetY = -180f,
+            itemHeightsPx = heights,
+            spacingPx = 10f,
+            defaultHeightPx = 100f,
+            keyOf = { it.name }
+        )
+        assertTrue(movedUp)
+        assertEquals(listOf(PtiloTab.DISCOVER, PtiloTab.LIBRARY, PtiloTab.RECOMMEND, PtiloTab.SEARCH), afterUp)
+        assertEquals(40f, offsetUp)
     }
 
     @Test
