@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
@@ -41,10 +43,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.extended.PtiloPixivisionDetailDialog
+import org.nsh07.pomodoro.ui.novelfeed.NovelNavigation
+import org.ptilo.core.application.PixivExtendedUseCases
+import org.ptilo.core.application.PixivUseCases
+import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.UserSummaryDto
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_down
 import tomato.shared.generated.resources.check
+import tomato.shared.generated.resources.clear
 
 /**
  * Material 3 Expressive 风格的搜索模式切换胶囊：
@@ -232,6 +242,111 @@ private fun PtiloSuggestionCapsule(
                 style = typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+internal fun rememberPtiloSearchSmartRouter(
+    pixivUseCases: PixivUseCases?,
+    novelNavigation: NovelNavigation?,
+    onKeywordSearch: (String) -> Unit,
+    onOpenIllust: (IllustSummaryDto) -> Unit,
+    onOpenArtist: (UserSummaryDto) -> Unit
+): PtiloSearchSmartRouter {
+    val safeScope = rememberPtiloSafeScope("search:smart_dispatch", "智能搜索与跳转")
+    val externalOpener = rememberPtiloExternalOpener()
+    return remember(safeScope, pixivUseCases, externalOpener, novelNavigation) {
+        PtiloSearchSmartRouter(
+            scope = safeScope,
+            pixivUseCases = pixivUseCases,
+            onKeywordSearch = onKeywordSearch,
+            onOpenIllust = onOpenIllust,
+            onOpenArtist = onOpenArtist,
+            onOpenExternalUrl = { url ->
+                safeScope.launch {
+                    runCatching { externalOpener.openUrl(url) }
+                }
+            },
+            novelNavigation = novelNavigation
+        )
+    }
+}
+
+@Composable
+internal fun PtiloSearchDispatchFeedbackHost(
+    router: PtiloSearchSmartRouter,
+    modifier: Modifier = Modifier
+) {
+    val resolving = router.resolvingMessage
+    val status = router.statusMessage
+    val visible = resolving != null || status != null
+
+    AnimatedVisibility(visible = visible, modifier = modifier) {
+        val isError = resolving == null && router.isStatusError
+        Surface(
+            shape = CircleShape,
+            color = when {
+                resolving != null -> colorScheme.primaryContainer
+                isError -> colorScheme.errorContainer
+                else -> colorScheme.secondaryContainer
+            },
+            contentColor = when {
+                resolving != null -> colorScheme.onPrimaryContainer
+                isError -> colorScheme.onErrorContainer
+                else -> colorScheme.onSecondaryContainer
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (resolving != null) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
+                Text(
+                    text = resolving ?: status.orEmpty(),
+                    style = typography.labelLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (resolving == null) {
+                    IconButton(
+                        onClick = { router.clearStatus() },
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.clear),
+                            contentDescription = "关闭提示",
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val articleId = router.activePixivisionArticleId
+    if (articleId != null) {
+        val extendedUseCases = remember {
+            ptiloSafeKoinGet<PixivExtendedUseCases>("search:pixivision", "Pixivision 特辑")
+        }
+        if (extendedUseCases != null) {
+            PtiloPixivisionDetailDialog(
+                articleId = articleId,
+                useCases = extendedUseCases,
+                onOpenIllust = { workId ->
+                    router.dismissPixivision()
+                    router.openIllustDirectly(workId)
+                },
+                onDismiss = { router.dismissPixivision() }
             )
         }
     }

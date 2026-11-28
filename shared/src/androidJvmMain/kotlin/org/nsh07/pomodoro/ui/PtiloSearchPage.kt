@@ -3,6 +3,8 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -40,7 +42,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.zIndex
 import org.koin.compose.koinInject
 import org.ptilo.core.application.PixivUseCases
+import org.nsh07.pomodoro.ui.booru.PtiloBooruBrowsePane
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.SourceIds
 import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.*
@@ -145,18 +149,28 @@ internal fun SearchPage(
     var selectedFilterDimension by remember { mutableStateOf<FilterDimension?>(null) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var editingPreset by remember { mutableStateOf<SearchPreset?>(null) }
+    var searchType by rememberSaveable { mutableStateOf(PtiloSearchType.SMART) }
     var searchDraft by remember { mutableStateOf("") }
     val searchChips = remember(query) { chipsFromSearchQuery(query) }
+    val smartSuggestions = remember(searchDraft, query, searchType) {
+        val liveInput = searchDraft.ifBlank { if (searchType != PtiloSearchType.KEYWORD) query else "" }
+        resolveSmartSuggestions(liveInput)
+    }
 
     val resolvedPixivUseCases: PixivUseCases? = pixivUseCases ?: runCatching {
         org.koin.mp.KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<PixivUseCases>()
     }.getOrNull()
     val autocompleteState = rememberPtiloSearchAutocompleteState(resolvedPixivUseCases)
 
-    LaunchedEffect(searchDraft, mode) {
+    LaunchedEffect(searchDraft, mode, searchType) {
+        val draftTrimmed = searchDraft.trim()
+        val allowAutocomplete = (mode == 0 || mode == NOVEL_SEARCH_MODE) && (
+            searchType == PtiloSearchType.KEYWORD ||
+                (searchType == PtiloSearchType.SMART && !isPureNumericId(draftTrimmed) && parsePixivUrl(draftTrimmed) == null)
+            )
         autocompleteState.onDraftChanged(
             draft = searchDraft,
-            isSupportedMode = (mode == 0 || mode == NOVEL_SEARCH_MODE)
+            isSupportedMode = allowAutocomplete
         )
     }
 
@@ -272,6 +286,11 @@ internal fun SearchPage(
     // 顶部两个大 Tab：「搜索」在线检索与小组件看板 / 「本地」离线热度采集榜单（搜索气泡中隐藏本地入口）
     var isLocalTabState by rememberSaveable { mutableStateOf(false) }
     val isLocalTab = allowLocalTab && isLocalTabState
+    val enabledBooruSites = remember(settings.ptiloExtensions.booru) { settings.ptiloExtensions.booru.enabledSites() }
+    var activeSourceId by rememberSaveable { mutableStateOf(SourceIds.PIXIV) }
+    val activeBooruSite = remember(activeSourceId, enabledBooruSites) {
+        enabledBooruSites.firstOrNull { it.id == activeSourceId }
+    }
     // 底栏在「打开为气泡」上移顶栏后，若既无气泡收起/关闭/气泡槽、也无结果态上下文操作，则不再渲染，
     // 内容区同步去掉为底栏预留的额外底部留白。
     val showBottomBar = !isLocalTab && (
@@ -301,16 +320,28 @@ internal fun SearchPage(
         onBack = { showSearchResults = false }
     )
 
+    val smartRouter = rememberPtiloSearchSmartRouter(
+        pixivUseCases = navigation?.pixiv ?: resolvedPixivUseCases,
+        novelNavigation = navigation,
+        onKeywordSearch = { q ->
+            isLocalTabState = false
+            showSearchResults = true
+            searchWith(q)
+        },
+        onOpenIllust = onSelectIllust,
+        onOpenArtist = onOpenArtist
+    )
+
     val favoriteTags by PtiloFavoriteTagStore.tags.collectAsState()
     val latestFavoriteTagSearch by rememberUpdatedState(onSearchFavoriteTags)
     val descriptors = remember(
-        mode, query, searchDraft, searchChips, isLoading,
+        mode, query, searchDraft, searchChips, searchType, smartSuggestions, isLoading,
         orderedSearchModes, activeFilterCount, settings, effectiveFilter,
         searchOptions, isPremium, autocompleteState, windowTier,
         settings.searchPresets, presetCollection?.active?.id, presetCollection?.summaries,
         presetsWithUpdates, checkingPresets, settings.pinnedSearches, settings.searchHistory,
         trendingTags, favoriteTags, selectedId, presetCollection?.accountId,
-        navigation?.accountId, navigation?.pixiv, resolvedPixivUseCases
+        navigation?.accountId, navigation?.pixiv, resolvedPixivUseCases, smartRouter
     ) {
         buildSearchWidgetDescriptors(
             mode = mode,
@@ -319,10 +350,25 @@ internal fun SearchPage(
             onDraftChange = { searchDraft = it },
             searchChips = searchChips,
             onQueryChange = onQueryChange,
+            searchType = searchType,
+            onSearchTypeChange = {
+                searchType = it
+                smartRouter.clearStatus()
+                autocompleteState.clear()
+            },
+            smartSuggestions = smartSuggestions,
+            onSelectSuggestion = { suggestion ->
+                autocompleteState.clear()
+                smartRouter.dispatchSuggestion(suggestion)
+            },
             onSearch = { q ->
                 isLocalTabState = false
                 showSearchResults = true
                 searchWith(q)
+            },
+            onDispatchSearch = { activeType, rawInput ->
+                autocompleteState.clear()
+                smartRouter.dispatch(activeType, rawInput)
             },
             commitSearchDraft = {
                 isLocalTabState = false
@@ -390,43 +436,57 @@ internal fun SearchPage(
         )
     }
 
-    // 搜索栏头部组件供搜索结果态复用：统一使用单行 Pill + 下方 FlowRow Chip（最左侧存为预设）+ 下方 Popup 联想
+    // 搜索栏头部组件供搜索结果态复用：统一使用单行 Pill + 6 种 Shaft 模式切换器 + 智能直达胶囊 + 下方 Popup 联想
     val searchBarContent: @Composable (Modifier, (@Composable () -> Unit)?) -> Unit = { barModifier, trailingAccessory ->
-        PtiloSearchBar(
-            query = query,
-            searchDraft = searchDraft,
-            searchChips = searchChips,
-            searchType = PtiloSearchType.KEYWORD,
-            mode = mode,
-            isCompact = isCompact,
-            isLoading = isLoading,
-            autocompleteState = autocompleteState,
-            onDraftChange = { searchDraft = it },
-            onChipsChange = { chips -> onQueryChange(chips.joinToString(" ")) },
-            onClear = {
-                searchDraft = ""
-                onQueryChange("")
-                autocompleteState.clear()
-            },
-            onSavePreset = if (mode == 0 && (query.isNotBlank() || searchDraft.isNotBlank())) {
-                { commitSearchDraft(); showSavePresetDialog = true }
-            } else null,
-            onSearch = { _, nextQuery ->
-                showSearchResults = true
-                val committed = if (nextQuery.isNotBlank()) {
+        Column(modifier = barModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PtiloSearchBar(
+                query = query,
+                searchDraft = searchDraft,
+                searchChips = searchChips,
+                searchType = searchType,
+                mode = mode,
+                isCompact = isCompact,
+                isLoading = isLoading,
+                autocompleteState = autocompleteState,
+                onSearchTypeChange = {
+                    searchType = it
+                    smartRouter.clearStatus()
                     autocompleteState.clear()
+                },
+                onDraftChange = { searchDraft = it },
+                onChipsChange = { chips -> onQueryChange(chips.joinToString(" ")) },
+                onClear = {
                     searchDraft = ""
-                    if (nextQuery != query) onQueryChange(nextQuery)
-                    nextQuery
-                } else {
-                    commitSearchDraft()
+                    onQueryChange("")
+                    smartRouter.clearStatus()
+                    autocompleteState.clear()
+                },
+                onSavePreset = if (mode == 0 && (searchType == PtiloSearchType.KEYWORD || searchType == PtiloSearchType.SMART) && (query.isNotBlank() || searchDraft.isNotBlank())) {
+                    { commitSearchDraft(); showSavePresetDialog = true }
+                } else null,
+                onSearch = { activeType, nextQuery ->
+                    val effective = nextQuery.ifBlank {
+                        if (activeType == PtiloSearchType.KEYWORD || activeType == PtiloSearchType.SMART) {
+                            commitSearchDraft()
+                        } else {
+                            searchDraft.ifBlank { query }
+                        }
+                    }
+                    autocompleteState.clear()
+                    smartRouter.dispatch(activeType, effective)
+                },
+                showTypeSwitcher = true,
+                trailingAccessory = trailingAccessory,
+                modifier = Modifier.fillMaxWidth()
+            )
+            PtiloSearchSmartSuggestionsBar(
+                suggestions = smartSuggestions,
+                onSelectSuggestion = {
+                    autocompleteState.clear()
+                    smartRouter.dispatchSuggestion(it)
                 }
-                onSearch(committed)
-            },
-            showTypeSwitcher = false,
-            trailingAccessory = trailingAccessory,
-            modifier = barModifier
-        )
+            )
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -442,6 +502,7 @@ internal fun SearchPage(
                     modifier = Modifier.fillMaxWidth().padding(bottom = if (isCompact) 8.dp else 10.dp),
                     verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
                 ) {
+                    PtiloSearchDispatchFeedbackHost(router = smartRouter)
                     if (allowLocalTab) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -468,6 +529,28 @@ internal fun SearchPage(
                             if (!isLocalTab && onPopOutToBubble != null) {
                                 PtiloSpecialPanelBubbleActions(
                                     onPopOutToBubble = onPopOutToBubble
+                                )
+                            }
+                        }
+                    }
+
+                    if (!isLocalTab && enabledBooruSites.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            item(key = SourceIds.PIXIV) {
+                                FilterChip(
+                                    selected = activeBooruSite == null,
+                                    onClick = { activeSourceId = SourceIds.PIXIV },
+                                    label = { Text("Pixiv", maxLines = 1) }
+                                )
+                            }
+                            items(enabledBooruSites, key = { it.id }) { site ->
+                                FilterChip(
+                                    selected = activeBooruSite?.id == site.id,
+                                    onClick = { activeSourceId = site.id },
+                                    label = { Text(site.displayName, maxLines = 1) }
                                 )
                             }
                         }
@@ -584,12 +667,24 @@ internal fun SearchPage(
         },
         content = {
             Box(Modifier.fillMaxSize()) {
-                // Tab 1: 搜索（在线小组件看板 / 搜索结果流）
+                // Tab 1: 搜索（在线小组件看板 / 搜索结果流 / Booru 图源）
                 PtiloKeepAliveTabSlot(
                     visible = !isLocalTab,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    if (!showSearchResults || !hasActiveOnlineResults) {
+                    if (activeBooruSite != null) {
+                        PtiloBooruBrowsePane(
+                            site = activeBooruSite,
+                            query = query,
+                            settings = settings,
+                            bottomPadding = bottomPadding,
+                            onQueryChange = onQueryChange,
+                            onOpenPixivIllust = { illustId ->
+                                activeSourceId = SourceIds.PIXIV
+                                smartRouter.dispatch(PtiloSearchType.ILLUST_ID, illustId.toString())
+                            }
+                        )
+                    } else if (!showSearchResults || !hasActiveOnlineResults) {
                         // 小组件看板态：由 PtiloWidgetGrid 驱动
                         Column(
                             modifier = Modifier
