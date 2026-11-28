@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.novelfeed.NovelNavigation
 import org.ptilo.core.application.migrateBookmarkTag
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.domain.PtiloSettings
 
 @Composable
 internal fun rememberTagExplorer(
@@ -23,6 +24,7 @@ internal fun rememberTagExplorer(
 ): TagExplorerSession {
     val account = navigation?.accountId
     val pixiv = navigation?.pixiv
+    val settings = navigation?.settings ?: PtiloSettings()
     val scope = rememberCoroutineScope()
     val local by PtiloFavoriteTagStore.tags.collectAsState()
     val muted by PtiloMuteStore.mutedTags.collectAsState()
@@ -37,6 +39,9 @@ internal fun rememberTagExplorer(
     var selection by remember(account, novel, restrict, enabled) { mutableStateOf(setOf<String>()) }
     var edit by remember(account, novel, restrict, enabled) { mutableStateOf<Boolean?>(null) }
     var inspect by remember(account, novel, restrict, enabled) { mutableStateOf<ExplorerTag?>(null) }
+    val previews = remember(account, novel, restrict) { mutableStateMapOf<String, TagRepresentative?>() }
+    val loadingPreviews = remember(account, novel, restrict) { mutableStateMapOf<String, Boolean>() }
+    val requestedPreviews = remember(account, novel, restrict) { mutableSetOf<String>() }
     val all = remember(local, muted, official) {
         val mutedKeys = muted.mapTo(hashSetOf()) { normalizeTagKey(it.tag) }
         local.map { (key, name) -> ExplorerTag(name, isMuted = key in mutedKeys) } + official
@@ -44,12 +49,42 @@ internal fun rememberTagExplorer(
     val visible = remember(all, query) { filterExplorerTags(all, query) }
     val selected = remember(all, selection) { all.filter { it.key in selection } }
     val currentAccount by rememberUpdatedState(account)
-    var work by remember(inspect) { mutableStateOf<TagRepresentative?>(null) }
-    var resolving by remember(inspect) { mutableStateOf(inspect != null) }
+
+    fun requestPreview(tag: ExplorerTag) {
+        if (!enabled) return
+        if (tag.key !in previews) {
+            PtiloTagRepresentativeStore.peek(account, tag.name, tag.official, novel, restrict)?.let {
+                previews[tag.key] = it
+            }
+        }
+        if (!requestedPreviews.add(tag.key)) return
+        loadingPreviews[tag.key] = true
+        scope.launch {
+            try {
+                val resolved = PtiloTagRepresentativeStore.resolve(pixiv, account, tag.name, tag.official, novel, restrict)
+                if (currentAccount == account) previews[tag.key] = resolved
+            } catch (e: Exception) {
+                ensureActive()
+            } finally {
+                loadingPreviews.remove(tag.key)
+            }
+        }
+    }
+
+    var work by remember(inspect) { mutableStateOf<TagRepresentative?>(inspect?.let { previews[it.key] }) }
+    var resolving by remember(inspect) { mutableStateOf(inspect != null && previews[inspect?.key] == null) }
     LaunchedEffect(inspect, account, novel, restrict) {
         val tag = inspect ?: return@LaunchedEffect
+        val existing = previews[tag.key]
+        if (existing != null) {
+            work = existing
+            resolving = false
+            return@LaunchedEffect
+        }
         try {
-            work = PtiloTagRepresentativeStore.resolve(pixiv, account, tag.name, tag.official, novel, restrict)
+            val resolved = PtiloTagRepresentativeStore.resolve(pixiv, account, tag.name, tag.official, novel, restrict)
+            work = resolved
+            if (currentAccount == account) previews[tag.key] = resolved
         } catch (e: Exception) {
             ensureActive()
         } finally {
@@ -80,6 +115,8 @@ internal fun rememberTagExplorer(
                     if (result == null || result.failed > 0 || result.cancelled) failures++
                     else completed += tag.key
                     runCatching { PtiloTagRepresentativeStore.forgetOfficial(account, novel, restrict, tag.name) }
+                    previews.remove(tag.key)
+                    requestedPreviews.remove(tag.key)
                 }
                 if (currentAccount == account) {
                     selection = selection - completed
@@ -97,7 +134,7 @@ internal fun rememberTagExplorer(
     }
     if (enabled) inspect?.let { tag ->
         val uri = androidx.compose.ui.platform.LocalUriHandler.current
-        ExplorerRepresentativeDialog(tag, work, resolving, navigation?.settings ?: org.ptilo.core.domain.PtiloSettings(),
+        ExplorerRepresentativeDialog(tag, work, resolving, settings,
             onDismiss = { inspect = null }, onOpenWork = { item ->
                 val id = item.workId
                 if (id != null && item.novel && navigation != null) {
@@ -118,9 +155,14 @@ internal fun rememberTagExplorer(
             else -> null
         },
         retry = catalog.retry,
+        settings = settings,
+        previews = previews,
+        loadingPreviews = loadingPreviews.keys,
+        onRequestPreview = ::requestPreview,
         onQuery = { query = it; letter = null }, onIndex = { index = it; letter = null }, onLetter = { letter = it },
         onSelect = { tag -> if (!busy) selection = if (tag.key in selection) selection - tag.key else selection + tag.key },
-        onClear = { selection = emptySet() }, onInspect = { inspect = selected.singleOrNull() }, onEdit = { edit = it }
+        onClear = { selection = emptySet() }, onInspect = { inspect = selected.singleOrNull() },
+        onInspectTag = { if (!busy) inspect = it }, onEdit = { edit = it }
     )
 }
 
@@ -128,16 +170,21 @@ internal data class TagExplorerSession(
     val visible: List<ExplorerTag>, val query: String, val index: Boolean, val letter: String?,
     val selection: Set<String>, val selected: List<ExplorerTag>, val total: Int, val maxCount: Int,
     val busy: Boolean, val status: String?, val retry: (() -> Unit)?,
+    val settings: PtiloSettings = PtiloSettings(),
+    val previews: Map<String, TagRepresentative?> = emptyMap(),
+    val loadingPreviews: Set<String> = emptySet(),
+    val onRequestPreview: (ExplorerTag) -> Unit = {},
     val onQuery: (String) -> Unit, val onIndex: (Boolean) -> Unit, val onLetter: (String?) -> Unit,
-    val onSelect: (ExplorerTag) -> Unit, val onClear: () -> Unit, val onInspect: () -> Unit, val onEdit: (Boolean) -> Unit
+    val onSelect: (ExplorerTag) -> Unit, val onClear: () -> Unit, val onInspect: () -> Unit,
+    val onInspectTag: (ExplorerTag) -> Unit = {}, val onEdit: (Boolean) -> Unit
 )
 
 internal fun LazyListScope.tagExplorer(session: TagExplorerSession) {
     item(key = "explorer-search") {
         ExplorerSearchBar(session.query, session.onQuery, session.index, session.onIndex)
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${session.visible.size} / ${session.total} 个 · 原始标签与 Pixiv 收藏分类",
+                "${session.visible.size} / ${session.total} 个 · 优先展示个人收藏预览",
                 modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
@@ -146,8 +193,16 @@ internal fun LazyListScope.tagExplorer(session: TagExplorerSession) {
         }
     }
     if (session.index) {
-        explorerIndex(session.visible.filter { session.letter == null || explorerIndexKey(it.name) == session.letter },
-            session.selection, session.onSelect)
+        explorerIndex(
+            tags = session.visible.filter { session.letter == null || explorerIndexKey(it.name) == session.letter },
+            selected = session.selection,
+            onSelect = session.onSelect,
+            previews = session.previews,
+            loadingPreviews = session.loadingPreviews,
+            settings = session.settings,
+            onRequestPreview = session.onRequestPreview,
+            onInspectTag = session.onInspectTag
+        )
     } else {
         val (original, official) = session.visible.partition { !it.official }
         explorerCloudSection("original", "收藏的原始标签", original, session)
@@ -162,14 +217,22 @@ internal fun LazyListScope.tagExplorer(session: TagExplorerSession) {
     }
 }
 
-
 private fun LazyListScope.explorerCloudSection(id: String, title: String, tags: List<ExplorerTag>, session: TagExplorerSession) {
     if (tags.isEmpty()) return
     item(key = "cloud-title:$id") {
-        Text(title, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
-            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ExplorerSectionHeader(title = title, count = tags.size)
     }
     items(tags.chunked(24), key = { "$id:${it.first().key}" }) { page ->
-        ExplorerCloudPage(page, session.maxCount, session.selection, session.onSelect)
+        ExplorerCloudPage(
+            tags = page,
+            maxCount = session.maxCount,
+            selected = session.selection,
+            onSelect = session.onSelect,
+            previews = session.previews,
+            loadingPreviews = session.loadingPreviews,
+            settings = session.settings,
+            onRequestPreview = session.onRequestPreview,
+            onInspectTag = session.onInspectTag
+        )
     }
 }

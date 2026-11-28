@@ -59,4 +59,65 @@ class PtiloTagExplorerTest {
         val captured = TagRepresentative(25L, "封面", "sample", true, TagRepresentative.Origin.SAVED_FROM)
         assertEquals(captured, Json.decodeFromString<TagRepresentative>(Json.encodeToString(captured)))
     }
+
+    @Test
+    fun representativePrioritizesUserBookmarksBeforePopularFallback() = kotlinx.coroutines.runBlocking {
+        val bookmarked = TagRepresentative(1L, "我的收藏画", "u://bm", false, TagRepresentative.Origin.BOOKMARK)
+        val captured = TagRepresentative(2L, "收藏来源画", "u://cap", false, TagRepresentative.Origin.SAVED_FROM)
+        val trending = TagRepresentative(3L, "热门封面", "u://trend", false, TagRepresentative.Origin.TRENDING)
+        val popular = TagRepresentative(4L, "热门作品", "u://pop", false, TagRepresentative.Origin.POPULAR)
+
+        // Local favorite tag: user's own mirrored bookmark wins over captured, trending, and popular.
+        val localHit = resolveTagRepresentativeOrder(
+            official = false,
+            captured = captured,
+            findOfficialBookmark = { null },
+            findMirroredBookmark = { bookmarked },
+            findTrending = { trending },
+            findPopular = { popular }
+        )
+        assertEquals(bookmarked, localHit)
+
+        // Local favorite tag with no bookmark or capture falls back to trending, then popular.
+        val localTrending = resolveTagRepresentativeOrder(
+            official = false,
+            captured = null,
+            findOfficialBookmark = { null },
+            findMirroredBookmark = { null },
+            findTrending = { trending },
+            findPopular = { popular }
+        )
+        assertEquals(trending, localTrending)
+
+        val localPopular = resolveTagRepresentativeOrder(
+            official = false,
+            captured = null,
+            findOfficialBookmark = { null },
+            findMirroredBookmark = { null },
+            findTrending = { null },
+            findPopular = { popular }
+        )
+        assertEquals(popular, localPopular)
+
+        // Official Pixiv category: official bookmark wins; if empty, falls back to popular.
+        val officialHit = resolveTagRepresentativeOrder(
+            official = true,
+            captured = null,
+            findOfficialBookmark = { bookmarked },
+            findMirroredBookmark = { null },
+            findTrending = { trending },
+            findPopular = { popular }
+        )
+        assertEquals(bookmarked, officialHit)
+
+        val officialFallback = resolveTagRepresentativeOrder(
+            official = true,
+            captured = null,
+            findOfficialBookmark = { null },
+            findMirroredBookmark = { null },
+            findTrending = { null },
+            findPopular = { popular }
+        )
+        assertEquals(popular, officialFallback)
+    }
 }

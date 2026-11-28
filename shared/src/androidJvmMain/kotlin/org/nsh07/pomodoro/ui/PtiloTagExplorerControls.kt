@@ -1,11 +1,15 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.ptilo.core.domain.PtiloSettings
@@ -16,8 +20,20 @@ internal fun ExplorerScopeFilter(
     onNovel: (Boolean) -> Unit, onPrivate: (Boolean) -> Unit, enabled: Boolean = true
 ) {
     var open by remember { mutableStateOf(false) }
+    val scopeLabel = buildString {
+        if (showMedia) append(if (novel) "小说 · " else "插画 · ")
+        append(if (privateShelf) "非公开" else "公开")
+    }
     Box {
-        TextButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("筛选") }
+        FilledTonalButton(
+            onClick = { open = true },
+            enabled = enabled,
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.heightIn(min = 42.dp)
+        ) {
+            Text(scopeLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+        }
         DropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
             if (showMedia) {
                 listOf("插画", "小说").forEachIndexed { i, text ->
@@ -40,21 +56,48 @@ internal fun ExplorerSelectionBar(
 ) {
     var menu by remember { mutableStateOf(false) }
     val one = selected.singleOrNull()
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (busy) "正在更新…" else "已选 ${selected.size}", modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (one != null) TextButton(onClick = onInspect, enabled = !busy) { Text("代表作品", maxLines = 1) }
-            TextButton(onClick = onClear, enabled = !busy) { Text("清除", maxLines = 1) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                if (busy) "正在更新…" else "已选 ${selected.size} 项",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (one != null) {
+                FilledTonalButton(
+                    onClick = onInspect,
+                    enabled = !busy,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) { Text("预览", maxLines = 1) }
+            }
+            TextButton(onClick = onClear, enabled = !busy, shape = CircleShape) { Text("清除", maxLines = 1) }
             Box {
-                TextButton(onClick = { menu = true }, enabled = !busy) { Text("整理", maxLines = 1) }
+                FilledTonalButton(
+                    onClick = { menu = true },
+                    enabled = !busy,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) { Text("整理", maxLines = 1) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (one?.official == true) {
                         DropdownMenuItem(text = { Text("重命名分类") }, onClick = { menu = false; onEdit(true) })
                     }
-                    DropdownMenuItem(text = { Text("删除所选标签", color = MaterialTheme.colorScheme.error) },
-                        onClick = { menu = false; onEdit(false) })
+                    DropdownMenuItem(
+                        text = { Text("删除所选标签", color = MaterialTheme.colorScheme.error) },
+                        onClick = { menu = false; onEdit(false) }
+                    )
                 }
             }
         }
@@ -67,6 +110,7 @@ internal fun ExplorerEditDialog(tags: List<ExplorerTag>, rename: Boolean, onDism
     val official = tags.any { it.official }
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
         title = { Text(if (rename) "重命名 Pixiv 分类" else "删除 ${tags.size} 个标签？") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -76,10 +120,13 @@ internal fun ExplorerEditDialog(tags: List<ExplorerTag>, rename: Boolean, onDism
             }
         },
         confirmButton = {
-            TextButton(enabled = !rename || replacement.isNotBlank() && replacement.trim() != tags.single().name,
-                onClick = { onConfirm(replacement.trim().takeIf { rename }) }) { Text(if (rename) "重命名" else "删除") }
+            Button(
+                enabled = !rename || replacement.isNotBlank() && replacement.trim() != tags.single().name,
+                shape = CircleShape,
+                onClick = { onConfirm(replacement.trim().takeIf { rename }) }
+            ) { Text(if (rename) "重命名" else "删除") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        dismissButton = { TextButton(onClick = onDismiss, shape = CircleShape) { Text("取消") } }
     )
 }
 
@@ -90,23 +137,89 @@ internal fun ExplorerRepresentativeDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tag.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when {
-                    loading -> Text("正在查找代表作品…")
-                    work == null -> Text("没有可用的代表作品")
-                    else -> {
-                        if (work.image.isNotBlank()) PtiloAsyncImage(work.image, settings, null,
-                            Modifier.fillMaxWidth().height(172.dp), showProgress = true)
-                        Text(work.origin.label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                        Text(work.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (work.workId != null && onOpenWork != null) TextButton(onClick = { onOpenWork(work) }) { Text("打开作品") }
+        shape = RoundedCornerShape(28.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    tag.name,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                tag.count?.let { count ->
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                        Text(
+                            "$count 件",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onBrowse ?: onDismiss) { Text(if (onBrowse != null) "浏览此分类" else "完成") } },
-        dismissButton = if (onBrowse == null) null else {{ TextButton(onClick = onDismiss) { Text("关闭") } }}
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when {
+                    loading -> Text("正在查找代表作品…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    work == null -> Text("暂时没有可用的预览作品", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> {
+                        if (work.image.isNotBlank()) {
+                            PtiloAsyncImage(
+                                url = work.image,
+                                settings = settings,
+                                contentDescription = work.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(200.dp)
+                                    .clip(RoundedCornerShape(20.dp)),
+                                showProgress = true
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = if (work.origin.isUserBookmarked) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            }
+                        ) {
+                            Text(
+                                text = work.origin.label,
+                                color = if (work.origin.isUserBookmarked) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        Text(
+                            work.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (work.workId != null && onOpenWork != null) {
+                            FilledTonalButton(
+                                onClick = { onOpenWork(work) },
+                                shape = CircleShape
+                            ) { Text("打开作品") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onBrowse ?: onDismiss,
+                shape = CircleShape
+            ) { Text(if (onBrowse != null) "浏览此分类" else "完成") }
+        },
+        dismissButton = if (onBrowse == null) null else {{
+            TextButton(onClick = onDismiss, shape = CircleShape) { Text("关闭") }
+        }}
     )
 }
