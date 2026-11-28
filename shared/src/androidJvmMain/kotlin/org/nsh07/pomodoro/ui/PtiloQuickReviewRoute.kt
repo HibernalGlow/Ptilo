@@ -319,10 +319,7 @@ private fun PtiloQuickReviewRouteContent(
                                         val next = nextBatch()
                                         ReviewResult(next, notice = "已完成本批 $count 件，进入下一批")
                                     } else {
-                                        ReviewResult(
-                                            quickReviewTransaction { it.pageState(accountId) },
-                                            notice = "已将本批 $count 件标为已读"
-                                        )
+                                        ReviewResult(quickReviewTransaction { it.pageState(accountId) })
                                     }
                                 }
                                 else -> quickReviewTransaction { it.applyAction(accountId, previous, action, token) }
