@@ -26,19 +26,16 @@ internal fun OfficialFavoriteFilters(
     filterEnabled: Boolean = true
 ) {
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Box(Modifier.weight(1f)) {
                 ExplorerNavigation(OfficialFavoriteTab.entries.map { it.label }, tab.ordinal) { onTab(OfficialFavoriteTab.entries[it]) }
             }
             ExplorerScopeFilter(tab != OfficialFavoriteTab.ARTISTS, novel, privateShelf, onNovel, onPrivate, filterEnabled)
         }
-        if (filterEnabled) Text(
-            text = (if (tab == OfficialFavoriteTab.ARTISTS) "" else if (novel) "小说 · " else "插画 · ") +
-                if (privateShelf) "非公开" else "公开",
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(start = 8.dp, bottom = 6.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         if (tab == OfficialFavoriteTab.WORKS && tag.isNotEmpty()) {
             InputChip(
                 selected = true,
