@@ -275,6 +275,14 @@ val syncShaftSynonymMatcher = tasks.register<SyncShaftSynonymMatcher>("syncShaft
     output.set(layout.buildDirectory.dir("generated/shaft-synonym/kotlin"))
 }
 
+val syncShaftLinkInfo = tasks.register<Sync>("syncShaftLinkInfo") {
+    from(rootProject.file("upstream/pixiv-shaft/app/src/main/java")) {
+        include("ceui/pixiv/utils/PixivLinkInfo.kt")
+    }
+    includeEmptyDirs = false
+    into(layout.buildDirectory.dir("generated/shaft-link-info/kotlin"))
+}
+
 kotlin {
     android {
         namespace = "org.ptilo.core.domain"
@@ -300,6 +308,7 @@ kotlin {
         commonMain.get().kotlin.srcDir(syncShaftSearch)
         commonMain.get().kotlin.srcDir(syncShaftClipRanges)
         commonMain.get().kotlin.srcDir(syncShaftSynonymMatcher)
+        commonMain.get().kotlin.srcDir(syncShaftLinkInfo)
         val androidJvmMain by creating {
             dependsOn(commonMain.get())
             kotlin.srcDir(syncShaftDownloadNaming)

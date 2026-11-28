@@ -104,4 +104,23 @@ class PtiloSearchTypeTest {
         val suggestions = resolveSmartSuggestions("", "")
         assertTrue(suggestions.isEmpty())
     }
+
+    @Test
+    fun upstreamExtractPixivIdAndExtendedUrlTargets() {
+        val upstream = ceui.pixiv.utils.extractPixivId("pixiv://illusts/12345678")
+        assertEquals("illusts", upstream.type)
+        assertEquals("12345678", upstream.value)
+
+        assertEquals(PixivUrlTarget.NovelSeries(246810L), parsePixivUrl("https://www.pixiv.net/novel/series/246810"))
+        val pv = parsePixivUrl("https://www.pixivision.net/zh/a/9876")
+        assertIs<PixivUrlTarget.Pixivision>(pv)
+        assertEquals(9876L, pv.articleId)
+        assertEquals(PixivUrlTarget.TagSearch("风景"), parsePixivUrl("https://www.pixiv.net/tags/%E9%A3%8E%E6%99%AF/artworks"))
+        assertEquals(PixivUrlTarget.Illust(123456L), parsePixivUrl("shaftintent://search?illust_id=123456"))
+        assertEquals(PixivUrlTarget.Artist(654321L), parsePixivUrl("shaftintent://search?key=654321&type=user"))
+        assertEquals(PixivUrlTarget.Novel(112233L), parsePixivUrl("shaftintent://search?key=112233&type=novel"))
+        assertEquals(PixivUrlTarget.TagSearch("miku"), parsePixivUrl("shaftintent://search?keyword=miku"))
+        assertEquals(PixivUrlTarget.Illust(12345678L), parsePixivUrl("www.pixiv.net/artworks/12345678"))
+        assertEquals(PixivUrlTarget.Artist(334455L), parsePixivUrl("pixiv.net/users/334455"))
+    }
 }

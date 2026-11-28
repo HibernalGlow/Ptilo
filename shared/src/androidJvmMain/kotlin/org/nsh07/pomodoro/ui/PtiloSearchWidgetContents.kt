@@ -40,7 +40,11 @@ internal fun ColumnScope.SearchBarWidgetContent(
     onDraftChange: (String) -> Unit,
     searchChips: List<String>,
     onQueryChange: (String) -> Unit,
-    onSearch: (String) -> Unit,
+    searchType: PtiloSearchType = PtiloSearchType.SMART,
+    onSearchTypeChange: (PtiloSearchType) -> Unit = {},
+    smartSuggestions: List<SearchSmartSuggestion> = emptyList(),
+    onSelectSuggestion: (SearchSmartSuggestion) -> Unit = {},
+    onDispatchSearch: (PtiloSearchType, String) -> Unit,
     commitSearchDraft: () -> String,
     isLoading: Boolean,
     orderedSearchModes: List<Pair<Int, String>>,
@@ -86,11 +90,12 @@ internal fun ColumnScope.SearchBarWidgetContent(
             query = query,
             searchDraft = searchDraft,
             searchChips = searchChips,
-            searchType = PtiloSearchType.KEYWORD,
+            searchType = searchType,
             mode = mode,
             isCompact = isPhone,
             isLoading = isLoading,
             autocompleteState = autocompleteState,
+            onSearchTypeChange = onSearchTypeChange,
             onDraftChange = onDraftChange,
             onChipsChange = { chips -> onQueryChange(chips.joinToString(" ")) },
             onClear = {
@@ -98,24 +103,30 @@ internal fun ColumnScope.SearchBarWidgetContent(
                 onQueryChange("")
                 autocompleteState?.clear()
             },
-            onSavePreset = if (mode == 0 && (query.isNotBlank() || searchDraft.isNotBlank())) {
+            onSavePreset = if (mode == 0 && (searchType == PtiloSearchType.KEYWORD || searchType == PtiloSearchType.SMART) && (query.isNotBlank() || searchDraft.isNotBlank())) {
                 {
                     commitSearchDraft()
                     onSavePresetClick()
                 }
             } else null,
-            onSearch = { _, nextQuery ->
-                if (nextQuery.isNotBlank()) {
-                    autocompleteState?.clear()
-                    onDraftChange("")
-                    if (nextQuery != query) onQueryChange(nextQuery)
-                    onSearch(nextQuery)
-                } else {
-                    onSearch(commitSearchDraft())
+            onSearch = { activeType, nextQuery ->
+                val effectiveInput = nextQuery.ifBlank {
+                    if (activeType == PtiloSearchType.KEYWORD || activeType == PtiloSearchType.SMART) {
+                        commitSearchDraft()
+                    } else {
+                        searchDraft.ifBlank { query }
+                    }
                 }
+                autocompleteState?.clear()
+                onDispatchSearch(activeType, effectiveInput)
             },
-            showTypeSwitcher = false,
+            showTypeSwitcher = true,
             modifier = Modifier.fillMaxWidth()
+        )
+
+        PtiloSearchSmartSuggestionsBar(
+            suggestions = smartSuggestions,
+            onSelectSuggestion = onSelectSuggestion
         )
 
         // 只有分到 2 行及以上高度才追加分类 Tab 与筛选按钮；
