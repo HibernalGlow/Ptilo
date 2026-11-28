@@ -65,6 +65,7 @@ fun PtiloFollowingMirrorContent(
     onRequestUnfollow: (PtiloFollowedUser) -> Unit,
     onRefollow: (PtiloFollowedUser) -> Unit,
     onSwitchToOnline: () -> Unit,
+    onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val mirrorService: BookmarkMirrorService = koinInject()
@@ -75,6 +76,7 @@ fun PtiloFollowingMirrorContent(
     val shelf = remember(accountId, restrict) { BookmarkShelf(accountId, MirrorContentType.USER, restrict) }
     var filter by remember(shelf.key) { mutableStateOf(BookmarkFilter(shelfKey = shelf.key)) }
     var showFilterSheet by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
 
     val states by remember(accountId) { mirrorService.observeStates(accountId) }.collectAsState(emptyList())
     val ownerRowCount by remember(accountId) { mirrorService.observeOwnerCount(accountId) }.collectAsState(0)
@@ -128,31 +130,43 @@ fun PtiloFollowingMirrorContent(
         resetKey = Triple(shelf.key, filter.hasAnyCondition, users.isEmpty()),
         modifier = modifier.fillMaxSize(),
         header = {
-            PtiloMirrorControlBar(
-                profile = profile,
-                restrict = restrict,
-                filter = filter,
-                shelfState = shelfState,
-                isActiveSyncing = isActiveSyncing,
-                totalInShelf = totalInShelf,
-                matchedCount = matchedCount,
-                onSelectRestrict = { restrict = it },
-                onKeywordChange = { kw -> filter = filter.copy(keyword = kw) },
-                onQuickToggleReverse = {
-                    val nextSort = if (filter.sort == BookmarkSort.BOOKMARK_NEWEST) {
-                        BookmarkSort.BOOKMARK_OLDEST
-                    } else {
-                        BookmarkSort.BOOKMARK_NEWEST
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+                PtiloMirrorControlBar(
+                    profile = profile,
+                    restrict = restrict,
+                    filter = filter,
+                    shelfState = shelfState,
+                    isActiveSyncing = isActiveSyncing,
+                    totalInShelf = totalInShelf,
+                    matchedCount = matchedCount,
+                    onSelectRestrict = { restrict = it },
+                    onKeywordChange = { kw -> filter = filter.copy(keyword = kw) },
+                    onQuickToggleReverse = {
+                        val nextSort = if (filter.sort == BookmarkSort.BOOKMARK_NEWEST) {
+                            BookmarkSort.BOOKMARK_OLDEST
+                        } else {
+                            BookmarkSort.BOOKMARK_NEWEST
+                        }
+                        filter = filter.copy(sort = nextSort)
+                    },
+                    onOpenFilterSheet = { showFilterSheet = true },
+                    onClearFilter = { filter = BookmarkFilter(shelfKey = shelf.key, sort = filter.sort) },
+                    onSyncNow = { mirrorService.syncNow(shelf) },
+                    onRebuildShelf = { mirrorService.rebuildShelf(shelf) },
+                    onSwitchToOnline = onSwitchToOnline
+                )
+                if (matchedCount > 0) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        FilledTonalButton(
+                            onClick = { showExportSheet = true },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+                        ) {
+                            Text("导出当前关注 ($matchedCount)")
+                        }
                     }
-                    filter = filter.copy(sort = nextSort)
-                },
-                onOpenFilterSheet = { showFilterSheet = true },
-                onClearFilter = { filter = BookmarkFilter(shelfKey = shelf.key, sort = filter.sort) },
-                onSyncNow = { mirrorService.syncNow(shelf) },
-                onRebuildShelf = { mirrorService.rebuildShelf(shelf) },
-                onSwitchToOnline = onSwitchToOnline,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
+                }
+            }
         },
         content = {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -235,6 +249,16 @@ fun PtiloFollowingMirrorContent(
                 showFilterSheet = false
             },
             onDismiss = { showFilterSheet = false }
+        )
+    }
+
+    if (showExportSheet) {
+        PtiloFollowingExportSheet(
+            shelfLabel = restrict.exportShelfTitle(),
+            isPartialSync = shelfState?.isFirstSyncDone != true,
+            loadRows = { loadMirrorFollowingExportRows(mirrorService, filter) },
+            onShowMessage = onShowMessage,
+            onDismiss = { showExportSheet = false }
         )
     }
 }
