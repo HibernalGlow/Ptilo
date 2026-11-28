@@ -79,3 +79,37 @@ internal actual fun Modifier.ptiloTagMenuClickable(
         }
     }
 }
+
+internal actual val ptiloPreferRightClickMenu: Boolean = true
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal actual fun Modifier.ptiloSecondaryMenuTrigger(
+    onOpenMenu: (() -> Unit)?
+): Modifier {
+    if (onOpenMenu == null) return this
+    val openMenu by rememberUpdatedState(onOpenMenu)
+    return this
+        .onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == Key.F10 && event.isShiftPressed) {
+                openMenu?.invoke()
+                true
+            } else {
+                false
+            }
+        }
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    if (event.type == PointerEventType.Press &&
+                        event.button == PointerButton.Secondary &&
+                        event.changes.any { !it.isConsumed }
+                    ) {
+                        event.changes.forEach { it.consume() }
+                        openMenu?.invoke()
+                    }
+                }
+            }
+        }
+}

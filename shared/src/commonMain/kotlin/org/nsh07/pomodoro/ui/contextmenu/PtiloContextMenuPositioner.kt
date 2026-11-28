@@ -41,13 +41,15 @@ class PtiloAdaptivePopupPositioner(
         val windowW = windowSize.width
         val windowH = windowSize.height
 
-        // 确定锚点基准矩形（如果是手势点击坐标，则使用 1x1 点区域）
+        // 确定锚点基准矩形（将手势局部坐标叠加到 anchorBounds 窗口坐标系）
         val baseRect = if (pressOffset != null && pressOffset != Offset.Zero) {
+            val winX = anchorBounds.left + pressOffset.x.toInt()
+            val winY = anchorBounds.top + pressOffset.y.toInt()
             IntRect(
-                left = pressOffset.x.toInt(),
-                top = pressOffset.y.toInt(),
-                right = pressOffset.x.toInt() + 1,
-                bottom = pressOffset.y.toInt() + 1
+                left = winX,
+                top = winY,
+                right = winX + 1,
+                bottom = winY + 1
             )
         } else {
             anchorBounds

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.data.TopicShape
+import org.nsh07.pomodoro.ui.contextmenu.ptiloSecondaryMenuTrigger
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.download
@@ -166,18 +167,26 @@ fun PtiloExpressiveIconAction(
     }
 
     val tooltipState = rememberTooltipState()
+    val secondaryAction: (() -> Unit)? = if (enabled && onLongClick != null) {
+        {
+            tooltipState.dismiss()
+            onLongClick()
+        }
+    } else null
     val clickModifier = if (onLongClick != null) {
-        Modifier.combinedClickable(
-            enabled = enabled,
-            interactionSource = interactionSource,
-            indication = ripple(),
-            role = Role.Button,
-            onClick = onClick,
-            onLongClick = {
-                tooltipState.dismiss()
-                onLongClick()
-            }
-        )
+        Modifier
+            .ptiloSecondaryMenuTrigger(secondaryAction)
+            .combinedClickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = {
+                    tooltipState.dismiss()
+                    onLongClick()
+                }
+            )
     } else {
         Modifier.clickable(
             enabled = enabled,

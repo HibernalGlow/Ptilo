@@ -492,7 +492,7 @@ private fun DetailCopyIcon(color: Color, modifier: Modifier = Modifier) {
  * - 多图：使用 Material 3 Expressive `HorizontalMultiBrowseCarousel`，相邻图片自然露出边缘，
  *   且内部图片保持 `ContentScale.Fit` 完整呈现；点露边相邻页先聚焦，再点聚焦页才进入大图查看器。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun IllustMediaShowcase(
     illust: IllustSummaryDto,
@@ -507,7 +507,8 @@ internal fun IllustMediaShowcase(
     modifier: Modifier = Modifier,
     activePageIndex: Int = 0,
     spotlightExpanded: Boolean = false,
-    showPageDots: Boolean = true
+    showPageDots: Boolean = true,
+    onLongClick: (() -> Unit)? = null
 ) {
     val isMultiPage = illust.pageCount > 1 || pageUrls.size > 1
     val totalCount = maxOf(illust.pageCount, pageUrls.size, 1)
@@ -547,7 +548,13 @@ internal fun IllustMediaShowcase(
             modifier = modifier
                 .then(boxModifier)
                 .clip(if (spotlightExpanded) shapes.large else shapes.extraLarge)
-                .then(if (illust.isUgoira) Modifier else Modifier.clickable { onOpenViewer(urls, 0) })
+                .then(
+                    if (illust.isUgoira) Modifier
+                    else Modifier.combinedClickable(
+                        onClick = { onOpenViewer(urls, 0) },
+                        onLongClick = onLongClick
+                    )
+                )
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (illust.isUgoira) {

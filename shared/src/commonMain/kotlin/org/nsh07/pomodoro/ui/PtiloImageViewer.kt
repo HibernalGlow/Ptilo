@@ -42,9 +42,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.ui.contextmenu.PtiloMenuSceneContext
+import org.nsh07.pomodoro.ui.contextmenu.PtiloSceneContextMenuHost
+import org.nsh07.pomodoro.ui.contextmenu.rememberPtiloContextMenuState
 import org.nsh07.pomodoro.ui.danmaku.DanmakuAction
 import org.nsh07.pomodoro.ui.danmaku.PtiloDanmakuConfigDialog
 import org.nsh07.pomodoro.ui.danmaku.PtiloDanmakuOverlay
@@ -93,6 +99,11 @@ fun PtiloImageViewerOverlay(
     }
     val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
     val isBookmarked = bookmarkOverrides[illust.id] ?: illust.isBookmarked
+    val keptIds by PtiloKeepStore.keptIds.collectAsState()
+    val isKept = illust.id in keptIds
+    val viewerMenuState = rememberPtiloContextMenuState(PtiloMenuSceneContext.MENU_KEY_IMAGE_READER)
+    val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
 
     val isUgoira = remember(illust.id, illust.type, illust.tags) {
         illust.isUgoira || illust.type.equals("ugoira", ignoreCase = true) || illust.tags.any {
@@ -357,6 +368,9 @@ fun PtiloImageViewerOverlay(
                                                         offsetX = (cx - tap.x) * 0.9f
                                                         offsetY = (cy - tap.y) * 0.9f
                                                     }
+                                                },
+                                                onLongPress = { tap ->
+                                                    viewerMenuState.show(tap)
                                                 }
                                             )
                                         }
@@ -415,7 +429,7 @@ fun PtiloImageViewerOverlay(
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (activeAiEnhanced != null) {
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = showChrome,
                         enter = fadeIn(motionScheme.fastEffectsSpec()),
                         exit = fadeOut(motionScheme.fastEffectsSpec()),
@@ -431,6 +445,45 @@ fun PtiloImageViewerOverlay(
                         )
                     }
                 }
+                val pixivUrl = "https://www.pixiv.net/artworks/${illust.id}"
+                PtiloSceneContextMenuHost(
+                    state = viewerMenuState,
+                    context = PtiloMenuSceneContext.ImageReader(
+                        illust = illust,
+                        pageIndex = pageIndex,
+                        pageCount = pageCount,
+                        isV3Reader = false,
+                        bookmarked = isBookmarked,
+                        isKept = isKept,
+                        isWatchLater = isWatchLater,
+                        showChrome = showChrome,
+                        onToggleChrome = { showChrome = !showChrome },
+                        onToggleBookmark = { onBookmark?.invoke() ?: PtiloBookmarkStore.toggle(illust) },
+                        onToggleKeep = {
+                            val kept = PtiloKeepStore.toggle(illust)
+                            onShowMessage(if (kept) "已加入本地留存" else "已移出本地留存")
+                        },
+                        onToggleWatchLater = {
+                            PtiloWatchLaterStore.toggle(illust)
+                            onShowMessage(if (isWatchLater) "已移出稍后再看" else "已加入稍后再看")
+                        },
+                        onDownload = onDownload,
+                        onJumpFirstPage = if (pageCount > 1) { { scope.launch { pagerState.animateScrollToPage(0) } } } else null,
+                        onOpenThumbs = if (pageCount > 1) { { showThumbsDialog = true } } else null,
+                        onOpenAiEnhance = { showAiEnhanceDialog = true },
+                        onOpenReverseSearch = { showReverseSearchDialog = true },
+                        onOpenInfo = { showInfoDialog = true },
+                        onOpenArtist = onOpenArtist,
+                        onSwitchReaderMode = onSwitchToComicReader?.let { fn -> { fn(pageIndex) } },
+                        onCopyLink = {
+                            clipboard.setText(AnnotatedString(pixivUrl))
+                            onShowMessage("已复制作品链接")
+                        },
+                        onOpenInBrowser = { runCatching { uriHandler.openUri(pixivUrl) } },
+                        onOpenMute = { showMuteDialog = true },
+                        onCloseReader = onClose
+                    )
+                )
                 }
 
                 // 动图播控胶囊：直接内嵌于 Classic 查看器底部栏上方，与所有原版工具按钮共享同一阅读器
