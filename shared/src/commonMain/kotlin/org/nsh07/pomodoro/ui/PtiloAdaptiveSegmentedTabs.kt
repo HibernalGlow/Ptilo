@@ -3,7 +3,6 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -36,7 +35,10 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -45,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -114,13 +117,17 @@ fun PtiloAdaptiveSegmentedTabs(
     val gap = if (compact) 4.dp else ButtonDefaults.IconSpacing
     val horizontalPadding = if (compact) 16.dp else 28.dp
 
-    BoxWithConstraints(modifier) {
-        val availablePx = with(density) { maxWidth.toPx() }
-        val maxLabelWidthPx = tabs.maxOf { tab ->
+    var availableWidthPx by remember { mutableIntStateOf(-1) }
+    val maxLabelWidthPx = remember(tabs, textStyle) {
+        tabs.maxOf { tab ->
             textMeasurer.measure(tab.label, textStyle).size.width.toFloat()
         }
-        val showLabels = ptiloShowTabLabels(
-            availableWidthPx = availablePx,
+    }
+    val showLabels = if (availableWidthPx < 0) {
+        !forceIconOnly
+    } else {
+        ptiloShowTabLabels(
+            availableWidthPx = availableWidthPx.toFloat(),
             tabCount = tabs.size,
             maxLabelWidthPx = maxLabelWidthPx,
             iconWidthPx = with(density) { iconSize.toPx() },
@@ -128,6 +135,20 @@ fun PtiloAdaptiveSegmentedTabs(
             horizontalPaddingPx = with(density) { horizontalPadding.toPx() },
             forceIconOnly = forceIconOnly
         )
+    }
+
+    // 使用普通 Box + Modifier.layout 采集可用宽度，避免 BoxWithConstraints(SubcomposeLayout)
+    // 在 SegmentedListItem / DropdownMenu 等查询 IntrinsicSize 的容器内崩溃。
+    Box(
+        modifier = modifier.layout { measurable, constraints ->
+            val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth else -1
+            if (maxW != availableWidthPx) availableWidthPx = maxW
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, placeable.height) {
+                placeable.placeRelative(0, 0)
+            }
+        }
+    ) {
 
         Row(
             modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier).selectableGroup(),
@@ -213,30 +234,33 @@ fun <T> PtiloConnectedTabGroup(
         val gap = if (compact) 4.dp else 6.dp
         val horizontalPadding = if (compact) 20.dp else 28.dp
 
-        BoxWithConstraints(modifier) {
-            val availablePx = with(density) { maxWidth.toPx() }
-            val maxLabelWidthPx = remember(items, label, textStyle) {
-                items.maxOfOrNull { item ->
-                    textMeasurer.measure(label(item), textStyle).size.width.toFloat()
-                } ?: 0f
-            }
-            val iconWidthPx = with(density) { iconSize.toPx() }
-            val gapPx = with(density) { gap.toPx() }
-            val horizPadPx = with(density) { horizontalPadding.toPx() }
-            val spacingPx = with(density) { (ButtonGroupDefaults.ConnectedSpaceBetween * (items.size - 1)).toPx() }
-            val totalRequiredWidthPx = items.sumOf { item ->
-                val w = textMeasurer.measure(label(item), textStyle).size.width.toFloat()
-                val iconW = if (leadingIcon?.invoke(item) != null) iconWidthPx + gapPx else 0f
-                (w + iconW + horizPadPx).toDouble()
-            }.toFloat() + spacingPx
-            val equalCellNeededPx = items.size * (
-                maxLabelWidthPx + (if (leadingIcon != null) iconWidthPx + gapPx else 0f) + horizPadPx
-                ) + spacingPx
-            val shouldWrap = wrapWhenNarrow &&
-                availablePx > 0f &&
-                (if (fillWidth) equalCellNeededPx > availablePx + 2f else totalRequiredWidthPx > availablePx + 2f)
+        var availableWidthPx by remember { mutableIntStateOf(-1) }
+        val maxLabelWidthPx = remember(items, label, textStyle) {
+            items.maxOfOrNull { item ->
+                textMeasurer.measure(label(item), textStyle).size.width.toFloat()
+            } ?: 0f
+        }
+        val iconWidthPx = with(density) { iconSize.toPx() }
+        val gapPx = with(density) { gap.toPx() }
+        val horizPadPx = with(density) { horizontalPadding.toPx() }
+        val spacingPx = with(density) { (ButtonGroupDefaults.ConnectedSpaceBetween * (items.size - 1)).toPx() }
+        val totalRequiredWidthPx = items.sumOf { item ->
+            val w = textMeasurer.measure(label(item), textStyle).size.width.toFloat()
+            val iconW = if (leadingIcon?.invoke(item) != null) iconWidthPx + gapPx else 0f
+            (w + iconW + horizPadPx).toDouble()
+        }.toFloat() + spacingPx
+        val equalCellNeededPx = items.size * (
+            maxLabelWidthPx + (if (leadingIcon != null) iconWidthPx + gapPx else 0f) + horizPadPx
+            ) + spacingPx
+        val availablePx = if (availableWidthPx > 0) availableWidthPx.toFloat() else -1f
+        val shouldWrap = wrapWhenNarrow &&
+            availablePx > 0f &&
+            (if (fillWidth) equalCellNeededPx > availablePx + 2f else totalRequiredWidthPx > availablePx + 2f)
 
-            val showLabels = if (adaptiveLabels && leadingIcon != null) {
+        val showLabels = if (adaptiveLabels && leadingIcon != null) {
+            if (availablePx <= 0f) {
+                true
+            } else {
                 ptiloShowTabLabels(
                     availableWidthPx = availablePx,
                     tabCount = items.size,
@@ -246,9 +270,23 @@ fun <T> PtiloConnectedTabGroup(
                     horizontalPaddingPx = horizPadPx,
                     forceIconOnly = false
                 )
-            } else {
-                true
             }
+        } else {
+            true
+        }
+
+        // 使用普通 Box + Modifier.layout 采集可用宽度，避免 BoxWithConstraints(SubcomposeLayout)
+        // 在 SegmentedListItem / DropdownMenu 等查询 IntrinsicSize 的容器内崩溃。
+        Box(
+            modifier = modifier.layout { measurable, constraints ->
+                val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth else -1
+                if (maxW != availableWidthPx) availableWidthPx = maxW
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) {
+                    placeable.placeRelative(0, 0)
+                }
+            }
+        ) {
 
             if (shouldWrap) {
                 PtiloWrappedOptionGroup(

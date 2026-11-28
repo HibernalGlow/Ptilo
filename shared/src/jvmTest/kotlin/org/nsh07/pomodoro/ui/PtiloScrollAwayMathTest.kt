@@ -21,8 +21,15 @@ class PtiloScrollAwayMathTest {
 
     @Test
     fun upwardScrollDoesNotConsumeInPrePhase() {
-        // 向上滑时由列表先消费，头部只在滚到顶部后的 POST 阶段展开
+        // 默认模式下向上滑由列表先消费，头部只在滚到顶部后的 POST 阶段展开
         assertEquals(320f, ptiloCollapseTarget(320f, 80f, 480f, phasePre))
+    }
+
+    @Test
+    fun upwardScrollExpandsInPrePhaseWhenRevealOnScrollUpEnabled() {
+        assertEquals(240f, ptiloCollapseTarget(320f, 80f, 480f, phasePre, revealOnScrollUp = true))
+        assertEquals(0f, ptiloCollapseTarget(60f, 200f, 480f, phasePre, revealOnScrollUp = true))
+        assertEquals(0f, ptiloCollapseTarget(0f, 80f, 480f, phasePre, revealOnScrollUp = true))
     }
 
     @Test

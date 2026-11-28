@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -126,6 +127,46 @@ class PtiloScrollAwayLayoutTest {
         val headerBounds = onNodeWithTag("fixed_header").getBoundsInRoot()
         assertTrue(headerBounds.top >= 0.dp, "Disabled header must not move: $headerBounds")
         assertTrue(headerBounds.bottom >= 199.dp, "Disabled header must stay fully visible: $headerBounds")
+    }
+
+    @Test
+    fun revealOnScrollUpShowsHeaderMidList() = runComposeUiTest {
+        val headerHeight = 120.dp
+        setContent {
+            Box(Modifier.size(400.dp, 760.dp)) {
+                PtiloScrollAwayHeader(
+                    enabled = true,
+                    revealOnScrollUp = true,
+                    modifier = Modifier.fillMaxSize(),
+                    header = {
+                        Box(Modifier.fillMaxWidth().height(headerHeight).testTag("header")) {
+                            Text("header")
+                        }
+                    },
+                    content = { FakeFeed(heightDp = 60.dp) }
+                )
+            }
+        }
+
+        repeat(5) {
+            onNodeWithTag("feed").performTouchInput { swipeUp() }
+            waitForIdle()
+        }
+        assertTrue(
+            onNodeWithTag("header").getBoundsInRoot().bottom <= 1.dp,
+            "Header should collapse after scrolling down"
+        )
+
+        // 仅向下轻滑一次（不回到列表顶部），头部应立即重新出现
+        onNodeWithTag("feed").performTouchInput {
+            swipeDown(startY = centerY - 120f, endY = centerY + 120f)
+        }
+        waitForIdle()
+        val revealedBottom = onNodeWithTag("header").getBoundsInRoot().bottom
+        assertTrue(
+            revealedBottom >= headerHeight - 1.dp,
+            "Header with revealOnScrollUp should reappear mid-list on upward scroll, bottom=$revealedBottom"
+        )
     }
 
     private fun verifyCollapse(width: Dp, height: Dp, headerHeight: Dp = 300.dp) = runComposeUiTest {
