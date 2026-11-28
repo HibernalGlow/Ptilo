@@ -310,6 +310,7 @@ interface PtiloRoomDao {
         PtiloMutedWorkEntity::class,
         PtiloWatchLaterEntity::class,
         PtiloKeepEntity::class,
+        PtiloMultiSourceKeepEntity::class,
         PtiloBookmarkStateEntity::class,
         PtiloBehaviorEventEntity::class,
         RecommendationBatchEntity::class,
@@ -329,12 +330,13 @@ interface PtiloRoomDao {
         BookmarkMirrorTagEntity::class,
         BookmarkMirrorStateEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class PtiloRoomDatabase : RoomDatabase() {
     abstract fun ptiloDao(): PtiloRoomDao
     abstract fun feedProgressDao(): PtiloFeedProgressDao
+    abstract fun multiSourceKeepDao(): PtiloMultiSourceKeepDao
 }
 
 class RoomPtiloStorageProvider(
@@ -471,6 +473,10 @@ class RoomPtiloStorageProvider(
             dao.countWatchLater(workId, workType) > 0
         }
         override fun clearAll() = runBlocking { dao.clearWatchLater() }
+    }
+
+    override val multiSourceKeepRepository: org.ptilo.core.domain.source.MultiSourceKeepRepository by lazy {
+        RoomMultiSourceKeepRepository(db.multiSourceKeepDao(), keepRepository)
     }
 
     override val keepRepository: KeepRepository = object : KeepRepository {

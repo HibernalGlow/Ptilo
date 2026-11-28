@@ -16,3 +16,8 @@ git clone --depth 1 https://github.com/cwuom/NeriPlayer.git ref/NeriPlayer
    - Reviewed at `d1246f4`; Ptilo uses its own Compose components and settings schema.
    - Local path: `ref/Flare` (`git clone --depth 1 https://github.com/flaresocialapp/Flare.git ref/Flare`).
    - Reference only: it is a regular local clone, not a Git submodule, and is excluded from repository sync.
+
+4. **BooruFlow** (`https://github.com/normalllll/BooruFlow`, GPL-3.0, formerly `normalllll/yande_gui`)
+   - Referenced at `v0.13.1` for cross-platform multi-source Booru architecture: Danbooru / AIBooru / Gelbooru / Moebooru (Yande.re, Konachan) / Wallhaven / Anime-Pictures engines, popular posts discovery, staggered waterfall browsing, related posts & fullscreen zoom viewer, deduplicated batch download queue organized by source, per-source connection diagnostics, and Booru tag translations.
+   - Local path: `ref/BooruFlow` (`git clone --depth 1 https://github.com/normalllll/BooruFlow.git ref/BooruFlow`).
+   - Reference only: excluded from repository sync via `.gitignore`; Ptilo implements all features natively in Kotlin Multiplatform / Compose Multiplatform.

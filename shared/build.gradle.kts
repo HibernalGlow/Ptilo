@@ -153,6 +153,7 @@ kotlin {
             api(project(":infrastructure:config"))
             api(project(":infrastructure:storage"))
             api(project(":infrastructure:pixiv-network"))
+            api(project(":infrastructure:booru-network"))
             api(project(":infrastructure:sync"))
             api(project(":plugins:ptilo-host"))
             api(libs.kotlinx.serialization.json)

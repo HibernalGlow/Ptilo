@@ -316,6 +316,7 @@ data class PtiloExtensionSettings(
     val plazaChatEnabled: Boolean = false,
     val shaftCommunityBaseUrl: String = "",
     val tagTranslationColorArgb: Long = 0L,
+    val booru: org.ptilo.core.domain.source.BooruSourcesSettings = org.ptilo.core.domain.source.BooruSourcesSettings(),
 )
 
 @Serializable
