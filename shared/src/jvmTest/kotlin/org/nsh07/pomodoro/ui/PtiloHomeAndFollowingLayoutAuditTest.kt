@@ -323,7 +323,6 @@ class PtiloHomeAndFollowingLayoutAuditTest {
                                 windowTier = PtiloWindowTier.PHONE,
                                 effectiveSidebar = false,
                                 authStatus = PhoneAuditFixtures.authStatus,
-                                snackbarMessage = null,
                                 searchQuery = "",
                                 activeDownloadCount = 2,
                                 showBackButton = false,
@@ -438,6 +437,54 @@ class PtiloHomeAndFollowingLayoutAuditTest {
                 }
                 waitForIdle()
             }
+        }
+    }
+
+    @Test
+    fun desktopSidebarRootTab_collapsesEmptyTopBarToSaveTopSpace() = withPhoneAuditEnvironment { env ->
+        val desktopViewport = PhoneViewportSpec(
+            label = "1280x840 Desktop",
+            width = 1280.dp,
+            height = 840.dp,
+            density = androidx.compose.ui.unit.Density(1f, 1f)
+        )
+        val desktopSettings = env.settings.copy(
+            navigation = env.settings.navigation.copy(
+                dockHiddenTabs = listOf("LIBRARY", "QUICK_REVIEW", "NOVELS", "DOWNLOADS", "SETTINGS"),
+                topBarShowHostBadge = false,
+                topBarShowAccount = false
+            )
+        )
+        runPhoneAuditUiTest(desktopViewport) {
+            setContent {
+                PhoneAuditContentHost(env = env, viewport = desktopViewport) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        PtiloMainTopBar(
+                            activeTab = PtiloTab.RECOMMEND,
+                            settings = desktopSettings,
+                            windowTier = PtiloWindowTier.DESKTOP,
+                            effectiveSidebar = true,
+                            authStatus = PhoneAuditFixtures.authStatus,
+                            searchQuery = "",
+                            applyStatusBarsPadding = false,
+                            onSearchQueryChange = {},
+                            onSubmitSearch = {},
+                            onOpenSearchPage = {},
+                            onAccountClick = {}
+                        )
+                        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            Text("推荐内容")
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+
+            val contentTop = requireDisplayedBounds("推荐内容").top
+            assertTrue(
+                contentTop <= 12f,
+                "Expected collapsed desktop top bar <= 12px, but content started at $contentTop"
+            )
         }
     }
 }

@@ -2,6 +2,11 @@ package org.nsh07.pomodoro.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.shapes
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,7 +128,6 @@ internal fun PtiloMainTopBarSlot(
     windowTier: PtiloWindowTier,
     effectiveSidebar: Boolean,
     authStatus: org.ptilo.core.contracts.AuthStatusDto?,
-    snackbarMessage: String?,
     searchQuery: String,
     activeDownloadCount: Int,
     quickSync: PtiloQuickSyncController,
@@ -141,13 +145,15 @@ internal fun PtiloMainTopBarSlot(
     onAccountClick: () -> Unit,
 ) {
     val strings = LocalPtiloStrings.current
+    val showTopBarWorkspaceBubble = windowTier == PtiloWindowTier.PHONE &&
+        dockProfile.mobileBubblePlacement == MobileBubblePlacement.IN_TOP_BAR &&
+        workspaceManager.workspaces.isNotEmpty()
     PtiloMainTopBar(
         activeTab = activeTab,
         settings = settings,
         windowTier = windowTier,
         effectiveSidebar = effectiveSidebar,
         authStatus = authStatus,
-        snackbarMessage = snackbarMessage,
         searchQuery = searchQuery,
         activeDownloadCount = activeDownloadCount,
         showBackButton = showBackButtonOverride ?: (isInMeSub || isInQuickTopBarPage),
@@ -167,8 +173,23 @@ internal fun PtiloMainTopBarSlot(
         onOpenDownloads = onOpenDownloads,
         onOpenSettings = onOpenSettings,
         onAccountClick = onAccountClick,
-        hasActiveWorkspaceBubble = dockProfile.mobileBubblePlacement == MobileBubblePlacement.IN_TOP_BAR && workspaceManager.workspaces.isNotEmpty(),
-        workspaceBubbleSlot = { PtiloTopBarWorkspaceBubble(workspaceManager, settings, dockProfile.mobileBubblePlacement, allowWorkspaceBubbleExpand) },
+        hasActiveWorkspaceBubble = showTopBarWorkspaceBubble,
+        workspaceBubbleSlot = if (showTopBarWorkspaceBubble) {
+            { PtiloTopBarWorkspaceBubble(workspaceManager, settings, dockProfile.mobileBubblePlacement, allowWorkspaceBubbleExpand) }
+        } else null,
     )
 }
 
+/** Floating bottom snackbar host for main screen feedback without occupying top space. */
+@Composable
+internal fun PtiloMainSnackbarHost(hostState: SnackbarHostState) {
+    SnackbarHost(hostState = hostState) { data ->
+        Snackbar(
+            snackbarData = data,
+            shape = shapes.large,
+            containerColor = colorScheme.inverseSurface,
+            contentColor = colorScheme.inverseOnSurface,
+            actionColor = colorScheme.inversePrimary,
+        )
+    }
+}

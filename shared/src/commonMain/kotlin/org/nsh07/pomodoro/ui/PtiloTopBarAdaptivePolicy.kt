@@ -125,3 +125,28 @@ fun computeMobileTopBarBrandVisibility(
         }
     }
 }
+
+/**
+ * 判断主顶栏当前是否包含任意需要展示的交互元素或标题。
+ * 当全部元素均隐藏时（如桌面端启用侧边栏且搜索在侧栏内、处于一级根页面），
+ * 顶栏不再占据空行高度，仅保留轻量安全呼吸边距以省出顶部内容空间。
+ */
+fun hasVisibleMainTopBarContent(
+    isPhone: Boolean,
+    effectiveSidebar: Boolean,
+    showBackButton: Boolean,
+    showBrandInTopBar: Boolean,
+    showHostBadge: Boolean,
+    showTopSearch: Boolean,
+    showMobilePulsePill: Boolean,
+    hasGroupedActions: Boolean,
+    hasWorkspaceBubble: Boolean,
+    showAccount: Boolean
+): Boolean = showBackButton ||
+    showBrandInTopBar ||
+    (showHostBadge && !isPhone) ||
+    showTopSearch ||
+    showMobilePulsePill ||
+    (hasGroupedActions && !effectiveSidebar) ||
+    hasWorkspaceBubble ||
+    showAccount

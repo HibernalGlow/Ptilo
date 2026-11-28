@@ -158,8 +158,15 @@ fun PtiloMainScreen(
     var tasks by remember { mutableStateOf(downloadUseCases.listTasks().data?.items.orEmpty()) }
     var diagnostics by remember { mutableStateOf<DiagnosticReportDto?>(null) }
     var diagLoading by remember { mutableStateOf(false) }
-    var snackbarMessage by remember { mutableStateOf<String?>(null) }
-    fun pinNovelBubble(n: NovelSummaryDto) { workspaceManager.openNovel(novelId = n.id, novelTitle = n.title, coverUrl = n.coverUrl, accountId = activeAccountId, focus = false); snackbarMessage = "已将《${n.title.ifBlank { "小说 #${n.id}" }}》挂入气泡栏" }
+    val snackbarHostState = remember { SnackbarHostState() }
+    fun showToastMessage(message: String?) {
+        if (message.isNullOrBlank()) return
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
+        }
+    }
+    fun pinNovelBubble(n: NovelSummaryDto) { workspaceManager.openNovel(novelId = n.id, novelTitle = n.title, coverUrl = n.coverUrl, accountId = activeAccountId, focus = false); showToastMessage("已将《${n.title.ifBlank { "小说 #${n.id}" }}》挂入气泡栏") }
     var showExitConfirmDialog by remember { mutableStateOf(false) }; var settingsHasSubPage by remember { mutableStateOf(false) }
 
     LaunchedEffect(discoverState) {
@@ -171,7 +178,7 @@ fun PtiloMainScreen(
                 onInserted = { insertedCount ->
                     if (insertedCount > 0) {
                         val title = bookmarkedIllust.title.ifBlank { "#${bookmarkedIllust.id}" }
-                        snackbarMessage = "已根据《$title》插入 $insertedCount 张相关推荐"
+                        showToastMessage("已根据《$title》插入 $insertedCount 张相关推荐")
                     }
                 }
             )
@@ -224,21 +231,21 @@ fun PtiloMainScreen(
 
     fun quickDownloadIllust(illust: IllustSummaryDto) {
         scope.launch {
-            snackbarMessage = "开始下载 #${illust.id}..."
+            showToastMessage("开始下载 #${illust.id}...")
             val res = downloadUseCases.downloadIllustration(illust.id, executeNow = true)
             tasks = downloadUseCases.listTasks().data?.items.orEmpty()
             if (res.ok) { val f = res.data?.files?.firstOrNull(); org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordDownloadCompleted(illust, f?.format.orEmpty(), res.data?.totalBytes ?: 0L) }
             val savedName = res.data?.files?.firstOrNull()?.path?.substringAfterLast('/') ?: "#${illust.id}"
-            snackbarMessage = if (res.ok) "已保存: $savedName" else res.error?.message
+            showToastMessage(if (res.ok) "已保存: $savedName" else res.error?.message)
         }
     }
 
     fun retryDownloadTasks(taskId: String?) {
         scope.launch {
-            snackbarMessage = if (taskId == null) "正在重试全部失败任务..." else "正在重试下载..."
+            showToastMessage(if (taskId == null) "正在重试全部失败任务..." else "正在重试下载...")
             val res = downloadUseCases.retryTask(taskId)
             tasks = downloadUseCases.listTasks().data?.items.orEmpty()
-            snackbarMessage = if (res.ok) "已完成重试" else res.error?.message
+            showToastMessage(if (res.ok) "已完成重试" else res.error?.message)
         }
     }
 
@@ -254,7 +261,7 @@ fun PtiloMainScreen(
         collected = collectionBinding.summaries.keys,
         settings = { settings },
         commit = { settings = it; settingsRepository.save(it) },
-        showMessage = { snackbarMessage = it }
+        showMessage = { showToastMessage(it) }
     )
 
     LaunchedEffect(isSearchActive, activeAccountId) {
@@ -420,7 +427,7 @@ fun PtiloMainScreen(
             onUpdateDiagnostics = { diagnostics = it },
             onUpdateDiagLoading = { diagLoading = it },
             onRefreshAuth = ::refreshAuth,
-            onShowMessage = { snackbarMessage = it }
+            onShowMessage = { showToastMessage(it) }
         )
 
         val searchDelegate: @Composable (PtiloSearchSession) -> PtiloPixivSearchDelegate = { session ->
@@ -438,7 +445,7 @@ fun PtiloMainScreen(
                 onOpenLogin = { showAuthDialog = true },
                 onCheckPresetsNow = { presetChecks.run(true) },
                 onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
-                onShowMessage = { snackbarMessage = it }
+                onShowMessage = { showToastMessage(it) }
             )
         }
         val specialPanelSlots = createSpecialPanelSlots(
@@ -507,7 +514,7 @@ fun PtiloMainScreen(
                     onDownloadRequested = ::quickDownloadIllust, onStartReadingNovel = { openNovelWs(it.id, it.title, it.coverUrl) }, onPinNovelBubble = ::pinNovelBubble,
                     onOpenNovelAuthor = ::openArtistWs, onSelectRelatedNovel = { selectedNovel = it }, onNovelTagClick = onNovelTagSearch,
                     onNovelBookmarkUpdated = { toggled -> selectedNovel = toggled; novelNavigation.updateBookmark(toggled) },
-                    onMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true },
+                    onMessage = { showToastMessage(it) }, onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true },
                     spotlightContext = detailSpotlightContext
                 )
             }
@@ -555,7 +562,7 @@ fun PtiloMainScreen(
                 }
             }) else null
             val openTopBarAccount = { if (authStatus?.authenticated == true && authStatus?.activeAccount != null) showPersonalProfile = true else showAuthDialog = true }
-            val quickSync = rememberPtiloQuickSyncController(activeAccountId, settings, { settings = it; settingsRepository.save(it) }, { snackbarMessage = it })
+            val quickSync = rememberPtiloQuickSyncController(activeAccountId, settings, { settings = it; settingsRepository.save(it) }, { showToastMessage(it) })
             val notificationCenter = org.nsh07.pomodoro.ui.notification.rememberPtiloNotificationCenter(settings)
             val pulseHubHost = rememberPtiloPulseHubHostForScreen(
                 activeAccountId = activeAccountId,
@@ -601,7 +608,7 @@ fun PtiloMainScreen(
                 PtiloMainTopBarSlot(
                     activeTab = activeTab, meSubDest = meSubDest, isInMeSub = isInMeSub, isInQuickTopBarPage = isInQuickTopBarPage,
                     applyStatusBars = applyStatusBars, settings = settings, dockProfile = dockProfile, windowTier = windowTier,
-                    effectiveSidebar = effectiveSidebar, authStatus = authStatus, snackbarMessage = snackbarMessage,
+                    effectiveSidebar = effectiveSidebar, authStatus = authStatus,
                     searchQuery = topBarSearch.query, activeDownloadCount = activeDownloadCount, quickSync = quickSync,
                     workspaceManager = workspaceManager,
                     allowWorkspaceBubbleExpand = !workspaceManager.isWorkspaceFocused && !showModalDetail && !(useMobileCollapsibleTopBar && mobileTopBarScrollState.isCollapsed) && reader.target == null && viewerIllust == null,
@@ -620,6 +627,7 @@ fun PtiloMainScreen(
             PtiloSharedTransitionHost {
             Scaffold(
                 containerColor = topBarColors.containerColor,
+                snackbarHost = { PtiloMainSnackbarHost(snackbarHostState) },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(start = animatedNavInset)
@@ -751,7 +759,7 @@ fun PtiloMainScreen(
                                         onClearHistory = {
                                             pixivUseCases.clearBrowseHistory()
                                             libraryHistory = emptyList()
-                                            snackbarMessage = "已清空浏览历史"
+                                            showToastMessage("已清空浏览历史")
                                         },
                                         onOpenLogin = { showAuthDialog = true },
                                         onOpenPersonalProfile = { showPersonalProfile = true },
@@ -772,7 +780,7 @@ fun PtiloMainScreen(
                                         onOpenFolder = {
                                             val fs = defaultPlatformFileSystem()
                                             val dirPath = fs.ensureDirectory(settings.desktopDownloadDir.ifBlank { fs.defaultDownloadsDir() })
-                                            if (!openPtiloLocalDirectory(dirPath)) snackbarMessage = "下载目录：$dirPath"
+                                            if (!openPtiloLocalDirectory(dirPath)) showToastMessage("下载目录：$dirPath")
                                         },
                                         windowTier = windowTier,
                                         selectedIllustId = selectedIllust?.id,
@@ -791,7 +799,7 @@ fun PtiloMainScreen(
                                         onOpenWork = { selectedIllust = it },
                                         onQuickDownload = ::quickDownloadIllust,
                                         workspaceSession = activeQuickReviewSession,
-                                        onShowMessage = { snackbarMessage = it },
+                                        onShowMessage = { showToastMessage(it) },
                                         onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) }
                                     )
                                     PtiloTab.STATS -> org.nsh07.pomodoro.ui.stats.PtiloStatisticsPage(
@@ -799,7 +807,7 @@ fun PtiloMainScreen(
                                         windowTier = windowTier,
                                         bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
                                         onSearchTag = onTagSearch,
-                                        onShowMessage = { snackbarMessage = it }
+                                        onShowMessage = { showToastMessage(it) }
                                     )
 
                                     PtiloTab.ME -> PtiloMeHostView(
@@ -841,7 +849,7 @@ fun PtiloMainScreen(
                                         onClearHistory = {
                                             pixivUseCases.clearBrowseHistory()
                                             libraryHistory = emptyList()
-                                            snackbarMessage = "已清空浏览历史"
+                                            showToastMessage("已清空浏览历史")
                                         },
                                         onSelectIllust = { selectedIllust = it },
                                         onQuickDownload = ::quickDownloadIllust,
@@ -851,7 +859,7 @@ fun PtiloMainScreen(
                                             settingsRepository.save(updated)
                                             if (appearanceChanged) onSyncPersistedAppearance(updated)
                                         },
-                                        onShowMessage = { snackbarMessage = it },
+                                        onShowMessage = { showToastMessage(it) },
                                         onRefreshTasks = { tasks = downloadUseCases.listTasks().data?.items.orEmpty() },
                                         onCancelTask = {
                                             downloadUseCases.cancelTask(it)
@@ -862,7 +870,7 @@ fun PtiloMainScreen(
                                         onOpenDownloadFolder = {
                                             val fs = defaultPlatformFileSystem()
                                             val dirPath = fs.ensureDirectory(settings.desktopDownloadDir.ifBlank { fs.defaultDownloadsDir() })
-                                            if (!openPtiloLocalDirectory(dirPath)) snackbarMessage = "下载目录：$dirPath"
+                                            if (!openPtiloLocalDirectory(dirPath)) showToastMessage("下载目录：$dirPath")
                                         },
                                         renderSettingsPage = renderSettingsPage
                                     )
@@ -905,7 +913,7 @@ fun PtiloMainScreen(
                         authUseCases = authUseCases, bottomPadding = 16.dp,
                         onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
                         onSelectIllust = { selectedIllust = it }, onClearSelectedIllust = { selectedIllust = null; selectedNovel = null },
-                        onShowMessage = { snackbarMessage = it },
+                        onShowMessage = { showToastMessage(it) },
                         onOpenArtist = { target -> openArtistWs(target.authorId, target.authorName) },
                         onOpenSeries = { sid, title -> seriesTarget = sid to title }, onSelectRelated = { selectedIllust = it },
                         onOpenViewer = { target, pages, initial -> settings.rememberSocialImagePage(target.id, initial); viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target },
@@ -938,7 +946,7 @@ fun PtiloMainScreen(
                     onQuickDownload = ::quickDownloadIllust,
                     onOpenSeries = { sid, title -> seriesTarget = sid to title },
                     onOpenViewer = { target, pages, initial -> settings.rememberSocialImagePage(target.id, initial); viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target },
-                    onSearchTag = onTagSearch, onShowMessage = { snackbarMessage = it }, onRequireAuth = { showAuthDialog = true }
+                    onSearchTag = onTagSearch, onShowMessage = { showToastMessage(it) }, onRequireAuth = { showAuthDialog = true }
                 )
                 }
                 PtiloGlobalHubOverlayHost(globalHubController, workspaceManager, settings, collapsedTopBarActions, useMobileCollapsibleTopBar && mobileTopBarScrollState.isCollapsed,
@@ -951,7 +959,7 @@ fun PtiloMainScreen(
                     pixivUseCases = pixivUseCases, downloadUseCases = downloadUseCases,
                     onClearViewer = { viewerIllust = null },
                     onRefreshTasks = { tasks = downloadUseCases.listTasks().data?.items.orEmpty() },
-                    onShowMessage = { snackbarMessage = it },
+                    onShowMessage = { showToastMessage(it) },
                     onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
                     onOpenSeriesIllust = { target ->
                         viewerPageUrls = target.pageUrls.ifEmpty { listOf(target.previewUrl) }
@@ -987,7 +995,7 @@ fun PtiloMainScreen(
             }
         reader.target?.let { target ->
             PtiloNovelReader(pixivUseCases, target.novelId, target.accountId, settings, reader::close,
-                { snackbarMessage = it }, target.markerPage)
+                { showToastMessage(it) }, target.markerPage)
         }
     }
     }

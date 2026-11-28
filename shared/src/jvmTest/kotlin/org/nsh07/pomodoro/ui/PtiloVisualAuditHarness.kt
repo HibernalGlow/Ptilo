@@ -542,7 +542,6 @@ internal fun VisualAuditShellHost(
                     windowTier = windowTier,
                     effectiveSidebar = isDesktop,
                     authStatus = VisualAuditFixtures.authStatus,
-                    snackbarMessage = null,
                     searchQuery = "",
                     activeDownloadCount = 2,
                     showBackButton = showBackButton,

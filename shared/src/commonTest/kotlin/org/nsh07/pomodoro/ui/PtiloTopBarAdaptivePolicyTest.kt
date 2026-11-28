@@ -166,4 +166,96 @@ class PtiloTopBarAdaptivePolicyTest {
         assertFalse(visibility.showLogo)
         assertFalse(visibility.showTitle)
     }
+
+    @Test
+    fun emptyDesktopSidebarRootTopBarHasNoVisibleContent() {
+        assertFalse(
+            hasVisibleMainTopBarContent(
+                isPhone = false,
+                effectiveSidebar = true,
+                showBackButton = false,
+                showBrandInTopBar = false,
+                showHostBadge = false,
+                showTopSearch = false,
+                showMobilePulsePill = false,
+                hasGroupedActions = false,
+                hasWorkspaceBubble = false,
+                showAccount = false
+            )
+        )
+    }
+
+    @Test
+    fun topBarRetainsContentWhenSearchBadgeAccountOrSubpageIsShown() {
+        assertTrue(
+            hasVisibleMainTopBarContent(
+                isPhone = false,
+                effectiveSidebar = true,
+                showBackButton = true,
+                showBrandInTopBar = true,
+                showHostBadge = false,
+                showTopSearch = false,
+                showMobilePulsePill = false,
+                hasGroupedActions = false,
+                hasWorkspaceBubble = false,
+                showAccount = false
+            )
+        )
+        assertTrue(
+            hasVisibleMainTopBarContent(
+                isPhone = false,
+                effectiveSidebar = true,
+                showBackButton = false,
+                showBrandInTopBar = false,
+                showHostBadge = true,
+                showTopSearch = false,
+                showMobilePulsePill = false,
+                hasGroupedActions = false,
+                hasWorkspaceBubble = false,
+                showAccount = false
+            )
+        )
+        assertTrue(
+            hasVisibleMainTopBarContent(
+                isPhone = false,
+                effectiveSidebar = true,
+                showBackButton = false,
+                showBrandInTopBar = false,
+                showHostBadge = false,
+                showTopSearch = true,
+                showMobilePulsePill = false,
+                hasGroupedActions = false,
+                hasWorkspaceBubble = false,
+                showAccount = false
+            )
+        )
+        assertTrue(
+            hasVisibleMainTopBarContent(
+                isPhone = false,
+                effectiveSidebar = true,
+                showBackButton = false,
+                showBrandInTopBar = false,
+                showHostBadge = false,
+                showTopSearch = false,
+                showMobilePulsePill = false,
+                hasGroupedActions = false,
+                hasWorkspaceBubble = false,
+                showAccount = true
+            )
+        )
+        assertTrue(
+            hasVisibleMainTopBarContent(
+                isPhone = true,
+                effectiveSidebar = false,
+                showBackButton = false,
+                showBrandInTopBar = false,
+                showHostBadge = false,
+                showTopSearch = false,
+                showMobilePulsePill = true,
+                hasGroupedActions = false,
+                hasWorkspaceBubble = false,
+                showAccount = false
+            )
+        )
+    }
 }

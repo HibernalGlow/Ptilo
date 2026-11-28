@@ -34,7 +34,6 @@ private fun PtiloMainTopBarAmpleSpacePhonePreview() {
                     windowTier = PtiloWindowTier.PHONE,
                     effectiveSidebar = false,
                     authStatus = null,
-                    snackbarMessage = null,
                     searchQuery = "",
                     applyStatusBarsPadding = false,
                     onSearchQueryChange = {},
@@ -69,7 +68,6 @@ private fun PtiloMainTopBarYieldTitleNarrowPhonePreview() {
                     windowTier = PtiloWindowTier.PHONE,
                     effectiveSidebar = false,
                     authStatus = null,
-                    snackbarMessage = null,
                     searchQuery = "",
                     applyStatusBarsPadding = false,
                     onSearchQueryChange = {},
@@ -104,7 +102,6 @@ private fun PtiloMainTopBarYieldBothExtremeNarrowPhonePreview() {
                     windowTier = PtiloWindowTier.PHONE,
                     effectiveSidebar = false,
                     authStatus = null,
-                    snackbarMessage = null,
                     searchQuery = "",
                     applyStatusBarsPadding = false,
                     onSearchQueryChange = {},
@@ -130,10 +127,47 @@ private fun PtiloMainTopBarSubPagePreview() {
                     windowTier = PtiloWindowTier.PHONE,
                     effectiveSidebar = false,
                     authStatus = null,
-                    snackbarMessage = null,
                     searchQuery = "",
                     showBackButton = true,
                     subPageTitle = "设置与偏好",
+                    applyStatusBarsPadding = false,
+                    onSearchQueryChange = {},
+                    onSubmitSearch = {},
+                    onOpenSearchPage = {},
+                    onAccountClick = {}
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "Desktop Sidebar Root · Collapsed Top Bar (Light)", widthDp = 1000, heightDp = 24, showBackground = true)
+@Composable
+private fun PtiloMainTopBarDesktopSidebarCollapsedLightPreview() =
+    DesktopSidebarCollapsedTopBarPreview(darkTheme = false)
+
+@Preview(name = "Desktop Sidebar Root · Collapsed Top Bar (Dark)", widthDp = 1000, heightDp = 24, showBackground = true)
+@Composable
+private fun PtiloMainTopBarDesktopSidebarCollapsedDarkPreview() =
+    DesktopSidebarCollapsedTopBarPreview(darkTheme = true)
+
+@Composable
+private fun DesktopSidebarCollapsedTopBarPreview(darkTheme: Boolean) {
+    val settings = PtiloSettings(
+        navigation = NavigationSettings(
+            dockHiddenTabs = listOf("LIBRARY", "QUICK_REVIEW", "NOVELS", "DOWNLOADS", "SETTINGS")
+        )
+    )
+    TomatoTheme(darkTheme = darkTheme) {
+        ProvideExpressiveShapes(settings = settings) {
+            Surface(modifier = Modifier.width(1000.dp)) {
+                PtiloMainTopBar(
+                    activeTab = PtiloTab.RECOMMEND,
+                    settings = settings,
+                    windowTier = PtiloWindowTier.DESKTOP,
+                    effectiveSidebar = true,
+                    authStatus = null,
+                    searchQuery = "",
                     applyStatusBarsPadding = false,
                     onSearchQueryChange = {},
                     onSubmitSearch = {},
