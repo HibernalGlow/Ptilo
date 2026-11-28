@@ -27,7 +27,8 @@ import kotlin.math.roundToInt
 
 /**
  * 可复用的"滚动让位头部"：header 随内容向下滚动而上移出屏，content 同时平滑上移填满视口；
- * 内容滚回顶部后 header 再回落到原位（标准 exitUntilCollapsed 行为）。
+ * 默认在内容滚回顶部后 header 再回落到原位（标准 exitUntilCollapsed 行为）；
+ * 当 [revealOnScrollUp] 为 true 时，采用 enterAlways 行为：列表任意位置回滑即可随时平滑唤出头部。
  *
  * 性能与流畅度优化：
  * - 开启滚动让位（[enabled] = true）时，`content` 按完整视口高度测量，拖拽过程中仅平移放置坐标，
@@ -39,6 +40,7 @@ import kotlin.math.roundToInt
 internal fun PtiloScrollAwayHeader(
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    revealOnScrollUp: Boolean = false,
     resetKey: Any? = null,
     state: PtiloScrollAwayState = rememberPtiloScrollAwayState(),
     header: @Composable () -> Unit,
@@ -75,7 +77,9 @@ internal fun PtiloScrollAwayHeader(
         }
         state.clearSettle()
     }
-    val connection = remember(state, enabled) { PtiloScrollAwayConnection(state, enabled) }
+    val connection = remember(state, enabled, revealOnScrollUp) {
+        PtiloScrollAwayConnection(state, enabled, revealOnScrollUp)
+    }
     Layout(
         content = {
             // 两个槽位各自包一层 Box，保证 measurables 的索引稳定
@@ -156,8 +160,9 @@ internal fun rememberPtiloScrollAwayState(): PtiloScrollAwayState =
 /**
  * 滚动换算的纯函数版本，便于单元测试。
  *
- * - [PtiloCollapsePhase.PRE]：内容尚未消费的位移；只有向下滚（[deltaY] < 0）才收起 header。
- * - [PtiloCollapsePhase.POST]：内容已消费后的剩余位移；只有向上滚（[deltaY] > 0）才展开 header。
+ * - [PtiloCollapsePhase.PRE]：内容尚未消费的位移；向下滚（[deltaY] < 0）时收起 header，
+ *   当 [revealOnScrollUp] 为 true 时，向上滚（[deltaY] > 0）也会在 PRE 阶段即时展开 header（enterAlways）。
+ * - [PtiloCollapsePhase.POST]：内容已消费后的剩余位移；向上滚（[deltaY] > 0）时展开 header。
  *
  * 返回值始终被钳制在 `0..headerHeight`。
  */
@@ -165,12 +170,13 @@ internal fun ptiloCollapseTarget(
     current: Float,
     deltaY: Float,
     headerHeight: Float,
-    phase: PtiloCollapsePhase
+    phase: PtiloCollapsePhase,
+    revealOnScrollUp: Boolean = false
 ): Float {
     if (headerHeight <= 0f) return 0f
     val clampedCurrent = current.coerceIn(0f, headerHeight)
     val active = when (phase) {
-        PtiloCollapsePhase.PRE -> deltaY < 0f
+        PtiloCollapsePhase.PRE -> deltaY < 0f || (revealOnScrollUp && deltaY > 0f)
         PtiloCollapsePhase.POST -> deltaY > 0f
     }
     if (!active) return clampedCurrent
@@ -181,19 +187,26 @@ internal enum class PtiloCollapsePhase { PRE, POST }
 
 private class PtiloScrollAwayConnection(
     private val state: PtiloScrollAwayState,
-    private val enabled: Boolean
+    private val enabled: Boolean,
+    private val revealOnScrollUp: Boolean
 ) : NestedScrollConnection {
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (!enabled) return Offset.Zero
         val height = state.headerHeightPx.toFloat()
         if (height <= 0f) return Offset.Zero
-        val target = ptiloCollapseTarget(state.collapsePx, available.y, height, PtiloCollapsePhase.PRE)
+        val target = ptiloCollapseTarget(
+            current = state.collapsePx,
+            deltaY = available.y,
+            headerHeight = height,
+            phase = PtiloCollapsePhase.PRE,
+            revealOnScrollUp = revealOnScrollUp
+        )
         val consumed = target - state.collapsePx
         if (consumed == 0f) return Offset.Zero
         state.cancelSettle()
         state.collapsePx = target
-        // PRE 只在向下滚时变化，consumed > 0，返回负值表示被本连接消费
+        // PRE 阶段：向下滚时 consumed > 0 返回负值，revealOnScrollUp 向上滚时 consumed < 0 返回正值
         return Offset(0f, -consumed)
     }
 

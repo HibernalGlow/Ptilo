@@ -42,34 +42,16 @@ class PtiloDockNavigationTest {
     }
 
     @Test
-    fun dragReorderMovesItemsAcrossMidpointsCleanly() {
+    fun moveListItemReordersCleanlyAndIgnoresOutOfBounds() {
         val initial = listOf(PtiloTab.RECOMMEND, PtiloTab.DISCOVER, PtiloTab.SEARCH, PtiloTab.LIBRARY)
-        val heights = initial.associate { it.name to 100 }
-        val (afterDown, offsetDown, movedDown) = stepDragReorder(
-            items = initial,
-            draggedKey = PtiloTab.RECOMMEND.name,
-            dragOffsetY = 160f,
-            itemHeightsPx = heights,
-            spacingPx = 10f,
-            defaultHeightPx = 100f,
-            keyOf = { it.name }
-        )
-        assertTrue(movedDown)
-        assertEquals(listOf(PtiloTab.DISCOVER, PtiloTab.RECOMMEND, PtiloTab.SEARCH, PtiloTab.LIBRARY), afterDown)
-        assertEquals(50f, offsetDown)
+        val afterDown = moveListItem(initial, 0, 2)
+        assertEquals(listOf(PtiloTab.DISCOVER, PtiloTab.SEARCH, PtiloTab.RECOMMEND, PtiloTab.LIBRARY), afterDown)
 
-        val (afterUp, offsetUp, movedUp) = stepDragReorder(
-            items = afterDown,
-            draggedKey = PtiloTab.LIBRARY.name,
-            dragOffsetY = -180f,
-            itemHeightsPx = heights,
-            spacingPx = 10f,
-            defaultHeightPx = 100f,
-            keyOf = { it.name }
-        )
-        assertTrue(movedUp)
-        assertEquals(listOf(PtiloTab.DISCOVER, PtiloTab.LIBRARY, PtiloTab.RECOMMEND, PtiloTab.SEARCH), afterUp)
-        assertEquals(40f, offsetUp)
+        val afterUp = moveListItem(afterDown, 3, 1)
+        assertEquals(listOf(PtiloTab.DISCOVER, PtiloTab.LIBRARY, PtiloTab.SEARCH, PtiloTab.RECOMMEND), afterUp)
+
+        assertEquals(initial, moveListItem(initial, -1, 2))
+        assertEquals(initial, moveListItem(initial, 0, 99))
     }
 
     @Test
