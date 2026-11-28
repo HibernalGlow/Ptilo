@@ -1,7 +1,8 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -42,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.contextmenu.ptiloSecondaryMenuTrigger
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.CardInformationPreferences
@@ -52,13 +54,15 @@ import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SocialPostMedia(
     illust: IllustSummaryDto,
     settings: PtiloSettings,
     onDownload: () -> Unit = {},
     onOpenArtist: (() -> Unit)? = null,
-    onSelectPage: (Int) -> Unit = {}
+    onSelectPage: (Int) -> Unit = {},
+    onLongClick: (() -> Unit)? = null
 ) {
     val urls = remember(illust.pageUrls, illust.previewUrl, illust.pageCount) { resolveIllustMediaUrls(illust) }
     val shape = RoundedCornerShape(settings.cardCornerRadiusDp.coerceIn(8, 18).dp)
@@ -89,7 +93,7 @@ internal fun SocialPostMedia(
             )
         }
         settings.multiImageLayoutMode == MultiImageLayoutMode.GRID ->
-            SocialGridMedia(illust, urls, shape, settings, ratio.coerceIn(0.75f, 1.55f), onDownload, onOpenArtist, onSelectPage)
+            SocialGridMedia(illust, urls, shape, settings, ratio.coerceIn(0.75f, 1.55f), onDownload, onOpenArtist, onSelectPage, onLongClick)
         else -> LazyRow(
             contentPadding = PaddingValues(horizontal = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -101,7 +105,11 @@ internal fun SocialPostMedia(
                     settings = settings,
                     contentDescription = "第 ${index + 1} 张图片，共 ${urls.size} 张",
                     modifier = Modifier.height(tiledImageHeight).width((tiledImageHeight * ratio).coerceIn(112.dp, 320.dp))
-                        .clickable { onSelectPage(index) },
+                        .ptiloSecondaryMenuTrigger(onLongClick)
+                        .combinedClickable(
+                            onClick = { onSelectPage(index) },
+                            onLongClick = onLongClick
+                        ),
                     shape = shape,
                     overlayIllust = illust.takeIf { index == 0 },
                     onDownload = onDownload,
@@ -112,6 +120,7 @@ internal fun SocialPostMedia(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SocialGridMedia(
     illust: IllustSummaryDto,
@@ -121,7 +130,8 @@ private fun SocialGridMedia(
     ratio: Float,
     onDownload: () -> Unit,
     onOpenArtist: (() -> Unit)?,
-    onSelectPage: (Int) -> Unit = {}
+    onSelectPage: (Int) -> Unit = {},
+    onLongClick: (() -> Unit)? = null
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val visible = if (expanded) urls else urls.take(INITIAL_SOCIAL_GRID_IMAGES)
@@ -138,7 +148,11 @@ private fun SocialGridMedia(
                         settings = settings,
                         contentDescription = "第 $imageIndex 张图片，共 ${urls.size} 张",
                         modifier = Modifier.weight(1f).aspectRatio(ratio)
-                            .clickable { onSelectPage(imageIndex - 1) },
+                            .ptiloSecondaryMenuTrigger(onLongClick)
+                            .combinedClickable(
+                                onClick = { onSelectPage(imageIndex - 1) },
+                                onLongClick = onLongClick
+                            ),
                         shape = shape,
                         overlayIllust = illust.takeIf { imageIndex == 1 },
                         onDownload = onDownload,

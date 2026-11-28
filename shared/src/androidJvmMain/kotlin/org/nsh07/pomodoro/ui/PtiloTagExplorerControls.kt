@@ -12,7 +12,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.domain.PtiloSettings
+import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.check
 
 @Composable
 internal fun ExplorerScopeFilter(
@@ -34,17 +37,35 @@ internal fun ExplorerScopeFilter(
         ) {
             Text(scopeLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         }
-        DropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
+        DropdownMenu(
+            expanded = open && enabled,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
             if (showMedia) {
                 listOf("插画", "小说").forEachIndexed { i, text ->
-                    DropdownMenuItem(text = { Text(if (novel == (i == 1)) "✓  $text" else text) }, onClick = { onNovel(i == 1) })
+                    val isSelected = novel == (i == 1)
+                    DropdownMenuItem(
+                        text = { Text(text, color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
+                        trailingIcon = if (isSelected) {{
+                            Icon(painterResource(Res.drawable.check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        }} else null,
+                        onClick = { onNovel(i == 1); open = false }
+                    )
                 }
                 HorizontalDivider()
             }
             listOf("公开", "非公开").forEachIndexed { i, text ->
-                DropdownMenuItem(text = { Text(if (privateShelf == (i == 1)) "✓  $text" else text) }, onClick = { onPrivate(i == 1) })
+                val isSelected = privateShelf == (i == 1)
+                DropdownMenuItem(
+                    text = { Text(text, color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
+                    trailingIcon = if (isSelected) {{
+                        Icon(painterResource(Res.drawable.check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    }} else null,
+                    onClick = { onPrivate(i == 1); open = false }
+                )
             }
-            TextButton(onClick = { open = false }) { Text("完成") }
         }
     }
 }
@@ -54,11 +75,11 @@ internal fun ExplorerSelectionBar(
     selected: List<ExplorerTag>, busy: Boolean,
     onClear: () -> Unit, onInspect: () -> Unit, onEdit: (Boolean) -> Unit
 ) {
-    var menu by remember { mutableStateOf(false) }
     val one = selected.singleOrNull()
+    val allLocal = selected.isNotEmpty() && selected.all { !it.official }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 3.dp
     ) {
@@ -82,24 +103,27 @@ internal fun ExplorerSelectionBar(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) { Text("预览", maxLines = 1) }
             }
-            TextButton(onClick = onClear, enabled = !busy, shape = CircleShape) { Text("清除", maxLines = 1) }
-            Box {
+            if (one?.official == true) {
                 FilledTonalButton(
-                    onClick = { menu = true },
+                    onClick = { onEdit(true) },
                     enabled = !busy,
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) { Text("整理", maxLines = 1) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (one?.official == true) {
-                        DropdownMenuItem(text = { Text("重命名分类") }, onClick = { menu = false; onEdit(true) })
-                    }
-                    DropdownMenuItem(
-                        text = { Text("删除所选标签", color = MaterialTheme.colorScheme.error) },
-                        onClick = { menu = false; onEdit(false) }
-                    )
-                }
+                ) { Text("重命名", maxLines = 1) }
             }
+            FilledTonalButton(
+                onClick = { onEdit(false) },
+                enabled = !busy,
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(if (allLocal) "取消收藏" else "删除", maxLines = 1)
+            }
+            TextButton(onClick = onClear, enabled = !busy, shape = CircleShape) { Text("清除", maxLines = 1) }
         }
     }
 }
@@ -111,7 +135,15 @@ internal fun ExplorerEditDialog(tags: List<ExplorerTag>, rename: Boolean, onDism
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        title = { Text(if (rename) "重命名 Pixiv 分类" else "删除 ${tags.size} 个标签？") },
+        title = {
+            Text(
+                when {
+                    rename -> "重命名 Pixiv 分类"
+                    official -> "删除 ${tags.size} 个标签？"
+                    else -> "取消收藏 ${tags.size} 个标签？"
+                }
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (official) Text("Pixiv 分类的变更会更新当前范围内使用它的作品，不会取消收藏或更改作品原始标签。")
@@ -124,7 +156,7 @@ internal fun ExplorerEditDialog(tags: List<ExplorerTag>, rename: Boolean, onDism
                 enabled = !rename || replacement.isNotBlank() && replacement.trim() != tags.single().name,
                 shape = CircleShape,
                 onClick = { onConfirm(replacement.trim().takeIf { rename }) }
-            ) { Text(if (rename) "重命名" else "删除") }
+            ) { Text(if (rename) "重命名" else if (official) "删除" else "取消收藏") }
         },
         dismissButton = { TextButton(onClick = onDismiss, shape = CircleShape) { Text("取消") } }
     )
@@ -133,7 +165,8 @@ internal fun ExplorerEditDialog(tags: List<ExplorerTag>, rename: Boolean, onDism
 @Composable
 internal fun ExplorerRepresentativeDialog(
     tag: ExplorerTag, work: TagRepresentative?, loading: Boolean, settings: PtiloSettings,
-    onDismiss: () -> Unit, onOpenWork: ((TagRepresentative) -> Unit)?, onBrowse: (() -> Unit)?
+    onDismiss: () -> Unit, onOpenWork: ((TagRepresentative) -> Unit)?, onBrowse: (() -> Unit)?,
+    onRemove: (() -> Unit)? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -179,18 +212,18 @@ internal fun ExplorerRepresentativeDialog(
                         }
                         Surface(
                             shape = CircleShape,
-                            color = if (work.origin.isUserBookmarked) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            color = when {
+                                work.origin.isUserBookmarked -> MaterialTheme.colorScheme.primaryContainer
+                                work.origin == TagRepresentative.Origin.SAVED_FROM -> MaterialTheme.colorScheme.secondaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainerHighest
                             }
                         ) {
                             Text(
                                 text = work.origin.label,
-                                color = if (work.origin.isUserBookmarked) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                color = when {
+                                    work.origin.isUserBookmarked -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    work.origin == TagRepresentative.Origin.SAVED_FROM -> MaterialTheme.colorScheme.onSecondaryContainer
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -218,8 +251,19 @@ internal fun ExplorerRepresentativeDialog(
                 shape = CircleShape
             ) { Text(if (onBrowse != null) "浏览此分类" else "完成") }
         },
-        dismissButton = if (onBrowse == null) null else {{
-            TextButton(onClick = onDismiss, shape = CircleShape) { Text("关闭") }
-        }}
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (onRemove != null) {
+                    TextButton(
+                        onClick = onRemove,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) { Text(if (tag.official) "删除分类" else "取消收藏") }
+                }
+                if (onBrowse != null) {
+                    TextButton(onClick = onDismiss, shape = CircleShape) { Text("关闭") }
+                }
+            }
+        }
     )
 }

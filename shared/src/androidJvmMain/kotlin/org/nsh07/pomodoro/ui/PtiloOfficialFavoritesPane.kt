@@ -1,12 +1,19 @@
 package org.nsh07.pomodoro.ui
 
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.novelfeed.LocalNovelNavigation
@@ -26,7 +33,12 @@ internal data class OfficialFavoriteRow(
 )
 
 @Composable
-internal fun PtiloOfficialFavoritesPane(bottomPadding: Dp, onBack: (() -> Unit)?, header: @Composable () -> Unit) {
+internal fun PtiloOfficialFavoritesPane(
+    bottomPadding: Dp,
+    onBack: (() -> Unit)?,
+    header: @Composable () -> Unit,
+    embedded: Boolean = false
+) {
     val navigation = LocalNovelNavigation.current
     val openIllust = LocalOpenManagedBookmark.current
     val accountId = navigation?.accountId
@@ -52,14 +64,8 @@ internal fun PtiloOfficialFavoritesPane(bottomPadding: Dp, onBack: (() -> Unit)?
     val selectionBar: (@Composable () -> Unit)? = if (tab == OfficialFavoriteTab.TAGS && explorer.selected.isNotEmpty()) {{
         ExplorerSelectionBar(explorer.selected, explorer.busy, explorer.onClear, explorer.onInspect, explorer.onEdit)
     }} else null
-    DetailPaneScaffold(
-        title = if (tab == OfficialFavoriteTab.TAGS) "标签探索器" else LocalPtiloStrings.current.catMuteTitle,
-        subtitle = if (tab == OfficialFavoriteTab.TAGS) "收藏标签的个人索引" else "Pixiv 账号收藏",
-        bottomPadding = bottomPadding,
-        onBack = onBack,
-        footer = selectionBar
-    ) {
-        item(key = "management-header") { header() }
+    val listContent: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        if (!embedded) item(key = "management-header") { header() }
         item(key = "favorite-filters") {
             OfficialFavoriteFilters(
                 tab, novel, privateShelf, tag,
@@ -81,9 +87,11 @@ internal fun PtiloOfficialFavoritesPane(bottomPadding: Dp, onBack: (() -> Unit)?
                 if (navigation != null) Button(onClick = navigation.login) { Text("登录 Pixiv") }
             }
         } else {
-            items(page.rows, key = { it.key }) { row ->
+            itemsIndexed(page.rows, key = { _, row -> row.key }) { idx, row ->
                 OfficialFavoriteListItem(
                     row = row,
+                    index = idx,
+                    count = page.rows.size,
                     actionLabel = if (tab == OfficialFavoriteTab.ARTISTS) "取消关注" else "取消收藏",
                     allowRemoval = !page.busy,
                     onRemove = { page.remove(row) }
@@ -102,7 +110,26 @@ internal fun PtiloOfficialFavoritesPane(bottomPadding: Dp, onBack: (() -> Unit)?
             }
         }
     }
-
+    if (embedded) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 16.dp),
+                modifier = Modifier.weight(1f).fillMaxSize(),
+                content = listContent
+            )
+            selectionBar?.invoke()
+        }
+    } else {
+        DetailPaneScaffold(
+            title = LocalPtiloStrings.current.catMuteTitle,
+            subtitle = "管理收藏标签、Pixiv 收藏分类、已关注画师与作品",
+            bottomPadding = bottomPadding,
+            onBack = onBack,
+            footer = selectionBar,
+            content = listContent
+        )
+    }
 }
 
 private data class OfficialFavoritesPage(

@@ -116,7 +116,7 @@ internal enum class QuickReviewAction : QuickReviewCommand {
 /**
  * Material 3 Expressive 低摩擦快速回顾页：
  * - 直接复用全站瀑布流 / 社交信息流（[PtiloUnifiedFeedLayout]）展示插画与小说；
- * - 顶栏采用 Expressive 品牌徽章 + 进度胶囊 + 回顾设置与右上角最右侧工作区气泡入口，并随内容滚动自动隐藏；
+ * - 顶栏采用 Expressive 品牌徽章 + 进度胶囊 + 回顾设置与右上角最右侧工作区气泡入口，上滑浏览时自动收起、回滑时随时自动出现；
  * - 批次切换与收起/关闭等高频操作统一收拢在底部悬浮胶囊中。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
@@ -209,6 +209,7 @@ internal fun QuickReviewPage(
     Box(modifier = Modifier.fillMaxSize()) {
         PtiloScrollAwayHeader(
             enabled = !useStackMode,
+            revealOnScrollUp = true,
             resetKey = activeBatch?.id,
             modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
             header = {

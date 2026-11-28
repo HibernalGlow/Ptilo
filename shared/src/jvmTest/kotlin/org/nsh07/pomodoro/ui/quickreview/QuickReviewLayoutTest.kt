@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.LocalPtiloUpdateFeedLayout
@@ -145,6 +146,18 @@ class QuickReviewLayoutTest {
             collapsedHeaderBottom <= 1.dp,
             "Quick Review header should auto-hide on scroll, bottom=$collapsedHeaderBottom"
         )
+
+        // 列表中段回滑（手指下滑）时，标题栏应立即自动重新出现，无需滑回顶部
+        onNodeWithTag("quick_review_feed").performTouchInput {
+            swipeDown(startY = centerY - 100f, endY = centerY + 100f)
+        }
+        waitForIdle()
+        val revealedHeaderBottom = onNodeWithTag("quick_review_header").getBoundsInRoot().bottom
+        assertTrue(
+            revealedHeaderBottom >= (initialHeaderBounds.bottom - initialHeaderBounds.top) - 1.dp,
+            "Quick Review header should reappear on upward scroll mid-feed, bottom=$revealedHeaderBottom"
+        )
+        onNodeWithTag("quick_review_settings").assertIsDisplayed()
     }
 
     @Test

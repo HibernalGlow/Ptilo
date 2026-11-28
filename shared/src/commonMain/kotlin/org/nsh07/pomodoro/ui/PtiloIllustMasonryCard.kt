@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.contextmenu.ptiloSecondaryMenuTrigger
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.CardAspectMode
@@ -185,6 +186,7 @@ internal fun PtiloIllustMasonryCard(
             .fillMaxWidth()
             .zIndex(if (isHighlighted) 1f else 0f)
             .clip(cardShape)
+            .ptiloSecondaryMenuTrigger(onLongClick)
             .combinedClickable(
                 onClick = {
                     PtiloDetailHighlightStore.markDetailEntered(illust.id)
@@ -676,6 +678,7 @@ internal fun PtiloMasonryMediaCarousel(
                     .background(colorScheme.surfaceContainerHigh)
                     .testTag("masonry_carousel_fallback_${illust.id}")
                     .semantics { contentDescription = pageDesc }
+                    .ptiloSecondaryMenuTrigger(onLongClick)
                     .combinedClickable(
                         role = Role.Button,
                         onClickLabel = "查看第 1 张",
@@ -722,6 +725,7 @@ internal fun PtiloMasonryMediaCarousel(
                     .background(colorScheme.surfaceContainerHigh)
                     .testTag("masonry_carousel_${illust.id}_page_$index")
                     .semantics { contentDescription = pageDesc }
+                    .ptiloSecondaryMenuTrigger(onLongClick)
                     .combinedClickable(
                         role = Role.Button,
                         onClickLabel = "查看第 ${index + 1} 张",

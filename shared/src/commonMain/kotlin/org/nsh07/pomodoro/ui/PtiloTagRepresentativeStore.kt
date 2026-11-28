@@ -34,8 +34,8 @@ internal data class TagRepresentative(
     val workId: Long?, val title: String, val image: String, val novel: Boolean, val origin: Origin
 ) {
     enum class Origin(val label: String, val badgeLabel: String, val isUserBookmarked: Boolean) {
-        SAVED_FROM("收藏时的作品", "我的收藏", true),
         BOOKMARK("我的收藏作品", "我的收藏", true),
+        SAVED_FROM("收藏时的作品", "收藏来源", false),
         TRENDING("热门标签封面", "热门", false),
         POPULAR("热门推荐", "热门", false)
     }
@@ -142,14 +142,26 @@ internal object PtiloTagRepresentativeStore {
                 TagRepresentative.Origin.SAVED_FROM -> 7 * DAY_MS
                 else -> DAY_MS
             }
-            if (now - cached.writtenAt < ttl) return cached.item
+            if (now - cached.writtenAt < ttl) {
+                if (cached.item?.origin?.isUserBookmarked != true) {
+                    val freshMirror = findFromMirror(mirrorRepository(), accountId, name, novel, restrict)
+                    if (freshMirror != null) {
+                        storage.withLock {
+                            val state = read()
+                            write(state + (key to RepresentativeCacheEntry(freshMirror, now)))
+                        }
+                        return freshMirror
+                    }
+                }
+                return cached.item
+            }
         }
 
         return requestSemaphore.withPermit {
             val resolved = resolveTagRepresentativeOrder(
                 official = official,
                 captured = captured,
-                findOfficialBookmark = { findFromOfficialBookmarks(pixiv, accountId, name, novel, restrict) },
+                findOfficialBookmark = { findFromOfficialBookmarks(pixiv, accountId, name, official, novel, restrict) },
                 findMirroredBookmark = { findFromMirror(mirrorRepository(), accountId, name, novel, restrict) },
                 findTrending = {
                     if (novel) null
@@ -175,18 +187,28 @@ internal object PtiloTagRepresentativeStore {
     }
 
     private suspend fun findFromOfficialBookmarks(
-        pixiv: PixivUseCases?, accountId: Long?, name: String, novel: Boolean, restrict: String
+        pixiv: PixivUseCases?, accountId: Long?, name: String, official: Boolean, novel: Boolean, restrict: String
     ): TagRepresentative? {
         if (pixiv == null || accountId == null) return null
-        return if (novel) {
-            pixiv.listOfficialNovelBookmarks(restrict, name, limit = 1).data
-                ?.items?.firstOrNull { it.coverUrl.isNotBlank() }
-                ?.tagRepresentative(TagRepresentative.Origin.BOOKMARK)
+        val restricts = if (official) {
+            listOf(restrict)
         } else {
-            pixiv.listOfficialIllustBookmarks(restrict, name, limit = 1).data
-                ?.items?.firstOrNull { it.previewUrl.isNotBlank() }
-                ?.tagRepresentative(TagRepresentative.Origin.BOOKMARK)
+            val other = if (restrict == "private") "public" else "private"
+            listOf(restrict, other)
         }
+        for (targetRestrict in restricts) {
+            val hit = if (novel) {
+                pixiv.listOfficialNovelBookmarks(targetRestrict, name, limit = 1).data
+                    ?.items?.firstOrNull { it.coverUrl.isNotBlank() }
+                    ?.tagRepresentative(TagRepresentative.Origin.BOOKMARK)
+            } else {
+                pixiv.listOfficialIllustBookmarks(targetRestrict, name, limit = 1).data
+                    ?.items?.firstOrNull { it.previewUrl.isNotBlank() }
+                    ?.tagRepresentative(TagRepresentative.Origin.BOOKMARK)
+            }
+            if (hit != null) return hit
+        }
+        return null
     }
 
     private suspend fun findFromMirror(

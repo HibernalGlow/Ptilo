@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.contextmenu.ptiloSecondaryMenuTrigger
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.CardInformationPreferences
@@ -101,6 +102,7 @@ internal fun PtiloSocialIllustPost(
             .fillMaxWidth()
             .zIndex(if (isHighlighted) 1f else 0f)
             .clip(postShape)
+            .ptiloSecondaryMenuTrigger(onLongClick)
             .combinedClickable(
                 onClick = {
                     PtiloDetailHighlightStore.markDetailEntered(illust.id)
@@ -115,7 +117,7 @@ internal fun PtiloSocialIllustPost(
         ) {
             val information = settings.socialCardInformation
             if (information.style != CardInfoStyle.MINIMAL) SocialPostAuthor(illust, settings, onOpenArtist)
-            SocialPostMedia(illust, settings, onDownload, onOpenArtist, handleSelectPage)
+            SocialPostMedia(illust, settings, onDownload, onOpenArtist, handleSelectPage, onLongClick = onLongClick)
             SocialPostCaptionBelow(illust, information)
             SocialPostFooter(illust, information, compact = false, onDownload = onDownload, settings = settings, onOpenArtist = onOpenArtist)
         }

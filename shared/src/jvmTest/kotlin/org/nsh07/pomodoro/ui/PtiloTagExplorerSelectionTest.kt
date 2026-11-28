@@ -67,6 +67,46 @@ class PtiloTagExplorerSelectionTest {
         runOnIdle { assertEquals(tags.map { it.key }.toSet(), selection.value) }
     }
 
+    @Test
+    fun oneTapUnfavoriteWorksInCloudAndIndex() = runComposeUiTest {
+        val tag = ExplorerTag("夜空")
+        var removedCloud: ExplorerTag? = null
+        var removedIndex: ExplorerTag? = null
+        setContent {
+            MaterialExpressiveTheme {
+                Box(Modifier.size(width = 360.dp, height = 640.dp)) {
+                    LazyColumn {
+                        item {
+                            ExplorerCloudPage(
+                                tags = listOf(tag),
+                                maxCount = 0,
+                                selected = emptySet(),
+                                onSelect = {},
+                                onRemoveTag = { removedCloud = it }
+                            )
+                        }
+                        explorerIndex(
+                            tags = listOf(ExplorerTag("星海")),
+                            selected = emptySet(),
+                            onSelect = {},
+                            onRemoveTag = { removedIndex = it }
+                        )
+                    }
+                }
+            }
+        }
+        onNode(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("取消收藏 夜空")))
+            .assertIsDisplayed()
+            .performClick()
+        onNode(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("取消收藏 星海")))
+            .assertIsDisplayed()
+            .performClick()
+        runOnIdle {
+            assertEquals("夜空", removedCloud?.name)
+            assertEquals("星海", removedIndex?.name)
+        }
+    }
+
     private fun tagStatus(description: String): SemanticsMatcher =
         SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, description)
 }

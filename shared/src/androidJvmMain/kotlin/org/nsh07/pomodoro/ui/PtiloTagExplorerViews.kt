@@ -7,11 +7,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,10 +29,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
+import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.delete
+import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.folder
 import tomato.shared.generated.resources.list_view
 import tomato.shared.generated.resources.search
@@ -89,36 +95,42 @@ internal fun ExplorerSearchBar(query: String, onQuery: (String) -> Unit, index: 
     ) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier.weight(1f)
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.weight(1f).height(42.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.search),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
-                TextField(
-                    value = query,
-                    onValueChange = onQuery,
-                    placeholder = { Text("搜索标签...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    singleLine = true,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = "搜索收藏标签...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQuery,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQuery("") }, modifier = Modifier.size(28.dp)) {
-                        Icon(painterResource(Res.drawable.clear), contentDescription = "清除", modifier = Modifier.size(16.dp))
+                    IconButton(onClick = { onQuery("") }, modifier = Modifier.size(26.dp)) {
+                        Icon(painterResource(Res.drawable.clear), contentDescription = "清除", modifier = Modifier.size(14.dp))
                     }
                 }
             }
@@ -127,7 +139,7 @@ internal fun ExplorerSearchBar(query: String, onQuery: (String) -> Unit, index: 
             onClick = { onIndex(!index) },
             shape = CircleShape,
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            modifier = Modifier.heightIn(min = 42.dp)
+            modifier = Modifier.height(42.dp)
         ) {
             Icon(
                 painter = painterResource(Res.drawable.list_view),
@@ -140,17 +152,18 @@ internal fun ExplorerSearchBar(query: String, onQuery: (String) -> Unit, index: 
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExplorerSectionHeader(title: String, count: Int) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleMediumEmphasized,
+            color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false)
@@ -179,7 +192,8 @@ internal fun ExplorerCloudPage(
     loadingPreviews: Set<String> = emptySet(),
     settings: PtiloSettings = PtiloSettings(),
     onRequestPreview: (ExplorerTag) -> Unit = {},
-    onInspectTag: ((ExplorerTag) -> Unit)? = null
+    onInspectTag: ((ExplorerTag) -> Unit)? = null,
+    onRemoveTag: ((ExplorerTag) -> Unit)? = null
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         val columns = when {
@@ -204,6 +218,7 @@ internal fun ExplorerCloudPage(
                                 onRequestPreview = { onRequestPreview(tag) },
                                 onClick = { onSelect(tag) },
                                 onInspect = onInspectTag?.let { inspect -> { inspect(tag) } },
+                                onRemove = onRemoveTag?.let { remove -> { remove(tag) } },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -228,31 +243,29 @@ private fun ExplorerTagPreviewCard(
     onRequestPreview: () -> Unit,
     onClick: () -> Unit,
     onInspect: (() -> Unit)?,
+    onRemove: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(tag.key) { onRequestPreview() }
 
     val palette = MaterialTheme.colorScheme.tagStatusColors(tag.highlight)
     val corner by animateDpAsState(
-        targetValue = if (selected) 14.dp else 22.dp,
+        targetValue = if (selected) 16.dp else 24.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "explorer_card_corner"
     )
     val shape = RoundedCornerShape(corner.coerceAtLeast(8.dp))
     val containerColor by animateColorAsState(
-        targetValue = when {
-            selected -> palette.container
-            tag.highlight == TagHighlightKind.FAVORITE -> MaterialTheme.colorScheme.surfaceContainerHigh
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-        },
+        targetValue = if (selected) palette.container else MaterialTheme.colorScheme.surfaceContainerHigh,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "explorer_card_container"
     )
+    val showBorder = selected || tag.highlight == TagHighlightKind.BLOCKED
     val outline by animateColorAsState(
         targetValue = when {
-            selected -> palette.content
+            selected -> MaterialTheme.colorScheme.primary
             tag.highlight == TagHighlightKind.BLOCKED -> palette.accent
-            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+            else -> Color.Transparent
         },
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "explorer_card_outline"
@@ -263,7 +276,7 @@ private fun ExplorerTagPreviewCard(
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(shape)
             .background(containerColor)
-            .border(if (selected) 2.dp else 1.dp, outline, shape)
+            .then(if (showBorder) Modifier.border(if (selected) 2.dp else 1.dp, outline, shape) else Modifier)
             .explorerTagToggle(tag, selected, onClick)
     ) {
         Box(
@@ -313,15 +326,15 @@ private fun ExplorerTagPreviewCard(
 
             // Top-start origin pill: clearly distinguishes user's own bookmarks from popular fallback.
             if (representative != null) {
-                val badgeBg = if (representative.origin.isUserBookmarked) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.88f)
+                val badgeBg = when {
+                    representative.origin.isUserBookmarked -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+                    representative.origin == TagRepresentative.Origin.SAVED_FROM -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+                    else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.88f)
                 }
-                val badgeFg = if (representative.origin.isUserBookmarked) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                val badgeFg = when {
+                    representative.origin.isUserBookmarked -> MaterialTheme.colorScheme.onPrimaryContainer
+                    representative.origin == TagRepresentative.Origin.SAVED_FROM -> MaterialTheme.colorScheme.onSecondaryContainer
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 Surface(
                     shape = CircleShape,
@@ -338,16 +351,16 @@ private fun ExplorerTagPreviewCard(
                 }
             }
 
-            // Top-end selection badge inside a fixed 24dp slot so selection never shifts card bounds.
+            // Top-end fixed 28dp slot: shows selection check when selected, or 1-tap unfavorite/delete when unselected.
             Box(
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (selected) {
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.size(24.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -358,14 +371,32 @@ private fun ExplorerTagPreviewCard(
                             )
                         }
                     }
+                } else if (onRemove != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onRemove)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(if (tag.official) Res.drawable.delete else Res.drawable.favorite),
+                                contentDescription = if (tag.official) "删除分类 ${tag.name}" else "取消收藏 ${tag.name}",
+                                tint = if (tag.official) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
             }
 
-            // Bottom-end 1-tap preview trigger when preview is available.
-            if (onInspect != null && representative != null && !selected) {
+            // Bottom-end 1-tap preview trigger.
+            if (onInspect != null && !selected) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(6.dp)
@@ -470,49 +501,49 @@ internal fun LazyListScope.explorerIndex(
     loadingPreviews: Set<String> = emptySet(),
     settings: PtiloSettings = PtiloSettings(),
     onRequestPreview: (ExplorerTag) -> Unit = {},
-    onInspectTag: ((ExplorerTag) -> Unit)? = null
+    onInspectTag: ((ExplorerTag) -> Unit)? = null,
+    onRemoveTag: ((ExplorerTag) -> Unit)? = null
 ) {
     val (favorites, categories) = tags.sortedWith(compareBy({ it.name.lowercase() }, { it.key }))
         .partition { !it.official }
     if (favorites.isNotEmpty()) {
         item(key = "index:favorites") {
             ExplorerSectionHeader(title = "收藏的原始标签", count = favorites.size)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-        items(favorites, key = { it.key }) { tag ->
+        itemsIndexed(favorites, key = { _, tag -> tag.key }) { idx, tag ->
             ExplorerIndexRow(
                 tag = tag,
+                index = idx,
+                count = favorites.size,
                 selected = tag.key in selected,
                 representative = previews[tag.key],
                 loading = tag.key in loadingPreviews,
                 settings = settings,
                 onRequestPreview = { onRequestPreview(tag) },
                 onClick = { onSelect(tag) },
-                onInspect = onInspectTag?.let { inspect -> { inspect(tag) } }
+                onInspect = onInspectTag?.let { inspect -> { inspect(tag) } },
+                onRemove = onRemoveTag?.let { remove -> { remove(tag) } }
             )
         }
     }
     val groups = categories.groupBy { explorerIndexKey(it.name) }
     for ((letter, entries) in groups.toSortedMap()) {
         item(key = "index:$letter") {
-            Text(
-                letter,
-                modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ExplorerSectionHeader(title = letter, count = entries.size)
         }
-        items(entries, key = { it.key }) { tag ->
+        itemsIndexed(entries, key = { _, tag -> tag.key }) { idx, tag ->
             ExplorerIndexRow(
                 tag = tag,
+                index = idx,
+                count = entries.size,
                 selected = tag.key in selected,
                 representative = previews[tag.key],
                 loading = tag.key in loadingPreviews,
                 settings = settings,
                 onRequestPreview = { onRequestPreview(tag) },
                 onClick = { onSelect(tag) },
-                onInspect = onInspectTag?.let { inspect -> { inspect(tag) } }
+                onInspect = onInspectTag?.let { inspect -> { inspect(tag) } },
+                onRemove = onRemoveTag?.let { remove -> { remove(tag) } }
             )
         }
     }
@@ -522,26 +553,37 @@ internal fun LazyListScope.explorerIndex(
 @Composable
 private fun ExplorerIndexRow(
     tag: ExplorerTag,
+    index: Int = 0,
+    count: Int = 1,
     selected: Boolean,
     representative: TagRepresentative? = null,
     loading: Boolean = false,
     settings: PtiloSettings = PtiloSettings(),
     onRequestPreview: () -> Unit = {},
     onClick: () -> Unit,
-    onInspect: (() -> Unit)? = null
+    onInspect: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null
 ) {
     LaunchedEffect(tag.key) { onRequestPreview() }
 
     val palette = MaterialTheme.colorScheme.tagStatusColors(tag.highlight)
+    val itemShape = segmentedListItemShapes(index, count).shape
     val thumbShape = RoundedCornerShape(12.dp)
     val rowFill by animateColorAsState(
-        if (selected) palette.container else Color.Transparent,
-        MaterialTheme.motionScheme.fastEffectsSpec(), label = "explorer_index_selection"
+        targetValue = if (selected) palette.container else listItemColors.containerColor,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "explorer_index_selection"
     )
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(rowFill)
-            .explorerTagToggle(tag, selected, onClick).padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .clip(itemShape)
+            .background(rowFill)
+            .explorerTagToggle(tag, selected, onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         val imageUrl = representative?.image.orEmpty()
         Box(
@@ -549,14 +591,14 @@ private fun ExplorerIndexRow(
                 .size(44.dp)
                 .clip(thumbShape)
                 .background(palette.container.copy(alpha = 0.7f))
-                .then(if (onInspect != null && representative != null) Modifier.clickable(onClick = onInspect) else Modifier),
+                .then(if (onInspect != null) Modifier.clickable(onClick = onInspect) else Modifier),
             contentAlignment = Alignment.Center
         ) {
             if (imageUrl.isNotBlank()) {
                 PtiloAsyncImage(
                     url = imageUrl,
                     settings = settings,
-                    contentDescription = null,
+                    contentDescription = "预览 ${tag.name}",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -567,7 +609,7 @@ private fun ExplorerIndexRow(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 tag.name,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = if (selected) palette.content else MaterialTheme.colorScheme.onSurface
@@ -575,7 +617,7 @@ private fun ExplorerIndexRow(
             val sub = when {
                 representative != null -> "${representative.origin.badgeLabel} · ${representative.title.ifBlank { tag.name }}"
                 loading -> "正在加载预览…"
-                tag.official -> "Pixiv 收藏分类"
+                tag.official -> "Pixiv 收藏分类 · ${tag.count} 件"
                 tag.isMuted -> "已屏蔽，也已收藏"
                 else -> "收藏的原始标签"
             }
@@ -587,12 +629,26 @@ private fun ExplorerIndexRow(
                 color = if (selected) palette.content.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Text(
-            tag.count?.toString() ?: if (tag.isMuted) "已屏蔽" else "已收藏",
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            color = if (selected || tag.official) palette.content else palette.accent
-        )
+        if (onRemove != null && !selected) {
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    painter = painterResource(if (tag.official) Res.drawable.delete else Res.drawable.favorite),
+                    contentDescription = if (tag.official) "删除分类 ${tag.name}" else "取消收藏 ${tag.name}",
+                    tint = if (tag.official) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        } else {
+            Text(
+                tag.count?.toString() ?: if (tag.isMuted) "已屏蔽" else "已收藏",
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                color = if (selected || tag.official) palette.content else palette.accent
+            )
+        }
         ExplorerSelectionIndicator(selected, palette.content)
     }
 }
@@ -601,10 +657,17 @@ private fun ExplorerIndexRow(
 internal fun ExplorerIndexMenu(letters: List<String>, letter: String?, onLetter: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(letter ?: "快速索引") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 40.dp)) { Text(letter ?: "快速索引") }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
             DropdownMenuItem(text = { Text("全部分组") }, onClick = { onLetter(null); open = false })
-            letters.forEach { group -> DropdownMenuItem(text = { Text(group) }, onClick = { onLetter(group); open = false }) }
+            letters.forEach { group ->
+                DropdownMenuItem(text = { Text(group) }, onClick = { onLetter(group); open = false })
+            }
         }
     }
 }

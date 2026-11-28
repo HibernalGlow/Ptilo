@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,10 +34,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import org.nsh07.pomodoro.ui.contextmenu.ptiloSecondaryMenuTrigger
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.CardInfoStyle
 import org.ptilo.core.domain.PtiloSettings
@@ -55,6 +58,7 @@ internal fun <T> PtiloAdaptiveSocialFeed(
     onLoadMore: () -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
+    onLongClickIllust: ((IllustSummaryDto) -> Unit)? = null,
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
@@ -105,7 +109,8 @@ internal fun <T> PtiloAdaptiveSocialFeed(
                             mediaHeight = mediaHeight,
                             selected = illust.id == selectedId,
                             onOpen = { onSelectIllust(illust) },
-                            onDownload = { onQuickDownload(illust) }
+                            onDownload = { onQuickDownload(illust) },
+                            onLongClick = onLongClickIllust?.let { handler -> { handler(illust) } }
                         )
                     }
                 }
@@ -253,6 +258,7 @@ private fun CompactSocialPostGroup(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CompactSocialPostTile(
     illust: IllustSummaryDto,
@@ -260,7 +266,8 @@ private fun CompactSocialPostTile(
     mediaHeight: Dp,
     selected: Boolean,
     onOpen: () -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
     val highlightedDetailId by PtiloDetailHighlightStore.highlightedIllustId.collectAsState()
     val isHighlighted = selected || (illust.id == highlightedDetailId)
@@ -285,11 +292,18 @@ private fun CompactSocialPostTile(
         if (borderWidth > 0.dp && borderColor.alpha > 0f) BorderStroke(borderWidth, borderColor) else null
     }
     Surface(
-        onClick = {
-            PtiloDetailHighlightStore.markDetailEntered(illust.id)
-            onOpen()
-        },
-        modifier = Modifier.fillMaxWidth().zIndex(if (isHighlighted) 1f else 0f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(if (isHighlighted) 1f else 0f)
+            .clip(shapes.medium)
+            .ptiloSecondaryMenuTrigger(onLongClick)
+            .combinedClickable(
+                onClick = {
+                    PtiloDetailHighlightStore.markDetailEntered(illust.id)
+                    onOpen()
+                },
+                onLongClick = onLongClick
+            ),
         shape = shapes.medium,
         color = containerColor,
         contentColor = if (isHighlighted) colorScheme.onPrimaryContainer else colorScheme.onSurface,
