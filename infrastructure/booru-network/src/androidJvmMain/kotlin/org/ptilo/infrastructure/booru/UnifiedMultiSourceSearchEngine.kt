@@ -258,7 +258,10 @@ class UnifiedMultiSourceSearchEngine(
                         mappedQuery = mapped.effectiveQuery,
                         mappingStatus = mapped.status,
                         mappingEntries = mapped.mappings,
-                        degradedNotes = mapped.degradedConditions,
+                        degradedNotes = buildList {
+                            addAll(mapped.degradedConditions)
+                            page.warning?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        }.distinct(),
                         fetchedCount = filtered.size,
                         hasMore = !page.nextCursor.isNullOrBlank()
                     ),

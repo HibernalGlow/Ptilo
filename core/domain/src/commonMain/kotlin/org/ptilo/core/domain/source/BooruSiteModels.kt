@@ -102,7 +102,8 @@ data class BooruSiteConfig(
             hasAccountCredentials() && apiKey.isNotBlank() -> "已配置 API Key"
             authToken.isNotBlank() -> "已配置 Token"
             cookieHeader.isNotBlank() -> "已同步 Cookie"
-            else -> "游客访问"
+            engineType == BooruEngineType.MOEBOORU -> "无需账号"
+            else -> "尚未配置"
         }
     }
 
