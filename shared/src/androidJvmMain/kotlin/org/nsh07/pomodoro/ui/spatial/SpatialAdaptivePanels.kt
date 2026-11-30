@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -57,7 +58,11 @@ import org.nsh07.pomodoro.ui.BookmarkArtistCuePlacement
 import org.nsh07.pomodoro.ui.DetailExternalOpenMenuButton
 import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.DetailMetricPill
+import org.nsh07.pomodoro.ui.DetailPreviewTileSizeChip
+import org.nsh07.pomodoro.ui.DetailPreviewTileSizeControlBar
 import org.nsh07.pomodoro.ui.DetailSectionHeader
+import org.nsh07.pomodoro.ui.artistWorksTilePlan
+import org.nsh07.pomodoro.ui.resolveManualPreviewTileSizeDp
 import org.nsh07.pomodoro.ui.ExpressiveDetailThumbnailStrip
 import org.nsh07.pomodoro.ui.ExpressiveShapeRole
 import org.nsh07.pomodoro.ui.InspectorLoadStatus
@@ -357,7 +362,7 @@ internal fun SpatialActionAndHeroBlock(
 }
 
 /**
- * 画师近期作品预览列：在底栏、侧栏或横图释放出的空间充足时自动展示，支持点击直达作品或跳转画师主页。
+ * 画师近期作品预览列：支持默认按剩余空间自适应与手动自定义每张预览图尺寸。
  */
 @Composable
 internal fun SpatialArtistWorksStrip(
@@ -368,94 +373,123 @@ internal fun SpatialArtistWorksStrip(
     onSelectWork: (IllustSummaryDto) -> Unit,
     onOpenArtist: () -> Unit,
     onRetry: () -> Unit,
-    gridMode: Boolean = false
+    gridMode: Boolean = false,
+    onUpdateSettings: ((PtiloSettings) -> Unit)? = null
 ) {
     if (status == InspectorLoadStatus.Ready && works.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        DetailSectionHeader(
-            title = if (authorName.isNotBlank()) "$authorName 的更多作品" else "画师更多作品",
-            badgeText = if (works.isNotEmpty()) "${works.size}" else "…",
-            accentColor = colorScheme.primary,
-            trailingAction = {
-                TextButton(
-                    onClick = onOpenArtist,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    modifier = Modifier.height(26.dp)
-                ) {
-                    Text("主页 ›", style = typography.labelSmall)
-                }
-            }
+    var showSizeControls by remember { mutableStateOf(false) }
+    val manualTileSizeDp = resolveManualPreviewTileSizeDp(settings)
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val tilePlan = artistWorksTilePlan(
+            widthDp = maxWidth.value,
+            gridMode = gridMode,
+            manualTileSizeDp = manualTileSizeDp
         )
-        when {
-            works.isNotEmpty() && gridMode -> {
-                val columns = 3
-                val displayWorks = works.take(9)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    displayWorks.chunked(columns).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DetailSectionHeader(
+                title = if (authorName.isNotBlank()) "$authorName 的更多作品" else "画师更多作品",
+                badgeText = if (works.isNotEmpty()) "${works.size}" else "…",
+                accentColor = colorScheme.primary,
+                trailingAction = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (onUpdateSettings != null) {
+                            DetailPreviewTileSizeChip(
+                                settings = settings,
+                                expanded = showSizeControls,
+                                onToggle = { showSizeControls = !showSizeControls }
+                            )
+                        }
+                        TextButton(
+                            onClick = onOpenArtist,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.height(26.dp)
                         ) {
-                            rowItems.forEach { work ->
-                                Surface(
-                                    onClick = { onSelectWork(work) },
-                                    shape = shapes.medium,
-                                    color = colorScheme.surfaceContainerHighest,
-                                    modifier = Modifier.weight(1f).height(94.dp)
-                                ) {
-                                    Box(Modifier.fillMaxSize().padding(3.dp).clip(shapes.small)) {
-                                        PtiloAsyncImage(
-                                            url = work.previewUrl,
-                                            settings = settings,
-                                            contentDescription = work.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                }
-                            }
-                            repeat(columns - rowItems.size) {
-                                Box(Modifier.weight(1f))
-                            }
+                            Text("主页 ›", style = typography.labelSmall)
                         }
                     }
                 }
-            }
-            works.isNotEmpty() -> {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(works, key = { "artist_work_${it.id}" }) { work ->
-                        Surface(
-                            onClick = { onSelectWork(work) },
-                            shape = shapes.medium,
-                            color = colorScheme.surfaceContainerHighest,
-                            modifier = Modifier.size(68.dp)
-                        ) {
-                            Box(Modifier.fillMaxSize().padding(3.dp).clip(shapes.small)) {
-                                PtiloAsyncImage(
-                                    url = work.previewUrl,
-                                    settings = settings,
-                                    contentDescription = work.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            status == InspectorLoadStatus.Loading -> {
-                Text(
-                    text = "正在加载画师作品预览…",
-                    style = typography.bodySmall,
-                    color = colorScheme.onSurfaceVariant
+            )
+            if (onUpdateSettings != null) {
+                DetailPreviewTileSizeControlBar(
+                    visible = showSizeControls,
+                    settings = settings,
+                    onUpdateSettings = onUpdateSettings
                 )
             }
-            else -> {
-                TextButton(onClick = onRetry) {
-                    Text("画师作品加载失败 · 重试", style = typography.labelSmall)
+            when {
+                works.isNotEmpty() && gridMode -> {
+                    val columns = tilePlan.columns
+                    val displayWorks = works.take((columns * 3).coerceAtLeast(9))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        displayWorks.chunked(columns).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowItems.forEach { work ->
+                                    Surface(
+                                        onClick = { onSelectWork(work) },
+                                        shape = shapes.medium,
+                                        color = colorScheme.surfaceContainerHighest,
+                                        modifier = Modifier.weight(1f).height(tilePlan.sizeDp.dp)
+                                    ) {
+                                        Box(Modifier.fillMaxSize().padding(3.dp).clip(shapes.small)) {
+                                            PtiloAsyncImage(
+                                                url = work.previewUrl,
+                                                settings = settings,
+                                                contentDescription = work.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                    }
+                                }
+                                repeat(columns - rowItems.size) {
+                                    Box(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+                works.isNotEmpty() -> {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(works, key = { "artist_work_${it.id}" }) { work ->
+                            Surface(
+                                onClick = { onSelectWork(work) },
+                                shape = shapes.medium,
+                                color = colorScheme.surfaceContainerHighest,
+                                modifier = Modifier.size(tilePlan.sizeDp.dp)
+                            ) {
+                                Box(Modifier.fillMaxSize().padding(3.dp).clip(shapes.small)) {
+                                    PtiloAsyncImage(
+                                        url = work.previewUrl,
+                                        settings = settings,
+                                        contentDescription = work.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                status == InspectorLoadStatus.Loading -> {
+                    Text(
+                        text = "正在加载画师作品预览…",
+                        style = typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                }
+                else -> {
+                    TextButton(onClick = onRetry) {
+                        Text("画师作品加载失败 · 重试", style = typography.labelSmall)
+                    }
                 }
             }
         }

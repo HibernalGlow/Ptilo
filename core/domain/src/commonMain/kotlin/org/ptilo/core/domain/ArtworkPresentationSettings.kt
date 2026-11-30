@@ -64,6 +64,8 @@ data class ArtworkDetailSettings(
     val desktopSpotlightProfile: DetailSpotlightProfile? = null,
     val danmaku: DanmakuSettings = DanmakuSettings(),
     val thumbnailBar: DetailThumbnailBarSettings = DetailThumbnailBarSettings(),
+    val previewTileSizeMode: DetailPreviewTileSizeMode = DetailPreviewTileSizeMode.AUTO,
+    val previewTileSizeDp: Int = 96,
 ) {
     fun spotlightProfile(platform: DockPlatform): DetailSpotlightProfile = when (platform) {
         DockPlatform.MOBILE -> mobileSpotlightProfile
@@ -185,4 +187,11 @@ data class DetailThumbnailBarSettings(
     val showPageIndicator: Boolean = true,
     val enableSpringMorph: Boolean = true,
 )
+
+@Serializable
+enum class DetailPreviewTileSizeMode(val displayName: String) {
+    AUTO("自动"),
+    MANUAL("手动"),
+}
+
 

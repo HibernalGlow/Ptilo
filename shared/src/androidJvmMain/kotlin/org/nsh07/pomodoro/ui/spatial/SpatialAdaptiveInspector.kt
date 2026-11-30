@@ -159,7 +159,9 @@ internal fun SpatialAdaptiveInspector(
     pixivUseCases: PixivUseCases? = null,
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
     showTopControls: Boolean = !isPhone,
-    bottomPadding: Dp = 0.dp
+    bottomPadding: Dp = 0.dp,
+    showComments: Boolean = true,
+    extensionSlotsBlock: (@Composable () -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -661,7 +663,7 @@ internal fun SpatialAdaptiveInspector(
                                             SpatialArtistWorksStrip(
                                                 authorName = illust.authorName, works = artistState.works, status = artistState.status,
                                                 settings = settings, onSelectWork = onSelectRelated, onOpenArtist = onOpenArtist,
-                                                onRetry = artistState.onRetryWorks
+                                                onRetry = artistState.onRetryWorks, onUpdateSettings = onUpdateSettings
                                             )
                                         }
                                     }
@@ -674,7 +676,8 @@ internal fun SpatialAdaptiveInspector(
                                             items = relatedItems, status = relatedStatus, settings = settings,
                                             availableHeight = if (hasAmpleBottomSpace) 240.dp else 130.dp,
                                             onSelect = onSelectRelated, onRetry = onRetryRelated,
-                                            showTitle = true, initialExpanded = hasAmpleBottomSpace
+                                            showTitle = true, initialExpanded = hasAmpleBottomSpace,
+                                            onUpdateSettings = onUpdateSettings
                                         )
                                     }
                                 }
@@ -696,6 +699,7 @@ internal fun SpatialAdaptiveInspector(
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             heroBlock()
+                                            extensionSlotsBlock?.invoke()
                                             if (expandX.value < 0.25f) {
                                                 SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
                                                 artistWorksBlock()
@@ -703,13 +707,18 @@ internal fun SpatialAdaptiveInspector(
                                         }
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             tagsBlock()
-                                            commentsBlock()
+                                            if (showComments) commentsBlock()
                                             if (expandX.value < 0.25f) relatedBlock()
                                         }
                                     }
                                 } else {
                                     heroBlock()
-                                    if (flipProgress.value > 0.35f) { commentsBlock(); tagsBlock() } else { tagsBlock(); commentsBlock() }
+                                    extensionSlotsBlock?.invoke()
+                                    if (showComments) {
+                                        if (flipProgress.value > 0.35f) { commentsBlock(); tagsBlock() } else { tagsBlock(); commentsBlock() }
+                                    } else {
+                                        tagsBlock()
+                                    }
                                     if (expandX.value < 0.25f) {
                                         if (hasAmpleBottomSpace) artistWorksBlock()
                                         relatedBlock()
@@ -741,16 +750,18 @@ internal fun SpatialAdaptiveInspector(
                 val isSpaciousBento = geom.bentoTopology == SpatialBentoTopology.FLANKING_THREE_COLUMN ||
                     geom.bentoTopology == SpatialBentoTopology.LEFT_HERO_DUAL_BENTO
                 val sideCommentsBlock: @Composable () -> Unit = {
-                    SpatialBentoCard {
-                        PtiloSelectionContainer {
-                            InspectorCommentStrip(
-                                comments = comments,
-                                status = commentsStatus,
-                                settings = settings,
-                                onOpenComments = onOpenComments,
-                                expandedList = isSpaciousBento,
-                                maxListHeight = if (geom.bentoTopology == SpatialBentoTopology.FLANKING_THREE_COLUMN) 260.dp else 220.dp
-                            )
+                    if (showComments) {
+                        SpatialBentoCard {
+                            PtiloSelectionContainer {
+                                InspectorCommentStrip(
+                                    comments = comments,
+                                    status = commentsStatus,
+                                    settings = settings,
+                                    onOpenComments = onOpenComments,
+                                    expandedList = isSpaciousBento,
+                                    maxListHeight = if (geom.bentoTopology == SpatialBentoTopology.FLANKING_THREE_COLUMN) 260.dp else 220.dp
+                                )
+                            }
                         }
                     }
                 }
@@ -762,7 +773,7 @@ internal fun SpatialAdaptiveInspector(
                                     authorName = illust.authorName, works = artistState.works, status = artistState.status,
                                     settings = settings, onSelectWork = onSelectRelated, onOpenArtist = onOpenArtist,
                                     onRetry = artistState.onRetryWorks,
-                                    gridMode = isSpaciousBento
+                                    gridMode = isSpaciousBento, onUpdateSettings = onUpdateSettings
                                 )
                             }
                         }
@@ -776,13 +787,16 @@ internal fun SpatialAdaptiveInspector(
                                 availableHeight = if (isSpaciousBento) 440.dp else 280.dp,
                                 onSelect = onSelectRelated, onRetry = onRetryRelated,
                                 showTitle = true, initialExpanded = true,
-                                preferLargerTiles = isSpaciousBento
+                                preferLargerTiles = isSpaciousBento, onUpdateSettings = onUpdateSettings
                             )
                         }
                     }
                 }
                 val sideMetadataBlock: @Composable () -> Unit = {
-                    SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        extensionSlotsBlock?.invoke()
+                        SpatialMetadataCard(illust = illust, detailCaption = detailCaption)
+                    }
                 }
                 val sideMultiPageStrip: (@Composable () -> Unit)? = if (isMultiPage) {
                     {
@@ -929,54 +943,29 @@ internal fun SpatialAdaptiveInspector(
                     onClose = onClose
                 )
 
-                val pixivUrl = "https://www.pixiv.net/artworks/${illust.id}"
-                val isMuted = PtiloMuteStore.isWorkMuted(illust.id)
-                PtiloSceneContextMenuHost(
+                SpatialInspectorContextMenuHost(
                     state = detailMenuState,
-                    context = PtiloMenuSceneContext.ArtworkDetail(
-                        illust = illust,
-                        activePageIndex = activePageIndex,
-                        pageCount = urls.size,
-                        bookmarked = bookmarked,
-                        isKept = isKept,
-                        isWatchLater = isWatchLater,
-                        isMuted = isMuted,
-                        onOpenViewer = { onOpenViewer(urls, activePageIndex) },
-                        onToggleBookmark = onBookmark,
-                        onToggleKeep = {
-                            val kept = PtiloKeepStore.toggle(illust)
-                            onMessage(if (kept) "已加入本地留存" else "已移出本地留存")
-                        },
-                        onToggleWatchLater = {
-                            PtiloWatchLaterStore.toggle(illust)
-                            onMessage(if (isWatchLater) "已移出稍后再看" else "已加入稍后再看")
-                        },
-                        onDownload = onDownload,
-                        onOpenArtist = onOpenArtist,
-                        onOpenComments = { onOpenComments(null) },
-                        onOpenSeries = resolvedSeries?.let { (sid, title) -> { onOpenSeries(sid, title) } },
-                        onScrollToTop = {
-                            scope.launch { bottomScrollState.animateScrollTo(0) }
-                            scope.launch { sideScrollState.animateScrollTo(0) }
-                            scope.launch { leftWingScrollState.animateScrollTo(0) }
-                        },
-                        onRestoreLayout = ::restoreToFull,
-                        onCopyLink = {
-                            clipboard.setText(AnnotatedString(pixivUrl))
-                            onMessage("已复制作品链接")
-                        },
-                        onOpenInBrowser = { runCatching { uriHandler.openUri(pixivUrl) } },
-                        onToggleMuteWork = {
-                            if (isMuted) {
-                                PtiloMuteStore.unmuteWork(illust.id)
-                                onMessage("已解除屏蔽")
-                            } else {
-                                PtiloMuteStore.muteWork(illust.id, illust.title)
-                                onMessage("已屏蔽该作品")
-                            }
-                        },
-                        onCloseDetail = onClose
-                    )
+                    illust = illust,
+                    activePageIndex = activePageIndex,
+                    urls = urls,
+                    bookmarked = bookmarked,
+                    isKept = isKept,
+                    isWatchLater = isWatchLater,
+                    resolvedSeries = resolvedSeries,
+                    onOpenViewer = onOpenViewer,
+                    onBookmark = onBookmark,
+                    onDownload = onDownload,
+                    onOpenArtist = onOpenArtist,
+                    onOpenComments = onOpenComments,
+                    onOpenSeries = onOpenSeries,
+                    onScrollToTop = {
+                        scope.launch { bottomScrollState.animateScrollTo(0) }
+                        scope.launch { sideScrollState.animateScrollTo(0) }
+                        scope.launch { leftWingScrollState.animateScrollTo(0) }
+                    },
+                    onRestoreLayout = ::restoreToFull,
+                    onMessage = onMessage,
+                    onClose = onClose
                 )
             }
         }

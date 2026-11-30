@@ -5,6 +5,8 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.source.PtiloArtworkItem
+import org.nsh07.pomodoro.ui.source.SharedAuthorRef
 import org.ptilo.core.application.AuthUseCases
 import org.ptilo.core.application.DownloadAndTaskUseCases
 import org.ptilo.core.application.PixivUseCases
@@ -26,6 +28,7 @@ internal fun PtiloMainDetailLayer(
     motion: MotionScheme,
     settings: PtiloSettings,
     selectedIllust: IllustSummaryDto?,
+    selectedArtwork: PtiloArtworkItem? = null,
     selectedNovel: NovelSummaryDto? = null,
     artistTarget: Pair<Long, String>?,
     seriesTarget: Pair<Long, String>?,
@@ -43,14 +46,18 @@ internal fun PtiloMainDetailLayer(
     onUpdateSettings: (PtiloSettings) -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onClearSelectedIllust: () -> Unit,
+    onNavigateBackDetail: () -> Unit = onClearSelectedIllust,
     onShowMessage: (String?) -> Unit,
     onOpenArtist: (IllustSummaryDto) -> Unit,
+    onOpenAuthor: ((SharedAuthorRef) -> Unit)? = null,
     onOpenSeries: (Long, String) -> Unit,
     onSelectRelated: (IllustSummaryDto) -> Unit,
+    onSelectRelatedArtwork: ((PtiloArtworkItem) -> Unit)? = null,
     onOpenViewer: (IllustSummaryDto, List<String>, Int) -> Unit,
     onSearchTag: (String) -> Unit,
     onBookmarkUpdated: (IllustSummaryDto) -> Unit,
     onDownloadRequested: (IllustSummaryDto) -> Unit,
+    onDownloadArtwork: ((PtiloArtworkItem) -> Unit)? = null,
     onStartReadingNovel: (NovelSummaryDto) -> Unit = {},
     onPinNovelBubble: ((NovelSummaryDto) -> Unit)? = null,
     onOpenNovelAuthor: (Long, String) -> Unit = { _, _ -> },
@@ -82,6 +89,7 @@ internal fun PtiloMainDetailLayer(
     ) {
         PtiloMainDetailInspector(
             illust = selectedIllust,
+            artworkItem = selectedArtwork,
             novel = selectedNovel,
             settings = settings,
             pixivUseCases = pixivUseCases,
@@ -106,8 +114,10 @@ internal fun PtiloMainDetailLayer(
             onUpdateSettings = onUpdateSettings,
             onClose = onClearSelectedIllust,
             onOpenArtist = onOpenArtist,
+            onOpenAuthor = onOpenAuthor,
             onOpenSeries = onOpenSeries,
             onSelectRelated = onSelectRelated,
+            onSelectRelatedArtwork = onSelectRelatedArtwork,
             onOpenViewer = onOpenViewer,
             onTagClick = { tag ->
                 if (!settings.navigation.specialPanelBubblesEnabled && (presentationStyle != DetailPresentationStyle.SIDE_PANEL || !settings.detailSidebarPinned)) {
@@ -117,6 +127,7 @@ internal fun PtiloMainDetailLayer(
             },
             onBookmarkUpdated = onBookmarkUpdated,
             onDownloadRequested = onDownloadRequested,
+            onDownloadArtwork = onDownloadArtwork,
             onStartReadingNovel = onStartReadingNovel,
             onPinNovelBubble = onPinNovelBubble,
             onOpenNovelAuthor = onOpenNovelAuthor,
@@ -158,6 +169,7 @@ internal fun PtiloMainDetailLayer(
         renderInspector = { style, wide, padding -> renderInspector(style, wide, padding) },
         onSelectIllust = onSelectIllust,
         onClearSelectedIllust = onClearSelectedIllust,
+        onNavigateBackDetail = onNavigateBackDetail,
         onShowMessage = onShowMessage,
         onClearArtistTarget = onClearArtistTarget,
         onClearSeriesTarget = onClearSeriesTarget,
@@ -178,6 +190,7 @@ internal fun PtiloMainDetailLayer(
 @Composable
 private fun PtiloMainDetailInspector(
     illust: IllustSummaryDto?,
+    artworkItem: PtiloArtworkItem?,
     novel: NovelSummaryDto?,
     settings: PtiloSettings,
     pixivUseCases: PixivUseCases,
@@ -191,12 +204,15 @@ private fun PtiloMainDetailInspector(
     onUpdateSettings: (PtiloSettings) -> Unit,
     onClose: () -> Unit,
     onOpenArtist: (IllustSummaryDto) -> Unit,
+    onOpenAuthor: ((SharedAuthorRef) -> Unit)?,
     onOpenSeries: (Long, String) -> Unit,
     onSelectRelated: (IllustSummaryDto) -> Unit,
+    onSelectRelatedArtwork: ((PtiloArtworkItem) -> Unit)?,
     onOpenViewer: (IllustSummaryDto, List<String>, Int) -> Unit,
     onTagClick: (String) -> Unit,
     onBookmarkUpdated: (IllustSummaryDto) -> Unit,
     onDownloadRequested: (IllustSummaryDto) -> Unit,
+    onDownloadArtwork: ((PtiloArtworkItem) -> Unit)?,
     onStartReadingNovel: (NovelSummaryDto) -> Unit,
     onPinNovelBubble: ((NovelSummaryDto) -> Unit)?,
     onOpenNovelAuthor: (Long, String) -> Unit,
@@ -210,6 +226,7 @@ private fun PtiloMainDetailInspector(
 ) {
     DetailInspectorHost(
         illust = illust,
+        artworkItem = artworkItem,
         novel = novel,
         settings = settings,
         pixivUseCases = pixivUseCases,
@@ -223,12 +240,15 @@ private fun PtiloMainDetailInspector(
         onUpdateSettings = onUpdateSettings,
         onClose = onClose,
         onOpenArtist = onOpenArtist,
+        onOpenAuthor = onOpenAuthor,
         onOpenSeries = onOpenSeries,
         onSelectRelated = onSelectRelated,
+        onSelectRelatedArtwork = onSelectRelatedArtwork,
         onOpenViewer = onOpenViewer,
         onTagClick = onTagClick,
         onBookmarkUpdated = onBookmarkUpdated,
         onDownloadRequested = onDownloadRequested,
+        onDownloadArtwork = onDownloadArtwork,
         onStartReadingNovel = onStartReadingNovel,
         onPinNovelBubble = onPinNovelBubble,
         onOpenNovelAuthor = onOpenNovelAuthor,
@@ -259,6 +279,7 @@ internal fun resolveDetailSpotlightContext(
 @Composable
 internal fun PtiloSidePanelInspector(
     selectedIllust: IllustSummaryDto?,
+    selectedArtwork: PtiloArtworkItem? = null,
     selectedNovel: NovelSummaryDto?,
     settings: PtiloSettings,
     pixivUseCases: PixivUseCases,
@@ -267,12 +288,15 @@ internal fun PtiloSidePanelInspector(
     onUpdateSettings: (PtiloSettings) -> Unit,
     onClose: () -> Unit,
     onOpenArtist: (IllustSummaryDto) -> Unit,
+    onOpenAuthor: ((SharedAuthorRef) -> Unit)? = null,
     onOpenSeries: (Long, String) -> Unit,
     onSelectRelated: (IllustSummaryDto) -> Unit,
+    onSelectRelatedArtwork: ((PtiloArtworkItem) -> Unit)? = null,
     onOpenViewer: (IllustSummaryDto, List<String>, Int) -> Unit,
     onTagClick: (String) -> Unit,
     onBookmarkUpdated: (IllustSummaryDto) -> Unit,
     onDownloadRequested: (IllustSummaryDto) -> Unit,
+    onDownloadArtwork: ((PtiloArtworkItem) -> Unit)? = null,
     onStartReadingNovel: (NovelSummaryDto) -> Unit,
     onPinNovelBubble: ((NovelSummaryDto) -> Unit)? = null,
     onOpenNovelAuthor: (Long, String) -> Unit,
@@ -285,7 +309,7 @@ internal fun PtiloSidePanelInspector(
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER
 ) {
     DetailInspectorHost(
-        illust = selectedIllust, novel = selectedNovel, settings = settings, pixivUseCases = pixivUseCases,
+        illust = selectedIllust, artworkItem = selectedArtwork, novel = selectedNovel, settings = settings, pixivUseCases = pixivUseCases,
         presentationStyle = DetailPresentationStyle.SIDE_PANEL, isPhone = isPhone, isWideOverlay = false, bottomPadding = inspectorPadding,
         onChangeStyle = { style, side ->
             onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailPresentationStyle = style, detailSidebarSide = side)))
@@ -299,12 +323,15 @@ internal fun PtiloSidePanelInspector(
         onUpdateSettings = onUpdateSettings,
         onClose = onClose,
         onOpenArtist = onOpenArtist,
+        onOpenAuthor = onOpenAuthor,
         onOpenSeries = onOpenSeries,
         onSelectRelated = onSelectRelated,
+        onSelectRelatedArtwork = onSelectRelatedArtwork,
         onOpenViewer = onOpenViewer,
         onTagClick = onTagClick,
         onBookmarkUpdated = onBookmarkUpdated,
         onDownloadRequested = onDownloadRequested,
+        onDownloadArtwork = onDownloadArtwork,
         onStartReadingNovel = onStartReadingNovel,
         onPinNovelBubble = onPinNovelBubble,
         onOpenNovelAuthor = onOpenNovelAuthor,

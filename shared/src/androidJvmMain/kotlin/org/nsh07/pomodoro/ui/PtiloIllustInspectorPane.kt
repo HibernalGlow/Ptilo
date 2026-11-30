@@ -47,14 +47,22 @@ import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 import tomato.shared.generated.resources.keyboard_arrow_right
+import androidx.compose.ui.platform.LocalUriHandler
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
+import org.nsh07.pomodoro.ui.source.DetailExtensionSlotsSection
+import org.nsh07.pomodoro.ui.source.PtiloArtworkItem
+import org.nsh07.pomodoro.ui.source.SharedMultiSourceSearchAdapter
+import org.nsh07.pomodoro.ui.source.resolveDetailExtensionSlots
+import org.nsh07.pomodoro.ui.source.toPtiloArtworkItem
+import org.ptilo.core.domain.source.ArtworkPool
+import org.ptilo.core.domain.source.ArtworkTranslationNote
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun IllustInspectorPane(
-    illust: IllustSummaryDto,
+    artworkItem: PtiloArtworkItem,
     settings: PtiloSettings,
     pixivUseCases: PixivUseCases,
     bottomPadding: Dp,
@@ -72,6 +80,7 @@ internal fun IllustInspectorPane(
     onOpenArtist: () -> Unit,
     onOpenSeries: (Long, String) -> Unit,
     onSelectRelated: (IllustSummaryDto) -> Unit,
+    onSelectRelatedArtwork: ((PtiloArtworkItem) -> Unit)? = null,
     onOpenViewer: (List<String>, Int) -> Unit,
     onTagClick: (String) -> Unit,
     onBookmark: () -> Unit,
@@ -80,6 +89,8 @@ internal fun IllustInspectorPane(
     artworkTabs: (@Composable () -> Unit)? = null,
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER
 ) {
+    val illust = remember(artworkItem) { artworkItem.toIllustSummaryDto() }
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val externalOpener = rememberPtiloExternalOpener()
     val motion = motionScheme
@@ -210,10 +221,42 @@ internal fun IllustInspectorPane(
         }
     }
 
-    var resolvedType by remember(illust.id) { mutableStateOf(illust.type) }
-    var resolvedTagStrings by remember(illust.id) { mutableStateOf(illust.tags) }
+    val booruMeta = artworkItem.booruMeta
+    val capabilities = artworkItem.capabilities
+    var resolvedType by remember(artworkItem.key) { mutableStateOf(illust.type) }
+    var resolvedTagStrings by remember(artworkItem.key) { mutableStateOf(illust.tags) }
+    var booruNotes by remember(artworkItem.key) { mutableStateOf<List<ArtworkTranslationNote>>(emptyList()) }
+    var booruPools by remember(artworkItem.key) { mutableStateOf<List<ArtworkPool>>(emptyList()) }
+    var relatedArtworks by remember(artworkItem.key) { mutableStateOf<List<PtiloArtworkItem>>(emptyList()) }
+    val dispatchSelectRelated: (IllustSummaryDto) -> Unit = { summary ->
+        val matched = relatedArtworks.firstOrNull { it.toIllustSummaryDto().id == summary.id }
+        if (onSelectRelatedArtwork != null) {
+            onSelectRelatedArtwork(matched ?: summary.toPtiloArtworkItem())
+        } else {
+            onSelectRelated(summary)
+        }
+    }
 
-    LaunchedEffect(illust.id) {
+    LaunchedEffect(artworkItem.key) {
+        if (booruMeta != null) {
+            detailTags = artworkItem.tags.map { WorkTagDto(name = it.name, translatedName = it.translatedName) }
+            resolvedTagStrings = artworkItem.tags.map { it.name }
+            detailCaption = ""
+            val site = booruMeta.siteConfig ?: settings.ptiloExtensions.booru.findSite(artworkItem.sourceId)
+            if (capabilities.detail.supportsTranslationNotes && site != null) {
+                booruNotes = SharedMultiSourceSearchAdapter.booruRegistry
+                    .getTranslationNotesSafely(site, artworkItem.key.nativeId)
+            }
+            if (capabilities.detail.supportsPools && site != null) {
+                booruPools = SharedMultiSourceSearchAdapter.booruRegistry
+                    .listPoolsSafely(site, query = artworkItem.key.nativeId, page = 1)
+            }
+            if (illust.pageUrls.isNotEmpty()) {
+                pageUrls = illust.pageUrls
+                activePageIndex = activePageIndex.coerceIn(0, (illust.pageUrls.size - 1).coerceAtLeast(0))
+            }
+            return@LaunchedEffect
+        }
         pixivUseCases.getIllustrationDetail(illust.id).data?.let { detail ->
             PtiloBookmarkStore.seedServerState(detail.summary.id, detail.summary.isBookmarked)
             if (detail.summary.type.isNotBlank()) {
@@ -235,18 +278,61 @@ internal fun IllustInspectorPane(
         }
     }
 
-    LaunchedEffect(illust.id, relatedRefresh) {
+    LaunchedEffect(artworkItem.key, relatedRefresh) {
+        if (booruMeta != null) {
+            val site = booruMeta.siteConfig ?: settings.ptiloExtensions.booru.findSite(artworkItem.sourceId)
+            if (capabilities.detail.supportsRelatedPosts && site != null) {
+                relatedStatus = InspectorLoadStatus.Loading
+                val rawRelated = SharedMultiSourceSearchAdapter.booruRegistry.getRelatedSafely(site, artworkItem.key.nativeId)
+                val mapped = rawRelated.map { rel ->
+                    val relUrl = rel.previewUrl().ifBlank { rel.sampleUrl().ifBlank { rel.originalUrl() } }
+                    rel.toPtiloArtworkItem(
+                        sourceDisplayName = site.displayName,
+                        siteConfig = site,
+                        capabilities = capabilities,
+                        mediaHeaders = SharedMultiSourceSearchAdapter.booruRegistry.resolveMediaHeaders(site, relUrl)
+                    )
+                }
+                relatedArtworks = mapped
+                relatedItems = mapped.map { it.toIllustSummaryDto() }
+                relatedStatus = InspectorLoadStatus.Ready
+            } else {
+                relatedArtworks = emptyList()
+                relatedItems = emptyList()
+                relatedStatus = InspectorLoadStatus.Ready
+            }
+            return@LaunchedEffect
+        }
         relatedStatus = InspectorLoadStatus.Loading
         val result = pixivUseCases.getRelatedIllustrations(illust.id, limit = 12)
-        if (result.ok) relatedItems = result.data?.items.orEmpty()
+        if (result.ok) {
+            val list = result.data?.items.orEmpty()
+            relatedItems = list
+            relatedArtworks = list.map { it.toPtiloArtworkItem() }
+        }
         relatedStatus = if (result.ok) InspectorLoadStatus.Ready else InspectorLoadStatus.Failed
     }
 
-    LaunchedEffect(illust.id, commentsRefresh) {
+    LaunchedEffect(artworkItem.key, commentsRefresh) {
+        if (!capabilities.detail.supportsComments) {
+            comments = emptyList()
+            commentsStatus = InspectorLoadStatus.Ready
+            return@LaunchedEffect
+        }
         commentsStatus = InspectorLoadStatus.Loading
         val result = pixivUseCases.getIllustComments(illust.id)
         if (result.ok) comments = result.data.orEmpty().distinctBy { it.id }
         commentsStatus = if (result.ok) InspectorLoadStatus.Ready else InspectorLoadStatus.Failed
+    }
+
+    val extensionSlots = remember(artworkItem, resolvedSeries, booruNotes, booruPools, settings.artworkDetail.danmaku.enabled) {
+        resolveDetailExtensionSlots(
+            item = artworkItem,
+            resolvedSeries = resolvedSeries,
+            notes = booruNotes,
+            pools = booruPools,
+            danmakuEnabled = settings.artworkDetail.danmaku.enabled
+        )
     }
 
     // Comments and tags load asynchronously; translate them too if translation is already on.
@@ -520,7 +606,7 @@ internal fun IllustInspectorPane(
                                         onOpenViewer = onOpenViewer,
                                         onOpenArtist = onOpenArtist,
                                         onOpenSeries = onOpenSeries,
-                                        onSelectRelated = onSelectRelated,
+                                        onSelectRelated = dispatchSelectRelated,
                                         onRetryRelated = { relatedRefresh++ },
                                         onTagClick = onTagClick,
                                         onBookmark = onBookmark,
@@ -537,16 +623,39 @@ internal fun IllustInspectorPane(
                                             val (ext, mime) = detectImageExtensionAndMime(bytes, url)
                                             val pageSuffix = if (pageUrls.size > 1) "_p${activePageIndex + 1}" else ""
                                             val safeTitle = sanitizeExternalFileName(
-                                                "${activeIllust.id}_${illust.title}$pageSuffix",
-                                                "illust_${activeIllust.id}"
+                                                "${artworkItem.key.nativeId}_${illust.title}$pageSuffix",
+                                                "illust_${artworkItem.key.nativeId}"
                                             )
                                             externalOpener.openFile("$safeTitle.$ext", bytes, mime, programPath)
                                         },
                                         onMessage = onMessage,
                                         onClose = onClose,
-                                        pixivUseCases = pixivUseCases,
+                                        pixivUseCases = if (artworkItem.isPixiv) pixivUseCases else null,
                                         spotlightContext = spotlightContext,
-                                        showTopControls = !isPhone && presentationStyle == DetailPresentationStyle.FLOATING_CENTER
+                                        showTopControls = !isPhone && presentationStyle == DetailPresentationStyle.FLOATING_CENTER,
+                                        showComments = capabilities.detail.supportsComments,
+                                        extensionSlotsBlock = if (booruMeta != null) {
+                                            {
+                                                DetailExtensionSlotsSection(
+                                                    slots = extensionSlots,
+                                                    onOpenSeries = onOpenSeries,
+                                                    onOpenPixivOrigin = { pixivId ->
+                                                        scope.launch {
+                                                            val detail = pixivUseCases.getIllustrationDetail(pixivId).data
+                                                            if (detail != null) {
+                                                                val originItem = detail.summary.toPtiloArtworkItem()
+                                                                if (onSelectRelatedArtwork != null) onSelectRelatedArtwork(originItem)
+                                                                else onSelectRelated(detail.summary)
+                                                            } else {
+                                                                onMessage("未能加载 Pixiv 原作 #$pixivId")
+                                                            }
+                                                        }
+                                                    },
+                                                    onOpenSourceUrl = { rawUrl -> runCatching { uriHandler.openUri(rawUrl) } },
+                                                    onSearchPoolTag = onTagClick
+                                                )
+                                            }
+                                        } else null
                                     )
                                 /* 最早的完整显示模式与弹出模式（CompactIllustInspector / ScrollableSidebarInspectorContent / DomeSheetResponsiveInspectorBody）已注释停用
                                 val compactPlacement = if (sidebar && maxHeight >= 480.dp && maxWidth >= 300.dp) null
