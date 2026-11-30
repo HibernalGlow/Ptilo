@@ -109,6 +109,7 @@ internal fun PtiloSpecialPanelHost(
         if (!hasDetail) return
         DetailInspectorHost(
             illust = panelWork,
+            artworkItem = workspace.specialPanelArtwork,
             novel = panelNovel,
             settings = settings.copy(artworkDetail = artworkDetail),
             pixivUseCases = pixivUseCases,
@@ -134,8 +135,15 @@ internal fun PtiloSpecialPanelHost(
                     )
                 }
             },
+            onOpenAuthor = { authorRef ->
+                manager.openArtist(
+                    authorRef = authorRef,
+                    defaultPresentation = localPresentation
+                )
+            },
             onOpenSeries = onOpenSeries,
-            onSelectRelated = { related -> manager.openSpecialPanelWork(workspace.workspaceId, related) },
+            onSelectRelated = { related -> manager.openSpecialPanelWork(workspace.workspaceId, related, pushHistory = true) },
+            onSelectRelatedArtwork = { relatedItem -> manager.openSpecialPanelArtwork(workspace.workspaceId, relatedItem, pushHistory = true) },
             onOpenViewer = onOpenViewer,
             onTagClick = { tag -> onSearchTag(tag) },
             onNovelTagClick = { tag -> novelNavigation?.search?.invoke(tag) },
@@ -150,13 +158,13 @@ internal fun PtiloSpecialPanelHost(
                 onShowMessage("已将《${novel.title.ifBlank { "小说 #${novel.id}" }}》挂入气泡栏")
             },
             onSelectRelatedNovel = { related ->
-                manager.openSpecialPanelNovel(workspace.workspaceId, related)
+                manager.openSpecialPanelNovel(workspace.workspaceId, related, pushHistory = true)
             },
             onNovelBookmarkUpdated = { novel ->
-                manager.openSpecialPanelNovel(workspace.workspaceId, novel)
+                manager.openSpecialPanelNovel(workspace.workspaceId, novel, preserveHistory = true)
                 novelNavigation?.updateBookmark(novel)
             },
-            onBookmarkUpdated = { toggled -> manager.openSpecialPanelWork(workspace.workspaceId, toggled) },
+            onBookmarkUpdated = { toggled -> manager.openSpecialPanelWork(workspace.workspaceId, toggled, preserveHistory = true) },
             onDownloadRequested = onQuickDownload,
             onMessage = onShowMessage,
             onRequireAuth = onRequireAuth,

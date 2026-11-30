@@ -1,12 +1,17 @@
 package org.nsh07.pomodoro.ui.workspace
 
+import org.nsh07.pomodoro.ui.source.PtiloArtworkItem
+import org.nsh07.pomodoro.ui.source.toPtiloArtworkItem
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.domain.ArtworkDetailSettings
 import org.ptilo.core.domain.PtiloSettings
 
 sealed interface SpecialPanelDetail {
-    data class Illust(val work: IllustSummaryDto) : SpecialPanelDetail
+    data class Illust(
+        val work: IllustSummaryDto,
+        val item: PtiloArtworkItem = work.toPtiloArtworkItem()
+    ) : SpecialPanelDetail
     data class Novel(val work: NovelSummaryDto) : SpecialPanelDetail
 }
 

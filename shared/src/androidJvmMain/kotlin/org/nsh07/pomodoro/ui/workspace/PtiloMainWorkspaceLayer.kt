@@ -192,6 +192,11 @@ internal fun PtiloMainWorkspaceLayer(
                                             accountId = ws.novelAccountId,
                                             settings = settings,
                                             onClose = { manager.navigateBackInWorkspace() },
+                                            onPinToBubble = {
+                                                manager.pinWorkspaceAsBubble(ws.workspaceId)
+                                                onShowMessage("已将《${ws.displayTitle}》收起到气泡栏")
+                                            },
+                                            onDismiss = { manager.dismissWorkspace(ws.workspaceId) },
                                             onShowMessage = { if (isForeground) onShowMessage(it) },
                                             initialMarkerPage = ws.novelMarkerPage,
                                             onProgressChanged = { pct ->

@@ -74,6 +74,10 @@ import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
 import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.nsh07.pomodoro.ui.resolveTabOrder
 import org.nsh07.pomodoro.ui.showArtworkTabPicker
+import org.nsh07.pomodoro.ui.source.PtiloArtworkItem
+import org.nsh07.pomodoro.ui.source.SharedMultiSourceSearchAdapter
+import org.nsh07.pomodoro.ui.source.toPtiloArtworkItem
+import org.ptilo.core.domain.source.ArtworkQuery
 import org.ptilo.core.application.DownloadAndTaskUseCases
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
@@ -117,6 +121,7 @@ internal fun PtiloArtistWorkspaceHost(
 
     var profile by remember(workspace.workspaceId) { mutableStateOf<UserDetailDto?>(null) }
     var works by remember(workspace.workspaceId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
+    var externalArtworksById by remember(workspace.workspaceId) { mutableStateOf<Map<Long, PtiloArtworkItem>>(emptyMap()) }
     var manga by remember(workspace.workspaceId) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
     var mangaLoaded by remember(workspace.workspaceId) { mutableStateOf(false) }
     var mangaSeries by remember(workspace.workspaceId) { mutableStateOf<List<UserMangaSeriesItemDto>>(emptyList()) }
@@ -136,32 +141,63 @@ internal fun PtiloArtistWorkspaceHost(
     var selectedWorkIds by remember(workspace.workspaceId) { mutableStateOf<Set<Long>>(emptySet()) }
     var batchConfirmState by remember(workspace.workspaceId) { mutableStateOf<BatchDownloadConfirmState?>(null) }
 
-    val orderedArtistTabs = remember(workspace.workspaceId, settings.tabOrders, novelNavigation != null, profile?.totalIllustSeries, profile?.totalNovelSeries) {
-        resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB)
-            .map(ArtistTabIds::fromKey)
-            .distinct()
-            .filter { tab ->
-                when (tab) {
-                    ArtistTabIds.NOVEL -> novelNavigation != null
-                    ArtistTabIds.MANGA_SERIES -> (profile?.totalIllustSeries ?: 0) > 0
-                    ArtistTabIds.NOVEL_SERIES -> novelNavigation != null && (profile?.totalNovelSeries ?: 0) > 0
-                    else -> true
+    val externalArtist = remember(workspace.authorRef) { workspace.authorRef?.takeIf { !it.isPixiv } }
+    val externalSite = remember(externalArtist, settings.ptiloExtensions.booru) {
+        externalArtist?.let { settings.ptiloExtensions.booru.findSite(it.sourceId) }
+    }
+    val orderedArtistTabs = remember(workspace.workspaceId, settings.tabOrders, novelNavigation != null, profile?.totalIllustSeries, profile?.totalNovelSeries, externalArtist) {
+        if (externalArtist != null) {
+            listOf(ArtistTabIds.ILLUST)
+        } else {
+            resolveTabOrder(settings, PtiloTabGroups.ARTIST_TAB)
+                .map(ArtistTabIds::fromKey)
+                .distinct()
+                .filter { tab ->
+                    when (tab) {
+                        ArtistTabIds.NOVEL -> novelNavigation != null
+                        ArtistTabIds.MANGA_SERIES -> (profile?.totalIllustSeries ?: 0) > 0
+                        ArtistTabIds.NOVEL_SERIES -> novelNavigation != null && (profile?.totalNovelSeries ?: 0) > 0
+                        else -> true
+                    }
                 }
-            }
+        }
     }
     val currentTab = workspace.activeArtistTab.takeIf { it in orderedArtistTabs } ?: (orderedArtistTabs.firstOrNull() ?: ArtistTabIds.ALL)
 
     LaunchedEffect(currentTab) { selectedTagFilter = null }
 
-    if (profile != null && workspace.artistId > 0L) {
+    if (profile != null && workspace.artistId > 0L && externalArtist == null) {
         org.nsh07.pomodoro.ui.quickreview.ObserveReadVisit(
             org.ptilo.core.domain.recall.RecallItemKey.artist(workspace.artistId),
             accountId = novelNavigation?.accountId
         )
     }
 
-    LaunchedEffect(workspace.workspaceId, workspace.artistId) {
+    val isExternalArtistFollowed = remember(externalArtist, settings.ptiloExtensions.subscriptions) {
+        isExternalAuthorFollowed(externalArtist, settings)
+    }
+    LaunchedEffect(workspace.workspaceId, externalArtist, isExternalArtistFollowed) {
+        if (externalArtist != null && profile != null) profile = profile?.copy(isFollowed = isExternalArtistFollowed)
+    }
+    LaunchedEffect(workspace.workspaceId, workspace.artistId, externalArtist) {
         loading = true
+        if (externalArtist != null) {
+            val sourceLabel = externalSite?.displayName ?: externalArtist.sourceId
+            val syntheticProfile = UserDetailDto(
+                id = workspace.artistId, name = externalArtist.name,
+                account = "$sourceLabel · ${externalArtist.effectiveQueryTag()}",
+                avatarUrl = workspace.avatarUrl, isFollowed = isExternalArtistFollowed
+            )
+            profile = syntheticProfile
+            manager.updateArtistMeta(workspace.workspaceId, syntheticProfile.name, syntheticProfile.avatarUrl)
+            val loadedItems = fetchExternalAuthorArtworks(externalArtist, externalSite, settings)
+            val mappedSummaries = loadedItems.map { it.toIllustSummaryDto() }
+            externalArtworksById = mappedSummaries.zip(loadedItems).associate { (dto, item) -> dto.id to item }
+            works = mappedSummaries
+            PtiloDesktopImageCache.prefetch(mappedSummaries.map { it.previewUrl }, settings, maxCount = 16)
+            loading = false
+            return@LaunchedEffect
+        }
         val loadedProfile = pixivUseCases.getUserProfile(workspace.artistId).data
         profile = loadedProfile
         if (loadedProfile != null) {
@@ -173,7 +209,8 @@ internal fun PtiloArtistWorkspaceHost(
         loading = false
     }
 
-    LaunchedEffect(workspace.workspaceId, currentTab, profile?.totalManga, profile?.totalNovels, bookmarkSegment) {
+    LaunchedEffect(workspace.workspaceId, currentTab, profile?.totalManga, profile?.totalNovels, bookmarkSegment, externalArtist) {
+        if (externalArtist != null) return@LaunchedEffect
         when (currentTab) {
             ArtistTabIds.ALL -> {
                 if (!mangaLoaded && (profile == null || profile!!.totalManga > 0)) {
@@ -238,11 +275,13 @@ internal fun PtiloArtistWorkspaceHost(
     }
 
     val activeNovel = workspace.activeNovel
+    val activeArtwork = if (activeNovel == null) workspace.activeArtwork else null
     val activeIllust = if (activeNovel == null) workspace.activeWork else null
-    val hasLocalDetail = activeNovel != null || activeIllust != null
+    val hasLocalDetail = activeNovel != null || activeArtwork != null || activeIllust != null
     val closeLocalDetail: () -> Unit = {
         if (activeNovel != null) manager.closeNovelInWorkspace(workspace.workspaceId)
-        else activeIllust?.let { manager.closeArtworkTab(workspace.workspaceId, it.id) }
+        else activeArtwork?.let { manager.closeArtworkTab(workspace.workspaceId, it.key) }
+            ?: activeIllust?.let { manager.closeArtworkTab(workspace.workspaceId, it.id) }
     }
     val effectiveStyle = if (isPhone && hasLocalDetail) {
         DetailPresentationStyle.FLOATING_CENTER
@@ -270,13 +309,19 @@ internal fun PtiloArtistWorkspaceHost(
         Column(modifier = detailContainerModifier) {
             DetailInspectorHost(
                 illust = activeIllust,
+                artworkItem = activeArtwork,
                 artworkTabs = if (activeIllust != null && showArtworkTabPicker(workspace.artworkTabs.size, settings.hideSingleArtworkTab)) {
                     {
                         ArtworkTabPicker(
                             tabs = workspace.artworkTabs,
                             activeId = activeIllust.id,
                             settings = settings,
-                            onSelect = { manager.openArtworkInWorkspace(workspace.workspaceId, it) },
+                            onSelect = { dto ->
+                                val item = workspace.artworkItemTabs.firstOrNull { it.toIllustSummaryDto().id == dto.id }
+                                    ?: externalArtworksById[dto.id]
+                                if (item != null) manager.openArtworkInWorkspace(workspace.workspaceId, item)
+                                else manager.openArtworkInWorkspace(workspace.workspaceId, dto)
+                            },
                             onClose = { manager.closeArtworkTab(workspace.workspaceId, it) }
                         )
                     }
@@ -318,8 +363,15 @@ internal fun PtiloArtistWorkspaceHost(
                         )
                     }
                 },
+                onOpenAuthor = { authorRef ->
+                    manager.openArtist(
+                        authorRef = authorRef,
+                        defaultPresentation = workspace.presentationState
+                    )
+                },
                 onOpenSeries = onOpenSeries,
                 onSelectRelated = { related -> manager.openArtworkInWorkspace(workspace.workspaceId, related) },
+                onSelectRelatedArtwork = { relatedItem -> manager.openArtworkInWorkspace(workspace.workspaceId, relatedItem) },
                 onOpenViewer = onOpenViewer,
                 onTagClick = { tag ->
                     onSearchTag(tag)
@@ -470,7 +522,14 @@ internal fun PtiloArtistWorkspaceHost(
                                 onOpenRecall = novelNavigation?.let { nav -> nav::openRecall },
                                 onSelectTab = { manager.setActiveArtistSubTab(workspace.workspaceId, it) },
                                 onChangeFollow = { follow ->
-                                    if (!followBusy) {
+                                    if (externalArtist != null) {
+                                        onUpdateSettings(toggleExternalAuthorFollow(externalArtist, follow, settings))
+                                        profile = profile?.copy(isFollowed = follow)
+                                        onShowMessage(
+                                            if (follow) "已本地关注 ${externalArtist.name}（已同步至动态页）"
+                                            else "已取消关注 ${externalArtist.name}"
+                                        )
+                                    } else if (!followBusy) {
                                         followBusy = true
                                         scope.launch {
                                             try {
@@ -675,7 +734,9 @@ internal fun PtiloArtistWorkspaceHost(
                                                             if (multiSelectMode) {
                                                                 selectedWorkIds = if (illust.id in selectedWorkIds) selectedWorkIds - illust.id else selectedWorkIds + illust.id
                                                             } else {
-                                                                manager.openArtworkInWorkspace(workspace.workspaceId, illust)
+                                                                val extItem = externalArtworksById[illust.id]
+                                                                if (extItem != null) manager.openArtworkInWorkspace(workspace.workspaceId, extItem)
+                                                                else manager.openArtworkInWorkspace(workspace.workspaceId, illust)
                                                             }
                                                         },
                                                         onLongClickIllust = { illust ->
@@ -762,14 +823,26 @@ internal fun PtiloArtistWorkspaceHost(
                         }
                     },
                     onOpenAnother = {
-                        manager.openArtist(
-                            artistId = workspace.artistId,
-                            artistName = profile?.name ?: workspace.artistName,
-                            avatarUrl = profile?.avatarUrl ?: workspace.avatarUrl,
-                            defaultPresentation = workspace.presentationState,
-                            forceNew = true
-                        )
-                        onShowMessage("已为 ${workspace.artistName} 新建独立工作区")
+                        val ref = workspace.resolvedAuthorRef
+                        if (ref != null) {
+                            manager.openArtist(
+                                authorRef = ref.copy(
+                                    name = profile?.name?.ifBlank { ref.name } ?: ref.name,
+                                    avatarUrl = profile?.avatarUrl?.ifBlank { ref.avatarUrl } ?: ref.avatarUrl
+                                ),
+                                defaultPresentation = workspace.presentationState,
+                                forceNew = true
+                            )
+                        } else {
+                            manager.openArtist(
+                                artistId = workspace.artistId,
+                                artistName = profile?.name ?: workspace.artistName,
+                                avatarUrl = profile?.avatarUrl ?: workspace.avatarUrl,
+                                defaultPresentation = workspace.presentationState,
+                                forceNew = true
+                            )
+                        }
+                        onShowMessage("已为 ${workspace.displayTitle} 新建独立工作区")
                     },
                     onDismiss = { manager.dismissWorkspace(workspace.workspaceId) },
                     modifier = Modifier
