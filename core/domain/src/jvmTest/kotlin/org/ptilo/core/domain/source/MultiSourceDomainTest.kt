@@ -117,4 +117,70 @@ class MultiSourceDomainTest {
         assertEquals(1000L, site.effectiveMinRequestIntervalMs())
         assertEquals("https://example.test", site.normalizedBaseUrl())
     }
+
+    @Test
+    fun danbooruCapabilitiesReflectAnonymousVsAuthenticatedRuntimeState() {
+        val anonSite = BooruSiteConfig(
+            id = "booru.danbooru_test",
+            displayName = "Danbooru Test",
+            engineType = BooruEngineType.DANBOORU_V2,
+            baseUrl = "https://example.test"
+        )
+        val authSite = anonSite.copy(username = "tester", cookieHeader = "session=1")
+
+        val anonCaps = org.ptilo.core.domain.workspace.ProviderCapabilityRegistry.forBooruSite(anonSite)
+        val authCaps = org.ptilo.core.domain.workspace.ProviderCapabilityRegistry.forBooruSite(authSite)
+
+        assertEquals(2, anonCaps.search.maxTags)
+        assertEquals(org.ptilo.core.domain.workspace.RuntimeCapabilityState.ANONYMOUS, anonCaps.runtimeState)
+        assertTrue(!anonCaps.search.limitReason.isNullOrBlank())
+        assertNull(authCaps.search.maxTags)
+        assertEquals(org.ptilo.core.domain.workspace.RuntimeCapabilityState.AUTHENTICATED, authCaps.runtimeState)
+        assertTrue(authCaps.search.supportsSavedSearch)
+    }
+
+    @Test
+    fun queryExpressionPlannerCapsDanbooruAnonymousTagsToLocalPredicate() {
+        val anonDanbooru = org.ptilo.core.domain.workspace.ProviderCapabilityRegistry.forBooruSite(
+            BooruSiteConfig(
+                id = "booru.danbooru_test",
+                displayName = "Danbooru Test",
+                engineType = BooruEngineType.DANBOORU_V2,
+                baseUrl = "https://example.test"
+            )
+        )
+
+        val plan = SearchExecutionPlanner.plan("blue_archive aris 1girl -ai_generated", anonDanbooru)
+
+        assertEquals("blue_archive aris", plan.remoteQuery)
+        assertEquals(2, plan.truncatedTagCount)
+        assertTrue(plan.appliedLocalFilter)
+        assertTrue(plan.warnings.any { it.contains("1girl") && it.contains("-ai_generated") })
+
+        val matching = UnifiedArtwork(
+            key = MediaKey("booru.danbooru_test", "1"),
+            tags = listOf(NormalizedTag("blue_archive"), NormalizedTag("aris"), NormalizedTag("1girl")),
+            rating = ContentRating.GENERAL
+        )
+        val missingThirdTag = UnifiedArtwork(
+            key = MediaKey("booru.danbooru_test", "2"),
+            tags = listOf(NormalizedTag("blue_archive"), NormalizedTag("aris")),
+            rating = ContentRating.GENERAL
+        )
+        val excludedAi = UnifiedArtwork(
+            key = MediaKey("booru.danbooru_test", "3"),
+            tags = listOf(
+                NormalizedTag("blue_archive"),
+                NormalizedTag("aris"),
+                NormalizedTag("1girl"),
+                NormalizedTag("ai_generated")
+            ),
+            rating = ContentRating.GENERAL
+        )
+
+        val predicate = plan.localPredicate!!
+        assertTrue(predicate(matching))
+        assertFalse(predicate(missingThirdTag))
+        assertFalse(predicate(excludedAi))
+    }
 }

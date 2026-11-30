@@ -18,10 +18,15 @@ internal fun readBooruSourcesSettings(extensions: JsonObject): BooruSourcesSetti
     val decoded = runCatching {
         booruSettingsJson.decodeFromJsonElement(BooruSourcesSettings.serializer(), element)
     }.getOrNull() ?: return BooruSourcesSettings()
-    val sanitizedSites = decoded.sites
+    val rawSites = decoded.sites
         .filter { it.id.isNotBlank() && it.baseUrl.isNotBlank() }
         .distinctBy { it.id }
         .ifEmpty { BooruPresetSites.defaults() }
+    val sanitizedSites = if (rawSites.any { it.builtIn }) {
+        BooruPresetSites.mergeMissingBuiltIns(rawSites)
+    } else {
+        rawSites
+    }
     return decoded.copy(
         activeSourceId = decoded.activeSourceId.trim().ifEmpty { org.ptilo.core.contracts.SourceIds.PIXIV },
         globalBlacklistTags = decoded.globalBlacklistTags.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),

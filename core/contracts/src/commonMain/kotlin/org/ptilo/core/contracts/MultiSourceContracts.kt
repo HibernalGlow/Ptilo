@@ -14,6 +14,7 @@ object SourceIds {
     const val BOORU_SAFEBOORU_ORG = "booru.safebooru_org"
     const val BOORU_YANDERE = "booru.yandere"
     const val BOORU_KONACHAN = "booru.konachan"
+    const val BOORU_KONACHAN_COM = "booru.konachan_com"
     const val BOORU_E621 = "booru.e621"
     const val BOORU_E926 = "booru.e926"
     const val BOORU_AIBOORU = "booru.aibooru"

@@ -33,6 +33,7 @@ import org.ptilo.core.domain.DanmakuSettings
 import org.ptilo.core.domain.DateGroupingMode
 import org.ptilo.core.domain.DateGroupingSource
 import org.ptilo.core.domain.DetailPresentationStyle
+import org.ptilo.core.domain.DetailPreviewTileSizeMode
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightProfile
 import org.ptilo.core.domain.DetailSpotlightToolbarDock
@@ -409,6 +410,8 @@ object ShaftSettingsCompat {
                 thumbnailBar = extObj["thumbnailBar"]?.let {
                     runCatching { json.decodeFromJsonElement(DetailThumbnailBarSettings.serializer(), it) }.getOrNull()
                 } ?: DetailThumbnailBarSettings(),
+                previewTileSizeMode = extObj["previewTileSizeMode"]?.jsonPrimitive?.content?.let { n -> DetailPreviewTileSizeMode.entries.find { it.name == n } } ?: DetailPreviewTileSizeMode.AUTO,
+                previewTileSizeDp = (extObj["previewTileSizeDp"]?.jsonPrimitive?.intOrNull ?: 96).coerceIn(56, 200),
             ),
             navigation = NavigationSettings(
                 bottomBarOrder = sanitized["bottomBarOrder"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -895,6 +898,8 @@ object ShaftSettingsCompat {
                     }
                     put("danmaku", json.encodeToJsonElement(DanmakuSettings.serializer(), settings.artworkDetail.danmaku))
                     put("thumbnailBar", json.encodeToJsonElement(DetailThumbnailBarSettings.serializer(), settings.artworkDetail.thumbnailBar))
+                    put("previewTileSizeMode", settings.artworkDetail.previewTileSizeMode.name)
+                    put("previewTileSizeDp", settings.artworkDetail.previewTileSizeDp)
                     putFeedPresentationSettings(settings)
                     put("cardAspectMode", settings.cardAspectMode.name)
                     put("cardInfoStyle", settings.cardInfoStyle.name)
