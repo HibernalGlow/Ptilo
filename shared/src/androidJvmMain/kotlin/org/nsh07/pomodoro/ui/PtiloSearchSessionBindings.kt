@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import org.nsh07.pomodoro.ui.novelfeed.CursorFeedState
 import org.nsh07.pomodoro.ui.novelfeed.fetchNovelFeed
 import org.nsh07.pomodoro.ui.novelfeed.searchModeId
+import org.nsh07.pomodoro.ui.source.SharedMultiSourceSearchAdapter
 import org.nsh07.pomodoro.ui.stats.PtiloStatsTracker
 import org.nsh07.pomodoro.ui.workspace.WorkspaceManager
 import org.ptilo.core.application.PixivUseCases
@@ -58,6 +59,18 @@ internal fun rememberPtiloSearchSessions(
                 accountId = accountId,
                 searchByArtists = { artists, word, filter, cursor ->
                     searchIllustrationsByArtists(pixiv, artists, word, filter, cursor)
+                },
+                searchForSource = { sourceId, word, filter, cursor ->
+                    val outcome = SharedMultiSourceSearchAdapter.searchForSource(
+                        sourceId = sourceId,
+                        word = word,
+                        filter = filter,
+                        cursor = cursor,
+                        settings = latestSettings(),
+                        pixivUseCases = pixiv,
+                        limit = SEARCH_PRESET_SNAPSHOT_LIMIT
+                    )
+                    outcome.response to outcome.warnings
                 }
             )
         }

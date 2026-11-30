@@ -14,11 +14,15 @@ import org.nsh07.pomodoro.ui.novelfeed.NOVEL_SEARCH_MODE
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedEntry
 import org.nsh07.pomodoro.ui.novelfeed.NovelFeedSource
 import org.nsh07.pomodoro.ui.novelfeed.compatibleNovelSort
+import org.nsh07.pomodoro.ui.source.PtiloArtworkItem
+import org.nsh07.pomodoro.ui.source.toPtiloArtworkItem
 import org.nsh07.pomodoro.ui.workspace.ArtistWorkspace
 import org.nsh07.pomodoro.ui.workspace.SpecialPanelKind
+import org.ptilo.core.contracts.ErrorCode
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.PagedResult
 import org.ptilo.core.contracts.PtiloResponse
+import org.ptilo.core.contracts.SourceIds
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.SearchSortType
 import org.ptilo.core.domain.ShaftSearchFilterV3
@@ -38,16 +42,22 @@ internal class PtiloSearchSession(
     private val onFirstPage: (presetId: String, page: SearchPresetFirstPage) -> Unit,
     private val prefetch: (List<String>) -> Unit,
     private val accountId: Long?,
-    private val searchByArtists: (suspend (List<SearchArtistFilter>, String, ShaftSearchFilterV3, String?) -> PtiloResponse<PagedResult<IllustSummaryDto>>)? = null
+    private val searchByArtists: (suspend (List<SearchArtistFilter>, String, ShaftSearchFilterV3, String?) -> PtiloResponse<PagedResult<IllustSummaryDto>>)? = null,
+    private val searchForSource: (suspend (sourceId: String, word: String, filter: ShaftSearchFilterV3, cursor: String?) -> Pair<PtiloResponse<PagedResult<PtiloArtworkItem>>, List<String>>)? = null
 ) {
     private data class Request(
         val mode: Int,
         val word: String,
         val filter: ShaftSearchFilterV3,
-        val artists: List<SearchArtistFilter> = emptyList()
+        val artists: List<SearchArtistFilter> = emptyList(),
+        val sourceId: String = SourceIds.PIXIV
     )
 
     var mode by mutableIntStateOf(initialMode)
+    var activeSourceId by mutableStateOf(SourceIds.PIXIV)
+        private set
+    var searchWarnings by mutableStateOf<List<String>>(emptyList())
+        private set
     var query by mutableStateOf("")
         private set
     var filter by mutableStateOf(initialFilter)
@@ -57,6 +67,8 @@ internal class PtiloSearchSession(
     var novelSort by mutableStateOf(SearchSortType.DATE_DESC)
     var activePresetId by mutableStateOf<String?>(null)
     var novelSearch by mutableStateOf<NovelFeedSource.Search?>(null)
+        private set
+    var artworkItems by mutableStateOf(emptyList<PtiloArtworkItem>())
         private set
     var items by mutableStateOf(emptyList<IllustSummaryDto>())
         private set
@@ -74,10 +86,27 @@ internal class PtiloSearchSession(
     private var job: Job? = null
     private var dormant = false
 
+    fun selectSource(nextSourceId: String, autoSubmit: Boolean = true) {
+        if (activeSourceId == nextSourceId && artworkItems.isNotEmpty()) return
+        activeSourceId = nextSourceId
+        searchWarnings = emptyList()
+        if (nextSourceId != SourceIds.PIXIV && mode != 0) {
+            mode = 0
+        }
+        if (autoSubmit) {
+            if (query.isNotBlank() || nextSourceId != SourceIds.PIXIV) {
+                submit(query)
+            } else {
+                clearResults()
+                request = null
+            }
+        }
+    }
+
     fun updateQuery(value: String) {
         query = value
         activePresetId = null
-        if (value.isBlank() && artistFilters.isEmpty()) {
+        if (value.isBlank() && artistFilters.isEmpty() && activeSourceId == SourceIds.PIXIV) {
             clearResults()
             request = null
             novelSearch = null
@@ -114,21 +143,28 @@ internal class PtiloSearchSession(
 
     fun submit(value: String = query, filterOverride: ShaftSearchFilterV3? = null) {
         val trimmed = value.trim()
-        val word = if (mode == 0) shaftSearchKeyword(trimmed) else trimmed
+        val isExternalSource = activeSourceId != SourceIds.PIXIV
+        val word = if (mode == 0 && !isExternalSource) shaftSearchKeyword(trimmed) else trimmed
         if (mode == 0) filter = filterOverride ?: filter.withKeywordBucketFrom(trimmed)
         query = word
         clearResults()
         request = null
         novelSearch = null
-        val scopedArtists = if (mode == 0) artistFilters else emptyList()
-        if (word.isBlank() && scopedArtists.isEmpty()) return
+        val scopedArtists = if (mode == 0 && !isExternalSource) artistFilters else emptyList()
+        if (word.isBlank() && scopedArtists.isEmpty() && !isExternalSource) return
         if (word.isNotBlank()) onSubmit(trimmed, word)
-        if (mode == NOVEL_SEARCH_MODE) {
+        if (mode == NOVEL_SEARCH_MODE && !isExternalSource) {
             val source = NovelFeedSource.Search(word, compatibleNovelSort(novelSort))
             novelSearch = source
             if (!dormant && accountId != null) novelFeed.load(source)
         } else {
-            val submitted = Request(mode, word, filter, scopedArtists)
+            val submitted = Request(
+                mode = if (isExternalSource) 0 else mode,
+                word = word,
+                filter = filter,
+                artists = scopedArtists,
+                sourceId = activeSourceId
+            )
             request = submitted
             if (!dormant) load(submitted, presetId = activePresetId)
         }
@@ -146,8 +182,8 @@ internal class PtiloSearchSession(
         error = null
         job = scope.launch {
             try {
-                if (!isCurrentAccount()) return@launch
-                if (submitted.mode == 1) {
+                if (submitted.sourceId == SourceIds.PIXIV && !isCurrentAccount()) return@launch
+                if (submitted.mode == 1 && submitted.sourceId == SourceIds.PIXIV) {
                     val response = searchUsers(submitted.word)
                     ensureActive()
                     if (!isCurrentAccount()) return@launch
@@ -156,20 +192,30 @@ internal class PtiloSearchSession(
                         prefetch(userItems.map { it.avatarUrl })
                     } else error = response.error?.message ?: "搜索画师失败"
                 } else {
-                    val response = if (submitted.artists.isNotEmpty() && searchByArtists != null) {
-                        searchByArtists.invoke(submitted.artists, submitted.word, submitted.filter, cursor)
+                    val (response, warnings) = if (submitted.artists.isNotEmpty() && searchByArtists != null && submitted.sourceId == SourceIds.PIXIV) {
+                        val raw = searchByArtists.invoke(submitted.artists, submitted.word, submitted.filter, cursor)
+                        raw.toArtworkPageResponse() to emptyList()
+                    } else if (searchForSource != null) {
+                        searchForSource.invoke(submitted.sourceId, submitted.word, submitted.filter, cursor)
                     } else {
-                        searchIllusts(submitted.word, submitted.filter, cursor)
+                        searchIllusts(submitted.word, submitted.filter, cursor).toArtworkPageResponse() to emptyList()
                     }
                     ensureActive()
-                    if (!isCurrentAccount()) return@launch
+                    if (submitted.sourceId == SourceIds.PIXIV && !isCurrentAccount()) return@launch
+                    if (cursor == null) {
+                        searchWarnings = warnings
+                    } else if (warnings.isNotEmpty()) {
+                        searchWarnings = (searchWarnings + warnings).distinct()
+                    }
                     if (response.ok) {
                         val incoming = response.data?.items.orEmpty()
-                        items = if (cursor == null) incoming else (items + incoming).distinctBy { it.id }
+                        val merged = if (cursor == null) incoming else (artworkItems + incoming).distinctBy { it.canonicalKey }
+                        artworkItems = merged
+                        items = merged.map { it.toIllustSummaryDto() }
                         nextCursor = response.data?.nextCursor?.takeIf { it.isNotBlank() && it != cursor }
                         prefetch(incoming.map { it.previewUrl })
-                        if (cursor == null && response.data != null && submitted.artists.isEmpty()) {
-                            val firstPage = SearchPresetFirstPage(accountId, submitted.word, submitted.filter, incoming)
+                        if (cursor == null && response.data != null && submitted.artists.isEmpty() && submitted.sourceId == SourceIds.PIXIV) {
+                            val firstPage = SearchPresetFirstPage(accountId, submitted.word, submitted.filter, items)
                             presetFirstPage = firstPage
                             if (presetId != null) onFirstPage(presetId, firstPage)
                         }
@@ -179,9 +225,10 @@ internal class PtiloSearchSession(
                 throw cancelled
             } catch (failure: Exception) {
                 ensureActive()
-                if (isCurrentAccount()) error = failure.message ?: "搜索失败"
+                if (submitted.sourceId != SourceIds.PIXIV || isCurrentAccount()) {
+                    error = failure.message ?: "搜索失败"
+                }
             } finally {
-                // A cancelled request must not clear the loading flag of its replacement.
                 if (coroutineContext[Job]?.isCancelled == false) loading = false
             }
         }
@@ -193,6 +240,8 @@ internal class PtiloSearchSession(
         dormant = false
         clearResults()
         mode = source.mode
+        activeSourceId = source.activeSourceId
+        searchWarnings = source.searchWarnings
         query = source.query
         filter = source.filter
         artistFilters = source.artistFilters
@@ -200,6 +249,7 @@ internal class PtiloSearchSession(
         activePresetId = source.activePresetId
         novelSearch = source.novelSearch
         request = source.request
+        artworkItems = source.artworkItems
         items = source.items
         userItems = source.userItems
         nextCursor = source.nextCursor
@@ -209,8 +259,21 @@ internal class PtiloSearchSession(
         if (source.loading && source.nextCursor == null) request?.let { load(it) }
     }
 
+    fun updateArtwork(item: PtiloArtworkItem) {
+        if (artworkItems.any { it.key == item.key }) {
+            val updated = artworkItems.map { if (it.key == item.key) item else it }
+            artworkItems = updated
+            items = updated.map { it.toIllustSummaryDto() }
+        }
+    }
+
     fun updateIllust(work: IllustSummaryDto) {
-        if (items.any { it.id == work.id }) items = items.map { if (it.id == work.id) work else it }
+        if (items.any { it.id == work.id }) {
+            items = items.map { if (it.id == work.id) work else it }
+            artworkItems = artworkItems.map {
+                if (it.isPixiv && it.pixivMeta?.illustId == work.id) work.toPtiloArtworkItem() else it
+            }
+        }
     }
 
     fun setDormant(value: Boolean) {
@@ -229,10 +292,27 @@ internal class PtiloSearchSession(
         novelFeed.reset()
         loading = false
         error = null
+        searchWarnings = emptyList()
+        artworkItems = emptyList()
         items = emptyList()
         userItems = emptyList()
         nextCursor = null
         presetFirstPage = null
+    }
+
+    private fun PtiloResponse<PagedResult<IllustSummaryDto>>.toArtworkPageResponse(): PtiloResponse<PagedResult<PtiloArtworkItem>> {
+        val page = data
+        return if (ok && page != null) {
+            PtiloResponse.success(
+                PagedResult(
+                    items = page.items.map { it.toPtiloArtworkItem() },
+                    nextCursor = page.nextCursor,
+                    count = page.count
+                )
+            )
+        } else {
+            PtiloResponse.failure(error?.code ?: ErrorCode.NETWORK_ERROR, error?.message ?: "搜索失败")
+        }
     }
 }
 

@@ -111,7 +111,10 @@ internal fun DiscoverTabHost(
     onOpenPictureSearch: () -> Unit,
     onSearchPictureTag: (String) -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
-    onQuickDownload: (IllustSummaryDto) -> Unit
+    onQuickDownload: (IllustSummaryDto) -> Unit,
+    selectedArtworkKey: org.ptilo.core.contracts.MediaKey? = null,
+    onSelectArtwork: ((org.nsh07.pomodoro.ui.source.PtiloArtworkItem) -> Unit)? = null,
+    onQuickDownloadArtwork: ((org.nsh07.pomodoro.ui.source.PtiloArtworkItem) -> Unit)? = null
 ) {
     val navigation = LocalNovelNavigation.current
     val uriHandler = LocalUriHandler.current
@@ -124,34 +127,62 @@ internal fun DiscoverTabHost(
             onDismiss = { showRankingDatePicker = false }
         )
     }
+    val activeWorkspace = remember(settings.ptiloExtensions.workspaces) {
+        settings.ptiloExtensions.workspaces.activeWorkspace()
+    }
+    val isBooruOnlyWorkspace = !activeWorkspace.hasProvider(org.ptilo.core.domain.workspace.ProviderIds.PIXIV) &&
+        activeWorkspace.enabledInstanceIds().isNotEmpty()
+
     when (tab) {
-        PtiloTab.DISCOVER -> PtiloPredictiveNavDisplay(
-            backStack = if (showNovels && navigation != null) listOf("SHELF", "NOVELS") else listOf("SHELF"),
-            predictiveEnabled = settings.predictiveBackEnabled,
-            onBack = { showNovels = false },
-            modifier = Modifier.fillMaxSize()
-        ) { dest ->
-            if (dest == "NOVELS" && navigation != null) {
-                PtiloNovelRecommendationPage(
-                    navigation = navigation,
-                    settings = settings,
-                    bottomPadding = bottomPadding,
-                    onBack = { showNovels = false }
-                )
-            } else {
-                PtiloDiscoverShelfPage(
-                    shelfState, settings, windowTier, selectedId, isLoggedIn, bottomPadding,
-                    onOpenSearch = onOpenPictureSearch, onOpenLogin = onOpenLogin,
-                    onSelectTagSearch = onSearchPictureTag, onSelectIllust = onSelectIllust,
-                    onQuickDownload = onQuickDownload, onOpenNovels = { showNovels = true },
-                    onArticleClick = { article -> if (article.articleUrl.isNotBlank()) uriHandler.openUri(article.articleUrl) }
-                )
+        PtiloTab.DISCOVER -> if (isBooruOnlyWorkspace) {
+            org.nsh07.pomodoro.ui.source.SharedBooruDiscoverView(
+                settings = settings,
+                windowTier = windowTier,
+                selectedKey = selectedArtworkKey,
+                bottomPadding = bottomPadding,
+                onSelectArtwork = { item -> onSelectArtwork?.invoke(item) ?: onSelectIllust(item.toIllustSummaryDto()) },
+                onQuickDownloadArtwork = { item -> onQuickDownloadArtwork?.invoke(item) ?: onQuickDownload(item.toIllustSummaryDto()) }
+            )
+        } else {
+            PtiloPredictiveNavDisplay(
+                backStack = if (showNovels && navigation != null) listOf("SHELF", "NOVELS") else listOf("SHELF"),
+                predictiveEnabled = settings.predictiveBackEnabled,
+                onBack = { showNovels = false },
+                modifier = Modifier.fillMaxSize()
+            ) { dest ->
+                if (dest == "NOVELS" && navigation != null) {
+                    PtiloNovelRecommendationPage(
+                        navigation = navigation,
+                        settings = settings,
+                        bottomPadding = bottomPadding,
+                        onBack = { showNovels = false }
+                    )
+                } else {
+                    PtiloDiscoverShelfPage(
+                        shelfState, settings, windowTier, selectedId, isLoggedIn, bottomPadding,
+                        onOpenSearch = onOpenPictureSearch, onOpenLogin = onOpenLogin,
+                        onSelectTagSearch = onSearchPictureTag, onSelectIllust = onSelectIllust,
+                        onQuickDownload = onQuickDownload, onOpenNovels = { showNovels = true },
+                        onArticleClick = { article -> if (article.articleUrl.isNotBlank()) uriHandler.openUri(article.articleUrl) }
+                    )
+                }
             }
         }
-        PtiloTab.FOLLOWING -> PtiloFollowingPage(
-            restrict, items, hasMore, selectedId, settings, windowTier, isLoading, error, isLoggedIn, bottomPadding,
-            onSelectRestrict, onRefresh, onLoadMore, onOpenLogin, onSelectIllust, onQuickDownload
-        )
+        PtiloTab.FOLLOWING -> if (isBooruOnlyWorkspace) {
+            org.nsh07.pomodoro.ui.source.SharedBooruFollowingView(
+                settings = settings,
+                windowTier = windowTier,
+                selectedKey = selectedArtworkKey,
+                bottomPadding = bottomPadding,
+                onSelectArtwork = { item -> onSelectArtwork?.invoke(item) ?: onSelectIllust(item.toIllustSummaryDto()) },
+                onQuickDownloadArtwork = { item -> onQuickDownloadArtwork?.invoke(item) ?: onQuickDownload(item.toIllustSummaryDto()) }
+            )
+        } else {
+            PtiloFollowingPage(
+                restrict, items, hasMore, selectedId, settings, windowTier, isLoading, error, isLoggedIn, bottomPadding,
+                onSelectRestrict, onRefresh, onLoadMore, onOpenLogin, onSelectIllust, onQuickDownload
+            )
+        }
         PtiloTab.RANKING -> {
             val (rankingLens, selectRankingLens) = ptiloMediaLensPreference(FeedMediaSurface.RANKING)
             val rankingOptions = listOf(PtiloMediaLens.PICTURES, PtiloMediaLens.NOVELS)

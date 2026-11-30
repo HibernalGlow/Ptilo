@@ -236,8 +236,8 @@ object WorkspacePresets {
                 FeatureId.BOORU_POOLS
             ),
             navigation = WorkspaceNavigationConfig(
-                visibleTabNames = listOf("SEARCH", "LIBRARY", "DOWNLOADS", "SETTINGS"),
-                homeTabName = "SEARCH"
+                visibleTabNames = listOf("DISCOVER", "FOLLOWING", "SEARCH", "LIBRARY", "DOWNLOADS", "SETTINGS"),
+                homeTabName = "DISCOVER"
             ),
             preferences = WorkspacePreferences(
                 defaultGalleryScope = "ALL_ENABLED",
