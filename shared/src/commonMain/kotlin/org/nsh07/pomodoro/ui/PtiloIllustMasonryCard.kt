@@ -101,7 +101,7 @@ internal fun PtiloIllustMasonryCard(
     onSelectPage: ((Int) -> Unit)? = null
 ) {
     val openArtistFromLocal = LocalPtiloOpenArtist.current
-    val resolvedOpenArtist: (() -> Unit)? = onOpenArtist ?: if (illust.authorId > 0L && openArtistFromLocal != null) {
+    val resolvedOpenArtist: (() -> Unit)? = onOpenArtist ?: if (illust.authorId != 0L && openArtistFromLocal != null) {
         { openArtistFromLocal(illust.authorId, illust.authorName) }
     } else null
     val highlightedDetailId by PtiloDetailHighlightStore.highlightedIllustId.collectAsState()

@@ -37,7 +37,11 @@ actual suspend fun fetchPtiloImageBytes(
     }
 
     runCatching {
-        val req = Request.Builder().url(url).get().build()
+        val reqBuilder = Request.Builder().url(url).get()
+        org.nsh07.pomodoro.ui.source.resolveMediaHeadersForUrl(url, settings).forEach { (k, v) ->
+            reqBuilder.header(k, v)
+        }
+        val req = reqBuilder.build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
             val body = resp.body ?: return@use null

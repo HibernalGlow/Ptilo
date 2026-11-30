@@ -63,11 +63,91 @@ import org.nsh07.pomodoro.ui.contextmenu.PtiloContextMenuItem
 import org.nsh07.pomodoro.ui.contextmenu.PtiloMenuSceneContext
 import org.nsh07.pomodoro.ui.contextmenu.PtiloSceneContextMenuHost
 import org.nsh07.pomodoro.ui.contextmenu.rememberPtiloContextMenuState
+import org.nsh07.pomodoro.ui.source.PtiloArtworkItem
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.MediaKey
 import org.ptilo.core.domain.FeedLayoutMode
 import org.ptilo.core.domain.MuteFilterContext
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SocialPostColumnMode
+
+/**
+ * 方案 B · B4 统一作品流入口：
+ * 直接消费 [PtiloArtworkItem]，以 `MediaKey.toCanonicalString()` 作为稳定列表 Key，
+ * 复用到 Ptilo 共享的瀑布流 / 社交动态流与上下文菜单引擎。
+ */
+@Composable
+internal fun PtiloArtworkFeedLayout(
+    items: List<PtiloArtworkItem>,
+    settings: PtiloSettings,
+    layoutMode: FeedLayoutMode,
+    selectedKey: MediaKey?,
+    bottomPadding: Dp,
+    hasMore: Boolean = false,
+    isLoading: Boolean = false,
+    minCardWidth: Dp,
+    spacing: Dp,
+    autoLoadMore: Boolean = false,
+    onLoadMore: () -> Unit = {},
+    onSelectArtwork: (PtiloArtworkItem) -> Unit,
+    onQuickDownload: (PtiloArtworkItem) -> Unit,
+    modifier: Modifier = Modifier,
+    multiSelectMode: Boolean = false,
+    selectedKeys: Set<MediaKey> = emptySet(),
+    onLongClickArtwork: ((PtiloArtworkItem) -> Unit)? = null,
+    loadMoreLabel: String = "加载更多作品",
+    header: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
+    onViewportChange: ((Int, Int) -> Unit)? = null,
+    progressController: PtiloFeedProgressController? = null,
+    initialViewport: Pair<Int, Int> = 0 to 0,
+    muteContext: MuteFilterContext? = null
+) {
+    val projected = remember(items) { items.map { it.toIllustSummaryDto() } }
+    val itemByProjectedId = remember(items, projected) {
+        projected.zip(items).associate { (dto, artwork) -> dto.id to artwork }
+    }
+    val selectedProjectedId = remember(selectedKey, items, projected) {
+        if (selectedKey == null) null
+        else {
+            val idx = items.indexOfFirst { it.key == selectedKey }
+            if (idx >= 0) projected.getOrNull(idx)?.id else selectedKey.pixivIdOrNull()
+        }
+    }
+    val selectedProjectedIds = remember(selectedKeys, items, projected) {
+        if (selectedKeys.isEmpty()) emptySet()
+        else items.indices.mapNotNull { i -> if (items[i].key in selectedKeys) projected[i].id else null }.toSet()
+    }
+    PtiloIllustFeedLayout(
+        items = projected,
+        settings = settings,
+        layoutMode = layoutMode,
+        selectedId = selectedProjectedId,
+        bottomPadding = bottomPadding,
+        hasMore = hasMore,
+        isLoading = isLoading,
+        minCardWidth = minCardWidth,
+        spacing = spacing,
+        autoLoadMore = autoLoadMore,
+        onLoadMore = onLoadMore,
+        onSelectIllust = { dto -> itemByProjectedId[dto.id]?.let(onSelectArtwork) },
+        onQuickDownload = { dto -> itemByProjectedId[dto.id]?.let(onQuickDownload) },
+        modifier = modifier,
+        multiSelectMode = multiSelectMode,
+        selectedIds = selectedProjectedIds,
+        onLongClickIllust = onLongClickArtwork?.let { handler ->
+            { dto -> itemByProjectedId[dto.id]?.let(handler) }
+        },
+        itemKey = { _, dto -> itemByProjectedId[dto.id]?.canonicalKey ?: dto.id },
+        loadMoreLabel = loadMoreLabel,
+        header = header,
+        footer = footer,
+        onViewportChange = onViewportChange,
+        progressController = progressController,
+        initialViewport = initialViewport,
+        muteContext = muteContext
+    )
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -423,7 +503,7 @@ internal fun PtiloIllustFeedLayout(
                 onToggleKeep = { PtiloKeepStore.toggle(item) },
                 onToggleWatchLater = { PtiloWatchLaterStore.toggle(item) },
                 onDownload = { onQuickDownload(item) },
-                onOpenArtist = if (item.authorId > 0L && openArtistFromLocal != null) {
+                onOpenArtist = if (item.authorId != 0L && openArtistFromLocal != null) {
                     { openArtistFromLocal(item.authorId, item.authorName) }
                 } else null,
                 onScrollToTop = scrollToTop,

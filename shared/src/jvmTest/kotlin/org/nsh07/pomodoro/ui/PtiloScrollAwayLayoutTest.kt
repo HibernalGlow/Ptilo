@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getBoundsInRoot
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -166,6 +169,62 @@ class PtiloScrollAwayLayoutTest {
         assertTrue(
             revealedBottom >= headerHeight - 1.dp,
             "Header with revealOnScrollUp should reappear mid-list on upward scroll, bottom=$revealedBottom"
+        )
+    }
+
+    @Test
+    fun mobileTopBarReappearsMidListEvenWithNestedScrollAwayHeader() = runComposeUiTest {
+        lateinit var topBarState: PtiloMobileTopBarScrollState
+        setContent {
+            topBarState = rememberPtiloMobileTopBarScrollState(enabled = true)
+            Box(
+                Modifier
+                    .size(400.dp, 760.dp)
+                    .nestedScroll(topBarState.nestedScrollConnection)
+            ) {
+                PtiloMobileCollapsibleTopBarContainer(
+                    scrollState = topBarState,
+                    containerColor = Color.White,
+                    topBar = {
+                        Box(Modifier.fillMaxWidth().height(64.dp).testTag("top_bar")) {
+                            Text("Ptilo")
+                        }
+                    }
+                ) {
+                    PtiloScrollAwayHeader(
+                        enabled = true,
+                        revealOnScrollUp = true,
+                        modifier = Modifier.fillMaxSize(),
+                        header = {
+                            Box(Modifier.fillMaxWidth().height(160.dp).testTag("sub_header")) {
+                                Text("Tabs")
+                            }
+                        },
+                        content = { FakeFeed(heightDp = 60.dp) }
+                    )
+                }
+            }
+        }
+
+        repeat(5) {
+            onNodeWithTag("feed").performTouchInput { swipeUp() }
+            waitForIdle()
+        }
+        assertTrue(topBarState.isCollapsed, "Top bar should collapse after scrolling down")
+        assertTrue(
+            onNodeWithTag("sub_header").getBoundsInRoot().bottom <= 1.dp,
+            "Sub-header should also collapse after scrolling down"
+        )
+
+        // 列表中段短距离往回滚（位移小于 sub_header 高度），标题栏必须优先重新出现而不是被子级头部吞掉
+        onNodeWithTag("feed").performTouchInput {
+            swipeDown(startY = centerY - 60f, endY = centerY + 60f)
+        }
+        waitForIdle()
+        assertFalse(topBarState.isCollapsed, "Top bar should automatically reappear when scrolling back up mid-list")
+        assertTrue(
+            topBarState.collapsePx <= 1f,
+            "Top bar should settle back to expanded state, collapsePx=${topBarState.collapsePx}"
         )
     }
 

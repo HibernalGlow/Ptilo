@@ -51,7 +51,9 @@ internal fun PtiloNovelReader(
     initialMarkerPage: Int? = null,
     onProgressChanged: ((Float) -> Unit)? = null,
     onLoadedMeta: ((String) -> Unit)? = null,
-    onUsageChanged: ((estimatedBytes: Long, isLoading: Boolean) -> Unit)? = null
+    onUsageChanged: ((estimatedBytes: Long, isLoading: Boolean) -> Unit)? = null,
+    onPinToBubble: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null
 ) {
     val isWorkspaceActive = LocalWorkspaceActive.current
     if (novelId != null) ObserveReadVisit(novelId, media = QuickReviewMedia.NOVELS, accountId = accountId, onFailure = onShowMessage)
@@ -131,6 +133,8 @@ internal fun PtiloNovelReader(
                 preferences = preferences,
                 settings = settings,
                 onClose = onClose,
+                onPinToBubble = onPinToBubble,
+                onDismiss = onDismiss,
                 onOpenNovel = { source = ReaderSource.pixiv(accountId, it) },
                 onPreferences = { next ->
                     val normalized = next.normalized()
@@ -229,6 +233,8 @@ private fun ReaderBook(
     preferences: ReaderPreferences,
     settings: PtiloSettings,
     onClose: () -> Unit,
+    onPinToBubble: (() -> Unit)?,
+    onDismiss: (() -> Unit)?,
     onOpenNovel: (Long) -> Unit,
     onPreferences: (ReaderPreferences) -> Unit,
     onMessage: (String) -> Unit
@@ -310,7 +316,9 @@ private fun ReaderBook(
                 ReaderFloatingHeaderPill(
                     title = content.title,
                     author = content.authorName,
-                    onClose = onClose
+                    onClose = onClose,
+                    onPinToBubble = onPinToBubble,
+                    onDismiss = onDismiss
                 )
             }
 

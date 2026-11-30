@@ -127,7 +127,8 @@ internal fun ReaderViewport(
     ) {
         val width = minOf(maxWidth, preferences.maxWidth.dp)
         val innerWidth = with(density) { (width - preferences.horizontalMargin.dp * 2).roundToPx().coerceAtLeast(40) }
-        val innerHeight = with(density) { (maxHeight - preferences.verticalMargin.dp * 2 - 28.dp).roundToPx().coerceAtLeast(80) }
+        val innerHeight = with(density) { (maxHeight - preferences.verticalMargin.dp * 2 - 24.dp).roundToPx().coerceAtLeast(80) }
+        val paragraphGapDp = with(density) { (preferences.fontSize * preferences.lineHeight * preferences.paragraphSpacing).sp.toDp() }
         var layout by remember(document) { mutableStateOf<ReaderLayout?>(null) }
         var layoutRevision by remember { mutableIntStateOf(0) }
         var layoutAnchor by remember { mutableIntStateOf(session.offset) }
@@ -201,7 +202,8 @@ internal fun ReaderViewport(
             Column(viewport) {
                 HorizontalPager(pager, reverseLayout = preferences.rightToLeft, modifier = Modifier.weight(1f)) { page ->
                     Column(Modifier.fillMaxSize()) {
-                        current.pages[page].forEach { piece ->
+                        current.pages[page].forEachIndexed { pieceIdx, piece ->
+                            if (pieceIdx > 0 && paragraphGapDp > 0.dp) Spacer(Modifier.height(paragraphGapDp))
                             ReaderPieceView(piece, session, style, settings, preferences, speech, onMessage)
                         }
                     }
@@ -257,9 +259,10 @@ internal fun ReaderViewport(
             Column(viewport) {
                 LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth()) {
                     itemsIndexed(current.pieces, key = { index, _ -> index }) { index, piece ->
+                        if (index > 0 && piece.from == 0 && paragraphGapDp > 0.dp) Spacer(Modifier.height(paragraphGapDp))
                         ReaderPieceView(piece, session, style, settings, preferences, speech, onMessage) { textLayouts[index] = it }
                     }
-                    item { Spacer(Modifier.height(56.dp)) }
+                    item { Spacer(Modifier.height(24.dp)) }
                 }
                 ReaderCompactFooter(
                     chapterTitle = chapterTitle,
@@ -363,10 +366,6 @@ internal fun ReaderPieceView(
                         } catch (error: Exception) { onMessage(error.message ?: "无法打开链接") }
                     }) { Text("↗ ${piece.block.text.substring(link.start, link.end).take(24)}", maxLines = 1) } }
                 }
-                Spacer(Modifier.height(with(density) {
-                    // Geometry reserves paragraph spacing; text itself is measured with the same style.
-                    (style.fontSize.toPx() * (session.document?.let { 0f } ?: 0f)).toDp()
-                }))
             }
         }
         ReaderBlockKind.JUMP -> TextButton(onClick = {

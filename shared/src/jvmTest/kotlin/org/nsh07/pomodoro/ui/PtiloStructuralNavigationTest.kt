@@ -376,4 +376,53 @@ class PtiloStructuralNavigationTest {
         assertTrue(bubbleBarCollapsed)
         assertTrue(manager.isWorkspaceFocused)
     }
+
+    @Test
+    fun previewTileSizeDefaultsToAutoAndRespectsManualSize() {
+        val defaultSettings = PtiloSettings()
+        assertEquals(org.ptilo.core.domain.DetailPreviewTileSizeMode.AUTO, defaultSettings.artworkDetail.previewTileSizeMode)
+        assertNull(resolveManualPreviewTileSizeDp(defaultSettings))
+
+        val manual = defaultSettings.copy(
+            artworkDetail = org.ptilo.core.domain.ArtworkDetailSettings(
+                previewTileSizeMode = org.ptilo.core.domain.DetailPreviewTileSizeMode.MANUAL,
+                previewTileSizeDp = 136
+            )
+        )
+        assertEquals(136f, resolveManualPreviewTileSizeDp(manual))
+
+        val manualRelated = inspectorRelatedTiles(widthDp = 420f, heightDp = 240f, itemCount = 8, expanded = true, manualTileSizeDp = 136f)
+        assertEquals(136f, manualRelated.sizeDp)
+        assertEquals(3, manualRelated.columns)
+
+        val autoArtistWide = artistWorksTilePlan(widthDp = 560f, gridMode = false, manualTileSizeDp = null)
+        val autoArtistNarrow = artistWorksTilePlan(widthDp = 300f, gridMode = false, manualTileSizeDp = null)
+        assertTrue(autoArtistWide.sizeDp > autoArtistNarrow.sizeDp)
+
+        val manualArtistGrid = artistWorksTilePlan(widthDp = 360f, gridMode = true, manualTileSizeDp = 120f)
+        assertEquals(120f, manualArtistGrid.sizeDp)
+        assertEquals(2, manualArtistGrid.columns)
+    }
+
+    @Test
+    fun detailSelectionStatePopsRelatedHistoryBeforeClosing() {
+        val state = PtiloDetailSelectionState()
+        val first = sampleIllust(101L)
+        val second = sampleIllust(102L)
+        val third = sampleIllust(103L)
+
+        state.openIllust(first)
+        state.pushRelatedIllust(second)
+        state.pushRelatedIllust(third)
+        state.updateCurrentIllust(third.copy(isBookmarked = true))
+
+        assertTrue(state.navigateBack())
+        assertEquals(second.id, state.selectedIllust?.id)
+
+        assertTrue(state.navigateBack())
+        assertEquals(first.id, state.selectedIllust?.id)
+
+        assertTrue(state.navigateBack())
+        assertNull(state.selectedIllust)
+    }
 }

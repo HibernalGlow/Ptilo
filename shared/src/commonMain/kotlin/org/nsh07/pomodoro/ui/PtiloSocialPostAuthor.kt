@@ -46,7 +46,7 @@ internal fun SocialPostAuthor(
     val account = profile?.account?.takeIf { it.isNotBlank() }?.let { "@$it" }
     val subtitle = if (compact) biography.ifBlank { account ?: "暂无简介" } else buildSocialAuthorSubtitle(illust)
     val open = LocalPtiloOpenArtist.current
-    val artistAction = onOpenArtist ?: if (open != null && illust.authorId > 0L) {
+    val artistAction = onOpenArtist ?: if (open != null && illust.authorId != 0L) {
         { open(illust.authorId, name) }
     } else null
     Column(

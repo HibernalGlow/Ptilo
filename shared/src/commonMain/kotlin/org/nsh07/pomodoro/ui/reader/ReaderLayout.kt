@@ -38,9 +38,11 @@ internal suspend fun measureReaderLayout(
     var used = 0f
     val pageHeight = height.toFloat().coerceAtLeast(80f)
     fun finish() { if (page.isNotEmpty()) { pages += page; page = mutableListOf(); used = 0f } }
-    fun add(piece: ReaderPiece) {
-        if (used + piece.height > pageHeight && page.isNotEmpty()) finish()
-        page += piece; all += piece; used += piece.height
+    fun add(piece: ReaderPiece, contentHeight: Float) {
+        val gapBefore = if (page.isEmpty()) 0f else paragraphGap
+        if (page.isNotEmpty() && used + gapBefore + contentHeight > pageHeight) finish()
+        val effectiveGap = if (page.isEmpty()) 0f else paragraphGap
+        page += piece; all += piece; used += effectiveGap + contentHeight
     }
     for (block in document.blocks) {
         currentCoroutineContext().ensureActive()
@@ -56,15 +58,18 @@ internal suspend fun measureReaderLayout(
                 val measured = measurer.measure(text, blockStyle, constraints = Constraints(maxWidth = width.coerceAtLeast(1)))
                 var firstLine = 0
                 while (firstLine < measured.lineCount) {
-                    if (pageHeight - used < measured.getLineBottom(firstLine) - measured.getLineTop(firstLine) + paragraphGap) finish()
+                    val firstLineH = measured.getLineBottom(firstLine) - measured.getLineTop(firstLine)
                     val rubyHeight = if (block.spans.any { it.kind == "rb" && it.start >= chunkStart + measured.getLineStart(firstLine) && it.start < chunkEnd }) 22f * density else 0f
-                    val available = pageHeight - used - paragraphGap - rubyHeight
+                    val gapBefore = if (page.isEmpty()) 0f else paragraphGap
+                    if (page.isNotEmpty() && used + gapBefore + firstLineH + rubyHeight > pageHeight) finish()
+                    val effectiveGap = if (page.isEmpty()) 0f else paragraphGap
+                    val available = (pageHeight - used - effectiveGap - rubyHeight).coerceAtLeast(firstLineH)
                     var lastLine = firstLine
                     while (lastLine + 1 < measured.lineCount && measured.getLineBottom(lastLine + 1) - measured.getLineTop(firstLine) <= available) lastLine++
                     val from = chunkStart + measured.getLineStart(firstLine)
                     val to = chunkStart + measured.getLineEnd(lastLine, visibleEnd = false)
-                    val h = measured.getLineBottom(lastLine) - measured.getLineTop(firstLine) + paragraphGap + rubyHeight
-                    add(ReaderPiece(block, from, to, h))
+                    val contentH = measured.getLineBottom(lastLine) - measured.getLineTop(firstLine) + rubyHeight
+                    add(ReaderPiece(block, from, to, contentH), contentH)
                     firstLine = lastLine + 1
                     if (firstLine < measured.lineCount) finish()
                 }
@@ -76,7 +81,7 @@ internal suspend fun measureReaderLayout(
                 ReaderBlockKind.JUMP -> 52f * density
                 else -> paragraphGap.coerceAtLeast(8f * density)
             }
-            add(ReaderPiece(block, height = h))
+            add(ReaderPiece(block, height = h), h)
         }
     }
     finish()

@@ -636,7 +636,7 @@ internal fun ViewerArtworkInfoDialog(
                     style = typography.bodySmall,
                     color = colorScheme.onSurfaceVariant
                 )
-                if (onOpenArtist != null && illust.authorId > 0L) {
+                if (onOpenArtist != null && illust.authorId != 0L) {
                     Surface(
                         onClick = { onDismiss(); onOpenArtist() },
                         shape = CircleShape,
