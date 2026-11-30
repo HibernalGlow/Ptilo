@@ -27,8 +27,8 @@ import kotlin.math.roundToInt
 
 /**
  * 可复用的"滚动让位头部"：header 随内容向下滚动而上移出屏，content 同时平滑上移填满视口；
- * 默认在内容滚回顶部后 header 再回落到原位（标准 exitUntilCollapsed 行为）；
- * 当 [revealOnScrollUp] 为 true 时，采用 enterAlways 行为：列表任意位置回滑即可随时平滑唤出头部。
+ * 默认采用 enterAlways 行为（[revealOnScrollUp] = true）：列表任意位置往回滚即可随时平滑唤出头部；
+ * 若显式传入 [revealOnScrollUp] = false，则仅在内容滚回顶部后 header 才回落到原位（exitUntilCollapsed）。
  *
  * 性能与流畅度优化：
  * - 开启滚动让位（[enabled] = true）时，`content` 按完整视口高度测量，拖拽过程中仅平移放置坐标，
@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 internal fun PtiloScrollAwayHeader(
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    revealOnScrollUp: Boolean = false,
+    revealOnScrollUp: Boolean = true,
     resetKey: Any? = null,
     state: PtiloScrollAwayState = rememberPtiloScrollAwayState(),
     header: @Composable () -> Unit,
@@ -231,9 +231,10 @@ private class PtiloScrollAwayConnection(
         val height = state.headerHeightPx.toFloat()
         if (!enabled || height <= 0f) return Velocity.Zero
         if (state.collapsePx > 0.5f && state.collapsePx < height - 0.5f) {
+            val totalVelocityY = consumed.y + available.y
             val target = when {
-                consumed.y < -300f -> height
-                consumed.y > 300f -> 0f
+                totalVelocityY < -300f -> height
+                totalVelocityY > 300f -> 0f
                 state.collapsePx >= height * 0.5f -> height
                 else -> 0f
             }

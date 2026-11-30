@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
@@ -93,6 +94,7 @@ class PtiloAdaptiveTabsTest {
                 ) {
                     SegmentedListItem(
                         onClick = {},
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
                         content = { Text("浏览布局") },
                         supportingContent = {
                             PtiloConnectedTabGroup(

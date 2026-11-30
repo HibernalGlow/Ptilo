@@ -69,6 +69,8 @@ internal fun ReaderFloatingHeaderPill(
     title: String,
     author: String,
     onClose: () -> Unit,
+    onPinToBubble: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val startInset = if (ptiloNeedsMacTrafficLightInset) 74.dp else 16.dp
@@ -85,7 +87,7 @@ internal fun ReaderFloatingHeaderPill(
             .padding(start = startInset, end = 16.dp, top = topInset)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Surface(
             onClick = onClose,
@@ -107,9 +109,9 @@ internal fun ReaderFloatingHeaderPill(
             tonalElevation = 6.dp,
             shadowElevation = 10.dp,
             border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.32f)),
-            modifier = Modifier.widthIn(max = 360.dp)
+            modifier = Modifier.weight(1f, fill = false).widthIn(max = 320.dp)
         ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Text(
                     text = title.ifBlank { "小说阅读" },
                     style = typography.titleSmallEmphasized,
@@ -124,6 +126,25 @@ internal fun ReaderFloatingHeaderPill(
                         color = colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        if (onPinToBubble != null) {
+            Surface(
+                onClick = onPinToBubble,
+                shape = backBadgeShape,
+                color = colorScheme.tertiaryContainer,
+                contentColor = colorScheme.onTertiaryContainer,
+                shadowElevation = 10.dp,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(Res.drawable.detail_dock_bottom),
+                        contentDescription = "收起到气泡栏",
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -146,6 +167,25 @@ internal fun ReaderFloatingHeaderPill(
                             if (isFloating) Res.drawable.detail_dock_center else Res.drawable.detail_dock_bottom
                         ),
                         contentDescription = if (isFloating) "切换为独占全屏" else "切换为悬浮台",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        if (onDismiss != null) {
+            Surface(
+                onClick = onDismiss,
+                shape = backBadgeShape,
+                color = colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                contentColor = colorScheme.onSurface,
+                shadowElevation = 10.dp,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(Res.drawable.clear),
+                        contentDescription = "关闭小说",
                         modifier = Modifier.size(20.dp)
                     )
                 }

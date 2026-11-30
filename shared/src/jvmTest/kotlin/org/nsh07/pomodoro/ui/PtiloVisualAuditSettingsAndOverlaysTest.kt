@@ -7,6 +7,7 @@ import org.nsh07.pomodoro.ui.comic.PtiloComicReaderV3Overlay
 import org.nsh07.pomodoro.ui.mirror.PtiloMirrorFilterSheet
 import org.nsh07.pomodoro.ui.mirror.PtiloMirrorProfile
 import org.nsh07.pomodoro.ui.reader.PtiloNovelReader
+import org.nsh07.pomodoro.ui.source.toPtiloArtworkItem
 import org.nsh07.pomodoro.ui.workspace.PtiloArtistWorkspaceHost
 import org.nsh07.pomodoro.ui.workspace.WorkspaceManager
 import org.ptilo.core.domain.DetailPresentationStyle
@@ -154,7 +155,7 @@ class PtiloVisualAuditSettingsAndOverlaysTest {
             runVisualAuditCapture(viewport, platform, "46_inspector_illust_side") {
                 VisualAuditHost(env, viewport) {
                     IllustInspectorPane(
-                        illust = sampleIllust,
+                        artworkItem = sampleIllust.toPtiloArtworkItem(),
                         settings = env.settings,
                         pixivUseCases = env.pixivUseCases,
                         bottomPadding = 16.dp,

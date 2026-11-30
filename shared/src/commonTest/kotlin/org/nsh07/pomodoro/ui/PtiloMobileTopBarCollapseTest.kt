@@ -83,7 +83,25 @@ class PtiloMobileTopBarCollapseTest {
         assertEquals(0f, c3.y)
         assertEquals(100f, state.collapsePx)
 
-        // 滑回顶部后由 onPostScroll(available > 0) 1:1 接力拉出顶栏
+        // 往回滚时，onPreScroll 立即 1:1 消费向上位移展开顶栏，完全展开后同帧把剩余位移交接给子级头部/列表
+        val u1 = state.nestedScrollConnection.onPreScroll(Offset(0f, 70f), NestedScrollSource.UserInput)
+        assertEquals(70f, u1.y)
+        assertEquals(30f, state.collapsePx)
+        assertFalse(state.isCollapsed)
+
+        val u2 = state.nestedScrollConnection.onPreScroll(Offset(0f, 50f), NestedScrollSource.UserInput)
+        assertEquals(30f, u2.y)
+        assertEquals(0f, state.collapsePx)
+        assertFalse(state.isCollapsed)
+
+        // 已完全展开后再往回滚，不再消费，全部交给子级头部/列表
+        val u3 = state.nestedScrollConnection.onPreScroll(Offset(0f, 40f), NestedScrollSource.UserInput)
+        assertEquals(0f, u3.y)
+        assertEquals(0f, state.collapsePx)
+
+        // 兜底路径：若子组件绕过 PRE 直接派发 POST 向上位移，同样 1:1 拉出顶栏
+        state.nestedScrollConnection.onPreScroll(Offset(0f, -100f), NestedScrollSource.UserInput)
+        assertEquals(100f, state.collapsePx)
         val e1 = state.nestedScrollConnection.onPostScroll(Offset.Zero, Offset(0f, 70f), NestedScrollSource.UserInput)
         assertEquals(70f, e1.y)
         assertEquals(30f, state.collapsePx)

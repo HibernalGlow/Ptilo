@@ -111,10 +111,11 @@ fun buildCollapsedTopBarActions(
 
 /**
  * 手机端标题栏嵌套滚动状态机：
- * - 测量到真实顶栏高度（[topBarHeightPx] > 0）时，采用连续 1:1 跟手收起/展开模式：
- *   1. 上滑隐藏（`onPreScroll`）：顶栏优先消费位移并带动下方 `PtiloScrollAwayHeader` 与内容区整体上移，
- *      顶栏完全移出后同一帧把剩余位移无缝交给子级头部继续上滑，消除「先藏子组件、再藏标题栏」的割裂感；
- *   2. 下拉恢复（`onPostScroll`）：滑回顶部时先由子级头部展开、随后顶栏无缝接力展开；列表中段下拉时顶栏亦 1:1 顺滑回现；
+ * - 测量到真实顶栏高度（[topBarHeightPx] > 0）时，采用连续 1:1 跟手收起/展开模式（enterAlways）：
+ *   1. 下滑隐藏（`onPreScroll`, `available.y < 0`）：顶栏优先消费位移并带动下方 `PtiloScrollAwayHeader` 与内容区整体上移，
+ *      顶栏完全移出后同一帧把剩余位移无缝交给子级头部继续上滑；
+ *   2. 回滚恢复（`onPreScroll`, `available.y > 0`）：列表任意位置往回滚时，顶栏在 PRE 阶段优先 1:1 顺滑回现，
+ *      避免位移被子级 `PtiloScrollAwayHeader` 提前吃光导致顶栏不出现；顶栏完全展开后同一帧把剩余位移无缝交接给子级头部与列表；
  *   3. 松手惯性结束（`onPostFling`）：若停在半收起状态，自动触发弹簧吸附到完全展开或完全收起。
  * - 未测量高度时保留原有阈值 + 冷却回退路径以兼容纯状态机单测。
  */
@@ -222,14 +223,15 @@ class PtiloMobileTopBarScrollState(
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
             if (!enabled) return Offset.Zero
             val maxH = topBarHeightPx
-            if (maxH <= 0f) return Offset.Zero
-            // 仅在向上推（available.y < 0）时由顶栏先消费：顶栏与下方子头部作为一整块刚体一同上滑，
-            // 顶栏完全移出后同一帧剩余位移无缝交接给子级 PtiloScrollAwayHeader。
-            if (available.y >= 0f) return Offset.Zero
-            cancelActiveSettle()
+            if (maxH <= 0f || available.y == 0f) return Offset.Zero
+            // enterAlways 双向 1:1 跟手：
+            // - 向下滚（available.y < 0）：顶栏优先收起，完全移出后同帧交接给子级 PtiloScrollAwayHeader；
+            // - 往回滚（available.y > 0）：顶栏优先回现，避免被子级头部在 PRE 阶段吞掉全部位移，
+            //   完全展开后同帧把剩余位移无缝交接给子级头部与列表。
             val next = (collapsePx - available.y).coerceIn(0f, maxH)
             val consumed = next - collapsePx
             if (consumed == 0f) return Offset.Zero
+            cancelActiveSettle()
             collapsePx = next
             syncCollapsedFlag()
             return Offset(0f, -consumed)
@@ -243,7 +245,7 @@ class PtiloMobileTopBarScrollState(
             if (!enabled) return Offset.Zero
             val maxH = topBarHeightPx
             if (maxH > 0f) {
-                // 1) 列表滚回顶部且子级头部已展开后，剩余下拉位移（available.y > 0）无缝接力拉出顶栏
+                // 兜底：若子组件绕过 PRE 阶段直接派发 POST 向上位移，仍同步拉出顶栏
                 if (available.y > 0f && collapsePx > 0f) {
                     cancelActiveSettle()
                     val next = (collapsePx - available.y).coerceIn(0f, maxH)
@@ -254,8 +256,7 @@ class PtiloMobileTopBarScrollState(
                         return Offset(0f, delta)
                     }
                 }
-                // 2) 列表中段主动下拉（consumed.y > 0）时，顶栏同步 1:1 顺滑回现，无阈值突变感
-                if (source == NestedScrollSource.UserInput && consumed.y > 0f && collapsePx > 0f) {
+                if (consumed.y > 0f && collapsePx > 0f) {
                     cancelActiveSettle()
                     val next = (collapsePx - consumed.y).coerceIn(0f, maxH)
                     if (next != collapsePx) {
@@ -297,11 +298,12 @@ class PtiloMobileTopBarScrollState(
         override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
             val maxH = topBarHeightPx
             if (!enabled || maxH <= 0f) return Velocity.Zero
-            // 松手停在半收起状态时，按速度方向或中线弹簧吸附至完全展开/收起，避免顶栏半截悬停
+            // 松手停在半收起状态时，按总惯性方向或中线弹簧吸附至完全展开/收起，避免顶栏半截悬停
             if (collapsePx > 0.5f && collapsePx < maxH - 0.5f) {
+                val totalVelocityY = consumed.y + available.y
                 val target = when {
-                    consumed.y < -300f -> maxH
-                    consumed.y > 300f -> 0f
+                    totalVelocityY < -300f -> maxH
+                    totalVelocityY > 300f -> 0f
                     collapsePx >= maxH * 0.5f -> maxH
                     else -> 0f
                 }
