@@ -145,7 +145,8 @@ internal class SearchAutocompletePositionProvider(
 internal class PtiloSearchAutocompleteState(
     private val pixivUseCases: PixivUseCases?,
     private val debounceMs: Long,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val customAutocomplete: (suspend (String) -> List<SearchAutocompleteTagDto>)? = null
 ) {
     var candidates by mutableStateOf<List<SearchAutocompleteTagDto>>(emptyList())
         private set
@@ -172,19 +173,23 @@ internal class PtiloSearchAutocompleteState(
         searchJob = scope.launch {
             delay(debounceMs)
             isLoading = true
-            val response = try {
-                pixivUseCases?.searchAutocomplete(word)
+            val data: List<SearchAutocompleteTagDto>? = try {
+                if (customAutocomplete != null) {
+                    customAutocomplete.invoke(word)
+                } else {
+                    val response = pixivUseCases?.searchAutocomplete(word)
+                    if (response != null && response.ok) response.data else null
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
             }
             isLoading = false
-            val data = response?.data
-            if (response != null && response.ok && data != null) {
+            if (data != null && data.isNotEmpty()) {
                 candidates = data
                 lastQueriedWord = word
-                isVisible = data.isNotEmpty()
+                isVisible = true
             } else {
                 candidates = emptyList()
                 isVisible = false
@@ -208,10 +213,11 @@ internal class PtiloSearchAutocompleteState(
 internal fun rememberPtiloSearchAutocompleteState(
     pixivUseCases: PixivUseCases?,
     debounceMs: Long = 300L,
-    scope: CoroutineScope = rememberCoroutineScope()
+    scope: CoroutineScope = rememberCoroutineScope(),
+    customAutocomplete: (suspend (String) -> List<SearchAutocompleteTagDto>)? = null
 ): PtiloSearchAutocompleteState {
-    return remember(pixivUseCases, debounceMs, scope) {
-        PtiloSearchAutocompleteState(pixivUseCases, debounceMs, scope)
+    return remember(pixivUseCases, debounceMs, scope, customAutocomplete) {
+        PtiloSearchAutocompleteState(pixivUseCases, debounceMs, scope, customAutocomplete)
     }
 }
 

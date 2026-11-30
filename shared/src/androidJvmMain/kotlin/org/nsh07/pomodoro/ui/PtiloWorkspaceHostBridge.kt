@@ -10,19 +10,18 @@ import androidx.compose.runtime.setValue
 import org.ptilo.core.domain.DockProfile
 import org.ptilo.core.domain.workspace.ProviderIds
 import org.ptilo.core.domain.workspace.WorkspaceDefinition
+import org.ptilo.core.domain.workspace.WorkspacePresets
 
 private val PIXIV_ONLY_TABS: Set<PtiloTab> = setOf(
     PtiloTab.RECOMMEND,
-    PtiloTab.DISCOVER,
     PtiloTab.RANKING,
-    PtiloTab.FOLLOWING,
     PtiloTab.QUICK_REVIEW
 )
 
 /**
  * 按当前激活的工作空间（WorkspaceDefinition）过滤并排序主导航 Tab：
- * - 空间声明了 `visibleTabNames` 时严格按声明顺序渲染（如 BooruFlow -> 搜索/收藏库/下载/设置）；
- * - 否则沿用用户全局 `dockProfile`，若空间未绑定 Pixiv 则自动剔除 Pixiv 专属 Tab 并确保包含搜索入口。
+ * - 发现页（DISCOVER）与动态页（FOLLOWING）现已支持多图源，BooruFlow 空间同样保留类 Pixiv 的发现/动态/搜索主体验；
+ * - 对旧配置里 BooruFlow 仍只保存了 SEARCH/LIBRARY/DOWNLOADS/SETTINGS 的情况自动平滑补齐 DISCOVER 与 FOLLOWING。
  */
 internal fun resolveWorkspaceVisibleTabs(
     dockProfile: DockProfile,
@@ -31,18 +30,20 @@ internal fun resolveWorkspaceVisibleTabs(
     val configured = workspace.navigation.visibleTabNames
         .mapNotNull { name -> PtiloTab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } }
         .distinct()
-    if (configured.isNotEmpty()) return configured
+    if (configured.isNotEmpty()) {
+        if (workspace.id == WorkspacePresets.ID_BOORUFLOW && PtiloTab.DISCOVER !in configured) {
+            return (listOf(PtiloTab.DISCOVER, PtiloTab.FOLLOWING) + configured).distinct()
+        }
+        return configured
+    }
 
     val base = dockProfile.visibleTabs()
     if (workspace.hasProvider(ProviderIds.PIXIV) || workspace.enabledInstanceIds().isEmpty()) {
         return base
     }
     val filtered = base.filterNot { it in PIXIV_ONLY_TABS }
-    return if (PtiloTab.SEARCH in filtered) {
-        filtered
-    } else {
-        listOf(PtiloTab.SEARCH) + filtered
-    }
+    val withDiscover = if (PtiloTab.DISCOVER in filtered) filtered else listOf(PtiloTab.DISCOVER) + filtered
+    return if (PtiloTab.SEARCH in withDiscover) withDiscover else withDiscover + PtiloTab.SEARCH
 }
 
 internal fun resolveWorkspaceHomeTab(
@@ -50,6 +51,12 @@ internal fun resolveWorkspaceHomeTab(
     visibleTabs: List<PtiloTab>,
     fallback: PtiloTab
 ): PtiloTab {
+    if (workspace.id == WorkspacePresets.ID_BOORUFLOW &&
+        workspace.navigation.homeTabName.equals("SEARCH", ignoreCase = true) &&
+        PtiloTab.DISCOVER in visibleTabs
+    ) {
+        return PtiloTab.DISCOVER
+    }
     val declared = PtiloTab.entries.firstOrNull {
         it.name.equals(workspace.navigation.homeTabName, ignoreCase = true)
     }
@@ -79,7 +86,6 @@ internal fun PtiloWorkspaceSwitchEffect(
 
     var lastWorkspace by remember { mutableStateOf<WorkspaceDefinition?>(null) }
 
-    // 实时同步当前空间的激活 Tab，便于下次切回时无损恢复
     LaunchedEffect(activeWorkspace.id, activeTab) {
         stateStore.updateSession(activeWorkspace) { it.copy(activeTabName = activeTab.name) }
     }
@@ -97,7 +103,7 @@ internal fun PtiloWorkspaceSwitchEffect(
             val targetTab = restoredTab ?: resolveWorkspaceHomeTab(
                 workspace = activeWorkspace,
                 visibleTabs = latestVisibleTabs,
-                fallback = latestVisibleTabs.firstOrNull() ?: PtiloTab.SEARCH
+                fallback = latestVisibleTabs.firstOrNull() ?: PtiloTab.DISCOVER
             )
             latestOnSwitch(targetTab, activeWorkspace)
         }

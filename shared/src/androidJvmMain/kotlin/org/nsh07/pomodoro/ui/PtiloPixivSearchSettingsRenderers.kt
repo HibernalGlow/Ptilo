@@ -69,11 +69,17 @@ internal data class PtiloPixivSearchDelegate(
     val activePresetId: String?,
     val onActivePresetIdChange: (String?) -> Unit,
     val onExecutePresetSearch: (query: String, filter: ShaftSearchFilterV3) -> Unit,
-    val onShowMessage: (String) -> Unit
+    val onShowMessage: (String) -> Unit,
+    val activeSourceId: String = org.ptilo.core.contracts.SourceIds.PIXIV,
+    val searchWarnings: List<String> = emptyList(),
+    val onSelectSource: (String) -> Unit = {},
+    val artworkItems: List<org.nsh07.pomodoro.ui.source.PtiloArtworkItem> = emptyList(),
+    val onQuickDownloadArtwork: ((org.nsh07.pomodoro.ui.source.PtiloArtworkItem) -> Unit)? = null
 ) {
     @Composable
     fun Content(
         selectedId: Long?,
+        selectedArtworkKey: org.ptilo.core.contracts.MediaKey? = null,
         bottomPadding: Dp,
         onPopOutToBubble: (() -> Unit)? = null,
         onMinimizeBubble: (() -> Unit)? = null,
@@ -83,7 +89,8 @@ internal data class PtiloPixivSearchDelegate(
         onLocalRankingPresetIdChange: ((String?) -> Unit)? = null,
         onPopOutLocalRankingToBubble: (() -> Unit)? = null,
         bottomBarBubbleSlot: (@Composable () -> Unit)? = null,
-        onSelectIllust: (IllustSummaryDto) -> Unit
+        onSelectIllust: (IllustSummaryDto) -> Unit,
+        onSelectArtwork: ((org.nsh07.pomodoro.ui.source.PtiloArtworkItem) -> Unit)? = null
     ) {
         SearchPage(
             presetCollection = presetCollection,
@@ -196,7 +203,14 @@ internal data class PtiloPixivSearchDelegate(
             onArtistFiltersChange = onArtistFiltersChange,
             onRemoveArtistFilter = onRemoveArtistFilter,
             onClearArtistFilters = onClearArtistFilters,
-            onUpdateSettings = onUpdateSettings
+            onUpdateSettings = onUpdateSettings,
+            sessionSourceId = activeSourceId,
+            searchWarnings = searchWarnings,
+            onSelectSessionSource = onSelectSource,
+            artworkItems = artworkItems,
+            selectedArtworkKey = selectedArtworkKey,
+            onSelectArtwork = onSelectArtwork,
+            onQuickDownloadArtwork = onQuickDownloadArtwork
         )
     }
 }
@@ -438,6 +452,7 @@ internal fun pixivSearchDelegate(
     isPremium: Boolean,
     onOpenArtist: (Long, String) -> Unit,
     onQuickDownload: (IllustSummaryDto) -> Unit,
+    onQuickDownloadArtwork: ((org.nsh07.pomodoro.ui.source.PtiloArtworkItem) -> Unit)? = null,
     onOpenLogin: () -> Unit,
     onCheckPresetsNow: () -> Unit,
     onUpdateSettings: (PtiloSettings) -> Unit,
@@ -501,5 +516,10 @@ internal fun pixivSearchDelegate(
         session.mode = 0
         session.submit(presetQuery, filterOverride = filter)
     },
-    onShowMessage = onShowMessage
+    onShowMessage = onShowMessage,
+    activeSourceId = session.activeSourceId,
+    searchWarnings = session.searchWarnings,
+    onSelectSource = { session.selectSource(it) },
+    artworkItems = session.artworkItems,
+    onQuickDownloadArtwork = onQuickDownloadArtwork
 )

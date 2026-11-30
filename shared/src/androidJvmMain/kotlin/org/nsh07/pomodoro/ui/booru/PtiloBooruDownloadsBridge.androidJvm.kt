@@ -73,6 +73,32 @@ private fun rememberSharedBooruDownloadManager(settings: PtiloSettings): BooruDo
     }
 }
 
+internal fun enqueueBooruArtworkDownload(
+    site: org.ptilo.core.domain.source.BooruSiteConfig,
+    artwork: org.ptilo.core.contracts.UnifiedArtwork,
+    settings: PtiloSettings
+): Boolean {
+    val globalProxy = GlobalProxyFallback(
+        type = settings.desktopProxyType,
+        host = settings.desktopProxyHost,
+        port = settings.desktopProxyPort
+    )
+    val persistence = runCatching {
+        org.koin.mp.KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<BooruDownloadTaskRepository>()
+    }.getOrNull()
+    val baseDir = settings.desktopDownloadDir.takeIf { it.isNotBlank() }
+        ?: defaultPlatformFileSystem().defaultDownloadsDir()
+    val manager = BooruGlobalDownloadHub.getOrCreate(
+        rootDir = File(baseDir, "Booru"),
+        persistence = persistence,
+        clientFactory = { targetSite ->
+            if (targetSite != null) BooruHttpClientFactory.buildClient(targetSite, globalProxy)
+            else okhttp3.OkHttpClient()
+        }
+    )
+    return manager.enqueue(artwork = artwork, site = site)
+}
+
 @Composable
 internal actual fun rememberBooruDownloadSummary(settings: PtiloSettings): BooruDownloadSummary {
     if (!settings.ptiloExtensions.booru.enabled) return BooruDownloadSummary()

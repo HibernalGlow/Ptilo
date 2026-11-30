@@ -24,11 +24,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.nsh07.pomodoro.ui.novelfeed.*
-import org.nsh07.pomodoro.ui.recall.PtiloRecallEntryAction
-import org.nsh07.pomodoro.ui.recall.PtiloRecallSourceIds
-import kotlinx.serialization.json.JsonObject
-import org.nsh07.pomodoro.ui.recall.sources.toRecallParameters
-import org.nsh07.pomodoro.ui.recall.ptiloRecallRequest
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
@@ -38,23 +33,21 @@ import org.nsh07.pomodoro.ui.widgets.resolveWidgetBoard
 import org.nsh07.pomodoro.ui.workspace.PtiloKeepAliveTabSlot
 import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
 import org.nsh07.pomodoro.ui.workspace.PtiloWorkspaceContextBottomBar
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.zIndex
 import org.koin.compose.koinInject
 import org.ptilo.core.application.PixivUseCases
-import org.nsh07.pomodoro.ui.booru.MULTI_SOURCE_DISCOVERY_SOURCE_ID
-import org.nsh07.pomodoro.ui.booru.PtiloBooruBrowsePane
-import org.nsh07.pomodoro.ui.booru.PtiloMultiSourceDiscoveryPane
-import org.nsh07.pomodoro.ui.booru.PtiloSearchSourceBar
-import org.nsh07.pomodoro.ui.booru.PtiloUnifiedSearchPane
-import org.nsh07.pomodoro.ui.booru.UNIFIED_SEARCH_SOURCE_ID
+import org.nsh07.pomodoro.ui.source.SHARED_UNIFIED_SOURCE_ID
+import org.nsh07.pomodoro.ui.source.SharedMultiSourceSearchAdapter
+import org.nsh07.pomodoro.ui.source.SharedSearchMultiSourceOverlays
+import org.nsh07.pomodoro.ui.source.SharedSearchSourceScopeStrip
+import org.nsh07.pomodoro.ui.source.SharedSearchWarningsBanner
+import org.nsh07.pomodoro.ui.source.toPtiloArtworkItem
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.SourceIds
 import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.*
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.menu
 import tomato.shared.generated.resources.search
@@ -134,7 +127,14 @@ internal fun SearchPage(
     onRemoveArtistFilter: (Long) -> Unit = {},
     onClearArtistFilters: () -> Unit = {},
     onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
-    onSearchFavoriteTags: ((String) -> Unit)? = null
+    onSearchFavoriteTags: ((String) -> Unit)? = null,
+    sessionSourceId: String = SourceIds.PIXIV,
+    searchWarnings: List<String> = emptyList(),
+    onSelectSessionSource: ((String) -> Unit)? = null,
+    artworkItems: List<org.nsh07.pomodoro.ui.source.PtiloArtworkItem> = emptyList(),
+    selectedArtworkKey: org.ptilo.core.contracts.MediaKey? = null,
+    onSelectArtwork: ((org.nsh07.pomodoro.ui.source.PtiloArtworkItem) -> Unit)? = null,
+    onQuickDownloadArtwork: ((org.nsh07.pomodoro.ui.source.PtiloArtworkItem) -> Unit)? = null
 ) {
     val isForeground = LocalWorkspaceActive.current
     val isCompact = windowTier == PtiloWindowTier.PHONE
@@ -170,7 +170,21 @@ internal fun SearchPage(
     val resolvedPixivUseCases: PixivUseCases? = pixivUseCases ?: runCatching {
         org.koin.mp.KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<PixivUseCases>()
     }.getOrNull()
-    val autocompleteState = rememberPtiloSearchAutocompleteState(resolvedPixivUseCases)
+    var showTagWorkspaceDialog by remember { mutableStateOf(false) }
+    var showSubscriptionDialog by remember { mutableStateOf(false) }
+    val activeSourceForAutocomplete by rememberUpdatedState(sessionSourceId)
+    val settingsForAutocomplete by rememberUpdatedState(settings)
+    val autocompleteState = rememberPtiloSearchAutocompleteState(
+        pixivUseCases = resolvedPixivUseCases,
+        customAutocomplete = { draft ->
+            SharedMultiSourceSearchAdapter.autocompleteForSource(
+                sourceId = activeSourceForAutocomplete,
+                draft = draft,
+                settings = settingsForAutocomplete,
+                pixivUseCases = resolvedPixivUseCases
+            )
+        }
+    )
 
     LaunchedEffect(searchDraft, mode, searchType) {
         val draftTrimmed = searchDraft.trim()
@@ -303,43 +317,49 @@ internal fun SearchPage(
     val workspaceHasPixiv = remember(workspaceBoundIds) {
         workspaceBoundIds.isEmpty() || SourceIds.PIXIV in workspaceBoundIds
     }
-    val enabledBooruSites = remember(settings.ptiloExtensions.booru, workspaceBoundIds) {
+    val includeAllEnabledBooru = activeWorkspace.id == org.ptilo.core.domain.workspace.WorkspacePresets.ID_BOORUFLOW ||
+        activeWorkspace.id == org.ptilo.core.domain.workspace.WorkspacePresets.ID_UNIFIED
+    val enabledBooruSites = remember(settings.ptiloExtensions.booru, workspaceBoundIds, includeAllEnabledBooru) {
         settings.ptiloExtensions.booru.enabledSites().filter { site ->
-            workspaceBoundIds.isEmpty() || site.id in workspaceBoundIds
+            includeAllEnabledBooru || workspaceBoundIds.isEmpty() || site.id in workspaceBoundIds
         }
     }
     val workspaceStateStore = LocalPtiloWorkspaceStateStore.current
-    var activeSourceId by remember(activeWorkspace.id, workspaceHasPixiv, enabledBooruSites) {
+    var localFallbackSourceId by remember(activeWorkspace.id) { mutableStateOf(sessionSourceId) }
+    val activeSourceId = if (onSelectSessionSource != null) sessionSourceId else localFallbackSourceId
+    val selectSource: (String) -> Unit = { nextId ->
+        localFallbackSourceId = nextId
+        onSelectSessionSource?.invoke(nextId)
+        if (nextId != SourceIds.PIXIV) showSearchResults = true
+    }
+    LaunchedEffect(activeWorkspace.id, workspaceHasPixiv, enabledBooruSites) {
         val saved = workspaceStateStore.snapshotFor(activeWorkspace).activeSearchInstanceId
         val validSaved = saved?.takeIf { candidate ->
-            candidate == UNIFIED_SEARCH_SOURCE_ID ||
-                candidate == MULTI_SOURCE_DISCOVERY_SOURCE_ID ||
+            candidate == SHARED_UNIFIED_SOURCE_ID ||
                 (candidate == SourceIds.PIXIV && workspaceHasPixiv) ||
                 enabledBooruSites.any { it.id == candidate }
         }
-        val fallback = when {
+        val target = validSaved ?: when {
             activeWorkspace.id == org.ptilo.core.domain.workspace.WorkspacePresets.ID_UNIFIED && enabledBooruSites.isNotEmpty() ->
-                UNIFIED_SEARCH_SOURCE_ID
+                SHARED_UNIFIED_SOURCE_ID
             !workspaceHasPixiv -> enabledBooruSites.firstOrNull()?.id ?: SourceIds.PIXIV
             else -> activeWorkspace.resolveDefaultSearchInstanceId()
                 ?: if (workspaceHasPixiv) SourceIds.PIXIV else enabledBooruSites.firstOrNull()?.id ?: SourceIds.PIXIV
         }
-        mutableStateOf(validSaved ?: fallback)
-    }
-    val activeBooruSite = remember(activeSourceId, enabledBooruSites, workspaceHasPixiv) {
-        enabledBooruSites.firstOrNull { it.id == activeSourceId }
-            ?: if (!workspaceHasPixiv) enabledBooruSites.firstOrNull() else null
+        if (target != activeSourceId) {
+            selectSource(target)
+        }
     }
     LaunchedEffect(activeWorkspace.id, activeSourceId, query) {
         workspaceStateStore.updateSession(activeWorkspace) {
             it.copy(activeSearchInstanceId = activeSourceId, searchQuery = query)
         }
     }
-    // 底栏在「打开为气泡」上移顶栏后，若既无气泡收起/关闭/气泡槽、也无结果态上下文操作，则不再渲染，
-    // 内容区同步去掉为底栏预留的额外底部留白。
+    val isExternalSource = activeSourceId != SourceIds.PIXIV
+    // 仅在搜索气泡态（存在收起/关闭/气泡槽）下渲染悬浮底栏；
+    // 常规搜索结果流不再在主底栏上方叠加额外的「返回 + 打开回顾」悬浮胶囊。
     val showBottomBar = !isLocalTab && (
-        hasActiveOnlineResults ||
-            onMinimizeBubble != null ||
+        onMinimizeBubble != null ||
             onCloseBubble != null ||
             bottomBarBubbleSlot != null
         )
@@ -579,17 +599,25 @@ internal fun SearchPage(
                     }
 
                     if (!isLocalTab && enabledBooruSites.isNotEmpty()) {
-                        PtiloSearchSourceBar(
+                        SharedSearchSourceScopeStrip(
                             activeSourceId = activeSourceId,
                             workspaceHasPixiv = workspaceHasPixiv,
                             enabledBooruSites = enabledBooruSites,
-                            onSelectSource = { activeSourceId = it }
+                            onSelectSource = selectSource,
+                            onOpenTagWorkspace = { showTagWorkspaceDialog = true },
+                            onOpenSubscriptions = { showSubscriptionDialog = true }
                         )
                     }
 
-                // 在搜索结果视图下展示常驻搜索条与筛选入口（仅 Pixiv 单源态）
-                if (!isLocalTab && activeSourceId == SourceIds.PIXIV && showSearchResults && hasActiveOnlineResults) {
-                    if (isCompact) {
+                // 在搜索结果视图下展示共享常驻搜索条与筛选入口（Pixiv / Booru / 跨源统一全部共用）
+                if (!isLocalTab && ((showSearchResults && hasActiveOnlineResults) || isExternalSource)) {
+                    SharedSearchWarningsBanner(warnings = searchWarnings)
+                    if (isExternalSource) {
+                        searchBarContent(
+                            Modifier.fillMaxWidth(),
+                            { PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings) }
+                        )
+                    } else if (isCompact) {
                         searchBarContent(
                             Modifier.fillMaxWidth(),
                             if (mode == 0) ({ PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings) }) else null
@@ -689,8 +717,8 @@ internal fun SearchPage(
                         )
                     }
 
-                    if (mode == 0) SearchArtistScopeBar(artistFilters, settings, { showArtistPickerDialog = true }, onRemoveArtistFilter, onClearArtistFilters)
-                    if (mode == 0 && activeFilterCount > 0) {
+                    if (!isExternalSource && mode == 0) SearchArtistScopeBar(artistFilters, settings, { showArtistPickerDialog = true }, onRemoveArtistFilter, onClearArtistFilters)
+                    if (!isExternalSource && mode == 0 && activeFilterCount > 0) {
                         ActiveFilterChips(effectiveFilter, searchOptions, isPremium) { selectedFilterDimension = it }
                     }
                 }
@@ -699,57 +727,12 @@ internal fun SearchPage(
         },
         content = {
             Box(Modifier.fillMaxSize()) {
-                // Tab 1: 搜索（在线小组件看板 / 搜索结果流 / Booru 图源）
+                // Tab 1: 搜索（统一复用在线小组件看板与共享 PtiloIllustFeedLayout 结果流，不再分叉孤岛页）
                 PtiloKeepAliveTabSlot(
                     visible = !isLocalTab,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    if (activeSourceId == MULTI_SOURCE_DISCOVERY_SOURCE_ID && enabledBooruSites.isNotEmpty()) {
-                        PtiloMultiSourceDiscoveryPane(
-                            settings = settings,
-                            workspaceHasPixiv = workspaceHasPixiv,
-                            enabledBooruSites = enabledBooruSites,
-                            pixivUseCases = navigation?.pixiv ?: resolvedPixivUseCases,
-                            bottomPadding = bottomPadding,
-                            onUpdateSettings = actualUpdateSettings,
-                            onOpenUnifiedQuery = { q ->
-                                onQueryChange(q)
-                                activeSourceId = UNIFIED_SEARCH_SOURCE_ID
-                            },
-                            onOpenPixivIllust = { illustId ->
-                                activeSourceId = SourceIds.PIXIV
-                                smartRouter.dispatch(PtiloSearchType.ILLUST_ID, illustId.toString())
-                            }
-                        )
-                    } else if (activeSourceId == UNIFIED_SEARCH_SOURCE_ID && enabledBooruSites.isNotEmpty()) {
-                        PtiloUnifiedSearchPane(
-                            query = query,
-                            settings = settings,
-                            workspaceHasPixiv = workspaceHasPixiv,
-                            enabledBooruSites = enabledBooruSites,
-                            pixivUseCases = navigation?.pixiv ?: resolvedPixivUseCases,
-                            bottomPadding = bottomPadding,
-                            onQueryChange = onQueryChange,
-                            onUpdateSettings = actualUpdateSettings,
-                            onOpenPixivIllust = { illustId ->
-                                activeSourceId = SourceIds.PIXIV
-                                smartRouter.dispatch(PtiloSearchType.ILLUST_ID, illustId.toString())
-                            }
-                        )
-                    } else if (activeBooruSite != null) {
-                        PtiloBooruBrowsePane(
-                            site = activeBooruSite,
-                            query = query,
-                            settings = settings,
-                            bottomPadding = bottomPadding,
-                            onQueryChange = onQueryChange,
-                            onUpdateSettings = actualUpdateSettings,
-                            onOpenPixivIllust = { illustId ->
-                                activeSourceId = SourceIds.PIXIV
-                                smartRouter.dispatch(PtiloSearchType.ILLUST_ID, illustId.toString())
-                            }
-                        )
-                    } else if (!showSearchResults || !hasActiveOnlineResults) {
+                    if (!isExternalSource && (!showSearchResults || !hasActiveOnlineResults)) {
                         // 小组件看板态：由 PtiloWidgetGrid 驱动
                         Column(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -822,22 +805,16 @@ internal fun SearchPage(
                                         onAction = { showSearchResults = false }
                                     )
                                 }
-                                else -> PtiloIllustFeedLayout(
-                                    items = items,
-                                    settings = settings,
-                                    layoutMode = settings.searchFeedLayout,
-                                    selectedId = selectedId,
+                                else -> PtiloArtworkFeedLayout(
+                                    items = artworkItems.ifEmpty { items.map { it.toPtiloArtworkItem() } },
+                                    settings = settings, layoutMode = settings.searchFeedLayout,
+                                    selectedKey = selectedArtworkKey ?: selectedId?.let { org.ptilo.core.contracts.MediaKey.pixiv(it) },
                                     bottomPadding = bottomPadding + if (showBottomBar) 78.dp else 0.dp,
-                                    minCardWidth = gridMinDp,
-                                    spacing = spacing,
-                                    onSelectIllust = onSelectIllust,
-                                    onQuickDownload = onQuickDownload,
-                                    hasMore = hasMore,
-                                    isLoading = isLoading,
-                                    onLoadMore = onLoadMore,
-                                    loadMoreLabel = "加载更多搜索结果",
-                                    progressController = progressController,
-                                    muteContext = MuteFilterContext.SEARCH,
+                                    minCardWidth = gridMinDp, spacing = spacing,
+                                    onSelectArtwork = { item -> onSelectArtwork?.invoke(item) ?: onSelectIllust(item.toIllustSummaryDto()) },
+                                    onQuickDownload = { item -> onQuickDownloadArtwork?.invoke(item) ?: onQuickDownload(item.toIllustSummaryDto()) },
+                                    hasMore = hasMore, isLoading = isLoading, onLoadMore = onLoadMore,
+                                    loadMoreLabel = "加载更多搜索结果", progressController = progressController, muteContext = MuteFilterContext.SEARCH
                                 )
                             }
                         }
@@ -883,10 +860,9 @@ internal fun SearchPage(
     )
 
         if (showBottomBar) {
-            val isBubble = onMinimizeBubble != null || onCloseBubble != null
             PtiloWorkspaceContextBottomBar(
                 onMinimize = onMinimizeBubble,
-                // 「打开为气泡」已上移顶部栏，底栏只保留收起/关闭与结果态上下文操作。
+                // 「打开为气泡」已上移顶部栏，底栏仅在气泡态保留收起/关闭与气泡切换槽。
                 onPopOutToBubble = null,
                 onClose = onCloseBubble,
                 trailingBubbleSlot = bottomBarBubbleSlot,
@@ -894,52 +870,9 @@ internal fun SearchPage(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = if (isBubble) 16.dp else bottomPadding.coerceAtLeast(16.dp))
+                    .padding(bottom = 16.dp)
                     .zIndex(14f)
-            ) {
-                if (hasActiveOnlineResults) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            showSearchResults = !showSearchResults
-                            autocompleteState.clear()
-                        },
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(38.dp).testTag("search_toggle_results_widgets")
-                    ) {
-                        Icon(
-                            painterResource(if (showSearchResults) Res.drawable.arrow_back else Res.drawable.search),
-                            contentDescription = if (showSearchResults) "返回小组件看板" else "查看搜索结果"
-                        )
-                    }
-                }
-                if (hasActiveOnlineResults && query.isNotBlank() && navigation?.accountId != null) {
-                    val request = ptiloRecallRequest(
-                        PtiloRecallSourceIds.SEARCH_WORKS,
-                        navigation.accountId,
-                        "query" to query,
-                        "contentType" to when (mode) {
-                            1 -> "artist"
-                            NOVEL_SEARCH_MODE -> "novel"
-                            else -> "artwork"
-                        },
-                        "sort" to sort.name,
-                        "aiFilter" to ai.name,
-                        "r18Filter" to r18.name,
-                        "minBookmarks" to minBookmarks.toString()
-                    )
-                    PtiloRecallEntryAction(
-                        request = if (mode == 0) request.copy(
-                            parameters = JsonObject(request.parameters + ("filterV3" to effectiveFilter.toRecallParameters()))
-                        ) else request,
-                        onOpen = navigation::openRecall,
-                        contentDescription = "回顾当前搜索结果",
-                        tooltipText = "回顾当前搜索结果",
-                        size = 38.dp,
-                        morphGroupKey = "search_bottom_actions",
-                        morphIndex = 0
-                    )
-                }
-            }
+            )
         }
     }
 
@@ -991,4 +924,23 @@ internal fun SearchPage(
             onSave = onUpdatePreset
         )
     }
+
+    SharedSearchMultiSourceOverlays(
+        showTagWorkspace = showTagWorkspaceDialog,
+        showSubscriptions = showSubscriptionDialog,
+        settings = settings,
+        query = query,
+        artworkItems = artworkItems,
+        workspaceHasPixiv = workspaceHasPixiv,
+        enabledBooruSites = enabledBooruSites,
+        onUpdateSettings = actualUpdateSettings,
+        onQueryChange = onQueryChange,
+        onSearch = { q ->
+            isLocalTabState = false
+            showSearchResults = true
+            searchWith(q)
+        },
+        onDismissTagWorkspace = { showTagWorkspaceDialog = false },
+        onDismissSubscriptions = { showSubscriptionDialog = false }
+    )
 }
