@@ -61,6 +61,7 @@ internal fun PtiloMainOverlays(
     renderInspector: @Composable (DetailPresentationStyle, Boolean, Dp) -> Unit,
     onSelectIllust: (IllustSummaryDto) -> Unit,
     onClearSelectedIllust: () -> Unit,
+    onNavigateBackDetail: () -> Unit = onClearSelectedIllust,
     onShowMessage: (String?) -> Unit,
     onClearArtistTarget: () -> Unit,
     onClearSeriesTarget: () -> Unit,
@@ -81,13 +82,13 @@ internal fun PtiloMainOverlays(
     PtiloPlatformBackHandler(
         enabled = detailLayout?.isDocked == true && !isWorkspaceFocused,
         predictiveEnabled = settings.predictiveBackEnabled,
-        onBack = onClearSelectedIllust
+        onBack = onNavigateBackDetail
     )
 
     PtiloPredictiveBackContainer(
         enabled = isModalDetail && !isWorkspaceFocused,
         predictiveEnabled = settings.predictiveBackEnabled,
-        onBack = onClearSelectedIllust,
+        onBack = onNavigateBackDetail,
         showDestinationScrim = false,
         modifier = Modifier.fillMaxSize().zIndex(DetailOverlayZIndex)
     ) {
@@ -339,7 +340,7 @@ internal fun PtiloImageViewerLayer(
                         onMessage = { onShowMessage(it) }
                     )
                 }
-                val sharedOpenArtist: (() -> Unit)? = if (illust.authorId > 0L) ({
+                val sharedOpenArtist: (() -> Unit)? = if (illust.authorId != 0L) ({
                     onClearViewer()
                     onSelectFollowingUser(illust.authorId, illust.authorName)
                 }) else null

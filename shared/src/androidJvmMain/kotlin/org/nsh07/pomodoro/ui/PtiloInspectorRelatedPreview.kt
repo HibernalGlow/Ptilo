@@ -60,8 +60,23 @@ internal fun inspectorRelatedTiles(
     heightDp: Float,
     itemCount: Int,
     expanded: Boolean = false,
-    preferLargerTiles: Boolean = false
+    preferLargerTiles: Boolean = false,
+    manualTileSizeDp: Float? = null
 ): InspectorRelatedTiles {
+    if (manualTileSizeDp != null) {
+        val safeWidth = widthDp.coerceAtLeast(DETAIL_PREVIEW_TILE_MIN_DP.toFloat())
+        val targetSize = manualTileSizeDp.coerceIn(
+            DETAIL_PREVIEW_TILE_MIN_DP.toFloat(),
+            minOf(DETAIL_PREVIEW_TILE_MAX_DP.toFloat(), safeWidth)
+        )
+        val columns = floor((safeWidth + THUMBNAIL_GAP) / (targetSize + THUMBNAIL_GAP)).toInt().coerceAtLeast(1)
+        return if (!expanded) {
+            InspectorRelatedTiles(columns = columns, rows = 1, sizeDp = targetSize)
+        } else {
+            val rowsByCount = ceil(itemCount.coerceAtLeast(1).toFloat() / columns).toInt().coerceAtLeast(1)
+            InspectorRelatedTiles(columns = columns, rows = rowsByCount, sizeDp = targetSize)
+        }
+    }
     val minTile = if (preferLargerTiles) 86f else MIN_THUMBNAIL_SIZE
     val maxCols = if (preferLargerTiles) 3 else 5
     val maxExpandedSize = if (preferLargerTiles) 136f else EXPANDED_MAX_THUMBNAIL_SIZE
@@ -94,13 +109,25 @@ internal fun InspectorRelatedPreview(
     onRetry: () -> Unit,
     showTitle: Boolean = true,
     initialExpanded: Boolean = false,
-    preferLargerTiles: Boolean = false
+    preferLargerTiles: Boolean = false,
+    onUpdateSettings: ((PtiloSettings) -> Unit)? = null
 ) {
+    val manualTileSizeDp = resolveManualPreviewTileSizeDp(settings)
     if (items.isNotEmpty()) {
-        InspectorRelatedPreviewContent(items, availableHeight, onSelect, showTitle, initialExpanded, preferLargerTiles) { work ->
+        InspectorRelatedPreviewContent(
+            items = items,
+            availableHeight = availableHeight,
+            onSelect = onSelect,
+            showTitle = showTitle,
+            initialExpanded = initialExpanded,
+            preferLargerTiles = preferLargerTiles,
+            manualTileSizeDp = manualTileSizeDp,
+            settings = settings,
+            onUpdateSettings = onUpdateSettings
+        ) { work ->
             PtiloAsyncImage(
                 work.previewUrl, settings, contentDescription = null,
-                contentScale = if (preferLargerTiles) ContentScale.Crop else ContentScale.Fit,
+                contentScale = if (preferLargerTiles || (manualTileSizeDp != null && manualTileSizeDp >= 86f)) ContentScale.Crop else ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(), backgroundColor = Color.Transparent
             )
         }
@@ -123,11 +150,15 @@ internal fun InspectorRelatedPreviewContent(
     showTitle: Boolean = true,
     initialExpanded: Boolean = false,
     preferLargerTiles: Boolean = false,
+    manualTileSizeDp: Float? = null,
+    settings: PtiloSettings? = null,
+    onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
     image: @Composable (IllustSummaryDto) -> Unit
 ) {
     var expanded by remember(items.firstOrNull()?.id, items.size, initialExpanded) {
         mutableStateOf(initialExpanded)
     }
+    var showSizeControls by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -140,7 +171,8 @@ internal fun InspectorRelatedPreviewContent(
             heightDp = availableHeight.value - titleHeight,
             itemCount = items.size,
             expanded = expanded,
-            preferLargerTiles = preferLargerTiles
+            preferLargerTiles = preferLargerTiles,
+            manualTileSizeDp = manualTileSizeDp
         )
         val canExpand = items.size > plan.columns || expanded
 
@@ -150,13 +182,27 @@ internal fun InspectorRelatedPreviewContent(
                     title = "相关作品推荐",
                     badgeText = "${items.size}",
                     accentColor = colorScheme.secondary,
-                    trailingAction = if (canExpand) {
+                    trailingAction = if (canExpand || (settings != null && onUpdateSettings != null)) {
                         {
-                            DetailExpandToggleChip(
-                                expanded = expanded,
-                                onToggle = { expanded = !expanded },
-                                contentLabel = "相关作品推荐"
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (settings != null && onUpdateSettings != null) {
+                                    DetailPreviewTileSizeChip(
+                                        settings = settings,
+                                        expanded = showSizeControls,
+                                        onToggle = { showSizeControls = !showSizeControls }
+                                    )
+                                }
+                                if (canExpand) {
+                                    DetailExpandToggleChip(
+                                        expanded = expanded,
+                                        onToggle = { expanded = !expanded },
+                                        contentLabel = "相关作品推荐"
+                                    )
+                                }
+                            }
                         }
                     } else null
                 )
@@ -172,6 +218,14 @@ internal fun InspectorRelatedPreviewContent(
                         contentLabel = "相关作品推荐"
                     )
                 }
+            }
+
+            if (showTitle && settings != null && onUpdateSettings != null) {
+                DetailPreviewTileSizeControlBar(
+                    visible = showSizeControls,
+                    settings = settings,
+                    onUpdateSettings = onUpdateSettings
+                )
             }
 
             if (!expanded) {

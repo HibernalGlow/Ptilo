@@ -17,6 +17,9 @@ import org.koin.compose.koinInject
 import org.nsh07.pomodoro.ui.hub.*
 import org.nsh07.pomodoro.ui.novelfeed.*
 import org.nsh07.pomodoro.ui.reader.PtiloNovelReader
+import org.nsh07.pomodoro.ui.source.PtiloArtworkItem
+import org.nsh07.pomodoro.ui.source.SharedAuthorRef
+import org.nsh07.pomodoro.ui.source.toPtiloArtworkItem
 import org.nsh07.pomodoro.ui.theme.CustomColors.topBarColors
 import org.nsh07.pomodoro.ui.workspace.*
 import org.ptilo.core.application.AuthUseCases
@@ -132,12 +135,15 @@ fun PtiloMainScreen(
     var recommendRankingPreview by remember { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
     var searchOptions by remember(activeAccountId) { mutableStateOf<org.ptilo.core.domain.ShaftSearchOptionsResponse?>(null) }
 
-    var selectedIllust by remember { mutableStateOf<IllustSummaryDto?>(null) }
-    var selectedNovel by remember { mutableStateOf<NovelSummaryDto?>(null) }
-    // 用户点握把条主动收起侧栏后保持收起，直到再次选择作品
+    val detailSelection = rememberPtiloDetailSelectionState()
+    val selectedArtwork = detailSelection.selectedArtwork
+    val selectedIllust = detailSelection.selectedIllust
+    val selectedNovel = detailSelection.selectedNovel
+    fun selectIllustSummary(dto: IllustSummaryDto?) { detailSelection.openIllust(dto) }
+    fun selectArtworkItem(item: PtiloArtworkItem?) { detailSelection.openArtwork(item) }
     var detailSidebarClosed by remember { mutableStateOf(false) }
-    LaunchedEffect(selectedIllust?.id) { selectedIllust?.let { PtiloDetailHighlightStore.markDetailEntered(it.id); selectedNovel = null; detailSidebarClosed = false; org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordWorkView(it) } }
-    LaunchedEffect(selectedNovel?.id) { selectedNovel?.let { selectedIllust = null; detailSidebarClosed = false } }
+    LaunchedEffect(selectedIllust?.id) { selectedIllust?.let { PtiloDetailHighlightStore.markDetailEntered(it.id); detailSidebarClosed = false; org.nsh07.pomodoro.ui.stats.PtiloStatsTracker.recordWorkView(it) } }
+    LaunchedEffect(selectedNovel?.id) { selectedNovel?.let { detailSidebarClosed = false } }
     var viewerIllust by remember { mutableStateOf<IllustSummaryDto?>(null) }
     var viewerPageUrls by remember { mutableStateOf<List<String>>(emptyList()) }
     var viewerInitialPage by remember { mutableIntStateOf(0) }
@@ -147,10 +153,9 @@ fun PtiloMainScreen(
     }
     val mainSearch = searchSessions.main
     var artistTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
-    // 打开整屏工作区即离开详情/看图浮层：它们 zIndex(20/24) 高于工作区(18)，不清会把移动端全屏气泡盖住。
-    // 特殊气泡保留主页面的选择，聚焦期间隐藏主页面详情。
-    fun dismissFeedOverlays() { selectedIllust = null; selectedNovel = null; viewerIllust = null }
+    fun dismissFeedOverlays() { detailSelection.clearAll(); viewerIllust = null }
     fun openArtistWs(uid: Long, name: String) { if (uid > 0L) { dismissFeedOverlays(); workspaceManager.openArtist(uid, name, defaultPresentation = WorkspacePresentationState(DetailPresentationStyle.SIDE_PANEL, settings.detailSidebarSide, true)) } }
+    fun openAuthorWs(ref: SharedAuthorRef) { dismissFeedOverlays(); workspaceManager.openArtist(ref, defaultPresentation = WorkspacePresentationState(DetailPresentationStyle.SIDE_PANEL, settings.detailSidebarSide, true)) }
     fun openNovelWs(id: Long?, title: String = "", cover: String = "", page: Int? = null) { dismissFeedOverlays(); workspaceManager.openNovel(novelId = id, novelTitle = title, coverUrl = cover, accountId = activeAccountId, markerPage = page) }
     fun openSpecialPanelWs(kind: SpecialPanelKind, seedUsers: List<UserSummaryDto> = emptyList(), seedCursor: String? = null) { workspaceManager.openSpecialPanel(kind, singleInstance = settings.navigation.specialBubbleSingleInstance, seedUsers = seedUsers, seedCursor = seedCursor) }
     var seriesTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
@@ -190,7 +195,7 @@ fun PtiloMainScreen(
         authStatus = authUseCases.status().data
         accounts = authUseCases.listAccounts().data.orEmpty()
         discoverState.resetAccount()
-        selectedIllust = null; selectedNovel = null; PtiloDetailHighlightStore.clear()
+        detailSelection.clearAll(); PtiloDetailHighlightStore.clear()
         viewerIllust = null
         libraryBookmarksLoaded = false
     }
@@ -239,6 +244,12 @@ fun PtiloMainScreen(
             val savedName = res.data?.files?.firstOrNull()?.path?.substringAfterLast('/') ?: "#${illust.id}"
             showToastMessage(if (res.ok) "已保存: $savedName" else res.error?.message)
         }
+    }
+    fun quickDownloadArtwork(item: PtiloArtworkItem) {
+        val booru = item.booruMeta ?: return quickDownloadIllust(item.toIllustSummaryDto())
+        val site = booru.siteConfig ?: settings.ptiloExtensions.booru.findSite(item.sourceId) ?: return showToastMessage("未找到站点配置：${item.sourceId}")
+        org.nsh07.pomodoro.ui.booru.enqueueBooruArtworkDownload(site, booru.unifiedArtwork, settings)
+        showToastMessage("已加入下载队列：${item.sourceDisplayName} #${item.key.nativeId}")
     }
 
     fun retryDownloadTasks(taskId: String?) {
@@ -321,7 +332,7 @@ fun PtiloMainScreen(
 
     val (illustTagRouter, novelTagRouter) = rememberTagSearchRouters(
         settings, visibleTabs, ::navigateToSearch
-    ) { selectedIllust = null; selectedNovel = null }
+    ) { detailSelection.clearAll() }
     val onTagSearch = illustTagRouter.onTagClick
     val onNovelTagSearch = novelTagRouter.onTagClick
 
@@ -344,7 +355,7 @@ fun PtiloMainScreen(
     }
 
     val novelNavigation = NovelNavigation(pixivUseCases, activeAccountId, settings, novelFeedStore,
-        selectNovel = { novel -> selectedIllust = null; selectedNovel = novel; detailSidebarClosed = false },
+        selectNovel = { novel -> detailSelection.openNovel(novel); detailSidebarClosed = false },
         open = { id, page -> val k = selectedNovel?.takeIf { it.id == id }; openNovelWs(id, k?.title.orEmpty(), k?.coverUrl.orEmpty(), page) },
         author = { id, name -> openArtistWs(id, name) }, openNovelSeries = { sid, stitle -> dismissFeedOverlays(); workspaceManager.openNovelSeries(sid, stitle) },
         search = onNovelTagSearch,
@@ -358,7 +369,7 @@ fun PtiloMainScreen(
         })
 
     fun openDownloadedWork(task: org.ptilo.core.contracts.DownloadTaskDto) =
-        openDownloadedWorkTask(task, novelNavigation, pixivUseCases, scope) { selectedIllust = it }
+        openDownloadedWorkTask(task, novelNavigation, pixivUseCases, scope) { selectIllustSummary(it) }
 
     val feedMediaFilters = koinInject<PtiloStorageProvider>().feedMediaFilterRepository
     ProvidePtiloFeedLocals(novelNavigation, ::openArtistWs, feedMediaFilters = feedMediaFilters,
@@ -432,7 +443,7 @@ fun PtiloMainScreen(
                 searchOptions = searchOptions,
                 isPremium = authStatus?.activeAccount?.isPremium == true,
                 onOpenArtist = ::openArtistWs,
-                onQuickDownload = ::quickDownloadIllust,
+                onQuickDownload = ::quickDownloadIllust, onQuickDownloadArtwork = ::quickDownloadArtwork,
                 onOpenLogin = { showAuthDialog = true },
                 onCheckPresetsNow = { presetChecks.run(true) },
                 onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
@@ -481,30 +492,29 @@ fun PtiloMainScreen(
         val isMeLibrary = activeTab == PtiloTab.ME && meSubDest == MeSubDestination.LIBRARY
         val isQuickReviewTab = activeTab == PtiloTab.QUICK_REVIEW || (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.QUICK_REVIEW)
         val isDownloadsTab = activeTab == PtiloTab.DOWNLOADS || (activeTab == PtiloTab.ME && meSubDest == MeSubDestination.DOWNLOADS)
-        val detailTabActive = !workspaceManager.isWorkspaceFocused && (
-            isFeedTab || activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.LIBRARY || isMeLibrary || isQuickReviewTab || isDownloadsTab
-        )
-        val showIllustDetail = (selectedIllust != null || selectedNovel != null) && detailTabActive
+        val detailTabSupportsDetail = isFeedTab || activeTab == PtiloTab.SEARCH || activeTab == PtiloTab.LIBRARY || isMeLibrary || isQuickReviewTab || isDownloadsTab
+        val hasSelectedDetail = detailSelection.hasSelection && detailTabSupportsDetail
+        val showIllustDetail = hasSelectedDetail && !workspaceManager.isWorkspaceFocused
         val configuredDetailLayout = settings.artworkDetail.resolveDetailLayout(isPhone)
-        val detailLayout = configuredDetailLayout.takeIf { showIllustDetail }
-        val showModalDetail = detailLayout?.isDocked == false
-        val showDetailPlaceholder = detailTabActive && selectedIllust == null && selectedNovel == null && !detailSidebarClosed &&
+        val detailLayout = configuredDetailLayout.takeIf { hasSelectedDetail }
+        val showModalDetail = showIllustDetail && configuredDetailLayout.isDocked == false
+        val showDetailPlaceholder = detailTabSupportsDetail && !workspaceManager.isWorkspaceFocused && !detailSelection.hasSelection && !detailSidebarClosed &&
             settings.detailSidebarPlaceholderEnabled && configuredDetailLayout.isDocked
         val detailSpotlightContext = resolveDetailSpotlightContext(activeTab, discoverChannel, isQuickReviewTab, isMeLibrary, isDownloadsTab)
 
         val renderSideInspector: @Composable (Dp) -> Unit = { padding ->
             CompositionLocalProvider(LocalTagSearchRouter provides (if (selectedNovel != null) novelTagRouter else illustTagRouter)) {
                 PtiloSidePanelInspector(
-                    selectedIllust = selectedIllust, selectedNovel = selectedNovel, settings = settings, pixivUseCases = pixivUseCases,
+                    selectedIllust = selectedIllust, selectedArtwork = selectedArtwork, selectedNovel = selectedNovel, settings = settings, pixivUseCases = pixivUseCases,
                     isPhone = isPhone, inspectorPadding = padding, onUpdateSettings = { settings = it; settingsRepository.save(it) },
-                    onClose = { selectedIllust = null; selectedNovel = null },
-                    onOpenArtist = { illust -> openArtistWs(illust.authorId, illust.authorName) }, onOpenSeries = { sid, title -> seriesTarget = sid to title },
-                    onSelectRelated = { selectedIllust = it }, onOpenViewer = { illust, pages, initial -> settings.rememberSocialImagePage(illust.id, initial); viewerPageUrls = pages.ifEmpty { listOf(illust.previewUrl) }; viewerInitialPage = initial; viewerIllust = illust },
+                    onClose = { detailSelection.clearAll() },
+                    onOpenArtist = { illust -> openArtistWs(illust.authorId, illust.authorName) }, onOpenAuthor = ::openAuthorWs, onOpenSeries = { sid, title -> seriesTarget = sid to title },
+                    onSelectRelated = { detailSelection.pushRelatedIllust(it) }, onSelectRelatedArtwork = { detailSelection.pushRelatedArtwork(it) }, onOpenViewer = { illust, pages, initial -> settings.rememberSocialImagePage(illust.id, initial); viewerPageUrls = pages.ifEmpty { listOf(illust.previewUrl) }; viewerInitialPage = initial; viewerIllust = illust },
                     onTagClick = onTagSearch,
-                    onBookmarkUpdated = { toggled -> selectedIllust = toggled; discoverItems = discoverItems.map { if (it.id == toggled.id) toggled else it }; mainSearch.updateIllust(toggled) },
-                    onDownloadRequested = ::quickDownloadIllust, onStartReadingNovel = { openNovelWs(it.id, it.title, it.coverUrl) }, onPinNovelBubble = ::pinNovelBubble,
-                    onOpenNovelAuthor = ::openArtistWs, onSelectRelatedNovel = { selectedNovel = it }, onNovelTagClick = onNovelTagSearch,
-                    onNovelBookmarkUpdated = { toggled -> selectedNovel = toggled; novelNavigation.updateBookmark(toggled) },
+                    onBookmarkUpdated = { toggled -> detailSelection.updateCurrentIllust(toggled); discoverItems = discoverItems.map { if (it.id == toggled.id) toggled else it }; mainSearch.updateIllust(toggled) },
+                    onDownloadRequested = ::quickDownloadIllust, onDownloadArtwork = ::quickDownloadArtwork, onStartReadingNovel = { openNovelWs(it.id, it.title, it.coverUrl) }, onPinNovelBubble = ::pinNovelBubble,
+                    onOpenNovelAuthor = ::openArtistWs, onSelectRelatedNovel = { detailSelection.pushRelatedNovel(it) }, onNovelTagClick = onNovelTagSearch,
+                    onNovelBookmarkUpdated = { toggled -> detailSelection.updateCurrentNovel(toggled); novelNavigation.updateBookmark(toggled) },
                     onMessage = { showToastMessage(it) }, onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true },
                     spotlightContext = detailSpotlightContext
                 )
@@ -587,8 +597,8 @@ fun PtiloMainScreen(
                 settings = settings, settingsHasSubPage = settingsHasSubPage, workspaceManager = workspaceManager,
                 hasReader = reader.target != null, onCloseReader = reader::close,
                 hasViewer = viewerIllust != null, onCloseViewer = { viewerIllust = null },
-                showIllustDetail = showIllustDetail, selectedNovel = selectedNovel,
-                onClearSelectedIllust = { selectedIllust = null; selectedNovel = null }, onClearSelectedNovel = { selectedNovel = null },
+                showIllustDetail = showIllustDetail, selectedNovel = selectedNovel.takeIf { !workspaceManager.isWorkspaceFocused },
+                onClearSelectedIllust = { detailSelection.navigateBack() }, onClearSelectedNovel = { detailSelection.navigateBack() },
                 modalOverlays = modalOverlaysState,
                 topBarToolsExpanded = topBarToolsExpanded, onCollapseTopBarTools = { topBarToolsExpanded = false },
                 onRequestExitConfirm = { showExitConfirmDialog = true },
@@ -640,8 +650,8 @@ fun PtiloMainScreen(
                     PtiloDockedDetailRow(
                         layout = if (showDetailPlaceholder) configuredDetailLayout else detailLayout,
                         motion = motion,
-                        // 不承载详情的 Tab 当帧让出宽度，不等待侧栏退场。
-                        detailEnabled = detailTabActive,
+                        // 仅在不承载详情的 Tab 让出宽度；搜索标签气泡覆盖时保持挂载以避免关闭后重载。
+                        detailEnabled = detailTabSupportsDetail,
                         detail = { renderSideInspector(contentPadding.calculateBottomPadding() + 16.dp) },
                     ) { contentModifier ->
                         PtiloHomeTabContent(activeTab, contentModifier) { tab ->
@@ -689,7 +699,7 @@ fun PtiloMainScreen(
                                             activeTab = PtiloTab.RANKING
                                             loadDiscover(DiscoverChannel.RANKING, rankingPeriod, append = false)
                                         },
-                                        onSelectIllust = { selectedIllust = it },
+                                        onSelectIllust = { selectIllustSummary(it) },
                                         onQuickDownload = ::quickDownloadIllust,
                                         onSelectTagSearch = onTagSearch
                                     )
@@ -709,19 +719,14 @@ fun PtiloMainScreen(
                                         onLoadMore = { loadDiscover(discoverChannel, rankingPeriod, append = true) },
                                         onOpenLogin = { showAuthDialog = true },
                                         onOpenPictureSearch = { navigateToSearch(targetMode = 0) },
-                                        onSearchPictureTag = onTagSearch,
-                                        onSelectIllust = { selectedIllust = it },
-                                        onQuickDownload = ::quickDownloadIllust
+                                        onSearchPictureTag = onTagSearch, onSelectIllust = { selectIllustSummary(it) }, onQuickDownload = ::quickDownloadIllust,
+                                        selectedArtworkKey = selectedArtwork?.key, onSelectArtwork = { selectArtworkItem(it) }, onQuickDownloadArtwork = ::quickDownloadArtwork
                                     )
-
                                     PtiloTab.SEARCH -> searchDelegate(mainSearch).Content(
-                                        selectedId = selectedIllust?.id,
-                                        bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
-                                        onPopOutToBubble = popOutSearchToBubble,
-                                        localRankingPresetId = localRankingPresetId,
-                                        onLocalRankingPresetIdChange = ::selectLocalRankingPreset,
-                                        onPopOutLocalRankingToBubble = popOutLocalRankingToBubble,
-                                        onSelectIllust = { selectedIllust = it }
+                                        selectedId = selectedIllust?.id, selectedArtworkKey = selectedArtwork?.key,
+                                        bottomPadding = contentPadding.calculateBottomPadding() + 24.dp, onPopOutToBubble = popOutSearchToBubble,
+                                        localRankingPresetId = localRankingPresetId, onLocalRankingPresetIdChange = ::selectLocalRankingPreset,
+                                        onPopOutLocalRankingToBubble = popOutLocalRankingToBubble, onSelectIllust = { selectIllustSummary(it) }, onSelectArtwork = { selectArtworkItem(it) }
                                     )
 
                                     PtiloTab.LIBRARY -> PtiloLibraryPage(
@@ -755,7 +760,7 @@ fun PtiloMainScreen(
                                         onOpenLogin = { showAuthDialog = true },
                                         onOpenPersonalProfile = { showPersonalProfile = true },
                                         onOpenFollowingUsers = { showFollowingUsers = true },
-                                        onSelectIllust = { selectedIllust = it },
+                                        onSelectIllust = { selectIllustSummary(it) },
                                         onQuickDownload = ::quickDownloadIllust
                                     )
 
@@ -787,7 +792,7 @@ fun PtiloMainScreen(
                                         selectedIllustId = selectedIllust?.id,
                                         bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
                                         pixiv = pixivUseCases,
-                                        onOpenWork = { selectedIllust = it },
+                                        onOpenWork = { selectIllustSummary(it) },
                                         onQuickDownload = ::quickDownloadIllust,
                                         workspaceSession = activeQuickReviewSession,
                                         onShowMessage = { showToastMessage(it) },
@@ -842,7 +847,7 @@ fun PtiloMainScreen(
                                             libraryHistory = emptyList()
                                             showToastMessage("已清空浏览历史")
                                         },
-                                        onSelectIllust = { selectedIllust = it },
+                                        onSelectIllust = { selectIllustSummary(it) },
                                         onQuickDownload = ::quickDownloadIllust,
                                         onUpdateSettings = { updated ->
                                             val appearanceChanged = updated.appearance != settings.appearance
@@ -897,22 +902,22 @@ fun PtiloMainScreen(
                 CompositionLocalProvider(LocalTagSearchRouter provides (if (selectedNovel != null) novelTagRouter else illustTagRouter)) {
                     PtiloMainDetailLayer(
                         detailLayout = detailLayout, isPhone = isPhone,
-                        windowTier = windowTier, motion = motion, settings = settings, selectedIllust = selectedIllust, selectedNovel = selectedNovel,
+                        windowTier = windowTier, motion = motion, settings = settings, selectedIllust = selectedIllust, selectedArtwork = selectedArtwork, selectedNovel = selectedNovel,
                         artistTarget = artistTarget, seriesTarget = seriesTarget, showCardCustomize = showCardCustomize, showDockCustomize = showDockCustomize,
                         showPersonalProfile = showPersonalProfile, showFollowingUsers = showFollowingUsers, showAuthDialog = showAuthDialog,
                         authStatus = authStatus, accounts = accounts, pixivUseCases = pixivUseCases, downloadUseCases = downloadUseCases,
                         authUseCases = authUseCases, bottomPadding = 16.dp,
                         onUpdateSettings = { updated -> settings = updated; settingsRepository.save(updated) },
-                        onSelectIllust = { selectedIllust = it }, onClearSelectedIllust = { selectedIllust = null; selectedNovel = null },
+                        onSelectIllust = { selectIllustSummary(it) }, onClearSelectedIllust = { detailSelection.clearAll() }, onNavigateBackDetail = { detailSelection.navigateBack() },
                         onShowMessage = { showToastMessage(it) },
-                        onOpenArtist = { target -> openArtistWs(target.authorId, target.authorName) },
-                        onOpenSeries = { sid, title -> seriesTarget = sid to title }, onSelectRelated = { selectedIllust = it },
+                        onOpenArtist = { target -> openArtistWs(target.authorId, target.authorName) }, onOpenAuthor = ::openAuthorWs,
+                        onOpenSeries = { sid, title -> seriesTarget = sid to title }, onSelectRelated = { detailSelection.pushRelatedIllust(it) }, onSelectRelatedArtwork = { detailSelection.pushRelatedArtwork(it) },
                         onOpenViewer = { target, pages, initial -> settings.rememberSocialImagePage(target.id, initial); viewerPageUrls = pages.ifEmpty { listOf(target.previewUrl) }; viewerInitialPage = initial; viewerIllust = target },
                         onSearchTag = onTagSearch,
-                        onBookmarkUpdated = { toggled -> selectedIllust = toggled; discoverItems = discoverItems.map { if (it.id == toggled.id) toggled else it }; mainSearch.updateIllust(toggled) },
-                        onDownloadRequested = ::quickDownloadIllust,
-                        onStartReadingNovel = { openNovelWs(it.id, it.title, it.coverUrl) }, onPinNovelBubble = ::pinNovelBubble, onOpenNovelAuthor = ::openArtistWs, onSelectRelatedNovel = { selectedNovel = it },
-                        onNovelTagClick = onNovelTagSearch, onNovelBookmarkUpdated = { toggled -> selectedNovel = toggled; novelNavigation.updateBookmark(toggled) },
+                        onBookmarkUpdated = { toggled -> detailSelection.updateCurrentIllust(toggled); discoverItems = discoverItems.map { if (it.id == toggled.id) toggled else it }; mainSearch.updateIllust(toggled) },
+                        onDownloadRequested = ::quickDownloadIllust, onDownloadArtwork = ::quickDownloadArtwork,
+                        onStartReadingNovel = { openNovelWs(it.id, it.title, it.coverUrl) }, onPinNovelBubble = ::pinNovelBubble, onOpenNovelAuthor = ::openArtistWs, onSelectRelatedNovel = { detailSelection.pushRelatedNovel(it) },
+                        onNovelTagClick = onNovelTagSearch, onNovelBookmarkUpdated = { toggled -> detailSelection.updateCurrentNovel(toggled); novelNavigation.updateBookmark(toggled) },
                         onRequireAuth = { showAuthDialog = true }, onCollapsePlaceholder = { detailSidebarClosed = true },
                         onClearArtistTarget = modalOverlaysState.dismissArtistTarget, onClearSeriesTarget = modalOverlaysState.dismissSeriesTarget,
                         onDismissCardCustomize = modalOverlaysState.dismissCardCustomize, onDismissDockCustomize = modalOverlaysState.dismissDockCustomize,

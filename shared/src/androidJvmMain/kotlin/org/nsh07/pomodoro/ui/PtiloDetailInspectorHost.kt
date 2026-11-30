@@ -6,6 +6,9 @@ import androidx.compose.ui.unit.Dp
 import org.nsh07.pomodoro.ui.quickreview.recordBookmarkedWork
 import org.nsh07.pomodoro.ui.quickreview.QuickReviewMedia
 import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.ui.source.PtiloArtworkItem
+import org.nsh07.pomodoro.ui.source.SharedAuthorRef
+import org.nsh07.pomodoro.ui.source.toPtiloArtworkItem
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
@@ -16,12 +19,13 @@ import org.ptilo.core.domain.PtiloSettings
 
 /**
  * 详情侧栏宿主：插画与小说共用同一套详情侧栏 / 悬浮居中 / 圆顶抽屉框架。
- * 选中插画时渲染 [IllustInspectorPane]，选中小说时渲染 [NovelInspectorPane]，
+ * 选中插画时渲染 [IllustInspectorPane]（统一消费 [PtiloArtworkItem]），选中小说时渲染 [NovelInspectorPane]，
  * 均未选中且开启占位开关时渲染占位面板。
  */
 @Composable
 internal fun DetailInspectorHost(
-    illust: IllustSummaryDto?,
+    illust: IllustSummaryDto? = null,
+    artworkItem: PtiloArtworkItem? = null,
     novel: NovelSummaryDto? = null,
     settings: PtiloSettings,
     pixivUseCases: PixivUseCases,
@@ -35,12 +39,15 @@ internal fun DetailInspectorHost(
     onUpdateSettings: (PtiloSettings) -> Unit = {},
     onClose: () -> Unit,
     onOpenArtist: (IllustSummaryDto) -> Unit,
+    onOpenAuthor: ((SharedAuthorRef) -> Unit)? = null,
     onOpenSeries: (Long, String) -> Unit,
     onSelectRelated: (IllustSummaryDto) -> Unit,
+    onSelectRelatedArtwork: ((PtiloArtworkItem) -> Unit)? = null,
     onOpenViewer: (IllustSummaryDto, List<String>, Int) -> Unit,
     onTagClick: (String) -> Unit,
     onBookmarkUpdated: (IllustSummaryDto) -> Unit,
     onDownloadRequested: (IllustSummaryDto) -> Unit,
+    onDownloadArtwork: ((PtiloArtworkItem) -> Unit)? = null,
     onStartReadingNovel: (NovelSummaryDto) -> Unit = {},
     onPinNovelBubble: ((NovelSummaryDto) -> Unit)? = null,
     onOpenNovelAuthor: (Long, String) -> Unit = { _, _ -> },
@@ -98,7 +105,8 @@ internal fun DetailInspectorHost(
         return
     }
 
-    if (illust == null) {
+    val resolvedItem = artworkItem ?: illust?.toPtiloArtworkItem()
+    if (resolvedItem == null) {
         if (presentationStyle == DetailPresentationStyle.SIDE_PANEL) {
             IllustInspectorPlaceholder(
                 sidebarSide = settings.detailSidebarSide,
@@ -110,9 +118,10 @@ internal fun DetailInspectorHost(
         }
         return
     }
+    val summary = illust ?: resolvedItem.toIllustSummaryDto()
 
     IllustInspectorPane(
-        illust = illust,
+        artworkItem = resolvedItem,
         settings = settings,
         pixivUseCases = pixivUseCases,
         bottomPadding = bottomPadding,
@@ -129,24 +138,35 @@ internal fun DetailInspectorHost(
         onClose = onClose,
         artworkTabs = artworkTabs,
         spotlightContext = spotlightContext,
-        onOpenArtist = { onOpenArtist(illust) },
+        onOpenArtist = {
+            val author = resolvedItem.author
+            if (author != null && onOpenAuthor != null) {
+                onOpenAuthor(author)
+            } else {
+                onOpenArtist(summary)
+            }
+        },
         onOpenSeries = onOpenSeries,
         onSelectRelated = onSelectRelated,
-        onOpenViewer = { pages, initialIdx -> onOpenViewer(illust, pages, initialIdx) },
+        onSelectRelatedArtwork = onSelectRelatedArtwork,
+        onOpenViewer = { pages, initialIdx -> onOpenViewer(summary, pages, initialIdx) },
         onTagClick = onTagClick,
         onBookmark = {
-            val target = !PtiloBookmarkStore.isBookmarked(illust)
-            onBookmarkUpdated(illust.copy(isBookmarked = target))
+            val target = !PtiloBookmarkStore.isBookmarked(summary)
+            onBookmarkUpdated(summary.copy(isBookmarked = target))
             PtiloBookmarkStore.toggle(
-                illust = illust,
+                illust = summary,
                 onMessage = onMessage,
                 onRequireAuth = onRequireAuth,
                 onRollback = {
-                    onBookmarkUpdated(illust.copy(isBookmarked = !target))
+                    onBookmarkUpdated(summary.copy(isBookmarked = !target))
                 }
             )
         },
-        onDownload = { onDownloadRequested(illust) },
+        onDownload = {
+            if (onDownloadArtwork != null) onDownloadArtwork(resolvedItem)
+            else onDownloadRequested(summary)
+        },
         onMessage = onMessage
     )
 }
