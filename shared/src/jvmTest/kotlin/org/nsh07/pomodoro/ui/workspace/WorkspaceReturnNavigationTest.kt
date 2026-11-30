@@ -540,6 +540,131 @@ class WorkspaceReturnNavigationTest {
         assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
     }
 
+    @Test
+    fun unpinnedNovelBackDismissesInsteadOfAutoEnteringBubble() {
+        val manager = WorkspaceManager()
+        val novel = manager.openNovel(9001L, "直接阅读的小说", accountId = 1L)
+        assertFalse(novel.pinnedAsBubble)
+        assertEquals(1, manager.workspaces.size)
+
+        manager.navigateBackInWorkspace()
+        assertAtFeed(manager)
+        assertTrue(manager.workspaces.isEmpty())
+    }
+
+    @Test
+    fun pinnedNovelBackMinimizesToBubbleAndExplicitDismissRemovesIt() {
+        val manager = WorkspaceManager()
+        val novel = manager.openNovel(9002L, "主动挂起的小说", accountId = 1L)
+        manager.pinWorkspaceAsBubble(novel.workspaceId)
+
+        assertFalse(manager.isWorkspaceFocused)
+        assertEquals(1, manager.workspaces.size)
+        assertTrue(manager.workspaces.single().pinnedAsBubble)
+
+        manager.selectWorkspace(novel.workspaceId)
+        assertFocused(manager, novel.workspaceId)
+
+        // 已挂起的小说按返回只收起到气泡栏，不销毁
+        manager.navigateBackInWorkspace()
+        assertFalse(manager.isWorkspaceFocused)
+        assertEquals(1, manager.workspaces.size)
+
+        // 显式关闭按钮才彻底移除气泡
+        manager.dismissWorkspace(novel.workspaceId)
+        assertTrue(manager.workspaces.isEmpty())
+    }
+
+    @Test
+    fun specialPanelRelatedNavigationPopsBackBeforeClosingDetail() {
+        val manager = WorkspaceManager()
+        val search = manager.openSpecialPanel(SpecialPanelKind.SEARCH)
+        manager.openSpecialPanelWork(search.workspaceId, work(301L))
+        manager.openSpecialPanelWork(search.workspaceId, work(302L), pushHistory = true)
+        manager.openSpecialPanelWork(search.workspaceId, work(303L), pushHistory = true)
+
+        assertEquals(303L, manager.activeWorkspace?.specialPanelWork?.id)
+
+        manager.navigateBackInWorkspace()
+        assertEquals(302L, manager.activeWorkspace?.specialPanelWork?.id)
+
+        manager.navigateBackInWorkspace()
+        assertEquals(301L, manager.activeWorkspace?.specialPanelWork?.id)
+
+        manager.navigateBackInWorkspace()
+        assertNull(manager.activeWorkspace?.specialPanelWork)
+        assertTrue(manager.isWorkspaceFocused)
+    }
+
+    @Test
+    fun artistWorkspaceBackPopsMostRecentlyOpenedRelatedWorkFirst() {
+        val manager = WorkspaceManager()
+        val artist = manager.openArtist(1L, "画师")
+        manager.openArtworkInWorkspace(artist.workspaceId, work(401L))
+        manager.openArtworkInWorkspace(artist.workspaceId, work(402L))
+        manager.openArtworkInWorkspace(artist.workspaceId, work(403L))
+
+        manager.navigateBackInWorkspace()
+        assertEquals(402L, manager.activeWorkspace?.activeWork?.id)
+
+        manager.navigateBackInWorkspace()
+        assertEquals(401L, manager.activeWorkspace?.activeWork?.id)
+
+        manager.navigateBackInWorkspace()
+        assertNull(manager.activeWorkspace?.activeWork)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun layeredBubblesPreserveStateWithoutReloadOnReturn() = runComposeUiTest {
+        val manager = WorkspaceManager()
+        val artist = manager.openArtist(11L, "画师A")
+        val mountCounts = mutableMapOf<String, Int>()
+
+        setContent {
+            TomatoTheme(darkTheme = false, dynamicColor = false) {
+                Box(Modifier.size(320.dp)) {
+                    manager.workspaces.filterNot { it.dormant }.forEach { ws ->
+                        androidx.compose.runtime.key(ws.workspaceId) {
+                            val visible = manager.isWorkspaceFocused && manager.selectedWorkspaceId == ws.workspaceId
+                            PtiloKeepAliveWorkspaceSlot(visible = visible) {
+                                androidx.compose.runtime.LaunchedEffect(ws.workspaceId) {
+                                    mountCounts[ws.workspaceId] = (mountCounts[ws.workspaceId] ?: 0) + 1
+                                }
+                                Box(Modifier.size(100.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        waitForIdle()
+        assertEquals(1, mountCounts[artist.workspaceId])
+
+        val search = manager.openSpecialPanel(SpecialPanelKind.SEARCH, initialWindowMode = WorkspaceWindowMode.FLOATING)
+        waitForIdle()
+        assertEquals(1, mountCounts[artist.workspaceId])
+        assertEquals(1, mountCounts[search.workspaceId])
+
+        val rec = manager.openSpecialPanel(SpecialPanelKind.RECOMMENDED_ARTISTS)
+        waitForIdle()
+        assertEquals(1, mountCounts[artist.workspaceId])
+        assertEquals(1, mountCounts[search.workspaceId])
+        assertEquals(1, mountCounts[rec.workspaceId])
+
+        // 逐级返回：每个被覆盖的气泡都保持原挂载实例、零重载
+        manager.navigateBackInWorkspace()
+        waitForIdle()
+        assertFocused(manager, search.workspaceId)
+        assertEquals(1, mountCounts[search.workspaceId])
+
+        manager.navigateBackInWorkspace()
+        waitForIdle()
+        assertFocused(manager, artist.workspaceId)
+        assertEquals(1, mountCounts[artist.workspaceId])
+    }
+
     private fun work(id: Long) = IllustSummaryDto(
         id = id, title = "Work $id", authorId = 1, authorName = "Artist",
         width = 800, height = 1200, pageCount = 1, totalBookmarks = 0, totalViews = 0,

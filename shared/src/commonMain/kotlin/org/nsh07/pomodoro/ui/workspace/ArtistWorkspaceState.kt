@@ -7,7 +7,11 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.nsh07.pomodoro.ui.source.PtiloArtworkItem
+import org.nsh07.pomodoro.ui.source.SharedAuthorRef
+import org.nsh07.pomodoro.ui.source.toPtiloArtworkItem
 import org.ptilo.core.contracts.IllustSummaryDto
+import org.ptilo.core.contracts.MediaKey
 import org.ptilo.core.contracts.NovelSummaryDto
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
@@ -65,8 +69,11 @@ data class ArtistWorkspace(
     val artistId: Long,
     val artistName: String,
     val avatarUrl: String = "",
+    val authorRef: SharedAuthorRef? = null,
     val artworkTabs: List<IllustSummaryDto> = emptyList(),
     val activeWorkId: Long? = null,
+    val artworkItemTabs: List<PtiloArtworkItem> = emptyList(),
+    val activeArtworkKey: MediaKey? = null,
     val activeNovel: NovelSummaryDto? = null,
     val activeArtistTab: Int = 0,
     val presentationState: WorkspacePresentationState = WorkspacePresentationState(),
@@ -90,14 +97,27 @@ data class ArtistWorkspace(
     val recallSessionRequest: RecallSessionRequest? = null,
     // Special panels keep their own selection instead of opening a detail behind the bubble.
     val specialPanelDetail: SpecialPanelDetail? = null,
+    val specialPanelDetailHistory: List<SpecialPanelDetail> = emptyList(),
     val hasLocalPresentation: Boolean = false,
-    val preferredWindowMode: WorkspaceWindowMode = WorkspaceWindowMode.FULLSCREEN
+    val preferredWindowMode: WorkspaceWindowMode = WorkspaceWindowMode.FULLSCREEN,
+    val pinnedAsBubble: Boolean = false
 ) {
+    val resolvedAuthorRef: SharedAuthorRef?
+        get() = authorRef ?: if (artistId > 0L) SharedAuthorRef.pixiv(artistId, artistName, avatarUrl) else null
+
     val activeWork: IllustSummaryDto?
         get() = artworkTabs.firstOrNull { it.id == activeWorkId } ?: artworkTabs.firstOrNull()
 
+    val activeArtwork: PtiloArtworkItem?
+        get() = artworkItemTabs.firstOrNull { it.key == activeArtworkKey }
+            ?: artworkItemTabs.firstOrNull()
+            ?: activeWork?.toPtiloArtworkItem()
+
     val specialPanelWork: IllustSummaryDto?
         get() = (specialPanelDetail as? SpecialPanelDetail.Illust)?.work
+
+    val specialPanelArtwork: PtiloArtworkItem?
+        get() = (specialPanelDetail as? SpecialPanelDetail.Illust)?.item
 
     val specialPanelNovel: NovelSummaryDto?
         get() = (specialPanelDetail as? SpecialPanelDetail.Novel)?.work
@@ -106,7 +126,7 @@ data class ArtistWorkspace(
     val hasOpenLocalDetail: Boolean
         get() = when (kind) {
             WorkspaceKind.SPECIAL_PANEL -> specialPanelDetail != null
-            WorkspaceKind.ARTIST -> activeWork != null || activeNovel != null
+            WorkspaceKind.ARTIST -> activeArtwork != null || activeWork != null || activeNovel != null
             WorkspaceKind.NOVEL_SERIES -> activeNovel != null
             WorkspaceKind.NOVEL -> false
         }
@@ -116,7 +136,7 @@ data class ArtistWorkspace(
             WorkspaceKind.NOVEL -> novelTitle.ifBlank { if (novelId != null) "小说 #$novelId" else "本地小说" }
             WorkspaceKind.NOVEL_SERIES -> novelSeriesTitle.ifBlank { if (novelSeriesId != null) "小说系列 #$novelSeriesId" else "小说系列" }
             WorkspaceKind.SPECIAL_PANEL -> specialPanelKind?.title ?: "特殊界面"
-            WorkspaceKind.ARTIST -> artistName.ifBlank { "画师 #$artistId" }
+            WorkspaceKind.ARTIST -> artistName.ifBlank { authorRef?.name?.ifBlank { null } ?: "画师 #$artistId" }
         }
 }
 
@@ -201,18 +221,20 @@ class WorkspaceManager(
     fun overflowWorkspaces(): List<ArtistWorkspace> =
         if (workspaces.size > MAX_VISIBLE_EXPANDED) workspaces.drop(MAX_VISIBLE_EXPANDED) else emptyList()
 
+    /** 跨图源强类型打开画师气泡（方案 B · B3），支持 Pixiv 与任意 Booru 站点作者。 */
     fun openArtist(
-        artistId: Long,
-        artistName: String,
-        avatarUrl: String = "",
+        authorRef: SharedAuthorRef,
         defaultPresentation: WorkspacePresentationState = WorkspacePresentationState(),
         forceNew: Boolean = false,
         focus: Boolean = true,
         initialWindowMode: WorkspaceWindowMode? = null
     ): ArtistWorkspace {
         val targetMode = activeFocusWindowMode(initialWindowMode)
+        val targetCanonical = authorRef.canonicalKey()
         if (!forceNew) {
-            val existing = workspaces.firstOrNull { it.artistId == artistId }
+            val existing = workspaces.firstOrNull {
+                it.kind == WorkspaceKind.ARTIST && it.resolvedAuthorRef?.canonicalKey() == targetCanonical
+            }
             if (existing != null) {
                 if (initialWindowMode != null && initialWindowMode != WorkspaceWindowMode.COLLAPSED) {
                     val idx = workspaces.indexOfFirst { it.workspaceId == existing.workspaceId }
@@ -233,9 +255,10 @@ class WorkspaceManager(
         lastTick = now
         val created = ArtistWorkspace(
             workspaceId = id,
-            artistId = artistId,
-            artistName = artistName,
-            avatarUrl = avatarUrl,
+            artistId = authorRef.pixivUserIdOrNull() ?: 0L,
+            artistName = authorRef.name,
+            avatarUrl = authorRef.avatarUrl,
+            authorRef = authorRef,
             presentationState = defaultPresentation,
             lastUsedAt = now,
             dormant = false,
@@ -254,6 +277,23 @@ class WorkspaceManager(
         return workspaces.first { it.workspaceId == id }
     }
 
+    /** Pixiv 兼容重载：保留既有 `Long` 调用点零改动。 */
+    fun openArtist(
+        artistId: Long,
+        artistName: String,
+        avatarUrl: String = "",
+        defaultPresentation: WorkspacePresentationState = WorkspacePresentationState(),
+        forceNew: Boolean = false,
+        focus: Boolean = true,
+        initialWindowMode: WorkspaceWindowMode? = null
+    ): ArtistWorkspace = openArtist(
+        authorRef = SharedAuthorRef.pixiv(artistId, artistName, avatarUrl),
+        defaultPresentation = defaultPresentation,
+        forceNew = forceNew,
+        focus = focus,
+        initialWindowMode = initialWindowMode
+    )
+
     fun openNovel(
         novelId: Long?,
         novelTitle: String = "",
@@ -262,7 +302,8 @@ class WorkspaceManager(
         progress: Float = 0f,
         markerPage: Int? = null,
         focus: Boolean = true,
-        initialWindowMode: WorkspaceWindowMode? = null
+        initialWindowMode: WorkspaceWindowMode? = null,
+        pinnedAsBubble: Boolean = !focus
     ): ArtistWorkspace {
         val targetMode = activeFocusWindowMode(initialWindowMode)
         val existing = workspaces.firstOrNull {
@@ -277,6 +318,9 @@ class WorkspaceManager(
                 }
                 if (initialWindowMode != null && initialWindowMode != WorkspaceWindowMode.COLLAPSED) {
                     updated = updated.copy(preferredWindowMode = initialWindowMode)
+                }
+                if (pinnedAsBubble && !updated.pinnedAsBubble) {
+                    updated = updated.copy(pinnedAsBubble = true)
                 }
                 workspaces[idx] = updated
             }
@@ -303,7 +347,8 @@ class WorkspaceManager(
             novelAccountId = accountId,
             novelProgress = progress.coerceIn(0f, 1f),
             novelMarkerPage = markerPage,
-            preferredWindowMode = targetMode
+            preferredWindowMode = targetMode,
+            pinnedAsBubble = pinnedAsBubble
         )
         workspaces.add(0, created)
         if (focus) {
@@ -470,22 +515,61 @@ class WorkspaceManager(
         return workspaces.first { it.workspaceId == id }
     }
 
-    fun openSpecialPanelWork(workspaceId: String, illust: IllustSummaryDto) =
-        openSpecialPanelDetail(workspaceId, SpecialPanelDetail.Illust(illust))
+    fun openSpecialPanelWork(workspaceId: String, illust: IllustSummaryDto, pushHistory: Boolean = false, preserveHistory: Boolean = false) =
+        openSpecialPanelDetail(workspaceId, SpecialPanelDetail.Illust(illust), pushHistory, preserveHistory)
 
-    fun openSpecialPanelNovel(workspaceId: String, novel: NovelSummaryDto) =
-        openSpecialPanelDetail(workspaceId, SpecialPanelDetail.Novel(novel))
+    fun openSpecialPanelArtwork(workspaceId: String, item: PtiloArtworkItem, pushHistory: Boolean = false, preserveHistory: Boolean = false) =
+        openSpecialPanelDetail(workspaceId, SpecialPanelDetail.Illust(item.toIllustSummaryDto(), item), pushHistory, preserveHistory)
 
-    private fun openSpecialPanelDetail(workspaceId: String, detail: SpecialPanelDetail) {
+    fun openSpecialPanelNovel(workspaceId: String, novel: NovelSummaryDto, pushHistory: Boolean = false, preserveHistory: Boolean = false) =
+        openSpecialPanelDetail(workspaceId, SpecialPanelDetail.Novel(novel), pushHistory, preserveHistory)
+
+    private fun openSpecialPanelDetail(workspaceId: String, detail: SpecialPanelDetail, pushHistory: Boolean, preserveHistory: Boolean) {
         val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
-        if (index >= 0) workspaces[index] = workspaces[index].copy(
-            specialPanelDetail = detail, lastUsedAt = ++tick, dormant = false
+        if (index < 0) return
+        val current = workspaces[index]
+        val prev = current.specialPanelDetail
+        val nextHistory = when {
+            preserveHistory -> current.specialPanelDetailHistory
+            pushHistory && prev != null && !isSameSpecialPanelDetail(prev, detail) -> current.specialPanelDetailHistory + prev
+            pushHistory -> current.specialPanelDetailHistory
+            else -> emptyList()
+        }
+        workspaces[index] = current.copy(
+            specialPanelDetail = detail,
+            specialPanelDetailHistory = nextHistory,
+            lastUsedAt = ++tick,
+            dormant = false
         )
+    }
+
+    fun popSpecialPanelDetail(workspaceId: String): Boolean {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return false
+        val current = workspaces[index]
+        if (current.specialPanelDetailHistory.isNotEmpty()) {
+            workspaces[index] = current.copy(
+                specialPanelDetail = current.specialPanelDetailHistory.last(),
+                specialPanelDetailHistory = current.specialPanelDetailHistory.dropLast(1)
+            )
+            return true
+        }
+        if (current.specialPanelDetail != null) {
+            workspaces[index] = current.copy(specialPanelDetail = null, specialPanelDetailHistory = emptyList())
+            return true
+        }
+        return false
     }
 
     fun closeSpecialPanelWork(workspaceId: String) {
         val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
-        if (index >= 0) workspaces[index] = workspaces[index].copy(specialPanelDetail = null)
+        if (index >= 0) workspaces[index] = workspaces[index].copy(specialPanelDetail = null, specialPanelDetailHistory = emptyList())
+    }
+
+    private fun isSameSpecialPanelDetail(a: SpecialPanelDetail, b: SpecialPanelDetail): Boolean = when {
+        a is SpecialPanelDetail.Illust && b is SpecialPanelDetail.Illust -> a.item.key == b.item.key
+        a is SpecialPanelDetail.Novel && b is SpecialPanelDetail.Novel -> a.work.id == b.work.id
+        else -> false
     }
 
     fun updateNovelProgress(novelId: Long?, accountId: Long?, progress: Float) {
@@ -592,9 +676,25 @@ class WorkspaceManager(
      * 若当前气泡本身没有可关闭的详情，且它是从另一个工作区（如快速回顾、搜索、另一位画师）跳转打开的，
      * 则先退回上一层工作区，只有回到前台导航栈底时才收起回主信息流。
      */
+    /** 主动将当前小说收起到气泡栏并回到上一层页面。 */
+    fun pinWorkspaceAsBubble(workspaceId: String) {
+        val idx = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (idx >= 0 && !workspaces[idx].pinnedAsBubble) {
+            workspaces[idx] = workspaces[idx].copy(pinnedAsBubble = true)
+        }
+        if (selectedWorkspaceId == workspaceId && isWorkspaceFocused) {
+            navigateBackInWorkspace()
+        }
+    }
+
     fun navigateBackInWorkspace() {
         val ws = activeWorkspace
         if (ws != null && closeBalloonLocalDetail(ws)) return
+        // 普通进入的小说阅读器未主动挂入气泡时，返回应直接关闭退出而非自动滞留为气泡。
+        if (ws != null && ws.kind == WorkspaceKind.NOVEL && !ws.pinnedAsBubble) {
+            dismissWorkspace(ws.workspaceId)
+            return
+        }
         workspaceBackStack.removeAll { id -> workspaces.none { it.workspaceId == id } }
         if (ws != null) {
             workspaceBackStack.remove(ws.workspaceId)
@@ -608,11 +708,7 @@ class WorkspaceManager(
     }
 
     private fun closeBalloonLocalDetail(ws: ArtistWorkspace): Boolean = when (ws.kind) {
-        WorkspaceKind.SPECIAL_PANEL -> {
-            val hadDetail = ws.hasOpenLocalDetail
-            if (hadDetail) closeSpecialPanelWork(ws.workspaceId)
-            hadDetail
-        }
+        WorkspaceKind.SPECIAL_PANEL -> popSpecialPanelDetail(ws.workspaceId)
         WorkspaceKind.ARTIST -> {
             if (ws.activeNovel != null) {
                 closeNovelInWorkspace(ws.workspaceId)
@@ -672,19 +768,28 @@ class WorkspaceManager(
         }
     }
 
-    fun openArtworkInWorkspace(workspaceId: String, illust: IllustSummaryDto) {
+    fun openArtworkInWorkspace(workspaceId: String, item: PtiloArtworkItem) {
         val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
         if (index < 0) return
         val ws = workspaces[index]
-        val existingIdx = ws.artworkTabs.indexOfFirst { it.id == illust.id }
-        val updatedTabs = if (existingIdx >= 0) {
-            ws.artworkTabs.toMutableList().apply { set(existingIdx, illust) }
+        val summary = item.toIllustSummaryDto()
+        val existingItemIdx = ws.artworkItemTabs.indexOfFirst { it.key == item.key }
+        val updatedItems = if (existingItemIdx >= 0) {
+            ws.artworkItemTabs.toMutableList().apply { set(existingItemIdx, item) }
         } else {
-            ws.artworkTabs + illust
+            ws.artworkItemTabs + item
+        }
+        val existingIdx = ws.artworkTabs.indexOfFirst { it.id == summary.id }
+        val updatedTabs = if (existingIdx >= 0) {
+            ws.artworkTabs.toMutableList().apply { set(existingIdx, summary) }
+        } else {
+            ws.artworkTabs + summary
         }
         workspaces[index] = ws.copy(
             artworkTabs = updatedTabs,
-            activeWorkId = illust.id,
+            activeWorkId = summary.id,
+            artworkItemTabs = updatedItems,
+            activeArtworkKey = item.key,
             activeNovel = null,
             lastUsedAt = ++tick,
             dormant = false
@@ -692,13 +797,41 @@ class WorkspaceManager(
         recomputeLruDormancy()
     }
 
+    fun openArtworkInWorkspace(workspaceId: String, illust: IllustSummaryDto) =
+        openArtworkInWorkspace(workspaceId, illust.toPtiloArtworkItem())
+
+    fun closeArtworkTab(workspaceId: String, key: MediaKey) {
+        val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
+        if (index < 0) return
+        val ws = workspaces[index]
+        val removed = ws.artworkItemTabs.firstOrNull { it.key == key }
+        val remainingItems = ws.artworkItemTabs.filterNot { it.key == key }
+        val nextKey = if (ws.activeArtworkKey == key) remainingItems.lastOrNull()?.key else ws.activeArtworkKey
+        val removedId = removed?.toIllustSummaryDto()?.id
+        val remainingTabs = if (removedId != null) ws.artworkTabs.filterNot { it.id == removedId } else ws.artworkTabs
+        val nextWorkId = if (ws.activeWorkId == removedId) remainingTabs.lastOrNull()?.id else ws.activeWorkId
+        workspaces[index] = ws.copy(
+            artworkTabs = remainingTabs,
+            activeWorkId = nextWorkId,
+            artworkItemTabs = remainingItems,
+            activeArtworkKey = nextKey
+        )
+    }
+
     fun closeArtworkTab(workspaceId: String, workId: Long) {
         val index = workspaces.indexOfFirst { it.workspaceId == workspaceId }
         if (index < 0) return
         val ws = workspaces[index]
         val remaining = ws.artworkTabs.filterNot { it.id == workId }
-        val nextActive = if (ws.activeWorkId == workId) remaining.firstOrNull()?.id else ws.activeWorkId
-        workspaces[index] = ws.copy(artworkTabs = remaining, activeWorkId = nextActive)
+        val nextActive = if (ws.activeWorkId == workId) remaining.lastOrNull()?.id else ws.activeWorkId
+        val remainingItems = ws.artworkItemTabs.filterNot { it.toIllustSummaryDto().id == workId }
+        val nextKey = if (ws.activeWorkId == workId) remainingItems.lastOrNull()?.key else ws.activeArtworkKey
+        workspaces[index] = ws.copy(
+            artworkTabs = remaining,
+            activeWorkId = nextActive,
+            artworkItemTabs = remainingItems,
+            activeArtworkKey = nextKey
+        )
     }
 
     fun openNovelInWorkspace(workspaceId: String, novel: NovelSummaryDto) {
