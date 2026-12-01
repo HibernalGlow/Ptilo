@@ -20,30 +20,32 @@ private val PIXIV_ONLY_TABS: Set<PtiloTab> = setOf(
 
 /**
  * 按当前激活的工作空间（WorkspaceDefinition）过滤并排序主导航 Tab：
- * - 发现页（DISCOVER）与动态页（FOLLOWING）现已支持多图源，BooruFlow 空间同样保留类 Pixiv 的发现/动态/搜索主体验；
- * - 对旧配置里 BooruFlow 仍只保存了 SEARCH/LIBRARY/DOWNLOADS/SETTINGS 的情况自动平滑补齐 DISCOVER 与 FOLLOWING。
+ * - 始终以用户在「导航与气泡」里配置的 [dockProfile.visibleTabs()] 为准，不再用内置空间的硬编码列表覆盖用户的开关与排序；
+ * - 仅在纯 Booru 空间（未启用 Pixiv）时过滤掉 Pixiv 专属入口（推荐/排行/快速回顾）；
+ * - 仅在过滤后为空时兜底返回 `[DISCOVER, SEARCH]`，避免底栏空白。
  */
 internal fun resolveWorkspaceVisibleTabs(
     dockProfile: DockProfile,
     workspace: WorkspaceDefinition
 ): List<PtiloTab> {
-    val configured = workspace.navigation.visibleTabNames
-        .mapNotNull { name -> PtiloTab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } }
-        .distinct()
-    if (configured.isNotEmpty()) {
-        if (workspace.id == WorkspacePresets.ID_BOORUFLOW && PtiloTab.DISCOVER !in configured) {
-            return (listOf(PtiloTab.DISCOVER, PtiloTab.FOLLOWING) + configured).distinct()
+    val base = dockProfile.visibleTabs()
+    val hasPixiv = workspace.hasProvider(ProviderIds.PIXIV) || workspace.enabledInstanceIds().isEmpty()
+    val scopedBase = if (hasPixiv) base else base.filterNot { it in PIXIV_ONLY_TABS }
+
+    if (!workspace.builtIn && workspace.navigation.visibleTabNames.isNotEmpty()) {
+        val allowed = workspace.navigation.visibleTabNames
+            .mapNotNull { name -> PtiloTab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } }
+            .distinct()
+        if (allowed.isNotEmpty()) {
+            val intersected = scopedBase.filter { it in allowed }
+            return intersected.ifEmpty { allowed }
         }
-        return configured
     }
 
-    val base = dockProfile.visibleTabs()
-    if (workspace.hasProvider(ProviderIds.PIXIV) || workspace.enabledInstanceIds().isEmpty()) {
-        return base
+    if (hasPixiv) {
+        return scopedBase
     }
-    val filtered = base.filterNot { it in PIXIV_ONLY_TABS }
-    val withDiscover = if (PtiloTab.DISCOVER in filtered) filtered else listOf(PtiloTab.DISCOVER) + filtered
-    return if (PtiloTab.SEARCH in withDiscover) withDiscover else withDiscover + PtiloTab.SEARCH
+    return scopedBase.ifEmpty { listOf(PtiloTab.DISCOVER, PtiloTab.SEARCH) }
 }
 
 internal fun resolveWorkspaceHomeTab(

@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,6 +54,8 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import org.nsh07.pomodoro.ui.activeDockProfile
 import org.nsh07.pomodoro.ui.DetailInspectorHost
+import org.nsh07.pomodoro.ui.PtiloKeepAliveDetailSlot
+import org.nsh07.pomodoro.ui.resolveKeepAliveArtworkTabs
 import org.nsh07.pomodoro.ui.ExpressiveEmptyCard
 import org.nsh07.pomodoro.ui.LocalOpenArtistScopedSearch
 import org.nsh07.pomodoro.ui.PtiloDesktopImageCache
@@ -306,15 +309,26 @@ internal fun PtiloArtistWorkspaceHost(
         } else {
             Modifier.fillMaxSize()
         }
-        Column(modifier = detailContainerModifier) {
+        val liveArtworkTabs = remember(workspace.artworkItemTabs, workspace.artworkTabs) {
+            resolveKeepAliveArtworkTabs(workspace)
+        }
+        val activeTabKey = activeArtwork?.key
+        val detailSettings = settings.copy(
+            cards = settings.cards.copy(cardShowAuthorAvatar = false),
+            artworkDetail = workspace.detailSettings(settings.artworkDetail),
+        )
+        val effectiveBottomPadding = if (style == DetailPresentationStyle.SIDE_PANEL) bottomPadding else bottomPadding + 72.dp
+
+        @Composable
+        fun renderSingleInspector(tabIllust: IllustSummaryDto?, tabItem: PtiloArtworkItem?, tabNovel: NovelSummaryDto?) {
             DetailInspectorHost(
-                illust = activeIllust,
-                artworkItem = activeArtwork,
-                artworkTabs = if (activeIllust != null && showArtworkTabPicker(workspace.artworkTabs.size, settings.hideSingleArtworkTab)) {
+                illust = tabIllust,
+                artworkItem = tabItem,
+                artworkTabs = if (tabIllust != null && showArtworkTabPicker(workspace.artworkTabs.size, settings.hideSingleArtworkTab)) {
                     {
                         ArtworkTabPicker(
                             tabs = workspace.artworkTabs,
-                            activeId = activeIllust.id,
+                            activeId = tabIllust.id,
                             settings = settings,
                             onSelect = { dto ->
                                 val item = workspace.artworkItemTabs.firstOrNull { it.toIllustSummaryDto().id == dto.id }
@@ -326,26 +340,16 @@ internal fun PtiloArtistWorkspaceHost(
                         )
                     }
                 } else null,
-                novel = activeNovel,
-                settings = settings.copy(
-                    cards = settings.cards.copy(cardShowAuthorAvatar = false),
-                    artworkDetail = workspace.detailSettings(settings.artworkDetail),
-                ),
+                novel = tabNovel,
+                settings = detailSettings,
                 pixivUseCases = pixivUseCases,
                 presentationStyle = style,
                 isPhone = isPhone,
                 isWideOverlay = isWideOverlay,
-                bottomPadding = if (style == DetailPresentationStyle.SIDE_PANEL) bottomPadding else bottomPadding + 72.dp,
-                onChangeStyle = { nextStyle, nextSide ->
-                    manager.updatePresentation(workspace.workspaceId, nextStyle, nextSide)
-                },
+                bottomPadding = effectiveBottomPadding,
+                onChangeStyle = { nextStyle, nextSide -> manager.updatePresentation(workspace.workspaceId, nextStyle, nextSide) },
                 onToggleSidebarPinned = { pinned ->
-                    manager.updatePresentation(
-                        workspace.workspaceId,
-                        workspace.presentationState.style,
-                        workspace.presentationState.sidebarSide,
-                        pinned = pinned
-                    )
+                    manager.updatePresentation(workspace.workspaceId, workspace.presentationState.style, workspace.presentationState.sidebarSide, pinned = pinned)
                 },
                 onChangeSidebarWidth = { width -> manager.updateSidebarWidth(workspace.workspaceId, width) },
                 onUpdateSettings = { updated ->
@@ -355,27 +359,14 @@ internal fun PtiloArtistWorkspaceHost(
                 },
                 onClose = closeLocalDetail,
                 onOpenArtist = { target ->
-                    if (target.authorId > 0L) {
-                        manager.openArtist(
-                            artistId = target.authorId,
-                            artistName = target.authorName,
-                            defaultPresentation = workspace.presentationState
-                        )
-                    }
+                    if (target.authorId > 0L) manager.openArtist(artistId = target.authorId, artistName = target.authorName, defaultPresentation = workspace.presentationState)
                 },
-                onOpenAuthor = { authorRef ->
-                    manager.openArtist(
-                        authorRef = authorRef,
-                        defaultPresentation = workspace.presentationState
-                    )
-                },
+                onOpenAuthor = { authorRef -> manager.openArtist(authorRef = authorRef, defaultPresentation = workspace.presentationState) },
                 onOpenSeries = onOpenSeries,
                 onSelectRelated = { related -> manager.openArtworkInWorkspace(workspace.workspaceId, related) },
                 onSelectRelatedArtwork = { relatedItem -> manager.openArtworkInWorkspace(workspace.workspaceId, relatedItem) },
                 onOpenViewer = onOpenViewer,
-                onTagClick = { tag ->
-                    onSearchTag(tag)
-                },
+                onTagClick = onSearchTag,
                 onBookmarkUpdated = { toggled ->
                     works = works.map { if (it.id == toggled.id) toggled else it }
                     bookmarks = bookmarks.map { if (it.id == toggled.id) toggled else it }
@@ -388,30 +379,17 @@ internal fun PtiloArtistWorkspaceHost(
                         onShowMessage(if (res.ok) "已下载 #${illust.id}" else res.error?.message)
                     }
                 },
-                onStartReadingNovel = { novel ->
-                    manager.openNovel(novel.id, novel.title, novel.coverUrl, novelNavigation?.accountId)
-                },
+                onStartReadingNovel = { novel -> manager.openNovel(novel.id, novel.title, novel.coverUrl, novelNavigation?.accountId) },
                 onPinNovelBubble = { novel ->
                     manager.openNovel(novel.id, novel.title, novel.coverUrl, novelNavigation?.accountId, focus = false)
                     onShowMessage("已将《${novel.title.ifBlank { "小说 #${novel.id}" }}》挂入气泡栏")
                 },
                 onOpenNovelAuthor = { uid, name ->
-                    if (uid > 0L && uid != workspace.artistId) {
-                        manager.openArtist(
-                            artistId = uid,
-                            artistName = name,
-                            defaultPresentation = workspace.presentationState
-                        )
-                    } else if (uid == workspace.artistId) {
-                        closeLocalDetail()
-                    }
+                    if (uid > 0L && uid != workspace.artistId) manager.openArtist(artistId = uid, artistName = name, defaultPresentation = workspace.presentationState)
+                    else if (uid == workspace.artistId) closeLocalDetail()
                 },
-                onSelectRelatedNovel = { related ->
-                    manager.openNovelInWorkspace(workspace.workspaceId, related)
-                },
-                onNovelTagClick = { tag ->
-                    novelNavigation?.search?.invoke(tag)
-                },
+                onSelectRelatedNovel = { related -> manager.openNovelInWorkspace(workspace.workspaceId, related) },
+                onNovelTagClick = { tag -> novelNavigation?.search?.invoke(tag) },
                 onNovelBookmarkUpdated = { toggled ->
                     manager.openNovelInWorkspace(workspace.workspaceId, toggled)
                     novelNavigation?.updateBookmark(toggled)
@@ -421,6 +399,24 @@ internal fun PtiloArtistWorkspaceHost(
                 onCollapsePlaceholder = closeLocalDetail,
                 spotlightContext = DetailSpotlightContext.ARTIST_WORKSPACE
             )
+        }
+
+        Box(modifier = detailContainerModifier) {
+            liveArtworkTabs.forEach { tabItem ->
+                key(tabItem.key) {
+                    val tabSummary = workspace.artworkTabs.firstOrNull { it.id == tabItem.toIllustSummaryDto().id } ?: tabItem.toIllustSummaryDto()
+                    PtiloKeepAliveDetailSlot(visible = activeNovel == null && tabItem.key == activeTabKey, modifier = detailContainerModifier) {
+                        renderSingleInspector(tabIllust = tabSummary, tabItem = tabItem, tabNovel = null)
+                    }
+                }
+            }
+            if (activeNovel != null) {
+                key("novel_${activeNovel.id}") {
+                    PtiloKeepAliveDetailSlot(visible = true, modifier = detailContainerModifier) {
+                        renderSingleInspector(tabIllust = null, tabItem = null, tabNovel = activeNovel)
+                    }
+                }
+            }
         }
     }
 

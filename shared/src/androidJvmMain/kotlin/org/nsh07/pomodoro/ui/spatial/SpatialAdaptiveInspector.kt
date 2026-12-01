@@ -235,6 +235,7 @@ internal fun SpatialAdaptiveInspector(
             }
         }
 
+        val isDetailActive = org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive.current
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -242,7 +243,7 @@ internal fun SpatialAdaptiveInspector(
                 .clipToBounds()
                 .focusable()
                 .onPreviewKeyEvent { keyEvent ->
-                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (!isDetailActive || keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (keyEvent.key) {
                         Key.Escape -> {
                             if (expandX.value > 0.02f || expandY.value > 0.02f || flipProgress.value > 0.02f) {
