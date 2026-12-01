@@ -90,7 +90,28 @@ class BooruSourceRegistry(
             val source = createSource(site)
             val capabilities = resolveCapabilities(site, source)
             val effectiveRating = minRating(query.maxRating, site.maxRating, settings.defaultMaxRating)
-            val plan = SearchExecutionPlanner.plan(query.effectiveTagString(), capabilities)
+            val mediaTranslation = org.ptilo.core.domain.source.ArtworkMediaFilterSupport.translateForEngine(
+                engineType = site.engineType,
+                siteDisplayName = site.displayName,
+                filter = query.mediaFilter
+            )
+            if (!mediaTranslation.supportedBySite) {
+                PtiloFaultRegistry.clearFault(featureId)
+                return Result.success(
+                    ArtworkPage(
+                        sourceId = site.id,
+                        items = emptyList(),
+                        nextCursor = null,
+                        hasMore = false,
+                        warning = mediaTranslation.warning
+                    )
+                )
+            }
+            val combinedTagQuery = buildList {
+                query.effectiveTagString().takeIf { it.isNotBlank() }?.let { add(it) }
+                addAll(mediaTranslation.remoteTokens)
+            }.joinToString(" ").trim()
+            val plan = SearchExecutionPlanner.plan(combinedTagQuery, capabilities)
             val remoteQuery = query.copy(
                 rawQuery = plan.remoteQuery,
                 tags = emptyList(),
@@ -104,10 +125,16 @@ class BooruSourceRegistry(
                 maxRating = effectiveRating,
                 blacklistRules = combinedBlacklist
             )
-            val finalItems = plan.localPredicate?.let { predicate ->
+            val afterPlan = plan.localPredicate?.let { predicate ->
                 afterBlacklist.filter(predicate)
             } ?: afterBlacklist
+            val finalItems = if (query.mediaFilter != org.ptilo.core.domain.source.ArtworkMediaFilter.ALL) {
+                afterPlan.filter { org.ptilo.core.domain.source.ArtworkMediaFilterSupport.matches(it, query.mediaFilter) }
+            } else {
+                afterPlan
+            }
             val mergedWarning = buildList {
+                mediaTranslation.warning?.takeIf { it.isNotBlank() }?.let { add(it) }
                 rawPage.warning?.takeIf { it.isNotBlank() }?.let { add(it) }
                 addAll(plan.warnings)
             }.distinct().joinToString("；").ifBlank { null }

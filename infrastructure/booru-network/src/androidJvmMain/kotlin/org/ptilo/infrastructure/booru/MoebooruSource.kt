@@ -132,15 +132,17 @@ class MoebooruSource(
         val width = obj.intVal("width", 0)
         val height = obj.intVal("height", 0)
         val md5 = obj.str("md5")
+        val rawFileUrl = obj.strOrNull("file_url")
+        val mime = org.ptilo.core.domain.source.ArtworkMediaFilterSupport.inferMimeFromUrlOrExt(rawFileUrl ?: obj.strOrNull("sample_url"))
         val variants = buildList {
             normalizeMediaUrl(baseUrl, obj.strOrNull("preview_url")).takeIf { it.isNotEmpty() }?.let {
-                add(MediaVariant(MediaVariantRole.PREVIEW, it, obj.intVal("preview_width", width), obj.intVal("preview_height", height), md5 = md5))
+                add(MediaVariant(MediaVariantRole.PREVIEW, it, obj.intVal("preview_width", width), obj.intVal("preview_height", height), mime, md5 = md5))
             }
             normalizeMediaUrl(baseUrl, obj.strOrNull("sample_url")).takeIf { it.isNotEmpty() }?.let {
-                add(MediaVariant(MediaVariantRole.SAMPLE, it, obj.intVal("sample_width", width), obj.intVal("sample_height", height), md5 = md5))
+                add(MediaVariant(MediaVariantRole.SAMPLE, it, obj.intVal("sample_width", width), obj.intVal("sample_height", height), mime, md5 = md5))
             }
-            normalizeMediaUrl(baseUrl, obj.strOrNull("file_url")).takeIf { it.isNotEmpty() }?.let {
-                add(MediaVariant(MediaVariantRole.ORIGINAL, it, width, height, md5 = md5, fileSizeBytes = obj.longOrNull("file_size") ?: 0L))
+            normalizeMediaUrl(baseUrl, rawFileUrl).takeIf { it.isNotEmpty() }?.let {
+                add(MediaVariant(MediaVariantRole.ORIGINAL, it, width, height, mime, md5 = md5, fileSizeBytes = obj.longOrNull("file_size") ?: 0L))
             }
         }
         if (variants.isEmpty()) return null

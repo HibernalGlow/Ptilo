@@ -57,6 +57,9 @@ class AnimePicturesSource(
         if (q.isNotEmpty()) {
             urlBuilder.addQueryParameter("search_tag", q)
         }
+        if (query.mediaFilter == org.ptilo.core.domain.source.ArtworkMediaFilter.ANIMATED_GIF) {
+            urlBuilder.addQueryParameter("ext_gif", "on")
+        }
         return fetchPage(urlBuilder.build().toString(), pageIndex)
     }
 

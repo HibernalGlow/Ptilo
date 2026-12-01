@@ -23,7 +23,10 @@ import org.ptilo.core.domain.SearchSortType
 import org.ptilo.core.domain.SettingsRepository
 import org.ptilo.core.domain.ShaftSearchFilterV3
 import org.ptilo.core.domain.ShaftSearchOptionsResponse
+import org.ptilo.core.domain.clearSearchHistory
 import org.ptilo.core.domain.filterFromSearchPreset
+import org.ptilo.core.domain.removeSearchHistoryItem
+import org.ptilo.core.domain.togglePinnedSearch
 import org.ptilo.core.domain.withKeywordBucketFrom
 
 /**
@@ -71,8 +74,10 @@ internal data class PtiloPixivSearchDelegate(
     val onExecutePresetSearch: (query: String, filter: ShaftSearchFilterV3) -> Unit,
     val onShowMessage: (String) -> Unit,
     val activeSourceId: String = org.ptilo.core.contracts.SourceIds.PIXIV,
+    val mediaFilter: org.ptilo.core.domain.source.ArtworkMediaFilter = org.ptilo.core.domain.source.ArtworkMediaFilter.ALL,
     val searchWarnings: List<String> = emptyList(),
     val onSelectSource: (String) -> Unit = {},
+    val onSelectMediaFilter: (org.ptilo.core.domain.source.ArtworkMediaFilter) -> Unit = {},
     val artworkItems: List<org.nsh07.pomodoro.ui.source.PtiloArtworkItem> = emptyList(),
     val onQuickDownloadArtwork: ((org.nsh07.pomodoro.ui.source.PtiloArtworkItem) -> Unit)? = null
 ) {
@@ -123,18 +128,19 @@ internal data class PtiloPixivSearchDelegate(
             onSearch = onSearch,
             onSearchFavoriteTags = onSearchFavoriteTags,
             onTogglePinQuery = { q ->
-                val nextPinned = if (q in settings.pinnedSearches) {
-                    settings.pinnedSearches - q
-                } else {
-                    (listOf(q) + settings.pinnedSearches).take(16)
-                }
-                onUpdateSettings(settings.copy(search = settings.search.copy(pinnedSearches = nextPinned)))
+                onUpdateSettings(
+                    settings.copy(search = settings.search.togglePinnedSearch(q, activeSourceId))
+                )
             },
             onClearSearchHistory = {
-                onUpdateSettings(settings.copy(search = settings.search.copy(searchHistory = emptyList())))
+                onUpdateSettings(
+                    settings.copy(search = settings.search.clearSearchHistory())
+                )
             },
             onRemoveSearchHistoryItem = { item ->
-                onUpdateSettings(settings.copy(search = settings.search.copy(searchHistory = settings.searchHistory.filterNot { it == item })))
+                onUpdateSettings(
+                    settings.copy(search = settings.search.removeSearchHistoryItem(item, activeSourceId))
+                )
             },
             onLoadMore = onLoadMore,
             onSortChange = onSortChange,
@@ -205,8 +211,10 @@ internal data class PtiloPixivSearchDelegate(
             onClearArtistFilters = onClearArtistFilters,
             onUpdateSettings = onUpdateSettings,
             sessionSourceId = activeSourceId,
+            mediaFilter = mediaFilter,
             searchWarnings = searchWarnings,
             onSelectSessionSource = onSelectSource,
+            onSelectMediaFilter = onSelectMediaFilter,
             artworkItems = artworkItems,
             selectedArtworkKey = selectedArtworkKey,
             onSelectArtwork = onSelectArtwork,
@@ -518,8 +526,10 @@ internal fun pixivSearchDelegate(
     },
     onShowMessage = onShowMessage,
     activeSourceId = session.activeSourceId,
+    mediaFilter = session.mediaFilter,
     searchWarnings = session.searchWarnings,
     onSelectSource = { session.selectSource(it) },
+    onSelectMediaFilter = { session.selectMediaFilter(it) },
     artworkItems = session.artworkItems,
     onQuickDownloadArtwork = onQuickDownloadArtwork
 )

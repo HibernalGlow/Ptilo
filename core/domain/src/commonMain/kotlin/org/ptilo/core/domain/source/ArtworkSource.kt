@@ -60,11 +60,20 @@ data class ArtworkSourceDescriptor(
 )
 
 @Serializable
+enum class ArtworkMediaFilter(val displayName: String, val shortLabel: String) {
+    ALL("全部类型", "全部"),
+    IMAGE("静态图片", "图片"),
+    ANIMATED_GIF("动图 / GIF", "动图"),
+    VIDEO("视频 (MP4/WebM)", "视频")
+}
+
+@Serializable
 data class ArtworkQuery(
     val rawQuery: String = "",
     val tags: List<String> = emptyList(),
     val excludedTags: List<String> = emptyList(),
     val maxRating: ContentRating? = null,
+    val mediaFilter: ArtworkMediaFilter = ArtworkMediaFilter.ALL,
     val cursor: String? = null,
     val page: Int = 1,
     val limit: Int = 40

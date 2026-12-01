@@ -59,11 +59,23 @@ internal object SharedMultiSourceSearchAdapter {
         cursor: String?,
         settings: PtiloSettings,
         pixivUseCases: PixivUseCases,
-        limit: Int
+        limit: Int,
+        mediaFilter: org.ptilo.core.domain.source.ArtworkMediaFilter = org.ptilo.core.domain.source.ArtworkMediaFilter.ALL
     ): SharedSourceSearchOutcome {
         lastSettings = settings
         return when (sourceId) {
             SourceIds.PIXIV -> {
+                val mediaTrans = org.ptilo.core.domain.source.ArtworkMediaFilterSupport.translateForEngine(
+                    engineType = null,
+                    siteDisplayName = "Pixiv",
+                    filter = mediaFilter
+                )
+                if (!mediaTrans.supportedBySite) {
+                    return SharedSourceSearchOutcome(
+                        response = PtiloResponse.success(PagedResult(items = emptyList(), nextCursor = null, count = 0)),
+                        warnings = listOfNotNull(mediaTrans.warning)
+                    )
+                }
                 val resp = pixivUseCases.searchIllustrationsV3(
                     word,
                     filter,
@@ -72,10 +84,20 @@ internal object SharedMultiSourceSearchAdapter {
                     cursor = cursor
                 )
                 val mapped = resp.data?.let { page ->
+                    val filteredItems = page.items.map { it.toPtiloArtworkItem() }.filter { item ->
+                        when (mediaFilter) {
+                            org.ptilo.core.domain.source.ArtworkMediaFilter.ALL -> true
+                            org.ptilo.core.domain.source.ArtworkMediaFilter.ANIMATED_GIF ->
+                                item.pixivMeta?.isUgoira == true || item.mediaType.equals("ugoira", ignoreCase = true)
+                            org.ptilo.core.domain.source.ArtworkMediaFilter.IMAGE ->
+                                item.pixivMeta?.isUgoira != true && !item.mediaType.equals("ugoira", ignoreCase = true)
+                            org.ptilo.core.domain.source.ArtworkMediaFilter.VIDEO -> false
+                        }
+                    }
                     PagedResult(
-                        items = page.items.map { it.toPtiloArtworkItem() },
+                        items = filteredItems,
                         nextCursor = page.nextCursor,
-                        count = page.count
+                        count = filteredItems.size
                     )
                 }
                 SharedSourceSearchOutcome(
@@ -83,7 +105,8 @@ internal object SharedMultiSourceSearchAdapter {
                         PtiloResponse.success(mapped)
                     } else {
                         PtiloResponse.failure(resp.error?.code ?: ErrorCode.NETWORK_ERROR, resp.error?.message ?: "搜索失败")
-                    }
+                    },
+                    warnings = listOfNotNull(mediaTrans.warning)
                 )
             }
 
@@ -93,7 +116,8 @@ internal object SharedMultiSourceSearchAdapter {
                 cursor = cursor,
                 settings = settings,
                 pixivUseCases = pixivUseCases,
-                limit = limit
+                limit = limit,
+                mediaFilter = mediaFilter
             )
 
             else -> executeSingleBooruSearch(
@@ -101,7 +125,8 @@ internal object SharedMultiSourceSearchAdapter {
                 word = word,
                 cursor = cursor,
                 settings = settings,
-                limit = limit
+                limit = limit,
+                mediaFilter = mediaFilter
             )
         }
     }
@@ -144,7 +169,8 @@ internal object SharedMultiSourceSearchAdapter {
         word: String,
         cursor: String?,
         settings: PtiloSettings,
-        limit: Int
+        limit: Int,
+        mediaFilter: org.ptilo.core.domain.source.ArtworkMediaFilter
     ): SharedSourceSearchOutcome {
         val booruSettings = settings.ptiloExtensions.booru
         val site = booruSettings.findSite(sourceId)
@@ -157,6 +183,7 @@ internal object SharedMultiSourceSearchAdapter {
             site = site,
             query = ArtworkQuery(
                 rawQuery = word,
+                mediaFilter = mediaFilter,
                 cursor = cursor,
                 limit = limit
             )
@@ -202,7 +229,8 @@ internal object SharedMultiSourceSearchAdapter {
         cursor: String?,
         settings: PtiloSettings,
         pixivUseCases: PixivUseCases,
-        limit: Int
+        limit: Int,
+        mediaFilter: org.ptilo.core.domain.source.ArtworkMediaFilter
     ): SharedSourceSearchOutcome {
         val booruSettings = settings.ptiloExtensions.booru
         val activeWorkspace = settings.ptiloExtensions.workspaces.activeWorkspace()
@@ -250,6 +278,7 @@ internal object SharedMultiSourceSearchAdapter {
             targetSourceIds = targetSources,
             booruSettings = booruSettings,
             tagWorkspaceSettings = settings.ptiloExtensions.tagWorkspace,
+            mediaFilter = mediaFilter,
             cursorsBySource = cursorsMap,
             limitPerSource = (limit / targetSources.size.coerceAtLeast(1)).coerceIn(10, 24)
         )

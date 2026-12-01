@@ -145,15 +145,16 @@ class GelbooruDapiSource(
         val rawPreview = obj.strOrNull("preview_url")
             ?: if (directory.isNotEmpty() && imageFile.isNotEmpty()) "$baseUrl/thumbnails/$directory/thumbnail_$imageFile" else null
 
+        val mime = org.ptilo.core.domain.source.ArtworkMediaFilterSupport.inferMimeFromUrlOrExt(rawOriginal ?: rawSample ?: rawPreview)
         val variants = buildList {
             normalizeMediaUrl(baseUrl, rawPreview).takeIf { it.isNotEmpty() }?.let {
-                add(MediaVariant(MediaVariantRole.PREVIEW, it, width, height, md5 = md5))
+                add(MediaVariant(MediaVariantRole.PREVIEW, it, width, height, mime, md5 = md5))
             }
             normalizeMediaUrl(baseUrl, rawSample).takeIf { it.isNotEmpty() }?.let {
-                add(MediaVariant(MediaVariantRole.SAMPLE, it, width, height, md5 = md5))
+                add(MediaVariant(MediaVariantRole.SAMPLE, it, width, height, mime, md5 = md5))
             }
             normalizeMediaUrl(baseUrl, rawOriginal).takeIf { it.isNotEmpty() }?.let {
-                add(MediaVariant(MediaVariantRole.ORIGINAL, it, width, height, md5 = md5))
+                add(MediaVariant(MediaVariantRole.ORIGINAL, it, width, height, mime, md5 = md5))
             }
         }
         if (variants.isEmpty()) return null
