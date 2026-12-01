@@ -40,7 +40,7 @@ object PtiloTabGroups {
         DISCOVER_CHANNEL to listOf("RANKING", "RECOMMENDED", "FOLLOWING", "NEW_ILLUSTS", "MYPIXIV"),
         RANKING_PERIOD to listOf("DAY", "WEEK", "MONTH", "ORIGINAL", "ROOKIE"),
         SEARCH_MODE to listOf("ILLUST", "NOVEL", "USER"),
-        LIBRARY_SUB to listOf("BOOKMARKS", "KEEP", "WATCH_LATER", "HISTORY", "RECOMMENDATION_HISTORY"),
+        LIBRARY_SUB to listOf("BOOKMARKS", "LOCAL_SOURCES", "KEEP", "WATCH_LATER", "HISTORY", "RECOMMENDATION_HISTORY"),
         DOWNLOAD_FILTER to listOf("ALL", "RUNNING", "COMPLETED", "FAILED"),
         SETTINGS_SECTION to listOf("NETWORK", "THEME", "APPEARANCE", "NAVIGATION", "CARDS", "READER", "BROWSE", "QUICK_REVIEW", "AI_TRANSLATE", "MUTE", "BACKUP", "DOWNLOAD", "ABOUT"),
         MUTE_CATEGORY to listOf("TAGS", "ARTISTS", "WORKS"),
@@ -100,6 +100,7 @@ internal fun tabItemDisplayName(groupKey: String, itemKey: String, s: PtiloStrin
     }
     PtiloTabGroups.LIBRARY_SUB -> when (itemKey) {
         "BOOKMARKS" -> "我的收藏"
+        "LOCAL_SOURCES" -> "站点收藏"
         "KEEP" -> "留存"
         "WATCH_LATER" -> "稍后再看"
         "HISTORY" -> "浏览历史"

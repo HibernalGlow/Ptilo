@@ -104,6 +104,9 @@ internal fun PtiloArtworkFeedLayout(
     muteContext: MuteFilterContext? = null
 ) {
     val projected = remember(items) { items.map { it.toIllustSummaryDto() } }
+    LaunchedEffect(items) {
+        org.nsh07.pomodoro.ui.source.PtiloLocalSourceBookmarkStore.rememberActiveItems(items)
+    }
     val itemByProjectedId = remember(items, projected) {
         projected.zip(items).associate { (dto, artwork) -> dto.id to artwork }
     }

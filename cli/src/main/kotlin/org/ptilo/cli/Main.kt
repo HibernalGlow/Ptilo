@@ -90,7 +90,14 @@ class PtiloRootCommand(private val storage: () -> PtiloStorageProvider) : CliktC
                 platformName = "cli"
             )
         }
-        val mcpRegistry = PtiloMcpToolRegistry(authUseCases, pixivUseCases, downloadUseCases, settingsUseCases, pluginHostLazy.value)
+        val mcpRegistry = PtiloMcpToolRegistry(
+            authUseCases = authUseCases,
+            pixivUseCases = pixivUseCases,
+            downloadAndTaskUseCases = downloadUseCases,
+            settingsUseCases = settingsUseCases,
+            pluginHost = pluginHostLazy.value,
+            localPoolRepository = provider.localCollectionPoolRepository
+        )
 
         currentContext.findOrSetObject {
             CliRuntime(
@@ -114,6 +121,7 @@ class PtiloRootCommand(private val storage: () -> PtiloStorageProvider) : CliktC
 
 fun buildPtiloCli(storage: () -> PtiloStorageProvider = { JvmPtiloStorageProvider() }): CliktCommand = PtiloRootCommand(storage).subcommands(
     PresetCommand().subcommands(PresetListCommand(), PresetCollectCommand(), PresetRankCommand()),
+    PoolCommand().subcommands(PoolListCommand(), PoolCreateCommand(), PoolDeleteCommand(), PoolCollectCommand(), PoolQueryCommand()),
     AuthCommand().subcommands(AuthStatusCommand(), AuthLoginCommand(), AuthListCommand(), AuthSwitchCommand(), AuthRemoveCommand(), AuthCopyTokenCommand()),
     FeedCommand().subcommands(
         FeedHomeCommand(),

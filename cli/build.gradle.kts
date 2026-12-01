@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":infrastructure:storage"))
     implementation(project(":infrastructure:sync"))
     implementation(project(":infrastructure:pixiv-network"))
+    implementation(project(":infrastructure:booru-network"))
     implementation(project(":plugins:ptilo-host"))
     implementation(project(":mcp"))
 

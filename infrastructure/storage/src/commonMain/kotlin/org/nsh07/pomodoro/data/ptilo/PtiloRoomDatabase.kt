@@ -329,9 +329,14 @@ interface PtiloRoomDao {
         PtiloFeedProgressTombstoneEntity::class,
         BookmarkMirrorEntity::class,
         BookmarkMirrorTagEntity::class,
-        BookmarkMirrorStateEntity::class
+        BookmarkMirrorStateEntity::class,
+        LocalCollectionPoolEntity::class,
+        LocalCollectedArtworkEntity::class,
+        LocalCollectedArtworkTagEntity::class,
+        LocalPoolArtworkLinkEntity::class,
+        LocalArtworkSnapshotEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class PtiloRoomDatabase : RoomDatabase() {
@@ -339,6 +344,7 @@ abstract class PtiloRoomDatabase : RoomDatabase() {
     abstract fun feedProgressDao(): PtiloFeedProgressDao
     abstract fun multiSourceKeepDao(): PtiloMultiSourceKeepDao
     abstract fun booruDownloadDao(): PtiloBooruDownloadDao
+    abstract fun localCollectionPoolDao(): PtiloLocalCollectionPoolDao
 }
 
 class RoomPtiloStorageProvider(
@@ -352,6 +358,10 @@ class RoomPtiloStorageProvider(
     override val bookmarkMirrorRepository: org.ptilo.core.domain.mirror.BookmarkMirrorRepository = RoomBookmarkMirrorRepository(db)
 
     override val presetCollectionRepository: org.ptilo.core.domain.PresetCollectionRepository = RoomPresetCollectionRepository(db)
+
+    override val localCollectionPoolRepository: org.ptilo.core.domain.source.LocalCollectionPoolRepository by lazy {
+        RoomLocalCollectionPoolRepository(db)
+    }
 
     override val recommendationHistoryRepository = org.ptilo.infrastructure.storage.SqlRecommendationHistoryRepository(
         RoomRecommendationHistoryStore(db)

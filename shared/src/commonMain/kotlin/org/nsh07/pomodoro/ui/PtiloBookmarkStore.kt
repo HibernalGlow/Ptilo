@@ -71,7 +71,7 @@ object PtiloBookmarkStore {
         activeAccountId = accountId
         loadedAccountId = null
         _pendingSeeds.value = emptyMap()
-        _overrides.value = emptyMap()
+        _overrides.value = _overrides.value.filterKeys { it < 0L }
         if (accountId == null) return
         val repository = bookmarkRepository() ?: return
         scope.launch {
@@ -101,7 +101,25 @@ object PtiloBookmarkStore {
     }
 
     fun isBookmarked(illust: IllustSummaryDto): Boolean =
-        _overrides.value[illust.id] ?: illust.isBookmarked
+        if (illust.id < 0L) {
+            _overrides.value[illust.id]
+                ?: org.nsh07.pomodoro.ui.source.PtiloLocalSourceBookmarkStore.isBookmarkedByPresentationId(illust.id)
+        } else {
+            _overrides.value[illust.id] ?: illust.isBookmarked
+        }
+
+    internal fun setLocalPresentationState(presentationId: Long, bookmarked: Boolean) {
+        if (presentationId >= 0L) return
+        _overrides.update { current ->
+            if (bookmarked) current + (presentationId to true) else current - presentationId
+        }
+    }
+
+    internal fun replaceAllLocalPresentationStates(localStates: Map<Long, Boolean>) {
+        _overrides.update { current ->
+            current.filterKeys { it >= 0L } + localStates.filterKeys { it < 0L }
+        }
+    }
 
     /**
      * 记录详情页等入口拿到的服务端权威收藏态。用于修正本地旧快照里的过期值。
@@ -144,6 +162,14 @@ object PtiloBookmarkStore {
         onRequireAuth: (() -> Unit)? = null,
         onRollback: (() -> Unit)? = null
     ) {
+        if (illust.id < 0L) {
+            org.nsh07.pomodoro.ui.source.PtiloLocalSourceBookmarkStore.toggleByPresentationId(
+                presentationId = illust.id,
+                fallbackIllust = illust,
+                onMessage = onMessage
+            )
+            return
+        }
         val accountId = currentAccountId()
         val previousOverride = _overrides.value[illust.id]
         val target = !(_overrides.value[illust.id] ?: illust.isBookmarked)

@@ -152,16 +152,24 @@ internal fun DetailInspectorHost(
         onOpenViewer = { pages, initialIdx -> onOpenViewer(summary, pages, initialIdx) },
         onTagClick = onTagClick,
         onBookmark = {
-            val target = !PtiloBookmarkStore.isBookmarked(summary)
-            onBookmarkUpdated(summary.copy(isBookmarked = target))
-            PtiloBookmarkStore.toggle(
-                illust = summary,
-                onMessage = onMessage,
-                onRequireAuth = onRequireAuth,
-                onRollback = {
-                    onBookmarkUpdated(summary.copy(isBookmarked = !target))
-                }
-            )
+            if (!resolvedItem.isPixiv) {
+                val nextSaved = org.nsh07.pomodoro.ui.source.PtiloLocalSourceBookmarkStore.toggle(
+                    item = resolvedItem,
+                    onMessage = onMessage
+                )
+                onBookmarkUpdated(summary.copy(isBookmarked = nextSaved))
+            } else {
+                val target = !PtiloBookmarkStore.isBookmarked(summary)
+                onBookmarkUpdated(summary.copy(isBookmarked = target))
+                PtiloBookmarkStore.toggle(
+                    illust = summary,
+                    onMessage = onMessage,
+                    onRequireAuth = onRequireAuth,
+                    onRollback = {
+                        onBookmarkUpdated(summary.copy(isBookmarked = !target))
+                    }
+                )
+            }
         },
         onDownload = {
             if (onDownloadArtwork != null) onDownloadArtwork(resolvedItem)
