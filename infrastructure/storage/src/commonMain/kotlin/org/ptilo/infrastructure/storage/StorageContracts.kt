@@ -28,6 +28,7 @@ interface PtiloStorageProvider {
     val bookmarkStateRepository: BookmarkStateRepository
     val recommendationHistoryRepository: org.ptilo.core.domain.RecommendationHistoryRepository
     val presetCollectionRepository: org.ptilo.core.domain.PresetCollectionRepository
+    val localCollectionPoolRepository: org.ptilo.core.domain.source.LocalCollectionPoolRepository
     val statisticsRepository: StatisticsRepository
     val feedProgressRepository: org.ptilo.core.domain.FeedProgressRepository
     val bookmarkMirrorRepository: org.ptilo.core.domain.mirror.BookmarkMirrorRepository

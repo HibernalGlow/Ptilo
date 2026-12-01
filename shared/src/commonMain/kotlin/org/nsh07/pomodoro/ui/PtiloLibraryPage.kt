@@ -67,6 +67,7 @@ import tomato.shared.generated.resources.restore
 
 enum class LibrarySubTab(val label: String) {
     BOOKMARKS("我的收藏"),
+    LOCAL_SOURCES("站点收藏"),
     KEEP("留存"),
     WATCH_LATER("稍后再看"),
     HISTORY("浏览历史"),
@@ -75,6 +76,7 @@ enum class LibrarySubTab(val label: String) {
 
 fun librarySubTabIcon(tab: LibrarySubTab): DrawableResource = when (tab) {
     LibrarySubTab.BOOKMARKS -> Res.drawable.bookmark
+    LibrarySubTab.LOCAL_SOURCES -> Res.drawable.favorite
     LibrarySubTab.KEEP -> Res.drawable.archive_filled
     LibrarySubTab.WATCH_LATER -> Res.drawable.clocks
     LibrarySubTab.HISTORY -> Res.drawable.restore
@@ -110,7 +112,10 @@ fun PtiloLibraryPage(
     onOpenPersonalProfile: () -> Unit = {},
     onOpenFollowingUsers: () -> Unit = {},
     onSelectIllust: (IllustSummaryDto) -> Unit,
-    onQuickDownload: (IllustSummaryDto) -> Unit
+    onQuickDownload: (IllustSummaryDto) -> Unit,
+    selectedArtworkKey: org.ptilo.core.contracts.MediaKey? = null,
+    onSelectArtwork: ((org.nsh07.pomodoro.ui.source.PtiloArtworkItem) -> Unit)? = null,
+    onQuickDownloadArtwork: ((org.nsh07.pomodoro.ui.source.PtiloArtworkItem) -> Unit)? = null
 ) {
     val motion = motionScheme
     val accountRepository: AccountRepository = koinInject()
@@ -118,6 +123,7 @@ fun PtiloLibraryPage(
     val effectiveAccountId = accountId ?: (accountRepository.getActiveAccount()?.userId ?: 0L)
     val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
     val keepIds by PtiloKeepStore.keptIds.collectAsState()
+    val localSourceBookmarks by org.nsh07.pomodoro.ui.source.PtiloLocalSourceBookmarkStore.bookmarks.collectAsState()
     val isPhone = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp
@@ -168,6 +174,7 @@ fun PtiloLibraryPage(
     val countOf: (LibrarySubTab) -> Int = { tab ->
         when (tab) {
             LibrarySubTab.BOOKMARKS -> bookmarkItems.size
+            LibrarySubTab.LOCAL_SOURCES -> localSourceBookmarks.size
             LibrarySubTab.KEEP -> keepIds.size
             LibrarySubTab.WATCH_LATER -> watchLaterItems.size
             LibrarySubTab.HISTORY -> historyItems.size
@@ -175,7 +182,7 @@ fun PtiloLibraryPage(
         }
     }
 
-    val hasLibraryFeedItems = mirrorActive || bookmarkItems.isNotEmpty() || historyItems.isNotEmpty() || watchLaterItems.isNotEmpty() || novelSnapshot.items.isNotEmpty()
+    val hasLibraryFeedItems = mirrorActive || bookmarkItems.isNotEmpty() || localSourceBookmarks.isNotEmpty() || historyItems.isNotEmpty() || watchLaterItems.isNotEmpty() || novelSnapshot.items.isNotEmpty()
     val actionSize = if (isPhone) 36.dp else 44.dp
     val showSwitchToMirrorChip = subTab == LibrarySubTab.BOOKMARKS && isLoggedIn && effectiveAccountId > 0L &&
         settings.shaftNative.bookmarkMirrorEnabled && !useBookmarkMirror
@@ -308,7 +315,7 @@ fun PtiloLibraryPage(
                 if (layoutDestination != null && lens != PtiloMediaLens.NOVELS) {
                     PtiloFeedLayoutSwitch(layoutDestination, settings, size = actionSize)
                 }
-                if (novelNavigation != null && subTab != LibrarySubTab.WATCH_LATER && subTab != LibrarySubTab.KEEP) {
+                if (novelNavigation != null && subTab != LibrarySubTab.WATCH_LATER && subTab != LibrarySubTab.KEEP && subTab != LibrarySubTab.LOCAL_SOURCES) {
                     PtiloMediaLensMenuButton(
                         selected = lens,
                         onSelect = selectLens,
@@ -437,6 +444,20 @@ fun PtiloLibraryPage(
         ) { currentTab ->
             val currentItems = if (currentTab == LibrarySubTab.BOOKMARKS) bookmarkItems else historyItems
             when {
+                currentTab == LibrarySubTab.LOCAL_SOURCES -> {
+                    org.nsh07.pomodoro.ui.source.PtiloLocalSourceBookmarksSection(
+                        settings = settings,
+                        selectedId = selectedId,
+                        selectedArtworkKey = selectedArtworkKey,
+                        bottomPadding = bottomPadding,
+                        minCardWidth = gridMinDp,
+                        spacing = spacing,
+                        onSelectIllust = onSelectIllust,
+                        onSelectArtwork = onSelectArtwork,
+                        onQuickDownload = onQuickDownload,
+                        onQuickDownloadArtwork = onQuickDownloadArtwork
+                    )
+                }
                 currentTab == LibrarySubTab.KEEP -> {
                     PtiloKeepPage(
                         selectedId = selectedId,
@@ -689,6 +710,7 @@ private fun PtiloLibraryTopBarDesktopPreview() {
                     label = { tab ->
                         when (tab) {
                             LibrarySubTab.BOOKMARKS -> "我的收藏 (30)"
+                            LibrarySubTab.LOCAL_SOURCES -> "站点收藏 (12)"
                             LibrarySubTab.HISTORY -> "浏览历史 (60)"
                             LibrarySubTab.KEEP -> "留存"
                             LibrarySubTab.WATCH_LATER -> "稍后再看"

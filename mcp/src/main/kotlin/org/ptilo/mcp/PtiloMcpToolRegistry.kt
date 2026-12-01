@@ -7,10 +7,17 @@ import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.application.SettingsUseCases
 import org.ptilo.core.application.pixivPublicationDay
 import org.ptilo.core.application.searchIllustrationsV3
+import org.ptilo.core.contracts.ErrorCode
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.PagedResult
 import org.ptilo.core.contracts.PtiloResponse
 import org.ptilo.core.domain.*
+import org.ptilo.core.domain.source.ArtworkMediaFilter
+import org.ptilo.core.domain.source.LocalCollectionPool
+import org.ptilo.core.domain.source.LocalCollectionPoolRepository
+import org.ptilo.core.domain.source.LocalPoolArtworkRecord
+import org.ptilo.core.domain.source.LocalPoolQueryCompiler
+import org.ptilo.core.domain.source.LocalPoolSort
 import org.ptilo.plugins.api.PluginMcpToolResult
 import org.ptilo.plugins.host.PtiloPluginHost
 
@@ -29,7 +36,8 @@ class PtiloMcpToolRegistry(
     val pixivUseCases: PixivUseCases,
     val downloadAndTaskUseCases: DownloadAndTaskUseCases,
     val settingsUseCases: SettingsUseCases,
-    val pluginHost: PtiloPluginHost? = null
+    val pluginHost: PtiloPluginHost? = null,
+    val localPoolRepository: LocalCollectionPoolRepository? = null
 ) {
     fun listBuiltInToolSpecs(): List<McpToolSpec> = listOf(
         McpToolSpec("auth_status", "ptilo auth status", "查看当前 Pixiv 登录状态与已保存账号数"),
@@ -42,6 +50,26 @@ class PtiloMcpToolRegistry(
             "preset_rank",
             "ptilo preset rank --preset <id> [--type all|illust_and_ugoira|illust|ugoira|manga] [--filter-keyword <word>] [--ai ...] [--r18 ...] [--ratio ...] [--resolution ...] [--min-bookmarks N] [--hide-bookmarked]",
             "查询本地热度榜并在已有采集结果上进行临时二次筛选（不修改预设）"
+        ),
+        McpToolSpec(
+            "list_local_pools",
+            "ptilo pool list [--source <source_id>]",
+            "列出所有跨图源按需本地采集池及其状态、水位与已采集数量"
+        ),
+        McpToolSpec(
+            "create_local_pool",
+            "ptilo pool create --source <source_id> --query <seed_tags> [--name <name>] [--max-pages N] [--max-artworks N]",
+            "创建跨图源按需本地标签采集池（不依赖 Pixiv 登录态）"
+        ),
+        McpToolSpec(
+            "collect_local_pool",
+            "ptilo pool collect --pool <pool_id> [--mode incremental|backfill|snapshot]",
+            "对指定本地采集池执行增量追新、历史游标回溯或热度快照刷新"
+        ),
+        McpToolSpec(
+            "query_local_pool",
+            "ptilo pool query <expression> [--pool <pool_id>] [--source <source_id>] [--sort latest|score|growth|favorites] [--dedupe-md5] [--limit N]",
+            "在本地倒排标签库中执行任意多 Tag AND/OR/-NOT 组合检索与近期高分/热度增长排行"
         ),
         McpToolSpec("search_novels", "ptilo search novels", "按关键词与排序搜索 Pixiv 小说"),
         McpToolSpec("get_illustration", "ptilo illustration info", "获取指定插画的详细元数据"),
@@ -68,6 +96,41 @@ class PtiloMcpToolRegistry(
         McpToolSpec("remove_keep", "ptilo keep remove <artwork_id>", "将指定作品从本地留存移除"),
         McpToolSpec("check_keep", "ptilo keep status <artwork_id>", "查询指定作品的本地留存状态")
     )
+
+    suspend fun listLocalPools(sourceId: String? = null): PtiloResponse<List<LocalCollectionPool>> {
+        val repo = localPoolRepository
+            ?: return PtiloResponse.failure(ErrorCode.INVALID_ARGUMENT, "当前会话未接入本地采集池存储")
+        return PtiloResponse.success(repo.listPools(sourceId))
+    }
+
+    suspend fun queryLocalPool(
+        rawQuery: String = "",
+        poolId: String? = null,
+        sourceIds: Set<String> = emptySet(),
+        mediaFilter: ArtworkMediaFilter = ArtworkMediaFilter.ALL,
+        minScore: Int? = null,
+        sort: LocalPoolSort = LocalPoolSort.LATEST,
+        deduplicateByMd5: Boolean = false,
+        growthWindowMs: Long = 7L * 86_400_000L,
+        limit: Int = 50,
+        offset: Int = 0
+    ): PtiloResponse<List<LocalPoolArtworkRecord>> {
+        val repo = localPoolRepository
+            ?: return PtiloResponse.failure(ErrorCode.INVALID_ARGUMENT, "当前会话未接入本地采集池存储")
+        val compiled = LocalPoolQueryCompiler.compile(
+            rawQuery = rawQuery,
+            poolId = poolId,
+            sourceIds = sourceIds,
+            mediaFilter = mediaFilter,
+            minScore = minScore,
+            deduplicateByMd5 = deduplicateByMd5,
+            sort = sort,
+            growthWindowMs = growthWindowMs,
+            limit = limit,
+            offset = offset
+        )
+        return PtiloResponse.success(repo.queryArtworks(compiled))
+    }
 
     suspend fun searchIllustrations(
         query: String,
