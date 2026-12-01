@@ -6,6 +6,7 @@ version: '3'
 #
 # dev 正常退出（Cmd+Q / 关窗）才同步；打包或运行失败则不同步，
 # 免得空壳产物覆盖掉 /Applications 里能用的副本。
+# 同步前旧版会留作 "<名字> Previous.app"（只留一份）。
 # 注：打包/运行请在真实终端里跑；本机沙箱里 jpackage 可能调 sandbox-exec 被挡。
 
 vars:
