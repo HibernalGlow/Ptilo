@@ -33,27 +33,35 @@ import org.nsh07.pomodoro.ui.workspace.PtiloWorkspaceFloatingStage
 import org.nsh07.pomodoro.ui.workspace.SpecialPanelKind
 import org.nsh07.pomodoro.ui.workspace.WorkspaceManager
 import org.nsh07.pomodoro.ui.workspace.WorkspaceWindowMode
+import org.ptilo.core.domain.FloatingStageStyle
+import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.PtiloSettings
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.query_stats
 
-@Preview(name = "Floating Stage · 360dp Compact · Light", widthDp = 360, heightDp = 640)
+@Preview(name = "Floating Stage · 360dp Compact · Floating", widthDp = 360, heightDp = 640)
 @Composable
 private fun WorkspaceFloatingStageCompactLightPreview() {
-    WorkspaceFloatingStagePreviewHarness(dark = false, isPhone = true)
+    WorkspaceFloatingStagePreviewHarness(dark = false, isPhone = true, style = FloatingStageStyle.FLOATING)
 }
 
-@Preview(name = "Floating Stage · 360dp Compact · Dark", widthDp = 360, heightDp = 640)
+@Preview(name = "Floating Stage · 360dp Compact · Fused Dark", widthDp = 360, heightDp = 640)
 @Composable
 private fun WorkspaceFloatingStageCompactDarkPreview() {
-    WorkspaceFloatingStagePreviewHarness(dark = true, isPhone = true)
+    WorkspaceFloatingStagePreviewHarness(dark = true, isPhone = true, style = FloatingStageStyle.FUSED)
 }
 
-@Preview(name = "Floating Stage · 840dp Tablet · Light", widthDp = 840, heightDp = 620)
+@Preview(name = "Floating Stage · 840dp Tablet · Left Floating", widthDp = 840, heightDp = 620)
 @Composable
 private fun WorkspaceFloatingStageTabletLightPreview() {
-    WorkspaceFloatingStagePreviewHarness(dark = false, isPhone = false)
+    WorkspaceFloatingStagePreviewHarness(dark = false, isPhone = false, style = FloatingStageStyle.FLOATING)
+}
+
+@Preview(name = "Floating Stage · 840dp Tablet · Left Fused Dark", widthDp = 840, heightDp = 620)
+@Composable
+private fun WorkspaceFloatingStageTabletFusedDarkPreview() {
+    WorkspaceFloatingStagePreviewHarness(dark = true, isPhone = false, style = FloatingStageStyle.FUSED)
 }
 
 @Preview(name = "Context Bottom Bar · Search & Local Ranking", widthDp = 360, heightDp = 260)
@@ -116,7 +124,8 @@ private fun WorkspaceContextBottomBarPreview() {
 @Composable
 private fun WorkspaceFloatingStagePreviewHarness(
     dark: Boolean,
-    isPhone: Boolean
+    isPhone: Boolean,
+    style: FloatingStageStyle = FloatingStageStyle.FLOATING
 ) {
     val manager = remember {
         WorkspaceManager().apply {
@@ -126,6 +135,9 @@ private fun WorkspaceFloatingStagePreviewHarness(
             setWindowMode(WorkspaceWindowMode.FLOATING)
         }
     }
+    val previewSettings = remember(style) {
+        PtiloSettings(navigation = NavigationSettings(floatingStageStyle = style))
+    }
     CompositionLocalProvider(
         LocalInspectionMode provides true,
         LocalWorkspaceWindowMode provides manager.windowMode,
@@ -134,7 +146,7 @@ private fun WorkspaceFloatingStagePreviewHarness(
         TomatoTheme(darkTheme = dark, dynamicColor = false) {
             PtiloWorkspaceFloatingStage(
                 manager = manager,
-                settings = PtiloSettings(),
+                settings = previewSettings,
                 isPhone = isPhone
             ) {
                 Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {

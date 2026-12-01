@@ -41,6 +41,9 @@ fun PtiloSpecialPanelBubbleActions(
 ) {
     val inBubble = onMinimizeBubble != null || onCloseBubble != null
     if (!inBubble && onPopOutToBubble == null) return
+    if (inBubble && windowMode == WorkspaceWindowMode.FLOATING && LocalFloatingStageHostsWindowActions.current) {
+        return
+    }
 
     Row(
         modifier = modifier,

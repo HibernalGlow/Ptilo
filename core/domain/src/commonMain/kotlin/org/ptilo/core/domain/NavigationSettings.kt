@@ -53,6 +53,7 @@ data class NavigationSettings(
     val specialBubbleSingleInstance: Boolean = true,
     val tagSearchInBubble: Boolean = true,
     val tagBubbleWindowMode: TagBubbleWindowMode = TagBubbleWindowMode.FLOATING,
+    val floatingStageStyle: FloatingStageStyle = FloatingStageStyle.FLOATING,
     // 1. 独立应用内通知系统（不依赖脉搏中枢或底栏，关闭任何中枢时仍独立工作）
     val inAppNotificationsEnabled: Boolean = true,
     val inAppNotifyResumeProgress: Boolean = true,

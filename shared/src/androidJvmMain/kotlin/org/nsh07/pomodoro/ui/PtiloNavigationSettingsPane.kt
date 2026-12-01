@@ -61,6 +61,7 @@ import org.ptilo.core.domain.DockLabelMode
 import org.ptilo.core.domain.DockPlatform
 import org.ptilo.core.domain.DockProfile
 import org.ptilo.core.domain.DockStyle
+import org.ptilo.core.domain.FloatingStageStyle
 import org.ptilo.core.domain.GlobalHubAnchor
 import org.ptilo.core.domain.GlobalHubMenuLayout
 import org.ptilo.core.domain.MobileBubblePlacement
@@ -654,6 +655,42 @@ private fun SpecialBubblesPage(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        item(key = "floating-stage-style") {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "悬浮台气泡条形态",
+                            style = typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.primary
+                        )
+                        Text(
+                            "桌面与平板端统一停靠在窗口左侧，并将收起、全屏与关闭收拢到侧栏；悬浮式为独立胶囊，融合式直接内嵌进窗口边缘",
+                            style = typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                    }
+                    PtiloConnectedTabGroup(
+                        items = FloatingStageStyle.entries,
+                        selectedItem = nav.floatingStageStyle,
+                        label = { it.displayName },
+                        onSelect = { style -> onUpdateSettings(settings.copy(navigation = nav.copy(floatingStageStyle = style))) },
+                        fillWidth = true,
+                        wrapWhenNarrow = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

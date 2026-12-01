@@ -94,7 +94,9 @@ internal fun ArtistWorkspaceDock(
             if (multiSelectMode) {
                 ArtistWorkspaceDockIcon(Res.drawable.clear, "退出多选", onExitSelection)
             } else {
-                if (onToggleFloating != null) {
+                val stageHostsWindowActions =
+                    windowMode == WorkspaceWindowMode.FLOATING && LocalFloatingStageHostsWindowActions.current
+                if (onToggleFloating != null && !stageHostsWindowActions) {
                     val isFloating = windowMode == WorkspaceWindowMode.FLOATING
                     ArtistWorkspaceDockIcon(
                         icon = if (isFloating) Res.drawable.detail_dock_center else Res.drawable.detail_dock_bottom,
@@ -104,7 +106,9 @@ internal fun ArtistWorkspaceDock(
                     )
                 }
                 ArtistWorkspaceDockIcon(Res.drawable.add, "同画师新开独立工作区", onOpenAnother)
-                ArtistWorkspaceDockIcon(Res.drawable.clear, "关闭当前工作区", onDismiss, destructive = true)
+                if (!stageHostsWindowActions) {
+                    ArtistWorkspaceDockIcon(Res.drawable.clear, "关闭当前工作区", onDismiss, destructive = true)
+                }
             }
             if (windowMode != WorkspaceWindowMode.FLOATING) {
                 workspaceBubbles()
