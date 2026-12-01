@@ -64,6 +64,7 @@ import org.ptilo.core.domain.SyncProviderType
 import org.ptilo.core.domain.TagBubbleWindowMode
 import org.ptilo.core.domain.ThemePaletteStyle
 import org.ptilo.core.domain.ThemePreset
+import org.ptilo.core.domain.TranslateDisplayStyle
 import org.ptilo.core.domain.TranslateEngineType
 import org.ptilo.core.domain.TranslationSettings
 import org.ptilo.core.domain.download.OverwritePolicy
@@ -522,6 +523,8 @@ object ShaftSettingsCompat {
                 translateEngine = extObj["translateEngine"]?.jsonPrimitive?.content
                     ?.let { name -> TranslateEngineType.entries.find { it.name == name } } ?: TranslateEngineType.GOOGLE_WEB,
                 translateTargetLang = extObj["translateTargetLang"]?.jsonPrimitive?.content ?: "zh-CN",
+                translateDisplayStyle = extObj["translateDisplayStyle"]?.jsonPrimitive?.content
+                    ?.let { name -> TranslateDisplayStyle.entries.find { it.name == name } } ?: TranslateDisplayStyle.REPLACE,
             ),
             shaftNative = ShaftNativeSettings(
                 aiTranslatePrompt = sanitized["aiTranslatePrompt"]?.jsonPrimitive?.content.orEmpty(),
@@ -954,6 +957,7 @@ object ShaftSettingsCompat {
                     put("hideSearchObstruction", settings.hideSearchObstruction)
                     put("translateEngine", settings.translateEngine.name)
                     put("translateTargetLang", settings.translateTargetLang)
+                    put("translateDisplayStyle", settings.translateDisplayStyle.name)
                     put("pinnedAuthors", json.encodeToJsonElement(ListSerializer(PinnedAuthor.serializer()), settings.pinnedAuthors.take(60)))
                     put("searchHistory", buildJsonArray { settings.searchHistory.take(24).forEach { add(JsonPrimitive(it)) } })
                     put("pinnedSearches", buildJsonArray { settings.pinnedSearches.take(16).forEach { add(JsonPrimitive(it)) } })

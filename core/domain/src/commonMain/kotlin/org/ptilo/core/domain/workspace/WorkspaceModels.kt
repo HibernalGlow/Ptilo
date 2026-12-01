@@ -236,7 +236,7 @@ object WorkspacePresets {
                 FeatureId.BOORU_POOLS
             ),
             navigation = WorkspaceNavigationConfig(
-                visibleTabNames = listOf("DISCOVER", "FOLLOWING", "SEARCH", "LIBRARY", "DOWNLOADS", "SETTINGS"),
+                visibleTabNames = emptyList(),
                 homeTabName = "DISCOVER"
             ),
             preferences = WorkspacePreferences(
