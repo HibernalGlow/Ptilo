@@ -30,13 +30,18 @@ import org.nsh07.pomodoro.ui.widgets.PtiloWidgetGrid
 import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive
 import org.nsh07.pomodoro.ui.widgets.defaultWidgetColumnsForTier
 import org.nsh07.pomodoro.ui.widgets.resolveWidgetBoard
+import org.nsh07.pomodoro.ui.workspace.LocalFloatingStageHostsWindowActions
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceWindowMode
 import org.nsh07.pomodoro.ui.workspace.PtiloKeepAliveTabSlot
 import org.nsh07.pomodoro.ui.workspace.PtiloSpecialPanelBubbleActions
 import org.nsh07.pomodoro.ui.workspace.PtiloWorkspaceContextBottomBar
+import org.nsh07.pomodoro.ui.workspace.WorkspaceWindowMode
 import androidx.compose.ui.zIndex
 import org.koin.compose.koinInject
 import org.ptilo.core.application.PixivUseCases
 import org.nsh07.pomodoro.ui.source.SHARED_UNIFIED_SOURCE_ID
+import org.nsh07.pomodoro.ui.source.SearchProviderVisibilityDialog
+import org.nsh07.pomodoro.ui.source.rememberResolvedSearchProviderScope
 import org.nsh07.pomodoro.ui.source.SharedMultiSourceSearchAdapter
 import org.nsh07.pomodoro.ui.source.SharedSearchMultiSourceOverlays
 import org.nsh07.pomodoro.ui.source.SharedSearchSourceScopeStrip
@@ -128,9 +133,9 @@ internal fun SearchPage(
     onClearArtistFilters: () -> Unit = {},
     onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
     onSearchFavoriteTags: ((String) -> Unit)? = null,
-    sessionSourceId: String = SourceIds.PIXIV,
+    sessionSourceId: String = SourceIds.PIXIV, mediaFilter: org.ptilo.core.domain.source.ArtworkMediaFilter = org.ptilo.core.domain.source.ArtworkMediaFilter.ALL,
     searchWarnings: List<String> = emptyList(),
-    onSelectSessionSource: ((String) -> Unit)? = null,
+    onSelectSessionSource: ((String) -> Unit)? = null, onSelectMediaFilter: ((org.ptilo.core.domain.source.ArtworkMediaFilter) -> Unit)? = null,
     artworkItems: List<org.nsh07.pomodoro.ui.source.PtiloArtworkItem> = emptyList(),
     selectedArtworkKey: org.ptilo.core.contracts.MediaKey? = null,
     onSelectArtwork: ((org.nsh07.pomodoro.ui.source.PtiloArtworkItem) -> Unit)? = null,
@@ -172,6 +177,8 @@ internal fun SearchPage(
     }.getOrNull()
     var showTagWorkspaceDialog by remember { mutableStateOf(false) }
     var showSubscriptionDialog by remember { mutableStateOf(false) }
+    var showProviderVisibilityDialog by remember { mutableStateOf(false) }
+    var showLocalPoolsDialog by remember { mutableStateOf(false) }
     val activeSourceForAutocomplete by rememberUpdatedState(sessionSourceId)
     val settingsForAutocomplete by rememberUpdatedState(settings)
     val autocompleteState = rememberPtiloSearchAutocompleteState(
@@ -310,20 +317,15 @@ internal fun SearchPage(
     // 顶部两个大 Tab：「搜索」在线检索与小组件看板 / 「本地」离线热度采集榜单（搜索气泡中隐藏本地入口）
     var isLocalTabState by rememberSaveable { mutableStateOf(false) }
     val isLocalTab = allowLocalTab && isLocalTabState
-    val activeWorkspace = remember(settings.ptiloExtensions.workspaces) {
-        settings.ptiloExtensions.workspaces.activeWorkspace()
-    }
-    val workspaceBoundIds = remember(activeWorkspace) { activeWorkspace.enabledInstanceIds().toSet() }
-    val workspaceHasPixiv = remember(workspaceBoundIds) {
-        workspaceBoundIds.isEmpty() || SourceIds.PIXIV in workspaceBoundIds
-    }
-    val includeAllEnabledBooru = activeWorkspace.id == org.ptilo.core.domain.workspace.WorkspacePresets.ID_BOORUFLOW ||
-        activeWorkspace.id == org.ptilo.core.domain.workspace.WorkspacePresets.ID_UNIFIED
-    val enabledBooruSites = remember(settings.ptiloExtensions.booru, workspaceBoundIds, includeAllEnabledBooru) {
-        settings.ptiloExtensions.booru.enabledSites().filter { site ->
-            includeAllEnabledBooru || workspaceBoundIds.isEmpty() || site.id in workspaceBoundIds
-        }
-    }
+    val providerScope = rememberResolvedSearchProviderScope(settings = settings, query = query)
+    val activeWorkspace = providerScope.activeWorkspace
+    val allEnabledBooruSites = providerScope.allEnabledBooruSites
+    val visibilityOverrideCount = providerScope.visibilityOverrideCount
+    val workspaceHasPixiv = providerScope.workspaceHasPixiv
+    val enabledBooruSites = providerScope.enabledBooruSites
+    val hasAnyVisibleSearchEntry = providerScope.hasAnyVisibleSearchEntry
+    val visibleHistoryProviderIds = providerScope.visibleHistoryProviderIds
+    val scopedHistoryEntries = providerScope.scopedHistoryEntries
     val workspaceStateStore = LocalPtiloWorkspaceStateStore.current
     var localFallbackSourceId by remember(activeWorkspace.id) { mutableStateOf(sessionSourceId) }
     val activeSourceId = if (onSelectSessionSource != null) sessionSourceId else localFallbackSourceId
@@ -357,8 +359,10 @@ internal fun SearchPage(
     }
     val isExternalSource = activeSourceId != SourceIds.PIXIV
     // 仅在搜索气泡态（存在收起/关闭/气泡槽）下渲染悬浮底栏；
-    // 常规搜索结果流不再在主底栏上方叠加额外的「返回 + 打开回顾」悬浮胶囊。
-    val showBottomBar = !isLocalTab && (
+    // 在悬浮台下窗口操作已统一收拢到气泡侧栏/顶栏，不再重复占底栏高度。
+    val stageHostsWindowActions =
+        LocalWorkspaceWindowMode.current == WorkspaceWindowMode.FLOATING && LocalFloatingStageHostsWindowActions.current
+    val showBottomBar = !isLocalTab && !stageHostsWindowActions && (
         onMinimizeBubble != null ||
             onCloseBubble != null ||
             bottomBarBubbleSlot != null
@@ -404,6 +408,7 @@ internal fun SearchPage(
         searchOptions, isPremium, autocompleteState, windowTier,
         settings.searchPresets, presetCollection?.active?.id, presetCollection?.summaries,
         presetsWithUpdates, checkingPresets, settings.pinnedSearches, settings.searchHistory,
+        scopedHistoryEntries, activeSourceId, visibilityOverrideCount,
         trendingTags, favoriteTags, selectedId, presetCollection?.accountId,
         navigation?.accountId, navigation?.pixiv, resolvedPixivUseCases, smartRouter
     ) {
@@ -473,9 +478,23 @@ internal fun SearchPage(
             hasActiveResults = hasActiveOnlineResults,
             pinnedSearches = settings.pinnedSearches,
             searchHistory = settings.searchHistory,
-            onTogglePinQuery = onTogglePinQuery,
+            onTogglePinQuery = { q ->
+                actualUpdateSettings(settings.copy(search = settings.search.togglePinnedSearch(q, activeSourceId)))
+            },
             onRemoveHistoryItem = onRemoveSearchHistoryItem,
-            onClearSearchHistory = onClearSearchHistory,
+            onClearSearchHistory = {
+                actualUpdateSettings(settings.copy(search = settings.search.clearSearchHistory(visibleHistoryProviderIds)))
+            },
+            scopedHistoryEntries = scopedHistoryEntries,
+            activeSourceId = activeSourceId,
+            onTogglePinEntry = { entry ->
+                actualUpdateSettings(settings.copy(search = settings.search.togglePinnedSearch(entry.term, entry.providerId)))
+            },
+            onRemoveHistoryEntry = { entry ->
+                actualUpdateSettings(settings.copy(search = settings.search.removeSearchHistoryItem(entry.term, entry.providerId)))
+            },
+            onOpenVisibilitySettings = { showProviderVisibilityDialog = true },
+            visibilityOverrideCount = visibilityOverrideCount,
             trendingTags = trendingTags,
             favoriteTags = favoriteTags.values.toList(),
             officialTagCatalog = {
@@ -598,14 +617,19 @@ internal fun SearchPage(
                         }
                     }
 
-                    if (!isLocalTab && enabledBooruSites.isNotEmpty()) {
+                    if (!isLocalTab && (allEnabledBooruSites.isNotEmpty() || visibilityOverrideCount > 0 || onSelectMediaFilter != null)) {
                         SharedSearchSourceScopeStrip(
                             activeSourceId = activeSourceId,
                             workspaceHasPixiv = workspaceHasPixiv,
                             enabledBooruSites = enabledBooruSites,
                             onSelectSource = selectSource,
+                            visibilityOverrideCount = visibilityOverrideCount,
+                            onOpenVisibilitySettings = { showProviderVisibilityDialog = true },
+                            mediaFilter = mediaFilter,
+                            onSelectMediaFilter = onSelectMediaFilter,
                             onOpenTagWorkspace = { showTagWorkspaceDialog = true },
-                            onOpenSubscriptions = { showSubscriptionDialog = true }
+                            onOpenSubscriptions = { showSubscriptionDialog = true },
+                            onOpenLocalPools = { showLocalPoolsDialog = true }
                         )
                     }
 
@@ -732,7 +756,14 @@ internal fun SearchPage(
                     visible = !isLocalTab,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    if (!isExternalSource && (!showSearchResults || !hasActiveOnlineResults)) {
+                    if (!hasAnyVisibleSearchEntry) {
+                        ExpressiveEmptyCard(
+                            title = "已隐藏全部搜索入口",
+                            subtitle = "当前工作空间下没有可见的图源搜索入口，点击下方按钮调整图源显隐规则。",
+                            actionLabel = "调整图源显隐",
+                            onAction = { showProviderVisibilityDialog = true }
+                        )
+                    } else if (!isExternalSource && (!showSearchResults || !hasActiveOnlineResults)) {
                         // 小组件看板态：由 PtiloWidgetGrid 驱动
                         Column(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -941,6 +972,19 @@ internal fun SearchPage(
             searchWith(q)
         },
         onDismissTagWorkspace = { showTagWorkspaceDialog = false },
-        onDismissSubscriptions = { showSubscriptionDialog = false }
+        onDismissSubscriptions = { showSubscriptionDialog = false },
+        showLocalPools = showLocalPoolsDialog,
+        activeSourceId = activeSourceId,
+        onSelectArtwork = { item -> onSelectArtwork?.invoke(item) ?: onSelectIllust(item.toIllustSummaryDto()) },
+        onDismissLocalPools = { showLocalPoolsDialog = false }
     )
+
+    if (showProviderVisibilityDialog) {
+        SearchProviderVisibilityDialog(
+            settings = settings,
+            activeWorkspace = activeWorkspace,
+            onUpdateSettings = actualUpdateSettings,
+            onDismiss = { showProviderVisibilityDialog = false }
+        )
+    }
 }

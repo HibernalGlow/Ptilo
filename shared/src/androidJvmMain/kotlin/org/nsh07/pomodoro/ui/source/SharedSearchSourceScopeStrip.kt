@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.ui.source
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,13 +54,15 @@ internal fun SharedSourceSelectorDropdown(
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val hasAnySource = includePixiv || enabledBooruSites.isNotEmpty()
     val activeLabel = remember(activeSourceId, includePixiv, includeUnified, enabledBooruSites) {
-        when (activeSourceId) {
-            SourceIds.PIXIV -> "Pixiv"
-            SHARED_UNIFIED_SOURCE_ID -> "跨源统一"
+        if (!hasAnySource) {
+            "无可用图源"
+        } else when (activeSourceId) {
+            SourceIds.PIXIV -> if (includePixiv) "Pixiv" else enabledBooruSites.firstOrNull()?.displayName ?: "选择图源"
+            SHARED_UNIFIED_SOURCE_ID -> if (includeUnified && enabledBooruSites.isNotEmpty()) "跨源统一" else "选择图源"
             else -> enabledBooruSites.firstOrNull { it.id == activeSourceId }?.displayName
-                ?: enabledBooruSites.firstOrNull()?.displayName
-                ?: "选择图源"
+                ?: if (includePixiv) "Pixiv" else enabledBooruSites.firstOrNull()?.displayName ?: "选择图源"
         }
     }
 
@@ -152,7 +155,7 @@ internal fun SharedSourceSelectorDropdown(
 }
 
 /**
- * 共享搜索页内的紧凑工具行：单个列表下拉选择器切换图源 + 标签工作台 / 订阅快捷入口。
+ * 共享搜索页内的紧凑工具行：列表下拉选择器切换图源 + 媒体类型筛选（全部/图片/动图/视频）+ 标签工作台 / 订阅快捷入口。
  */
 @Composable
 internal fun SharedSearchSourceScopeStrip(
@@ -162,30 +165,86 @@ internal fun SharedSearchSourceScopeStrip(
     onSelectSource: (String) -> Unit,
     onOpenTagWorkspace: () -> Unit,
     onOpenSubscriptions: () -> Unit,
+    onOpenLocalPools: (() -> Unit)? = null,
+    visibilityOverrideCount: Int = 0,
+    onOpenVisibilitySettings: (() -> Unit)? = null,
+    mediaFilter: org.ptilo.core.domain.source.ArtworkMediaFilter = org.ptilo.core.domain.source.ArtworkMediaFilter.ALL,
+    onSelectMediaFilter: ((org.ptilo.core.domain.source.ArtworkMediaFilter) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        SharedSourceSelectorDropdown(
-            activeSourceId = activeSourceId,
-            includePixiv = workspaceHasPixiv,
-            includeUnified = enabledBooruSites.isNotEmpty(),
-            enabledBooruSites = enabledBooruSites,
-            onSelectSource = onSelectSource
-        )
-        AssistChip(
-            onClick = onOpenTagWorkspace,
-            label = { Text("标签工作台", maxLines = 1) },
-            shape = CircleShape
-        )
-        AssistChip(
-            onClick = onOpenSubscriptions,
-            label = { Text("关注与订阅", maxLines = 1) },
-            shape = CircleShape
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SharedSourceSelectorDropdown(
+                activeSourceId = activeSourceId,
+                includePixiv = workspaceHasPixiv,
+                includeUnified = enabledBooruSites.isNotEmpty(),
+                enabledBooruSites = enabledBooruSites,
+                onSelectSource = onSelectSource
+            )
+            if (onOpenLocalPools != null) {
+                AssistChip(
+                    onClick = onOpenLocalPools,
+                    label = { Text("本地采集池", maxLines = 1) },
+                    shape = CircleShape
+                )
+            }
+            if (onOpenVisibilitySettings != null) {
+                AssistChip(
+                    onClick = onOpenVisibilitySettings,
+                    label = {
+                        Text(
+                            text = if (visibilityOverrideCount > 0) "图源显隐 ($visibilityOverrideCount)" else "图源显隐",
+                            maxLines = 1
+                        )
+                    },
+                    shape = CircleShape
+                )
+            }
+            AssistChip(
+                onClick = onOpenTagWorkspace,
+                label = { Text("标签工作台", maxLines = 1) },
+                shape = CircleShape
+            )
+            AssistChip(
+                onClick = onOpenSubscriptions,
+                label = { Text("关注与订阅", maxLines = 1) },
+                shape = CircleShape
+            )
+        }
+        if (onSelectMediaFilter != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                org.ptilo.core.domain.source.ArtworkMediaFilter.entries.forEach { option ->
+                    androidx.compose.material3.FilterChip(
+                        selected = mediaFilter == option,
+                        onClick = { onSelectMediaFilter(option) },
+                        label = {
+                            Text(
+                                text = option.shortLabel,
+                                style = typography.labelMedium,
+                                maxLines = 1
+                            )
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier.height(32.dp)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -233,7 +292,11 @@ internal fun SharedSearchMultiSourceOverlays(
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
     onDismissTagWorkspace: () -> Unit,
-    onDismissSubscriptions: () -> Unit
+    onDismissSubscriptions: () -> Unit,
+    showLocalPools: Boolean = false,
+    activeSourceId: String = SourceIds.PIXIV,
+    onSelectArtwork: ((PtiloArtworkItem) -> Unit)? = null,
+    onDismissLocalPools: () -> Unit = {}
 ) {
     if (showTagWorkspace) {
         val loadedUnified = remember(artworkItems) {
@@ -284,6 +347,20 @@ internal fun SharedSearchMultiSourceOverlays(
                 onSearch(q)
             },
             onDismiss = onDismissSubscriptions
+        )
+    }
+
+    if (showLocalPools) {
+        SharedLocalCollectionPoolDialog(
+            settings = settings,
+            activeSourceId = activeSourceId,
+            currentQuery = query,
+            enabledBooruSites = enabledBooruSites,
+            onSelectArtwork = { item ->
+                onDismissLocalPools()
+                onSelectArtwork?.invoke(item)
+            },
+            onDismiss = onDismissLocalPools
         )
     }
 }

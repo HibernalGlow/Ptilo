@@ -58,4 +58,30 @@ class PtiloExpressiveSearchHistoryTest {
         assertEquals("tag-1", entries.first().term)
         assertEquals("tag-10", entries.last().term)
     }
+
+    @Test
+    fun filtersScopedEntriesByVisibleProvidersAndAttachesBadgesForMultiSource() {
+        val entries = buildScopedSearchHistoryEntries(
+            pinnedByProvider = mapOf(
+                org.ptilo.core.contracts.SourceIds.PIXIV to listOf("白面鸮"),
+                "booru.danbooru" to listOf("ptilopsis"),
+                "booru.yandere" to listOf("hidden_pin")
+            ),
+            historyByProvider = mapOf(
+                org.ptilo.core.contracts.SourceIds.PIXIV to listOf("明日方舟"),
+                "booru.danbooru" to listOf("arknights"),
+                "booru.yandere" to listOf("hidden_term")
+            ),
+            visibleProviderIds = setOf(org.ptilo.core.contracts.SourceIds.PIXIV, "booru.danbooru"),
+            providerLabels = mapOf(
+                org.ptilo.core.contracts.SourceIds.PIXIV to "Pixiv",
+                "booru.danbooru" to "Danbooru",
+                "booru.yandere" to "Yande.re"
+            ),
+            query = ""
+        )
+
+        assertEquals(listOf("白面鸮", "ptilopsis", "明日方舟", "arknights"), entries.map { it.term })
+        assertEquals(listOf("Pixiv", "Danbooru", "Pixiv", "Danbooru"), entries.map { it.providerLabel })
+    }
 }

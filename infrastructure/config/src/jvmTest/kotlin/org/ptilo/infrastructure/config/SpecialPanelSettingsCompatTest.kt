@@ -1,5 +1,6 @@
 package org.ptilo.infrastructure.config
 
+import org.ptilo.core.domain.FloatingStageStyle
 import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.TagBubbleWindowMode
@@ -21,6 +22,7 @@ class SpecialPanelSettingsCompatTest {
         assertTrue(imported.navigation.specialBubbleSingleInstance)
         assertTrue(imported.navigation.tagSearchInBubble)
         assertEquals(TagBubbleWindowMode.FLOATING, imported.navigation.tagBubbleWindowMode)
+        assertEquals(FloatingStageStyle.FLOATING, imported.navigation.floatingStageStyle)
     }
 
     @Test
@@ -35,7 +37,8 @@ class SpecialPanelSettingsCompatTest {
                 "settingsInBubble": false,
                 "specialBubbleSingleInstance": false,
                 "tagSearchInBubble": false,
-                "tagBubbleWindowMode": "FULLSCREEN"
+                "tagBubbleWindowMode": "FULLSCREEN",
+                "floatingStageStyle": "FUSED"
               }
             }
         """.trimIndent()
@@ -48,6 +51,7 @@ class SpecialPanelSettingsCompatTest {
         assertFalse(imported.navigation.specialBubbleSingleInstance)
         assertFalse(imported.navigation.tagSearchInBubble)
         assertEquals(TagBubbleWindowMode.FULLSCREEN, imported.navigation.tagBubbleWindowMode)
+        assertEquals(FloatingStageStyle.FUSED, imported.navigation.floatingStageStyle)
     }
 
     @Test
@@ -61,7 +65,8 @@ class SpecialPanelSettingsCompatTest {
                 settingsInBubble = true,
                 specialBubbleSingleInstance = false,
                 tagSearchInBubble = false,
-                tagBubbleWindowMode = TagBubbleWindowMode.FULLSCREEN
+                tagBubbleWindowMode = TagBubbleWindowMode.FULLSCREEN,
+                floatingStageStyle = FloatingStageStyle.FUSED
             )
         )
         val exported = ShaftSettingsCompat.exportToJson(custom)
@@ -69,6 +74,7 @@ class SpecialPanelSettingsCompatTest {
         assertTrue(exported.contains("\"settingsInBubble\": true"))
         assertTrue(exported.contains("\"tagSearchInBubble\": false"))
         assertTrue(exported.contains("\"tagBubbleWindowMode\": \"FULLSCREEN\""))
+        assertTrue(exported.contains("\"floatingStageStyle\": \"FUSED\""))
 
         val imported = ShaftSettingsCompat.importFromJson(exported).settings
         assertTrue(imported.navigation.specialPanelBubblesEnabled)
@@ -79,6 +85,7 @@ class SpecialPanelSettingsCompatTest {
         assertFalse(imported.navigation.specialBubbleSingleInstance)
         assertFalse(imported.navigation.tagSearchInBubble)
         assertEquals(TagBubbleWindowMode.FULLSCREEN, imported.navigation.tagBubbleWindowMode)
+        assertEquals(FloatingStageStyle.FUSED, imported.navigation.floatingStageStyle)
     }
 
     @Test
