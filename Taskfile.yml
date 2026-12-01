@@ -1,0 +1,40 @@
+version: '3'
+
+# 快捷启动/构建（go-task）。安装：brew install go-task
+#   task dev      先打包 .app 再运行；正常退出后把新 .app 同步到 /Applications
+#   task install  只把最近一次打包的 .app 同步到 /Applications
+#
+# dev 正常退出（Cmd+Q / 关窗）才同步；打包或运行失败则不同步，
+# 免得空壳产物覆盖掉 /Applications 里能用的副本。
+# 注：打包/运行请在真实终端里跑；本机沙箱里 jpackage 可能调 sandbox-exec 被挡。
+
+vars:
+  # 常驻副本位置。想换位置/名字：task dev APP_DEST='/Applications/xxx.app'
+  APP_DEST: '/Applications/Ptilo.app'
+
+tasks:
+  default:
+    desc: 列出所有任务
+    cmds:
+      - task --list
+
+  dev:
+    desc: 先打包 .app 再运行，正常退出后同步常驻副本到 /Applications
+    cmds:
+      - ./gradlew :desktopApp:createDistributable
+      - |
+        set -euo pipefail
+        # macOS 复用 daemon 会让 AppKit 初始化卡住、只显示 Dock 图标
+        no_daemon=""
+        if [[ $(uname -s) == Darwin ]]; then no_daemon="--no-daemon"; fi
+        if ./gradlew ${no_daemon} :desktopApp:run; then
+          bash scripts/sync_macos_app.sh "{{.APP_DEST}}"
+        else
+          status=$?
+          exit "$status"
+        fi
+
+  install:
+    desc: 把最近一次打包的 .app 同步到 /Applications
+    cmds:
+      - bash scripts/sync_macos_app.sh '{{.APP_DEST}}'
