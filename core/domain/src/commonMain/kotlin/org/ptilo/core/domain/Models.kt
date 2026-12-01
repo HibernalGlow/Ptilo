@@ -182,6 +182,13 @@ enum class TagBubbleWindowMode(val displayName: String) {
     FULLSCREEN("全屏沉浸")
 }
 
+/** 悬浮台（FLOATING）中气泡工具条与窗体的组合形态：悬浮式（独立胶囊）或融合式（内嵌侧栏/顶栏）。 */
+@Serializable
+enum class FloatingStageStyle(val displayName: String) {
+    FLOATING("悬浮式"),
+    FUSED("融合式")
+}
+
 @Serializable
 enum class DockLabelMode(val displayName: String) {
     SELECTED_ONLY("仅选中展开"),

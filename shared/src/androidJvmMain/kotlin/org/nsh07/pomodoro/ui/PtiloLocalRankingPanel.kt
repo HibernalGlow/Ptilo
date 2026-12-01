@@ -19,7 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import org.nsh07.pomodoro.ui.workspace.LocalFloatingStageHostsWindowActions
+import org.nsh07.pomodoro.ui.workspace.LocalWorkspaceWindowMode
 import org.nsh07.pomodoro.ui.workspace.PtiloWorkspaceContextBottomBar
+import org.nsh07.pomodoro.ui.workspace.WorkspaceWindowMode
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SearchPreset
@@ -166,7 +169,9 @@ internal fun PtiloLocalRankingPanel(
         }
     }
     val effectivePresetId = if (onPresetIdChange != null) initialPresetId else localPresetId
-    val hasBubbleChrome = onMinimizeBubble != null || onCloseBubble != null || bottomBarBubbleSlot != null
+    val stageHostsWindowActions =
+        LocalWorkspaceWindowMode.current == WorkspaceWindowMode.FLOATING && LocalFloatingStageHostsWindowActions.current
+    val hasBubbleChrome = !stageHostsWindowActions && (onMinimizeBubble != null || onCloseBubble != null || bottomBarBubbleSlot != null)
 
     val horizontalPad = when (windowTier) {
         PtiloWindowTier.PHONE -> 12.dp

@@ -7,6 +7,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import org.ptilo.core.domain.FloatingStageStyle
 import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.TopNotificationPosition
@@ -28,6 +29,9 @@ internal fun PtiloSettings.withPulseHubSettings(extensions: JsonObject): PtiloSe
         (extensions["topNotificationDurationSeconds"] as? JsonPrimitive)?.intOrNull
             ?: defaults.topNotificationDurationSeconds
     )
+    val floatingStageStyle = (extensions["floatingStageStyle"] as? JsonPrimitive)?.contentOrNull
+        ?.let { name -> FloatingStageStyle.entries.firstOrNull { it.name == name } }
+        ?: defaults.floatingStageStyle
     return copy(
         navigation = navigation.copy(
             pulseHubEnabled = (extensions["pulseHubEnabled"] as? JsonPrimitive)?.booleanOrNull
@@ -57,6 +61,7 @@ internal fun PtiloSettings.withPulseHubSettings(extensions: JsonObject): PtiloSe
                 .coerceIn(PULSE_HUB_INTERVAL_MIN_SECONDS, PULSE_HUB_INTERVAL_MAX_SECONDS),
             topNotificationPosition = position,
             topNotificationDurationSeconds = duration,
+            floatingStageStyle = floatingStageStyle,
         )
     )
 }
@@ -80,4 +85,5 @@ internal fun JsonObjectBuilder.putPulseHubSettings(settings: PtiloSettings) {
     )
     put("topNotificationPosition", nav.topNotificationPosition.name)
     put("topNotificationDurationSeconds", normalizeTopNotificationDurationSeconds(nav.topNotificationDurationSeconds))
+    put("floatingStageStyle", nav.floatingStageStyle.name)
 }

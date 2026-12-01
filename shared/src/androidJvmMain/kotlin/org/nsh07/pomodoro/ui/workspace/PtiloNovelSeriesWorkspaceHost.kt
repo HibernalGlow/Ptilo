@@ -279,6 +279,7 @@ internal fun PtiloNovelSeriesWorkspaceHost(
                             }
                         }
 
+                        val stageHostsWindowActions = inFloatingStage && LocalFloatingStageHostsWindowActions.current
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -290,7 +291,7 @@ internal fun PtiloNovelSeriesWorkspaceHost(
                             ) {
                                 Icon(painterResource(Res.drawable.refresh), contentDescription = "刷新系列", modifier = Modifier.size(16.dp))
                             }
-                            if (toggleFloating != null) {
+                            if (toggleFloating != null && !stageHostsWindowActions) {
                                 FilledTonalIconButton(
                                     onClick = toggleFloating,
                                     shapes = IconButtonDefaults.shapes(),
@@ -307,16 +308,18 @@ internal fun PtiloNovelSeriesWorkspaceHost(
                                     )
                                 }
                             }
-                            FilledTonalIconButton(
-                                onClick = { manager.dismissWorkspace(workspace.workspaceId) },
-                                shapes = IconButtonDefaults.shapes(),
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = colorScheme.errorContainer.copy(alpha = 0.72f),
-                                    contentColor = colorScheme.onErrorContainer
-                                ),
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(painterResource(Res.drawable.clear), contentDescription = "关闭系列气泡", modifier = Modifier.size(16.dp))
+                            if (!stageHostsWindowActions) {
+                                FilledTonalIconButton(
+                                    onClick = { manager.dismissWorkspace(workspace.workspaceId) },
+                                    shapes = IconButtonDefaults.shapes(),
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = colorScheme.errorContainer.copy(alpha = 0.72f),
+                                        contentColor = colorScheme.onErrorContainer
+                                    ),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(painterResource(Res.drawable.clear), contentDescription = "关闭系列气泡", modifier = Modifier.size(16.dp))
+                                }
                             }
                         }
                     }

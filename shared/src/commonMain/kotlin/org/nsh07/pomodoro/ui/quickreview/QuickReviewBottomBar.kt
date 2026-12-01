@@ -43,6 +43,7 @@ internal fun QuickReviewBottomBar(
         onMinimize = onMinimize,
         onClose = onClose,
         trailingBubbleSlot = trailingBubbleSlot,
+        hasContextActions = hasActiveBatch,
         actionSize = actionSize,
         barTestTag = "quick_review_bottom_bar",
         minimizeTestTag = "quick_review_minimize",

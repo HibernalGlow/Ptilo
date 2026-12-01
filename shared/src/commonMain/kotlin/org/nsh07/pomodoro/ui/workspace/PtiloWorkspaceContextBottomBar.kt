@@ -50,6 +50,7 @@ fun PtiloWorkspaceContextBottomBar(
     onToggleFloating: (() -> Unit)? = LocalToggleWorkspaceFloating.current,
     windowMode: WorkspaceWindowMode = LocalWorkspaceWindowMode.current,
     trailingBubbleSlot: (@Composable () -> Unit)? = null,
+    hasContextActions: Boolean = false,
     actionSize: Dp = 38.dp,
     barTestTag: String = "workspace_context_bottom_bar",
     minimizeTestTag: String = "workspace_bottom_minimize",
@@ -58,6 +59,36 @@ fun PtiloWorkspaceContextBottomBar(
     contextActions: @Composable RowScope.() -> Unit = {}
 ) {
     val inBubble = onMinimize != null || onClose != null
+    val stageHostsWindowActions =
+        inBubble && windowMode == WorkspaceWindowMode.FLOATING && LocalFloatingStageHostsWindowActions.current
+    if (stageHostsWindowActions && !hasContextActions) {
+        return
+    }
+    if (stageHostsWindowActions) {
+        Box(
+            modifier = modifier.padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                modifier = Modifier.testTag(barTestTag)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    content = contextActions
+                )
+            }
+        }
+        return
+    }
     val useRhythmConnectedBar = inBubble && windowMode != WorkspaceWindowMode.FLOATING && LocalWorkspaceRhythmConnectedBar.current
     Box(
         modifier = modifier.padding(horizontal = 12.dp),
