@@ -34,6 +34,7 @@ import org.ptilo.mediaai.models.RifeModel
 import org.ptilo.mediaai.models.UpscaleModel
 import org.ptilo.mediaai.runtime.onnx.ComicTextDetectorRunner
 import org.ptilo.mediaai.runtime.onnx.MangaOcrRunner
+import org.ptilo.mediaai.runtime.onnx.OpusMtSessionCache
 import org.ptilo.mediaai.vision.MattingTask
 import org.ptilo.mediaai.vision.RifeInterpolateTask
 import org.ptilo.mediaai.vision.UpscaleTask
@@ -64,35 +65,67 @@ class PtiloTranslatorEngine(
     suspend fun translateText(
         text: String,
         settings: PtiloSettings,
-        apiKey: String = ""
+        apiKey: String = "",
+        modelBaseDir: File? = null
     ): Result<String> = runCatching {
         if (text.isBlank()) return@runCatching text
         val targetLang = settings.translateTargetLang.ifBlank { "zh-CN" }
-        if (settings.translateEngine == TranslateEngineType.OPENAI_COMPAT && apiKey.isNotBlank()) {
-            callOpenAiText(
-                baseUrl = settings.aiTranslateBaseUrl,
-                model = settings.aiTranslateModel,
-                apiKey = apiKey,
-                prompt = "请将以下日文/外文内容准确自然地翻译为 $targetLang，保留原有分段与语气，仅输出译文：\n\n$text"
-            )
-        } else {
-            callGoogleWebSingle(text, targetLang)
+        when (settings.translateEngine) {
+            TranslateEngineType.LOCAL_OPUS_MT -> {
+                val baseDir = modelBaseDir ?: throw IllegalStateException("未配置端侧模型目录，无法加载 Opus-MT")
+                withContext(Dispatchers.Default) {
+                    OpusMtSessionCache.getOrLoad(baseDir).translate(text)
+                }
+            }
+            TranslateEngineType.LOCAL_INDEX_TRANSLATE -> {
+                callLocalIndexTranslateText(
+                    baseUrl = resolveLocalIndexBaseUrl(settings.aiTranslateBaseUrl),
+                    model = resolveLocalIndexModel(settings.aiTranslateModel),
+                    apiKey = apiKey,
+                    prompt = "请将以下文本翻译为${targetLangLabel(targetLang)}，直接输出翻译结果，不要进行任何解释。\n\n$text"
+                )
+            }
+            TranslateEngineType.OPENAI_COMPAT -> {
+                if (apiKey.isNotBlank()) {
+                    callOpenAiText(
+                        baseUrl = settings.aiTranslateBaseUrl,
+                        model = settings.aiTranslateModel,
+                        apiKey = apiKey,
+                        prompt = "请将以下日文/外文内容准确自然地翻译为 $targetLang，保留原有分段与语气，仅输出译文：\n\n$text"
+                    )
+                } else {
+                    callGoogleWebSingle(text, targetLang)
+                }
+            }
+            TranslateEngineType.GOOGLE_WEB -> callGoogleWebSingle(text, targetLang)
         }
     }
 
     /**
-     * 批量翻译（用于小说段落双语对照与评论批量翻译，移植自 Shaft GoogleWebTranslator 批处理 + 逐条兜底机制）。
+     * 批量翻译（用于详情页、弹幕、小说段落双语对照与漫画气泡批量翻译）。
      */
     suspend fun translateParagraphs(
         paragraphs: List<String>,
         settings: PtiloSettings,
         apiKey: String = "",
+        modelBaseDir: File? = null,
         onProgress: ((done: Int, total: Int) -> Unit)? = null
     ): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatching {
             if (paragraphs.isEmpty()) return@runCatching emptyList()
             val results = MutableList(paragraphs.size) { "" }
             val targetLang = settings.translateTargetLang.ifBlank { "zh-CN" }
+
+            if (settings.translateEngine == TranslateEngineType.LOCAL_OPUS_MT) {
+                val baseDir = modelBaseDir ?: throw IllegalStateException("未配置端侧模型目录，无法加载 Opus-MT")
+                val runner = withContext(Dispatchers.Default) { OpusMtSessionCache.getOrLoad(baseDir) }
+                paragraphs.forEachIndexed { idx, text ->
+                    coroutineContext.ensureActive()
+                    results[idx] = if (text.isBlank()) "" else withContext(Dispatchers.Default) { runner.translate(text) }
+                    onProgress?.invoke(idx + 1, paragraphs.size)
+                }
+                return@runCatching results
+            }
 
             var idx = 0
             while (idx < paragraphs.size) {
@@ -109,22 +142,44 @@ class PtiloTranslatorEngine(
                 }
                 if (batch.isNotEmpty()) {
                     val joined = batch.joinToString("\n") { it.second.replace('\n', ' ') }
-                    val translatedBatch = runCatching {
-                        if (settings.translateEngine == TranslateEngineType.OPENAI_COMPAT && apiKey.isNotBlank()) {
-                            callOpenAiText(
-                                baseUrl = settings.aiTranslateBaseUrl,
-                                model = settings.aiTranslateModel,
-                                apiKey = apiKey,
-                                prompt = "请逐行将以下 ${batch.size} 段小说文本翻译为 $targetLang，严格保持恰好 ${batch.size} 行一一对应，不要添加编号或额外说明：\n\n$joined"
-                            )
-                        } else {
-                            callGoogleWebSingle(joined, targetLang)
-                        }
-                    }.getOrNull()
+                    val translatedBatch = when (settings.translateEngine) {
+                        TranslateEngineType.LOCAL_INDEX_TRANSLATE -> callLocalIndexTranslateText(
+                            baseUrl = resolveLocalIndexBaseUrl(settings.aiTranslateBaseUrl),
+                            model = resolveLocalIndexModel(settings.aiTranslateModel),
+                            apiKey = apiKey,
+                            prompt = "请逐行将以下 ${batch.size} 段文本翻译为${targetLangLabel(targetLang)}，严格保持恰好 ${batch.size} 行一一对应，直接输出翻译结果，不要添加编号或任何解释：\n\n$joined"
+                        )
+                        TranslateEngineType.OPENAI_COMPAT -> runCatching {
+                            if (apiKey.isNotBlank()) {
+                                callOpenAiText(
+                                    baseUrl = settings.aiTranslateBaseUrl,
+                                    model = settings.aiTranslateModel,
+                                    apiKey = apiKey,
+                                    prompt = "请逐行将以下 ${batch.size} 段小说文本翻译为 $targetLang，严格保持恰好 ${batch.size} 行一一对应，不要添加编号或额外说明：\n\n$joined"
+                                )
+                            } else {
+                                callGoogleWebSingle(joined, targetLang)
+                            }
+                        }.getOrNull()
+                        TranslateEngineType.GOOGLE_WEB -> runCatching { callGoogleWebSingle(joined, targetLang) }.getOrNull()
+                        TranslateEngineType.LOCAL_OPUS_MT -> null
+                    }
 
-                    val lines = translatedBatch?.split("\n")?.map { it.trim() }
+                    val lines = translatedBatch?.split("\n")?.map { it.trim() }?.filter { it.isNotEmpty() }
                     if (lines != null && lines.size == batch.size) {
                         batch.forEachIndexed { j, (origIdx, _) -> results[origIdx] = lines[j] }
+                    } else if (settings.translateEngine == TranslateEngineType.LOCAL_INDEX_TRANSLATE) {
+                        val localUrl = resolveLocalIndexBaseUrl(settings.aiTranslateBaseUrl)
+                        val localModel = resolveLocalIndexModel(settings.aiTranslateModel)
+                        for ((origIdx, origText) in batch) {
+                            coroutineContext.ensureActive()
+                            results[origIdx] = callLocalIndexTranslateText(
+                                baseUrl = localUrl,
+                                model = localModel,
+                                apiKey = apiKey,
+                                prompt = "请将以下文本翻译为${targetLangLabel(targetLang)}，直接输出翻译结果，不要进行任何解释。\n\n$origText"
+                            )
+                        }
                     } else {
                         for ((origIdx, origText) in batch) {
                             coroutineContext.ensureActive()
@@ -340,12 +395,48 @@ class PtiloTranslatorEngine(
     /**
      * 调用 MediaAI 漫画流水线执行全自动离线/云端翻译与排版嵌字
      */
+    private suspend fun callLocalIndexTranslateText(
+        baseUrl: String,
+        model: String,
+        apiKey: String,
+        prompt: String
+    ): String = withContext(Dispatchers.IO) {
+        val endpoint = "${baseUrl.trim().trimEnd('/')}/chat/completions"
+        val payload = buildJsonObject {
+            put("model", model)
+            put("temperature", 0.0)
+            put("chat_template_kwargs", buildJsonObject { put("enable_thinking", false) })
+            put("messages", buildJsonArray {
+                add(buildJsonObject {
+                    put("role", "user")
+                    put("content", prompt)
+                })
+            })
+        }.toString()
+        val reqBuilder = Request.Builder()
+            .url(endpoint)
+            .post(payload.toRequestBody(jsonMediaType))
+        if (apiKey.isNotBlank()) {
+            reqBuilder.header("Authorization", "Bearer ${apiKey.trim()}")
+        }
+        httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("本地 Index-Translate 服务返回 HTTP ${resp.code}: ${raw.take(160)}")
+            val root = json.parseToJsonElement(raw).jsonObject
+            val content = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+                ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.content?.trim()
+                ?: throw IOException("本地 Index-Translate 服务未返回有效文本")
+            content.replace(Regex("<think>[\\s\\S]*?</think>"), "").trim()
+        }
+    }
+
     suspend fun translateMangaPageWithMediaAI(
         image: MediaImageBuffer,
         ctdRunner: ComicTextDetectorRunner,
         ocrRunner: MangaOcrRunner? = null,
         settings: PtiloSettings,
         apiKey: String = "",
+        modelBaseDir: File? = null,
         onProgress: (TaskProgress) -> Unit = {}
     ): Result<PageTranslationResult> {
         return MangaPageTranslatePipeline.translatePage(
@@ -353,10 +444,42 @@ class PtiloTranslatorEngine(
             ctdRunner = ctdRunner,
             ocrRunner = ocrRunner,
             translateBatch = { texts ->
-                translateParagraphs(texts, settings, apiKey).getOrDefault(texts)
+                translateParagraphs(texts, settings, apiKey, modelBaseDir).getOrThrow()
             },
             onProgress = onProgress
         )
+    }
+
+    companion object {
+        const val DEFAULT_LOCAL_INDEX_BASE_URL = "http://localhost:8080/v1"
+        const val DEFAULT_LOCAL_INDEX_MODEL = "Index-Translate-2B"
+
+        fun resolveLocalIndexBaseUrl(configured: String): String {
+            val trimmed = configured.trim()
+            return if (trimmed.isBlank() || trimmed.contains("api.openai.com")) {
+                DEFAULT_LOCAL_INDEX_BASE_URL
+            } else {
+                trimmed
+            }
+        }
+
+        fun resolveLocalIndexModel(configured: String): String {
+            val trimmed = configured.trim()
+            return if (trimmed.isBlank() || trimmed == "gpt-4o-mini") {
+                DEFAULT_LOCAL_INDEX_MODEL
+            } else {
+                trimmed
+            }
+        }
+
+        private fun targetLangLabel(code: String): String = when (code.lowercase()) {
+            "zh-cn", "zh", "zh-hans" -> "简体中文"
+            "zh-tw", "zh-hk", "zh-hant" -> "繁体中文"
+            "en", "en-us", "en-gb" -> "英语"
+            "ja", "jp" -> "日语"
+            "ko" -> "韩语"
+            else -> code
+        }
     }
 }
 

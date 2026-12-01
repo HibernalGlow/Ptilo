@@ -201,6 +201,7 @@ class PtiloMediaAiProcessor(
                 ocrRunner = ocrRunner,
                 settings = scopedSettings,
                 apiKey = apiKey,
+                modelBaseDir = modelBaseDir,
                 onProgress = { tp ->
                     onProgress(tp.stage, 0.20f + 0.72f * tp.percentage)
                 }

@@ -1,5 +1,6 @@
 package org.nsh07.pomodoro.ui
 
+import org.nsh07.pomodoro.ui.mediaai.resolvePlatformMediaAiModelBaseDir
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.infrastructure.sync.PtiloTranslatorEngine
 import org.ptilo.infrastructure.sync.createDefaultSyncCredentialStore
@@ -16,5 +17,11 @@ internal suspend fun translateInspectorTexts(
     settings: PtiloSettings,
 ): Result<List<String>> {
     val apiKey = createDefaultSyncCredentialStore().load().aiTranslateApiKey
-    return PtiloTranslatorEngine().translateParagraphs(texts, settings, apiKey)
+    val modelBaseDir = resolvePlatformMediaAiModelBaseDir()
+    return PtiloTranslatorEngine().translateParagraphs(
+        paragraphs = texts,
+        settings = settings,
+        apiKey = apiKey,
+        modelBaseDir = modelBaseDir
+    )
 }

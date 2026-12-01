@@ -39,6 +39,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.WorkTagDto
+import org.ptilo.core.domain.TranslateDisplayStyle
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.language
 
@@ -91,6 +92,30 @@ fun mapTranslationResults(batch: TranslationBatch, results: List<String>): Map<S
     return translations
 }
 
+/**
+ * Formats a translated string according to the user's preferred display style:
+ * - [TranslateDisplayStyle.REPLACE]: returns the translation alone.
+ * - [TranslateDisplayStyle.BILINGUAL]: shows original + [bilingualSeparator] + translation
+ *   (unless original and translation are identical after trimming).
+ */
+fun formatTranslatedDisplayText(
+    original: String,
+    translated: String,
+    style: TranslateDisplayStyle,
+    bilingualSeparator: String = "\n",
+): String {
+    val cleanTranslated = translated.trim()
+    if (cleanTranslated.isEmpty()) return original
+    val cleanOriginal = original.trim()
+    if (style == TranslateDisplayStyle.BILINGUAL &&
+        cleanOriginal.isNotEmpty() &&
+        !cleanOriginal.equals(cleanTranslated, ignoreCase = true)
+    ) {
+        return "$cleanOriginal$bilingualSeparator$cleanTranslated"
+    }
+    return cleanTranslated
+}
+
 fun fieldKeyTitle(illustId: Long): String = "illust:$illustId:title"
 fun fieldKeyAuthor(authorId: Long): String = "artist:$authorId:name"
 fun fieldKeyCaption(illustId: Long): String = "illust:$illustId:caption"
@@ -132,11 +157,18 @@ class PtiloTextTranslationState internal constructor() {
     private val _targetLang = mutableStateOf("")
     val targetLang: String get() = _targetLang.value
 
-    /** Returns the translated text when available, otherwise the original. */
-    fun translated(key: String, original: String): String = when (state) {
+    /** Returns the translated text formatted by [style] when available, otherwise the original. */
+    fun translated(
+        key: String,
+        original: String,
+        style: TranslateDisplayStyle = TranslateDisplayStyle.REPLACE,
+        bilingualSeparator: String = "\n",
+    ): String = when (state) {
         TranslationDisplayState.Hidden, TranslationDisplayState.Failed -> original
-        TranslationDisplayState.Translating, TranslationDisplayState.Translated ->
-            translations[key]?.takeIf { it.isNotEmpty() } ?: original
+        TranslationDisplayState.Translating, TranslationDisplayState.Translated -> {
+            val translatedText = translations[key]?.takeIf { it.isNotEmpty() } ?: return original
+            formatTranslatedDisplayText(original, translatedText, style, bilingualSeparator)
+        }
     }
 
     suspend fun translate(
@@ -199,21 +231,37 @@ fun PtiloTranslateActionSlot() {
     LocalPtiloTranslateAction.current?.invoke()
 }
 
-fun IllustSummaryDto.withTranslatedText(translation: PtiloTextTranslationState): IllustSummaryDto = copy(
-    title = translation.translated(fieldKeyTitle(id), title),
-    authorName = translation.translated(fieldKeyAuthor(authorId), authorName),
+fun IllustSummaryDto.withTranslatedText(
+    translation: PtiloTextTranslationState,
+    style: TranslateDisplayStyle = TranslateDisplayStyle.REPLACE,
+): IllustSummaryDto = copy(
+    title = translation.translated(fieldKeyTitle(id), title, style, bilingualSeparator = "\n"),
+    authorName = translation.translated(fieldKeyAuthor(authorId), authorName, style, bilingualSeparator = " · "),
 )
 
-fun WorkTagDto.withTranslatedText(translation: PtiloTextTranslationState): WorkTagDto =
+fun WorkTagDto.withTranslatedText(
+    translation: PtiloTextTranslationState,
+    style: TranslateDisplayStyle = TranslateDisplayStyle.REPLACE,
+): WorkTagDto =
     if (!translatedName.isNullOrBlank()) {
-        this
+        if (style == TranslateDisplayStyle.BILINGUAL &&
+            translation.state == TranslationDisplayState.Translated &&
+            !name.equals(translatedName, ignoreCase = true)
+        ) {
+            copy(translatedName = "$name · $translatedName")
+        } else {
+            this
+        }
     } else {
-        copy(translatedName = translation.translated(fieldKeyTag(name), name))
+        copy(translatedName = translation.translated(fieldKeyTag(name), name, style, bilingualSeparator = " · "))
     }
 
-fun IllustCommentDto.withTranslatedText(translation: PtiloTextTranslationState): IllustCommentDto = copy(
-    userName = translation.translated(fieldKeyCommentUser(id), userName),
-    comment = translation.translated(fieldKeyCommentBody(id), comment),
+fun IllustCommentDto.withTranslatedText(
+    translation: PtiloTextTranslationState,
+    style: TranslateDisplayStyle = TranslateDisplayStyle.REPLACE,
+): IllustCommentDto = copy(
+    userName = translation.translated(fieldKeyCommentUser(id), userName, style, bilingualSeparator = " · "),
+    comment = translation.translated(fieldKeyCommentBody(id), comment, style, bilingualSeparator = "\n"),
 )
 
 /**
