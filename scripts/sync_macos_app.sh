@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# 把 :desktopApp:createDistributable 产出的 .app 增量同步到 /Applications。
+#
+# 动机：desktopApp/build/ 会被 Gradle clean / 手动清理，放在里面的 app 会一起没掉。
+# /Applications 里的副本是完整 bundle（Contents/app + runtime 都在），可独立双击运行；
+# gradle run 仍然从 build/classes 启动，两者互不影响。
+#
+# 用法: bash scripts/sync_macos_app.sh [目标 .app 路径]
+#   默认 /Applications/Ptilo.app，可由 Taskfile 的 APP_DEST 覆盖。
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEST="${1:-/Applications/Ptilo.app}"
+SRC_DIR="${ROOT}/desktopApp/build/compose/binaries/main/app"
+EXPECTED_BUNDLE_ID="org.ptilo.desktop"
+
+# 构建失败（例如 jpackage 半途挂掉）时可能只留下空壳 .app。
+# 挑第一个 bundle ID 正确且结构完整的产物，别让残骸覆盖掉 /Applications 里能用的副本。
+SRC=""
+while IFS= read -r candidate; do
+  BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${candidate}/Contents/Info.plist" 2>/dev/null || true)"
+  if [[ "${BUNDLE_ID}" == "${EXPECTED_BUNDLE_ID}" \
+        && -d "${candidate}/Contents/MacOS" \
+        && -d "${candidate}/Contents/app" \
+        && -d "${candidate}/Contents/runtime" ]]; then
+    SRC="${candidate}"
+    break
+  fi
+done < <(find "${SRC_DIR}" -maxdepth 1 -name '*.app' -type d 2>/dev/null || true)
+
+if [[ -z "${SRC}" ]]; then
+  echo "⚠️  未找到完整产物（bundle ID ${EXPECTED_BUNDLE_ID}，目录 ${SRC_DIR}），跳过同步" >&2
+  exit 0
+fi
+
+echo "同步 ${SRC} → ${DEST}"
+# -a 保留可执行文件里内嵌的签名与 _CodeSignature，副本可直接启动；
+# --checksum 避免「同尺寸同秒」的改动被 rsync 跳过；--delete 让副本不残留旧 runtime。
+rsync -a --checksum --delete "${SRC}/" "${DEST}/"
+xattr -cr "${DEST}" 2>/dev/null || true # 清 quarantine，避免首次打开被 Gatekeeper 拦
+touch "${DEST}"                         # 让 LaunchServices 注意到 bundle 变了
+echo "✅ 已更新 ${DEST} ($(du -sh "${DEST}" | cut -f1))"
