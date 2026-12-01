@@ -49,8 +49,70 @@ import tomato.shared.generated.resources.clocks
 internal data class SearchHistoryEntry(
     val term: String,
     val pinned: Boolean,
-    val matchesQuery: Boolean
+    val matchesQuery: Boolean,
+    val providerId: String = org.ptilo.core.contracts.SourceIds.PIXIV,
+    val providerLabel: String? = null
 )
+
+internal fun buildScopedSearchHistoryEntries(
+    pinnedByProvider: Map<String, List<String>>,
+    historyByProvider: Map<String, List<String>>,
+    visibleProviderIds: Set<String>,
+    providerLabels: Map<String, String>,
+    query: String,
+    maxRecent: Int = 20
+): List<SearchHistoryEntry> {
+    val needle = query.trim()
+    val showProviderBadge = visibleProviderIds.size > 1 ||
+        visibleProviderIds.any { it != org.ptilo.core.contracts.SourceIds.PIXIV }
+    val pinnedEntries = mutableListOf<SearchHistoryEntry>()
+    val recentEntries = mutableListOf<SearchHistoryEntry>()
+    val pinnedKeys = HashSet<Pair<String, String>>()
+
+    val orderedProviders = buildList {
+        if (org.ptilo.core.contracts.SourceIds.PIXIV in visibleProviderIds) {
+            add(org.ptilo.core.contracts.SourceIds.PIXIV)
+        }
+        visibleProviderIds.filterNot { it == org.ptilo.core.contracts.SourceIds.PIXIV }.forEach { add(it) }
+    }
+
+    orderedProviders.forEach { providerId ->
+        val label = if (showProviderBadge) providerLabels[providerId] ?: providerId else null
+        pinnedByProvider[providerId].orEmpty().forEach { term ->
+            if (pinnedKeys.add(providerId to term)) {
+                pinnedEntries += SearchHistoryEntry(
+                    term = term,
+                    pinned = true,
+                    matchesQuery = needle.isNotEmpty() && term.contains(needle, ignoreCase = true),
+                    providerId = providerId,
+                    providerLabel = label
+                )
+            }
+        }
+    }
+
+    val seenRecent = HashSet<Pair<String, String>>()
+    orderedProviders.forEach { providerId ->
+        val label = if (showProviderBadge) providerLabels[providerId] ?: providerId else null
+        historyByProvider[providerId].orEmpty().forEach { term ->
+            val key = providerId to term
+            if (key !in pinnedKeys && seenRecent.add(key)) {
+                recentEntries += SearchHistoryEntry(
+                    term = term,
+                    pinned = false,
+                    matchesQuery = needle.isNotEmpty() && term.contains(needle, ignoreCase = true),
+                    providerId = providerId,
+                    providerLabel = label
+                )
+            }
+        }
+    }
+
+    val sortedPinned = if (needle.isEmpty()) pinnedEntries else pinnedEntries.sortedByDescending { it.matchesQuery }
+    val sortedRecent = (if (needle.isEmpty()) recentEntries else recentEntries.sortedByDescending { it.matchesQuery })
+        .take(maxRecent)
+    return sortedPinned + sortedRecent
+}
 
 /**
  * Builds an ordered, deduplicated list of pinned + recent search entries.
@@ -115,13 +177,21 @@ internal fun PtiloExpressiveSearchHistoryDock(
     onRemoveHistoryItem: (String) -> Unit,
     onClearSearchHistory: () -> Unit,
     modifier: Modifier = Modifier,
-    showHeader: Boolean = true
+    showHeader: Boolean = true,
+    scopedEntries: List<SearchHistoryEntry>? = null,
+    activeSourceId: String = org.ptilo.core.contracts.SourceIds.PIXIV,
+    onTogglePinEntry: ((SearchHistoryEntry) -> Unit)? = null,
+    onRemoveHistoryEntry: ((SearchHistoryEntry) -> Unit)? = null,
+    onOpenVisibilitySettings: (() -> Unit)? = null,
+    visibilityOverrideCount: Int = 0
 ) {
-    val entries = remember(pinnedSearches, searchHistory, query) {
-        buildSearchHistoryEntries(pinnedSearches, searchHistory, query)
+    val entries = remember(scopedEntries, pinnedSearches, searchHistory, query) {
+        scopedEntries ?: buildSearchHistoryEntries(pinnedSearches, searchHistory, query)
     }
     val trimmedQuery = query.trim()
-    val isCurrentPinned = trimmedQuery.isNotEmpty() && trimmedQuery in pinnedSearches
+    val isCurrentPinned = trimmedQuery.isNotEmpty() && entries.any {
+        it.pinned && it.term == trimmedQuery && (scopedEntries == null || it.providerId == activeSourceId)
+    }
 
     if (entries.isEmpty() && trimmedQuery.isEmpty() && hasActiveResults) return
 
@@ -137,7 +207,7 @@ internal fun PtiloExpressiveSearchHistoryDock(
                 .then(if (showHeader) Modifier.padding(horizontal = 12.dp, vertical = if (expanded) 10.dp else 8.dp) else Modifier),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val hasActions = trimmedQuery.isNotEmpty() || canToggleExpand || searchHistory.isNotEmpty()
+            val hasActions = trimmedQuery.isNotEmpty() || canToggleExpand || entries.any { !it.pinned } || searchHistory.isNotEmpty() || onOpenVisibilitySettings != null
             if (showHeader || hasActions) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -232,7 +302,23 @@ internal fun PtiloExpressiveSearchHistoryDock(
                             }
                         }
 
-                        if (searchHistory.isNotEmpty()) {
+                        if (onOpenVisibilitySettings != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (visibilityOverrideCount > 0) colorScheme.secondaryContainer else colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onOpenVisibilitySettings)
+                            ) {
+                                Text(
+                                    text = if (visibilityOverrideCount > 0) "显隐 ($visibilityOverrideCount)" else "显隐",
+                                    style = typography.labelSmall,
+                                    color = if (visibilityOverrideCount > 0) colorScheme.onSecondaryContainer else colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                        if (entries.any { !it.pinned } || (scopedEntries == null && searchHistory.isNotEmpty())) {
                             Surface(
                                 shape = CircleShape,
                                 color = colorScheme.surfaceContainerHigh,
@@ -268,8 +354,8 @@ internal fun PtiloExpressiveSearchHistoryDock(
                         ExpressiveHistoryPill(
                             entry = entry,
                             onSearch = { onSearch(entry.term) },
-                            onTogglePin = { onTogglePinQuery(entry.term) },
-                            onRemove = { onRemoveHistoryItem(entry.term) }
+                            onTogglePin = { onTogglePinEntry?.invoke(entry) ?: onTogglePinQuery(entry.term) },
+                            onRemove = { onRemoveHistoryEntry?.invoke(entry) ?: onRemoveHistoryItem(entry.term) }
                         )
                     }
                 }
@@ -285,8 +371,8 @@ internal fun PtiloExpressiveSearchHistoryDock(
                         ExpressiveHistoryPill(
                             entry = entry,
                             onSearch = { onSearch(entry.term) },
-                            onTogglePin = { onTogglePinQuery(entry.term) },
-                            onRemove = { onRemoveHistoryItem(entry.term) }
+                            onTogglePin = { onTogglePinEntry?.invoke(entry) ?: onTogglePinQuery(entry.term) },
+                            onRemove = { onRemoveHistoryEntry?.invoke(entry) ?: onRemoveHistoryItem(entry.term) }
                         )
                     }
                     if (entries.size > compactVisibleCount) {
@@ -388,6 +474,20 @@ private fun ExpressiveHistoryPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            entry.providerLabel?.let { sourceTag ->
+                Surface(
+                    shape = CircleShape,
+                    color = contentColor.copy(alpha = 0.12f)
+                ) {
+                    Text(
+                        text = sourceTag,
+                        style = typography.labelSmall,
+                        color = contentColor.copy(alpha = 0.86f),
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+            }
             Spacer(Modifier.width(1.dp))
             Icon(
                 painter = painterResource(

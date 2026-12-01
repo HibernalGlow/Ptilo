@@ -109,6 +109,12 @@ internal fun buildSearchWidgetDescriptors(
     onTogglePinQuery: (String) -> Unit,
     onRemoveHistoryItem: (String) -> Unit,
     onClearSearchHistory: () -> Unit,
+    scopedHistoryEntries: List<SearchHistoryEntry>? = null,
+    activeSourceId: String = org.ptilo.core.contracts.SourceIds.PIXIV,
+    onTogglePinEntry: ((SearchHistoryEntry) -> Unit)? = null,
+    onRemoveHistoryEntry: ((SearchHistoryEntry) -> Unit)? = null,
+    onOpenVisibilitySettings: (() -> Unit)? = null,
+    visibilityOverrideCount: Int = 0,
     // 热门趋势
     trendingTags: List<TrendingTagDto>,
     onSearchTag: (String) -> Unit,
@@ -214,12 +220,14 @@ internal fun buildSearchWidgetDescriptors(
         accentRole = PtiloWidgetAccentRole.TERTIARY
     ) {
         val widgetScope = this
+        val pinnedCount = scopedHistoryEntries?.count { it.pinned } ?: pinnedSearches.size
+        val recentCount = scopedHistoryEntries?.count { !it.pinned } ?: searchHistory.size
         PtiloWidgetCardShell(
             scope = widgetScope,
             icon = Res.drawable.clocks,
             title = "搜索历史与置顶",
-            subtitle = if (!widgetScope.isCompact) "置顶 ${pinnedSearches.size} 条 · 历史 ${searchHistory.size} 条" else null,
-            badgeText = if (pinnedSearches.isNotEmpty()) "${pinnedSearches.size} 置顶" else null,
+            subtitle = if (!widgetScope.isCompact) "置顶 ${pinnedCount} 条 · 历史 ${recentCount} 条" else null,
+            badgeText = if (pinnedCount > 0) "${pinnedCount} 置顶" else null,
             accentRole = PtiloWidgetAccentRole.TERTIARY,
             index = 2
         ) {
@@ -233,7 +241,13 @@ internal fun buildSearchWidgetDescriptors(
                 onSearch = onSearch,
                 onTogglePinQuery = onTogglePinQuery,
                 onRemoveHistoryItem = onRemoveHistoryItem,
-                onClearSearchHistory = onClearSearchHistory
+                onClearSearchHistory = onClearSearchHistory,
+                scopedEntries = scopedHistoryEntries,
+                activeSourceId = activeSourceId,
+                onTogglePinEntry = onTogglePinEntry,
+                onRemoveHistoryEntry = onRemoveHistoryEntry,
+                onOpenVisibilitySettings = onOpenVisibilitySettings,
+                visibilityOverrideCount = visibilityOverrideCount
             )
         }
     },

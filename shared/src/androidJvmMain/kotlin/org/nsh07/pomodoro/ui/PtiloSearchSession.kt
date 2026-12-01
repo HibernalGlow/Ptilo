@@ -43,18 +43,22 @@ internal class PtiloSearchSession(
     private val prefetch: (List<String>) -> Unit,
     private val accountId: Long?,
     private val searchByArtists: (suspend (List<SearchArtistFilter>, String, ShaftSearchFilterV3, String?) -> PtiloResponse<PagedResult<IllustSummaryDto>>)? = null,
-    private val searchForSource: (suspend (sourceId: String, word: String, filter: ShaftSearchFilterV3, cursor: String?) -> Pair<PtiloResponse<PagedResult<PtiloArtworkItem>>, List<String>>)? = null
+    private val searchForSource: (suspend (sourceId: String, word: String, filter: ShaftSearchFilterV3, cursor: String?, mediaFilter: org.ptilo.core.domain.source.ArtworkMediaFilter) -> Pair<PtiloResponse<PagedResult<PtiloArtworkItem>>, List<String>>)? = null,
+    private val onSubmitForSource: ((query: String, word: String, sourceId: String) -> Unit)? = null
 ) {
     private data class Request(
         val mode: Int,
         val word: String,
         val filter: ShaftSearchFilterV3,
         val artists: List<SearchArtistFilter> = emptyList(),
-        val sourceId: String = SourceIds.PIXIV
+        val sourceId: String = SourceIds.PIXIV,
+        val mediaFilter: org.ptilo.core.domain.source.ArtworkMediaFilter = org.ptilo.core.domain.source.ArtworkMediaFilter.ALL
     )
 
     var mode by mutableIntStateOf(initialMode)
     var activeSourceId by mutableStateOf(SourceIds.PIXIV)
+        private set
+    var mediaFilter by mutableStateOf(org.ptilo.core.domain.source.ArtworkMediaFilter.ALL)
         private set
     var searchWarnings by mutableStateOf<List<String>>(emptyList())
         private set
@@ -100,6 +104,14 @@ internal class PtiloSearchSession(
                 clearResults()
                 request = null
             }
+        }
+    }
+
+    fun selectMediaFilter(next: org.ptilo.core.domain.source.ArtworkMediaFilter, autoSubmit: Boolean = true) {
+        if (mediaFilter == next) return
+        mediaFilter = next
+        if (autoSubmit && (query.isNotBlank() || activeSourceId != SourceIds.PIXIV || artistFilters.isNotEmpty())) {
+            submit(query)
         }
     }
 
@@ -152,7 +164,10 @@ internal class PtiloSearchSession(
         novelSearch = null
         val scopedArtists = if (mode == 0 && !isExternalSource) artistFilters else emptyList()
         if (word.isBlank() && scopedArtists.isEmpty() && !isExternalSource) return
-        if (word.isNotBlank()) onSubmit(trimmed, word)
+        if (word.isNotBlank()) {
+            onSubmit(trimmed, word)
+            onSubmitForSource?.invoke(trimmed, word, activeSourceId)
+        }
         if (mode == NOVEL_SEARCH_MODE && !isExternalSource) {
             val source = NovelFeedSource.Search(word, compatibleNovelSort(novelSort))
             novelSearch = source
@@ -163,7 +178,8 @@ internal class PtiloSearchSession(
                 word = word,
                 filter = filter,
                 artists = scopedArtists,
-                sourceId = activeSourceId
+                sourceId = activeSourceId,
+                mediaFilter = mediaFilter
             )
             request = submitted
             if (!dormant) load(submitted, presetId = activePresetId)
@@ -196,7 +212,7 @@ internal class PtiloSearchSession(
                         val raw = searchByArtists.invoke(submitted.artists, submitted.word, submitted.filter, cursor)
                         raw.toArtworkPageResponse() to emptyList()
                     } else if (searchForSource != null) {
-                        searchForSource.invoke(submitted.sourceId, submitted.word, submitted.filter, cursor)
+                        searchForSource.invoke(submitted.sourceId, submitted.word, submitted.filter, cursor, submitted.mediaFilter)
                     } else {
                         searchIllusts(submitted.word, submitted.filter, cursor).toArtworkPageResponse() to emptyList()
                     }
@@ -241,6 +257,7 @@ internal class PtiloSearchSession(
         clearResults()
         mode = source.mode
         activeSourceId = source.activeSourceId
+        mediaFilter = source.mediaFilter
         searchWarnings = source.searchWarnings
         query = source.query
         filter = source.filter

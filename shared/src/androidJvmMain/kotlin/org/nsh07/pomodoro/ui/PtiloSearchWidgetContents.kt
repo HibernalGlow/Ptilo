@@ -262,13 +262,21 @@ internal fun ColumnScope.HistoryPinnedWidgetContent(
     onSearch: (String) -> Unit,
     onTogglePinQuery: (String) -> Unit,
     onRemoveHistoryItem: (String) -> Unit,
-    onClearSearchHistory: () -> Unit
+    onClearSearchHistory: () -> Unit,
+    scopedEntries: List<SearchHistoryEntry>? = null,
+    activeSourceId: String = org.ptilo.core.contracts.SourceIds.PIXIV,
+    onTogglePinEntry: ((SearchHistoryEntry) -> Unit)? = null,
+    onRemoveHistoryEntry: ((SearchHistoryEntry) -> Unit)? = null,
+    onOpenVisibilitySettings: (() -> Unit)? = null,
+    visibilityOverrideCount: Int = 0
 ) {
     if (scope.isCompact) {
         Spacer(Modifier.weight(1f))
-        Text("${pinnedSearches.size + searchHistory.size}", style = typography.headlineSmallEmphasized, color = colorScheme.tertiary)
+        val count = scopedEntries?.size ?: (pinnedSearches.size + searchHistory.size)
+        val firstTerm = scopedEntries?.firstOrNull()?.term ?: pinnedSearches.firstOrNull() ?: searchHistory.firstOrNull() ?: "暂无记录"
+        Text("$count", style = typography.headlineSmallEmphasized, color = colorScheme.tertiary)
         Text(
-            text = pinnedSearches.firstOrNull() ?: searchHistory.firstOrNull() ?: "暂无记录",
+            text = firstTerm,
             style = typography.labelSmall,
             color = colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -287,7 +295,13 @@ internal fun ColumnScope.HistoryPinnedWidgetContent(
         onTogglePinQuery = onTogglePinQuery,
         onRemoveHistoryItem = onRemoveHistoryItem,
         onClearSearchHistory = onClearSearchHistory,
-        showHeader = false
+        showHeader = false,
+        scopedEntries = scopedEntries,
+        activeSourceId = activeSourceId,
+        onTogglePinEntry = onTogglePinEntry,
+        onRemoveHistoryEntry = onRemoveHistoryEntry,
+        onOpenVisibilitySettings = onOpenVisibilitySettings,
+        visibilityOverrideCount = visibilityOverrideCount
     )
 }
 

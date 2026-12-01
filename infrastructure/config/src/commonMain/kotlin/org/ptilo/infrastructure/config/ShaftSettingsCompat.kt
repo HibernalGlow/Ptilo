@@ -633,7 +633,7 @@ object ShaftSettingsCompat {
         )
 
         return SettingsImportResult(
-            settings = settings.withFeedPresentationSettings(extObj, JsonObject(sanitized)).withPulseHubSettings(extObj),
+            settings = settings.withFeedPresentationSettings(extObj, JsonObject(sanitized)).withPulseHubSettings(extObj).withSearchProviderScopeSettings(extObj),
             preservedUnknownFields = unknownCount,
             strippedSensitiveKeys = strippedCount,
             account = account
@@ -955,6 +955,7 @@ object ShaftSettingsCompat {
                     put("pinnedAuthors", json.encodeToJsonElement(ListSerializer(PinnedAuthor.serializer()), settings.pinnedAuthors.take(60)))
                     put("searchHistory", buildJsonArray { settings.searchHistory.take(24).forEach { add(JsonPrimitive(it)) } })
                     put("pinnedSearches", buildJsonArray { settings.pinnedSearches.take(16).forEach { add(JsonPrimitive(it)) } })
+                    putSearchProviderScopeSettings(settings)
                     put("searchPresets", json.encodeToJsonElement(ListSerializer(SearchPreset.serializer()), settings.searchPresets.take(30)))
                     settings.search.lastLocalRankingPresetId?.takeIf { it.isNotBlank() }?.let { put("lastLocalRankingPresetId", it) }
                     put("predictiveBackEnabled", settings.predictiveBackEnabled)

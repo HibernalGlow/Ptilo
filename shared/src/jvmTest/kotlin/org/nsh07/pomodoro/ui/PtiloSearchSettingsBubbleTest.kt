@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -30,6 +31,8 @@ import org.nsh07.pomodoro.ui.workspace.PtiloWorkspaceFloatingStage
 import org.nsh07.pomodoro.ui.workspace.SpecialPanelKind
 import org.nsh07.pomodoro.ui.workspace.WorkspaceManager
 import org.nsh07.pomodoro.ui.workspace.WorkspaceWindowMode
+import org.ptilo.core.domain.FloatingStageStyle
+import org.ptilo.core.domain.NavigationSettings
 import org.ptilo.core.domain.PtiloSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -167,7 +170,7 @@ class PtiloSearchSettingsBubbleTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun floatingStageCoexistsWithBubbleStripAndContextBottomBarHidesChipInFloatingMode() = runComposeUiTest {
+    fun floatingStageCoexistsWithBubbleStripAndUnifiesWindowActions() = runComposeUiTest {
         val manager = WorkspaceManager().apply {
             openSpecialPanel(SpecialPanelKind.SEARCH)
             setWindowMode(WorkspaceWindowMode.FLOATING)
@@ -198,14 +201,56 @@ class PtiloSearchSettingsBubbleTest {
         onNodeWithTag("workspace_floating_stage").assertIsDisplayed()
         onNodeWithTag("workspace_floating_bubble_strip").assertIsDisplayed()
         onNodeWithTag("workspace_floating_window").assertIsDisplayed()
-        onNodeWithTag("workspace_toggle_floating_mode").assertIsDisplayed()
-        // In FLOATING mode the top strip already displays all bubbles, so bottom chip slot is hidden.
-        onAllNodesWithTag("bubble-chip-slot").assertCountEquals(0)
+        onNodeWithTag("floating_strip_fullscreen").assertIsDisplayed()
+        onNodeWithTag("floating_strip_close").assertIsDisplayed()
+        // In FLOATING mode window controls are unified into the bubble strip, hiding redundant bottom bar.
+        onAllNodesWithTag("workspace_context_bottom_bar").assertCountEquals(0)
 
-        // Toggle back to FULLSCREEN: bottom chip slot becomes visible.
-        onNodeWithTag("workspace_toggle_floating_mode").performClick()
+        // Toggle back to FULLSCREEN via strip: bottom bar and chip slot become visible again.
+        onNodeWithTag("floating_strip_fullscreen").performClick()
         waitForIdle()
         assertEquals(WorkspaceWindowMode.FULLSCREEN, manager.windowMode)
+        onNodeWithTag("workspace_context_bottom_bar").assertIsDisplayed()
         onNodeWithText("bubble-chip-slot").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopAndTabletFloatingStagePlacesVerticalStripOnLeftInBothStyles() = runComposeUiTest {
+        FloatingStageStyle.entries.forEach { style ->
+            val manager = WorkspaceManager().apply {
+                openSpecialPanel(SpecialPanelKind.SEARCH)
+                openSpecialPanel(SpecialPanelKind.LOCAL_RANKING)
+                setWindowMode(WorkspaceWindowMode.FLOATING)
+            }
+            setContent {
+                TomatoTheme(darkTheme = false, dynamicColor = false) {
+                    Box(Modifier.size(840.dp, 600.dp)) {
+                        PtiloWorkspaceFloatingStage(
+                            manager = manager,
+                            settings = PtiloSettings(navigation = NavigationSettings(floatingStageStyle = style)),
+                            isPhone = false
+                        ) {
+                            Box(Modifier.size(200.dp))
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            val stripBounds = onNodeWithTag("workspace_floating_bubble_strip").getUnclippedBoundsInRoot()
+            val windowBounds = onNodeWithTag("workspace_floating_window").getUnclippedBoundsInRoot()
+            val stripHeight = stripBounds.bottom - stripBounds.top
+            val stripWidth = stripBounds.right - stripBounds.left
+            assertTrue(stripHeight > stripWidth, "Expected vertical strip on left for $style")
+            if (style == FloatingStageStyle.FLOATING) {
+                assertTrue(stripBounds.right <= windowBounds.left, "Floating strip should sit to the left of window")
+            } else {
+                assertTrue(stripBounds.left >= windowBounds.left && stripBounds.right < windowBounds.right, "Fused rail should sit inside left edge of window")
+            }
+            // Unified close button dismisses the active workspace.
+            onNodeWithTag("floating_strip_close").performClick()
+            waitForIdle()
+            assertEquals(1, manager.workspaces.size)
+        }
     }
 }
