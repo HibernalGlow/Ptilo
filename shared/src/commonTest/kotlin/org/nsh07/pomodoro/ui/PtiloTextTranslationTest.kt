@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.ptilo.core.contracts.IllustCommentDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.WorkTagDto
+import org.ptilo.core.domain.TranslateDisplayStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -145,5 +146,16 @@ class PtiloTextTranslationTest {
 
         val serverTag = WorkTagDto("風景", "风景").withTranslatedText(state)
         assertEquals("风景", serverTag.displayName)
+
+        val bilingualIllust = sampleIllust().withTranslatedText(state, TranslateDisplayStyle.BILINGUAL)
+        assertEquals("作品タイトル\n译标题", bilingualIllust.title)
+        assertEquals("画师名 · 译作者", bilingualIllust.authorName)
+
+        val bilingualTag = WorkTagDto("オリジナル").withTranslatedText(state, TranslateDisplayStyle.BILINGUAL)
+        assertEquals("オリジナル · 译标签", bilingualTag.displayName)
+        assertEquals("オリジナル", bilingualTag.name)
+
+        val bilingualServerTag = WorkTagDto("風景", "风景").withTranslatedText(state, TranslateDisplayStyle.BILINGUAL)
+        assertEquals("風景 · 风景", bilingualServerTag.displayName)
     }
 }

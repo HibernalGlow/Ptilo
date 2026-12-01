@@ -93,6 +93,18 @@ expect fun PtiloAiEnhanceDialog(
 )
 
 @Composable
+expect fun PtiloReaderAiEnhanceDock(
+    illust: IllustSummaryDto,
+    settings: PtiloSettings,
+    previewBitmap: ImageBitmap?,
+    pageIndex: Int = 0,
+    sourceImageUrl: String? = null,
+    onDismiss: () -> Unit,
+    onShowMessage: (String) -> Unit = {},
+    modifier: Modifier = Modifier
+)
+
+@Composable
 expect fun PtiloMangaTranslateDialog(
     imageUrl: String,
     settings: PtiloSettings,
