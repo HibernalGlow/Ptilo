@@ -21,6 +21,8 @@ import org.ptilo.core.domain.source.ArtworkSourceDescriptor
 import org.ptilo.core.domain.source.ArtworkSourceKind
 import org.ptilo.core.domain.source.BooruEngineType
 import org.ptilo.core.domain.source.BooruSiteConfig
+import org.ptilo.core.domain.source.PopularPeriod
+import org.ptilo.core.domain.source.PopularPostsCapable
 import org.ptilo.core.domain.source.SourceCapability
 import org.ptilo.core.domain.source.TagAutocompleteCapable
 import org.ptilo.core.domain.source.TagSuggestion
@@ -34,7 +36,7 @@ class E621Source(
     private val site: BooruSiteConfig,
     private val client: OkHttpClient,
     private val rateLimiter: SiteRateLimiter = SiteRateLimiter(site.effectiveMinRequestIntervalMs())
-) : ArtworkSource, TagAutocompleteCapable {
+) : ArtworkSource, PopularPostsCapable, TagAutocompleteCapable {
 
     private val baseUrl = site.normalizedBaseUrl()
 
@@ -47,9 +49,19 @@ class E621Source(
         capabilities = setOf(
             SourceCapability.SEARCH,
             SourceCapability.DETAIL,
+            SourceCapability.POPULAR,
             SourceCapability.TAG_AUTOCOMPLETE
         )
     )
+
+    override suspend fun getPopularPosts(period: PopularPeriod, page: Int, limit: Int): ArtworkPage {
+        val tagQuery = when (period) {
+            PopularPeriod.DAY -> "order:hot"
+            PopularPeriod.WEEK -> "date:week order:score"
+            PopularPeriod.MONTH -> "date:month order:score"
+        }
+        return search(ArtworkQuery(rawQuery = tagQuery, page = page.coerceAtLeast(1), limit = limit.coerceIn(1, 320)))
+    }
 
     override suspend fun search(query: ArtworkQuery): ArtworkPage {
         val urlBuilder = "$baseUrl/posts.json".toHttpUrl().newBuilder()

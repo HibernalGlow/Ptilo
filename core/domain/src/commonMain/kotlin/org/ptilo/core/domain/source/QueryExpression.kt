@@ -132,23 +132,25 @@ object SearchExecutionPlanner {
             }
         }
 
-        // 第二步：按 maxTags 上限裁剪远端标签（优先保留正向标签，溢出部分全部下沉到本地过滤）
+        // 第二步：按 maxTags 上限裁剪远端标签（不占配额的元标签优先保留，正向标签其次，溢出部分全部下沉到本地过滤）
         val maxTags = capabilities.search.maxTags
+        val freePrefixes = capabilities.search.freeMetatagPrefixes
         var truncatedCount = 0
         val finalRemote = mutableListOf<QueryExpression>()
         if (maxTags != null && maxTags > 0) {
             val prioritized = remoteClauses.sortedBy { clause ->
-                when (clause) {
-                    is QueryExpression.Tag -> 0
-                    is QueryExpression.Or -> 1
-                    is QueryExpression.Not -> 2
-                    is QueryExpression.And -> 0
+                when {
+                    tokenCost(clause, freePrefixes) == 0 -> -1
+                    clause is QueryExpression.Tag -> 0
+                    clause is QueryExpression.Or -> 1
+                    clause is QueryExpression.Not -> 2
+                    else -> 0
                 }
             }
             var usedBudget = 0
             val droppedLabels = mutableListOf<String>()
             for (clause in prioritized) {
-                val cost = tokenCost(clause)
+                val cost = tokenCost(clause, freePrefixes)
                 if (usedBudget + cost <= maxTags) {
                     finalRemote.add(clause)
                     usedBudget += cost
@@ -200,6 +202,9 @@ object SearchExecutionPlanner {
             return artwork.rating.shortCode.equals(target, ignoreCase = true) ||
                 artwork.rating.name.equals(target, ignoreCase = true)
         }
+        if (token.startsWith("score:")) {
+            return matchesNumericComparison(token.removePrefix("score:"), artwork.score)
+        }
         if (token.startsWith("artist:")) {
             val artistNeedle = token.removePrefix("artist:")
             if (artwork.authors.any { it.name.equals(artistNeedle, ignoreCase = true) }) return true
@@ -215,11 +220,22 @@ object SearchExecutionPlanner {
         } || artwork.title?.lowercase()?.contains(normalizedSpace) == true
     }
 
-    private fun tokenCost(expr: QueryExpression): Int = when (expr) {
-        is QueryExpression.Tag -> 1
-        is QueryExpression.Not -> tokenCost(expr.expr)
-        is QueryExpression.And -> expr.children.sumOf { tokenCost(it) }
-        is QueryExpression.Or -> expr.children.sumOf { tokenCost(it) }
+    private fun matchesNumericComparison(expr: String, actual: Int): Boolean = when {
+        expr.startsWith(">=") -> expr.removePrefix(">=").toIntOrNull()?.let { actual >= it } ?: true
+        expr.startsWith("<=") -> expr.removePrefix("<=").toIntOrNull()?.let { actual <= it } ?: true
+        expr.startsWith(">") -> expr.removePrefix(">").toIntOrNull()?.let { actual > it } ?: true
+        expr.startsWith("<") -> expr.removePrefix("<").toIntOrNull()?.let { actual < it } ?: true
+        else -> expr.toIntOrNull()?.let { actual == it } ?: true
+    }
+
+    private fun tokenCost(expr: QueryExpression, freePrefixes: Set<String>): Int = when (expr) {
+        is QueryExpression.Tag -> {
+            val lower = expr.name.trim().lowercase()
+            if (freePrefixes.any { prefix -> lower.startsWith(prefix.lowercase()) }) 0 else 1
+        }
+        is QueryExpression.Not -> tokenCost(expr.expr, freePrefixes)
+        is QueryExpression.And -> expr.children.sumOf { tokenCost(it, freePrefixes) }
+        is QueryExpression.Or -> expr.children.sumOf { tokenCost(it, freePrefixes) }
     }
 
     private fun renderClause(expr: QueryExpression): String = when (expr) {

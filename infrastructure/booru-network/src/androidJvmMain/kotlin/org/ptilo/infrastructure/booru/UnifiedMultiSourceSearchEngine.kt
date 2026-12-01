@@ -36,6 +36,7 @@ class UnifiedMultiSourceSearchEngine(
         booruSettings: BooruSourcesSettings,
         tagWorkspaceSettings: TagWorkspaceSettings = TagWorkspaceSettings(),
         maxRating: ContentRating? = null,
+        mediaFilter: org.ptilo.core.domain.source.ArtworkMediaFilter = org.ptilo.core.domain.source.ArtworkMediaFilter.ALL,
         cursorsBySource: Map<String, String?> = emptyMap(),
         limitPerSource: Int = 20
     ): UnifiedSearchSnapshot = coroutineScope {
@@ -61,6 +62,7 @@ class UnifiedMultiSourceSearchEngine(
                         cursor = cursorsBySource[SourceIds.PIXIV],
                         limit = limitPerSource,
                         maxRating = maxRating,
+                        mediaFilter = mediaFilter,
                         booruSettings = booruSettings,
                         tagWorkspaceSettings = tagWorkspaceSettings,
                         localExcludedTokens = localExcludedTokens
@@ -86,6 +88,7 @@ class UnifiedMultiSourceSearchEngine(
                             cursor = cursorsBySource[sourceId],
                             limit = limitPerSource,
                             maxRating = maxRating,
+                            mediaFilter = mediaFilter,
                             booruSettings = booruSettings,
                             tagWorkspaceSettings = tagWorkspaceSettings,
                             localExcludedTokens = localExcludedTokens
@@ -127,6 +130,7 @@ class UnifiedMultiSourceSearchEngine(
         cursor: String?,
         limit: Int,
         maxRating: ContentRating?,
+        mediaFilter: org.ptilo.core.domain.source.ArtworkMediaFilter,
         booruSettings: BooruSourcesSettings,
         tagWorkspaceSettings: TagWorkspaceSettings,
         localExcludedTokens: List<String>
@@ -139,6 +143,28 @@ class UnifiedMultiSourceSearchEngine(
             workspaceSettings = tagWorkspaceSettings,
             customTranslations = booruSettings.customTagTranslations
         )
+        val mediaTranslation = org.ptilo.core.domain.source.ArtworkMediaFilterSupport.translateForEngine(
+            engineType = null,
+            siteDisplayName = "Pixiv",
+            filter = mediaFilter
+        )
+        if (!mediaTranslation.supportedBySite) {
+            return SourceExecutionOutcome(
+                report = SourceSearchReport(
+                    sourceId = SourceIds.PIXIV,
+                    displayName = "Pixiv",
+                    mappedQuery = mapped.effectiveQuery,
+                    mappingStatus = mapped.status,
+                    mappingEntries = mapped.mappings,
+                    degradedNotes = buildList {
+                        addAll(mapped.degradedConditions)
+                        mediaTranslation.warning?.let { add(it) }
+                    }.distinct()
+                ),
+                items = emptyList(),
+                nextCursor = null
+            )
+        }
         val provider = pixivSearchProvider
             ?: return SourceExecutionOutcome(
                 report = SourceSearchReport(
@@ -177,7 +203,7 @@ class UnifiedMultiSourceSearchEngine(
                 maxRating = maxRating,
                 blacklistRules = booruSettings.globalBlacklistTags,
                 localExcludedTokens = localExcludedTokens
-            )
+            ).filter { org.ptilo.core.domain.source.ArtworkMediaFilterSupport.matches(it, mediaFilter) }
             PtiloFaultRegistry.clearFault(featureId)
             SourceExecutionOutcome(
                 report = SourceSearchReport(
@@ -186,7 +212,10 @@ class UnifiedMultiSourceSearchEngine(
                     mappedQuery = mapped.effectiveQuery,
                     mappingStatus = mapped.status,
                     mappingEntries = mapped.mappings,
-                    degradedNotes = mapped.degradedConditions,
+                    degradedNotes = buildList {
+                        addAll(mapped.degradedConditions)
+                        mediaTranslation.warning?.let { add(it) }
+                    }.distinct(),
                     fetchedCount = filtered.size,
                     hasMore = !page.nextCursor.isNullOrBlank()
                 ),
@@ -219,6 +248,7 @@ class UnifiedMultiSourceSearchEngine(
         cursor: String?,
         limit: Int,
         maxRating: ContentRating?,
+        mediaFilter: org.ptilo.core.domain.source.ArtworkMediaFilter,
         booruSettings: BooruSourcesSettings,
         tagWorkspaceSettings: TagWorkspaceSettings,
         localExcludedTokens: List<String>
@@ -238,6 +268,7 @@ class UnifiedMultiSourceSearchEngine(
             query = ArtworkQuery(
                 rawQuery = mapped.effectiveQuery,
                 maxRating = maxRating,
+                mediaFilter = mediaFilter,
                 cursor = cursor,
                 limit = limit
             )

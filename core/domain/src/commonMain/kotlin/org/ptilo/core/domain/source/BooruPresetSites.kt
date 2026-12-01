@@ -79,7 +79,7 @@ object BooruPresetSites {
             baseUrl = httpsHost("wallhaven", "cc"),
             enabled = true,
             builtIn = true,
-            minRequestIntervalMs = 400L,
+            minRequestIntervalMs = 1400L,
             maxRating = ContentRating.GENERAL
         ),
         BooruSiteConfig(

@@ -34,6 +34,16 @@ class BooruAuthRequiredException(
 class BooruHttpException(
     val sourceId: String,
     val statusCode: Int,
+    message: String,
+    val endpoint: String = "",
+    val retryAfterMs: Long? = null,
+    val responsePreview: String = ""
+) : Exception(message)
+
+class BooruParseException(
+    val sourceId: String,
+    val endpoint: String,
+    val responsePreview: String,
     message: String
 ) : Exception(message)
 
@@ -217,10 +227,14 @@ internal suspend fun OkHttpClient.executeBooruGet(
                         )
                     }
                     if (!response.isSuccessful) {
+                        val retryAfterMs = response.header("Retry-After")?.trim()?.toLongOrNull()?.let { it * 1000L }
                         throw BooruHttpException(
                             sourceId = site.id,
                             statusCode = response.code,
-                            message = "${site.displayName} 请求失败（HTTP ${response.code}）"
+                            message = "${site.displayName} 请求失败（HTTP ${response.code}）",
+                            endpoint = url,
+                            retryAfterMs = retryAfterMs,
+                            responsePreview = body.take(200)
                         )
                     }
                     body
@@ -229,10 +243,11 @@ internal suspend fun OkHttpClient.executeBooruGet(
         } catch (authErr: BooruAuthRequiredException) {
             throw authErr
         } catch (httpErr: BooruHttpException) {
-            val retryable = httpErr.statusCode == 502 || httpErr.statusCode == 504
+            val retryable = httpErr.statusCode == 502 || httpErr.statusCode == 504 || httpErr.statusCode == 429
             lastError = httpErr
             if (!retryable || attempt >= maxAttempts) throw httpErr
-            delay(400L * attempt)
+            val backoff = httpErr.retryAfterMs?.coerceIn(500L, 15_000L) ?: (400L * attempt)
+            delay(backoff)
         } catch (ioErr: IOException) {
             lastError = ioErr
             if (attempt >= maxAttempts) throw ioErr
@@ -240,6 +255,40 @@ internal suspend fun OkHttpClient.executeBooruGet(
         }
     }
     throw lastError ?: IOException("${site.displayName} 请求失败")
+}
+
+internal fun parseBooruJsonArray(
+    site: BooruSiteConfig,
+    endpoint: String,
+    body: String
+): kotlinx.serialization.json.JsonArray {
+    val trimmed = body.trim()
+    if (trimmed.isEmpty()) return kotlinx.serialization.json.JsonArray(emptyList())
+    val element = try {
+        BooruJson.instance.parseToJsonElement(trimmed)
+    } catch (e: Throwable) {
+        val hint = if (trimmed.startsWith("<")) "（上游返回了 HTML/过盾页面而非 JSON）" else ""
+        throw BooruParseException(
+            sourceId = site.id,
+            endpoint = endpoint,
+            responsePreview = trimmed.take(200),
+            message = "${site.displayName} 响应解析失败$hint：${e.message ?: e::class.simpleName}"
+        )
+    }
+    if (element is kotlinx.serialization.json.JsonArray) return element
+    val errMsg = (element as? JsonObject)?.let { obj ->
+        obj.strOrNull("message") ?: obj.strOrNull("error") ?: obj.strOrNull("reason")
+    }
+    throw BooruParseException(
+        sourceId = site.id,
+        endpoint = endpoint,
+        responsePreview = trimmed.take(200),
+        message = if (!errMsg.isNullOrBlank()) {
+            "${site.displayName} 返回异常响应：$errMsg"
+        } else {
+            "${site.displayName} 预期返回 JSON 数组，但收到非数组响应"
+        }
+    )
 }
 
 internal fun JsonObject.str(key: String): String =

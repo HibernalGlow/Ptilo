@@ -3,6 +3,7 @@ package org.ptilo.core.domain.workspace
 import kotlinx.serialization.Serializable
 import org.ptilo.core.domain.source.BooruEngineType
 import org.ptilo.core.domain.source.BooruSiteConfig
+import org.ptilo.core.domain.source.DanbooruAccountTier
 
 @Serializable
 enum class PaginationType {
@@ -44,6 +45,8 @@ data class SearchCapabilities(
     val supportsSavedSearch: Boolean = false,
     /** 已知固定单次查询标签上限；`null` 表示无已知固定上限（不代表绝对无限制）。 */
     val maxTags: Int? = null,
+    /** 不计入 [maxTags] 配额的元标签前缀（如 Danbooru 的 `rating:`、`order:`）。 */
+    val freeMetatagPrefixes: Set<String> = emptySet(),
     val limitReason: String? = null,
     val supportedSorts: Set<SortOption> = setOf(SortOption.LATEST),
     val pagination: PaginationType = PaginationType.PAGE_NUMBER
@@ -102,6 +105,10 @@ data class ProviderCapabilities(
 )
 
 object ProviderCapabilityRegistry {
+    private val DANBOORU_FREE_METATAG_PREFIXES = setOf(
+        "rating:", "order:", "status:", "is:", "filetype:"
+    )
+
     fun forProvider(
         providerId: String,
         authenticated: Boolean = false,
@@ -109,7 +116,8 @@ object ProviderCapabilityRegistry {
             RuntimeCapabilityState.AUTHENTICATED
         } else {
             RuntimeCapabilityState.ANONYMOUS
-        }
+        },
+        danbooruTier: DanbooruAccountTier? = null
     ): ProviderCapabilities = when (providerId) {
         ProviderIds.PIXIV -> ProviderCapabilities(
             search = SearchCapabilities(
@@ -144,38 +152,49 @@ object ProviderCapabilityRegistry {
             runtimeState = runtimeState
         )
 
-        ProviderIds.DANBOORU_V2 -> ProviderCapabilities(
-            search = SearchCapabilities(
-                enabled = true,
-                supportsText = false,
-                supportsTags = true,
-                supportsBooleanOperators = true,
-                supportsExclude = true,
-                supportsOr = true,
-                supportsAutocomplete = true,
-                supportsSavedSearch = authenticated,
-                maxTags = if (authenticated) null else 2,
-                limitReason = if (authenticated) {
-                    "已配置 Danbooru 账号凭证，按账号等级标签上限执行"
-                } else {
-                    "Danbooru 匿名/免费访问单次查询最多 2 个标签，超出标签将自动转为本地后置过滤"
-                },
-                supportedSorts = setOf(
-                    SortOption.LATEST,
-                    SortOption.POPULAR_DAY,
-                    SortOption.POPULAR_WEEK,
-                    SortOption.POPULAR_MONTH,
-                    SortOption.SCORE
+        ProviderIds.DANBOORU_V2 -> {
+            val effectiveTier = danbooruTier ?: if (authenticated) {
+                DanbooruAccountTier.MEMBER
+            } else {
+                DanbooruAccountTier.ANONYMOUS
+            }
+            ProviderCapabilities(
+                search = SearchCapabilities(
+                    enabled = true,
+                    supportsText = false,
+                    supportsTags = true,
+                    supportsBooleanOperators = true,
+                    supportsExclude = true,
+                    supportsOr = true,
+                    supportsAutocomplete = true,
+                    supportsSavedSearch = authenticated,
+                    maxTags = effectiveTier.maxTags,
+                    freeMetatagPrefixes = DANBOORU_FREE_METATAG_PREFIXES,
+                    limitReason = when (effectiveTier) {
+                        DanbooruAccountTier.ANONYMOUS ->
+                            "Danbooru 匿名访问单次查询最多 2 个普通标签（rating:/order: 等元标签不占配额），超出标签将自动转为本地后置过滤"
+                        DanbooruAccountTier.MEMBER ->
+                            "Danbooru 免费 Member 账号单次查询最多 3 个普通标签（rating:/order: 等元标签不占配额），超出标签将自动转为本地后置过滤"
+                        DanbooruAccountTier.GOLD_OR_HIGHER ->
+                            "已验证 Danbooru Gold+ 账号，无普通标签数量上限"
+                    },
+                    supportedSorts = setOf(
+                        SortOption.LATEST,
+                        SortOption.POPULAR_DAY,
+                        SortOption.POPULAR_WEEK,
+                        SortOption.POPULAR_MONTH,
+                        SortOption.SCORE
+                    ),
+                    pagination = PaginationType.CURSOR
                 ),
-                pagination = PaginationType.CURSOR
-            ),
-            gallery = GalleryCapabilities(supportsWaterfall = true, supportsPopular = true),
-            detail = DetailCapabilities(supportsPools = true, supportsTranslationNotes = true, supportsRelatedPosts = true),
-            tags = TagCapabilities(supportsAutocomplete = true, supportsCategories = true, supportsTranslations = true),
-            favorites = FavoriteCapabilities(supportsRemoteFavorite = false, supportsLocalKeep = true),
-            media = MediaCapabilities(supportsOriginalDownload = true, supportsVideo = true),
-            runtimeState = runtimeState
-        )
+                gallery = GalleryCapabilities(supportsWaterfall = true, supportsPopular = true),
+                detail = DetailCapabilities(supportsPools = true, supportsTranslationNotes = true, supportsRelatedPosts = true),
+                tags = TagCapabilities(supportsAutocomplete = true, supportsCategories = true, supportsTranslations = true),
+                favorites = FavoriteCapabilities(supportsRemoteFavorite = false, supportsLocalKeep = true),
+                media = MediaCapabilities(supportsOriginalDownload = true, supportsVideo = true),
+                runtimeState = runtimeState
+            )
+        }
 
         ProviderIds.GELBOORU_DAPI -> ProviderCapabilities(
             search = SearchCapabilities(
@@ -183,7 +202,12 @@ object ProviderCapabilityRegistry {
                 supportsExclude = true,
                 supportsOr = true,
                 supportsAutocomplete = true,
-                maxTags = null,
+                maxTags = if (authenticated) null else 2,
+                limitReason = if (authenticated) {
+                    null
+                } else {
+                    "Gelbooru 未配置 api_key + user_id 时单次查询限 2 个标签，超出部分将转为本地后置过滤；配置免费账号 API Key 后解除"
+                },
                 pagination = PaginationType.PAGE_NUMBER
             ),
             gallery = GalleryCapabilities(supportsWaterfall = true, supportsPopular = false),
@@ -200,12 +224,8 @@ object ProviderCapabilityRegistry {
                 supportsExclude = true,
                 supportsOr = false,
                 supportsAutocomplete = true,
-                maxTags = if (authenticated) null else 6,
-                limitReason = if (authenticated) {
-                    null
-                } else {
-                    "部分 Moebooru 站点对匿名查询存在标签数量限制，超出部分将转为本地后置过滤"
-                },
+                maxTags = 6,
+                limitReason = "Moebooru 站点单次查询最多 6 个标签，超出部分将转为本地后置过滤",
                 supportedSorts = setOf(
                     SortOption.LATEST,
                     SortOption.POPULAR_DAY,
@@ -308,7 +328,8 @@ object ProviderCapabilityRegistry {
         return forProvider(
             providerId = ProviderIds.fromBooruEngine(site.engineType),
             authenticated = authenticated,
-            runtimeState = effectiveState
+            runtimeState = effectiveState,
+            danbooruTier = if (site.engineType == BooruEngineType.DANBOORU_V2) site.danbooruAccountTier() else null
         )
     }
 }

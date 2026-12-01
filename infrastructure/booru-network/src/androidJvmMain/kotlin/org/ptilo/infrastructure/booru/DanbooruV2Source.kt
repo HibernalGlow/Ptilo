@@ -36,10 +36,16 @@ import org.ptilo.core.domain.source.TranslationNotesCapable
 class DanbooruV2Source(
     private val site: BooruSiteConfig,
     private val client: OkHttpClient,
-    private val rateLimiter: SiteRateLimiter = SiteRateLimiter(site.effectiveMinRequestIntervalMs())
+    private val rateLimiter: SiteRateLimiter = SiteRateLimiter(site.effectiveMinRequestIntervalMs()),
+    private val popularRateLimiter: SiteRateLimiter = if (site.minRequestIntervalMs <= 0L) {
+        rateLimiter
+    } else {
+        SiteRateLimiter(maxOf(site.effectiveMinRequestIntervalMs(), 1500L))
+    }
 ) : ArtworkSource, PopularPostsCapable, PostRelationsCapable, TagAutocompleteCapable, PoolCapable, TranslationNotesCapable {
 
     private val baseUrl = site.normalizedBaseUrl()
+    private val popularCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ArtworkPage>>()
 
     override val descriptor: ArtworkSourceDescriptor = ArtworkSourceDescriptor(
         sourceId = site.id,
@@ -71,30 +77,56 @@ class DanbooruV2Source(
             urlBuilder.addQueryParameter("page", query.page.toString())
         }
 
-        val body = client.executeBooruGet(site, urlBuilder.build().toString(), rateLimiter, useBasicAuth = true)
-        val array = BooruJson.instance.parseToJsonElement(body) as? JsonArray ?: return ArtworkPage(site.id, emptyList())
+        val url = urlBuilder.build().toString()
+        val body = client.executeBooruGet(site, url, rateLimiter, useBasicAuth = true)
+        val array = parseBooruJsonArray(site, url, body)
         val items = array.mapNotNull { it.asJsonObjectOrNull()?.let(::parsePost) }
         val minId = items.mapNotNull { it.key.nativeId.toLongOrNull() }.minOrNull()
         val nextCursor = if (items.isNotEmpty() && minId != null) "b$minId" else null
         return ArtworkPage(sourceId = site.id, items = items, nextCursor = nextCursor, hasMore = nextCursor != null)
     }
 
-    override suspend fun getPopularPosts(period: PopularPeriod, page: Int, limit: Int): ArtworkPage {
+    override suspend fun getPopularPosts(period: PopularPeriod, page: Int, limit: Int): ArtworkPage =
+        getPopularPosts(period = period, page = page, limit = limit, date = null)
+
+    suspend fun getPopularPosts(
+        period: PopularPeriod,
+        page: Int = 1,
+        limit: Int = 30,
+        date: String? = null
+    ): ArtworkPage {
+        val safePage = page.coerceAtLeast(1)
+        val safeLimit = limit.coerceIn(1, 200)
         val scale = when (period) {
             PopularPeriod.DAY -> "day"
             PopularPeriod.WEEK -> "week"
             PopularPeriod.MONTH -> "month"
         }
-        val url = "$baseUrl/explore/posts/popular.json".toHttpUrl().newBuilder()
+        val cleanDate = date?.trim()?.takeIf { it.isNotEmpty() }
+        val cacheKey = "$scale|$safePage|$safeLimit|${cleanDate.orEmpty()}"
+        val now = System.currentTimeMillis()
+        popularCache[cacheKey]?.let { (cachedAt, cachedPage) ->
+            if (now - cachedAt < POPULAR_CACHE_TTL_MS) return cachedPage
+        }
+        val urlBuilder = "$baseUrl/explore/posts/popular.json".toHttpUrl().newBuilder()
             .addQueryParameter("scale", scale)
-            .addQueryParameter("page", page.coerceAtLeast(1).toString())
-            .build()
-            .toString()
-        val body = client.executeBooruGet(site, url, rateLimiter, useBasicAuth = true)
-        val array = BooruJson.instance.parseToJsonElement(body) as? JsonArray ?: return ArtworkPage(site.id, emptyList())
-        val items = array.mapNotNull { it.asJsonObjectOrNull()?.let(::parsePost) }.take(limit.coerceIn(1, 200))
-        val nextCursor = if (items.isNotEmpty()) (page.coerceAtLeast(1) + 1).toString() else null
-        return ArtworkPage(sourceId = site.id, items = items, nextCursor = nextCursor, hasMore = nextCursor != null)
+            .addQueryParameter("page", safePage.toString())
+            .addQueryParameter("limit", safeLimit.toString())
+        if (cleanDate != null) {
+            urlBuilder.addQueryParameter("date", cleanDate)
+        }
+        val url = urlBuilder.build().toString()
+        val body = client.executeBooruGet(site, url, popularRateLimiter, useBasicAuth = true)
+        val array = parseBooruJsonArray(site, url, body)
+        val items = array.mapNotNull { it.asJsonObjectOrNull()?.let(::parsePost) }.take(safeLimit)
+        val nextCursor = if (items.size >= safeLimit) (safePage + 1).toString() else null
+        val pageResult = ArtworkPage(sourceId = site.id, items = items, nextCursor = nextCursor, hasMore = nextCursor != null)
+        popularCache[cacheKey] = now to pageResult
+        return pageResult
+    }
+
+    companion object {
+        private const val POPULAR_CACHE_TTL_MS = 15L * 60_000L
     }
 
     override suspend fun getRelatedPosts(nativeId: String): List<UnifiedArtwork> {
@@ -188,7 +220,10 @@ class DanbooruV2Source(
         val height = obj.intVal("image_height", 0)
         val md5 = obj.str("md5")
         val ext = obj.str("file_ext")
-        val mime = if (ext.isNotEmpty()) "image/$ext" else ""
+        val mime = org.ptilo.core.domain.source.ArtworkMediaFilterSupport.inferMimeFromUrlOrExt(
+            url = obj.strOrNull("file_url"),
+            ext = ext
+        )
 
         val variants = buildList {
             normalizeMediaUrl(baseUrl, obj.strOrNull("preview_file_url")).takeIf { it.isNotEmpty() }?.let {

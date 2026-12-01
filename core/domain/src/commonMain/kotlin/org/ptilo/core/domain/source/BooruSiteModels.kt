@@ -25,6 +25,13 @@ data class BooruProxyConfig(
 }
 
 @Serializable
+enum class DanbooruAccountTier(val maxTags: Int?) {
+    ANONYMOUS(2),
+    MEMBER(3),
+    GOLD_OR_HIGHER(null)
+}
+
+@Serializable
 data class BooruSiteConfig(
     val id: String,
     val displayName: String,
@@ -54,7 +61,22 @@ data class BooruSiteConfig(
 
     fun effectiveMinRequestIntervalMs(): Long = when (engineType) {
         BooruEngineType.E621 -> minRequestIntervalMs.coerceAtLeast(1000L)
+        BooruEngineType.WALLHAVEN -> minRequestIntervalMs.coerceAtLeast(1400L)
         else -> minRequestIntervalMs.coerceAtLeast(100L)
+    }
+
+    fun danbooruAccountTier(): DanbooruAccountTier {
+        if (!hasAccountCredentials()) return DanbooruAccountTier.ANONYMOUS
+        val label = accountDisplayName.lowercase()
+        val highTiers = listOf(
+            "gold", "platinum", "builder", "contributor",
+            "approver", "moderator", "admin", "owner"
+        )
+        return if (highTiers.any { tier -> label.contains(tier) }) {
+            DanbooruAccountTier.GOLD_OR_HIGHER
+        } else {
+            DanbooruAccountTier.MEMBER
+        }
     }
 
     fun effectiveUserAgent(globalDefaultUa: String = ""): String =

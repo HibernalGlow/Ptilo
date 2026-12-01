@@ -119,28 +119,66 @@ class MultiSourceDomainTest {
     }
 
     @Test
-    fun danbooruCapabilitiesReflectAnonymousVsAuthenticatedRuntimeState() {
+    fun danbooruCapabilitiesReflectAnonymousMemberAndGoldTiers() {
         val anonSite = BooruSiteConfig(
             id = "booru.danbooru_test",
             displayName = "Danbooru Test",
             engineType = BooruEngineType.DANBOORU_V2,
             baseUrl = "https://example.test"
         )
-        val authSite = anonSite.copy(username = "tester", cookieHeader = "session=1")
+        val memberSite = anonSite.copy(username = "tester", cookieHeader = "session=1", accountDisplayName = "@tester (Member)")
+        val goldSite = anonSite.copy(username = "tester", apiKey = "k", accountDisplayName = "@tester (Gold)")
 
         val anonCaps = org.ptilo.core.domain.workspace.ProviderCapabilityRegistry.forBooruSite(anonSite)
-        val authCaps = org.ptilo.core.domain.workspace.ProviderCapabilityRegistry.forBooruSite(authSite)
+        val memberCaps = org.ptilo.core.domain.workspace.ProviderCapabilityRegistry.forBooruSite(memberSite)
+        val goldCaps = org.ptilo.core.domain.workspace.ProviderCapabilityRegistry.forBooruSite(goldSite)
 
         assertEquals(2, anonCaps.search.maxTags)
         assertEquals(org.ptilo.core.domain.workspace.RuntimeCapabilityState.ANONYMOUS, anonCaps.runtimeState)
         assertTrue(!anonCaps.search.limitReason.isNullOrBlank())
-        assertNull(authCaps.search.maxTags)
-        assertEquals(org.ptilo.core.domain.workspace.RuntimeCapabilityState.AUTHENTICATED, authCaps.runtimeState)
-        assertTrue(authCaps.search.supportsSavedSearch)
+
+        assertEquals(3, memberCaps.search.maxTags)
+        assertEquals(org.ptilo.core.domain.workspace.RuntimeCapabilityState.AUTHENTICATED, memberCaps.runtimeState)
+        assertTrue(memberCaps.search.supportsSavedSearch)
+
+        assertNull(goldCaps.search.maxTags)
+        assertEquals(org.ptilo.core.domain.workspace.RuntimeCapabilityState.AUTHENTICATED, goldCaps.runtimeState)
     }
 
     @Test
-    fun queryExpressionPlannerCapsDanbooruAnonymousTagsToLocalPredicate() {
+    fun gelbooruAndMoebooruCapabilitiesReflectTagLimitsAndWallhavenInterval() {
+        val gelAnon = BooruSiteConfig(
+            id = "booru.gelbooru_test",
+            displayName = "Gelbooru",
+            engineType = BooruEngineType.GELBOORU_DAPI,
+            baseUrl = "https://example.test"
+        )
+        val gelAuth = gelAnon.copy(userId = "123", apiKey = "abc")
+        assertEquals(2, org.ptilo.core.domain.workspace.ProviderCapabilityRegistry.forBooruSite(gelAnon).search.maxTags)
+        assertNull(org.ptilo.core.domain.workspace.ProviderCapabilityRegistry.forBooruSite(gelAuth).search.maxTags)
+
+        val moeAuth = BooruSiteConfig(
+            id = "booru.yandere_test",
+            displayName = "Yande.re",
+            engineType = BooruEngineType.MOEBOORU,
+            baseUrl = "https://example.test",
+            username = "u",
+            passwordHash = "h"
+        )
+        assertEquals(6, org.ptilo.core.domain.workspace.ProviderCapabilityRegistry.forBooruSite(moeAuth).search.maxTags)
+
+        val wallhaven = BooruSiteConfig(
+            id = "booru.wallhaven_test",
+            displayName = "Wallhaven",
+            engineType = BooruEngineType.WALLHAVEN,
+            baseUrl = "https://example.test",
+            minRequestIntervalMs = 400L
+        )
+        assertEquals(1400L, wallhaven.effectiveMinRequestIntervalMs())
+    }
+
+    @Test
+    fun queryExpressionPlannerExemptsDanbooruFreeMetatagsFromQuota() {
         val anonDanbooru = org.ptilo.core.domain.workspace.ProviderCapabilityRegistry.forBooruSite(
             BooruSiteConfig(
                 id = "booru.danbooru_test",
@@ -150,9 +188,9 @@ class MultiSourceDomainTest {
             )
         )
 
-        val plan = SearchExecutionPlanner.plan("blue_archive aris 1girl -ai_generated", anonDanbooru)
+        val plan = SearchExecutionPlanner.plan("rating:g order:score blue_archive aris 1girl -ai_generated", anonDanbooru)
 
-        assertEquals("blue_archive aris", plan.remoteQuery)
+        assertEquals("rating:g order:score blue_archive aris", plan.remoteQuery)
         assertEquals(2, plan.truncatedTagCount)
         assertTrue(plan.appliedLocalFilter)
         assertTrue(plan.warnings.any { it.contains("1girl") && it.contains("-ai_generated") })
@@ -160,12 +198,14 @@ class MultiSourceDomainTest {
         val matching = UnifiedArtwork(
             key = MediaKey("booru.danbooru_test", "1"),
             tags = listOf(NormalizedTag("blue_archive"), NormalizedTag("aris"), NormalizedTag("1girl")),
-            rating = ContentRating.GENERAL
+            rating = ContentRating.GENERAL,
+            score = 50
         )
         val missingThirdTag = UnifiedArtwork(
             key = MediaKey("booru.danbooru_test", "2"),
             tags = listOf(NormalizedTag("blue_archive"), NormalizedTag("aris")),
-            rating = ContentRating.GENERAL
+            rating = ContentRating.GENERAL,
+            score = 50
         )
         val excludedAi = UnifiedArtwork(
             key = MediaKey("booru.danbooru_test", "3"),
@@ -175,12 +215,17 @@ class MultiSourceDomainTest {
                 NormalizedTag("1girl"),
                 NormalizedTag("ai_generated")
             ),
-            rating = ContentRating.GENERAL
+            rating = ContentRating.GENERAL,
+            score = 50
         )
 
         val predicate = plan.localPredicate!!
         assertTrue(predicate(matching))
         assertFalse(predicate(missingThirdTag))
         assertFalse(predicate(excludedAi))
+
+        val scoreExpr = QueryExpressionParser.parse("score:>=30")!!
+        assertTrue(SearchExecutionPlanner.evaluate(scoreExpr, matching))
+        assertFalse(SearchExecutionPlanner.evaluate(scoreExpr, matching.copy(score = 10)))
     }
 }
