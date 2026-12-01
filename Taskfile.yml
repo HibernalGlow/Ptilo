@@ -20,7 +20,7 @@ tasks:
       - task --list
 
   dev:
-    desc: 先打包 .app 再运行，正常退出后同步常驻副本到 /Applications
+    desc: 先打包 .app 再运行；仅 GUI 常驻过且正常退出才同步常驻副本到 /Applications
     cmds:
       - ./gradlew :desktopApp:createDistributable
       - |
@@ -28,12 +28,34 @@ tasks:
         # macOS 复用 daemon 会让 AppKit 初始化卡住、只显示 Dock 图标
         no_daemon=""
         if [[ $(uname -s) == Darwin ]]; then no_daemon="--no-daemon"; fi
-        if ./gradlew ${no_daemon} :desktopApp:run; then
-          bash scripts/sync_macos_app.sh "{{.APP_DEST}}"
-        else
-          status=$?
-          exit "$status"
+        # gradle run 正常退出不代表 GUI 真起来了；只有期间出现过 app 进程才同步。
+        FLAG="$(mktemp)"
+        trap 'rm -f "${FLAG}"' EXIT
+        (
+          while :; do
+            if pgrep -f 'org.nsh07.pomodoro.MainKt' >/dev/null 2>&1; then
+              echo 1 > "${FLAG}"
+              exit 0
+            fi
+            sleep 0.5
+          done
+        ) &
+        WATCH=$!
+        set +e
+        ./gradlew ${no_daemon} :desktopApp:run
+        STATUS=$?
+        set -e
+        kill "${WATCH}" 2>/dev/null || true
+        wait "${WATCH}" 2>/dev/null || true
+        if [[ "${STATUS}" -ne 0 ]]; then
+          echo "gradle run 异常退出（${STATUS}），不同步" >&2
+          exit "${STATUS}"
         fi
+        if [[ ! -s "${FLAG}" ]]; then
+          echo "本次未检测到 GUI 进程常驻，跳过同步（不让未验证产物覆盖副本）" >&2
+          exit 0
+        fi
+        bash scripts/sync_macos_app.sh "{{.APP_DEST}}"
 
   install:
     desc: 把最近一次打包的 .app 同步到 /Applications
