@@ -104,11 +104,14 @@ internal fun IllustInspectorPane(
     LaunchedEffect(illust.id) {
         PtiloArtworkImageManager.getOrCreateSequenceFlow(illust, pageUrls)
     }
+    val isDetailActive = org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive.current
     var activePageIndex by remember(illust.id) {
         mutableIntStateOf(PtiloIllustPageMemory.consume(illust.id) ?: 0)
     }
-    LaunchedEffect(illust.id, activePageIndex, settings) {
-        PtiloArtworkImageManager.attachDetail(illust.id, activePageIndex, settings)
+    LaunchedEffect(illust.id, activePageIndex, settings, isDetailActive) {
+        if (isDetailActive) {
+            PtiloArtworkImageManager.attachDetail(illust.id, activePageIndex, settings)
+        }
     }
     DisposableEffect(illust.id) {
         onDispose { PtiloArtworkImageManager.detachDetail(illust.id) }
@@ -348,10 +351,11 @@ internal fun IllustInspectorPane(
         settings = settings,
         context = org.ptilo.core.domain.MuteFilterContext.RELATED
     )
-    val displayIllust = effectiveIllust.withTranslatedText(translation)
-    val displayTags = detailTags.map { it.withTranslatedText(translation) }
-    val displayComments = comments.map { it.withTranslatedText(translation) }
-    val displayCaption = translation.translated(fieldKeyCaption(illust.id), detailCaption)
+    val translateStyle = settings.translateDisplayStyle
+    val displayIllust = effectiveIllust.withTranslatedText(translation, translateStyle)
+    val displayTags = detailTags.map { it.withTranslatedText(translation, translateStyle) }
+    val displayComments = comments.map { it.withTranslatedText(translation, translateStyle) }
+    val displayCaption = translation.translated(fieldKeyCaption(illust.id), detailCaption, translateStyle)
     val danmakuController = rememberDetailDanmakuController(
         illust = displayIllust,
         displayTags = displayTags,
@@ -420,7 +424,7 @@ internal fun IllustInspectorPane(
             ) {
                 if (showFullComments) {
                     PtiloPlatformBackHandler(
-                        enabled = true,
+                        enabled = isDetailActive,
                         predictiveEnabled = settings.predictiveBackEnabled,
                         onBack = closeComments
                     )

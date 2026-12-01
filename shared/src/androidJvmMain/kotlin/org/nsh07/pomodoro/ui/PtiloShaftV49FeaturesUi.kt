@@ -49,7 +49,9 @@ import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.domain.PtiloAiTagRules
+import org.nsh07.pomodoro.ui.mediaai.resolvePlatformMediaAiModelBaseDir
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.TranslateDisplayStyle
 import org.ptilo.core.domain.TranslateEngineType
 import org.ptilo.infrastructure.sync.MangaBubbleTranslation
 import org.ptilo.infrastructure.sync.PtiloSnapshotStore
@@ -582,9 +584,9 @@ internal fun PtiloAiAndTranslateSettingsPane(
             SegmentedListItem(
                 onClick = {},
                 leadingContent = { Icon(painterResource(Res.drawable.language), contentDescription = null) },
-                content = { Text("默认翻译引擎") },
+                content = { Text("默认翻译引擎与译文样式") },
                 supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
                         PtiloConnectedTabGroup(
                             items = TranslateEngineType.entries,
                             selectedItem = settings.translateEngine,
@@ -594,40 +596,86 @@ internal fun PtiloAiAndTranslateSettingsPane(
                             wrapWhenNarrow = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        if (settings.translateEngine == TranslateEngineType.OPENAI_COMPAT) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("UI 译文显示样式（详情页标题 / 简介 / 标签 / 评论）", style = typography.labelMedium, color = colorScheme.onSurfaceVariant)
+                            PtiloConnectedTabGroup(
+                                items = TranslateDisplayStyle.entries,
+                                selectedItem = settings.translateDisplayStyle,
+                                label = { it.displayName },
+                                onSelect = { style ->
+                                    onUpdateSettings(settings.copy(translation = settings.translation.copy(translateDisplayStyle = style)))
+                                },
+                                fillWidth = true,
+                                compact = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (settings.translateEngine == TranslateEngineType.LOCAL_OPUS_MT) {
+                            Text(
+                                "端侧离线 Opus-MT（87MB ONNX）将直接用于详情页、弹幕与漫画气泡翻译，请确保下方已下载 Opus-MT 模型。",
+                                style = typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (settings.translateEngine == TranslateEngineType.OPENAI_COMPAT ||
+                            settings.translateEngine == TranslateEngineType.LOCAL_INDEX_TRANSLATE
+                        ) {
+                            val isLocalIndex = settings.translateEngine == TranslateEngineType.LOCAL_INDEX_TRANSLATE
                             OutlinedTextField(
                                 value = baseUrl,
                                 onValueChange = { baseUrl = it },
-                                label = { Text("OpenAI 兼容 Base URL（如 https://api.openai.com/v1）") },
+                                label = {
+                                    Text(
+                                        if (isLocalIndex) "本地 llama-server Base URL（默认 http://localhost:8080/v1）"
+                                        else "OpenAI 兼容 Base URL"
+                                    )
+                                },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
                                 value = modelName,
                                 onValueChange = { modelName = it },
-                                label = { Text("模型名（多模态漫画翻译推荐 gpt-4o-mini / gemini-2.5-flash）") },
+                                label = {
+                                    Text(
+                                        if (isLocalIndex) "本地模型名（默认 Index-Translate-2B）"
+                                        else "模型名（多模态漫画翻译推荐 gpt-4o-mini / gemini-2.5-flash）"
+                                    )
+                                },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            OutlinedTextField(
-                                value = apiKey,
-                                onValueChange = { apiKey = it },
-                                label = { Text("API Key（保存至本机受限凭据存储）") },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            if (!isLocalIndex) {
+                                OutlinedTextField(
+                                    value = apiKey,
+                                    onValueChange = { apiKey = it },
+                                    label = { Text("API Key（保存至本机受限凭据存储）") },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
                                     val prev = credStore.load()
                                     credStore.save(prev.copy(aiTranslateApiKey = apiKey.trim()))
+                                    val defaultUrl = if (settings.translateEngine == TranslateEngineType.LOCAL_INDEX_TRANSLATE) {
+                                        PtiloTranslatorEngine.DEFAULT_LOCAL_INDEX_BASE_URL
+                                    } else {
+                                        "https://api.openai.com/v1"
+                                    }
+                                    val defaultModel = if (settings.translateEngine == TranslateEngineType.LOCAL_INDEX_TRANSLATE) {
+                                        PtiloTranslatorEngine.DEFAULT_LOCAL_INDEX_MODEL
+                                    } else {
+                                        "gpt-4o-mini"
+                                    }
                                     onUpdateSettings(
                                         settings.copy(
                                             translation = settings.translation.copy(
-                                                aiTranslateBaseUrl = baseUrl.trim().ifBlank { "https://api.openai.com/v1" },
-                                                aiTranslateModel = modelName.trim().ifBlank { "gpt-4o-mini" },
+                                                aiTranslateBaseUrl = baseUrl.trim().ifBlank { defaultUrl },
+                                                aiTranslateModel = modelName.trim().ifBlank { defaultModel },
                                             ),
                                         )
                                     )
@@ -641,12 +689,17 @@ internal fun PtiloAiAndTranslateSettingsPane(
                                     testBusy = true
                                     testStatus = "正在测试翻译连通性..."
                                     scope.launch {
-                                        val res = translator.translateText("こんにちは、Pixivの世界へようこそ！", settings.copy(
-                                            translation = settings.translation.copy(
-                                                aiTranslateBaseUrl = baseUrl,
-                                                aiTranslateModel = modelName,
+                                        val res = translator.translateText(
+                                            text = "こんにちは、Pixivの世界へようこそ！",
+                                            settings = settings.copy(
+                                                translation = settings.translation.copy(
+                                                    aiTranslateBaseUrl = baseUrl,
+                                                    aiTranslateModel = modelName,
+                                                ),
                                             ),
-                                        ), apiKey)
+                                            apiKey = apiKey,
+                                            modelBaseDir = resolvePlatformMediaAiModelBaseDir()
+                                        )
                                         testStatus = res.fold(
                                             onSuccess = { "✓ 翻译连通正常：$it" },
                                             onFailure = { "✗ 翻译失败：${it.message}" }

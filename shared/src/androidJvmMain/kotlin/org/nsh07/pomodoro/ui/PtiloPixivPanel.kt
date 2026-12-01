@@ -505,7 +505,7 @@ fun PtiloMainScreen(
         val renderSideInspector: @Composable (Dp) -> Unit = { padding ->
             CompositionLocalProvider(LocalTagSearchRouter provides (if (selectedNovel != null) novelTagRouter else illustTagRouter)) {
                 PtiloSidePanelInspector(
-                    selectedIllust = selectedIllust, selectedArtwork = selectedArtwork, selectedNovel = selectedNovel, settings = settings, pixivUseCases = pixivUseCases,
+                    selectedIllust = selectedIllust, selectedArtwork = selectedArtwork, selectedNovel = selectedNovel, artworkStack = detailSelection.liveArtworkStack, novelStack = detailSelection.liveNovelStack, settings = settings, pixivUseCases = pixivUseCases,
                     isPhone = isPhone, inspectorPadding = padding, onUpdateSettings = { settings = it; settingsRepository.save(it) },
                     onClose = { detailSelection.clearAll() },
                     onOpenArtist = { illust -> openArtistWs(illust.authorId, illust.authorName) }, onOpenAuthor = ::openAuthorWs, onOpenSeries = { sid, title -> seriesTarget = sid to title },
@@ -902,7 +902,7 @@ fun PtiloMainScreen(
                 CompositionLocalProvider(LocalTagSearchRouter provides (if (selectedNovel != null) novelTagRouter else illustTagRouter)) {
                     PtiloMainDetailLayer(
                         detailLayout = detailLayout, isPhone = isPhone,
-                        windowTier = windowTier, motion = motion, settings = settings, selectedIllust = selectedIllust, selectedArtwork = selectedArtwork, selectedNovel = selectedNovel,
+                        windowTier = windowTier, motion = motion, settings = settings, selectedIllust = selectedIllust, selectedArtwork = selectedArtwork, selectedNovel = selectedNovel, artworkStack = detailSelection.liveArtworkStack, novelStack = detailSelection.liveNovelStack,
                         artistTarget = artistTarget, seriesTarget = seriesTarget, showCardCustomize = showCardCustomize, showDockCustomize = showDockCustomize,
                         showPersonalProfile = showPersonalProfile, showFollowingUsers = showFollowingUsers, showAuthDialog = showAuthDialog,
                         authStatus = authStatus, accounts = accounts, pixivUseCases = pixivUseCases, downloadUseCases = downloadUseCases,

@@ -60,8 +60,10 @@ fun PtiloDanmakuOverlay(
     if (!sceneEnabled) return
 
     val density = LocalDensity.current.density
+    val isActive = org.nsh07.pomodoro.ui.workspace.LocalWorkspaceActive.current
 
-    LaunchedEffect(controller, sceneEnabled) {
+    LaunchedEffect(controller, sceneEnabled, isActive) {
+        if (!isActive) return@LaunchedEffect
         var lastFrameNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->

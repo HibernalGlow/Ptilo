@@ -1,8 +1,12 @@
 package org.nsh07.pomodoro.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.ui.source.PtiloArtworkItem
@@ -30,6 +34,8 @@ internal fun PtiloMainDetailLayer(
     selectedIllust: IllustSummaryDto?,
     selectedArtwork: PtiloArtworkItem? = null,
     selectedNovel: NovelSummaryDto? = null,
+    artworkStack: List<PtiloArtworkItem> = emptyList(),
+    novelStack: List<NovelSummaryDto> = emptyList(),
     artistTarget: Pair<Long, String>?,
     seriesTarget: Pair<Long, String>?,
     showCardCustomize: Boolean,
@@ -91,6 +97,8 @@ internal fun PtiloMainDetailLayer(
             illust = selectedIllust,
             artworkItem = selectedArtwork,
             novel = selectedNovel,
+            artworkStack = artworkStack,
+            novelStack = novelStack,
             settings = settings,
             pixivUseCases = pixivUseCases,
             presentationStyle = presentationStyle,
@@ -192,6 +200,8 @@ private fun PtiloMainDetailInspector(
     illust: IllustSummaryDto?,
     artworkItem: PtiloArtworkItem?,
     novel: NovelSummaryDto?,
+    artworkStack: List<PtiloArtworkItem> = emptyList(),
+    novelStack: List<NovelSummaryDto> = emptyList(),
     settings: PtiloSettings,
     pixivUseCases: PixivUseCases,
     presentationStyle: DetailPresentationStyle,
@@ -224,42 +234,136 @@ private fun PtiloMainDetailInspector(
     onCollapsePlaceholder: () -> Unit,
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER,
 ) {
-    DetailInspectorHost(
-        illust = illust,
-        artworkItem = artworkItem,
-        novel = novel,
-        settings = settings,
-        pixivUseCases = pixivUseCases,
-        presentationStyle = presentationStyle,
-        isPhone = isPhone,
-        isWideOverlay = isWideOverlay,
-        bottomPadding = bottomPadding,
-        onChangeStyle = onChangeStyle,
-        onToggleSidebarPinned = onToggleSidebarPinned,
-        onChangeSidebarWidth = onChangeSidebarWidth,
-        onUpdateSettings = onUpdateSettings,
-        onClose = onClose,
-        onOpenArtist = onOpenArtist,
-        onOpenAuthor = onOpenAuthor,
-        onOpenSeries = onOpenSeries,
-        onSelectRelated = onSelectRelated,
-        onSelectRelatedArtwork = onSelectRelatedArtwork,
-        onOpenViewer = onOpenViewer,
-        onTagClick = onTagClick,
-        onBookmarkUpdated = onBookmarkUpdated,
-        onDownloadRequested = onDownloadRequested,
-        onDownloadArtwork = onDownloadArtwork,
-        onStartReadingNovel = onStartReadingNovel,
-        onPinNovelBubble = onPinNovelBubble,
-        onOpenNovelAuthor = onOpenNovelAuthor,
-        onSelectRelatedNovel = onSelectRelatedNovel,
-        onNovelTagClick = onNovelTagClick,
-        onNovelBookmarkUpdated = onNovelBookmarkUpdated,
-        onMessage = onMessage,
-        onRequireAuth = onRequireAuth,
-        onCollapsePlaceholder = onCollapsePlaceholder,
-        spotlightContext = spotlightContext,
-    )
+    val useKeepAliveNovelStack = novel != null && novelStack.isNotEmpty()
+    val useKeepAliveArtworkStack = novel == null && artworkStack.isNotEmpty()
+    if (!useKeepAliveNovelStack && !useKeepAliveArtworkStack) {
+        DetailInspectorHost(
+            illust = illust,
+            artworkItem = artworkItem,
+            novel = novel,
+            settings = settings,
+            pixivUseCases = pixivUseCases,
+            presentationStyle = presentationStyle,
+            isPhone = isPhone,
+            isWideOverlay = isWideOverlay,
+            bottomPadding = bottomPadding,
+            onChangeStyle = onChangeStyle,
+            onToggleSidebarPinned = onToggleSidebarPinned,
+            onChangeSidebarWidth = onChangeSidebarWidth,
+            onUpdateSettings = onUpdateSettings,
+            onClose = onClose,
+            onOpenArtist = onOpenArtist,
+            onOpenAuthor = onOpenAuthor,
+            onOpenSeries = onOpenSeries,
+            onSelectRelated = onSelectRelated,
+            onSelectRelatedArtwork = onSelectRelatedArtwork,
+            onOpenViewer = onOpenViewer,
+            onTagClick = onTagClick,
+            onBookmarkUpdated = onBookmarkUpdated,
+            onDownloadRequested = onDownloadRequested,
+            onDownloadArtwork = onDownloadArtwork,
+            onStartReadingNovel = onStartReadingNovel,
+            onPinNovelBubble = onPinNovelBubble,
+            onOpenNovelAuthor = onOpenNovelAuthor,
+            onSelectRelatedNovel = onSelectRelatedNovel,
+            onNovelTagClick = onNovelTagClick,
+            onNovelBookmarkUpdated = onNovelBookmarkUpdated,
+            onMessage = onMessage,
+            onRequireAuth = onRequireAuth,
+            onCollapsePlaceholder = onCollapsePlaceholder,
+            spotlightContext = spotlightContext,
+        )
+        return
+    }
+
+    val slotModifier = if (presentationStyle == DetailPresentationStyle.SIDE_PANEL) Modifier else Modifier.fillMaxSize()
+    Box(modifier = slotModifier) {
+        if (useKeepAliveNovelStack) {
+            novelStack.forEach { entryNovel ->
+                key("main_novel_${entryNovel.id}") {
+                    PtiloKeepAliveDetailSlot(visible = entryNovel.id == novel!!.id, modifier = slotModifier) {
+                        DetailInspectorHost(
+                            novel = entryNovel,
+                            settings = settings,
+                            pixivUseCases = pixivUseCases,
+                            presentationStyle = presentationStyle,
+                            isPhone = isPhone,
+                            isWideOverlay = isWideOverlay,
+                            bottomPadding = bottomPadding,
+                            onChangeStyle = onChangeStyle,
+                            onToggleSidebarPinned = onToggleSidebarPinned,
+                            onChangeSidebarWidth = onChangeSidebarWidth,
+                            onUpdateSettings = onUpdateSettings,
+                            onClose = onClose,
+                            onOpenArtist = onOpenArtist,
+                            onOpenAuthor = onOpenAuthor,
+                            onOpenSeries = onOpenSeries,
+                            onSelectRelated = onSelectRelated,
+                            onSelectRelatedArtwork = onSelectRelatedArtwork,
+                            onOpenViewer = onOpenViewer,
+                            onTagClick = onTagClick,
+                            onBookmarkUpdated = onBookmarkUpdated,
+                            onDownloadRequested = onDownloadRequested,
+                            onDownloadArtwork = onDownloadArtwork,
+                            onStartReadingNovel = onStartReadingNovel,
+                            onPinNovelBubble = onPinNovelBubble,
+                            onOpenNovelAuthor = onOpenNovelAuthor,
+                            onSelectRelatedNovel = onSelectRelatedNovel,
+                            onNovelTagClick = onNovelTagClick,
+                            onNovelBookmarkUpdated = onNovelBookmarkUpdated,
+                            onMessage = onMessage,
+                            onRequireAuth = onRequireAuth,
+                            onCollapsePlaceholder = onCollapsePlaceholder,
+                            spotlightContext = spotlightContext,
+                        )
+                    }
+                }
+            }
+        } else {
+            val activeKey = artworkItem?.key
+            artworkStack.forEach { entryItem ->
+                key("main_illust_${entryItem.key}") {
+                    PtiloKeepAliveDetailSlot(visible = entryItem.key == activeKey, modifier = slotModifier) {
+                        DetailInspectorHost(
+                            illust = entryItem.toIllustSummaryDto(),
+                            artworkItem = entryItem,
+                            settings = settings,
+                            pixivUseCases = pixivUseCases,
+                            presentationStyle = presentationStyle,
+                            isPhone = isPhone,
+                            isWideOverlay = isWideOverlay,
+                            bottomPadding = bottomPadding,
+                            onChangeStyle = onChangeStyle,
+                            onToggleSidebarPinned = onToggleSidebarPinned,
+                            onChangeSidebarWidth = onChangeSidebarWidth,
+                            onUpdateSettings = onUpdateSettings,
+                            onClose = onClose,
+                            onOpenArtist = onOpenArtist,
+                            onOpenAuthor = onOpenAuthor,
+                            onOpenSeries = onOpenSeries,
+                            onSelectRelated = onSelectRelated,
+                            onSelectRelatedArtwork = onSelectRelatedArtwork,
+                            onOpenViewer = onOpenViewer,
+                            onTagClick = onTagClick,
+                            onBookmarkUpdated = onBookmarkUpdated,
+                            onDownloadRequested = onDownloadRequested,
+                            onDownloadArtwork = onDownloadArtwork,
+                            onStartReadingNovel = onStartReadingNovel,
+                            onPinNovelBubble = onPinNovelBubble,
+                            onOpenNovelAuthor = onOpenNovelAuthor,
+                            onSelectRelatedNovel = onSelectRelatedNovel,
+                            onNovelTagClick = onNovelTagClick,
+                            onNovelBookmarkUpdated = onNovelBookmarkUpdated,
+                            onMessage = onMessage,
+                            onRequireAuth = onRequireAuth,
+                            onCollapsePlaceholder = onCollapsePlaceholder,
+                            spotlightContext = spotlightContext,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 internal fun resolveDetailSpotlightContext(
@@ -281,6 +385,8 @@ internal fun PtiloSidePanelInspector(
     selectedIllust: IllustSummaryDto?,
     selectedArtwork: PtiloArtworkItem? = null,
     selectedNovel: NovelSummaryDto?,
+    artworkStack: List<PtiloArtworkItem> = emptyList(),
+    novelStack: List<NovelSummaryDto> = emptyList(),
     settings: PtiloSettings,
     pixivUseCases: PixivUseCases,
     isPhone: Boolean,
@@ -308,8 +414,10 @@ internal fun PtiloSidePanelInspector(
     onCollapsePlaceholder: () -> Unit,
     spotlightContext: DetailSpotlightContext = DetailSpotlightContext.DISCOVER
 ) {
-    DetailInspectorHost(
-        illust = selectedIllust, artworkItem = selectedArtwork, novel = selectedNovel, settings = settings, pixivUseCases = pixivUseCases,
+    PtiloMainDetailInspector(
+        illust = selectedIllust, artworkItem = selectedArtwork, novel = selectedNovel,
+        artworkStack = artworkStack, novelStack = novelStack,
+        settings = settings, pixivUseCases = pixivUseCases,
         presentationStyle = DetailPresentationStyle.SIDE_PANEL, isPhone = isPhone, isWideOverlay = false, bottomPadding = inspectorPadding,
         onChangeStyle = { style, side ->
             onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailPresentationStyle = style, detailSidebarSide = side)))

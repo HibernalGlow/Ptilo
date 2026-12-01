@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.nsh07.pomodoro.ui.DetailInspectorHost
 import org.nsh07.pomodoro.ui.PtiloDetailOverlays
+import org.nsh07.pomodoro.ui.PtiloKeepAliveDetailSlot
+import org.nsh07.pomodoro.ui.resolveKeepAliveSpecialDetails
+import org.nsh07.pomodoro.ui.specialPanelDetailKey
 import org.nsh07.pomodoro.ui.PtiloDockedDetailRow
 import org.nsh07.pomodoro.ui.PtiloQuickReviewRoute
 import org.nsh07.pomodoro.ui.PtiloRecommendedArtistsContent
@@ -107,74 +111,92 @@ internal fun PtiloSpecialPanelHost(
     @Composable
     fun renderPanelDetail(style: DetailPresentationStyle, isWideOverlay: Boolean, padding: Dp) {
         if (!hasDetail) return
-        DetailInspectorHost(
-            illust = panelWork,
-            artworkItem = workspace.specialPanelArtwork,
-            novel = panelNovel,
-            settings = settings.copy(artworkDetail = artworkDetail),
-            pixivUseCases = pixivUseCases,
-            presentationStyle = style,
-            isPhone = isPhone,
-            isWideOverlay = isWideOverlay,
-            bottomPadding = padding,
-            onChangeStyle = { nextStyle, nextSide ->
-                changePresentation(nextStyle, nextSide, artworkDetail.detailSidebarPinned)
-            },
-            onToggleSidebarPinned = { pinned ->
-                changePresentation(artworkDetail.detailPresentationStyle, artworkDetail.detailSidebarSide, pinned)
-            },
-            onChangeSidebarWidth = { width -> manager.updateSidebarWidth(workspace.workspaceId, width) },
-            onUpdateSettings = { onUpdateSettings(it.withSharedDetailLayout(settings)) },
-            onClose = closeDetail,
-            onOpenArtist = { target ->
-                if (target.authorId > 0L) {
-                    manager.openArtist(
-                        artistId = target.authorId,
-                        artistName = target.authorName,
-                        defaultPresentation = localPresentation
-                    )
+        val liveDetails = remember(workspace.specialPanelDetailHistory, workspace.specialPanelDetail) {
+            resolveKeepAliveSpecialDetails(workspace)
+        }
+        val activeKey = workspace.specialPanelDetail?.let(::specialPanelDetailKey)
+        val slotModifier = if (style == DetailPresentationStyle.SIDE_PANEL) Modifier else Modifier.fillMaxSize()
+        val spotlightContext = when (workspace.specialPanelKind) {
+            SpecialPanelKind.RECOMMENDED_ARTISTS -> DetailSpotlightContext.RECOMMENDED_ARTISTS
+            SpecialPanelKind.SEARCH, SpecialPanelKind.LOCAL_RANKING -> DetailSpotlightContext.SEARCH
+            else -> DetailSpotlightContext.QUICK_REVIEW
+        }
+        Box(modifier = slotModifier) {
+            liveDetails.forEach { detail ->
+                val detailKey = specialPanelDetailKey(detail)
+                key(detailKey) {
+                    val entryIllust = (detail as? SpecialPanelDetail.Illust)?.work
+                    val entryArtwork = (detail as? SpecialPanelDetail.Illust)?.item
+                    val entryNovel = (detail as? SpecialPanelDetail.Novel)?.work
+                    PtiloKeepAliveDetailSlot(visible = detailKey == activeKey, modifier = slotModifier) {
+                        DetailInspectorHost(
+                            illust = entryIllust,
+                            artworkItem = entryArtwork,
+                            novel = entryNovel,
+                            settings = settings.copy(artworkDetail = artworkDetail),
+                            pixivUseCases = pixivUseCases,
+                            presentationStyle = style,
+                            isPhone = isPhone,
+                            isWideOverlay = isWideOverlay,
+                            bottomPadding = padding,
+                            onChangeStyle = { nextStyle, nextSide ->
+                                changePresentation(nextStyle, nextSide, artworkDetail.detailSidebarPinned)
+                            },
+                            onToggleSidebarPinned = { pinned ->
+                                changePresentation(artworkDetail.detailPresentationStyle, artworkDetail.detailSidebarSide, pinned)
+                            },
+                            onChangeSidebarWidth = { width -> manager.updateSidebarWidth(workspace.workspaceId, width) },
+                            onUpdateSettings = { onUpdateSettings(it.withSharedDetailLayout(settings)) },
+                            onClose = closeDetail,
+                            onOpenArtist = { target ->
+                                if (target.authorId > 0L) {
+                                    manager.openArtist(
+                                        artistId = target.authorId,
+                                        artistName = target.authorName,
+                                        defaultPresentation = localPresentation
+                                    )
+                                }
+                            },
+                            onOpenAuthor = { authorRef ->
+                                manager.openArtist(
+                                    authorRef = authorRef,
+                                    defaultPresentation = localPresentation
+                                )
+                            },
+                            onOpenSeries = onOpenSeries,
+                            onSelectRelated = { related -> manager.openSpecialPanelWork(workspace.workspaceId, related, pushHistory = true) },
+                            onSelectRelatedArtwork = { relatedItem -> manager.openSpecialPanelArtwork(workspace.workspaceId, relatedItem, pushHistory = true) },
+                            onOpenViewer = onOpenViewer,
+                            onTagClick = { tag -> onSearchTag(tag) },
+                            onNovelTagClick = { tag -> novelNavigation?.search?.invoke(tag) },
+                            onOpenNovelAuthor = { id, name ->
+                                if (id > 0L) manager.openArtist(id, name, defaultPresentation = localPresentation)
+                            },
+                            onStartReadingNovel = { novel ->
+                                manager.openNovel(novel.id, novel.title, novel.coverUrl, accountId = accountId)
+                            },
+                            onPinNovelBubble = { novel ->
+                                manager.openNovel(novel.id, novel.title, novel.coverUrl, accountId = accountId, focus = false)
+                                onShowMessage("已将《${novel.title.ifBlank { "小说 #${novel.id}" }}》挂入气泡栏")
+                            },
+                            onSelectRelatedNovel = { related ->
+                                manager.openSpecialPanelNovel(workspace.workspaceId, related, pushHistory = true)
+                            },
+                            onNovelBookmarkUpdated = { novel ->
+                                manager.openSpecialPanelNovel(workspace.workspaceId, novel, preserveHistory = true)
+                                novelNavigation?.updateBookmark(novel)
+                            },
+                            onBookmarkUpdated = { toggled -> manager.openSpecialPanelWork(workspace.workspaceId, toggled, preserveHistory = true) },
+                            onDownloadRequested = onQuickDownload,
+                            onMessage = onShowMessage,
+                            onRequireAuth = onRequireAuth,
+                            onCollapsePlaceholder = closeDetail,
+                            spotlightContext = spotlightContext
+                        )
+                    }
                 }
-            },
-            onOpenAuthor = { authorRef ->
-                manager.openArtist(
-                    authorRef = authorRef,
-                    defaultPresentation = localPresentation
-                )
-            },
-            onOpenSeries = onOpenSeries,
-            onSelectRelated = { related -> manager.openSpecialPanelWork(workspace.workspaceId, related, pushHistory = true) },
-            onSelectRelatedArtwork = { relatedItem -> manager.openSpecialPanelArtwork(workspace.workspaceId, relatedItem, pushHistory = true) },
-            onOpenViewer = onOpenViewer,
-            onTagClick = { tag -> onSearchTag(tag) },
-            onNovelTagClick = { tag -> novelNavigation?.search?.invoke(tag) },
-            onOpenNovelAuthor = { id, name ->
-                if (id > 0L) manager.openArtist(id, name, defaultPresentation = localPresentation)
-            },
-            onStartReadingNovel = { novel ->
-                manager.openNovel(novel.id, novel.title, novel.coverUrl, accountId = accountId)
-            },
-            onPinNovelBubble = { novel ->
-                manager.openNovel(novel.id, novel.title, novel.coverUrl, accountId = accountId, focus = false)
-                onShowMessage("已将《${novel.title.ifBlank { "小说 #${novel.id}" }}》挂入气泡栏")
-            },
-            onSelectRelatedNovel = { related ->
-                manager.openSpecialPanelNovel(workspace.workspaceId, related, pushHistory = true)
-            },
-            onNovelBookmarkUpdated = { novel ->
-                manager.openSpecialPanelNovel(workspace.workspaceId, novel, preserveHistory = true)
-                novelNavigation?.updateBookmark(novel)
-            },
-            onBookmarkUpdated = { toggled -> manager.openSpecialPanelWork(workspace.workspaceId, toggled, preserveHistory = true) },
-            onDownloadRequested = onQuickDownload,
-            onMessage = onShowMessage,
-            onRequireAuth = onRequireAuth,
-            onCollapsePlaceholder = closeDetail,
-            spotlightContext = when (workspace.specialPanelKind) {
-                SpecialPanelKind.RECOMMENDED_ARTISTS -> DetailSpotlightContext.RECOMMENDED_ARTISTS
-                SpecialPanelKind.SEARCH, SpecialPanelKind.LOCAL_RANKING -> DetailSpotlightContext.SEARCH
-                else -> DetailSpotlightContext.QUICK_REVIEW
             }
-        )
+        }
     }
 
     val inFloatingStage = LocalWorkspaceWindowMode.current == WorkspaceWindowMode.FLOATING

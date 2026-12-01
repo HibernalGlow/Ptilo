@@ -36,6 +36,32 @@ internal class PtiloDetailSelectionState {
     val canNavigateBackInDetail: Boolean
         get() = illustHistory.isNotEmpty() || novelHistory.isNotEmpty()
 
+    /** 当前返回栈内所有存活的插画详情条目（历史 + 当前，按 MediaKey 去重并保留最新对象）。 */
+    val liveArtworkStack: List<PtiloArtworkItem>
+        get() {
+            val result = mutableListOf<PtiloArtworkItem>()
+            fun append(item: PtiloArtworkItem) {
+                val idx = result.indexOfFirst { it.key == item.key }
+                if (idx >= 0) result[idx] = item else result.add(item)
+            }
+            illustHistory.forEach(::append)
+            (selectedArtwork ?: selectedIllust?.toPtiloArtworkItem())?.let(::append)
+            return result
+        }
+
+    /** 当前返回栈内所有存活的小说详情条目（历史 + 当前，按 id 去重并保留最新对象）。 */
+    val liveNovelStack: List<NovelSummaryDto>
+        get() {
+            val result = mutableListOf<NovelSummaryDto>()
+            fun append(novel: NovelSummaryDto) {
+                val idx = result.indexOfFirst { it.id == novel.id }
+                if (idx >= 0) result[idx] = novel else result.add(novel)
+            }
+            novelHistory.forEach(::append)
+            selectedNovel?.let(::append)
+            return result
+        }
+
     fun openIllust(dto: IllustSummaryDto?) {
         illustHistory.clear()
         novelHistory.clear()

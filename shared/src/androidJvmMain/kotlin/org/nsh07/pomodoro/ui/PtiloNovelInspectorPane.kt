@@ -159,13 +159,14 @@ internal fun NovelInspectorPane(
         if (translation.state == TranslationDisplayState.Translated) runTranslation()
     }
 
+    val translateStyle = settings.translateDisplayStyle
     val displayNovel = detail.copy(
-        title = translation.translated(fieldKeyNovelTitle(detail.id), detail.title),
-        authorName = translation.translated(fieldKeyAuthor(detail.authorId), detail.authorName)
+        title = translation.translated(fieldKeyNovelTitle(detail.id), detail.title, translateStyle),
+        authorName = translation.translated(fieldKeyAuthor(detail.authorId), detail.authorName, translateStyle, bilingualSeparator = " · ")
     )
-    val displayTags = detail.tagDetails.map { it.withTranslatedText(translation) }
-    val displayComments = comments.map { it.withTranslatedText(translation) }
-    val displayCaption = translation.translated(fieldKeyNovelCaption(detail.id), cleanCaption)
+    val displayTags = detail.tagDetails.map { it.withTranslatedText(translation, translateStyle) }
+    val displayComments = comments.map { it.withTranslatedText(translation, translateStyle) }
+    val displayCaption = translation.translated(fieldKeyNovelCaption(detail.id), cleanCaption, translateStyle)
 
     val sendComment: (Long) -> Unit = { targetId ->
         if (commentDraft.isNotBlank() && !postingComment) {
