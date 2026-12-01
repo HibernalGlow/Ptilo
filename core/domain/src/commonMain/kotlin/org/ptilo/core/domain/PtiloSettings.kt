@@ -159,6 +159,7 @@ data class PtiloSettings(
     val aiTranslateApiKey get() = translation.aiTranslateApiKey
     val translateEngine get() = translation.translateEngine
     val translateTargetLang get() = translation.translateTargetLang
+    val translateDisplayStyle get() = translation.translateDisplayStyle
     val aiTranslateBaseUrl get() = translation.aiTranslateBaseUrl
     val aiTranslateModel get() = translation.aiTranslateModel
 

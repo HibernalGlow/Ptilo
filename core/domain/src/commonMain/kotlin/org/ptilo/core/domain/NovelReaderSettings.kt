@@ -21,6 +21,7 @@ data class TranslationSettings(
     val aiTranslateApiKey: String = "",
     val translateEngine: TranslateEngineType = TranslateEngineType.GOOGLE_WEB,
     val translateTargetLang: String = "zh-CN",
+    val translateDisplayStyle: TranslateDisplayStyle = TranslateDisplayStyle.REPLACE,
     val aiTranslateBaseUrl: String = "https://api.openai.com/v1",
     val aiTranslateModel: String = "gpt-4o-mini",
 )

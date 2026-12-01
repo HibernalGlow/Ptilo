@@ -253,7 +253,15 @@ enum class SyncConflictPolicy(val displayName: String) {
 @Serializable
 enum class TranslateEngineType(val displayName: String) {
     GOOGLE_WEB("Google 网页翻译（免密钥）"),
-    OPENAI_COMPAT("OpenAI 兼容 AI（文本/漫画识图）")
+    OPENAI_COMPAT("OpenAI 兼容 AI（文本/漫画识图）"),
+    LOCAL_OPUS_MT("端侧离线 Opus-MT（87MB · 日→中）"),
+    LOCAL_INDEX_TRANSLATE("本地服务（Index-Translate / llama.cpp）")
+}
+
+@Serializable
+enum class TranslateDisplayStyle(val displayName: String) {
+    REPLACE("直接替换"),
+    BILINGUAL("原文译文对照")
 }
 
 @Serializable
