@@ -436,6 +436,7 @@ internal fun IllustInspectorPane(
                             onChangeStyle = onChangeStyle,
                             onToggleSidebarPinned = onToggleSidebarPinned,
                             onClose = onClose,
+                            showCloseButton = !settings.detailHideTopCloseButton,
                             /* 大图弹开（Spotlight）开关已注释停用
                             defaultSpotlightExpanded = defaultSpotlightForContext,
                             spotlightContextLabel = spotlightContext.displayName,

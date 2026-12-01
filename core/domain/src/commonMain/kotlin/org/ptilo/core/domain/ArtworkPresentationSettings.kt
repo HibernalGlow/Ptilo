@@ -52,6 +52,8 @@ data class ArtworkDetailSettings(
     val detailSidebarWidthDp: Int = 360,
     val detailSidebarPlaceholderEnabled: Boolean = false,
     val hideSingleArtworkTab: Boolean = true,
+    /** 隐藏作品详情页右上角的关闭按钮（Esc / 返回键 / 右键菜单仍可关闭）。 */
+    val detailHideTopCloseButton: Boolean = true,
     val detailMediaSpotlightDefault: Boolean = false,
     val detailMediaSpotlightByContext: Map<String, Boolean> = emptyMap(),
     val detailMediaSpotlightOverflowSidebar: Boolean = false,

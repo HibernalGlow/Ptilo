@@ -57,6 +57,7 @@ internal fun SpatialFramelessBentoHeader(
     onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
     onToggleCollapse: () -> Unit,
     onClose: () -> Unit,
+    showCloseButton: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -98,7 +99,7 @@ internal fun SpatialFramelessBentoHeader(
                     modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = 180f }
                 )
             }
-            if (showTopControls) {
+            if (showTopControls && showCloseButton) {
                 FilledTonalIconButton(
                     onClick = onClose,
                     shapes = IconButtonDefaults.shapes(),
@@ -155,6 +156,7 @@ internal fun SpatialFlankingRightWing(
     onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
     onToggleCollapse: () -> Unit,
     onClose: () -> Unit,
+    showCloseButton: Boolean = true,
     commentsBlock: @Composable () -> Unit,
     relatedBlock: @Composable () -> Unit,
     modifier: Modifier = Modifier
@@ -173,7 +175,8 @@ internal fun SpatialFlankingRightWing(
             sidebarSide = sidebarSide,
             onChangeStyle = onChangeStyle,
             onToggleCollapse = onToggleCollapse,
-            onClose = onClose
+            onClose = onClose,
+            showCloseButton = showCloseButton
         )
         commentsBlock()
         relatedBlock()
@@ -195,6 +198,7 @@ internal fun SpatialDualColumnRightBento(
     onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
     onToggleCollapse: () -> Unit,
     onClose: () -> Unit,
+    showCloseButton: Boolean = true,
     multiPageStripBlock: (@Composable () -> Unit)?,
     heroBlock: @Composable () -> Unit,
     tagsBlock: @Composable () -> Unit,
@@ -217,7 +221,8 @@ internal fun SpatialDualColumnRightBento(
             sidebarSide = sidebarSide,
             onChangeStyle = onChangeStyle,
             onToggleCollapse = onToggleCollapse,
-            onClose = onClose
+            onClose = onClose,
+            showCloseButton = showCloseButton
         )
         if (multiPageStripBlock != null) {
             multiPageStripBlock()
@@ -266,6 +271,7 @@ internal fun SpatialSingleColumnRightBento(
     onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
     onToggleCollapse: () -> Unit,
     onClose: () -> Unit,
+    showCloseButton: Boolean = true,
     multiPageStripBlock: (@Composable () -> Unit)?,
     heroBlock: @Composable () -> Unit,
     tagsBlock: @Composable () -> Unit,
@@ -289,7 +295,8 @@ internal fun SpatialSingleColumnRightBento(
             sidebarSide = sidebarSide,
             onChangeStyle = onChangeStyle,
             onToggleCollapse = onToggleCollapse,
-            onClose = onClose
+            onClose = onClose,
+            showCloseButton = showCloseButton
         )
         if (multiPageStripBlock != null) {
             multiPageStripBlock()
@@ -429,7 +436,8 @@ internal fun BoxScope.SpatialInspectorOverlayControls(
     onChangeStyle: (DetailPresentationStyle, DetailSidebarSide) -> Unit,
     onRestoreToFull: () -> Unit,
     onExpandSidePanel: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    showCloseButton: Boolean = true
 ) {
     val collapsePillAlpha by animateFloatAsState(
         targetValue = if (showUnifiedCollapsePill) 1f else 0f,
@@ -483,24 +491,26 @@ internal fun BoxScope.SpatialInspectorOverlayControls(
                     sidebarSide = sidebarSide,
                     onChangeStyle = onChangeStyle
                 )
-                FilledTonalIconButton(
-                    onClick = onClose,
-                    shapes = IconButtonDefaults.shapes(),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.44f),
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        painterResource(Res.drawable.clear),
-                        contentDescription = "关闭",
-                        modifier = Modifier.size(16.dp)
-                    )
+                if (showCloseButton) {
+                    FilledTonalIconButton(
+                        onClick = onClose,
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.44f),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            painterResource(Res.drawable.clear),
+                            contentDescription = "关闭",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
-    } else if (isPhone && (!isSideFirstLayout || isSidePanelCollapsed)) {
+    } else if (isPhone && showCloseButton && (!isSideFirstLayout || isSidePanelCollapsed)) {
         PtiloDisableSelection {
             FilledTonalIconButton(
                 onClick = onClose,

@@ -390,6 +390,7 @@ object ShaftSettingsCompat {
                 detailSidebarWidthDp = (extObj["detailSidebarWidthDp"]?.jsonPrimitive?.intOrNull ?: 360).coerceIn(280, 820),
                 detailSidebarPlaceholderEnabled = extObj["detailSidebarPlaceholderEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
                 hideSingleArtworkTab = extObj["hideSingleArtworkTab"]?.jsonPrimitive?.booleanOrNull ?: true,
+                detailHideTopCloseButton = extObj["detailHideTopCloseButton"]?.jsonPrimitive?.booleanOrNull ?: true,
                 detailMediaSpotlightDefault = extObj["detailMediaSpotlightDefault"]?.jsonPrimitive?.booleanOrNull ?: false,
                 detailMediaSpotlightByContext = (extObj["detailMediaSpotlightByContext"] as? JsonObject)?.mapNotNull { (k, v) ->
                     v.jsonPrimitive.booleanOrNull?.let { k to it }
@@ -880,6 +881,7 @@ object ShaftSettingsCompat {
                     put("detailSidebarWidthDp", settings.detailSidebarWidthDp)
                     put("detailSidebarPlaceholderEnabled", settings.detailSidebarPlaceholderEnabled)
                     put("hideSingleArtworkTab", settings.hideSingleArtworkTab)
+                    put("detailHideTopCloseButton", settings.detailHideTopCloseButton)
                     put("detailMediaSpotlightDefault", settings.artworkDetail.detailMediaSpotlightDefault)
                     put("detailMediaSpotlightByContext", buildJsonObject {
                         settings.artworkDetail.detailMediaSpotlightByContext.forEach { (k, v) -> put(k, v) }
@@ -994,6 +996,3 @@ object ShaftSettingsCompat {
     fun setByKey(settings: PtiloSettings, key: String, value: String): PtiloSettings? =
         setSettingsByKey(settings, key, value)
 }
-
-internal fun downloadOverwritePolicy(value: String?): OverwritePolicy? =
-    OverwritePolicy.entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) }
