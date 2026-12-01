@@ -27,6 +27,7 @@ internal fun IllustInspectorHeader(
     onToggleSidebarPinned: (Boolean) -> Unit,
     onClose: () -> Unit,
     artworkTabs: (@Composable () -> Unit)? = null,
+    showCloseButton: Boolean = true,
     defaultSpotlightExpanded: Boolean = false,
     spotlightContextLabel: String? = null,
     onToggleDefaultSpotlight: ((Boolean) -> Unit)? = null,
@@ -116,16 +117,18 @@ internal fun IllustInspectorHeader(
                     onChangeStyle = onChangeStyle
                 )
             }
-            FilledTonalIconButton(
-                onClick = onClose,
-                shapes = IconButtonDefaults.shapes(),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = colorScheme.surfaceContainerHigh,
-                    contentColor = colorScheme.onSurfaceVariant
-                ),
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(16.dp))
+            if (showCloseButton) {
+                FilledTonalIconButton(
+                    onClick = onClose,
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = colorScheme.surfaceContainerHigh,
+                        contentColor = colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(painterResource(Res.drawable.clear), contentDescription = "关闭", modifier = Modifier.size(16.dp))
+                }
             }
         }
     }

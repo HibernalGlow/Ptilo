@@ -165,6 +165,8 @@ internal fun SpatialAdaptiveInspector(
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    // 右上角关闭按钮开关：默认隐藏，Esc / 返回键 / 右键菜单仍可关闭详情。
+    val showTopCloseButton = !settings.detailHideTopCloseButton
     val spatialSpec = motionScheme.defaultSpatialSpec<Float>()
     val fastSpatialSpec = motionScheme.fastSpatialSpec<Float>()
 
@@ -845,6 +847,7 @@ internal fun SpatialAdaptiveInspector(
                                     onChangeStyle = onChangeStyle,
                                     onToggleCollapse = { scope.launch { expandX.animateTo(1f, spatialSpec) } },
                                     onClose = onClose,
+                                    showCloseButton = showTopCloseButton,
                                     commentsBlock = sideCommentsBlock,
                                     relatedBlock = sideRelatedBlock
                                 )
@@ -865,6 +868,7 @@ internal fun SpatialAdaptiveInspector(
                                     onChangeStyle = onChangeStyle,
                                     onToggleCollapse = { scope.launch { expandX.animateTo(1f, spatialSpec) } },
                                     onClose = onClose,
+                                    showCloseButton = showTopCloseButton,
                                     multiPageStripBlock = sideMultiPageStrip,
                                     heroBlock = sideHeroBlock,
                                     tagsBlock = sideTagsBlock,
@@ -889,6 +893,7 @@ internal fun SpatialAdaptiveInspector(
                                     onChangeStyle = onChangeStyle,
                                     onToggleCollapse = { scope.launch { expandX.animateTo(1f, spatialSpec) } },
                                     onClose = onClose,
+                                    showCloseButton = showTopCloseButton,
                                     multiPageStripBlock = sideMultiPageStrip,
                                     heroBlock = sideHeroBlock,
                                     tagsBlock = sideTagsBlock,
@@ -940,7 +945,8 @@ internal fun SpatialAdaptiveInspector(
                     onChangeStyle = onChangeStyle,
                     onRestoreToFull = ::restoreToFull,
                     onExpandSidePanel = { scope.launch { expandX.animateTo(0f, spatialSpec) } },
-                    onClose = onClose
+                    onClose = onClose,
+                    showCloseButton = showTopCloseButton
                 )
 
                 SpatialInspectorContextMenuHost(

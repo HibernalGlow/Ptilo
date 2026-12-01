@@ -249,6 +249,7 @@ internal fun NovelInspectorPane(
                             onChangeStyle = onChangeStyle,
                             onToggleSidebarPinned = onToggleSidebarPinned,
                             onClose = onClose,
+                            showCloseButton = !settings.detailHideTopCloseButton,
                             title = "小说详情"
                         )
                     }

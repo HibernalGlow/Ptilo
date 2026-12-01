@@ -48,6 +48,7 @@ import kotlin.math.roundToInt
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.bolt
+import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.style
 import tomato.shared.generated.resources.view_day
 
@@ -298,6 +299,20 @@ private fun DetailAndLanguagePage(
                     Spacer(Modifier.weight(1f))
                 }
             }
+        }
+
+        item(key = "detail-close-button-toggle") {
+            ExpressiveSwitchItem(
+                checked = settings.detailHideTopCloseButton,
+                icon = Res.drawable.clear,
+                title = "隐藏详情页右上角关闭按钮",
+                description = "关闭后可用 Esc、返回键或右键菜单关闭详情；开启则常驻显示",
+                index = 0,
+                count = 1,
+                onCheckedChange = {
+                    onUpdateSettings(settings.copy(artworkDetail = settings.artworkDetail.copy(detailHideTopCloseButton = it)))
+                }
+            )
         }
 
         if (settings.detailPresentationStyle == DetailPresentationStyle.SIDE_PANEL && settings.detailSidebarPinned) {
