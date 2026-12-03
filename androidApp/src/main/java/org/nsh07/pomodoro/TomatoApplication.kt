@@ -46,6 +46,7 @@ class TomatoApplication : Application() {
 
         org.ptilo.core.domain.AndroidPlatformPaths.init(this)
         org.ptilo.infrastructure.network.PlatformDirectConnectBridge.init(this)
+        org.nsh07.pomodoro.migration.PtiloLegacyAutoMigrator.migrateIfNeeded(this)
 
         initializePurchases(this)
 

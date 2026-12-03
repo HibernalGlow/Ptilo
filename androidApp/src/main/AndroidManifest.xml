@@ -41,6 +41,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <queries>
+        <package android:name="org.nsh07.pomodoro.debug" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
@@ -154,6 +155,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/ptilo_file_paths" />
         </provider>
+
+        <provider
+            android:name=".migration.PtiloLegacyMigrationProvider"
+            android:authorities="${applicationId}.ptilo_migration"
+            android:exported="true" />
     </application>
 
 </manifest>
