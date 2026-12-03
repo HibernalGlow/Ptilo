@@ -125,6 +125,21 @@ class PtiloP1UseCases(
         )
     }
 
+    suspend fun exportMergedNovels(
+        novels: List<Pair<PixivNovel, NovelContent>>,
+        options: org.ptilo.core.domain.MergedNovelExportOptions = org.ptilo.core.domain.MergedNovelExportOptions()
+    ): PtiloResponse<NovelExportOutput> {
+        val start = currentTimeMillis()
+        val settings = settingsRepository.load()
+        return novelExportGateway.exportMergedNovels(settings, novels, options).fold(
+            onSuccess = { PtiloResponse.success(it, meta = PtiloMeta("novel.export_merged", currentTimeMillis() - start)) },
+            onFailure = { err ->
+                if (err is CancellationException) throw err
+                PtiloResponse.failure(ErrorCode.IO_ERROR, err.message ?: "跨系列合并导出小说失败")
+            }
+        )
+    }
+
     suspend fun exportUgoiraClip(
         source: UgoiraClipSource,
         spec: UgoiraClipSpecDto

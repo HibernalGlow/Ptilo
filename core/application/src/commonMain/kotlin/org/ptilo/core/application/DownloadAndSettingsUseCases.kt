@@ -10,10 +10,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import org.ptilo.core.contracts.BatchDownloadLinksExportDto
+import org.ptilo.core.contracts.BatchNovelDownloadResultDto
 import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.contracts.DownloadTaskDto
 import org.ptilo.core.contracts.ErrorCode
 import org.ptilo.core.contracts.FileOutputInfo
+import org.ptilo.core.contracts.NovelExportFormatKind
 import org.ptilo.core.contracts.PagedResult
 import org.ptilo.core.contracts.PtiloMeta
 import org.ptilo.core.contracts.PtiloResponse
@@ -21,9 +24,15 @@ import org.ptilo.core.domain.AccountRepository
 import org.ptilo.core.domain.DownloadGateway
 import org.ptilo.core.domain.DownloadTask
 import org.ptilo.core.domain.DownloadTaskState
+import org.ptilo.core.domain.MergedNovelExportOptions
 import org.ptilo.core.domain.NetworkDiagnosticsGateway
+import org.ptilo.core.domain.NovelContent
+import org.ptilo.core.domain.NovelExportGateway
+import org.ptilo.core.domain.NovelExportOptions
+import org.ptilo.core.domain.NovelMergeSortEngine
 import org.ptilo.core.domain.PixivGateway
 import org.ptilo.core.domain.PixivIllust
+import org.ptilo.core.domain.PixivNovel
 import org.ptilo.core.domain.PlatformFileSystem
 import org.ptilo.core.domain.PtiloSettings
 import org.ptilo.core.domain.SettingsRepository
@@ -31,6 +40,7 @@ import org.ptilo.core.domain.TaskRepository
 import org.ptilo.core.domain.currentTimeMillis
 import org.ptilo.core.domain.defaultPlatformFileSystem
 import org.ptilo.core.domain.randomUuidString
+import org.ptilo.core.domain.toMergeCandidate
 import org.ptilo.infrastructure.config.ShaftSettingsCompat
 
 class DownloadAndTaskUseCases(
@@ -38,7 +48,8 @@ class DownloadAndTaskUseCases(
     private val downloadGateway: DownloadGateway,
     private val taskRepository: TaskRepository,
     private val settingsRepository: SettingsRepository,
-    private val fileSystem: PlatformFileSystem = defaultPlatformFileSystem()
+    private val fileSystem: PlatformFileSystem = defaultPlatformFileSystem(),
+    private val novelExportGateway: NovelExportGateway? = null
 ) {
     private val illustrationPaths = IllustrationDownloadPaths(fileSystem)
     private val illustrationCaptions = IllustrationCaptionExports(fileSystem)
@@ -373,6 +384,243 @@ class DownloadAndTaskUseCases(
             retried.add(res.data ?: reset.toDto())
         }
         return PtiloResponse.success(retried, PtiloMeta(command = "tasks.retry"))
+    }
+
+    fun pauseAllTasks(): PtiloResponse<List<DownloadTaskDto>> {
+        val active = taskRepository.listTasks(500, 0).filter {
+            it.state == DownloadTaskState.RUNNING || it.state == DownloadTaskState.QUEUED
+        }
+        val updated = active.map { task ->
+            val next = task.copy(state = DownloadTaskState.PAUSED)
+            taskRepository.saveTask(next)
+            next.toDto()
+        }
+        return PtiloResponse.success(updated, PtiloMeta(command = "tasks.pause_all"))
+    }
+
+    suspend fun resumeAllTasks(): PtiloResponse<List<DownloadTaskDto>> {
+        val paused = taskRepository.listTasks(500, 0).filter { it.state == DownloadTaskState.PAUSED }
+        val resumed = mutableListOf<DownloadTaskDto>()
+        for (task in paused) {
+            if (task.workType.equals("novel", ignoreCase = true)) {
+                val next = task.copy(state = DownloadTaskState.QUEUED, errorMessage = null)
+                taskRepository.saveTask(next)
+                resumed.add(next.toDto())
+            } else {
+                val res = resumeTask(task.taskId)
+                resumed.add(res.data ?: task.toDto())
+            }
+        }
+        return PtiloResponse.success(resumed, PtiloMeta(command = "tasks.resume_all"))
+    }
+
+    fun clearCompletedTasks(): PtiloResponse<Int> {
+        val removable = taskRepository.listTasks(500, 0).filter {
+            it.state == DownloadTaskState.COMPLETED || it.state == DownloadTaskState.CANCELLED
+        }
+        var removed = 0
+        removable.forEach { task ->
+            if (taskRepository.deleteTask(task.taskId)) removed += 1
+        }
+        return PtiloResponse.success(removed, PtiloMeta(command = "tasks.clear_completed"))
+    }
+
+    fun exportDownloadLinks(
+        taskIds: List<String>? = null,
+        saveToFile: Boolean = true,
+        outputDir: String? = null
+    ): PtiloResponse<BatchDownloadLinksExportDto> {
+        val all = taskRepository.listTasks(500, 0)
+        val selected = if (taskIds.isNullOrEmpty()) all else {
+            val idSet = taskIds.toSet()
+            all.filter { it.taskId in idSet }
+        }
+        val urls = selected.map { it.sourceUrl.trim() }.filter { it.isNotBlank() }.distinct()
+        if (urls.isEmpty()) {
+            return PtiloResponse.failure(ErrorCode.NOT_FOUND, "当前没有可导出的下载直链")
+        }
+        val savedPath = if (saveToFile) {
+            val settings = settingsRepository.load()
+            val baseDir = resolveDownloadDir(settings, outputDir)
+            val linksDir = fileSystem.ensureDirectory("$baseDir/links")
+            val path = "$linksDir/ptilo-links-${currentTimeMillis()}.txt"
+            runCatching {
+                fileSystem.writeText(path, urls.joinToString("\n"))
+                path
+            }.getOrNull()
+        } else null
+        return PtiloResponse.success(
+            BatchDownloadLinksExportDto(count = urls.size, urls = urls, savedFilePath = savedPath),
+            PtiloMeta(command = "download.export_links")
+        )
+    }
+
+    suspend fun downloadNovelsBatch(
+        novelIds: List<Long>,
+        format: NovelExportFormatKind = NovelExportFormatKind.EPUB,
+        outputDir: String? = null,
+        preloadedNovels: Map<Long, PixivNovel> = emptyMap()
+    ): PtiloResponse<BatchNovelDownloadResultDto> {
+        val gateway = novelExportGateway
+            ?: return PtiloResponse.failure(ErrorCode.INTERNAL_ERROR, "当前环境未注册小说导出网关")
+        val uniqueIds = novelIds.distinct()
+        if (uniqueIds.isEmpty()) {
+            return PtiloResponse.success(
+                BatchNovelDownloadResultDto(mode = "individual", totalRequested = 0, completedCount = 0),
+                PtiloMeta(command = "download.novels_batch")
+            )
+        }
+        val settings = settingsRepository.load()
+        val semaphore = getSemaphore(settings.downloadConcurrentTasks)
+        val failedIds = mutableListOf<Long>()
+        val createdTasks = mutableListOf<DownloadTaskDto>()
+        var skippedCount = 0
+
+        val results = coroutineScope {
+            uniqueIds.map { novelId ->
+                async {
+                    semaphore.withPermit {
+                        runCatching {
+                            val novel = preloadedNovels[novelId] ?: pixivGateway.getNovelDetail(settings, novelId)
+                            val content = pixivGateway.getNovelContent(settings, novelId)
+                            val exported = gateway.exportNovel(
+                                settings = settings,
+                                novel = novel,
+                                content = content,
+                                options = NovelExportOptions(format = format, outputDir = outputDir)
+                            ).getOrThrow()
+                            val task = DownloadTask(
+                                taskId = randomUuidString(),
+                                workId = novel.id,
+                                title = novel.title.ifBlank { content.title.ifBlank { "小说 #${novel.id}" } },
+                                authorName = novel.user.name.ifBlank { content.authorName },
+                                workType = "novel",
+                                sourceUrl = novel.coverUrl,
+                                destFilePath = exported.outputPath,
+                                format = exported.format.name.lowercase(),
+                                downloadedBytes = exported.sizeBytes,
+                                totalBytes = exported.sizeBytes,
+                                state = DownloadTaskState.COMPLETED,
+                                completedAt = currentTimeMillis()
+                            )
+                            taskRepository.saveTask(task)
+                            Triple(novelId, task.toDto(), exported.skipped)
+                        }.onFailure { err ->
+                            if (err is CancellationException) throw err
+                            val failedTask = DownloadTask(
+                                taskId = randomUuidString(),
+                                workId = novelId,
+                                title = preloadedNovels[novelId]?.title ?: "小说 #$novelId",
+                                authorName = preloadedNovels[novelId]?.user?.name.orEmpty(),
+                                workType = "novel",
+                                sourceUrl = preloadedNovels[novelId]?.coverUrl.orEmpty(),
+                                destFilePath = "",
+                                format = format.name.lowercase(),
+                                state = DownloadTaskState.FAILED,
+                                errorMessage = err.message ?: "小说下载失败"
+                            )
+                            taskRepository.saveTask(failedTask)
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        results.forEachIndexed { idx, res ->
+            res.fold(
+                onSuccess = { (_, dto, skipped) ->
+                    createdTasks.add(dto)
+                    if (skipped) skippedCount += 1
+                },
+                onFailure = { failedIds.add(uniqueIds[idx]) }
+            )
+        }
+        return PtiloResponse.success(
+            BatchNovelDownloadResultDto(
+                mode = "individual",
+                totalRequested = uniqueIds.size,
+                completedCount = createdTasks.size,
+                skippedCount = skippedCount,
+                failedIds = failedIds,
+                tasks = createdTasks
+            ),
+            PtiloMeta(command = "download.novels_batch")
+        )
+    }
+
+    suspend fun downloadAndMergeNovels(
+        novelIds: List<Long>,
+        options: MergedNovelExportOptions = MergedNovelExportOptions(),
+        preloadedNovels: Map<Long, PixivNovel> = emptyMap()
+    ): PtiloResponse<BatchNovelDownloadResultDto> {
+        val gateway = novelExportGateway
+            ?: return PtiloResponse.failure(ErrorCode.INTERNAL_ERROR, "当前环境未注册小说导出网关")
+        val uniqueIds = novelIds.distinct()
+        if (uniqueIds.isEmpty()) {
+            return PtiloResponse.failure(ErrorCode.INVALID_ARGUMENT, "请至少选择一篇小说进行合并")
+        }
+        val settings = settingsRepository.load()
+        val semaphore = getSemaphore(settings.downloadConcurrentTasks)
+        val failedIds = mutableListOf<Long>()
+        val fetched = coroutineScope {
+            uniqueIds.map { novelId ->
+                async {
+                    semaphore.withPermit {
+                        runCatching {
+                            val novel = preloadedNovels[novelId] ?: pixivGateway.getNovelDetail(settings, novelId)
+                            val content = pixivGateway.getNovelContent(settings, novelId)
+                            novel to content
+                        }.onFailure { err ->
+                            if (err is CancellationException) throw err
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        val loaded = mutableListOf<Pair<PixivNovel, NovelContent>>()
+        fetched.forEachIndexed { idx, res ->
+            res.fold(onSuccess = { loaded.add(it) }, onFailure = { failedIds.add(uniqueIds[idx]) })
+        }
+        if (loaded.isEmpty()) {
+            return PtiloResponse.failure(ErrorCode.NETWORK_ERROR, "所选小说正文全部拉取失败，无法合并", retryable = true)
+        }
+        val candidates = loaded.map { (n, _) -> n.toMergeCandidate() }
+        val resolvedTitle = options.bookTitle.trim().ifBlank { NovelMergeSortEngine.suggestBookTitle(candidates) }
+        val resolvedAuthor = options.authorOverride.trim().ifBlank { NovelMergeSortEngine.summarizeAuthors(candidates) }
+        val exported = gateway.exportMergedNovels(
+            settings = settings,
+            novels = loaded,
+            options = options.copy(bookTitle = resolvedTitle, authorOverride = resolvedAuthor)
+        ).getOrElse { err ->
+            if (err is CancellationException) throw err
+            return PtiloResponse.failure(ErrorCode.IO_ERROR, err.message ?: "合并导出小说失败")
+        }
+        val task = DownloadTask(
+            taskId = randomUuidString(),
+            workId = loaded.first().first.id,
+            title = "[合集] $resolvedTitle",
+            authorName = resolvedAuthor,
+            workType = "novel",
+            sourceUrl = loaded.first().first.coverUrl,
+            destFilePath = exported.outputPath,
+            format = exported.format.name.lowercase(),
+            downloadedBytes = exported.sizeBytes,
+            totalBytes = exported.sizeBytes,
+            state = DownloadTaskState.COMPLETED,
+            completedAt = currentTimeMillis()
+        )
+        taskRepository.saveTask(task)
+        return PtiloResponse.success(
+            BatchNovelDownloadResultDto(
+                mode = "merged",
+                totalRequested = uniqueIds.size,
+                completedCount = loaded.size,
+                skippedCount = if (exported.skipped) 1 else 0,
+                failedIds = failedIds,
+                tasks = listOf(task.toDto()),
+                mergedOutputPath = exported.outputPath
+            ),
+            PtiloMeta(command = "download.novels_merge")
+        )
     }
 
     private fun resolveDownloadDir(
