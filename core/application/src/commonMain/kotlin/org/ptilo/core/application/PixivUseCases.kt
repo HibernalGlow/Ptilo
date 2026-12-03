@@ -486,10 +486,14 @@ class PixivUseCases(
         }
     }
 
-    suspend fun getRelatedIllustrations(illustId: Long, limit: Int = 18): PtiloResponse<PagedResult<IllustSummaryDto>> {
+    suspend fun getRelatedIllustrations(
+        illustId: Long,
+        limit: Int = 18,
+        cursor: String? = null
+    ): PtiloResponse<PagedResult<IllustSummaryDto>> {
         val settings = settingsRepository.load()
         return runCatching {
-            val paged = pixivGateway.getRelatedIllusts(settings, illustId)
+            val paged = pixivGateway.getRelatedIllusts(settings, illustId, cursor)
             PtiloResponse.success(
                 data = PagedResult(items = paged.items.take(limit).map { it.toSummaryDto() }, nextCursor = paged.nextCursor),
                 meta = PtiloMeta(command = "illustration.related", activeUserId = accountRepository.getActiveAccount()?.userId)

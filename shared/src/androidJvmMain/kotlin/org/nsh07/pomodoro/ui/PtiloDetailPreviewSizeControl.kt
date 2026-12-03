@@ -74,15 +74,18 @@ internal fun artistWorksTilePlan(
         return ArtistWorksTilePlan(columns = cols, sizeDp = target)
     }
     return if (gridMode) {
-        val minTile = 86f
-        val cols = floor((safeWidth + gapDp) / (minTile + gapDp)).toInt().coerceIn(2, 4)
-        val sizeFromWidth = (safeWidth - (cols - 1) * gapDp) / cols
-        ArtistWorksTilePlan(columns = cols, sizeDp = sizeFromWidth.coerceIn(86f, 136f))
+        val plan = computeMicroMasonryPlan(
+            widthDp = safeWidth,
+            manualTileSizeDp = null,
+            preferLargerTiles = false,
+            gapDp = gapDp
+        )
+        ArtistWorksTilePlan(columns = plan.columns, sizeDp = plan.columnWidthDp)
     } else {
         val adaptiveSize = when {
-            safeWidth >= 520f -> 88f
-            safeWidth >= 360f -> 76f
-            else -> 68f
+            safeWidth >= 520f -> 96f
+            safeWidth >= 360f -> 88f
+            else -> 78f
         }
         ArtistWorksTilePlan(columns = 1, sizeDp = adaptiveSize)
     }

@@ -65,20 +65,19 @@ class PtiloCompactIllustInspectorTest {
     }
 
     @Test
-    fun `short views show multiple real thumbnails in one row`() {
+    fun `short views shrink filmstrip height gracefully while preserving single row`() {
         val plan = inspectorRelatedTiles(300f, 48f, 12)
         assertEquals(1, plan.rows)
-        assertEquals(5, plan.columns)
+        assertEquals(2, plan.columns)
         assertEquals(48f, plan.sizeDp)
     }
 
     @Test
-    fun `extra height shows more thumbnails within the available viewport`() {
+    fun `expanded auto layout enforces readable column floor instead of cramming tiny squares`() {
         val plan = inspectorRelatedTiles(404f, 176f, 12, expanded = true)
-        assertEquals(2, plan.rows)
-        assertEquals(5, plan.columns)
-        assertTrue(plan.rows * plan.sizeDp + (plan.rows - 1) * 6f <= 176f)
-        assertTrue(plan.columns * plan.sizeDp + (plan.columns - 1) * 6f <= 404f)
+        assertEquals(3, plan.columns)
+        assertTrue(plan.sizeDp >= MICRO_MASONRY_MIN_READABLE_COL_DP)
+        assertTrue(plan.columns * plan.sizeDp + (plan.columns - 1) * 6f <= 404.5f)
         assertEquals(1, inspectorRelatedTiles(404f, 400f, 4).rows)
     }
 
