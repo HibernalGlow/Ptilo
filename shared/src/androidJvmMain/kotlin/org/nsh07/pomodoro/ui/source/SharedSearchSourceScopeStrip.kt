@@ -51,6 +51,7 @@ internal fun SharedSourceSelectorDropdown(
     includeUnified: Boolean,
     enabledBooruSites: List<BooruSiteConfig>,
     onSelectSource: (String) -> Unit,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -70,18 +71,18 @@ internal fun SharedSourceSelectorDropdown(
         FilledTonalButton(
             onClick = { expanded = true },
             shape = CircleShape,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-            modifier = Modifier.height(36.dp)
+            contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 14.dp, vertical = 0.dp),
+            modifier = Modifier.height(if (compact) 32.dp else 36.dp)
         ) {
             Text(
                 text = activeLabel,
-                style = typography.labelLarge,
+                style = if (compact) typography.labelMedium else typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.width(4.dp))
-            Text("▾", style = typography.labelMedium)
+            Spacer(Modifier.width(if (compact) 3.dp else 4.dp))
+            Text("▾", style = if (compact) typography.labelSmall else typography.labelMedium)
         }
 
         DropdownMenu(

@@ -205,8 +205,9 @@ internal fun SearchPage(
         )
     }
 
+    val hasOpenDetail = selectedId != null || selectedArtworkKey != null
     PtiloPlatformBackHandler(
-        enabled = isForeground && autocompleteState.isVisible && autocompleteState.candidates.isNotEmpty(),
+        enabled = isForeground && !hasOpenDetail && autocompleteState.isVisible && autocompleteState.candidates.isNotEmpty(),
         onBack = { autocompleteState.dismiss() }
     )
 
@@ -384,7 +385,7 @@ internal fun SearchPage(
     } else null
 
     PtiloPlatformBackHandler(
-        enabled = isForeground && !isLocalTab && showSearchResults && hasActiveOnlineResults,
+        enabled = isForeground && !isLocalTab && !hasOpenDetail && showSearchResults && hasActiveOnlineResults,
         onBack = { showSearchResults = false }
     )
 
@@ -519,9 +520,16 @@ internal fun SearchPage(
         )
     }
 
+    val canSaveCurrentPreset = mode == 0 &&
+        (searchType == PtiloSearchType.KEYWORD || searchType == PtiloSearchType.SMART) &&
+        (query.isNotBlank() || searchDraft.isNotBlank())
+    val savePresetCallback: (() -> Unit)? = if (canSaveCurrentPreset) {
+        { commitSearchDraft(); showSavePresetDialog = true }
+    } else null
+
     // 搜索栏头部组件供搜索结果态复用：统一使用单行 Pill + 6 种 Shaft 模式切换器 + 智能直达胶囊 + 下方 Popup 联想
-    val searchBarContent: @Composable (Modifier, (@Composable () -> Unit)?) -> Unit = { barModifier, trailingAccessory ->
-        Column(modifier = barModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val searchBarContent: @Composable (Modifier, (@Composable () -> Unit)?, Boolean) -> Unit = { barModifier, trailingAccessory, inlineChipTray ->
+        Column(modifier = barModifier, verticalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 8.dp)) {
             PtiloSearchBar(
                 query = query,
                 searchDraft = searchDraft,
@@ -544,9 +552,7 @@ internal fun SearchPage(
                     smartRouter.clearStatus()
                     autocompleteState.clear()
                 },
-                onSavePreset = if (mode == 0 && (searchType == PtiloSearchType.KEYWORD || searchType == PtiloSearchType.SMART) && (query.isNotBlank() || searchDraft.isNotBlank())) {
-                    { commitSearchDraft(); showSavePresetDialog = true }
-                } else null,
+                onSavePreset = savePresetCallback,
                 onSearch = { activeType, nextQuery ->
                     val effective = nextQuery.ifBlank {
                         if (activeType == PtiloSearchType.KEYWORD || activeType == PtiloSearchType.SMART) {
@@ -559,6 +565,7 @@ internal fun SearchPage(
                     smartRouter.dispatch(activeType, effective)
                 },
                 showTypeSwitcher = true,
+                showChipTray = inlineChipTray,
                 trailingAccessory = trailingAccessory,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -579,11 +586,13 @@ internal fun SearchPage(
         resetKey = listOf(mode, query, showSearchResults, isLocalTab),
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
-            val showHeaderColumn = allowLocalTab || (!isLocalTab && showSearchResults && hasActiveOnlineResults)
+            val isResultsHeader = !isLocalTab && ((showSearchResults && hasActiveOnlineResults) || isExternalSource)
+            val showSourceControls = allEnabledBooruSites.isNotEmpty() || visibilityOverrideCount > 0 || onSelectMediaFilter != null
+            val showHeaderColumn = allowLocalTab || isResultsHeader || (!isLocalTab && showSourceControls)
             if (showHeaderColumn) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = if (isCompact) 8.dp else 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
+                    modifier = Modifier.fillMaxWidth().padding(bottom = if (isCompact) 6.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 10.dp)
                 ) {
                     PtiloSearchDispatchFeedbackHost(router = smartRouter)
                     if (allowLocalTab) {
@@ -605,6 +614,7 @@ internal fun SearchPage(
                                     },
                                     fillWidth = true,
                                     adaptiveLabels = true,
+                                    compact = isCompact,
                                     modifier = Modifier.widthIn(max = 320.dp)
                                 )
                             }
@@ -617,7 +627,9 @@ internal fun SearchPage(
                         }
                     }
 
-                    if (!isLocalTab && (allEnabledBooruSites.isNotEmpty() || visibilityOverrideCount > 0 || onSelectMediaFilter != null)) {
+                    // 手机端搜索结果态将图源/媒体/标签/限定画师/筛选统一收拢到底部单行紧凑条，避免多行堆叠挤占内容区；
+                    // 桌面端与小组件看板态保留完整图源条。
+                    if (!isLocalTab && showSourceControls && !(isCompact && isResultsHeader)) {
                         SharedSearchSourceScopeStrip(
                             activeSourceId = activeSourceId,
                             workspaceHasPixiv = workspaceHasPixiv,
@@ -634,116 +646,82 @@ internal fun SearchPage(
                     }
 
                 // 在搜索结果视图下展示共享常驻搜索条与筛选入口（Pixiv / Booru / 跨源统一全部共用）
-                if (!isLocalTab && ((showSearchResults && hasActiveOnlineResults) || isExternalSource)) {
+                if (isResultsHeader) {
                     SharedSearchWarningsBanner(warnings = searchWarnings)
                     if (isExternalSource) {
                         searchBarContent(
                             Modifier.fillMaxWidth(),
-                            { PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings) }
+                            { PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings) },
+                            !isCompact
                         )
                     } else if (isCompact) {
                         searchBarContent(
                             Modifier.fillMaxWidth(),
-                            if (mode == 0) ({ PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings) }) else null
+                            if (mode == 0) ({ PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings) }) else null,
+                            false
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            PtiloAdaptiveSegmentedTabs(
-                                tabs = orderedSearchModes.map { (targetMode, label) ->
-                                    PtiloSegmentedTab(
-                                        label = label,
-                                        icon = searchModeIcon(label),
-                                        selected = mode == targetMode,
-                                        onClick = {
-                                            autocompleteState.clear()
-                                            onModeChange(targetMode)
-                                        }
-                                    )
-                                },
-                                modifier = Modifier.weight(1f),
-                                fillWidth = true
-                            )
-                            if (mode == 0) {
-                                FilledTonalButton(
-                                    onClick = { selectedFilterDimension = FilterDimension.SORT },
-                                    shape = CircleShape,
-                                    colors = if (activeFilterCount > 0) {
-                                        ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = colorScheme.primaryContainer,
-                                            contentColor = colorScheme.onPrimaryContainer
-                                        )
-                                    } else {
-                                        ButtonDefaults.filledTonalButtonColors()
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(38.dp)
-                                ) {
-                                    Icon(painterResource(Res.drawable.menu), contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = if (activeFilterCount > 0) "筛选 ($activeFilterCount)" else "筛选",
-                                        style = typography.labelLarge,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        PtiloAdaptiveSearchToolbar(
-                            query = query,
-                            showSavePresetButton = mode == 0 && (query.isNotBlank() || searchDraft.isNotBlank()),
-                            tabs = {
-                                PtiloAdaptiveSegmentedTabs(
-                                    tabs = orderedSearchModes.map { (targetMode, label) ->
-                                        PtiloSegmentedTab(
-                                            label = label,
-                                            icon = searchModeIcon(label),
-                                            selected = mode == targetMode,
-                                            onClick = {
-                                                autocompleteState.clear()
-                                                onModeChange(targetMode)
-                                            }
-                                        )
-                                    }
-                                )
+                        PtiloSearchCompactModeFilterRow(
+                            orderedSearchModes = orderedSearchModes,
+                            mode = mode,
+                            activeFilterCount = activeFilterCount,
+                            onSelectMode = { targetMode ->
+                                autocompleteState.clear()
+                                onModeChange(targetMode)
                             },
-                            searchBar = { searchBarContent(Modifier.fillMaxWidth(), null) },
-                            actions = {
-                                if (mode == 0) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        PtiloFeedLayoutSwitch(FeedLayoutDestination.SEARCH, settings)
-                                        FilledTonalButton(
-                                            onClick = { selectedFilterDimension = FilterDimension.SORT },
-                                            shape = CircleShape,
-                                            colors = if (activeFilterCount > 0) {
-                                                ButtonDefaults.filledTonalButtonColors(
-                                                    containerColor = colorScheme.primaryContainer,
-                                                    contentColor = colorScheme.onPrimaryContainer
-                                                )
-                                            } else {
-                                                ButtonDefaults.filledTonalButtonColors()
-                                            },
-                                            modifier = Modifier.height(42.dp)
-                                        ) {
-                                            Icon(painterResource(Res.drawable.menu), contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(if (activeFilterCount > 0) "全部筛选 ($activeFilterCount)" else "全部筛选")
-                                        }
-                                    }
-                                }
-                            }
+                            onOpenFilter = { selectedFilterDimension = FilterDimension.SORT }
+                        )
+                    } else {
+                        PtiloSearchDesktopResultsToolbar(
+                            query = query,
+                            searchDraft = searchDraft,
+                            mode = mode,
+                            orderedSearchModes = orderedSearchModes,
+                            activeFilterCount = activeFilterCount,
+                            settings = settings,
+                            onSelectMode = { targetMode ->
+                                autocompleteState.clear()
+                                onModeChange(targetMode)
+                            },
+                            onOpenFilter = { selectedFilterDimension = FilterDimension.SORT },
+                            searchBar = { searchBarContent(Modifier.fillMaxWidth(), null, true) }
                         )
                     }
 
-                    if (!isExternalSource && mode == 0) SearchArtistScopeBar(artistFilters, settings, { showArtistPickerDialog = true }, onRemoveArtistFilter, onClearArtistFilters)
-                    if (!isExternalSource && mode == 0 && activeFilterCount > 0) {
-                        ActiveFilterChips(effectiveFilter, searchOptions, isPremium) { selectedFilterDimension = it }
+                    if (isCompact) {
+                        val chipsEnabled = searchType == PtiloSearchType.KEYWORD || searchType == PtiloSearchType.SMART
+                        PtiloSearchCompactContextStrip(
+                            showSourceControls = showSourceControls,
+                            activeSourceId = activeSourceId,
+                            workspaceHasPixiv = workspaceHasPixiv,
+                            enabledBooruSites = enabledBooruSites,
+                            onSelectSource = selectSource,
+                            visibilityOverrideCount = visibilityOverrideCount,
+                            onOpenVisibilitySettings = { showProviderVisibilityDialog = true },
+                            onOpenTagWorkspace = { showTagWorkspaceDialog = true },
+                            onOpenSubscriptions = { showSubscriptionDialog = true },
+                            onOpenLocalPools = { showLocalPoolsDialog = true },
+                            mediaFilter = mediaFilter,
+                            onSelectMediaFilter = onSelectMediaFilter,
+                            searchChips = if (chipsEnabled) searchChips else emptyList(),
+                            onRemoveSearchChip = { chip -> onQueryChange(searchChips.filterNot { it == chip }.joinToString(" ")) },
+                            onSavePreset = savePresetCallback,
+                            showArtistScope = !isExternalSource && mode == 0,
+                            artistFilters = artistFilters,
+                            settings = settings,
+                            onAddArtistClick = { showArtistPickerDialog = true },
+                            onRemoveArtistFilter = onRemoveArtistFilter,
+                            onClearArtistFilters = onClearArtistFilters,
+                            showActiveFilters = !isExternalSource && mode == 0 && activeFilterCount > 0,
+                            effectiveFilter = effectiveFilter,
+                            searchOptions = searchOptions,
+                            isPremium = isPremium,
+                            onSelectFilterDimension = { selectedFilterDimension = it }
+                        )
+                    } else {
+                        if (!isExternalSource && mode == 0) SearchArtistScopeBar(artistFilters, settings, { showArtistPickerDialog = true }, onRemoveArtistFilter, onClearArtistFilters)
+                        if (!isExternalSource && mode == 0 && activeFilterCount > 0) {
+                            ActiveFilterChips(effectiveFilter, searchOptions, isPremium) { selectedFilterDimension = it }
+                        }
                     }
                 }
             }

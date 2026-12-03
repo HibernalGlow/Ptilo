@@ -115,21 +115,24 @@ fun PtiloAdaptiveSegmentedTabs(
     val density = LocalDensity.current
     val iconSize = if (compact) 16.dp else 18.dp
     val gap = if (compact) 4.dp else ButtonDefaults.IconSpacing
-    val horizontalPadding = if (compact) 16.dp else 28.dp
+    val horizontalPadding = if (compact) 18.dp else 30.dp
+    val spacingPx = with(density) { (ButtonGroupDefaults.ConnectedSpaceBetween * (tabs.size - 1)).toPx() }
+    val safetyBufferPx = with(density) { 4.dp.toPx() }
 
     var availableWidthPx by remember { mutableIntStateOf(-1) }
     val maxLabelWidthPx = remember(tabs, textStyle) {
+        val boldStyle = textStyle.copy(fontWeight = FontWeight.Bold)
         tabs.maxOf { tab ->
-            textMeasurer.measure(tab.label, textStyle).size.width.toFloat()
+            textMeasurer.measure(tab.label, boldStyle).size.width.toFloat()
         }
     }
     val showLabels = if (availableWidthPx < 0) {
         !forceIconOnly
     } else {
         ptiloShowTabLabels(
-            availableWidthPx = availableWidthPx.toFloat(),
+            availableWidthPx = (availableWidthPx.toFloat() - spacingPx).coerceAtLeast(0f),
             tabCount = tabs.size,
-            maxLabelWidthPx = maxLabelWidthPx,
+            maxLabelWidthPx = maxLabelWidthPx + safetyBufferPx,
             iconWidthPx = with(density) { iconSize.toPx() },
             gapPx = with(density) { gap.toPx() },
             horizontalPaddingPx = with(density) { horizontalPadding.toPx() },
