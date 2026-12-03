@@ -206,8 +206,12 @@ internal fun SpatialDualColumnRightBento(
     commentsBlock: @Composable () -> Unit,
     artistWorksBlock: @Composable () -> Unit,
     relatedBlock: @Composable () -> Unit,
+    relatedFocusBoost: Float = 0f,
     modifier: Modifier = Modifier
 ) {
+    val boost = relatedFocusBoost.coerceIn(0f, 1f)
+    val leftWeight = 0.48f - 0.14f * boost
+    val rightWeight = 0.52f + 0.14f * boost
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -234,7 +238,7 @@ internal fun SpatialDualColumnRightBento(
         ) {
             Column(
                 modifier = Modifier
-                    .weight(0.48f)
+                    .weight(leftWeight)
                     .fillMaxHeight()
                     .verticalScroll(leftColScrollState),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -246,7 +250,7 @@ internal fun SpatialDualColumnRightBento(
             }
             Column(
                 modifier = Modifier
-                    .weight(0.52f)
+                    .weight(rightWeight)
                     .fillMaxHeight()
                     .verticalScroll(rightColScrollState),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -469,11 +473,21 @@ internal fun BoxScope.SpatialInspectorOverlayControls(
             tonalElevation = 6.dp,
             modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)
         ) {
-            Text(
-                text = "‹ 展开详情",
-                style = typography.labelMedium,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-            )
+            Row(
+                modifier = Modifier.padding(start = 10.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                SpatialDirectionArrowIcon(
+                    direction = SpatialChevronDirection.LEFT,
+                    size = 15.dp,
+                    tint = colorScheme.onPrimaryContainer
+                )
+                Text(
+                    text = "展开详情",
+                    style = typography.labelMedium
+                )
+            }
         }
     }
 

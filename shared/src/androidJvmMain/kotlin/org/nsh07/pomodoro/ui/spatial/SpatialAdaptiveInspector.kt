@@ -7,11 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -161,6 +157,9 @@ internal fun SpatialAdaptiveInspector(
     showTopControls: Boolean = !isPhone,
     bottomPadding: Dp = 0.dp,
     showComments: Boolean = true,
+    hasMoreRelated: Boolean = false,
+    loadingMoreRelated: Boolean = false,
+    onLoadMoreRelated: (() -> Unit)? = null,
     extensionSlotsBlock: (@Composable () -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
@@ -192,15 +191,26 @@ internal fun SpatialAdaptiveInspector(
     val flipProgress = remember(illust.id) { Animatable(0f) }
     val viewerSwipeProgress = remember(illust.id) { Animatable(0f) }
 
-    val leftResidualInteraction = remember { MutableInteractionSource() }
-    val leftHovered by leftResidualInteraction.collectIsHoveredAsState()
-
     var showAllPagesGallery by remember(illust.id) { mutableStateOf(false) }
     var showThumbnailCustomizeDialog by remember(illust.id) { mutableStateOf(false) }
+    var showRelatedFocusStage by remember(illust.id) { mutableStateOf(false) }
+    var relatedScrollBoosted by remember(illust.id) { mutableStateOf(false) }
+    val relatedFocusBoost by animateFloatAsState(
+        targetValue = if (relatedScrollBoosted) 1f else 0f,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "related_focus_boost"
+    )
     val bottomScrollState = rememberScrollState()
     val sideScrollState = rememberScrollState()
     val leftWingScrollState = rememberScrollState()
     val detailMenuState = rememberPtiloContextMenuState(PtiloMenuSceneContext.MENU_KEY_ARTWORK_DETAIL)
+    val relatedWorkMenuState = rememberPtiloContextMenuState(PtiloMenuSceneContext.MENU_KEY_FEED_ILLUST)
+    var activeRelatedMenuWork by remember(illust.id) { mutableStateOf<IllustSummaryDto?>(null) }
+    var lastPressOffset by remember(illust.id) { mutableStateOf(Offset.Zero) }
+    val openRelatedWorkMenu: (IllustSummaryDto) -> Unit = { target ->
+        activeRelatedMenuWork = target
+        relatedWorkMenuState.show(lastPressOffset)
+    }
     val keptIds by PtiloKeepStore.keptIds.collectAsState()
     val isKept = illust.id in keptIds
     val clipboard = LocalClipboardManager.current
@@ -213,6 +223,8 @@ internal fun SpatialAdaptiveInspector(
     val artistState = rememberSpatialArtistState(illust, pixivUseCases, onMessage)
 
     fun restoreToFull() {
+        relatedScrollBoosted = false
+        showRelatedFocusStage = false
         scope.launch { expandX.animateTo(0f, spatialSpec) }
         scope.launch { expandY.animateTo(0f, spatialSpec) }
         scope.launch { flipProgress.animateTo(0f, spatialSpec) }
@@ -220,13 +232,7 @@ internal fun SpatialAdaptiveInspector(
 
 
 
-    fun toggleFlipToThumbnail() {
-        val target = if (flipProgress.value > 0.5f || expandY.value > 0.8f) 0f else 1f
-        scope.launch {
-            if (target == 0f) expandY.animateTo(0f, spatialSpec)
-            flipProgress.animateTo(target, spatialSpec)
-        }
-    }
+
 
     Column(modifier = Modifier.fillMaxSize().background(colorScheme.surfaceContainerLowest)) {
         if (artworkTabs != null) {
@@ -246,7 +252,10 @@ internal fun SpatialAdaptiveInspector(
                     if (!isDetailActive || keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (keyEvent.key) {
                         Key.Escape -> {
-                            if (expandX.value > 0.02f || expandY.value > 0.02f || flipProgress.value > 0.02f) {
+                            if (showRelatedFocusStage) {
+                                showRelatedFocusStage = false
+                                true
+                            } else if (relatedScrollBoosted || expandX.value > 0.02f || expandY.value > 0.02f || flipProgress.value > 0.02f) {
                                 restoreToFull()
                                 true
                             } else false
@@ -284,8 +293,36 @@ internal fun SpatialAdaptiveInspector(
                 hoverPeekY = 0f,
                 isCompactScreen = isCompact,
                 isMultiPage = isMultiPage,
-                thumbnailBarHeight = thumbnailBarHeight
+                thumbnailBarHeight = thumbnailBarHeight,
+                relatedFocusBoost = relatedFocusBoost
             )
+
+            val borrowEnterPx = with(density) { 48.dp.roundToPx() }
+            val borrowExitPx = with(density) { 12.dp.roundToPx() }
+            val bottomAutoExpandPx = with(density) { 56.dp.roundToPx() }
+            LaunchedEffect(sideScrollState.value, geom.isSideFirstLayout, relatedItems.size, expandX.value) {
+                if (geom.isSideFirstLayout && relatedItems.isNotEmpty() && expandX.value < 0.25f) {
+                    relatedScrollBoosted = SpatialAdaptiveEngine.resolveScrollBorrowTarget(
+                        scrollPx = sideScrollState.value,
+                        currentlyBoosted = relatedScrollBoosted,
+                        enterThresholdPx = borrowEnterPx,
+                        exitThresholdPx = borrowExitPx
+                    )
+                } else if (relatedScrollBoosted) {
+                    relatedScrollBoosted = false
+                }
+            }
+            LaunchedEffect(bottomScrollState.value, geom.isSideFirstLayout, isCompact) {
+                if (!geom.isSideFirstLayout &&
+                    bottomScrollState.value >= bottomAutoExpandPx &&
+                    expandY.value < SpatialAdaptiveEngine.SNAP_DOCK &&
+                    flipProgress.value < 0.5f &&
+                    !expandY.isRunning
+                ) {
+                    val targetY = if (isCompact) SpatialAdaptiveEngine.SNAP_THUMBNAIL else SpatialAdaptiveEngine.SNAP_DOCK
+                    scope.launch { expandY.animateTo(targetY, spatialSpec) }
+                }
+            }
 
             val latestGeom by rememberUpdatedState(geom)
             val latestPageIndex by rememberUpdatedState(activePageIndex)
@@ -293,137 +330,28 @@ internal fun SpatialAdaptiveInspector(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(illust.id, isMultiPage, canvasW, canvasH, geom.isSideFirstLayout) {
-                        if (geom.isSideFirstLayout) return@pointerInput
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            val startDpX = down.position.x / density.density
-                            val startDpY = down.position.y / density.density
-                            val startExpandX = expandX.value
-                            val startExpandY = expandY.value
-                            val startFlip = flipProgress.value
-                            val startedAboveBottomPanel = startDpY < latestGeom.bottomPanelRect.top - 4f
-                            val startRegion = SpatialAdaptiveEngine.hitTestResidualRegion(
-                                x = startDpX,
-                                y = startDpY,
-                                baseImageRect = latestGeom.baseImageRect,
-                                bottomPanelTop = latestGeom.bottomPanelRect.top
-                            )
-                            var lock = SpatialAxisLock.NONE
-                            var accumDx = 0f
-                            var accumDy = 0f
-                            var lastDy = 0f
-                            var lastDx = 0f
-
-                            while (true) {
-                                // 使用 Initial 阶段观察：仅在明确锁定到空间画布轴时才 consume，绝不拦截轮播横向滑与内部列表滚动
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                val delta = change.positionChange()
-                                if (delta.x == 0f && delta.y == 0f) continue
-
-                                accumDx += delta.x
-                                accumDy += delta.y
-                                lastDx = delta.x
-                                lastDy = delta.y
-
-                                if (lock == SpatialAxisLock.NONE) {
-                                    val draggingUp = accumDy < 0f
-                                    val inOpenBottom = !startedAboveBottomPanel && (startExpandY > 0.85f || startFlip > 0.85f)
-                                    val shouldLetBottomScroll = inOpenBottom &&
-                                        abs(accumDy) >= abs(accumDx) &&
-                                        (draggingUp || bottomScrollState.value > 0)
-                                    val inOpenSide = latestGeom.sidePanelRect.width > 40f &&
-                                        startDpX <= latestGeom.sidePanelRect.right &&
-                                        startExpandX > 0.85f
-                                    val shouldLetSideScroll = inOpenSide && abs(accumDy) >= abs(accumDx)
-
-                                    if (!shouldLetBottomScroll && !shouldLetSideScroll) {
-                                        lock = SpatialAdaptiveEngine.resolveDirectionLock(
-                                            startRegion = startRegion,
-                                            dx = accumDx / density.density,
-                                            dy = accumDy / density.density,
-                                            isMultiPage = isMultiPage,
-                                            atFirstPage = latestPageIndex <= 0,
-                                            atLastPage = latestPageIndex >= urls.lastIndex,
-                                            expandX = expandX.value,
-                                            expandY = expandY.value,
-                                            flipProgress = flipProgress.value,
-                                            startedAboveBottomPanel = startedAboveBottomPanel
-                                        )
-                                    }
-                                }
-
-                                if (lock != SpatialAxisLock.NONE) {
-                                    change.consume()
-                                    val dxDp = delta.x / density.density
-                                    val dyDp = delta.y / density.density
-                                    when (lock) {
-                                        SpatialAxisLock.HORIZONTAL_X -> {
-                                            val span = if (isCompact) 165f else (canvasW * 0.42f).coerceAtLeast(180f)
-                                            val next = (expandX.value + dxDp / span).coerceIn(0f, 1f)
-                                            scope.launch { expandX.snapTo(next) }
-                                        }
-                                        SpatialAxisLock.VERTICAL_Y -> {
-                                            val span = if (isCompact) 210f else (canvasH * 0.54f).coerceAtLeast(220f)
-                                            val next = (expandY.value - dyDp / span).coerceIn(0f, 1f)
-                                            scope.launch { expandY.snapTo(next) }
-                                        }
-                                        SpatialAxisLock.FLIP_FOLD -> {
-                                            val span = (canvasH * 0.30f).coerceAtLeast(150f)
-                                            val sign = if (startFlip > 0.5f && !startedAboveBottomPanel) -1f else 1f
-                                            val next = (flipProgress.value + sign * dyDp / span).coerceIn(0f, 1f)
-                                            scope.launch { flipProgress.snapTo(next) }
-                                        }
-                                        SpatialAxisLock.OPEN_VIEWER -> {
-                                            val next = (viewerSwipeProgress.value - dxDp / 135f).coerceIn(0f, 1f)
-                                            scope.launch { viewerSwipeProgress.snapTo(next) }
-                                        }
-                                        SpatialAxisLock.NONE -> Unit
-                                    }
-                                }
-                            }
-
-                            when (lock) {
-                                SpatialAxisLock.HORIZONTAL_X -> {
-                                    val target = SpatialAdaptiveEngine.snapAxisProgress(
-                                        progress = expandX.value,
-                                        velocityRatio = (lastDx / density.density) / 20f,
-                                        isCompactScreen = isCompact,
-                                        wasExpanded = startExpandX > 0.5f
-                                    )
-                                    scope.launch { expandX.animateTo(target, spatialSpec) }
-                                }
-                                SpatialAxisLock.VERTICAL_Y -> {
-                                    val target = SpatialAdaptiveEngine.snapAxisProgress(
-                                        progress = expandY.value,
-                                        velocityRatio = (-lastDy / density.density) / 20f,
-                                        isCompactScreen = isCompact,
-                                        wasExpanded = startExpandY > 0.5f
-                                    )
-                                    scope.launch { expandY.animateTo(target, spatialSpec) }
-                                }
-                                SpatialAxisLock.FLIP_FOLD -> {
-                                    val sign = if (startFlip > 0.5f && !startedAboveBottomPanel) -1f else 1f
-                                    val target = SpatialAdaptiveEngine.snapFlipProgress(
-                                        progress = flipProgress.value,
-                                        velocityRatio = (sign * lastDy / density.density) / 20f,
-                                        wasFlipped = startFlip > 0.5f
-                                    )
-                                    scope.launch { flipProgress.animateTo(target, spatialSpec) }
-                                }
-                                SpatialAxisLock.OPEN_VIEWER -> {
-                                    val trigger = SpatialAdaptiveEngine.shouldTriggerOpenViewer(viewerSwipeProgress.value, (-lastDx / density.density) / 20f)
-                                    scope.launch {
-                                        if (trigger) { viewerSwipeProgress.snapTo(0f); onOpenViewer(urls, latestPageIndex) }
-                                        else viewerSwipeProgress.animateTo(0f, fastSpatialSpec)
-                                    }
-                                }
-                                SpatialAxisLock.NONE -> Unit
-                            }
-                        }
-                    }
+                    .spatialAdaptiveTouchGestures(
+                        illustId = illust.id,
+                        isMultiPage = isMultiPage,
+                        pageCount = urls.size,
+                        canvasW = canvasW,
+                        canvasH = canvasH,
+                        isCompact = isCompact,
+                        isSideFirstLayout = geom.isSideFirstLayout,
+                        density = density,
+                        scope = scope,
+                        spatialSpec = spatialSpec,
+                        fastSpatialSpec = fastSpatialSpec,
+                        expandX = expandX,
+                        expandY = expandY,
+                        flipProgress = flipProgress,
+                        viewerSwipeProgress = viewerSwipeProgress,
+                        bottomScrollState = bottomScrollState,
+                        latestGeomProvider = { latestGeom },
+                        latestPageIndexProvider = { latestPageIndex },
+                        onPressOffset = { lastPressOffset = it },
+                        onOpenViewerAtPage = { pageIndex -> onOpenViewer(urls, pageIndex) }
+                    )
                     .pointerInput(illust.id, canvasW, canvasH, geom.isSideFirstLayout) {
                         if (geom.isSideFirstLayout) return@pointerInput
                         awaitPointerEventScope {
@@ -506,36 +434,6 @@ internal fun SpatialAdaptiveInspector(
                     }
                 }
 
-                // 层 2：桌面端左侧边缘悬停露头 & 单击展开侧栏（非左右双栏模式时生效）
-                if (!isPhone && !geom.isSideFirstLayout && expandX.value < 0.08f) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .width(36.dp)
-                            .fillMaxHeight(0.65f)
-                            .hoverable(leftResidualInteraction)
-                            .clickable(interactionSource = leftResidualInteraction, indication = null) {
-                                scope.launch { expandX.animateTo(SpatialAdaptiveEngine.SNAP_DOCK, spatialSpec) }
-                            },
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (leftHovered) {
-                            Surface(
-                                shape = CircleShape,
-                                color = colorScheme.secondaryContainer.copy(alpha = 0.92f),
-                                contentColor = colorScheme.onSecondaryContainer,
-                                tonalElevation = 4.dp,
-                                modifier = Modifier.padding(start = 8.dp)
-                            ) {
-                                Text(
-                                    text = "‹ 作者 · 推荐",
-                                    style = typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
-                }
 
                 // 层 3：顶部停靠缩略图条（Y 轴展开 / 翻折收起态；若已融进侧栏则交由侧栏顶部渲染）
                 if (geom.thumbnailDockAlpha > 0.02f && !geom.thumbnailMergedIntoSidePanel) {
@@ -591,36 +489,24 @@ internal fun SpatialAdaptiveInspector(
                             .padding(horizontal = if (useTwoColumnBento) 10.dp else 0.dp, vertical = if (useTwoColumnBento) 4.dp else 0.dp)
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        if (geom.stage == ImagePresentationStage.THUMBNAIL) restoreToFull()
-                                        else scope.launch { expandY.animateTo(1f, spatialSpec) }
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = if (expandX.value < 0.1f) "右滑作者 ›" else "‹ 左滑收起",
-                                    style = typography.labelSmall,
-                                    color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                                )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colorScheme.outlineVariant.copy(alpha = 0.55f),
-                                    modifier = Modifier.size(width = 36.dp, height = 4.dp)
-                                ) {}
-                                Text(
-                                    text = if (geom.showUnifiedCollapsePill) "下滑收起 ⌄" else "左滑阅读 · 上滑更多 ⌃",
-                                    style = typography.labelSmall,
-                                    color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                    modifier = Modifier.clickable {
-                                        if (geom.showUnifiedCollapsePill) restoreToFull() else toggleFlipToThumbnail()
-                                    }
-                                )
-                            }
+                            SpatialGestureActionDock(
+                                isSideDrawerOpen = expandX.value >= 0.1f,
+                                isExpanded = geom.showUnifiedCollapsePill,
+                                onToggleSideDrawer = {
+                                    val target = if (expandX.value >= 0.1f) 0f
+                                    else if (isCompact) 1f else SpatialAdaptiveEngine.SNAP_DOCK
+                                    scope.launch { expandX.animateTo(target, spatialSpec) }
+                                },
+                                onOpenReader = { onOpenViewer(urls, activePageIndex) },
+                                onToggleExpand = {
+                                    if (geom.showUnifiedCollapsePill) restoreToFull()
+                                    else scope.launch { expandY.animateTo(1f, spatialSpec) }
+                                },
+                                onHandleClick = {
+                                    if (geom.stage == ImagePresentationStage.THUMBNAIL || geom.showUnifiedCollapsePill) restoreToFull()
+                                    else scope.launch { expandY.animateTo(1f, spatialSpec) }
+                                }
+                            )
 
                             if (isMultiPage && geom.thumbnailDockAlpha < 0.45f) {
                                 Box(
@@ -666,7 +552,8 @@ internal fun SpatialAdaptiveInspector(
                                             SpatialArtistWorksStrip(
                                                 authorName = illust.authorName, works = artistState.works, status = artistState.status,
                                                 settings = settings, onSelectWork = onSelectRelated, onOpenArtist = onOpenArtist,
-                                                onRetry = artistState.onRetryWorks, onUpdateSettings = onUpdateSettings
+                                                onRetry = artistState.onRetryWorks, onUpdateSettings = onUpdateSettings,
+                                                onLongClickWork = openRelatedWorkMenu
                                             )
                                         }
                                     }
@@ -677,10 +564,12 @@ internal fun SpatialAdaptiveInspector(
                                     PtiloDisableSelection {
                                         InspectorRelatedPreview(
                                             items = relatedItems, status = relatedStatus, settings = settings,
-                                            availableHeight = if (hasAmpleBottomSpace) 240.dp else 130.dp,
+                                            availableHeight = if (hasAmpleBottomSpace) 280.dp else 140.dp,
                                             onSelect = onSelectRelated, onRetry = onRetryRelated,
                                             showTitle = true, initialExpanded = hasAmpleBottomSpace,
-                                            onUpdateSettings = onUpdateSettings
+                                            onUpdateSettings = onUpdateSettings,
+                                            onLongClick = openRelatedWorkMenu,
+                                            onOpenFocusStage = { showRelatedFocusStage = true }
                                         )
                                     }
                                 }
@@ -776,7 +665,8 @@ internal fun SpatialAdaptiveInspector(
                                     authorName = illust.authorName, works = artistState.works, status = artistState.status,
                                     settings = settings, onSelectWork = onSelectRelated, onOpenArtist = onOpenArtist,
                                     onRetry = artistState.onRetryWorks,
-                                    gridMode = isSpaciousBento, onUpdateSettings = onUpdateSettings
+                                    gridMode = isSpaciousBento, onUpdateSettings = onUpdateSettings,
+                                    onLongClickWork = openRelatedWorkMenu
                                 )
                             }
                         }
@@ -790,7 +680,9 @@ internal fun SpatialAdaptiveInspector(
                                 availableHeight = if (isSpaciousBento) 440.dp else 280.dp,
                                 onSelect = onSelectRelated, onRetry = onRetryRelated,
                                 showTitle = true, initialExpanded = true,
-                                preferLargerTiles = isSpaciousBento, onUpdateSettings = onUpdateSettings
+                                preferLargerTiles = isSpaciousBento, onUpdateSettings = onUpdateSettings,
+                                onLongClick = openRelatedWorkMenu,
+                                onOpenFocusStage = { showRelatedFocusStage = true }
                             )
                         }
                     }
@@ -876,7 +768,8 @@ internal fun SpatialAdaptiveInspector(
                                     metadataBlock = sideMetadataBlock,
                                     commentsBlock = sideCommentsBlock,
                                     artistWorksBlock = sideArtistWorksBlock,
-                                    relatedBlock = sideRelatedBlock
+                                    relatedBlock = sideRelatedBlock,
+                                    relatedFocusBoost = relatedFocusBoost
                                 )
                             }
                         }
@@ -973,6 +866,33 @@ internal fun SpatialAdaptiveInspector(
                     onRestoreLayout = ::restoreToFull,
                     onMessage = onMessage,
                     onClose = onClose
+                )
+
+                SpatialRelatedFocusStageOverlay(
+                    visible = showRelatedFocusStage && relatedItems.isNotEmpty(),
+                    primaryIllust = illust,
+                    primaryThumbUrl = urls.getOrElse(activePageIndex) { illust.previewUrl }.ifBlank { illust.previewUrl },
+                    items = relatedItems,
+                    settings = settings,
+                    isCompact = isCompact,
+                    hasMoreRelated = hasMoreRelated,
+                    loadingMoreRelated = loadingMoreRelated,
+                    onLoadMoreRelated = onLoadMoreRelated,
+                    onSelectWork = onSelectRelated,
+                    onLongClickWork = openRelatedWorkMenu,
+                    onUpdateSettings = onUpdateSettings,
+                    onDismiss = { showRelatedFocusStage = false }
+                )
+
+                SpatialRelatedWorkContextMenuHost(
+                    state = relatedWorkMenuState,
+                    work = activeRelatedMenuWork,
+                    onSelectWork = onSelectRelated,
+                    onMessage = onMessage,
+                    onDismiss = {
+                        relatedWorkMenuState.dismiss()
+                        activeRelatedMenuWork = null
+                    }
                 )
             }
         }

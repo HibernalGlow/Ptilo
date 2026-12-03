@@ -262,7 +262,7 @@ internal fun SpatialNovelInspector(
             .fillMaxSize()
             .background(colorScheme.surfaceContainerLowest)
             .pointerInput(novel.id, novel.coverUrl, rawNovel.authorId) {
-                val slopPx = with(density) { 14.dp.toPx() }
+                val slopPx = maxOf(with(density) { 14.dp.toPx() }, viewConfiguration.touchSlop + with(density) { 2.dp.toPx() })
                 val drawerSpanPx = with(density) { 210.dp.toPx() }
                 val readSpanPx = with(density) { 130.dp.toPx() }
                 val coverSpanPx = with(density) { 115.dp.toPx() }
@@ -276,6 +276,7 @@ internal fun SpatialNovelInspector(
                         startX >= size.width * 0.56f &&
                         startY <= coverZoneTopPx
                     var lock = NovelGestureLock.NONE
+                    var childClaimedHorizontal = false
                     var accumDx = 0f
                     var accumDy = 0f
                     var lastDx = 0f
@@ -292,23 +293,38 @@ internal fun SpatialNovelInspector(
                         lastDx = delta.x
                         lastDy = delta.y
 
-                        if (lock == NovelGestureLock.NONE) {
+                        if (lock == NovelGestureLock.NONE && !childClaimedHorizontal) {
                             val absX = abs(accumDx)
                             val absY = abs(accumDy)
-                            if (absX > slopPx && absX > absY * 1.25f) {
-                                lock = when {
-                                    startDrawer > 0.1f -> NovelGestureLock.SWIPE_RIGHT_AUTHOR
-                                    accumDx > 0f && rawNovel.authorId > 0L -> NovelGestureLock.SWIPE_RIGHT_AUTHOR
-                                    accumDx < 0f -> NovelGestureLock.SWIPE_LEFT_READ
-                                    else -> NovelGestureLock.NONE
-                                }
-                            } else if (startedNearTopRightCover && absY > slopPx && absY > absX * 1.25f && accumDy < 0f && startDrawer < 0.1f) {
+                            if (startedNearTopRightCover && absY > slopPx && absY > absX * 1.25f && accumDy < 0f && startDrawer < 0.1f) {
                                 lock = NovelGestureLock.SWIPE_UP_COVER
                             }
                         }
 
                         if (lock != NovelGestureLock.NONE) {
                             change.consume()
+                        } else {
+                            val mainEvent = awaitPointerEvent(PointerEventPass.Main)
+                            val mainChange = mainEvent.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!mainChange.pressed) break
+                            if (mainChange.isConsumed) {
+                                childClaimedHorizontal = true
+                            } else if (!childClaimedHorizontal) {
+                                val absX = abs(accumDx)
+                                val absY = abs(accumDy)
+                                if (absX > slopPx && absX > absY * 1.25f) {
+                                    lock = when {
+                                        startDrawer > 0.1f -> NovelGestureLock.SWIPE_RIGHT_AUTHOR
+                                        accumDx > 0f && rawNovel.authorId > 0L -> NovelGestureLock.SWIPE_RIGHT_AUTHOR
+                                        accumDx < 0f -> NovelGestureLock.SWIPE_LEFT_READ
+                                        else -> NovelGestureLock.NONE
+                                    }
+                                    if (lock != NovelGestureLock.NONE) mainChange.consume()
+                                }
+                            }
+                        }
+
+                        if (lock != NovelGestureLock.NONE) {
                             when (lock) {
                                 NovelGestureLock.SWIPE_RIGHT_AUTHOR -> {
                                     val next = (authorDrawerProgress.value + delta.x / drawerSpanPx).coerceIn(0f, 1f)
@@ -515,11 +531,21 @@ internal fun SpatialNovelInspector(
                         scaleY = s
                     }
             ) {
-                Text(
-                    text = if (ready) "‹ 松手开始阅读" else "‹ 左滑开始阅读",
-                    style = typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(start = 10.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    SpatialDirectionArrowIcon(
+                        direction = SpatialChevronDirection.LEFT,
+                        size = 15.dp,
+                        tint = if (ready) colorScheme.onPrimary else colorScheme.onSecondaryContainer
+                    )
+                    Text(
+                        text = if (ready) "松手开始阅读" else "左滑开始阅读",
+                        style = typography.labelMedium
+                    )
+                }
             }
         }
 
@@ -534,11 +560,23 @@ internal fun SpatialNovelInspector(
                 shadowElevation = 8.dp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).alpha(p.coerceIn(0f, 1f))
             ) {
-                Text(
-                    text = if (ready) "松手查看原封面" else "上滑查看原封面 ⌃",
-                    style = typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = if (ready) "松手查看原封面" else "上滑查看原封面",
+                        style = typography.labelMedium
+                    )
+                    if (!ready) {
+                        SpatialDirectionArrowIcon(
+                            direction = SpatialChevronDirection.UP,
+                            size = 14.dp,
+                            tint = colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
             }
         }
     }

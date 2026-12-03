@@ -104,32 +104,13 @@ internal fun SpatialNovelGestureHintBar(
     onOpenCover: () -> Unit,
     onStartReading: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = if (hasAuthor) "右滑作者 ›" else "",
-            style = typography.labelSmall,
-            color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-            modifier = if (hasAuthor) Modifier.clickable(onClick = onOpenAuthorDrawer) else Modifier
-        )
-        if (hasCover) {
-            Text(
-                text = "封面上滑看大图 ⌃",
-                style = typography.labelSmall,
-                color = colorScheme.primary.copy(alpha = 0.85f),
-                modifier = Modifier.clickable(onClick = onOpenCover)
-            )
-        }
-        Text(
-            text = "‹ 左滑阅读",
-            style = typography.labelSmall,
-            color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-            modifier = Modifier.clickable(onClick = onStartReading)
-        )
-    }
+    SpatialNovelExpressiveActionDock(
+        hasAuthor = hasAuthor,
+        hasCover = hasCover,
+        onOpenAuthorDrawer = onOpenAuthorDrawer,
+        onOpenCover = onOpenCover,
+        onStartReading = onStartReading
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -450,11 +431,22 @@ internal fun SpatialNovelHeroContent(
                             PtiloAsyncImage(url = novel.coverUrl, settings = settings, contentDescription = novel.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             Surface(
                                 shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.45f),
+                                color = Color.Black.copy(alpha = 0.52f),
                                 contentColor = Color.White,
                                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp)
                             ) {
-                                Text(text = "⌃ 封面", style = typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    SpatialDirectionArrowIcon(
+                                        direction = SpatialChevronDirection.UP,
+                                        size = 11.dp,
+                                        tint = Color.White
+                                    )
+                                    Text(text = "封面", style = typography.labelSmall)
+                                }
                             }
                         }
                     }
