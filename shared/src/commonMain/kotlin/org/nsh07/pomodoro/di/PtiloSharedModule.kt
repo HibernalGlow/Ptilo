@@ -75,7 +75,7 @@ fun ptiloSharedCoreModule(platformName: String) = module {
             recommendationHistory = get()
         )
     }
-    single { DownloadAndTaskUseCases(get<PixivGateway>(), get<DownloadGateway>(), get(), get(), get()) }
+    single { DownloadAndTaskUseCases(get<PixivGateway>(), get<DownloadGateway>(), get(), get(), get(), getOrNull()) }
     single { org.ptilo.core.application.PixivExtendedUseCases(get(), get(), get(), get()) }
     single<org.ptilo.core.domain.DownloadPolicyEngine> { org.ptilo.core.application.ShaftDownloadPolicyEngine(get()) }
     single<org.ptilo.core.domain.ExifMetadataWriter> { org.ptilo.core.application.NoOpExifMetadataWriter() }
