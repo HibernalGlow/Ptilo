@@ -24,6 +24,10 @@ local.properties
 /ref/NeriPlayer/
 /ref/BooruFlow/
 
+# Python bytecode caches (e.g. signing helper scripts)
+__pycache__/
+*.pyc
+
 # JVM crash logs
 hs_err_pid*.log
 
