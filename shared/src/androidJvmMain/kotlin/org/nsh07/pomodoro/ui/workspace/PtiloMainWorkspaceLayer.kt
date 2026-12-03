@@ -116,8 +116,12 @@ internal fun PtiloMainWorkspaceLayer(
                     visible = isForeground,
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    val specialPanelHandlesDetailBack = ws.kind == WorkspaceKind.SPECIAL_PANEL && ws.hasOpenLocalDetail
                     PtiloPredictiveBackContainer(
-                        enabled = backHandlerEnabled && isForeground && !(ws.specialPanelKind == SpecialPanelKind.SETTINGS && settingsSubPageActive),
+                        enabled = backHandlerEnabled &&
+                            isForeground &&
+                            !(ws.specialPanelKind == SpecialPanelKind.SETTINGS && settingsSubPageActive) &&
+                            !specialPanelHandlesDetailBack,
                         predictiveEnabled = settings.predictiveBackEnabled,
                         // 详情是气泡内部的一层：先关详情回到气泡页，再按一次才收起回 Feed。
                         onBack = { manager.navigateBackInWorkspace() },

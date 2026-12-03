@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.nsh07.pomodoro.ui.DetailInspectorHost
 import org.nsh07.pomodoro.ui.PtiloDetailOverlays
+import org.nsh07.pomodoro.ui.PtiloPlatformBackHandler
+import org.nsh07.pomodoro.ui.PtiloPredictiveBackContainer
 import org.nsh07.pomodoro.ui.PtiloKeepAliveDetailSlot
 import org.nsh07.pomodoro.ui.resolveKeepAliveSpecialDetails
 import org.nsh07.pomodoro.ui.specialPanelDetailKey
@@ -340,8 +342,24 @@ internal fun PtiloSpecialPanelHost(
                         }
                     }
                 }
-                PtiloDetailOverlays(layout, isPhone, motion, closeDetail) { style, wideOverlay, _ ->
-                    renderPanelDetail(style, wideOverlay, bottomPadding + 72.dp)
+                val isPanelForeground = LocalWorkspaceActive.current
+                val isModalPanelDetail = hasDetail && layout?.isDocked == false
+                val isDockedPanelDetail = hasDetail && layout?.isDocked == true
+                PtiloPlatformBackHandler(
+                    enabled = isPanelForeground && isDockedPanelDetail,
+                    predictiveEnabled = settings.predictiveBackEnabled,
+                    onBack = { manager.navigateBackInWorkspace() }
+                )
+                PtiloPredictiveBackContainer(
+                    enabled = isPanelForeground && isModalPanelDetail,
+                    predictiveEnabled = settings.predictiveBackEnabled,
+                    onBack = { manager.navigateBackInWorkspace() },
+                    showDestinationScrim = false,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    PtiloDetailOverlays(layout, isPhone, motion, closeDetail) { style, wideOverlay, _ ->
+                        renderPanelDetail(style, wideOverlay, bottomPadding + 72.dp)
+                    }
                 }
             }
         }

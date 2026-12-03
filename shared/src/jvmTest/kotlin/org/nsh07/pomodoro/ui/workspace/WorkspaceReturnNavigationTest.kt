@@ -665,6 +665,83 @@ class WorkspaceReturnNavigationTest {
         assertEquals(1, mountCounts[artist.workspaceId])
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun backFromArtworkOpenedInSearchBubbleClosesOnlyDetailAndKeepsSearchResultsOpen() = runComposeUiTest {
+        val manager = WorkspaceManager()
+        val search = manager.openSpecialPanel(
+            SpecialPanelKind.SEARCH,
+            singleInstance = true,
+            initialWindowMode = WorkspaceWindowMode.FLOATING
+        )
+        val targetWork = work(9101L)
+        val input = androidx.navigationevent.DirectNavigationEventInput()
+        val owner = object : androidx.navigationevent.NavigationEventDispatcherOwner {
+            override val navigationEventDispatcher =
+                androidx.navigationevent.NavigationEventDispatcher(onBackCompletedFallback = {}).apply { addInput(input) }
+        }
+        var searchResultsVisible = true
+
+        setContent {
+            androidx.compose.runtime.DisposableEffect(owner) {
+                onDispose { owner.navigationEventDispatcher.dispose() }
+            }
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner provides owner,
+                LocalWorkspaceActive provides true
+            ) {
+                TomatoTheme(darkTheme = false, dynamicColor = false) {
+                    val ws = manager.activeWorkspace
+                    val hasDetail = ws?.hasOpenLocalDetail == true
+                    val specialPanelHandlesDetailBack = ws?.kind == WorkspaceKind.SPECIAL_PANEL && hasDetail
+                    org.nsh07.pomodoro.ui.PtiloPredictiveBackContainer(
+                        enabled = manager.isWorkspaceFocused && !specialPanelHandlesDetailBack,
+                        predictiveEnabled = true,
+                        onBack = { manager.navigateBackInWorkspace() }
+                    ) {
+                        Box(Modifier.size(320.dp)) {
+                            val selectedId = ws?.specialPanelWork?.id
+                            org.nsh07.pomodoro.ui.PtiloPlatformBackHandler(
+                                enabled = selectedId == null && searchResultsVisible,
+                                onBack = { searchResultsVisible = false }
+                            )
+                            org.nsh07.pomodoro.ui.PtiloPredictiveBackContainer(
+                                enabled = hasDetail,
+                                predictiveEnabled = true,
+                                onBack = { manager.navigateBackInWorkspace() }
+                            ) {
+                                Box(Modifier.size(320.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. 在搜索气泡中点进作品详情
+        manager.openSpecialPanelWork(search.workspaceId, targetWork)
+        waitForIdle()
+        assertEquals(targetWork.id, manager.activeWorkspace?.specialPanelWork?.id)
+
+        // 2. 第一次返回：只关闭作品详情，搜索气泡与搜索结果均保持打开
+        input.backCompleted()
+        waitForIdle()
+        assertNull(manager.activeWorkspace?.specialPanelWork)
+        assertFocused(manager, search.workspaceId)
+        assertTrue(searchResultsVisible)
+
+        // 3. 第二次返回：从搜索结果退回搜索看板，搜索气泡仍保持打开
+        input.backCompleted()
+        waitForIdle()
+        assertFocused(manager, search.workspaceId)
+        assertFalse(searchResultsVisible)
+
+        // 4. 第三次返回：收起搜索气泡
+        input.backCompleted()
+        waitForIdle()
+        assertFalse(manager.isWorkspaceFocused)
+    }
+
     private fun work(id: Long) = IllustSummaryDto(
         id = id, title = "Work $id", authorId = 1, authorName = "Artist",
         width = 800, height = 1200, pageCount = 1, totalBookmarks = 0, totalViews = 0,
