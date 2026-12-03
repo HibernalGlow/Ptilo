@@ -1,6 +1,8 @@
 package org.nsh07.pomodoro.ui.workspace
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -194,6 +196,59 @@ class DetailTabKeepAliveTest {
         assertTrue(state.navigateBack())
         assertEquals(listOf(501L), state.liveArtworkStack.map { it.toIllustSummaryDto().id })
         assertEquals(501L, state.selectedIllust?.id)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun keepAliveSlotPreservesBoxWithConstraintsExpandYAcrossRelatedPushAndBack() = runComposeUiTest {
+        val selection = PtiloDetailSelectionState()
+        val workA = sampleIllust(601L, authorId = 60L)
+        val workB = sampleIllust(602L, authorId = 61L)
+        selection.openIllust(workA)
+
+        val expandStates = mutableMapOf<Long, Animatable<Float, *>>()
+        val composeCounts = mutableMapOf<Long, Int>()
+
+        setContent {
+            TomatoTheme(darkTheme = false, dynamicColor = false) {
+                val stack = selection.liveArtworkStack
+                val activeKey = selection.selectedArtwork?.key
+                Box(Modifier.size(360.dp, 640.dp)) {
+                    stack.forEach { entry ->
+                        key("main_illust_${entry.key}") {
+                            val dto = entry.toIllustSummaryDto()
+                            PtiloKeepAliveDetailSlot(visible = entry.key == activeKey, modifier = Modifier.fillMaxSize()) {
+                                BoxWithConstraints(Modifier.fillMaxSize()) {
+                                    val expandY = androidx.compose.runtime.remember(dto.id) {
+                                        composeCounts[dto.id] = (composeCounts[dto.id] ?: 0) + 1
+                                        Animatable(0f)
+                                    }
+                                    expandStates[dto.id] = expandY
+                                    Box(Modifier.size(maxWidth, maxHeight))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        waitForIdle()
+        assertEquals(1, composeCounts[601L])
+        runOnIdle { kotlinx.coroutines.runBlocking { expandStates[601L]!!.snapTo(1f) } }
+        waitForIdle()
+        assertEquals(1f, expandStates[601L]!!.value)
+
+        selection.pushRelatedIllust(workB)
+        waitForIdle()
+        assertEquals(1, composeCounts[601L])
+        assertEquals(1, composeCounts[602L])
+
+        assertTrue(selection.navigateBack())
+        waitForIdle()
+        assertEquals(601L, selection.selectedIllust?.id)
+        assertEquals(1, composeCounts[601L], "返回原详情页时 BoxWithConstraints 内部状态不得销毁重建")
+        assertEquals(1f, expandStates[601L]!!.value, "返回原详情页时原图上滑折叠态应完整保持")
     }
 
     private fun sampleIllust(id: Long, authorId: Long) = IllustSummaryDto(
