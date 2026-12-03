@@ -2,6 +2,8 @@ package org.nsh07.pomodoro.ui.spatial
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +73,7 @@ import org.nsh07.pomodoro.ui.PtiloAuthorAvatar
 import org.nsh07.pomodoro.ui.PtiloBookmarkArtistAnchor
 import org.nsh07.pomodoro.ui.PtiloTranslateActionSlot
 import org.nsh07.pomodoro.ui.PtiloWatchLaterStore
+import org.nsh07.pomodoro.ui.contextmenu.ptiloSecondaryMenuTrigger
 import org.nsh07.pomodoro.ui.rememberInteractiveRoleMorphShape
 import org.nsh07.pomodoro.ui.selection.PtiloDisableSelection
 import org.nsh07.pomodoro.ui.selection.PtiloSelectionContainer
@@ -85,6 +88,7 @@ import tomato.shared.generated.resources.download
 import tomato.shared.generated.resources.favorite
 import tomato.shared.generated.resources.favorite_border
 import tomato.shared.generated.resources.keyboard_arrow_right
+import tomato.shared.generated.resources.view_day
 
 /**
  * 独立便当卡片（Bento Module）：打破传统一体式实心大底板，
@@ -364,6 +368,7 @@ internal fun SpatialActionAndHeroBlock(
 /**
  * 画师近期作品预览列：支持默认按剩余空间自适应与手动自定义每张预览图尺寸。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SpatialArtistWorksStrip(
     authorName: String,
@@ -374,7 +379,8 @@ internal fun SpatialArtistWorksStrip(
     onOpenArtist: () -> Unit,
     onRetry: () -> Unit,
     gridMode: Boolean = false,
-    onUpdateSettings: ((PtiloSettings) -> Unit)? = null
+    onUpdateSettings: ((PtiloSettings) -> Unit)? = null,
+    onLongClickWork: ((IllustSummaryDto) -> Unit)? = null
 ) {
     if (status == InspectorLoadStatus.Ready && works.isEmpty()) return
     var showSizeControls by remember { mutableStateOf(false) }
@@ -422,61 +428,28 @@ internal fun SpatialArtistWorksStrip(
             when {
                 works.isNotEmpty() && gridMode -> {
                     val columns = tilePlan.columns
-                    val displayWorks = works.take((columns * 3).coerceAtLeast(9))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        displayWorks.chunked(columns).forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowItems.forEach { work ->
-                                    Surface(
-                                        onClick = { onSelectWork(work) },
-                                        shape = shapes.medium,
-                                        color = colorScheme.surfaceContainerHighest,
-                                        modifier = Modifier.weight(1f).height(tilePlan.sizeDp.dp)
-                                    ) {
-                                        Box(Modifier.fillMaxSize().padding(3.dp).clip(shapes.small)) {
-                                            PtiloAsyncImage(
-                                                url = work.previewUrl,
-                                                settings = settings,
-                                                contentDescription = work.title,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
-                                    }
-                                }
-                                repeat(columns - rowItems.size) {
-                                    Box(Modifier.weight(1f))
-                                }
-                            }
-                        }
+                    val displayWorks = works.take((columns * 4).coerceAtLeast(10))
+                    org.nsh07.pomodoro.ui.PtiloMicroMasonryGrid(
+                        items = displayWorks,
+                        columns = columns,
+                        gapDp = 8f,
+                        onSelect = onSelectWork,
+                        onLongClick = onLongClickWork,
+                        keyPrefix = "artist_masonry"
+                    ) { work ->
+                        org.nsh07.pomodoro.ui.PtiloMasonryThumbnailImage(work = work, settings = settings)
                     }
                 }
                 works.isNotEmpty() -> {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(works, key = { "artist_work_${it.id}" }) { work ->
-                            Surface(
-                                onClick = { onSelectWork(work) },
-                                shape = shapes.medium,
-                                color = colorScheme.surfaceContainerHighest,
-                                modifier = Modifier.size(tilePlan.sizeDp.dp)
-                            ) {
-                                Box(Modifier.fillMaxSize().padding(3.dp).clip(shapes.small)) {
-                                    PtiloAsyncImage(
-                                        url = work.previewUrl,
-                                        settings = settings,
-                                        contentDescription = work.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
-                        }
+                    org.nsh07.pomodoro.ui.PtiloFilmstripRow(
+                        items = works,
+                        rowHeightDp = tilePlan.sizeDp,
+                        gapDp = 8f,
+                        onSelect = onSelectWork,
+                        onLongClick = onLongClickWork,
+                        keyPrefix = "artist_strip"
+                    ) { work ->
+                        org.nsh07.pomodoro.ui.PtiloMasonryThumbnailImage(work = work, settings = settings)
                     }
                 }
                 status == InspectorLoadStatus.Loading -> {
@@ -753,10 +726,25 @@ internal fun SpatialLeftSwipeViewerCue(
         border = BorderStroke(1.dp, if (ready) colorScheme.primary.copy(alpha = 0.35f) else colorScheme.outlineVariant.copy(alpha = 0.28f)),
         modifier = modifier.offset(x = (24f * (1f - clamped)).dp)
     ) {
-        Text(
-            text = if (ready) "‹ 松手进入阅读器" else "‹ 左滑进入阅读器",
-            style = typography.labelLarge,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
-        )
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SpatialDirectionArrowIcon(
+                direction = SpatialChevronDirection.LEFT,
+                size = 16.dp,
+                tint = if (ready) colorScheme.onPrimaryContainer else colorScheme.onSurface
+            )
+            Icon(
+                painter = painterResource(Res.drawable.view_day),
+                contentDescription = null,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = if (ready) "松手进入阅读器" else "左滑进入阅读器",
+                style = typography.labelLarge
+            )
+        }
     }
 }

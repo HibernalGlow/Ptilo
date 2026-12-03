@@ -296,4 +296,46 @@ class SpatialAdaptiveEngineTest {
         assertTrue(SpatialAdaptiveEngine.shouldTriggerOpenViewer(0.45f))
         assertFalse(SpatialAdaptiveEngine.shouldTriggerOpenViewer(0.15f))
     }
+
+    @Test
+    fun relatedFocusBoostElasticallyWidensSideBentoAcrossDesktopTopologies() {
+        val flankingRest = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f, canvasHeight = 800f, imageAspectRatio = 0.7f,
+            expandX = 0f, expandY = 0f, flipProgress = 0f, isCompactScreen = false, relatedFocusBoost = 0f
+        )
+        val flankingBoosted = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f, canvasHeight = 800f, imageAspectRatio = 0.7f,
+            expandX = 0f, expandY = 0f, flipProgress = 0f, isCompactScreen = false, relatedFocusBoost = 1f
+        )
+        assertTrue(flankingBoosted.sidePanelRect.width > flankingRest.sidePanelRect.width + 60f)
+        assertTrue(flankingBoosted.leftWingPanelRect.width < flankingRest.leftWingPanelRect.width)
+
+        val dualRest = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f, canvasHeight = 800f, imageAspectRatio = 1.0f,
+            expandX = 0f, expandY = 0f, flipProgress = 0f, isCompactScreen = false, relatedFocusBoost = 0f
+        )
+        val dualBoosted = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f, canvasHeight = 800f, imageAspectRatio = 1.0f,
+            expandX = 0f, expandY = 0f, flipProgress = 0f, isCompactScreen = false, relatedFocusBoost = 1f
+        )
+        assertTrue(dualBoosted.sidePanelRect.width > dualRest.sidePanelRect.width + 40f)
+
+        val singleRest = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f, canvasHeight = 800f, imageAspectRatio = 1.5f,
+            expandX = 0f, expandY = 0f, flipProgress = 0f, isCompactScreen = false, relatedFocusBoost = 0f
+        )
+        val singleBoosted = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth = 1280f, canvasHeight = 800f, imageAspectRatio = 1.5f,
+            expandX = 0f, expandY = 0f, flipProgress = 0f, isCompactScreen = false, relatedFocusBoost = 1f
+        )
+        assertTrue(singleBoosted.sidePanelRect.width > singleRest.sidePanelRect.width + 60f)
+    }
+
+    @Test
+    fun scrollBorrowHysteresisPreventsBoundaryJitter() {
+        assertFalse(SpatialAdaptiveEngine.resolveScrollBorrowTarget(scrollPx = 30, currentlyBoosted = false, enterThresholdPx = 48, exitThresholdPx = 12))
+        assertTrue(SpatialAdaptiveEngine.resolveScrollBorrowTarget(scrollPx = 50, currentlyBoosted = false, enterThresholdPx = 48, exitThresholdPx = 12))
+        assertTrue(SpatialAdaptiveEngine.resolveScrollBorrowTarget(scrollPx = 28, currentlyBoosted = true, enterThresholdPx = 48, exitThresholdPx = 12))
+        assertFalse(SpatialAdaptiveEngine.resolveScrollBorrowTarget(scrollPx = 10, currentlyBoosted = true, enterThresholdPx = 48, exitThresholdPx = 12))
+    }
 }

@@ -239,13 +239,15 @@ object SpatialAdaptiveEngine {
         hoverPeekY: Float = 0f,
         isCompactScreen: Boolean = canvasWidth < 600f,
         isMultiPage: Boolean = false,
-        thumbnailBarHeight: Float = 66f
+        thumbnailBarHeight: Float = 66f,
+        relatedFocusBoost: Float = 0f
     ): SpatialCanvasGeometry {
         val safeW = max(canvasWidth, 1f)
         val safeH = max(canvasHeight, 1f)
         val clampedX = expandX.coerceIn(0f, 1f)
         val clampedY = expandY.coerceIn(0f, 1f)
         val clampedFlip = flipProgress.coerceIn(0f, 1f)
+        val clampedBoost = relatedFocusBoost.coerceIn(0f, 1f)
 
         val ratioClamped = imageAspectRatio.coerceIn(0.32f, 2.5f)
 
@@ -286,8 +288,11 @@ object SpatialAdaptiveEngine {
             // 方案 A（左右翼三栏便当）：单图且总剩余宽度 >= 540dp（每侧 >= 270dp），画作居中、左右独立便当翼
             if (!isMultiPage && safeW >= 960f && rawResidualW >= 540f) {
                 val targetWingW = (rawResidualW * 0.5f).coerceIn(270f, 380f)
-                val leftW = targetWingW * collapseFactor
-                val rightW = targetWingW * collapseFactor
+                val narrowedLeftW = (targetWingW * 0.74f).coerceAtLeast(216f)
+                val borrowedFromLeft = (targetWingW - narrowedLeftW).coerceAtLeast(0f)
+                val boostedRightW = min(targetWingW + borrowedFromLeft + safeW * 0.05f, safeW * 0.42f)
+                val leftW = lerp(targetWingW, narrowedLeftW, clampedBoost) * collapseFactor
+                val rightW = lerp(targetWingW, boostedRightW, clampedBoost) * collapseFactor
                 val centerAvailW = (safeW - leftW - rightW).coerceAtLeast(160f)
                 val centerFit = computeBaseImageRect(
                     canvasWidth = centerAvailW,
@@ -325,7 +330,8 @@ object SpatialAdaptiveEngine {
                 } else {
                     max(rawResidualW, 520f).coerceIn(520f, min(680f, safeW * 0.58f))
                 }
-                val sideW = targetSideW * collapseFactor
+                val boostedSideW = min(targetSideW + safeW * 0.08f, min(760f, safeW * 0.64f))
+                val sideW = lerp(targetSideW, boostedSideW, clampedBoost) * collapseFactor
                 val availableW = (safeW - sideW).coerceAtLeast(160f)
                 val baseFit = computeBaseImageRect(
                     canvasWidth = availableW,
@@ -358,7 +364,8 @@ object SpatialAdaptiveEngine {
             }
 
             // 方案 B 单栏（常规横图 4:3 / 3:2 或较窄桌面窗口）：画作贴左 + 右侧单列无外框独立浮卡
-            val sideW = defaultSideW * collapseFactor
+            val boostedSingleSideW = min(defaultSideW * 1.28f, min(540f, safeW * 0.48f))
+            val sideW = lerp(defaultSideW, boostedSingleSideW, clampedBoost) * collapseFactor
             val availableW = (safeW - sideW).coerceAtLeast(160f)
             val baseFit = computeBaseImageRect(
                 canvasWidth = availableW,
@@ -594,6 +601,20 @@ object SpatialAdaptiveEngine {
 
     fun shouldTriggerOpenViewer(progress: Float, velocityRatio: Float = 0f): Boolean =
         (progress + velocityRatio * 0.25f) >= 0.42f
+
+    /**
+     * 滚动意图弹性借空间滞回判定：超过进入阈值开启借宽，回退到退出阈值以内再复位，避免临界抖动。
+     */
+    fun resolveScrollBorrowTarget(
+        scrollPx: Int,
+        currentlyBoosted: Boolean,
+        enterThresholdPx: Int,
+        exitThresholdPx: Int
+    ): Boolean = when {
+        !currentlyBoosted && scrollPx >= enterThresholdPx -> true
+        currentlyBoosted && scrollPx <= exitThresholdPx -> false
+        else -> currentlyBoosted
+    }
 
     private fun lerp(start: Float, end: Float, fraction: Float): Float =
         start + (end - start) * fraction
