@@ -101,6 +101,7 @@ internal fun rememberPtiloQuickSyncController(
             watchLaterRepository = watchLaterRepository,
             favoriteTagStore = PtiloFavoriteTagStore,
             comicReaderSyncBridge = ComicReaderStore(),
+            gestureCommandsSyncBridge = org.nsh07.pomodoro.ui.gesture.PtiloGestureSyncBridge,
             onMutesApplied = PtiloMuteStore::reloadAll,
             accountRepository = accountRepository,
             presetCollectionRepository = collectionRepository,

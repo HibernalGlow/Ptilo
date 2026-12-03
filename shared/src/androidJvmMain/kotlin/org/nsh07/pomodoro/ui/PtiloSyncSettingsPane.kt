@@ -89,6 +89,7 @@ internal fun PtiloSyncSettingsPane(
             muteRepository = muteRepository,
             watchLaterRepository = watchLaterRepository,
             favoriteTagStore = PtiloFavoriteTagStore,
+            gestureCommandsSyncBridge = org.nsh07.pomodoro.ui.gesture.PtiloGestureSyncBridge,
             onMutesApplied = PtiloMuteStore::reloadAll,
             accountRepository = accountRepository,
             presetCollectionRepository = presetCollectionRepository,
