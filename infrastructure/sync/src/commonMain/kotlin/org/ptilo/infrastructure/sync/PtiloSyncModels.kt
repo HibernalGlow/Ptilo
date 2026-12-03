@@ -29,6 +29,8 @@ data class PtiloSyncEnvelope(
     val exportedAt: Long = 0L,
     val contentFingerprint: String = "",
     val settingsJson: String? = null,
+    /** Portable JSON of user gesture templates, activation preset, and command bindings. */
+    val gestureCommandsJson: String? = null,
     val widgetBoards: Map<String, WidgetBoardLayout> = emptyMap(),
     val searchPresets: List<SearchPreset> = emptyList(),
     val browseHistory: List<BrowseHistoryEntry> = emptyList(),
@@ -238,6 +240,13 @@ object PtiloSyncMergeEngine {
             else -> local.settingsJson
         }
 
+        val chosenGestureCommandsJson = when {
+            local.gestureCommandsJson == null -> remote.gestureCommandsJson
+            remote.gestureCommandsJson == null -> local.gestureCommandsJson
+            remote.exportedAt > local.exportedAt -> remote.gestureCommandsJson
+            else -> local.gestureCommandsJson
+        }
+
         val mergedWidgetBoards = mergeWidgetBoards(
             local = local.widgetBoards,
             remote = remote.widgetBoards,
@@ -253,6 +262,7 @@ object PtiloSyncMergeEngine {
             deviceId = local.deviceId,
             exportedAt = nowMs,
             settingsJson = chosenSettingsJson,
+            gestureCommandsJson = chosenGestureCommandsJson,
             widgetBoards = mergedWidgetBoards,
             searchPresets = mergedPresets,
             browseHistory = mergedHistory,

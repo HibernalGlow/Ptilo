@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -173,6 +174,15 @@ internal fun PtiloSettingsBentoHome(
                 enabled = settings.ptiloExtensions.quickReviewUseStackMode,
                 selected = isSelected(PtiloSettingSection.STACK_REVIEW),
                 onClick = { onSelectSection(PtiloSettingSection.STACK_REVIEW) },
+                modifier = Modifier.fillMaxWidth().height(80.dp)
+            )
+        }
+
+        // Row 5c: 通用手势命令设置入口
+        item(key = "bento-gesture-commands-banner") {
+            GestureCommandsBannerBentoTile(
+                selected = isSelected(PtiloSettingSection.GESTURE_COMMANDS),
+                onClick = { onSelectSection(PtiloSettingSection.GESTURE_COMMANDS) },
                 modifier = Modifier.fillMaxWidth().height(80.dp)
             )
         }
@@ -849,6 +859,73 @@ private fun BooruSourcesBannerBentoTile(
                     lineHeight = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (activeCount > 0) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GestureCommandsBannerBentoTile(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val prefs by org.nsh07.pomodoro.ui.gesture.PtiloGestureCommandStore.state.collectAsState()
+    val boundCount = prefs.engineConfig.bindings.count { it.enabled }
+    BentoTileSurface(
+        selected = selected,
+        onClick = onClick,
+        cornerRadius = 26.dp,
+        containerColor = colorScheme.surfaceContainerHigh,
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(TopicShape.SOFT_BURST.toShape())
+                    .background(colorScheme.primaryContainer)
+            ) {
+                Icon(
+                    painterResource(Res.drawable.bolt),
+                    contentDescription = null,
+                    tint = colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "手势命令",
+                    style = typography.titleMediumEmphasized,
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "○ 收藏 · > 回顶 · V 稍后再看 · ← 返回 · 测试与录制",
+                    style = typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = if (prefs.enabled) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest
+            ) {
+                Text(
+                    text = if (prefs.enabled) "已绑 $boundCount 项" else "已关闭",
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (prefs.enabled) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                 )
             }

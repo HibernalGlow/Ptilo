@@ -70,6 +70,10 @@ include(":plugin-system:api")
 include(":plugin-system:zipline")
 include(":plugin-system:manager")
 
+// Reusable Generic Gesture Command Engine (Decoupled from Ptilo, CMP/Compose ready)
+include(":gesture-engine:core")
+include(":gesture-engine:compose")
+
 // Ptilo Plugin Contracts & Host Adapter
 include(":plugins:ptilo-api")
 include(":plugins:ptilo-host")

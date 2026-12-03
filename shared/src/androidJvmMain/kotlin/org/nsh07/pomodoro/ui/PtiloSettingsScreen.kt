@@ -69,6 +69,7 @@ internal enum class PtiloSettingSection(
     BROWSE(Res.drawable.bookmark),
     QUICK_REVIEW(Res.drawable.refresh),
     STACK_REVIEW(Res.drawable.view_day),
+    GESTURE_COMMANDS(Res.drawable.bolt),
     AI_TRANSLATE(Res.drawable.bolt),
     MUTE(Res.drawable.gavel),
     BACKUP(Res.drawable.backup),
@@ -87,6 +88,7 @@ internal enum class PtiloSettingSection(
         BROWSE -> "浏览与过滤"
         QUICK_REVIEW -> "快速回顾"
         STACK_REVIEW -> "卡片栈回顾"
+        GESTURE_COMMANDS -> "手势命令"
         AI_TRANSLATE -> "翻译与 AI"
         MUTE -> s.catMuteTitle
         BACKUP -> "同步与备份"
@@ -106,6 +108,7 @@ internal enum class PtiloSettingSection(
         BROWSE -> "足迹历史、私密收藏与关注、已收藏过滤、瀑布流进度记忆、小说字数与评论过滤"
         QUICK_REVIEW -> "浏览布局、作品来源、已读过滤、批次数量与已读记录重置"
         STACK_REVIEW -> "卡片栈空间回顾模式、实时手感预览与物理参数自定义"
+        GESTURE_COMMANDS -> "通用轨迹手势命令、右键/长按无冲突触发、实时测试与自定义录制"
         AI_TRANSLATE -> "漫画/小说云端翻译、AI 标签识别规则与就地过滤"
         MUTE -> s.catMuteSub
         BACKUP -> "WebDAV / GitHub 仓库云同步、ZIP 打包导出与恢复"
@@ -161,6 +164,7 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("小说阅读器字号、行距与导出", "正文字号、行距倍数、默认导出格式与直达阅读器", "novel reader font line spacing export epub txt md 小说 阅读器 字号 行距 导出", PtiloSettingSection.READER, 4),
     SettingSearchEntry("快速回顾", "关注动态未看图片、收藏、历史、每批数量与已读记录重置", "quick review following unread 动态 积压 未读 来源 回顾 数量", PtiloSettingSection.QUICK_REVIEW, 0),
     SettingSearchEntry("卡片栈回顾设置", "卡片栈空间浏览开关、实时手感预览、双阈值与弹簧物理参数", "stack review 卡片栈 回顾 空间 拖拽 展开 物理 参数 阻尼 阈值", PtiloSettingSection.STACK_REVIEW, 0),
+    SettingSearchEntry("手势命令与自定义录制", "画圈收藏、> 回顶、V 稍后再看、← 返回，以及实时测试与自定义录制画板", "gesture command protractor 手势 命令 轨迹 画圈 回顶 稍后再看 录制 测试", PtiloSettingSection.GESTURE_COMMANDS, 0),
     SettingSearchEntry("足迹记录与私密收藏", "记录足迹历史、默认私密收藏/关注与取消收藏", "history bookmark star private 足迹 历史 收藏 私密 关注 取消", PtiloSettingSection.BROWSE, 0),
     SettingSearchEntry("收藏后自动插入相关推荐", "在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方并同步推荐历史", "showRelatedWhenStar related star bookmark 相关推荐 关联推荐 收藏 插入", PtiloSettingSection.BROWSE, 2),
     SettingSearchEntry("已收藏作品过滤与自动加载", "榜单、推荐流与搜索结果中过滤已收藏作品，及推荐页自动向下加载", "filter bookmark star auto load 过滤 收藏 榜单 推荐 搜索 自动加载", PtiloSettingSection.BROWSE, 8),
@@ -520,6 +524,11 @@ fun PtiloSettingsScreen(
                         bottomPadding = bottomPadding,
                         onBack = compactBack,
                         initialJumpItemIndex = pendingJumpIndex
+                    )
+
+                    PtiloSettingSection.GESTURE_COMMANDS -> org.nsh07.pomodoro.ui.gesture.PtiloGestureSettingsPane(
+                        bottomPadding = bottomPadding,
+                        onBack = compactBack
                     )
 
                     PtiloSettingSection.AI_TRANSLATE -> PtiloAiAndTranslateSettingsPane(

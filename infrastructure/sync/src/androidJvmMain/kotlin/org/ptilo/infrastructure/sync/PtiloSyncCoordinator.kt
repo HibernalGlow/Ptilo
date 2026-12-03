@@ -26,6 +26,11 @@ interface ComicReaderSyncBridge {
     fun apply(accountId: Long?, archive: ComicReaderSyncArchive)
 }
 
+interface GestureCommandsSyncBridge {
+    fun capture(): String?
+    fun apply(rawJson: String)
+}
+
 class PtiloSyncCoordinator(
     private val settingsRepository: SettingsRepository,
     private val historyRepository: HistoryRepository? = null,
@@ -38,6 +43,7 @@ class PtiloSyncCoordinator(
     private val githubClient: GitHubRepoSyncClient = GitHubRepoSyncClient(),
     private val favoriteTagStore: FavoriteTagSyncStore? = null,
     private val comicReaderSyncBridge: ComicReaderSyncBridge? = null,
+    private val gestureCommandsSyncBridge: GestureCommandsSyncBridge? = null,
     private val onMutesApplied: (() -> Unit)? = null
 ) {
 
@@ -58,12 +64,17 @@ class PtiloSyncCoordinator(
             ShaftSettingsCompat.exportToJson(settingsForExport, includeDesktopSection = true, account = account)
         } else null
 
+        val gestureCommandsJson = if (settings.syncIncludeSettings) {
+            gestureCommandsSyncBridge?.capture()?.takeIf { it.isNotBlank() }
+        } else null
+
         return PtiloSyncEnvelope(
             schemaVersion = 4,
             app = "Ptilo",
             deviceId = "${System.getProperty("os.name").orEmpty()}-${System.getProperty("user.name").orEmpty()}".ifBlank { "ptilo" },
             exportedAt = now,
             settingsJson = settingsJson,
+            gestureCommandsJson = gestureCommandsJson,
             widgetBoards = if (settings.syncIncludeWidgetLayouts) settings.ptiloExtensions.widgetBoards else emptyMap(),
             searchPresets = if (settings.syncIncludeSearchPresets) settings.searchPresets else emptyList(),
             browseHistory = if (settings.syncIncludeHistory) historyRepository?.listRecent(200).orEmpty() else emptyList(),
@@ -143,6 +154,11 @@ class PtiloSyncCoordinator(
         }
         if (currentSettings.syncIncludeWatchLater && watchLaterRepository != null) {
             envelope.watchLater.forEach { watchLaterRepository.addWatchLater(it) }
+        }
+        if (currentSettings.syncIncludeSettings && gestureCommandsSyncBridge != null) {
+            envelope.gestureCommandsJson?.takeIf { it.isNotBlank() }?.let {
+                gestureCommandsSyncBridge.apply(it)
+            }
         }
         if (currentSettings.syncIncludeMutes && muteRepository != null) {
             envelope.mutedTags.forEach { muteRepository.addMuteTag(it.tagName) }

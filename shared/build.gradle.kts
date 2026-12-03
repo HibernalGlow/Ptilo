@@ -148,6 +148,7 @@ kotlin {
         commonMain.dependencies {
             api(project(":core:contracts"))
             api(project(":reader"))
+            api(project(":gesture-engine:compose"))
             api(project(":core:domain"))
             api(project(":core:application"))
             api(project(":infrastructure:config"))
