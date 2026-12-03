@@ -1,8 +1,10 @@
 package org.ptilo.reader
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +62,7 @@ const val FOCUSED_PAGE_FRACTION = 0.80f
  * - 通过在首尾各插入 1 个透明虚拟占位项（`virtualIndex = 0` 与 `pages.size + 1`），让第 1 页与最后 1 页同样命中官方居中 Hero 关键线并自动回弹越界滑动，
  *   确保首页、中间页与尾页全部严格居中且相邻页完整呈现圆角长条。
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun PagedImageStrip(
     pages: List<ReaderPage>,
@@ -73,6 +75,7 @@ internal fun PagedImageStrip(
     itemBackground: Color = Color.Transparent,
     itemSpacing: Dp = 10.dp,
     showPageDots: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
     image: @Composable (index: Int, modifier: Modifier) -> Unit,
 ) {
     if (pages.isEmpty()) return
@@ -94,7 +97,12 @@ internal fun PagedImageStrip(
                 .clip(itemShape)
                 .testTag("media_carousel_page_0")
                 .semantics { if (desc.isNotBlank()) this.contentDescription = desc }
-                .clickable(role = Role.Button, onClickLabel = "查看大图") { onOpen(0) }
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "查看大图",
+                    onClick = { onOpen(0) },
+                    onLongClick = onLongClick
+                )
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 image(0, Modifier.fillMaxSize())
@@ -212,23 +220,25 @@ internal fun PagedImageStrip(
                         .background(resolvedCardBg)
                         .testTag("media_carousel_page_$pageIndex")
                         .semantics { if (desc.isNotBlank()) this.contentDescription = desc }
-                        .clickable(
+                        .combinedClickable(
                             role = Role.Button,
-                            onClickLabel = if (isFocused) "查看大图" else "聚焦第 ${pageIndex + 1} 张"
-                        ) {
-                            if (isFocused) {
-                                onOpen(pageIndex)
-                            } else {
-                                scope.launch {
-                                    carouselState.animateScrollToItem(
-                                        item = virtualIndex,
-                                        animationSpec = motion.defaultSpatialSpec()
-                                    )
-                                    focusedPage = pageIndex
-                                    onCurrentPageChange(pageIndex)
+                            onClickLabel = if (isFocused) "查看大图" else "聚焦第 ${pageIndex + 1} 张",
+                            onClick = {
+                                if (isFocused) {
+                                    onOpen(pageIndex)
+                                } else {
+                                    scope.launch {
+                                        carouselState.animateScrollToItem(
+                                            item = virtualIndex,
+                                            animationSpec = motion.defaultSpatialSpec()
+                                        )
+                                        focusedPage = pageIndex
+                                        onCurrentPageChange(pageIndex)
+                                    }
                                 }
-                            }
-                        }
+                            },
+                            onLongClick = onLongClick
+                        )
                 ) {
                     image(pageIndex, Modifier.fillMaxSize())
                 }

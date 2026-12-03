@@ -43,6 +43,7 @@ fun PtiloReader(
     onCommand: (Any) -> Unit = {},
     readingDirection: Int = 1,
     radialConfig: Any? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     if (pages.isEmpty()) return
 
@@ -64,6 +65,7 @@ fun PtiloReader(
                 itemBackground = tokens.itemBackground,
                 itemSpacing = tokens.itemSpacing,
                 showPageDots = tokens.showPageDots,
+                onLongClick = onLongClick,
                 image = image,
             )
 

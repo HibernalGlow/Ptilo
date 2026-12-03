@@ -51,6 +51,7 @@ internal fun ExpressiveMediaCarousel(
     bindingsJson: String = "",
     radialJson: String = "",
     onCommand: ((Any) -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     image: @Composable (index: Int, modifier: Modifier) -> Unit
 ) {
     if (urls.isEmpty()) return
@@ -82,5 +83,6 @@ internal fun ExpressiveMediaCarousel(
         ),
         onCurrentPageChange = onCurrentPageChange,
         readingDirection = readingDirection,
+        onLongClick = onLongClick,
     )
 }

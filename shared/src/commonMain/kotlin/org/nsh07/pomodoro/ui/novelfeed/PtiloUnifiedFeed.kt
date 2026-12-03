@@ -26,15 +26,33 @@ import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.nsh07.pomodoro.ui.LocalPtiloOpenArtist
 import org.nsh07.pomodoro.ui.PtiloAdaptiveSocialFeed
+import org.nsh07.pomodoro.ui.PtiloBookmarkStore
+import org.nsh07.pomodoro.ui.PtiloKeepStore
+import org.nsh07.pomodoro.ui.PtiloMuteStore
+import org.nsh07.pomodoro.ui.PtiloWatchLaterStore
+import org.nsh07.pomodoro.ui.contextmenu.PtiloMenuSceneContext
+import org.nsh07.pomodoro.ui.contextmenu.PtiloSceneContextMenuHost
+import org.nsh07.pomodoro.ui.contextmenu.rememberPtiloContextMenuState
 import org.nsh07.pomodoro.ui.PtiloDetailHighlightStore
 import org.nsh07.pomodoro.ui.PtiloFeedProgressController
 import org.nsh07.pomodoro.ui.PtiloIllustFeedLayout
@@ -202,6 +220,19 @@ fun PtiloUnifiedFeedLayout(
             val shouldAutoLoad = autoLoadMore && anyHasMore && !anyLoading && merged.isNotEmpty()
             val padding = PaddingValues(bottom = bottomPadding)
             val arrangement = Arrangement.spacedBy(spacing)
+            val feedMenuState = rememberPtiloContextMenuState(PtiloMenuSceneContext.MENU_KEY_FEED_ILLUST)
+            var activeMenuIllust by remember { mutableStateOf<IllustSummaryDto?>(null) }
+            var lastPressOffsetInFeed by remember { mutableStateOf(Offset.Zero) }
+            val clipboard = LocalClipboardManager.current
+            val uriHandler = LocalUriHandler.current
+            val openArtistFromLocal = LocalPtiloOpenArtist.current
+            val bookmarkOverrides by PtiloBookmarkStore.overrides.collectAsState()
+            val keptIds by PtiloKeepStore.keptIds.collectAsState()
+            val watchLaterItems by PtiloWatchLaterStore.items.collectAsState()
+            val openIllustContextMenu: (IllustSummaryDto) -> Unit = { illust ->
+                activeMenuIllust = illust
+                feedMenuState.show(offset = lastPressOffsetInFeed)
+            }
 
             val renderIllustCard: @Composable (IllustSummaryDto) -> Unit = { illust ->
                 val selected = illust.id == selectedIllustId
@@ -215,9 +246,10 @@ fun PtiloUnifiedFeedLayout(
                     open()
                 }
                 val download = { onQuickDownload(illust) }
+                val longClick: () -> Unit = { openIllustContextMenu(illust) }
                 when (layoutMode) {
-                    FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(illust, settings, selected, open, download, onSelectPage = openPage)
-                    FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(illust, settings, selected, open, download, onSelectPage = openPage)
+                    FeedLayoutMode.MASONRY -> PtiloIllustMasonryCard(illust, settings, selected, open, download, onLongClick = longClick, onSelectPage = openPage)
+                    FeedLayoutMode.SOCIAL -> PtiloSocialIllustPost(illust, settings, selected, open, download, onSelectPage = openPage, onLongClick = longClick)
                 }
             }
             val renderNovelCard: @Composable (NovelFeedEntry) -> Unit = { entry ->
@@ -285,7 +317,22 @@ fun PtiloUnifiedFeedLayout(
                 }
             }
 
-            Box(modifier = modifier.fillMaxSize()) {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.type == PointerEventType.Press) {
+                                    event.changes.firstOrNull()?.let { change ->
+                                        lastPressOffsetInFeed = change.position
+                                    }
+                                }
+                            }
+                        }
+                    }
+            ) {
             when {
                 layoutMode == FeedLayoutMode.MASONRY -> {
                     val state = rememberPtiloSafeStaggeredGridState(initialViewport.first, initialViewport.second)
@@ -358,6 +405,7 @@ fun PtiloUnifiedFeedLayout(
                     onLoadMore = onLoadMoreBoth,
                     onSelectIllust = onSelectIllust,
                     onQuickDownload = onQuickDownload,
+                    onLongClickIllust = openIllustContextMenu,
                     modifier = modifier,
                     header = header,
                     footer = endFooter,
@@ -481,6 +529,47 @@ fun PtiloUnifiedFeedLayout(
                         .padding(top = 8.dp)
                 )
             }
+
+            val targetIllust = activeMenuIllust
+            val feedSceneContext = targetIllust?.let { item ->
+                val pixivUrl = "https://www.pixiv.net/artworks/${item.id}"
+                val isBookmarked = bookmarkOverrides[item.id] ?: item.isBookmarked
+                val isKept = item.id in keptIds
+                val isWatchLater = watchLaterItems.any { it.id == item.id }
+                val isMuted = PtiloMuteStore.isWorkMuted(item.id)
+                PtiloMenuSceneContext.FeedIllust(
+                    illust = item,
+                    bookmarked = isBookmarked,
+                    isKept = isKept,
+                    isWatchLater = isWatchLater,
+                    isMuted = isMuted,
+                    onOpenDetail = {
+                        PtiloDetailHighlightStore.markDetailEntered(item.id)
+                        onSelectIllust(item)
+                    },
+                    onToggleBookmark = { PtiloBookmarkStore.toggle(item) },
+                    onToggleKeep = { PtiloKeepStore.toggle(item) },
+                    onToggleWatchLater = { PtiloWatchLaterStore.toggle(item) },
+                    onDownload = { onQuickDownload(item) },
+                    onOpenArtist = if (item.authorId != 0L && (onOpenAuthor != null || openArtistFromLocal != null)) {
+                        { (onOpenAuthor ?: openArtistFromLocal)?.invoke(item.authorId, item.authorName) }
+                    } else null,
+                    onToggleMuteWork = {
+                        if (isMuted) PtiloMuteStore.unmuteWork(item.id)
+                        else PtiloMuteStore.muteWork(item.id, item.title)
+                    },
+                    onCopyLink = { clipboard.setText(AnnotatedString(pixivUrl)) },
+                    onOpenInBrowser = { runCatching { uriHandler.openUri(pixivUrl) } }
+                )
+            }
+            PtiloSceneContextMenuHost(
+                state = feedMenuState,
+                context = feedSceneContext,
+                onDismissRequest = {
+                    feedMenuState.dismiss()
+                    activeMenuIllust = null
+                }
+            )
         }
     }
 }
