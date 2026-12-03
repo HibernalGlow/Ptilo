@@ -132,6 +132,8 @@ internal fun IllustInspectorPane(
     var detailTags by remember(illust.id) { mutableStateOf(emptyList<WorkTagDto>()) }
     var detailCaption by remember(illust.id) { mutableStateOf("") }
     var relatedItems by remember(illust.id) { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
+    var relatedNextCursor by remember(illust.id) { mutableStateOf<String?>(null) }
+    var loadingMoreRelated by remember(illust.id) { mutableStateOf(false) }
     var comments by remember(illust.id) { mutableStateOf<List<IllustCommentDto>>(emptyList()) }
     var relatedStatus by remember(illust.id) { mutableStateOf(InspectorLoadStatus.Loading) }
     var commentsStatus by remember(illust.id) { mutableStateOf(InspectorLoadStatus.Loading) }
@@ -307,11 +309,13 @@ internal fun IllustInspectorPane(
             return@LaunchedEffect
         }
         relatedStatus = InspectorLoadStatus.Loading
-        val result = pixivUseCases.getRelatedIllustrations(illust.id, limit = 12)
+        relatedNextCursor = null
+        val result = pixivUseCases.getRelatedIllustrations(illust.id, limit = 18)
         if (result.ok) {
             val list = result.data?.items.orEmpty()
             relatedItems = list
             relatedArtworks = list.map { it.toPtiloArtworkItem() }
+            relatedNextCursor = result.data?.nextCursor
         }
         relatedStatus = if (result.ok) InspectorLoadStatus.Ready else InspectorLoadStatus.Failed
     }
@@ -554,7 +558,7 @@ internal fun IllustInspectorPane(
                             modifier = Modifier.fillMaxSize()
                         ) { activeIllust ->
                             CompositionLocalProvider(LocalPtiloSharedVisibilityScope provides this@AnimatedContent) {
-                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.fillMaxSize()) {
                                 /* 最早的完整显示模式布局参数已注释停用
                                 val imageRatio = if (activeIllust.width > 0 && activeIllust.height > 0) {
                                     activeIllust.width.toFloat() / activeIllust.height.toFloat()
@@ -639,6 +643,28 @@ internal fun IllustInspectorPane(
                                         spotlightContext = spotlightContext,
                                         showTopControls = !isPhone && presentationStyle == DetailPresentationStyle.FLOATING_CENTER,
                                         showComments = capabilities.detail.supportsComments,
+                                        hasMoreRelated = booruMeta == null && !relatedNextCursor.isNullOrBlank(),
+                                        loadingMoreRelated = loadingMoreRelated,
+                                        onLoadMoreRelated = if (booruMeta == null) {
+                                            {
+                                                val cursor = relatedNextCursor
+                                                if (!cursor.isNullOrBlank() && !loadingMoreRelated) {
+                                                    loadingMoreRelated = true
+                                                    val targetId = illust.id
+                                                    scope.launch {
+                                                        val res = pixivUseCases.getRelatedIllustrations(targetId, limit = 24, cursor = cursor)
+                                                        if (illust.id == targetId && res.ok) {
+                                                            val incoming = res.data?.items.orEmpty()
+                                                            val merged = (relatedItems + incoming).distinctBy { it.id }
+                                                            relatedItems = merged
+                                                            relatedArtworks = merged.map { it.toPtiloArtworkItem() }
+                                                            relatedNextCursor = res.data?.nextCursor
+                                                        }
+                                                        loadingMoreRelated = false
+                                                    }
+                                                }
+                                            }
+                                        } else null,
                                         extensionSlotsBlock = if (booruMeta != null) {
                                             {
                                                 DetailExtensionSlotsSection(
