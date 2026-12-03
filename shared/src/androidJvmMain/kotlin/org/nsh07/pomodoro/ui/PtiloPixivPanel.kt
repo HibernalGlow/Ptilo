@@ -624,7 +624,7 @@ fun PtiloMainScreen(
             }
 
             CompositionLocalProvider(org.nsh07.pomodoro.ui.notification.LocalNotificationCenter provides notificationCenter, LocalPulseHubHost provides pulseHubHost, LocalGlobalHubController provides globalHubController, LocalWorkspaceRhythmConnectedBar provides settings.navigation.workspaceRhythmConnectedBarEnabled) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            org.nsh07.pomodoro.ui.gesture.PtiloGestureCommandLayer(activeIllust = viewerIllust ?: selectedIllust, isReaderOpen = reader.target != null, onNavigateBack = topBarNavState.onBack, onRefreshCurrent = { if (activeTab == PtiloTab.DOWNLOADS) tasks = downloadUseCases.listTasks().data?.items.orEmpty() else if (activeTab == PtiloTab.LIBRARY) loadLibrary(librarySubTab, forceRefresh = true) else loadDiscover(discoverChannel, rankingPeriod, append = false, forceRefresh = true) }, onOpenSearch = openTopBarSearch, onOpenSettings = openTopBarSettings, onRequireAuth = { showAuthDialog = true }, onShowMessage = ::showToastMessage) {
             PtiloSharedTransitionHost {
             Scaffold(
                 containerColor = topBarColors.containerColor,
@@ -764,25 +764,17 @@ fun PtiloMainScreen(
                                         onQuickDownload = ::quickDownloadIllust
                                     )
 
-                                    PtiloTab.DOWNLOADS -> DownloadsPage(
+                                    PtiloTab.DOWNLOADS -> PtiloDownloadsTabHost(
                                         tasks = tasks,
                                         settings = settings,
-                                        bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
-                                        onRefresh = { tasks = downloadUseCases.listTasks().data?.items.orEmpty() },
-                                        onCancel = {
-                                            downloadUseCases.cancelTask(it)
-                                            tasks = downloadUseCases.listTasks().data?.items.orEmpty()
-                                        },
-                                        onOpenFolder = {
-                                            val fs = defaultPlatformFileSystem()
-                                            val dirPath = fs.ensureDirectory(settings.desktopDownloadDir.ifBlank { fs.defaultDownloadsDir() })
-                                            if (!openPtiloLocalDirectory(dirPath)) showToastMessage("下载目录：$dirPath")
-                                        },
                                         windowTier = windowTier,
                                         selectedIllustId = selectedIllust?.id,
+                                        bottomPadding = contentPadding.calculateBottomPadding() + 24.dp,
+                                        downloadUseCases = downloadUseCases,
+                                        onTasksUpdated = { tasks = it },
                                         onRetry = ::retryDownloadTasks,
-                                        onOpenIllust = ::openDownloadedWork,
-                                        onOpenNovel = ::openDownloadedWork
+                                        onOpenDownloadedWork = ::openDownloadedWork,
+                                        onShowMessage = ::showToastMessage
                                     )
 
                                     PtiloTab.QUICK_REVIEW -> PtiloQuickReviewRoute(
@@ -980,7 +972,7 @@ fun PtiloMainScreen(
             meSubDest = meSubDest,
             settings = settings,
             hasModalOverlay = topBarNavState.hasHigherPriorityOverlay,
-            hasNestedSubPage = settingsHasSubPage,
+            hasNestedSubPage = settingsHasSubPage || (activeTab == PtiloTab.DISCOVER && shelfState.activeSubChannel.value != null),
             showExitConfirmDialog = showExitConfirmDialog,
             onPopMeSub = { meSubDest = MeSubDestination.ROOT },
             onPopQuickTopBarPage = { activeTab = quickBackTab },

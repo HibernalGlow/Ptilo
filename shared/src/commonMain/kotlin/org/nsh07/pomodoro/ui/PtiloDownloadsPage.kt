@@ -8,6 +8,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -81,7 +83,12 @@ fun DownloadsPage(
     onPause: (String) -> Unit = {},
     onResume: (String) -> Unit = {},
     onOpenIllust: (DownloadTaskDto) -> Unit = {},
-    onOpenNovel: (DownloadTaskDto) -> Unit = {}
+    onOpenNovel: (DownloadTaskDto) -> Unit = {},
+    onPauseAll: (() -> Unit)? = null,
+    onResumeAll: (() -> Unit)? = null,
+    onClearCompleted: (() -> Unit)? = null,
+    onExportLinks: (() -> Unit)? = null,
+    onOpenNovelMerge: (() -> Unit)? = null
 ) {
     val isPhone = windowTier == PtiloWindowTier.PHONE
     val horizontalPad = when (windowTier) {
@@ -103,9 +110,11 @@ fun DownloadsPage(
     var viewMode by remember { mutableStateOf(DownloadViewMode.CARDS) }
     var typeFilter by remember { mutableStateOf(DownloadTypeFilter.ALL) }
     var sourceTab by remember { mutableStateOf(DownloadSourceTab.PIXIV) }
+    var searchQuery by remember { mutableStateOf("") }
 
     val booruSummary = org.nsh07.pomodoro.ui.booru.rememberBooruDownloadSummary(settings)
     val pixivRunning = tasks.count { it.state == "QUEUED" || it.state == "RUNNING" || it.state == "PAUSED" }
+    val pixivPaused = tasks.count { it.state == "PAUSED" }
     val pixivCompleted = tasks.count { it.state == "COMPLETED" }
     val pixivFailed = tasks.count { it.state == "FAILED" || it.state == "CANCELLED" }
     val runningCount = if (sourceTab == DownloadSourceTab.BOORU) booruSummary.running else pixivRunning
@@ -115,17 +124,23 @@ fun DownloadsPage(
     val hasIllusts = tasks.any { !it.isNovelTask() }
     val hasNovels = tasks.any { it.isNovelTask() }
 
-    val filteredTasks = remember(tasks, filterIndex, typeFilter) {
+    val filteredTasks = remember(tasks, filterIndex, typeFilter, searchQuery) {
         val byState = when (filterIndex) {
-            1 -> tasks.filter { it.state == "QUEUED" || it.state == "RUNNING" }
+            1 -> tasks.filter { it.state == "QUEUED" || it.state == "RUNNING" || it.state == "PAUSED" }
             2 -> tasks.filter { it.state == "COMPLETED" }
             3 -> tasks.filter { it.state == "FAILED" || it.state == "CANCELLED" }
             else -> tasks
         }
-        when (typeFilter) {
+        val byType = when (typeFilter) {
             DownloadTypeFilter.ALL -> byState
             DownloadTypeFilter.ILLUST -> byState.filterNot { it.isNovelTask() }
             DownloadTypeFilter.NOVEL -> byState.filter { it.isNovelTask() }
+        }
+        val q = searchQuery.trim()
+        if (q.isEmpty()) byType else byType.filter { task ->
+            task.title.contains(q, ignoreCase = true) ||
+                task.authorName.contains(q, ignoreCase = true) ||
+                task.workId.toString().contains(q)
         }
     }
 
@@ -144,8 +159,8 @@ fun DownloadsPage(
         modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad),
         header = {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxWidth().padding(bottom = if (isPhone) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isPhone) 8.dp else 12.dp)
         ) {
         // 顶部标题与操作栏
         Row(
@@ -265,14 +280,15 @@ fun DownloadsPage(
             }
         }
 
-        // Expressive 顶部三联统计卡片（点击可直接切换对应状态筛选）
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Expressive 顶部三联统计卡片（手机端改为单行紧凑布局以保证列表首屏空间）
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (isPhone) 6.dp else 10.dp)) {
             DownloadMetricCard(
                 label = "进行中",
                 value = runningCount,
                 containerColor = colorScheme.primaryContainer,
                 contentColor = colorScheme.onPrimaryContainer,
                 selected = filterIndex == 1,
+                compact = isPhone,
                 onClick = { filterIndex = if (filterIndex == 1) 0 else 1 },
                 modifier = Modifier.weight(1f)
             )
@@ -282,26 +298,24 @@ fun DownloadsPage(
                 containerColor = colorScheme.secondaryContainer,
                 contentColor = colorScheme.onSecondaryContainer,
                 selected = filterIndex == 2,
+                compact = isPhone,
                 onClick = { filterIndex = if (filterIndex == 2) 0 else 2 },
                 modifier = Modifier.weight(1f)
             )
             DownloadMetricCard(
-                label = "失败 / 取消",
+                label = if (isPhone) "失败" else "失败 / 取消",
                 value = failedCount,
                 containerColor = if (failedCount > 0) colorScheme.errorContainer else colorScheme.surfaceContainerHigh,
                 contentColor = if (failedCount > 0) colorScheme.onErrorContainer else colorScheme.onSurfaceVariant,
                 selected = filterIndex == 3,
+                compact = isPhone,
                 onClick = { filterIndex = if (filterIndex == 3) 0 else 3 },
                 modifier = Modifier.weight(1f)
             )
         }
 
-        // 状态与类型筛选行
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        // 状态与类型筛选行（手机端单行横向滚动不换行，桌面端保持 FlowRow）
+        val filterTabsContent: @Composable () -> Unit = {
             PtiloConnectedTabGroup(
                 items = orderedFilters,
                 selectedItem = filterIndex,
@@ -314,7 +328,8 @@ fun DownloadsPage(
                     }
                 },
                 onSelect = { filterIndex = it },
-                scrollable = true
+                scrollable = !isPhone,
+                compact = isPhone
             )
             if (settings.ptiloExtensions.booru.enabled) {
                 PtiloConnectedTabGroup(
@@ -328,7 +343,8 @@ fun DownloadsPage(
                     },
                     onSelect = { sourceTab = it },
                     checkedContainerColor = colorScheme.tertiaryContainer,
-                    checkedContentColor = colorScheme.onTertiaryContainer
+                    checkedContentColor = colorScheme.onTertiaryContainer,
+                    compact = isPhone
                 )
             }
             if (sourceTab == DownloadSourceTab.PIXIV && hasIllusts && hasNovels) {
@@ -338,7 +354,82 @@ fun DownloadsPage(
                     label = { it.label },
                     onSelect = { typeFilter = it },
                     checkedContainerColor = colorScheme.secondaryContainer,
-                    checkedContentColor = colorScheme.onSecondaryContainer
+                    checkedContentColor = colorScheme.onSecondaryContainer,
+                    compact = isPhone
+                )
+            }
+        }
+        if (isPhone) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) { filterTabsContent() }
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) { filterTabsContent() }
+        }
+
+        // Shaft 风格队列工具条 + 任务搜索 + 跨系列小说合并工坊入口
+        if (sourceTab == DownloadSourceTab.PIXIV) {
+            val hasQueueActions = onPauseAll != null || onResumeAll != null || onExportLinks != null ||
+                onClearCompleted != null || onOpenNovelMerge != null
+            if (hasQueueActions) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onOpenNovelMerge != null && hasNovels) {
+                        AssistChip(
+                            onClick = onOpenNovelMerge,
+                            label = { Text("跨系列小说合并", style = typography.labelMedium) }
+                        )
+                    }
+                    if (onPauseAll != null && pixivRunning > pixivPaused) {
+                        AssistChip(
+                            onClick = onPauseAll,
+                            label = { Text("全部暂停", style = typography.labelMedium) }
+                        )
+                    }
+                    if (onResumeAll != null && pixivPaused > 0) {
+                        AssistChip(
+                            onClick = onResumeAll,
+                            label = { Text("全部继续 ($pixivPaused)", style = typography.labelMedium) }
+                        )
+                    }
+                    if (onExportLinks != null && tasks.isNotEmpty()) {
+                        AssistChip(
+                            onClick = onExportLinks,
+                            label = { Text("导出直链 .txt", style = typography.labelMedium) }
+                        )
+                    }
+                    if (onClearCompleted != null && completedCount > 0) {
+                        AssistChip(
+                            onClick = onClearCompleted,
+                            label = { Text("清理已完成", style = typography.labelMedium) }
+                        )
+                    }
+                }
+            }
+            if (tasks.isNotEmpty()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("搜索下载任务（标题 / 作者 / 作品 ID）") },
+                    singleLine = true,
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(painterResource(Res.drawable.clear), contentDescription = "清空搜索")
+                            }
+                        }
+                    } else null,
+                    shape = shapes.large,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -754,30 +845,53 @@ internal fun DownloadMetricCard(
     containerColor: Color,
     contentColor: Color,
     selected: Boolean = false,
+    compact: Boolean = false,
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
         onClick = onClick,
-        shape = shapes.largeIncreased,
+        shape = if (compact) shapes.large else shapes.largeIncreased,
         color = containerColor,
         border = if (selected) BorderStroke(1.5.dp, contentColor.copy(alpha = 0.65f)) else null,
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = label,
-                style = typography.labelMedium,
-                color = contentColor.copy(alpha = 0.85f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = value.toString(),
-                style = typography.headlineMediumEmphasized,
-                color = contentColor,
-                maxLines = 1
-            )
+        if (compact) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = typography.labelMedium,
+                    color = contentColor.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = value.toString(),
+                    style = typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = contentColor,
+                    maxLines = 1
+                )
+            }
+        } else {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = label,
+                    style = typography.labelMedium,
+                    color = contentColor.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = value.toString(),
+                    style = typography.headlineMediumEmphasized,
+                    color = contentColor,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

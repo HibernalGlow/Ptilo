@@ -92,6 +92,7 @@ import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSidebarSide
 import org.ptilo.core.domain.DetailSpotlightContext
 import org.ptilo.core.domain.PtiloSettings
+import org.ptilo.core.domain.toMergeCandidate
 
 /**
  * 画师工作区宿主容器：
@@ -143,6 +144,7 @@ internal fun PtiloArtistWorkspaceHost(
     var showRangeSelectPanel by remember(workspace.workspaceId) { mutableStateOf(false) }
     var selectedWorkIds by remember(workspace.workspaceId) { mutableStateOf<Set<Long>>(emptySet()) }
     var batchConfirmState by remember(workspace.workspaceId) { mutableStateOf<BatchDownloadConfirmState?>(null) }
+    var novelMergeCandidates by remember(workspace.workspaceId) { mutableStateOf<List<org.ptilo.core.domain.NovelMergeCandidate>?>(null) }
 
     val externalArtist = remember(workspace.authorRef) { workspace.authorRef?.takeIf { !it.isPixiv } }
     val externalSite = remember(externalArtist, settings.ptiloExtensions.booru) {
@@ -787,6 +789,14 @@ internal fun PtiloArtistWorkspaceHost(
                         selectedWorkIds = emptySet()
                     },
                     onDownload = {
+                        if (currentTab == ArtistTabIds.NOVEL || (currentTab == ArtistTabIds.BOOKMARKS && bookmarkSegment == 1)) {
+                            val novels = if (currentTab == ArtistTabIds.NOVEL) {
+                                novelFeed?.snapshot?.items.orEmpty().map { it.novel }
+                            } else bookmarkNovels
+                            if (novels.isEmpty()) onShowMessage("当前列表暂无可下载或合并的小说")
+                            else novelMergeCandidates = novels.map { it.toMergeCandidate() }
+                            return@ArtistWorkspaceDock
+                        }
                         val source = when (currentTab) {
                             ArtistTabIds.MANGA -> "画师漫画"
                             ArtistTabIds.BOOKMARKS -> "画师收藏"
@@ -954,6 +964,14 @@ internal fun PtiloArtistWorkspaceHost(
                 }
             },
             onDismiss = { batchConfirmState = null }
+        )
+    }
+    if (LocalWorkspaceActive.current) {
+        org.nsh07.pomodoro.ui.PtiloNovelMergeStudioHost(
+            candidates = novelMergeCandidates,
+            downloadUseCases = downloadUseCases,
+            onDismiss = { novelMergeCandidates = null },
+            onShowMessage = onShowMessage
         )
     }
 }
