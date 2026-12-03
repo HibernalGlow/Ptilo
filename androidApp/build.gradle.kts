@@ -15,6 +15,7 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
+import java.util.Properties
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -35,6 +36,17 @@ tasks.withType(Test::class) {
         showStandardStreams = true
     }
 }
+
+// Release 签名材料由 Infisical 在构建前现场写出（见 script/android/prepare_signing_from_infisical.py）：
+// androidApp/key.properties + androidApp/keystore.jks，两者均已加入 .gitignore，不入库。
+val keystoreProperties = Properties()
+val keystorePropertiesFile = project.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+val releaseSigningAvailable = keystorePropertiesFile.exists() &&
+    keystoreProperties.getProperty("keyAlias") != null &&
+    keystoreProperties.getProperty("storeFile") != null
 
 android {
     namespace = "org.nsh07.pomodoro"
@@ -57,14 +69,28 @@ android {
         androidResources {
             generateLocaleConfig = true
         }
+
+        // 只打真机架构：arm64-v8a 覆盖 2017 年后的全部 Android 设备。
+        // x86/x86_64 仅供模拟器，armeabi-v7a 是 32 位老设备，三者合计约 30MB 原生库。
+        // 需要模拟器包时用 -PptiloAbis=x86_64 覆盖。
+        val abiOverride = (findProperty("ptiloAbis") as String?)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?: listOf("arm64-v8a")
+        ndk {
+            abiFilters += abiOverride
+        }
     }
 
     signingConfigs {
         create("release") {
-            storeFile = file("keystore.jks")
-            storePassword = System.getenv("SIGNING_STORE_PASSWORD")
-            keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-            keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            if (releaseSigningAvailable) {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = keystoreProperties.getProperty("storeFile")?.let { project.file(it) }
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
         }
     }
 
@@ -73,7 +99,15 @@ android {
             isMinifyEnabled = true
             proguardFiles("proguard-rules-ech.pro")
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (releaseSigningAvailable) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.lifecycle(
+                    "release signing unavailable (androidApp/key.properties missing); " +
+                        "falling back to debug signing"
+                )
+                signingConfigs.getByName("debug")
+            }
             buildConfigField("String", "REVENUECAT_API_KEY", "\"goog_jBpRIBjTYvhKYluCqkPXSHbuFbX\"")
         }
         debug {
