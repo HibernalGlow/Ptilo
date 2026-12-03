@@ -56,8 +56,13 @@ android {
         }
     }
 
+    val legacyDebugBridge = (findProperty("ptiloLegacyDebugBridge") as String?)
+        ?.equals("true", ignoreCase = true) == true
+
     defaultConfig {
-        applicationId = "org.nsh07.pomodoro"
+        // 独立包名，避免与原版 Tomato (org.nsh07.pomodoro) 冲突；
+        // 仅传 -PptiloLegacyDebugBridge=true 时临时切回原旧 debug 包名以覆盖安装导出数据。
+        applicationId = if (legacyDebugBridge) "org.nsh07.pomodoro.debug" else "com.hibernalglow.ptilo"
 
         minSdk = libs.versions.app.minSdk.get().toInt()
         targetSdk = libs.versions.app.targetSdk.get().toInt()
@@ -111,7 +116,15 @@ android {
             buildConfigField("String", "REVENUECAT_API_KEY", "\"goog_jBpRIBjTYvhKYluCqkPXSHbuFbX\"")
         }
         debug {
-            applicationIdSuffix = ".debug"
+            // 默认与 release 共用 com.hibernalglow.ptilo 与 release 签名，覆盖安装即可共享数据目录。
+            // 仅在构建「旧 debug 过渡迁移包」时传 -PptiloLegacyDebugBridge=true，保留原 org.nsh07.pomodoro.debug 包名与 debug 签名。
+            val legacyDebugBridge = (findProperty("ptiloLegacyDebugBridge") as String?)
+                ?.equals("true", ignoreCase = true) == true
+            if (legacyDebugBridge) {
+                applicationIdSuffix = ""
+            } else if (releaseSigningAvailable) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             buildConfigField("String", "REVENUECAT_API_KEY", "\"test_YwOIjOuWhXcnCqSuqlIzMlstGeW\"")
         }
     }
