@@ -602,7 +602,8 @@ internal fun IllustMediaShowcase(
                     itemShape = shapes.extraLarge,
                     itemSpacing = 10.dp,
                     itemBackground = colorScheme.surfaceContainer,
-                    showPageDots = showPageDots
+                    showPageDots = showPageDots,
+                    onLongClick = onLongClick
                 ) { index, imageModifier ->
                     PtiloAsyncImage(
                         url = urls[index].ifBlank { if (index == 0) illust.previewUrl else "" },
