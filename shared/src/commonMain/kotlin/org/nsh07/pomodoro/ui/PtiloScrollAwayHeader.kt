@@ -20,10 +20,14 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal const val PTILO_SCROLL_AWAY_HEADER_TAG = "ptilo_scroll_away_header"
+internal const val PTILO_SCROLL_AWAY_CONTENT_TAG = "ptilo_scroll_away_content"
 
 /**
  * 可复用的"滚动让位头部"：header 随内容向下滚动而上移出屏，content 同时平滑上移填满视口；
@@ -83,8 +87,8 @@ internal fun PtiloScrollAwayHeader(
     Layout(
         content = {
             // 两个槽位各自包一层 Box，保证 measurables 的索引稳定
-            Box { header() }
-            Box { content() }
+            Box(modifier = Modifier.testTag(PTILO_SCROLL_AWAY_HEADER_TAG)) { header() }
+            Box(modifier = Modifier.testTag(PTILO_SCROLL_AWAY_CONTENT_TAG)) { content() }
         },
         modifier = modifier
             .clipToBounds()
