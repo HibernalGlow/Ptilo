@@ -30,3 +30,7 @@ hs_err_pid*.log
 # Temporary Gemini Code Assist artifacts
 gemini-code-*.svg
 .perch
+
+# Release signing material, written at build time by script/android/prepare_signing_from_infisical.py
+/androidApp/key.properties
+/androidApp/keystore.jks
