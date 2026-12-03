@@ -68,6 +68,7 @@ internal fun PtiloSearchBar(
     onSavePreset: (() -> Unit)?,
     onSearch: (PtiloSearchType, String) -> Unit,
     showTypeSwitcher: Boolean = onSearchTypeChange != null,
+    showChipTray: Boolean = true,
     trailingAccessory: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -78,7 +79,7 @@ internal fun PtiloSearchBar(
     }
     val chipsEnabled = searchType == PtiloSearchType.KEYWORD || searchType == PtiloSearchType.SMART
     val visibleChips = if (chipsEnabled) searchChips else emptyList()
-    val showChipTray = visibleChips.isNotEmpty() || onSavePreset != null
+    val shouldShowChipTray = showChipTray && (visibleChips.isNotEmpty() || onSavePreset != null)
 
     fun triggerSearch() {
         val nextChips = commitDraftIntoChips(searchChips, searchDraft)
@@ -237,7 +238,7 @@ internal fun PtiloSearchBar(
         }
 
         AnimatedVisibility(
-            visible = showChipTray,
+            visible = shouldShowChipTray,
             enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.fastSpatialSpec()),
             exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec())
         ) {
