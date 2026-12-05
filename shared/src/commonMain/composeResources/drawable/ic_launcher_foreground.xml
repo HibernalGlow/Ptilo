@@ -1,102 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:scaleX="0.1367"
-        android:scaleY="0.1367"
-        android:translateX="19.0"
-        android:translateY="19.0">
-        <!-- 12-Lobe Expressive Scalloped Badge -->
-        <group
-            android:scaleX="0.95"
-            android:scaleY="0.95"
-            android:translateX="13.5"
-            android:translateY="-10.5">
-            <path
-                android:pathData="M256,32 C280,32 293,52 316,58 C339,64 361,52 381,64 C401,76 402,100 419,117 C436,134 460,135 472,155 C484,175 472,197 478,220 C484,243 504,256 504,280 C504,304 484,317 478,340 C472,363 484,385 472,405 C460,425 436,426 419,443 C402,460 401,484 381,496 C361,508 339,496 316,502 C293,508 280,528 256,528 C232,528 219,508 196,502 C173,496 151,508 131,496 C111,484 110,460 93,443 C76,426 52,425 40,405 C28,385 40,363 34,340 C28,317 8,304 8,280 C8,256 28,243 34,220 C40,197 28,175 40,155 C52,135 76,134 93,117 C110,100 111,76 131,64 C151,52 173,64 196,58 C219,52 232,32 256,32 Z">
-                <aapt:attr name="android:fillColor">
-                    <gradient
-                        android:startX="64"
-                        android:startY="48"
-                        android:endX="448"
-                        android:endY="464"
-                        android:type="linear">
-                        <item android:color="#FF6B5CE7" android:offset="0.0" />
-                        <item android:color="#FF9A8CFF" android:offset="1.0" />
-                    </gradient>
-                </aapt:attr>
-            </path>
-        </group>
 
-        <!-- Inner Highlight Circle -->
-        <path
-            android:pathData="M 256,60 A 196,196 0 1,0 256,452 A 196,196 0 1,0 256,60 Z">
-            <aapt:attr name="android:fillColor">
-                <gradient
-                    android:startX="128"
-                    android:startY="64"
-                    android:endX="384"
-                    android:endY="448"
-                    android:type="linear">
-                    <item android:color="#47FFFFFF" android:offset="0.0" />
-                    <item android:color="#00FFFFFF" android:offset="1.0" />
-                </gradient>
-            </aapt:attr>
-        </path>
+    <!-- 云素白主云弧 -->
+    <path
+        android:fillColor="#F4F8FC"
+        android:pathData="M34.0,61.5 A8.8,8.8 0 1,1 36.2,44.8 A17.8,17.8 0 0,1 69.8,45.2 A10.5,10.5 0 0,1 70.5,65.5 L34.0,65.5 Z" />
 
-        <!-- Stylized Geometric Feather Quill Nib -->
-        <path
-            android:pathData="M142,372 C136,254 206,150 342,142 C352,254 274,358 142,372 Z">
-            <aapt:attr name="android:fillColor">
-                <gradient
-                    android:startX="150"
-                    android:startY="360"
-                    android:endX="355"
-                    android:endY="145"
-                    android:type="linear">
-                    <item android:color="#FFFFFFFF" android:offset="0.0" />
-                    <item android:color="#FFF2EEFF" android:offset="1.0" />
-                </gradient>
-            </aapt:attr>
-        </path>
+    <!-- 浅岚紫蓝下层托弧 -->
+    <path
+        android:fillColor="#A9BBE8"
+        android:pathData="M42.0,65.5 L70.0,65.5 L70.0,66.5 A11.0,11.0 0 0,1 59.0,77.5 L42.0,77.5 Z" />
 
-        <!-- Feather Spine Cutout -->
-        <path
-            android:pathData="M156,358 L296,208"
-            android:strokeColor="#FF6B5CE7"
-            android:strokeWidth="22"
-            android:strokeLineCap="round" />
+    <!-- 晴空天青叠层云带 -->
+    <path
+        android:fillColor="#6FA8E3"
+        android:pathData="M32.0,73.5 L32.0,63.0 A10.5,10.5 0 0,1 42.5,52.5 A14.0,14.0 0 0,1 56.5,38.5 L61.5,38.5 A8.0,8.0 0 0,1 69.5,46.5 L69.5,50.5 A3.0,3.0 0 0,1 66.5,53.5 L53.5,53.5 A6.0,6.0 0 0,0 53.5,65.5 A12.0,12.0 0 0,1 41.5,77.5 L36.0,77.5 A4.0,4.0 0 0,1 32.0,73.5 Z" />
 
-        <!-- Subtle Feather Notch Accent -->
-        <path
-            android:pathData="M278,164 L248,202"
-            android:strokeColor="#FF6B5CE7"
-            android:strokeAlpha="0.72"
-            android:strokeWidth="14"
-            android:strokeLineCap="round" />
-
-        <!-- Ink Nib Tip Dot -->
-        <path
-            android:pathData="M 122,376 A 16,16 0 1,0 122,408 A 16,16 0 1,0 122,376 Z"
-            android:fillColor="#F0FFFFFF" />
-
-        <!-- Four-Point Creative Sparkle Star -->
-        <path
-            android:pathData="M376,92 Q386,132 426,142 Q386,152 376,192 Q366,152 326,142 Q366,132 376,92 Z">
-            <aapt:attr name="android:fillColor">
-                <gradient
-                    android:startX="340"
-                    android:startY="100"
-                    android:endX="420"
-                    android:endY="180"
-                    android:type="linear">
-                    <item android:color="#FFFFFFFF" android:offset="0.0" />
-                    <item android:color="#FFC8F0FF" android:offset="1.0" />
-                </gradient>
-            </aapt:attr>
-        </path>
-    </group>
+    <!-- 流金淡金四芒星 -->
+    <path
+        android:fillColor="#E8C87A"
+        android:pathData="M69.5,28.0 Q71.9,36.1 80.0,38.5 Q71.9,40.9 69.5,49.0 Q67.1,40.9 59.0,38.5 Q67.1,36.1 69.5,28.0 Z" />
 </vector>

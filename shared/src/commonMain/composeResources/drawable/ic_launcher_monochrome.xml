@@ -1,38 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:scaleX="0.1367"
-        android:scaleY="0.1367"
-        android:translateX="19.0"
-        android:translateY="19.0">
-        <!-- 12-Lobe Badge Silhouette -->
-        <group
-            android:scaleX="0.95"
-            android:scaleY="0.95"
-            android:translateX="13.5"
-            android:translateY="-10.5">
-            <path
-                android:fillColor="#000000"
-                android:fillAlpha="0.32"
-                android:pathData="M256,32 C280,32 293,52 316,58 C339,64 361,52 381,64 C401,76 402,100 419,117 C436,134 460,135 472,155 C484,175 472,197 478,220 C484,243 504,256 504,280 C504,304 484,317 478,340 C472,363 484,385 472,405 C460,425 436,426 419,443 C402,460 401,484 381,496 C361,508 339,496 316,502 C293,508 280,528 256,528 C232,528 219,508 196,502 C173,496 151,508 131,496 C111,484 110,460 93,443 C76,426 52,425 40,405 C28,385 40,363 34,340 C28,317 8,304 8,280 C8,256 28,243 34,220 C40,197 28,175 40,155 C52,135 76,134 93,117 C110,100 111,76 131,64 C151,52 173,64 196,58 C219,52 232,32 256,32 Z" />
-        </group>
 
-        <!-- Feather Quill -->
-        <path
-            android:fillColor="#000000"
-            android:pathData="M142,372 C136,254 206,150 342,142 C352,254 274,358 142,372 Z" />
+    <!-- 云弧 + 内部镂空胶囊正负形（evenOdd） -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M34.0,61.5 A8.8,8.8 0 1,1 36.2,44.8 A17.8,17.8 0 0,1 67.0,42.5 A10.5,10.5 0 0,1 70.5,65.5 L70.0,66.5 A11.0,11.0 0 0,1 59.0,77.5 L36.0,77.5 A4.0,4.0 0 0,1 32.0,73.5 L32.0,63.0 Z M53.5,53.5 L66.5,53.5 A6.0,6.0 0 0,1 66.5,65.5 L53.5,65.5 A6.0,6.0 0 0,1 53.5,53.5 Z" />
 
-        <!-- Ink Nib Tip Dot -->
-        <path
-            android:fillColor="#000000"
-            android:pathData="M 122,376 A 16,16 0 1,0 122,408 A 16,16 0 1,0 122,376 Z" />
-
-        <!-- Four-Point Creative Sparkle Star -->
-        <path
-            android:fillColor="#000000"
-            android:pathData="M376,92 Q386,132 426,142 Q386,152 376,192 Q366,152 326,142 Q366,132 376,92 Z" />
-    </group>
+    <!-- 独立四芒星 -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M71.5,26.5 Q73.8,34.4 81.5,36.5 Q73.8,38.6 71.5,46.5 Q69.2,38.6 61.5,36.5 Q69.2,34.4 71.5,26.5 Z" />
 </vector>
