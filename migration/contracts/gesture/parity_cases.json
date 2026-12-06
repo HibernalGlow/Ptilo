@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "capability": "gesture",
+  "sourceBaseline": "gesture-engine/core/src/commonTest/kotlin/dev/gestureengine/core/HybridGestureRecognizerTest.kt",
+  "cases": [
+    {
+      "kind": "polyline_match",
+      "name": "chevron_right",
+      "vertices": [[10.0, 10.0], [120.0, 75.0], [12.0, 140.0]],
+      "expected_id": "gesture.chevron_right"
+    },
+    {
+      "kind": "polyline_match",
+      "name": "chevron_left",
+      "vertices": [[120.0, 10.0], [10.0, 75.0], [120.0, 140.0]],
+      "expected_id": "gesture.chevron_left"
+    },
+    {
+      "kind": "polyline_match",
+      "name": "caret_up",
+      "vertices": [[10.0, 130.0], [75.0, 10.0], [140.0, 130.0]],
+      "expected_id": "gesture.caret_up"
+    },
+    {
+      "kind": "polyline_match",
+      "name": "v_down",
+      "vertices": [[10.0, 10.0], [75.0, 130.0], [140.0, 10.0]],
+      "expected_id": "gesture.v_down"
+    },
+    {
+      "kind": "polyline_match",
+      "name": "check_mark",
+      "vertices": [[20.0, 90.0], [60.0, 140.0], [175.0, 15.0]],
+      "expected_id": "gesture.check"
+    },
+    {
+      "kind": "polyline_match",
+      "name": "swipe_left",
+      "vertices": [[200.0, 50.0], [20.0, 54.0]],
+      "expected_id": "gesture.swipe_left"
+    },
+    {
+      "kind": "polyline_match",
+      "name": "swipe_right",
+      "vertices": [[20.0, 50.0], [200.0, 48.0]],
+      "expected_id": "gesture.swipe_right"
+    },
+    {
+      "kind": "polyline_match",
+      "name": "swipe_up",
+      "vertices": [[50.0, 200.0], [52.0, 20.0]],
+      "expected_id": "gesture.swipe_up"
+    },
+    {
+      "kind": "polyline_match",
+      "name": "swipe_down",
+      "vertices": [[50.0, 20.0], [48.0, 200.0]],
+      "expected_id": "gesture.swipe_down"
+    },
+    {
+      "kind": "circle_match",
+      "name": "circle_cw",
+      "clockwise": true,
+      "start_angle_deg": -80.0,
+      "radius": 80.0,
+      "expected_id": "gesture.circle_cw"
+    },
+    {
+      "kind": "circle_match",
+      "name": "circle_ccw",
+      "clockwise": false,
+      "start_angle_deg": -100.0,
+      "radius": 80.0,
+      "expected_id": "gesture.circle_ccw"
+    },
+    {
+      "kind": "polyline_match",
+      "name": "l_down_right",
+      "vertices": [[20.0, 20.0], [22.0, 150.0], [160.0, 152.0]],
+      "expected_id": "gesture.l_down_right"
+    },
+    {
+      "kind": "polyline_match",
+      "name": "l_up_right",
+      "vertices": [[20.0, 150.0], [20.0, 20.0], [160.0, 22.0]],
+      "expected_id": "gesture.l_up_right"
+    },
+    {
+      "kind": "polyline_match",
+      "name": "z_shape",
+      "vertices": [[20.0, 20.0], [150.0, 22.0], [25.0, 150.0], [155.0, 152.0]],
+      "expected_id": "gesture.z_shape"
+    },
+    {
+      "kind": "reject_short",
+      "name": "tiny_jitter",
+      "points": [[10.0, 10.0], [12.0, 11.0], [14.0, 12.0], [15.0, 11.0], [16.0, 12.0]],
+      "expected_reason": "PathTooShort"
+    }
+  ]
+}

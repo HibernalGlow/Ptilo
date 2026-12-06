@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "capability": "domain.secondary_filter",
+  "sourceBaseline": "core/domain/src/commonMain/kotlin/org/ptilo/core/domain/LocalRankingSecondaryFilter.kt",
+  "works": [
+    {
+      "key": { "sourceId": "pixiv", "nativeId": "1001" },
+      "title": "Fuyunjian Ptilopsis",
+      "author": "Hibernal",
+      "workType": "illust",
+      "width": 3840,
+      "height": 2160,
+      "restriction": 0,
+      "aiType": 1,
+      "bookmarks": 12500,
+      "isBookmarked": false,
+      "tags": ["Arknights", "Ptilopsis", "白面鸮"],
+      "createDateIso": "2026-11-20T10:00:00+09:00"
+    },
+    {
+      "key": { "sourceId": "pixiv", "nativeId": "1002" },
+      "title": "Animated Owl",
+      "author": "Animator",
+      "workType": "ugoira",
+      "width": 1200,
+      "height": 1800,
+      "restriction": 0,
+      "aiType": 1,
+      "bookmarks": 3400,
+      "isBookmarked": true,
+      "tags": ["Arknights", "ugoira"],
+      "createDateIso": "2026-11-28T10:00:00+09:00"
+    },
+    {
+      "key": { "sourceId": "pixiv", "nativeId": "1003" },
+      "title": "Synthetic Sky",
+      "author": "BotArtist",
+      "workType": "illust",
+      "width": 2000,
+      "height": 2000,
+      "restriction": 1,
+      "aiType": 1,
+      "bookmarks": 800,
+      "isBookmarked": false,
+      "tags": ["NovelAI", "sky"],
+      "createDateIso": "2026-12-01T10:00:00+09:00"
+    }
+  ],
+  "filterCases": [
+    {
+      "name": "native_ugoira_only",
+      "filter": { "contentType": "Ugoira" },
+      "aiTagAssist": true,
+      "expectedIds": ["1002"]
+    },
+    {
+      "name": "exclude_ai_with_tag_assist_and_min_bookmarks",
+      "filter": { "aiMode": "ExcludeAi", "minBookmarks": 1000, "hideBookmarked": true },
+      "aiTagAssist": true,
+      "expectedIds": ["1001"]
+    },
+    {
+      "name": "only_ai_detected_via_tag_assist",
+      "filter": { "aiMode": "OnlyAi", "r18Mode": "R18Only" },
+      "aiTagAssist": true,
+      "expectedIds": ["1003"]
+    },
+    {
+      "name": "landscape_and_4k_above_3000",
+      "filter": { "ratioPattern": "Landscape", "resolutionBucket": "Above3000" },
+      "aiTagAssist": false,
+      "expectedIds": ["1001"]
+    }
+  ]
+}
