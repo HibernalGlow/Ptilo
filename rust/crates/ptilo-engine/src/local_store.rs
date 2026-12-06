@@ -13,7 +13,7 @@ use ptilo_storage::{
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
-use crate::local_extended::{self, EXTENDED_TABLES_SQL, StoredAccountTokens};
+use crate::local_extended::{self, EXTENDED_TABLES_SQL, StoredAccountProfile, StoredAccountTokens};
 
 const EXTRA_LOCAL_TABLES_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS ptilo_watch_later (
@@ -30,6 +30,66 @@ CREATE TABLE IF NOT EXISTS ptilo_muted_tags (
     createdAt INTEGER NOT NULL
 );
 "#;
+
+const SUPPORTED_METHODS: &[&str] = &[
+    "system.ping", "system.capabilities", "system.resolve_pixiv_ip",
+    "auth.status", "auth.login_refresh_token",
+    "auth.save_session", "auth.update_tokens", "auth.list_full",
+    "feed.home", "feed.walkthrough", "feed.new_illusts", "feed.following",
+    "ranking.feed", "ranking.secondary_filter",
+    "search.trending_tags", "search.illustrations",
+    "illustration.detail", "illustration.related", "illustration.comments",
+    "illustration.ugoira_metadata", "illustration.ugoira_to_gif",
+    "bookmark.list", "bookmark.add", "bookmark.remove",
+    "user.detail", "user.illustrations", "user.manga", "user.novels",
+    "user.bookmarks", "user.follow", "user.unfollow",
+    "novel.recommended", "novel.following", "novel.read",
+    "media.fetch_image", "download.illust",
+    "keep.list", "keep.add", "keep.remove", "keep.toggle", "keep.status",
+    "watch_later.list", "watch_later.add", "watch_later.remove",
+    "mute.list", "mute.tag.add", "mute.tag.remove",
+    "mute.context.get", "mute.context.set", "mute.filter_works",
+    "pool.list", "pool.create", "pool.delete", "pool.query", "pool.stats",
+    "gesture.templates", "gesture.recognize",
+    "booru.plan_query", "storage.inspect",
+    "reader.wheel.step",
+    "novel.merge.sort", "novel.merge",
+    "search.history.list", "search.history.record", "search.history.remove",
+    "search.history.clear", "search.history.pin_toggle",
+    "search.visibility.get", "search.visibility.set", "search.visibility.resolve",
+    "source.media.classify", "source.media.filter", "source.media.translate_query",
+    "source_bookmark.list", "source_bookmark.add", "source_bookmark.remove",
+    "source_bookmark.toggle", "source_bookmark.status",
+    "source_bookmark.export", "source_bookmark.import",
+    "mirror.upsert_batch", "mirror.query", "mirror.facets", "mirror.state", "mirror.clear",
+    "booru.presets", "query.plan", "query.filter_local",
+    "workspace.list", "workspace.switch", "workspace.upsert", "workspace.delete", "workspace.nav.back",
+    "discovery.feedback", "discovery.rank",
+    "tags.map_query", "tags.analyze_hints", "tags.cooccurrence",
+    "subscription.list", "subscription.upsert", "subscription.record_check", "subscription.delete",
+    "booru_download.list", "booru_download.restore_pending", "booru_download.enqueue",
+    "booru_download.enqueue_batch", "booru_download.pause", "booru_download.resume",
+    "booru_download.plan_range", "booru_download.cancel", "booru_download.clear_completed",
+    "booru_download.execute_one", "booru.probe_url", "booru.diagnose_site", "booru.verify_account",
+    "task.save", "task.get", "task.list", "task.delete",
+    "bookmark_state.get", "bookmark_state.list", "bookmark_state.set",
+    "bookmark_state.remove", "bookmark_state.clear_account",
+    "feed_filter.get", "feed_filter.set",
+    "feed_progress.get", "feed_progress.save", "feed_progress.delete",
+    "feed_progress.clear", "feed_progress.list",
+    "feed_progress.archive", "feed_progress.replace_archive",
+    "network.doh_resolve", "network.validate_proxy", "network.diagnose",
+    "layout.pack_widget_slots", "workspace.pack_widget_slots",
+    "layout.resolve_widget_board", "workspace.resolve_widget_board",
+    "downloads.summarize_queue", "download.summarize_queue",
+    "library.filter_items", "mirror.filter_library",
+    "stats.compute_overview", "history.compute_stats",
+    "tags.plan_batch_actions",
+    "ranking.dimensions",
+    "danmaku.filter",
+    "quick_review.load", "quick_review.save", "quick_review.reset",
+    "settings.effective",
+];
 
 /// Self-owned Rust local engine backing SQLite persistence (Room v14 compatible),
 /// gesture recognition, secondary ranking filter, and Booru query planning.
@@ -89,6 +149,38 @@ impl LocalEngine {
         )
     }
 
+    pub fn load_account_profile(&self, user_id: u64) -> Result<Option<StoredAccountProfile>, PtiloError> {
+        let conn = self.lock_conn()?;
+        local_extended::load_account_profile(&conn, user_id)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_account_session_full(
+        &self,
+        user_id: u64,
+        user_name: &str,
+        user_account: &str,
+        avatar_url: &str,
+        access_token: &str,
+        refresh_token: &str,
+        is_premium: bool,
+        expires_at: i64,
+    ) -> Result<(), PtiloError> {
+        let conn = self.lock_conn()?;
+        local_extended::save_account_full(
+            &conn,
+            user_id,
+            user_name,
+            user_account,
+            avatar_url,
+            access_token,
+            refresh_token,
+            is_premium,
+            expires_at,
+            now_ms(),
+        )
+    }
+
     pub fn load_active_account(&self) -> Result<Option<StoredAccountTokens>, PtiloError> {
         let conn = self.lock_conn()?;
         local_extended::load_active_account(&conn)
@@ -96,7 +188,7 @@ impl LocalEngine {
 
     pub fn switch_account(&self, user_id: u64) -> Result<Option<StoredAccountTokens>, PtiloError> {
         let conn = self.lock_conn()?;
-        local_extended::switch_account_in_db(&conn, user_id)
+        local_extended::switch_account_in_db(&conn, user_id, now_ms())
     }
 
     pub fn load_sync_state(
@@ -107,6 +199,16 @@ impl LocalEngine {
         let secrets = local_extended::load_sync_secrets(&conn)?;
         let snapshot = local_extended::build_cloud_sync_snapshot_json(&conn, now_ms())?;
         Ok((cfg, secrets, snapshot))
+    }
+
+    pub fn load_sync_base_snapshot(&self) -> Result<Option<String>, PtiloError> {
+        let conn = self.lock_conn()?;
+        local_extended::load_sync_base_snapshot(&conn)
+    }
+
+    pub fn apply_merged_sync_snapshot(&self, merged: &Value) -> Result<(), PtiloError> {
+        let conn = self.lock_conn()?;
+        local_extended::apply_merged_sync_snapshot(&conn, merged, now_ms())
     }
 
     pub fn update_sync_status(&self, mut cfg: Value, summary: &str) -> Result<i64, PtiloError> {
@@ -181,6 +283,9 @@ impl LocalEngine {
             if let Some(ext) = local_extended::try_dispatch_extended(&conn, method, params, ts)? {
                 return Ok(Some(ext));
             }
+            if let Some(dse) = crate::desktop_storage_ext::try_dispatch_desktop_storage_ext(&conn, method, params, ts)? {
+                return Ok(Some(dse));
+            }
         }
         let out = match method {
             "system.ping" => json!({
@@ -191,46 +296,7 @@ impl LocalEngine {
             "system.capabilities" => json!({
                 "protocolVersion": "1.1",
                 "backendEngine": "venire-single-rust",
-                "supportedMethods": [
-                    "system.ping", "system.capabilities", "system.resolve_pixiv_ip",
-                    "auth.status", "auth.login_refresh_token",
-                    "feed.home", "feed.new_illusts", "feed.following",
-                    "ranking.feed", "ranking.secondary_filter",
-                    "search.trending_tags", "search.illustrations",
-                    "illustration.detail", "illustration.related", "illustration.comments",
-                    "illustration.ugoira_metadata", "illustration.ugoira_to_gif",
-                    "bookmark.list", "bookmark.add", "bookmark.remove",
-                    "user.detail", "user.illustrations", "user.manga", "user.novels",
-                    "user.bookmarks", "user.follow", "user.unfollow",
-                    "novel.recommended", "novel.following", "novel.read",
-                    "media.fetch_image", "download.illust",
-                    "keep.list", "keep.add", "keep.remove", "keep.toggle", "keep.status",
-                    "watch_later.list", "watch_later.add", "watch_later.remove",
-                    "mute.list", "mute.tag.add", "mute.tag.remove",
-                    "mute.context.get", "mute.context.set", "mute.filter_works",
-                    "pool.list", "pool.create", "pool.delete", "pool.query", "pool.stats",
-                    "gesture.templates", "gesture.recognize",
-                    "booru.plan_query", "storage.inspect",
-                    "reader.wheel.step",
-                    "novel.merge.sort", "novel.merge",
-                    "search.history.list", "search.history.record", "search.history.remove",
-                    "search.history.clear", "search.history.pin_toggle",
-                    "search.visibility.get", "search.visibility.set", "search.visibility.resolve",
-                    "source.media.classify", "source.media.filter", "source.media.translate_query",
-                    "source_bookmark.list", "source_bookmark.add", "source_bookmark.remove",
-                    "source_bookmark.toggle", "source_bookmark.status",
-                    "source_bookmark.export", "source_bookmark.import",
-                    "mirror.upsert_batch", "mirror.query", "mirror.facets", "mirror.state", "mirror.clear",
-                    "booru.presets", "query.plan", "query.filter_local",
-                    "workspace.list", "workspace.switch", "workspace.upsert", "workspace.delete", "workspace.nav.back",
-                    "discovery.feedback", "discovery.rank",
-                    "tags.map_query", "tags.analyze_hints", "tags.cooccurrence",
-                    "subscription.list", "subscription.upsert", "subscription.record_check", "subscription.delete",
-                    "booru_download.list", "booru_download.restore_pending", "booru_download.enqueue",
-                    "booru_download.enqueue_batch", "booru_download.pause", "booru_download.resume",
-                    "booru_download.plan_range", "booru_download.cancel", "booru_download.clear_completed",
-                    "booru_download.execute_one", "booru.probe_url", "booru.diagnose_site", "booru.verify_account"
-                ],
+                "supportedMethods": SUPPORTED_METHODS,
                 "mcpToolCount": 31,
                 "gestureTemplateCount": built_in_templates().len(),
             }),
@@ -595,6 +661,8 @@ fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
     conn.execute_batch(crate::discovery_and_tags::DISCOVERY_AND_SUBSCRIPTIONS_SQL)
         .map_err(sql_err)?;
     conn.execute_batch(crate::booru_download_and_diag::BOORU_DOWNLOAD_TABLES_SQL)
+        .map_err(sql_err)?;
+    conn.execute_batch(crate::desktop_storage_ext::DESKTOP_STORAGE_EXT_SQL)
         .map_err(sql_err)?;
     Ok(())
 }

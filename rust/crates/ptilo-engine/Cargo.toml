@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "Unified Single-Rust Ptilo backend engine shared by Venire (Flutter) and Ptilo (Compose Multiplatform)."
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
 [dependencies]
 pixiv-client = { path = "../../../upstream/pixiv-api", features = ["gfw-bypass"] }
 ptilo-contracts.workspace = true

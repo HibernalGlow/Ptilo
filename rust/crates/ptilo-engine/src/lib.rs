@@ -3,6 +3,7 @@ pub mod booru_client;
 pub mod booru_download_and_diag;
 pub mod cloud_and_oauth;
 pub mod dart_migrated;
+pub mod desktop_storage_ext;
 pub mod discovery_and_tags;
 pub mod ffi;
 pub mod local_extended;
@@ -12,9 +13,16 @@ pub mod network_diag;
 pub mod novel_merge_engine;
 pub mod parity_and_domain;
 pub mod pixiv_extras;
+mod pixiv_feed_reads;
+mod pixiv_session;
+mod pixiv_web_reads;
+#[cfg(test)]
+mod pixiv_regression_tests;
 pub mod reader_and_mute;
 pub mod service;
+pub mod settings_compat;
 pub mod source_and_search;
+pub mod sync_backup_domains;
 pub mod ugoira;
 pub mod workspace_and_query;
 
@@ -138,7 +146,8 @@ mod tests {
 
     #[tokio::test]
     async fn service_reports_unauthenticated_status_without_network() {
-        let svc = VendorPixivService::new();
+        let svc = VendorPixivService::with_db_path(std::path::Path::new(":memory:"))
+            .expect("isolated auth database");
         let resp = svc
             .dispatch_json("auth.status", &json!({}))
             .await
@@ -321,6 +330,73 @@ mod tests {
         assert_eq!(ranked["data"]["items"][0]["work"]["id"], 2);
         let tw = svc.dispatch_json("tags.workspace_analyze", &json!({ "groups": [{ "tags": ["ptilopsis", "solo"] }], "seedTag": "ptilopsis", "works": [{ "tags": ["ptilopsis", "white_hair"] }] })).await.expect("tw");
         assert_eq!(tw["data"]["cooccurrence"][0]["tag"], "white_hair");
+
+        let packed = svc
+            .dispatch_json(
+                "workspace.pack_widget_slots",
+                &json!({
+                    "columns": 4,
+                    "items": [
+                        { "id": "me_library", "cols": 2, "rows": 2, "visible": true },
+                        { "id": "me_downloads", "cols": 2, "rows": 1, "visible": true },
+                        { "id": "me_card_style", "cols": 2, "rows": 1, "visible": true }
+                    ]
+                }),
+            )
+            .await
+            .expect("pack_widget_slots");
+        assert_eq!(packed["data"]["totalRows"], 2);
+        assert_eq!(packed["data"]["rects"].as_array().expect("rects").len(), 3);
+
+        let dl_summary = svc
+            .dispatch_json(
+                "download.summarize_queue",
+                &json!({
+                    "stateFilter": "failed",
+                    "typeFilter": "all",
+                    "query": "",
+                    "tasks": [
+                        { "taskId": "1", "workId": 10, "title": "A", "status": "completed", "downloadedBytes": 10, "totalBytes": 10 },
+                        { "taskId": "2", "workId": 11, "title": "B", "status": "failed", "downloadedBytes": 0, "totalBytes": 20 }
+                    ]
+                }),
+            )
+            .await
+            .expect("summarize_queue");
+        assert_eq!(dl_summary["data"]["completed"], 1);
+        assert_eq!(dl_summary["data"]["failed"], 1);
+        assert_eq!(dl_summary["data"]["filteredTaskIds"], json!(["2"]));
+
+        let lib_filtered = svc
+            .dispatch_json(
+                "library.filter_items",
+                &json!({
+                    "section": "r18",
+                    "items": [
+                        { "id": "10", "numericId": 10, "title": "Safe", "tags": ["風景"], "isR18": false },
+                        { "id": "20", "numericId": 20, "title": "Spice", "tags": ["R-18"], "isR18": true }
+                    ]
+                }),
+            )
+            .await
+            .expect("filter_items");
+        assert_eq!(lib_filtered["data"]["matchedIds"], json!(["20"]));
+
+        let stats_res = svc
+            .dispatch_json(
+                "stats.compute_overview",
+                &json!({
+                    "range": "7d",
+                    "keptCount": 3,
+                    "watchLaterCount": 2,
+                    "historyItems": [{ "id": "10", "authorName": "maki", "tags": ["白面鸮"] }],
+                    "bookmarks": [{ "id": "10", "authorName": "maki", "tags": ["白面鸮"] }]
+                }),
+            )
+            .await
+            .expect("compute_overview");
+        assert_eq!(stats_res["data"]["overview"]["totalViews"], 1);
+        assert_eq!(stats_res["data"]["overview"]["keptCount"], 3);
     }
 
     #[tokio::test]
@@ -518,6 +594,263 @@ mod tests {
         assert!(probe["data"]["probeUrl"].as_str().unwrap().contains("apikey=secret_key"));
         let (ok403, waf403, _) = booru_download_and_diag::classify_diagnostic_status(403, 50);
         assert!(!ok403 && waf403);
+
+        let _ = std::fs::remove_file(&db_path);
+    }
+
+    #[tokio::test]
+    async fn desktop_storage_ext_repositories_and_network_diag_helpers_work() {
+        let db_path = std::env::temp_dir().join(format!("ptilo_desktop_ext_{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&db_path);
+        let svc = VendorPixivService::with_db_path(&db_path).expect("open db");
+
+        // 1. AccountRepository full CRUD
+        svc.dispatch_json("auth.save_session", &json!({
+            "userId": 1001,
+            "userName": "Alice",
+            "userAccount": "alice_px",
+            "avatarUrl": "https://cdn.example.invalid/a.jpg",
+            "accessToken": "tok_a",
+            "refreshToken": "ref_a",
+            "expiresAt": 2_000_000,
+            "isPremium": false,
+            "updatedAt": 1000
+        })).await.expect("save a");
+        svc.dispatch_json("auth.save_session", &json!({
+            "userId": 1002,
+            "userName": "Bob",
+            "userAccount": "bob_px",
+            "avatarUrl": "https://cdn.example.invalid/b.jpg",
+            "accessToken": "tok_b",
+            "refreshToken": "ref_b",
+            "expiresAt": 3_000_000,
+            "isPremium": true,
+            "updatedAt": 2000
+        })).await.expect("save b");
+        let list_full = svc.dispatch_json("auth.list_full", &json!({})).await.expect("list_full");
+        let accts = list_full["data"].as_array().expect("accts");
+        assert_eq!(accts.len(), 2);
+        assert_eq!(accts[0]["userId"], 1002);
+        assert_eq!(accts[0]["isActive"], true);
+        assert_eq!(accts[0]["expiresAt"], 3_000_000);
+        assert_eq!(accts[0]["isPremium"], true);
+        assert_eq!(accts[1]["isActive"], false);
+        assert_eq!(accts[1]["expiresAt"], 2_000_000);
+
+        let upd_ok = svc.dispatch_json("auth.update_tokens", &json!({
+            "userId": 1001,
+            "accessToken": "tok_a2",
+            "refreshToken": "ref_a2",
+            "expiresAt": 4_000_000
+        })).await.expect("upd_ok");
+        assert_eq!(upd_ok["data"]["updated"], true);
+        let upd_miss = svc.dispatch_json("auth.update_tokens", &json!({
+            "userId": 9999,
+            "accessToken": "x",
+            "refreshToken": "y",
+            "expiresAt": 5_000_000
+        })).await.expect("upd_miss");
+        assert_eq!(upd_miss["data"]["updated"], false);
+
+        let switched = svc.dispatch_json("auth.switch", &json!({ "userId": 1001 })).await.expect("switch");
+        assert_eq!(switched["data"]["switched"], true);
+        let list_after_sw = svc.dispatch_json("auth.list_full", &json!({})).await.expect("list after switch");
+        assert_eq!(list_after_sw["data"][0]["userId"], 1001);
+        assert_eq!(list_after_sw["data"][0]["accessToken"], "tok_a2");
+        assert_eq!(list_after_sw["data"][0]["expiresAt"], 4_000_000);
+
+        let rem_ok = svc.dispatch_json("auth.remove", &json!({ "userId": 1002 })).await.expect("rem_ok");
+        assert_eq!(rem_ok["data"]["removed"], true);
+        let rem_miss = svc.dispatch_json("auth.remove", &json!({ "userId": 1002 })).await.expect("rem_miss");
+        assert_eq!(rem_miss["data"]["removed"], false);
+
+        // 2. TaskRepository CRUD
+        svc.dispatch_json("task.save", &json!({
+            "taskId": "t1",
+            "workId": 11,
+            "title": "First",
+            "authorName": "A",
+            "workType": "illust",
+            "sourceUrl": "https://cdn.example.invalid/11.jpg",
+            "destFilePath": "/tmp/11.jpg",
+            "format": "jpg",
+            "downloadedBytes": 100,
+            "totalBytes": 200,
+            "state": "RUNNING",
+            "errorMessage": null,
+            "createdAt": 1000,
+            "completedAt": null
+        })).await.expect("task save 1");
+        svc.dispatch_json("task.save", &json!({
+            "taskId": "t2",
+            "workId": 22,
+            "title": "Second",
+            "authorName": "B",
+            "workType": "ugoira",
+            "sourceUrl": "https://cdn.example.invalid/22.zip",
+            "destFilePath": "/tmp/22.gif",
+            "format": "gif",
+            "downloadedBytes": 512,
+            "totalBytes": 512,
+            "state": "FAILED",
+            "errorMessage": "timeout",
+            "createdAt": 2000,
+            "completedAt": 2500
+        })).await.expect("task save 2");
+
+        let t_get = svc.dispatch_json("task.get", &json!({ "taskId": "t2" })).await.expect("task get");
+        assert_eq!(t_get["data"]["state"], "FAILED");
+        assert_eq!(t_get["data"]["errorMessage"], "timeout");
+        assert_eq!(t_get["data"]["completedAt"], 2500);
+        let t_miss = svc.dispatch_json("task.get", &json!({ "taskId": "missing" })).await.expect("task miss");
+        assert_eq!(t_miss["data"], json!(null));
+
+        let t_list = svc.dispatch_json("task.list", &json!({ "limit": 1, "offset": 0 })).await.expect("task list 1");
+        assert_eq!(t_list["data"].as_array().unwrap().len(), 1);
+        assert_eq!(t_list["data"][0]["taskId"], "t2");
+        let t_list_p2 = svc.dispatch_json("task.list", &json!({ "limit": 10, "offset": 1 })).await.expect("task list p2");
+        assert_eq!(t_list_p2["data"][0]["taskId"], "t1");
+        assert_eq!(t_list_p2["data"][0]["errorMessage"], json!(null));
+
+        let t_del = svc.dispatch_json("task.delete", &json!({ "taskId": "t1" })).await.expect("task del");
+        assert_eq!(t_del["data"]["deleted"], true);
+        let t_del2 = svc.dispatch_json("task.delete", &json!({ "taskId": "t1" })).await.expect("task del2");
+        assert_eq!(t_del2["data"]["deleted"], false);
+
+        // 3. BookmarkStateRepository
+        svc.dispatch_json("bookmark_state.set", &json!({ "accountId": 1, "illustId": 501, "bookmarked": true })).await.expect("bs1");
+        svc.dispatch_json("bookmark_state.set", &json!({ "accountId": 1, "illustId": 502, "bookmarked": false })).await.expect("bs2");
+        svc.dispatch_json("bookmark_state.set", &json!({ "accountId": 2, "illustId": 501, "bookmarked": false })).await.expect("bs3");
+        assert_eq!(svc.dispatch_json("bookmark_state.get", &json!({ "accountId": 1, "illustId": 501 })).await.unwrap()["data"]["bookmarked"], true);
+        assert_eq!(svc.dispatch_json("bookmark_state.get", &json!({ "accountId": 1, "illustId": 502 })).await.unwrap()["data"]["bookmarked"], false);
+        assert_eq!(svc.dispatch_json("bookmark_state.get", &json!({ "accountId": 1, "illustId": 999 })).await.unwrap()["data"]["bookmarked"], json!(null));
+        let bs_list = svc.dispatch_json("bookmark_state.list", &json!({ "accountId": 1 })).await.unwrap();
+        assert_eq!(bs_list["data"]["501"], true);
+        assert_eq!(bs_list["data"]["502"], false);
+        assert_eq!(svc.dispatch_json("bookmark_state.remove", &json!({ "accountId": 1, "illustId": 502 })).await.unwrap()["data"]["removed"], true);
+        assert_eq!(svc.dispatch_json("bookmark_state.remove", &json!({ "accountId": 1, "illustId": 502 })).await.unwrap()["data"]["removed"], false);
+        svc.dispatch_json("bookmark_state.clear_account", &json!({ "accountId": 1 })).await.unwrap();
+        assert_eq!(svc.dispatch_json("bookmark_state.list", &json!({ "accountId": 1 })).await.unwrap()["data"], json!({}));
+        assert_eq!(svc.dispatch_json("bookmark_state.get", &json!({ "accountId": 2, "illustId": 501 })).await.unwrap()["data"]["bookmarked"], false);
+
+        // 4. FeedMediaFilterRepository
+        assert_eq!(svc.dispatch_json("feed_filter.get", &json!({ "surface": "following" })).await.unwrap()["data"]["filter"], json!(null));
+        svc.dispatch_json("feed_filter.set", &json!({ "surface": "following", "filter": "NOVELS" })).await.unwrap();
+        svc.dispatch_json("feed_filter.set", &json!({ "surface": "ranking", "filter": "PICTURES" })).await.unwrap();
+        assert_eq!(svc.dispatch_json("feed_filter.get", &json!({ "surface": "following" })).await.unwrap()["data"]["filter"], "NOVELS");
+        assert_eq!(svc.dispatch_json("feed_filter.get", &json!({ "surface": "ranking" })).await.unwrap()["data"]["filter"], "PICTURES");
+
+        // 5. FeedProgressRepository (TTL + tombstones + archive sync)
+        let base_now = 1_700_000_000_000i64;
+        let ttl_ms = 30i64 * 24 * 60 * 60 * 1000;
+        let save_ok = svc.dispatch_json("feed_progress.save", &json!({
+            "accountId": 1,
+            "streamKey": "home:all",
+            "payloadJson": "{\"streamKey\":\"home:all\",\"anchorWorkId\":101}",
+            "updatedAt": base_now,
+            "nowMs": base_now
+        })).await.unwrap();
+        assert_eq!(save_ok["data"]["saved"], true);
+        let got_cp = svc.dispatch_json("feed_progress.get", &json!({
+            "accountId": 1,
+            "streamKey": "home:all",
+            "nowMs": base_now + 1000
+        })).await.unwrap();
+        assert!(got_cp["data"]["payloadJson"].as_str().unwrap().contains("101"));
+
+        // Deleting a non-existent key still creates a tombstone and blocks stale saves
+        svc.dispatch_json("feed_progress.delete", &json!({
+            "accountId": 1,
+            "streamKey": "never_existed",
+            "deletedAt": base_now + 5000
+        })).await.unwrap();
+        let stale_save = svc.dispatch_json("feed_progress.save", &json!({
+            "accountId": 1,
+            "streamKey": "never_existed",
+            "payloadJson": "{\"streamKey\":\"never_existed\"}",
+            "updatedAt": base_now + 4000,
+            "nowMs": base_now + 6000
+        })).await.unwrap();
+        assert_eq!(stale_save["data"]["saved"], false);
+
+        // Clear marks active rows as tombstones without clobbering earlier tombstones
+        svc.dispatch_json("feed_progress.clear", &json!({
+            "accountId": 1,
+            "deletedAt": base_now + 2000
+        })).await.unwrap();
+        let archive = svc.dispatch_json("feed_progress.archive", &json!({
+            "accountId": 1,
+            "nowMs": base_now + 6000
+        })).await.unwrap();
+        assert_eq!(archive["data"]["checkpoints"].as_array().unwrap().len(), 0);
+        assert_eq!(archive["data"]["tombstones"]["never_existed"], base_now + 5000);
+        assert_eq!(archive["data"]["tombstones"]["home:all"], base_now + 2000);
+
+        // Replace archive & verify TTL pruning
+        svc.dispatch_json("feed_progress.replace_archive", &json!({
+            "accountId": 1,
+            "nowMs": base_now,
+            "checkpoints": [
+                { "streamKey": "fresh", "payloadJson": "{\"streamKey\":\"fresh\"}", "updatedAt": base_now }
+            ],
+            "tombstones": { "tb": base_now }
+        })).await.unwrap();
+        assert_eq!(svc.dispatch_json("feed_progress.list", &json!({ "accountId": 1, "nowMs": base_now })).await.unwrap()["data"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            svc.dispatch_json("feed_progress.get", &json!({
+                "accountId": 1,
+                "streamKey": "fresh",
+                "nowMs": base_now + ttl_ms + 1
+            })).await.unwrap()["data"]["payloadJson"],
+            json!(null)
+        );
+
+        // 6. Network diagnostics pure helpers
+        let sample = network_diag::extract_sample_medium_url(
+            r#"{"illusts":[{"image_urls":{"square_medium":"http://x","medium":"https:\/\/i.pximg.net\/c\/540x540\/img.jpg"}}]}"#
+        );
+        assert_eq!(sample.as_deref(), Some("https://i.pximg.net/c/540x540/img.jpg"));
+        assert_eq!(network_diag::format_speed_text(512 * 1024, 1000), "512.0 KB/s");
+        assert_eq!(network_diag::format_speed_text(2 * 1024 * 1024, 1000), "2.00 MB/s");
+
+        let _ = std::fs::remove_file(&db_path);
+    }
+
+    #[tokio::test]
+    async fn account_profile_preserved_across_save_full() {
+        let db_path = std::env::temp_dir().join(format!("ptilo_acct_prof_{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&db_path);
+        let engine = LocalEngine::open(&db_path).expect("open engine");
+        engine
+            .save_account_session_full(
+                4242,
+                "Ptilopsis",
+                "ptilopsis_ac",
+                "https://cdn.example.invalid/avatar_170.png",
+                "access_v1",
+                "refresh_v1",
+                true,
+                9_876_543_210,
+            )
+            .expect("save full");
+
+        let prof = engine
+            .load_account_profile(4242)
+            .expect("load prof")
+            .expect("some prof");
+        assert_eq!(prof.user_name, "Ptilopsis");
+        assert_eq!(prof.user_account, "ptilopsis_ac");
+        assert_eq!(prof.avatar_url, "https://cdn.example.invalid/avatar_170.png");
+        assert!(prof.is_premium);
+
+        let list = engine
+            .try_dispatch("auth.list_full", &json!({}))
+            .expect("dispatch")
+            .expect("some");
+        assert_eq!(list["data"][0]["userId"], 4242);
+        assert_eq!(list["data"][0]["avatarUrl"], "https://cdn.example.invalid/avatar_170.png");
+        assert_eq!(list["data"][0]["isPremium"], true);
+        assert_eq!(list["data"][0]["expiresAt"], 9_876_543_210i64);
 
         let _ = std::fs::remove_file(&db_path);
     }

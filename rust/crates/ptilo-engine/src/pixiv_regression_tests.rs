@@ -1,0 +1,410 @@
+use std::path::PathBuf;
+
+use pixiv_client::{ClientConfig, Config};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
+
+use crate::{LocalEngine, VendorPixivService};
+
+struct Fixture {
+    path: PathBuf,
+    config: Config,
+    server: JoinHandle<()>,
+}
+
+impl Fixture {
+    async fn launch(script: Vec<Reply>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let host = Box::leak(format!("http://{}", listener.local_addr().unwrap()).into_boxed_str());
+        let server = tokio::spawn(async move {
+            for reply in script {
+                let (stream, _) = listener.accept().await.unwrap();
+                let mut stream = BufReader::new(stream);
+                let mut line = String::new();
+                stream.read_line(&mut line).await.unwrap();
+                assert_eq!(line.split_whitespace().nth(1), Some(reply.path));
+                assert_eq!(
+                    line.split_whitespace().next(),
+                    Some(if reply.oauth_form.is_some() { "POST" } else { "GET" })
+                );
+                let mut authorization = None;
+                let mut length = 0;
+                loop {
+                    line.clear();
+                    assert!(stream.read_line(&mut line).await.unwrap() > 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                    let (key, value) = line.trim_end().split_once(':').unwrap();
+                    if key.eq_ignore_ascii_case("authorization") {
+                        authorization = Some(value.trim().to_owned());
+                    }
+                    if key.eq_ignore_ascii_case("content-length") {
+                        length = value.trim().parse().unwrap();
+                    }
+                }
+                assert_eq!(authorization.as_deref(), reply.auth);
+                let mut body = vec![0; length];
+                stream.read_exact(&mut body).await.unwrap();
+                if let Some(expected) = reply.oauth_form {
+                    let form = url::form_urlencoded::parse(&body).collect::<std::collections::HashMap<_, _>>();
+                    for (key, value) in expected {
+                        assert_eq!(form.get(*key).map(|value| value.as_ref()), Some(*value));
+                    }
+                }
+                stream
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            reply.status,
+                            reply.body.len(),
+                            reply.body,
+                        )
+                        .as_bytes(),
+                    )
+                    .await
+                    .unwrap();
+            }
+        });
+        let path = std::env::temp_dir().join(format!("ptilo-test-{}", rand::random::<u64>()));
+        std::fs::create_dir(&path).unwrap();
+        Self {
+            path,
+            config: Config {
+                host,
+                auth_host: host,
+                ..Default::default()
+            },
+            server,
+        }
+    }
+
+    fn service(&self) -> VendorPixivService {
+        VendorPixivService::with_config(
+            LocalEngine::open(&self.path.join("test.db")).unwrap(),
+            self.config.clone(),
+            ClientConfig {
+                timeout: std::time::Duration::from_secs(3),
+                ..Default::default()
+            },
+        )
+    }
+
+    async fn verify(&mut self) {
+        tokio::time::timeout(std::time::Duration::from_secs(3), &mut self.server)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        self.server.abort();
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+struct Reply {
+    path: &'static str,
+    auth: Option<&'static str>,
+    status: &'static str,
+    body: &'static str,
+    oauth_form: Option<&'static [(&'static str, &'static str)]>,
+}
+
+fn ok(path: &'static str, auth: Option<&'static str>, body: &'static str) -> Reply {
+    Reply {
+        path,
+        auth,
+        status: "200 OK",
+        body,
+        oauth_form: None,
+    }
+}
+
+async fn data(service: &VendorPixivService, method: &str, params: Value) -> Value {
+    service.dispatch_json(method, &params).await.unwrap()["data"].clone()
+}
+
+async fn save(service: &VendorPixivService, id: u64, token: &str) {
+    assert_eq!(data(service, "auth.save_session", json!({
+        "userId": id, "userName": "Author 🌸", "accessToken": token, "refreshToken": "stored-refresh",
+    })).await["saved"], true);
+}
+
+#[tokio::test]
+async fn webview_novel_preserves_text_navigation_and_images() {
+    let mut fixture = Fixture::launch(vec![
+        ok("/webview/v2/novel?id=7&viewer_version=20221031", Some("Bearer saved"), r#"
+            <script>Object.defineProperty(window, 'pixiv', {value: {"novel": {
+                "title":"Web title", "text":"🌸 }); \"quoted\" [uploadedimage:9]\n[pixivimage:9]",
+                "seriesId":"4", "seriesTitle":"Web series",
+                "seriesNavigation":{"prevNovel":{"id":"6"},"nextNovel":{"id":8}},
+                "images":{"9":{"urls":{"1200x1200":"https://i.pximg.net/upload.jpg"}},
+                          "10":{"urls":{"original":"file:///tmp/invalid"}}},
+                "illusts":{"9":{"illust":{"images":{"medium":"https://i.pximg.net/pixiv.jpg"}}}},
+            }}});</script>"#),
+        ok("/v2/novel/detail?novel_id=7", Some("Bearer saved"), r#"
+            {"novel":{"id":7,"title":"Detail title","user":{"id":5,"name":"Author"},"is_bookmarked":true}}"#),
+    ]).await;
+    save(&fixture.service(), 5, "saved").await;
+    let engine = fixture.service(); // new process session, persisted database
+    let result = data(&engine, "novel.read", json!({"novelId": 7})).await;
+    assert_eq!(result["title"], "Detail title");
+    assert_eq!(result["authorName"], "Author");
+    assert_eq!(result["isBookmarked"], true);
+    assert_eq!(
+        result["text"],
+        "🌸 }); \"quoted\" [uploadedimage:9]\n[pixivimage:9]"
+    );
+    assert_eq!(result["prevNovelId"], 6);
+    assert_eq!(result["nextNovelId"], 8);
+    assert_eq!(result["seriesId"], 4);
+    assert_eq!(result["seriesTitle"], "Web series");
+    assert_eq!(
+        result["images"],
+        json!({"uploadedimage:9":"https://i.pximg.net/upload.jpg", "pixivimage:9":"https://i.pximg.net/pixiv.jpg"})
+    );
+    fixture.verify().await;
+}
+
+#[tokio::test]
+async fn v3_comments_preserve_rich_fields_and_reject_missing_payload() {
+    let mut fixture = Fixture::launch(vec![
+        ok(
+            "/v3/illust/comments?illust_id=7&offset=2",
+            Some("Bearer saved"),
+            r#"
+        {"comments":[{"id":11,"comment":"🔥","date":"date","user":{"id":4,"name":"🌸",
+          "profile_image_urls":{"medium":"avatar"}},"parent_comment":{"id":10},
+          "has_replies":true,"reply_count":4,"stamp":{"stamp_id":301,"stamp_url":"stamp"}}]}"#,
+        ),
+        ok(
+            "/v3/illust/comments?illust_id=8",
+            Some("Bearer saved"),
+            r#"{"comments":[]}"#,
+        ),
+        ok(
+            "/v3/illust/comments?illust_id=9",
+            Some("Bearer saved"),
+            r#"{"error":{"message":"denied"}}"#,
+        ),
+        ok(
+            "/webview/v2/novel?id=17&viewer_version=20221031",
+            Some("Bearer saved"),
+            "<html>unavailable</html>",
+        ),
+    ])
+    .await;
+    let engine = fixture.service();
+    save(&engine, 5, "saved").await;
+    let result = data(
+        &engine,
+        "illustration.comments",
+        json!({"illustId":7,"offset":2}),
+    )
+    .await;
+    assert_eq!(
+        result,
+        json!([{
+            "id":11,"comment":"🔥","date":"date","userId":4,"userName":"🌸","userAvatarUrl":"avatar",
+            "parentCommentId":10,"hasReplies":true,"replyCount":4,"stampId":301,"stampUrl":"stamp"
+        }])
+    );
+    assert_eq!(
+        data(&engine, "illustration.comments", json!({"illustId":8})).await,
+        json!([])
+    );
+    assert!(
+        engine
+            .dispatch_json("illustration.comments", &json!({"illustId":9}))
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("comments payload")
+    );
+    assert!(
+        engine
+            .dispatch_json("novel.read", &json!({"novelId":17}))
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("WebView payload")
+    );
+    fixture.verify().await;
+}
+
+#[tokio::test]
+async fn cold_session_refreshes_only_after_401_persists_and_clears_removed_account() {
+    const COMMENTS: &str = "/v3/illust/comments?illust_id=9";
+    const SPOTLIGHT: &str = "/v1/spotlight/articles?category=all&filter=for_ios";
+    let mut fixture = Fixture::launch(vec![
+        ok(
+            SPOTLIGHT,
+            Some("Bearer stored"),
+            r#"{"spotlight_articles":[]}"#,
+        ),
+        Reply {
+            status: "401 Unauthorized",
+            ..ok(COMMENTS, Some("Bearer stored"), "")
+        },
+        Reply {
+            oauth_form: Some(&[("grant_type", "refresh_token"), ("refresh_token", "stored-refresh")]),
+            ..ok(
+                "/auth/token",
+                None,
+                r#"
+            {"access_token":"fresh","refresh_token":"rotated","user":{"id":"5"}}"#,
+            )
+        },
+        ok(COMMENTS, Some("Bearer fresh"), r#"{"comments":[]}"#),
+        ok(COMMENTS, Some("Bearer fresh"), r#"{"comments":[]}"#),
+        ok(COMMENTS, Some("Bearer secondary"), r#"{"comments":[]}"#),
+        ok(COMMENTS, Some("Bearer updated"), r#"{"comments":[]}"#),
+        Reply {
+            status: "401 Unauthorized",
+            ..ok(COMMENTS, None, "")
+        },
+    ])
+    .await;
+    let seed = fixture.service();
+    save(&seed, 6, "secondary").await;
+    save(&seed, 5, "stored").await;
+    drop(seed);
+    let engine = fixture.service();
+    let initial_revision = engine.account_revision();
+    assert_eq!(
+        data(&engine, "spotlight.articles", json!({})).await["items"],
+        json!([])
+    );
+    assert_eq!(engine.account_revision(), initial_revision);
+    data(&engine, "illustration.comments", json!({"illustId":9})).await;
+    assert_eq!(engine.account_revision(), initial_revision + 1);
+    let accounts = data(&engine, "auth.list_full", json!({})).await;
+    assert_eq!(accounts[0]["accessToken"], "fresh");
+    assert_eq!(accounts[0]["refreshToken"], "rotated");
+    assert_eq!(accounts[0]["userName"], "Author 🌸");
+    drop(engine);
+    let restarted = fixture.service();
+    data(&restarted, "illustration.comments", json!({"illustId":9})).await;
+    data(&restarted, "auth.switch", json!({"userId":6})).await;
+    data(&restarted, "illustration.comments", json!({"illustId":9})).await;
+    data(
+        &restarted,
+        "auth.update_tokens",
+        json!({"userId":6,"accessToken":"updated","refreshToken":"another"}),
+    )
+    .await;
+    data(&restarted, "illustration.comments", json!({"illustId":9})).await;
+    data(&restarted, "auth.remove", json!({"userId":6})).await;
+    assert_eq!(
+        data(&restarted, "auth.status", json!({})).await["authenticated"],
+        false
+    );
+    assert!(
+        restarted
+            .dispatch_json("illustration.comments", &json!({"illustId":9}))
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("401")
+    );
+    fixture.verify().await;
+}
+
+#[tokio::test]
+async fn pkce_login_persists_account_and_authorizes_ranking_and_trending_after_restart() {
+    const RANK: &str = "/v1/illust/ranking?mode=day";
+    const TAGS: &str = "/v1/trending-tags/illust";
+    let mut fixture = Fixture::launch(vec![
+        ok("/v1/walkthrough/illusts", None, r#"{"illusts":[{"id":41,"title":"Guest work"}]}"#),
+        Reply {
+            oauth_form: Some(&[("grant_type", "authorization_code"), ("code", "fixture-code"),
+                ("code_verifier", "fixture-verifier"),
+                ("redirect_uri", "https://app-api.pixiv.net/web/v1/users/auth/pixiv/callback")]),
+            ..ok("/auth/token", None, r#"{"access_token":"fresh","refresh_token":"stored-refresh",
+                "expires_in":7200,"user":{"id":55,"name":"Fixture artist","account":"fixture"}}"#)
+        },
+        ok(RANK, Some("Bearer fresh"), r#"{"illusts":[{"id":42,"title":"Ranked work"}]}"#),
+        ok(TAGS, Some("Bearer fresh"), r#"{"trend_tags":[{"tag":"Fixture tag","illust":{"id":42,"title":"Ranked work"}}]}"#),
+    ]).await;
+    let service = fixture.service();
+    for method in ["ranking.feed", "search.trending_tags"] {
+        let err = service.dispatch_json(method, &json!({})).await.unwrap_err();
+        assert!(err.to_string().contains("AUTH_REQUIRED"));
+    }
+    let guest = data(&service, "feed.walkthrough", json!({})).await;
+    assert_eq!(guest["items"][0]["id"], 41);
+    let account = data(&service, "auth.login_complete", json!({
+        "codeOrCallbackUrl":"pixiv://account/login?code=fixture-code&via=login", "codeVerifier":"fixture-verifier"
+    })).await;
+    assert_eq!(account["userId"], 55);
+    assert_eq!(account["userName"], "Fixture artist");
+    drop(service);
+    let restarted = fixture.service();
+    let ranking = data(&restarted, "ranking.feed", json!({"mode":"day"})).await;
+    assert_eq!(ranking["items"][0]["id"], 42);
+    let tags = data(&restarted, "search.trending_tags", json!({})).await;
+    assert_eq!(tags[0]["tag"], "Fixture tag");
+    assert_eq!(tags[0]["workId"], 42);
+    fixture.verify().await;
+}
+
+#[tokio::test]
+async fn illustration_feeds_preserve_query_cursor_and_auth() {
+    const CURSOR: &str = "https://app-api.pixiv.net/v1/illust/recommended?offset=30&content_type=illust";
+    let mut fixture = Fixture::launch(vec![
+        ok("/v1/illust/recommended?content_type=illust&include_ranking_illusts=true", Some("Bearer saved"), r#"{
+            "illusts":[{"id":81,"title":"Test work 81"}],"next_url":"https://app-api.pixiv.net/v1/illust/recommended?offset=30&content_type=illust"
+        }"#),
+        ok("/v1/illust/recommended?offset=30&content_type=illust", Some("Bearer saved"), r#"{"illusts":[{"id":82,"title":"Test work 82"}]}"#),
+        ok("/v1/illust/new?filter=for_ios&content_type=manga", Some("Bearer saved"), r#"{"illusts":[{"id":83,"title":"Test work 83"}]}"#),
+        ok("/v2/illust/follow?restrict=private&offset=30", Some("Bearer saved"), r#"{"illusts":[{"id":84,"title":"Test work 84"}]}"#),
+        ok("/v1/illust/ranking?mode=week&offset=30", Some("Bearer saved"), r#"{"illusts":[{"id":85,"title":"Test work 85"}]}"#),
+    ]).await;
+    let engine = fixture.service();
+    save(&engine, 5, "saved").await;
+    let first = data(&engine, "feed.home", json!({})).await;
+    assert_eq!(first["items"][0]["id"], 81);
+    assert_eq!(first["nextCursor"], CURSOR);
+    for cursor in ["https://bad.example/v1/illust/recommended?offset=30",
+        "https://app-api.pixiv.net:444/v1/illust/recommended?offset=30",
+        "https://app-api.pixiv.net/v1/illust/ranking?offset=30",
+        "https://name@app-api.pixiv.net/v1/illust/recommended?offset=30"] {
+        assert!(matches!(engine.dispatch_json("feed.home", &json!({"cursor": cursor})).await,
+            Err(ptilo_contracts::PtiloError::InvalidArgument { .. })));
+    }
+    assert_eq!(data(&engine, "feed.home", json!({"cursor": CURSOR})).await["items"][0]["id"], 82);
+    assert_eq!(data(&engine, "feed.new_illusts", json!({"contentType":"manga"})).await["items"][0]["id"], 83);
+    assert_eq!(data(&engine, "feed.following", json!({"cursor":"https://app-api.pixiv.net/v2/illust/follow?restrict=private&offset=30"})).await["items"][0]["id"], 84);
+    assert_eq!(data(&engine, "ranking.feed", json!({"cursor":"https://app-api.pixiv.net/v1/illust/ranking?mode=week&offset=30"})).await["items"][0]["id"], 85);
+    fixture.verify().await;
+}
+
+#[tokio::test]
+async fn trending_recovers_from_pixiv_oauth_400_but_not_an_unrelated_400() {
+    const TAGS: &str = "/v1/trending-tags/illust";
+    let mut fixture = Fixture::launch(vec![
+        Reply { status: "400 Bad Request", ..ok(TAGS, Some("Bearer stale"),
+            r#"{"error":{"message":"Error occurred at the OAuth process. Please check your Access Token to fix this. Error Message: invalid_request"}}"#) },
+        Reply { oauth_form: Some(&[("grant_type", "refresh_token"), ("refresh_token", "stored-refresh")]),
+            ..ok("/auth/token", None, r#"{"access_token":"fresh","refresh_token":"rotated","user":{"id":"5"}}"#) },
+        ok(TAGS, Some("Bearer fresh"), r#"{"trend_tags":[{"tag":"热门","translated_name":"Popular","illust":{"id":81,"title":"Tag preview","image_urls":{"square_medium":"https://i.pximg.net/tag.jpg"}}}]}"#),
+        Reply { status: "400 Bad Request", ..ok(TAGS, Some("Bearer fresh"), r#"{"error":{"message":"Bad parameter"}}"#) },
+        ok(TAGS, Some("Bearer fresh"), r#"{"trend_tags":[]}"#),
+        ok(TAGS, Some("Bearer fresh"), r#"{}"#),
+    ]).await;
+    save(&fixture.service(), 5, "stale").await;
+    let engine = fixture.service();
+    let tags = data(&engine, "search.trending_tags", json!({})).await;
+    assert_eq!(tags[0]["tag"], "热门");
+    assert_eq!(tags[0]["translatedName"], "Popular");
+    assert_eq!(tags[0]["previewUrl"], "https://i.pximg.net/tag.jpg");
+    assert!(engine.dispatch_json("search.trending_tags", &json!({})).await.is_err());
+    assert_eq!(data(&engine, "search.trending_tags", json!({})).await, json!([]));
+    assert!(engine.dispatch_json("search.trending_tags", &json!({})).await.is_err());
+    fixture.verify().await;
+}
