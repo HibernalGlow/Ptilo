@@ -70,7 +70,8 @@ class PtiloDiscoverFeedState(
         this.restrict.value = restrict
         error.value = null
         val requestGeneration = ++generation
-        if (!append && !forceRefresh && previous != null) {
+        if (!append && !forceRefresh && previous != null &&
+            (channel != DiscoverChannel.RECOMMENDED || previous.items.isNotEmpty() || previous.nextCursor != null)) {
             show(previous)
             return
         }
@@ -96,7 +97,8 @@ class PtiloDiscoverFeedState(
                         val latest = history.repository.latestBatch(account, "illust")
                         if (latest != null) {
                             val restored = history.listItems(account, latest.id).map { it.snapshot }
-                            if (isCurrent(account, requestGeneration)) {
+                            if (restored.isNotEmpty() || latest.nextCursor != null) {
+                                if (!isCurrent(account, requestGeneration)) return@launch
                                 // Only the first local chunk is in memory; don't skip saved items to replay a remote cursor.
                                 val cached = CachedFeed(
                                     restored, if (restored.size < latest.itemCount) LOCAL_CURSOR else latest.nextCursor,
@@ -104,8 +106,8 @@ class PtiloDiscoverFeedState(
                                 )
                                 cache[key] = cached
                                 show(cached)
+                                return@launch
                             }
-                            return@launch
                         }
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) {
@@ -124,7 +126,7 @@ class PtiloDiscoverFeedState(
                 val response = when (channel) {
                     DiscoverChannel.FOLLOWING -> pixiv.getFollowingFeed(restrict = restrict, limit = 40, cursor = cursor)
                     DiscoverChannel.RECOMMENDED -> pixiv.getHomeFeed(mode = "recommended", limit = 40, cursor = cursor, recommendationBatchId = previous?.batchId.takeIf { append })
-                    DiscoverChannel.RANKING -> pixiv.getHomeFeed(mode = period.apiMode, date = date, limit = 40, cursor = cursor)
+                    DiscoverChannel.RANKING -> pixiv.getRankingFeed(mode = period.apiMode, date = date, limit = 40, cursor = cursor)
                     DiscoverChannel.NEW_ILLUSTS -> pixiv.getNewIllusts(limit = 40, cursor = cursor)
                     DiscoverChannel.MYPIXIV -> pixiv.getNiceFriendIllusts(limit = 40, cursor = cursor)
                 }

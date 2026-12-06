@@ -95,7 +95,10 @@ fun PtiloRecommendPage(
     onToggleR18Tab: () -> Unit = {},
     onSelectR18Mode: (R18ChannelMode) -> Unit = {},
     onRefreshR18: () -> Unit = {},
-    onLoadMoreR18: () -> Unit = {}
+    onLoadMoreR18: () -> Unit = {},
+    hotTagsLoading: Boolean = false,
+    hotTagsError: String? = null,
+    onRefreshHotTags: () -> Unit = onRefresh
 ) {
     val scope = rememberCoroutineScope()
     val basePages = if (settings.shaftNative.recommendHotTagsFirst) listOf("热门标签", "推荐内容") else listOf("推荐内容", "热门标签")
@@ -168,7 +171,7 @@ fun PtiloRecommendPage(
                 hasR18Items = r18Items.isNotEmpty(),
                 r18Mode = r18Mode,
                 showR18Tab = showR18Tab,
-                isLoading = isLoading || novelSnapshot.loading,
+                isLoading = if (pages.getOrNull(pagerState.currentPage) == "热门标签") hotTagsLoading else isLoading || novelSnapshot.loading,
                 r18Loading = r18Loading,
                 isLoggedIn = isLoggedIn,
                 isCompact = isCompact,
@@ -191,11 +194,13 @@ fun PtiloRecommendPage(
                     }
                 },
                 onRefresh = {
-                    if (pagerState.currentPage == r18PageIndex) {
-                        onRefreshR18()
-                    } else {
-                        if (lens != PtiloMediaLens.NOVELS) onRefresh()
-                        if (lens != PtiloMediaLens.PICTURES) novelNavigation?.feedStore?.refreshRecommended()
+                    when (pages.getOrNull(pagerState.currentPage)) {
+                        "R-18" -> onRefreshR18()
+                        "热门标签" -> onRefreshHotTags()
+                        else -> {
+                            if (lens != PtiloMediaLens.NOVELS) onRefresh()
+                            if (lens != PtiloMediaLens.PICTURES) novelNavigation?.feedStore?.refreshRecommended()
+                        }
                     }
                 },
                 onOpenLogin = onOpenLogin
@@ -235,10 +240,10 @@ fun PtiloRecommendPage(
                             ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载推荐内容" })
                         }
                         error != null && recommendedItems.isEmpty() && lens == PtiloMediaLens.PICTURES -> ExpressiveEmptyCard(
-                            title = "推荐内容加载失败",
+                            title = "插画推荐加载失败",
                             subtitle = error,
-                            actionLabel = if (!isLoggedIn) "登录账号" else "重试",
-                            onAction = if (!isLoggedIn) onOpenLogin else onRefresh,
+                            actionLabel = "重试",
+                            onAction = onRefresh,
                             bottomPadding = bottomPadding
                         )
                         else -> PtiloUnifiedFeedLayout(
@@ -251,7 +256,7 @@ fun PtiloRecommendPage(
                             bottomPadding = bottomPadding,
                             minCardWidth = gridMinDp,
                             spacing = spacing,
-                            illustHasMore = hasMore,
+                            illustHasMore = hasMore && error == null,
                             illustLoading = isLoading,
                             onLoadMoreIllusts = onLoadMore,
                             onSelectIllust = onSelectIllust,
@@ -262,15 +267,18 @@ fun PtiloRecommendPage(
                             onRefreshNovels = { novelNavigation?.feedStore?.refreshRecommended() },
                             onRetryNovels = { novelFeedState?.retry() },
                             onLoadMoreNovels = { novelFeedState?.loadMore() },
-                            header = if (rankingPreviewItems.isEmpty() || lens == PtiloMediaLens.NOVELS) null else {
+                            header = if (lens == PtiloMediaLens.NOVELS || (rankingPreviewItems.isEmpty() && error == null)) null else {
                                 {
-                                    val filteredStrip = rememberFilteredIllusts(
-                                        rankingPreviewItems,
-                                        settings,
-                                        org.ptilo.core.domain.MuteFilterContext.DISCOVER
-                                    )
-                                    if (filteredStrip.isNotEmpty()) {
-                                        RecommendRankingStrip(filteredStrip, settings, onOpenFullRanking, onSelectIllust)
+                                    Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+                                        if (error != null) PtiloRecommendationIssue(message = error, onRetry = onRefresh)
+                                        val filteredStrip = rememberFilteredIllusts(
+                                            rankingPreviewItems,
+                                            settings,
+                                            org.ptilo.core.domain.MuteFilterContext.DISCOVER
+                                        )
+                                        if (filteredStrip.isNotEmpty()) {
+                                            RecommendRankingStrip(filteredStrip, settings, onOpenFullRanking, onSelectIllust)
+                                        }
                                     }
                                 }
                             },
@@ -281,12 +289,23 @@ fun PtiloRecommendPage(
                 } else {
                     // Page 1：左滑进入热门标签（Shaft HotTagsFeedFragment）
                     if (trendingTags.isEmpty()) {
-                        ExpressiveEmptyCard(
-                            title = "暂无热门标签",
-                            subtitle = "点击右上角刷新按钮重新获取 Pixiv 热门标签",
-                            actionLabel = "刷新",
-                            onAction = onRefresh
-                        )
+                        when {
+                            !isLoggedIn -> ExpressiveEmptyCard(
+                                title = "登录后查看热门标签", subtitle = "Pixiv 热门标签需要登录账号。", actionLabel = "登录账号", onAction = onOpenLogin,
+                                bottomPadding = bottomPadding
+                            )
+                            hotTagsLoading -> PtiloCenteredStatusBox(bottomPadding = bottomPadding) {
+                                ContainedLoadingIndicator(modifier = Modifier.semantics { contentDescription = "正在加载热门标签" })
+                            }
+                            hotTagsError != null -> ExpressiveEmptyCard(
+                                title = "热门标签加载失败", subtitle = hotTagsError,
+                                actionLabel = "重试", onAction = onRefreshHotTags, bottomPadding = bottomPadding
+                            )
+                            else -> ExpressiveEmptyCard(
+                                title = "暂无热门标签", subtitle = "Pixiv 没有返回热门标签。", actionLabel = "刷新", onAction = onRefreshHotTags,
+                                bottomPadding = bottomPadding
+                            )
+                        }
                     } else {
                         PtiloSafeLazyVerticalStaggeredGrid(
                             minCellWidth = if (isCompact) 145.dp else 180.dp,
@@ -477,7 +496,7 @@ internal fun PtiloRecommendHeader(
             PtiloExpressiveIconAction(
                 icon = Res.drawable.refresh,
                 contentDescription = "刷新",
-                tooltipText = "刷新推荐内容",
+                tooltipText = "刷新${pages.getOrNull(currentPage).orEmpty()}",
                 enabled = if (onR18Page) !r18Loading else !isLoading,
                 size = 44.dp,
                 morphGroupKey = "recommend_header_actions",

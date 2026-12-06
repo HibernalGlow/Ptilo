@@ -151,6 +151,13 @@ private val SETTING_SEARCH_INDEX = listOf(
     SettingSearchEntry("AI 标签辅助识别规则", "24 条内置 AI 标签与自定义规则管理", "ai tag rules 识别 标签 过滤", PtiloSettingSection.AI_TRANSLATE, 4),
     SettingSearchEntry("就地隐藏已收藏与妨碍搜索过滤", "列表就地生效无需刷新", "bookmarked obstruction 就地 收藏 妨碍搜索", PtiloSettingSection.AI_TRANSLATE, 8),
     SettingSearchEntry(
+        "Rust 后端、严格模式与调用日志",
+        "关闭 Kotlin 回退的纯 Rust 严格模式开关、精简日志、异步落盘、脱敏参数与实时调用追踪",
+        "rust strict fallback log debug bridge 严格模式 回退 日志 桥接 调试 引擎",
+        PtiloSettingSection.NETWORK,
+        0
+    ),
+    SettingSearchEntry(
         "连接方式（ECH / QUIC）", "按请求切换 PiPixiv ECH、Shaft QUIC 或兼容直连",
         "pixiv pipixiv shaft ech quic http/3 传输 连接方式", PtiloSettingSection.NETWORK, 0
     ),

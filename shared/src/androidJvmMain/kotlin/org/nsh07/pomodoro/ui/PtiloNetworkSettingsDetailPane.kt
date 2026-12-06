@@ -56,13 +56,16 @@ internal fun NetworkSettingsDetailPane(
         PtiloDirectTestPane(settings = settings, bottomPadding = bottomPadding, onBack = { showDirectTest = false })
         return
     }
-    val jumpSections = remember {
-        listOf(
-            SettingJumpSection("连接方式与直连", 0, Res.drawable.bolt),
-            SettingJumpSection("直连、DoH 与超时", 3, Res.drawable.globe),
-            SettingJumpSection("图床镜像", 7, Res.drawable.grid_view),
-            SettingJumpSection("代理与网络诊断", 13, Res.drawable.query_stats)
-        )
+    val hasRustDebug = LocalPtiloRustDebugController.current != null
+    val jumpSections = remember(hasRustDebug) {
+        val offset = if (hasRustDebug) 2 else 0
+        buildList {
+            if (hasRustDebug) add(SettingJumpSection("Rust 后端与日志", 0, Res.drawable.query_stats))
+            add(SettingJumpSection("连接方式与直连", 0 + offset, Res.drawable.bolt))
+            add(SettingJumpSection("直连、DoH 与超时", 3 + offset, Res.drawable.globe))
+            add(SettingJumpSection("图床镜像", 7 + offset, Res.drawable.grid_view))
+            add(SettingJumpSection("代理与网络诊断", 13 + offset, Res.drawable.query_stats))
+        }
     }
     DetailPaneScaffold(
         title = s.catNetworkTitle,
@@ -72,6 +75,10 @@ internal fun NetworkSettingsDetailPane(
         sections = jumpSections,
         initialJumpItemIndex = initialJumpItemIndex
     ) {
+        if (hasRustDebug) {
+            item(key = "rust-debug-section") { PtiloRustDebugSection() }
+            item { Spacer(Modifier.height(14.dp)) }
+        }
         item(key = "pixiv-transports") { PtiloNetworkModeSettings(settings, onUpdateSettings) }
         item { Spacer(Modifier.height(14.dp)) }
         item {

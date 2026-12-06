@@ -108,7 +108,8 @@ fun main() {
             },
             org.nsh07.pomodoro.ui.LocalPtiloOAuthLauncher provides org.nsh07.pomodoro.ui.PtiloOAuthLoginLauncher { loginUrl, onCallback, onError ->
                 org.nsh07.pomodoro.ui.PtiloEmbeddedLoginBrowser.open(loginUrl, onCallback, onError)
-            }
+            },
+            org.nsh07.pomodoro.ui.LocalPtiloRustDebugController provides org.nsh07.pomodoro.di.PtiloEngineDebugController
         ) {
             PtiloTomatoTheme(
                 darkTheme = darkTheme,
