@@ -25,7 +25,7 @@ val ptiloCoreModule = module {
     single<org.ptilo.core.domain.ShaftCommunityGateway> {
         org.ptilo.infrastructure.network.shaft.ShaftCommunityAdapter(
             accountRepository = get(),
-            localStoreDir = java.io.File(System.getProperty("user.home"), ".ptilo/community")
+            localStoreDir = org.ptilo.core.domain.FreyaDesktopStorage.directory().resolve("community")
         )
     }
     single<org.ptilo.core.domain.FanboxGateway> { org.ptilo.infrastructure.network.shaft.ShaftFanboxAdapter() }
@@ -33,11 +33,11 @@ val ptiloCoreModule = module {
     single<org.ptilo.core.domain.NovelExportGateway> { org.ptilo.infrastructure.storage.DefaultNovelExportGateway(get()) }
     single<org.ptilo.core.domain.UgoiraClipEngine> { org.ptilo.infrastructure.storage.DefaultUgoiraClipEngine(get()) }
     single<org.ptilo.core.domain.SnapshotArchiveRepository> {
-        org.ptilo.infrastructure.storage.FileSnapshotArchiveRepository(java.io.File(System.getProperty("user.home"), ".ptilo/snapshots"))
+        org.ptilo.infrastructure.storage.FileSnapshotArchiveRepository(org.ptilo.core.domain.FreyaDesktopStorage.directory().resolve("snapshots"))
     }
     single<NetworkDiagnosticsGateway> { PixivDiagnosticsClient() }
     single<org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource> {
-        org.nsh07.pomodoro.ui.FileShaftRecommendationCacheSource(java.io.File(System.getProperty("user.home"), ".ptilo/shaft-feed-cache"))
+        org.nsh07.pomodoro.ui.FileShaftRecommendationCacheSource(org.ptilo.core.domain.FreyaDesktopStorage.directory().resolve("shaft-feed-cache"))
     }
     includes(ptiloSharedCoreModule(platformName = "desktop"))
 }

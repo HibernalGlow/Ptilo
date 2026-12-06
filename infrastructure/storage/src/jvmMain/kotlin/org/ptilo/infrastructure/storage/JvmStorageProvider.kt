@@ -8,11 +8,12 @@ import org.nsh07.pomodoro.data.ptilo.RoomPtiloStorageProvider
 import org.nsh07.pomodoro.data.ptilo.buildPtiloRoomDatabase
 import java.io.File
 import java.io.RandomAccessFile
+import org.ptilo.core.domain.FreyaDesktopStorage
 
 class JvmPtiloStorageProvider private constructor(
     private val database: PtiloRoomDatabase
 ) : PtiloStorageProvider by RoomPtiloStorageProvider(database), AutoCloseable {
-    constructor(directory: File? = null) : this(openDatabase(directory ?: File(System.getProperty("user.home"), ".ptilo")))
+    constructor(directory: File? = null) : this(openDatabase(directory ?: FreyaDesktopStorage.roomDirectory()))
 
     override fun close() = database.close()
 

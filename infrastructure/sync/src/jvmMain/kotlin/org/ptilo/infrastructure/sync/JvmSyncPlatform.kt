@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
  * Desktop 端同步凭据存储：保存于 ~/.ptilo/sync-credentials.properties 并强制设置 POSIX 0600 权限。
  */
 class DesktopSyncCredentialStore(
-    private val file: File = File(File(System.getProperty("user.home"), ".ptilo"), "sync-credentials.properties")
+    private val file: File = org.ptilo.core.domain.FreyaDesktopStorage.directory().resolve("sync-credentials.properties")
 ) : PtiloSyncCredentialStore {
 
     override fun load(): PtiloSyncCredentials {

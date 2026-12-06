@@ -242,7 +242,8 @@ mod tests {
 
     #[tokio::test]
     async fn dart_migrated_router_probe_novel_merge_and_path_planner_work() {
-        let svc = VendorPixivService::new();
+        let svc = VendorPixivService::with_db_path(std::path::Path::new(":memory:"))
+            .expect("open isolated test database");
 
         let r1 = svc
             .dispatch_json(
