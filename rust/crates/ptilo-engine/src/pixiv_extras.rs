@@ -85,6 +85,10 @@ pub async fn spotlight_articles(
     let raw: Value = resp.json().await.map_err(|e| PtiloError::Internal {
         message: format!("spotlight parse failed: {e}"),
     })?;
+    Ok(map_spotlight_articles(&raw, category))
+}
+
+pub(crate) fn map_spotlight_articles(raw: &Value, category: &str) -> Value {
     let items: Vec<Value> = raw
         .get("spotlight_articles")
         .and_then(Value::as_array)
@@ -104,10 +108,10 @@ pub async fn spotlight_articles(
                 .collect()
         })
         .unwrap_or_default();
-    Ok(json!({
+    json!({
         "items": items,
         "nextCursor": raw.get("next_url").and_then(Value::as_str),
-    }))
+    })
 }
 
 /// Posts an illustration comment via `/v1/illust/comment/add` with `ptilo-network` spam guard.

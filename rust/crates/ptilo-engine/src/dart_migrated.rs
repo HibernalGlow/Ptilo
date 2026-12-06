@@ -5,6 +5,11 @@ use std::io::Read;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use ptilo_contracts::PtiloError;
+use ptilo_domain::{
+    DanmakuFilterItem, DownloadTaskInput, LibraryFilterQuery, LibraryItemInput, RankingDimension,
+    TagBatchPlanInput, WidgetPlacementInput, filter_danmaku_items, filter_library_items,
+    pack_widget_slots, plan_tag_batch_actions, resolve_widget_board, summarize_download_queue,
+};
 use serde_json::{Value, json};
 use url::Url;
 
@@ -67,6 +72,132 @@ pub fn try_dispatch_migrated(method: &str, params: &Value) -> Result<Option<Valu
                 .replace("{page}", &page)
                 .replace("{ext}", &ext);
             json!({ "ok": true, "data": { "path": planned } })
+        }
+        "layout.pack_widget_slots" | "workspace.pack_widget_slots" => {
+            let items: Vec<WidgetPlacementInput> = serde_json::from_value(
+                params.get("items").cloned().unwrap_or_else(|| json!([])),
+            )
+            .map_err(|e| PtiloError::InvalidArgument {
+                message: format!("invalid widget items: {e}"),
+            })?;
+            let columns = params.get("columns").and_then(Value::as_u64).unwrap_or(4) as usize;
+            let packed = pack_widget_slots(&items, columns);
+            json!({ "ok": true, "data": packed })
+        }
+        "layout.resolve_widget_board" | "workspace.resolve_widget_board" => {
+            let saved: Vec<WidgetPlacementInput> = serde_json::from_value(
+                params.get("saved").cloned().unwrap_or_else(|| json!([])),
+            )
+            .map_err(|e| PtiloError::InvalidArgument {
+                message: format!("invalid saved placements: {e}"),
+            })?;
+            let defaults: Vec<WidgetPlacementInput> = serde_json::from_value(
+                params.get("defaults").cloned().unwrap_or_else(|| json!([])),
+            )
+            .map_err(|e| PtiloError::InvalidArgument {
+                message: format!("invalid default placements: {e}"),
+            })?;
+            let resolved = resolve_widget_board(&saved, &defaults);
+            json!({ "ok": true, "data": { "items": resolved } })
+        }
+        "downloads.summarize_queue" | "download.summarize_queue" => {
+            let tasks: Vec<DownloadTaskInput> = serde_json::from_value(
+                params.get("tasks").cloned().unwrap_or_else(|| json!([])),
+            )
+            .map_err(|e| PtiloError::InvalidArgument {
+                message: format!("invalid download tasks: {e}"),
+            })?;
+            let state_filter = params
+                .get("stateFilter")
+                .and_then(Value::as_str)
+                .unwrap_or("all");
+            let type_filter = params
+                .get("typeFilter")
+                .and_then(Value::as_str)
+                .unwrap_or("all");
+            let query = params.get("query").and_then(Value::as_str).unwrap_or("");
+            let summary = summarize_download_queue(&tasks, state_filter, type_filter, query);
+            json!({ "ok": true, "data": summary })
+        }
+        "library.filter_items" | "mirror.filter_library" => {
+            let items: Vec<LibraryItemInput> = serde_json::from_value(
+                params.get("items").cloned().unwrap_or_else(|| json!([])),
+            )
+            .map_err(|e| PtiloError::InvalidArgument {
+                message: format!("invalid library items: {e}"),
+            })?;
+            let filter: LibraryFilterQuery = serde_json::from_value(
+                params.get("filter").cloned().unwrap_or_else(|| params.clone()),
+            )
+            .map_err(|e| PtiloError::InvalidArgument {
+                message: format!("invalid library filter: {e}"),
+            })?;
+            let result = filter_library_items(&items, &filter);
+            json!({ "ok": true, "data": result })
+        }
+        "tags.plan_batch_actions" => {
+            let input: TagBatchPlanInput = serde_json::from_value(params.clone()).map_err(|e| {
+                PtiloError::InvalidArgument {
+                    message: format!("invalid tag batch input: {e}"),
+                }
+            })?;
+            let plan = plan_tag_batch_actions(&input);
+            json!({ "ok": true, "data": plan })
+        }
+        "ranking.dimensions" => {
+            let category = params
+                .get("category")
+                .and_then(Value::as_str)
+                .unwrap_or("all")
+                .to_ascii_lowercase();
+            let include_r18 = params
+                .get("includeR18")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let dims: Vec<RankingDimension> = match category.as_str() {
+                "illust" => RankingDimension::for_category(false, include_r18),
+                "manga" => RankingDimension::for_category(true, include_r18),
+                _ => RankingDimension::ALL
+                    .into_iter()
+                    .filter(|d| include_r18 || !d.is_r18())
+                    .collect(),
+            };
+            let items: Vec<Value> = dims
+                .into_iter()
+                .map(|d| {
+                    json!({
+                        "apiMode": d.api_mode(),
+                        "isR18": d.is_r18(),
+                        "isManga": d.is_manga(),
+                    })
+                })
+                .collect();
+            json!({ "ok": true, "data": { "dimensions": items, "count": items.len() } })
+        }
+        "danmaku.filter" => {
+            let items: Vec<DanmakuFilterItem> = serde_json::from_value(
+                params.get("items").cloned().unwrap_or_else(|| json!([])),
+            )
+            .map_err(|e| PtiloError::InvalidArgument {
+                message: format!("invalid danmaku items: {e}"),
+            })?;
+            let filter_spam = params
+                .get("filterSpam")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let filter_empty = params
+                .get("filterEmpty")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let classified = filter_danmaku_items(&items, filter_spam, filter_empty);
+            let visible_count = classified.iter().filter(|c| c.visible).count();
+            json!({
+                "ok": true,
+                "data": {
+                    "items": classified,
+                    "visibleCount": visible_count,
+                }
+            })
         }
         _ => return Ok(None),
     };
