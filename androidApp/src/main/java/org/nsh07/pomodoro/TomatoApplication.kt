@@ -32,6 +32,7 @@ import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
 import org.koin.core.logger.Level
 import org.nsh07.pomodoro.billing.initializePurchases
+import org.nsh07.pomodoro.di.AndroidPtiloRustRuntime
 import org.nsh07.pomodoro.di.androidModule
 import org.nsh07.pomodoro.di.dbModule
 import org.nsh07.pomodoro.di.servicesModule
@@ -46,7 +47,11 @@ class TomatoApplication : Application() {
 
         org.ptilo.core.domain.AndroidPlatformPaths.init(this)
         org.ptilo.infrastructure.network.PlatformDirectConnectBridge.init(this)
-        org.nsh07.pomodoro.migration.PtiloLegacyAutoMigrator.migrateIfNeeded(this)
+        if (BuildConfig.PTILO_RUST_STRICT_QA) {
+            AndroidPtiloRustRuntime.initialize(this)
+        } else {
+            org.nsh07.pomodoro.migration.PtiloLegacyAutoMigrator.migrateIfNeeded(this)
+        }
 
         initializePurchases(this)
 

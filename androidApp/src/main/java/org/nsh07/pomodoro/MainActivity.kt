@@ -75,6 +75,8 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(
+                org.nsh07.pomodoro.ui.LocalPtiloRustDebugController provides
+                    if (BuildConfig.PTILO_RUST_STRICT_QA) org.nsh07.pomodoro.di.PtiloEngineDebugController else null,
                 LocalIsPlus provides true,
                 LocalPtiloStrings provides ptiloStringsFor(appLanguage),
                 org.ptilo.infrastructure.mediaplayer.LocalPtiloVideoPlayerBackend provides org.ptilo.infrastructure.mediaplayer.MediampVideoPlayerBackend
