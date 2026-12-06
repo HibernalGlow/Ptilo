@@ -1,0 +1,31 @@
+[package]
+name = "ptilo-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Unified Single-Rust Ptilo backend engine shared by Venire (Flutter) and Ptilo (Compose Multiplatform)."
+
+[dependencies]
+pixiv-client = { path = "../../../upstream/pixiv-api", features = ["gfw-bypass"] }
+ptilo-contracts.workspace = true
+ptilo-core.workspace = true
+ptilo-domain.workspace = true
+ptilo-gesture.workspace = true
+ptilo-network.workspace = true
+ptilo-storage.workspace = true
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+gif = "0.14"
+hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+md-5 = "0.11"
+rand = "0.9"
+reqwest = { version = "0.13", default-features = false, features = ["json", "form", "rustls", "stream"] }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+thiserror.workspace = true
+tokio.workspace = true
+url = "2"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }

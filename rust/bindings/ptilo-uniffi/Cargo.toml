@@ -11,5 +11,6 @@ crate-type = ["rlib", "cdylib", "staticlib"]
 [dependencies]
 ptilo-contracts.workspace = true
 ptilo-core.workspace = true
+ptilo-engine.workspace = true
 ptilo-gesture.workspace = true
 serde_json.workspace = true

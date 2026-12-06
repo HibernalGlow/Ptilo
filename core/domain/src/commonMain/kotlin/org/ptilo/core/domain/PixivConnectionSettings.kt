@@ -3,7 +3,7 @@ package org.ptilo.core.domain
 import org.ptilo.core.domain.network.PixivNetworkPolicy
 
 data class PixivConnectionSettings(
-    val directConnect: Boolean = false, // Shaft @SerializedName("autoFuckChina")
+    val directConnect: Boolean = true, // Shaft @SerializedName("autoFuckChina")
     val useSecureDns: Boolean = true,
     val imageHostMode: ImageHostMode = ImageHostMode.PIXIV,
     val customImageHost: String = "",

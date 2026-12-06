@@ -1,0 +1,603 @@
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use ptilo_contracts::PtiloError;
+use ptilo_core::PtiloCoreFacade;
+use ptilo_domain::{CollectedWorkSummary, LocalRankingSecondaryFilter};
+use ptilo_gesture::{GestureStroke, built_in_templates};
+use ptilo_network::BooruEngineKind;
+use ptilo_storage::{
+    LocalCollectionPoolRow, ROOM_V14_BASELINE_SQL, SqliteKeepRepository, SqliteLocalPoolRepository,
+};
+use rusqlite::{Connection, params};
+use serde_json::{Value, json};
+
+use crate::local_extended::{self, EXTENDED_TABLES_SQL, StoredAccountTokens};
+
+const EXTRA_LOCAL_TABLES_SQL: &str = r#"
+CREATE TABLE IF NOT EXISTS ptilo_watch_later (
+    workId INTEGER NOT NULL,
+    workType TEXT NOT NULL DEFAULT 'illust',
+    title TEXT NOT NULL DEFAULT '',
+    authorName TEXT NOT NULL DEFAULT '',
+    coverUrl TEXT NOT NULL DEFAULT '',
+    addedAt INTEGER NOT NULL,
+    PRIMARY KEY(workId, workType)
+);
+CREATE TABLE IF NOT EXISTS ptilo_muted_tags (
+    tagName TEXT NOT NULL PRIMARY KEY,
+    createdAt INTEGER NOT NULL
+);
+"#;
+
+/// Self-owned Rust local engine backing SQLite persistence (Room v14 compatible),
+/// gesture recognition, secondary ranking filter, and Booru query planning.
+pub struct LocalEngine {
+    facade: PtiloCoreFacade,
+    conn: Mutex<Connection>,
+}
+
+impl Default for LocalEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LocalEngine {
+    pub fn new() -> Self {
+        let db_path = resolve_default_db_path();
+        Self::open(&db_path).unwrap_or_else(|_| {
+            let conn = Connection::open_in_memory().expect("open in-memory sqlite");
+            let _ = init_schema(&conn);
+            Self {
+                facade: PtiloCoreFacade::new(),
+                conn: Mutex::new(conn),
+            }
+        })
+    }
+
+    pub fn open(db_path: &Path) -> Result<Self, PtiloError> {
+        if let Some(parent) = db_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let conn = Connection::open(db_path).map_err(sql_err)?;
+        init_schema(&conn)?;
+        Ok(Self {
+            facade: PtiloCoreFacade::new(),
+            conn: Mutex::new(conn),
+        })
+    }
+
+    pub fn save_account_session(
+        &self,
+        user_id: u64,
+        user_name: &str,
+        user_account: &str,
+        access_token: &str,
+        refresh_token: &str,
+    ) -> Result<(), PtiloError> {
+        let conn = self.lock_conn()?;
+        local_extended::save_account(
+            &conn,
+            user_id,
+            user_name,
+            user_account,
+            access_token,
+            refresh_token,
+            now_ms(),
+        )
+    }
+
+    pub fn load_active_account(&self) -> Result<Option<StoredAccountTokens>, PtiloError> {
+        let conn = self.lock_conn()?;
+        local_extended::load_active_account(&conn)
+    }
+
+    pub fn switch_account(&self, user_id: u64) -> Result<Option<StoredAccountTokens>, PtiloError> {
+        let conn = self.lock_conn()?;
+        local_extended::switch_account_in_db(&conn, user_id)
+    }
+
+    pub fn load_sync_state(
+        &self,
+    ) -> Result<(Value, crate::cloud_and_oauth::SyncSecrets, String), PtiloError> {
+        let conn = self.lock_conn()?;
+        let cfg = local_extended::load_sync_config(&conn)?;
+        let secrets = local_extended::load_sync_secrets(&conn)?;
+        let snapshot = local_extended::build_cloud_sync_snapshot_json(&conn, now_ms())?;
+        Ok((cfg, secrets, snapshot))
+    }
+
+    pub fn update_sync_status(&self, mut cfg: Value, summary: &str) -> Result<i64, PtiloError> {
+        let ts = now_ms();
+        let conn = self.lock_conn()?;
+        let secrets = local_extended::load_sync_secrets(&conn)?;
+        if let Some(obj) = cfg.as_object_mut() {
+            obj.insert("lastTimestamp".into(), json!(ts));
+            obj.insert("lastSummary".into(), json!(summary));
+        }
+        local_extended::save_sync_config_and_secrets(&conn, &cfg, &secrets, ts)?;
+        Ok(ts)
+    }
+
+    pub fn upsert_pool_posts(
+        &self,
+        pool_id: &str,
+        posts: &[crate::booru_client::BooruPostItem],
+    ) -> Result<usize, PtiloError> {
+        let ts = now_ms();
+        let conn = self.lock_conn()?;
+        let repo = SqliteLocalPoolRepository::new(&conn);
+        for post in posts {
+            let row = crate::booru_client::post_to_storage_row(post, ts);
+            let tags: Vec<(String, String)> = post
+                .tags
+                .iter()
+                .map(|t| (t.clone(), "general".to_string()))
+                .collect();
+            repo.upsert_artwork_with_tags(pool_id, &row, &tags, ts)?;
+        }
+        Ok(posts.len())
+    }
+
+    /// Handles self-owned Rust methods. Returns `Ok(None)` if the method belongs
+    /// to remote Pixiv API or an unmigrated legacy domain.
+    pub fn try_dispatch(&self, method: &str, params: &Value) -> Result<Option<Value>, PtiloError> {
+        if let Some(merged) = crate::novel_merge_engine::try_dispatch_novel_merge(method, params)? {
+            return Ok(Some(merged));
+        }
+        if let Some(migrated) = crate::dart_migrated::try_dispatch_migrated(method, params)? {
+            return Ok(Some(migrated));
+        }
+        {
+            let conn = self.lock_conn()?;
+            let ts = now_ms();
+            if let Some(rm) = crate::reader_and_mute::try_dispatch_reader_and_mute(&conn, method, params, ts)? {
+                return Ok(Some(rm));
+            }
+            if let Some(ss) = crate::source_and_search::try_dispatch_source_and_search(&conn, method, params, ts)? {
+                return Ok(Some(ss));
+            }
+            if let Some(ext) = local_extended::try_dispatch_extended(&conn, method, params, ts)? {
+                return Ok(Some(ext));
+            }
+        }
+        let out = match method {
+            "system.ping" => json!({
+                "pong": "true",
+                "engine": "venire-single-rust",
+                "core": self.facade.ping(),
+            }),
+            "system.capabilities" => json!({
+                "protocolVersion": "1.1",
+                "backendEngine": "venire-single-rust",
+                "supportedMethods": [
+                    "system.ping", "system.capabilities", "system.resolve_pixiv_ip",
+                    "auth.status", "auth.login_refresh_token",
+                    "feed.home", "feed.new_illusts", "feed.following",
+                    "ranking.feed", "ranking.secondary_filter",
+                    "search.trending_tags", "search.illustrations",
+                    "illustration.detail", "illustration.related", "illustration.comments",
+                    "illustration.ugoira_metadata", "illustration.ugoira_to_gif",
+                    "bookmark.list", "bookmark.add", "bookmark.remove",
+                    "user.detail", "user.illustrations", "user.manga", "user.novels",
+                    "user.bookmarks", "user.follow", "user.unfollow",
+                    "novel.recommended", "novel.following", "novel.read",
+                    "media.fetch_image", "download.illust",
+                    "keep.list", "keep.add", "keep.remove", "keep.toggle", "keep.status",
+                    "watch_later.list", "watch_later.add", "watch_later.remove",
+                    "mute.list", "mute.tag.add", "mute.tag.remove",
+                    "mute.context.get", "mute.context.set", "mute.filter_works",
+                    "pool.list", "pool.create", "pool.delete", "pool.query", "pool.stats",
+                    "gesture.templates", "gesture.recognize",
+                    "booru.plan_query", "storage.inspect",
+                    "reader.wheel.step",
+                    "novel.merge.sort", "novel.merge",
+                    "search.history.list", "search.history.record", "search.history.remove",
+                    "search.history.clear", "search.history.pin_toggle",
+                    "search.visibility.get", "search.visibility.set", "search.visibility.resolve",
+                    "source.media.classify", "source.media.filter", "source.media.translate_query",
+                    "source_bookmark.list", "source_bookmark.add", "source_bookmark.remove",
+                    "source_bookmark.toggle", "source_bookmark.status",
+                    "source_bookmark.export", "source_bookmark.import"
+                ],
+                "mcpToolCount": 31,
+                "gestureTemplateCount": built_in_templates().len(),
+            }),
+            "keep.list" => {
+                let conn = self.lock_conn()?;
+                let items = SqliteKeepRepository::new(&conn).list()?;
+                envelope(json!({ "items": items }))
+            }
+            "keep.add" => {
+                let artwork_id = req_i64(params, "artworkId")?;
+                let conn = self.lock_conn()?;
+                SqliteKeepRepository::new(&conn).add(artwork_id, now_ms())?;
+                envelope(json!({ "artworkId": artwork_id, "kept": true }))
+            }
+            "keep.remove" => {
+                let artwork_id = req_i64(params, "artworkId")?;
+                let conn = self.lock_conn()?;
+                SqliteKeepRepository::new(&conn).remove(artwork_id)?;
+                envelope(json!({ "artworkId": artwork_id, "kept": false }))
+            }
+            "keep.toggle" => {
+                let artwork_id = req_i64(params, "artworkId")?;
+                let conn = self.lock_conn()?;
+                let kept = SqliteKeepRepository::new(&conn).toggle(artwork_id, now_ms())?;
+                envelope(json!({ "artworkId": artwork_id, "kept": kept }))
+            }
+            "keep.status" => {
+                let artwork_id = req_i64(params, "artworkId")?;
+                let conn = self.lock_conn()?;
+                let kept = SqliteKeepRepository::new(&conn).is_kept(artwork_id)?;
+                envelope(json!({ "artworkId": artwork_id, "kept": kept }))
+            }
+            "watch_later.list" => {
+                let conn = self.lock_conn()?;
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT workId, workType, title, authorName, coverUrl, addedAt \
+                         FROM ptilo_watch_later ORDER BY addedAt DESC;",
+                    )
+                    .map_err(sql_err)?;
+                let rows = stmt
+                    .query_map([], |r| {
+                        Ok(json!({
+                            "workId": r.get::<_, i64>(0)?,
+                            "workType": r.get::<_, String>(1)?,
+                            "title": r.get::<_, String>(2)?,
+                            "authorName": r.get::<_, String>(3)?,
+                            "coverUrl": r.get::<_, String>(4)?,
+                            "addedAt": r.get::<_, i64>(5)?,
+                        }))
+                    })
+                    .map_err(sql_err)?;
+                let mut items = Vec::new();
+                for row in rows {
+                    items.push(row.map_err(sql_err)?);
+                }
+                envelope(Value::Array(items))
+            }
+            "watch_later.add" => {
+                let work_id = req_i64(params, "workId")?;
+                let work_type = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
+                let title = params.get("title").and_then(Value::as_str).unwrap_or("");
+                let author = params.get("authorName").and_then(Value::as_str).unwrap_or("");
+                let cover = params.get("coverUrl").and_then(Value::as_str).unwrap_or("");
+                let conn = self.lock_conn()?;
+                conn.execute(
+                    "INSERT OR REPLACE INTO ptilo_watch_later \
+                     (workId, workType, title, authorName, coverUrl, addedAt) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6);",
+                    params![work_id, work_type, title, author, cover, now_ms()],
+                )
+                .map_err(sql_err)?;
+                envelope(json!({ "status": "added", "workId": work_id }))
+            }
+            "watch_later.remove" => {
+                let work_id = req_i64(params, "workId")?;
+                let work_type = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
+                let conn = self.lock_conn()?;
+                conn.execute(
+                    "DELETE FROM ptilo_watch_later WHERE workId = ?1 AND workType = ?2;",
+                    params![work_id, work_type],
+                )
+                .map_err(sql_err)?;
+                envelope(json!({ "status": "removed", "workId": work_id }))
+            }
+            "mute.list" => {
+                let conn = self.lock_conn()?;
+                let mut stmt = conn
+                    .prepare("SELECT tagName FROM ptilo_muted_tags ORDER BY createdAt DESC;")
+                    .map_err(sql_err)?;
+                let rows = stmt
+                    .query_map([], |r| Ok(json!({ "tagName": r.get::<_, String>(0)? })))
+                    .map_err(sql_err)?;
+                let mut tags = Vec::new();
+                for row in rows {
+                    tags.push(row.map_err(sql_err)?);
+                }
+                let mut u_stmt = conn
+                    .prepare("SELECT userId, userName FROM ptilo_muted_users ORDER BY createdAt DESC;")
+                    .map_err(sql_err)?;
+                let users: Vec<Value> = u_stmt
+                    .query_map([], |r| {
+                        Ok(json!({ "userId": r.get::<_, i64>(0)?, "userName": r.get::<_, String>(1)? }))
+                    })
+                    .map_err(sql_err)?
+                    .filter_map(Result::ok)
+                    .collect();
+                let mut w_stmt = conn
+                    .prepare("SELECT workId, workType, title FROM ptilo_muted_works ORDER BY createdAt DESC;")
+                    .map_err(sql_err)?;
+                let works: Vec<Value> = w_stmt
+                    .query_map([], |r| {
+                        Ok(json!({ "workId": r.get::<_, i64>(0)?, "workType": r.get::<_, String>(1)?, "title": r.get::<_, String>(2)? }))
+                    })
+                    .map_err(sql_err)?
+                    .filter_map(Result::ok)
+                    .collect();
+                json!({
+                    "tags": { "data": tags },
+                    "users": { "data": users },
+                    "works": { "data": works },
+                })
+            }
+            "mute.tag.add" => {
+                let tag = params
+                    .get("tag")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| PtiloError::InvalidArgument {
+                        message: "missing tag".into(),
+                    })?;
+                let conn = self.lock_conn()?;
+                conn.execute(
+                    "INSERT OR REPLACE INTO ptilo_muted_tags (tagName, createdAt) VALUES (?1, ?2);",
+                    params![tag, now_ms()],
+                )
+                .map_err(sql_err)?;
+                json!({ "ok": true })
+            }
+            "mute.tag.remove" => {
+                let tag = params
+                    .get("tag")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .unwrap_or("");
+                let conn = self.lock_conn()?;
+                conn.execute("DELETE FROM ptilo_muted_tags WHERE tagName = ?1;", params![tag])
+                    .map_err(sql_err)?;
+                json!({ "ok": true })
+            }
+            "pool.list" => {
+                let source_filter = params.get("sourceId").and_then(Value::as_str);
+                let conn = self.lock_conn()?;
+                let repo = SqliteLocalPoolRepository::new(&conn);
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT poolId, name, sourceId, seedQuery, maxRating, maxPagesPerRun, \
+                                maxArtworks, status FROM local_collection_pools ORDER BY updatedAt DESC;",
+                    )
+                    .map_err(sql_err)?;
+                let rows = stmt
+                    .query_map([], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                            r.get::<_, String>(3)?,
+                            r.get::<_, String>(4)?,
+                            r.get::<_, i32>(5)?,
+                            r.get::<_, i32>(6)?,
+                            r.get::<_, String>(7)?,
+                        ))
+                    })
+                    .map_err(sql_err)?;
+                let mut pools = Vec::new();
+                for row in rows {
+                    let (pid, name, sid, seed, rating, pages, max_art, status) = row.map_err(sql_err)?;
+                    if let Some(f) = source_filter
+                        && sid != f
+                    {
+                        continue;
+                    }
+                    let count = repo.count_pool_artworks(&pid).unwrap_or(0);
+                    pools.push(json!({
+                        "poolId": pid,
+                        "name": name,
+                        "sourceId": sid,
+                        "seedQuery": seed,
+                        "maxRating": rating,
+                        "maxPagesPerRun": pages,
+                        "maxArtworks": max_art,
+                        "status": status,
+                        "artworkCount": count,
+                    }));
+                }
+                envelope(Value::Array(pools))
+            }
+            "pool.create" => {
+                let source_id = params.get("sourceId").and_then(Value::as_str).unwrap_or("danbooru");
+                let seed_query = params.get("seedQuery").and_then(Value::as_str).unwrap_or("");
+                let name = params.get("name").and_then(Value::as_str).unwrap_or(seed_query);
+                let ts = now_ms();
+                let pool_id = params
+                    .get("poolId")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned)
+                    .unwrap_or_else(|| format!("pool_{source_id}_{ts}"));
+                let row = LocalCollectionPoolRow {
+                    pool_id: pool_id.clone(),
+                    name: name.to_string(),
+                    source_id: source_id.to_string(),
+                    seed_query: seed_query.to_string(),
+                    max_rating: "sensitive".into(),
+                    max_pages_per_run: params.get("maxPagesPerRun").and_then(Value::as_i64).unwrap_or(20) as i32,
+                    max_artworks: params.get("maxArtworks").and_then(Value::as_i64).unwrap_or(5000) as i32,
+                    auto_interval_minutes: 60,
+                    enabled: true,
+                    status: "IDLE".into(),
+                    created_at: ts,
+                    updated_at: ts,
+                };
+                let conn = self.lock_conn()?;
+                SqliteLocalPoolRepository::new(&conn).upsert_pool(&row)?;
+                json!({
+                    "poolId": row.pool_id,
+                    "name": row.name,
+                    "sourceId": row.source_id,
+                    "seedQuery": row.seed_query,
+                    "status": row.status,
+                    "maxPagesPerRun": row.max_pages_per_run,
+                    "maxArtworks": row.max_artworks,
+                    "artworkCount": 0,
+                })
+            }
+            "pool.delete" => {
+                let pool_id = params.get("poolId").and_then(Value::as_str).unwrap_or("");
+                let conn = self.lock_conn()?;
+                let affected = conn
+                    .execute("DELETE FROM local_collection_pools WHERE poolId = ?1;", params![pool_id])
+                    .map_err(sql_err)?;
+                json!({ "poolId": pool_id, "deleted": (affected > 0).to_string() })
+            }
+            "pool.query" => {
+                let pool_id = params.get("poolId").and_then(Value::as_str).unwrap_or("");
+                let raw_q = params.get("query").and_then(Value::as_str).unwrap_or("");
+                let mut include = Vec::new();
+                let mut exclude = Vec::new();
+                for token in raw_q.split_whitespace() {
+                    if let Some(exc) = token.strip_prefix('-') {
+                        if !exc.is_empty() { exclude.push(exc.to_string()); }
+                    } else {
+                        include.push(token.to_string());
+                    }
+                }
+                let conn = self.lock_conn()?;
+                let ids = SqliteLocalPoolRepository::new(&conn)
+                    .query_pool_native_ids(pool_id, &include, &exclude)?;
+                json!({ "poolId": pool_id, "nativeIds": ids, "count": ids.len() })
+            }
+            "pool.stats" => {
+                let pool_id = params.get("poolId").and_then(Value::as_str).unwrap_or("");
+                let conn = self.lock_conn()?;
+                let count = SqliteLocalPoolRepository::new(&conn).count_pool_artworks(pool_id)?;
+                json!({ "poolId": pool_id, "artworkCount": count })
+            }
+            "gesture.templates" => {
+                let list: Vec<Value> = built_in_templates()
+                    .into_iter()
+                    .map(|t| {
+                        json!({
+                            "id": t.id,
+                            "displayName": t.display_name,
+                            "symbol": t.symbol,
+                            "isBuiltIn": t.is_built_in,
+                        })
+                    })
+                    .collect();
+                Value::Array(list)
+            }
+            "gesture.recognize" => {
+                let stroke: GestureStroke = serde_json::from_value(json!({
+                    "points": params.get("points").cloned().unwrap_or_else(|| json!([]))
+                }))
+                .map_err(|e| PtiloError::InvalidArgument { message: e.to_string() })?;
+                let scopes: Vec<String> = params
+                    .get("activeScopes")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_else(|| vec!["global".to_string()]);
+                let res = self.facade.recognize_gesture(&stroke, &scopes)?;
+                serde_json::to_value(res).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+            }
+            "ranking.secondary_filter" => {
+                let works: Vec<CollectedWorkSummary> = serde_json::from_value(
+                    params.get("works").cloned().unwrap_or_else(|| json!([])),
+                )
+                .map_err(|e| PtiloError::InvalidArgument { message: e.to_string() })?;
+                let filter: LocalRankingSecondaryFilter = serde_json::from_value(
+                    params.get("filter").cloned().unwrap_or_else(|| json!({})),
+                )
+                .map_err(|e| PtiloError::InvalidArgument { message: e.to_string() })?;
+                let ai_assist = params.get("aiTagAssist").and_then(Value::as_bool).unwrap_or(true);
+                let out = self.facade.filter_secondary_ranking(&works, &filter, ai_assist);
+                serde_json::to_value(out).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+            }
+            "booru.plan_query" => {
+                let engine = params.get("engine").and_then(Value::as_str).unwrap_or("danbooru");
+                let kind = match engine.to_ascii_lowercase().as_str() {
+                    "danbooru" => BooruEngineKind::Danbooru,
+                    "moebooru" => BooruEngineKind::Moebooru,
+                    "gelbooru" => BooruEngineKind::Gelbooru,
+                    other => {
+                        return Err(PtiloError::InvalidArgument {
+                            message: format!("unsupported booru engine: {other}"),
+                        });
+                    }
+                };
+                let tags: Vec<String> = params
+                    .get("tags")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let plan = self.facade.plan_booru_search(kind, &tags)?;
+                serde_json::to_value(plan).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+            }
+            "storage.inspect" => {
+                let path = params.get("dbPath").and_then(Value::as_str).unwrap_or("");
+                let snap = self.facade.inspect_sqlite_database(Path::new(path))?;
+                serde_json::to_value(snap).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(out))
+    }
+
+    fn lock_conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>, PtiloError> {
+        self.conn.lock().map_err(|_| PtiloError::Internal {
+            message: "sqlite connection lock poisoned".into(),
+        })
+    }
+}
+
+fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
+    conn.execute_batch(ROOM_V14_BASELINE_SQL).map_err(sql_err)?;
+    conn.execute_batch(EXTRA_LOCAL_TABLES_SQL).map_err(sql_err)?;
+    conn.execute_batch(EXTENDED_TABLES_SQL).map_err(sql_err)?;
+    conn.execute_batch(crate::source_and_search::SOURCE_AND_SEARCH_TABLES_SQL)
+        .map_err(sql_err)?;
+    Ok(())
+}
+
+fn resolve_default_db_path() -> PathBuf {
+    if let Ok(env_path) = std::env::var("PTILO_RUST_DB_PATH")
+        && !env_path.trim().is_empty()
+    {
+        return PathBuf::from(env_path);
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join(".ptilo").join("ptilo_rust.db");
+    }
+    std::env::temp_dir().join("ptilo_rust.db")
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn req_i64(params: &Value, key: &str) -> Result<i64, PtiloError> {
+    params
+        .get(key)
+        .and_then(Value::as_i64)
+        .ok_or_else(|| PtiloError::InvalidArgument {
+            message: format!("missing required integer parameter: {key}"),
+        })
+}
+
+fn envelope(data: Value) -> Value {
+    json!({ "ok": true, "data": data })
+}
+
+fn sql_err(err: rusqlite::Error) -> PtiloError {
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
+}
