@@ -17,6 +17,12 @@ pub fn init_ptilo_frb() {
     flutter_rust_bridge::setup_default_user_utils();
 }
 
+/// FRB schedules this normal (non-sync) binding on a worker thread. The
+/// engine owns its Tokio runtime and the same dispatch contract used by CMP.
+pub fn ptilo_frb_dispatch_json(method: String, params_json: String) -> String {
+    ptilo_engine::ffi::dispatch_json_string(&method, &params_json)
+}
+
 #[flutter_rust_bridge::frb(sync)]
 pub fn ptilo_frb_ping() -> String {
     facade().ping().to_string()

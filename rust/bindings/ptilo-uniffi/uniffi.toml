@@ -1,0 +1,4 @@
+package_name = "org.ptilo.bindings.rust"
+cdylib_name = "ptilo_uniffi"
+kotlin_multiplatform = true
+kotlin_targets = ["android", "jvm"]

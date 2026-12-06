@@ -13,6 +13,7 @@ flutter_rust_bridge = "=2.12.0"
 ptilo-contracts.workspace = true
 ptilo-core.workspace = true
 ptilo-domain.workspace = true
+ptilo-engine.workspace = true
 ptilo-gesture.workspace = true
 ptilo-network.workspace = true
 serde_json.workspace = true

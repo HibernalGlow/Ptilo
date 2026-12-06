@@ -7,6 +7,10 @@ use ptilo_contracts::PtiloError;
 use ptilo_core::PtiloCoreFacade;
 use ptilo_gesture::GestureStroke;
 
+// Link the generated FRB exports into the canonical native library so both
+// host bindings share one engine, including the same SQLite writer.
+pub use ptilo_frb as flutter_bindings;
+
 pub use ptilo_engine::ffi::{
     dispatch_json_string, ptilo_vendor_pixiv_dispatch_json, ptilo_vendor_pixiv_free_string,
 };
@@ -157,6 +161,21 @@ pub unsafe extern "system" fn Java_org_ptilo_core_application_rust_PtiloNativeBr
     out_arr
 }
 
+#[cfg(target_os = "android")]
+mod android_tls;
+
+uniffi::setup_scaffolding!();
+
+#[uniffi::export]
+pub fn open_android_database(db_path: String) -> Option<String> {
+    ptilo_engine::ffi::initialize_service_at(Path::new(&db_path)).err()
+}
+
+#[uniffi::export]
+pub fn dispatch(method: String, params_json: String) -> String {
+    ptilo_engine::ffi::dispatch_cmp_json_string(&method, &params_json)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,11 +185,30 @@ mod tests {
         assert_eq!(ptilo_uniffi_ping(), "ptilo-core:m4:ready");
         let ping = ptilo_uniffi_dispatch_json("system.ping".into(), "{}".into()).expect("ping");
         assert!(ping.contains("venire-single-rust"));
+        assert!(!ping.contains("_accountRevision"));
+        let cmp_ping = dispatch("system.ping".into(), "{}".into());
+        let payload: serde_json::Value = serde_json::from_str(&cmp_ping).expect("CMP ping JSON");
+        assert_eq!(payload["engine"], "venire-single-rust");
+        assert!(payload["_accountRevision"].is_u64());
         let route = ptilo_uniffi_dispatch_json(
             "search.parse_smart_route".into(),
             r#"{"input":"https://www.pixiv.net/artworks/42"}"#.into(),
         )
         .expect("route");
         assert!(route.contains(r#""kind":"artwork""#));
+
+        let packed = ptilo_uniffi_dispatch_json(
+            "layout.pack_widget_slots".into(),
+            r#"{"columns":4,"items":[{"id":"me_library","cols":2,"rows":2,"visible":true}]}"#.into(),
+        )
+        .expect("pack");
+        assert!(packed.contains(r#""totalRows":2"#));
+
+        let stats = ptilo_uniffi_dispatch_json(
+            "stats.compute_overview".into(),
+            r#"{"range":"30d","keptCount":4}"#.into(),
+        )
+        .expect("stats");
+        assert!(stats.contains(r#""keptCount":4"#));
     }
 }
