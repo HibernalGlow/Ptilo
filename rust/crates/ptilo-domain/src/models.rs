@@ -40,7 +40,7 @@ pub struct ProviderCapabilities {
     pub supports_notes_overlay: ProviderSupport,
 }
 
-/// 12-dimension ranking catalog aligned with `upstream/pixiv-shaft`.
+/// 19-dimension ranking catalog aligned with CMP `PtiloDiscoverPage.kt` (14 illust + 5 manga).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RankingDimension {
@@ -56,10 +56,17 @@ pub enum RankingDimension {
     DayMaleR18,
     DayFemaleR18,
     WeekR18,
+    DayR18Ai,
+    WeekR18g,
+    DayManga,
+    WeekManga,
+    MonthManga,
+    WeekRookieManga,
+    DayR18Manga,
 }
 
 impl RankingDimension {
-    pub const ALL: [RankingDimension; 12] = [
+    pub const ALL: [RankingDimension; 19] = [
         Self::Day,
         Self::Week,
         Self::Month,
@@ -72,6 +79,13 @@ impl RankingDimension {
         Self::DayMaleR18,
         Self::DayFemaleR18,
         Self::WeekR18,
+        Self::DayR18Ai,
+        Self::WeekR18g,
+        Self::DayManga,
+        Self::WeekManga,
+        Self::MonthManga,
+        Self::WeekRookieManga,
+        Self::DayR18Manga,
     ];
 
     pub const fn api_mode(self) -> &'static str {
@@ -88,14 +102,50 @@ impl RankingDimension {
             Self::DayMaleR18 => "day_male_r18",
             Self::DayFemaleR18 => "day_female_r18",
             Self::WeekR18 => "week_r18",
+            Self::DayR18Ai => "day_r18_ai",
+            Self::WeekR18g => "week_r18g",
+            Self::DayManga => "day_manga",
+            Self::WeekManga => "week_manga",
+            Self::MonthManga => "month_manga",
+            Self::WeekRookieManga => "week_rookie_manga",
+            Self::DayR18Manga => "day_r18_manga",
         }
     }
 
     pub const fn is_r18(self) -> bool {
         matches!(
             self,
-            Self::DayR18 | Self::DayMaleR18 | Self::DayFemaleR18 | Self::WeekR18
+            Self::DayR18
+                | Self::DayMaleR18
+                | Self::DayFemaleR18
+                | Self::WeekR18
+                | Self::DayR18Ai
+                | Self::WeekR18g
+                | Self::DayR18Manga
         )
+    }
+
+    pub const fn is_manga(self) -> bool {
+        matches!(
+            self,
+            Self::DayManga
+                | Self::WeekManga
+                | Self::MonthManga
+                | Self::WeekRookieManga
+                | Self::DayR18Manga
+        )
+    }
+
+    pub fn for_category(manga: bool, include_r18: bool) -> Vec<RankingDimension> {
+        Self::ALL
+            .into_iter()
+            .filter(|d| d.is_manga() == manga && (include_r18 || !d.is_r18()))
+            .collect()
+    }
+
+    pub fn from_api_mode(mode: &str) -> Option<Self> {
+        let normalized = mode.trim().to_ascii_lowercase();
+        Self::ALL.into_iter().find(|d| d.api_mode() == normalized)
     }
 }
 
