@@ -1,0 +1,15 @@
+[package]
+name = "ptilo-uniffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "ptilo_uniffi"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[dependencies]
+ptilo-contracts.workspace = true
+ptilo-core.workspace = true
+ptilo-gesture.workspace = true
+serde_json.workspace = true
