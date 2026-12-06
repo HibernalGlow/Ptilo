@@ -32,8 +32,8 @@ open class JvmPlatformFileSystem(
     override fun defaultDownloadsDir(): String = File(resolveUserDownloadsDir(), "PtiloDownloads").absolutePath
     override fun defaultNovelsDir(): String = File(resolveUserDownloadsDir(), "PtiloNovels").absolutePath
     override fun defaultUgoiraDir(illustId: Long): String = File(resolveUserDownloadsDir(), "PtiloUgoira/$illustId").absolutePath
-    override fun defaultPluginsDir(): String = File(userHome, ".ptilo/plugins").absolutePath
-    override fun defaultConfigDir(): String = File(userHome, ".ptilo").absolutePath
+    override fun defaultPluginsDir(): String = FreyaDesktopStorage.directory(userHome).resolve("plugins").absolutePath
+    override fun defaultConfigDir(): String = FreyaDesktopStorage.directory(userHome).absolutePath
 
     override fun ensureDirectory(path: String): String {
         val dir = File(path)

@@ -7,8 +7,11 @@ use tokio::runtime::Runtime;
 
 use crate::VendorPixivService;
 
+#[path = "freya_desktop_storage.rs"]
+mod freya_desktop_storage;
+
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
-static SERVICE: OnceLock<VendorPixivService> = OnceLock::new();
+static SERVICE: OnceLock<Result<VendorPixivService, String>> = OnceLock::new();
 
 fn runtime() -> &'static Runtime {
     RUNTIME.get_or_init(|| {
@@ -20,8 +23,14 @@ fn runtime() -> &'static Runtime {
     })
 }
 
-fn service() -> &'static VendorPixivService {
-    SERVICE.get_or_init(VendorPixivService::new)
+fn service() -> Result<&'static VendorPixivService, &'static str> {
+    SERVICE
+        .get_or_init(|| match freya_desktop_storage::active_rust_path()? {
+            Some(db) => VendorPixivService::with_db_path(&db).map_err(|err| err.to_string()),
+            None => Ok(VendorPixivService::new()),
+        })
+        .as_ref()
+        .map_err(String::as_str)
 }
 
 /// Shared synchronous JSON-RPC dispatch entrypoint used by both Flutter (`dart:ffi`)
@@ -42,7 +51,15 @@ pub fn dispatch_json_string(method: &str, params_raw: &str) -> String {
         }
     };
 
-    let result = runtime().block_on(service().dispatch_json(method, &params));
+    let service = match service() {
+        Ok(service) => service,
+        Err(message) => return json!({
+            "ok": false,
+            "error": { "code": "FREYA_STORAGE_UNAVAILABLE", "message": message, "retryable": false }
+        })
+        .to_string(),
+    };
+    let result = runtime().block_on(service.dispatch_json(method, &params));
     let payload = match result {
         Ok(val) => val,
         Err(err) => json!({
