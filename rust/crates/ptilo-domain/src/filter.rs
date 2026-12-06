@@ -230,3 +230,195 @@ fn is_valid_iso_day(day: &str) -> bool {
         && bytes[5..7].iter().all(u8::is_ascii_digit)
         && bytes[8..10].iter().all(u8::is_ascii_digit)
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagBatchPlanInput {
+    #[serde(default)]
+    pub selected_tags: Vec<String>,
+    #[serde(default)]
+    pub favorite_tags: Vec<String>,
+    #[serde(default)]
+    pub muted_tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagBatchPlan {
+    pub normalized_tags: Vec<String>,
+    pub to_favorite: Vec<String>,
+    pub to_unfavorite: Vec<String>,
+    pub to_mute: Vec<String>,
+    pub to_unmute: Vec<String>,
+    pub copy_text: String,
+    pub search_query: String,
+    pub pixiv_urls: Vec<String>,
+}
+
+pub fn normalize_tag_name(raw: &str) -> String {
+    raw.trim().trim_start_matches('#').trim().to_string()
+}
+
+/// Pure-Rust batch tag planner (1:1 aligned with CMP `PtiloTagBatchActions.kt`):
+/// - Deduplicates selected tags case-insensitively while preserving first-seen casing;
+/// - Filters out already-favorited / already-muted items for batch actions;
+/// - Joins copied tags with `\n` and search queries with spaces.
+pub fn plan_tag_batch_actions(input: &TagBatchPlanInput) -> TagBatchPlan {
+    let fav_keys: std::collections::HashSet<String> = input
+        .favorite_tags
+        .iter()
+        .map(|t| normalize_tag_name(t).to_lowercase())
+        .filter(|k| !k.is_empty())
+        .collect();
+    let muted_keys: std::collections::HashSet<String> = input
+        .muted_tags
+        .iter()
+        .map(|t| normalize_tag_name(t).to_lowercase())
+        .filter(|k| !k.is_empty())
+        .collect();
+
+    let mut seen = std::collections::HashSet::new();
+    let mut normalized_tags = Vec::new();
+    let mut to_favorite = Vec::new();
+    let mut to_unfavorite = Vec::new();
+    let mut to_mute = Vec::new();
+    let mut to_unmute = Vec::new();
+    let mut pixiv_urls = Vec::new();
+
+    for raw in &input.selected_tags {
+        let clean = normalize_tag_name(raw);
+        if clean.is_empty() {
+            continue;
+        }
+        let key = clean.to_lowercase();
+        if !seen.insert(key.clone()) {
+            continue;
+        }
+        if fav_keys.contains(&key) {
+            to_unfavorite.push(clean.clone());
+        } else {
+            to_favorite.push(clean.clone());
+        }
+        if muted_keys.contains(&key) {
+            to_unmute.push(clean.clone());
+        } else {
+            to_mute.push(clean.clone());
+        }
+        pixiv_urls.push(format!("https://www.pixiv.net/tags/{clean}"));
+        normalized_tags.push(clean);
+    }
+
+    let copy_text = normalized_tags.join("\n");
+    let search_query = normalized_tags.join(" ");
+
+    TagBatchPlan {
+        normalized_tags,
+        to_favorite,
+        to_unfavorite,
+        to_mute,
+        to_unmute,
+        copy_text,
+        search_query,
+        pixiv_urls,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DanmakuFilterItem {
+    pub text: String,
+    #[serde(default)]
+    pub source: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DanmakuClassifiedItem {
+    pub text: String,
+    pub source: String,
+    pub is_spam: bool,
+    pub is_empty: bool,
+    pub visible: bool,
+}
+
+/// Classifies non-text / symbol-only / repeated-char / promotional spam danmaku comments
+/// (aligned with Ptilo `PtiloDanmakuFeaturesTest`).
+pub fn is_danmaku_spam(text: &str) -> bool {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let has_meaningful_letter = trimmed.chars().any(|c| {
+        c.is_alphabetic()
+            || ('\u{4E00}'..='\u{9FFF}').contains(&c)
+            || ('\u{3040}'..='\u{30FF}').contains(&c)
+            || ('\u{AC00}'..='\u{D7AF}').contains(&c)
+    });
+    if !has_meaningful_letter {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("http://") || lower.contains("https://") || lower.contains("www.") {
+        return true;
+    }
+    let mut prev: Option<char> = None;
+    let mut run = 0usize;
+    for ch in trimmed.chars() {
+        if Some(ch) == prev {
+            run += 1;
+            if run >= 6 {
+                return true;
+            }
+        } else {
+            prev = Some(ch);
+            run = 1;
+        }
+    }
+    false
+}
+
+/// Filters danmaku items with independent `filter_spam` and `filter_empty` toggles.
+pub fn filter_danmaku_items(
+    items: &[DanmakuFilterItem],
+    filter_spam: bool,
+    filter_empty: bool,
+) -> Vec<DanmakuClassifiedItem> {
+    items
+        .iter()
+        .map(|item| {
+            let is_empty = item.text.trim().is_empty();
+            let is_spam = !is_empty && is_danmaku_spam(&item.text);
+            let visible = (!filter_empty || !is_empty) && (!filter_spam || !is_spam);
+            DanmakuClassifiedItem {
+                text: item.text.clone(),
+                source: item.source.clone(),
+                is_spam,
+                is_empty,
+                visible,
+            }
+        })
+        .collect()
+}
+
+/// Deduplicates paged canonical keys and prevents cursor loops (`next_cursor == prev_cursor`).
+pub fn resolve_paged_dedup(
+    existing_keys: &[String],
+    incoming_keys: &[String],
+    prev_cursor: Option<&str>,
+    next_cursor: Option<&str>,
+) -> (Vec<String>, Option<String>) {
+    let mut seen: std::collections::HashSet<&str> =
+        existing_keys.iter().map(String::as_str).collect();
+    let mut fresh = Vec::new();
+    for k in incoming_keys {
+        if seen.insert(k.as_str()) {
+            fresh.push(k.clone());
+        }
+    }
+    let resolved_cursor = match (prev_cursor, next_cursor) {
+        (Some(prev), Some(next)) if !prev.is_empty() && prev == next => None,
+        (_, Some(next)) if !next.trim().is_empty() => Some(next.to_string()),
+        _ => None,
+    };
+    (fresh, resolved_cursor)
+}
