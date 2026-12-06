@@ -135,7 +135,11 @@ internal object VisualAuditViewports {
 }
 
 internal object VisualAuditPaths {
-    private val rootDir: File = File("/Users/glow/Base/Code/Freya/Ptilo/build/ui-review/screenshots")
+    private val rootDir: File = File(
+        System.getProperty("ptilo.visualAudit.outDir")
+            ?.takeIf { it.isNotBlank() }
+            ?: "/Users/glow/Base/Code/Freya/Ptilo/build/ui-review/screenshots"
+    )
 
     fun outputFile(platformFolder: String, screenId: String): File {
         val dir = File(rootDir, platformFolder)

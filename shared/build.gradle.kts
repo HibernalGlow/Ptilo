@@ -38,6 +38,9 @@ tasks.withType(Test::class) {
     systemProperty("room.schemaDir", "$projectDir/schemas")
     // Compose desktop UI tests run headless in CI (Skiko software surface).
     systemProperty("java.awt.headless", "true")
+    System.getProperty("ptilo.visualAudit.outDir")?.takeIf { it.isNotBlank() }?.let {
+        systemProperty("ptilo.visualAudit.outDir", it)
+    }
     testLogging {
         exceptionFormat = TestExceptionFormat.FULL
         events = setOf(TestLogEvent.PASSED, TestLogEvent.SKIPPED, TestLogEvent.FAILED)

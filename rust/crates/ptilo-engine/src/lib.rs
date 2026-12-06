@@ -1,17 +1,22 @@
+pub mod bookmark_mirror;
 pub mod booru_client;
+pub mod booru_download_and_diag;
 pub mod cloud_and_oauth;
 pub mod dart_migrated;
+pub mod discovery_and_tags;
 pub mod ffi;
 pub mod local_extended;
 pub mod local_store;
 pub mod mapper;
 pub mod network_diag;
 pub mod novel_merge_engine;
+pub mod parity_and_domain;
 pub mod pixiv_extras;
 pub mod reader_and_mute;
 pub mod service;
 pub mod source_and_search;
 pub mod ugoira;
+pub mod workspace_and_query;
 
 pub use local_store::LocalEngine;
 pub use service::VendorPixivService;
@@ -302,6 +307,19 @@ mod tests {
         assert_eq!(doh_ips, vec!["104.18.10.118", "210.140.139.155"]);
         assert!(network_diag::validate_proxy_url("socks5://127.0.0.1:7890"));
         assert!(!network_diag::validate_proxy_url("ftp://127.0.0.1:21"));
+
+        let diag = svc.dispatch_json("system.diagnostics", &json!({})).await.expect("diag");
+        assert_eq!(diag["data"]["kotlinFallbackRequired"], false);
+        let tools = svc.dispatch_json("mcp.list_tools", &json!({})).await.expect("mcp");
+        assert_eq!(tools.as_array().expect("tools").len(), 31);
+        let compiled = svc.dispatch_json("ranking.secondary_filter_compile", &json!({ "keyword": "ptilopsis", "aiMode": "hide_ai" })).await.expect("compile");
+        assert_eq!(compiled["activeCount"], 2);
+        let pq = svc.dispatch_json("pool.compile_query", &json!({ "query": "ptilopsis -nsfw (a|b) score>=50" })).await.expect("pq");
+        assert_eq!(pq["data"]["minScore"], 50);
+        let ranked = svc.dispatch_json("discovery.rank_for_you", &json!({ "tagWeights": { "ptilopsis": 5.0 }, "candidates": [{ "id": 1, "tags": ["other"] }, { "id": 2, "tags": ["ptilopsis"] }] })).await.expect("rank");
+        assert_eq!(ranked["data"]["items"][0]["work"]["id"], 2);
+        let tw = svc.dispatch_json("tags.workspace_analyze", &json!({ "groups": [{ "tags": ["ptilopsis", "solo"] }], "seedTag": "ptilopsis", "works": [{ "tags": ["ptilopsis", "white_hair"] }] })).await.expect("tw");
+        assert_eq!(tw["data"]["cooccurrence"][0]["tag"], "white_hair");
     }
 
     #[tokio::test]
@@ -369,6 +387,136 @@ mod tests {
         svc.dispatch_json("source_bookmark.add", &json!({ "sourceId": "danbooru", "nativeId": "9001", "title": "Owl", "rating": "SAFE" })).await.expect("sb");
         let sb_list = svc.dispatch_json("source_bookmark.list", &json!({ "sourceId": "danbooru", "query": "owl" })).await.expect("sbl");
         assert_eq!(sb_list["data"]["count"], 1);
+
+        let _ = std::fs::remove_file(&db_path);
+    }
+
+    #[tokio::test]
+    async fn rust_bookmark_mirror_query_planner_workspaces_and_keep_alive_nav_work() {
+        let db_path = std::env::temp_dir().join(format!("ptilo_mirror_ws_{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&db_path);
+        let svc = VendorPixivService::with_db_path(&db_path).expect("open db");
+
+        svc.dispatch_json("mirror.upsert_batch", &json!({
+            "shelfKey": "illust_public",
+            "items": [
+                { "targetId": 101, "title": "Ptilopsis Dawn", "authorId": 50, "authorName": "Alpha", "width": 1600, "height": 900, "totalBookmarks": 5000, "aiType": 1, "xRestrict": 0, "tags": ["ptilopsis", "arknights"] },
+                { "targetId": 102, "title": "AI Sketch", "authorId": 51, "authorName": "Beta", "width": 800, "height": 1200, "totalBookmarks": 120, "aiType": 2, "xRestrict": 1, "tags": ["ptilopsis", "ai"] }
+            ]
+        })).await.expect("upsert");
+        let mq = svc.dispatch_json("mirror.query", &json!({
+            "shelfKey": "illust_public",
+            "tagNames": ["ptilopsis"],
+            "ai": "EXCLUDE_AI",
+            "minBookmarks": 1000
+        })).await.expect("mirror.query");
+        assert_eq!(mq["data"]["totalCount"], 1);
+        assert_eq!(mq["data"]["items"][0]["targetId"], 101);
+        let facets = svc.dispatch_json("mirror.facets", &json!({ "shelfKey": "illust_public" })).await.expect("facets");
+        assert_eq!(facets["data"]["tags"][0]["tagName"], "ptilopsis");
+        assert_eq!(facets["data"]["tags"][0]["hitCount"], 2);
+
+        let presets = svc.dispatch_json("booru.presets", &json!({})).await.expect("presets");
+        assert_eq!(presets["data"].as_array().unwrap().len(), 8);
+        let plan = svc.dispatch_json("query.plan", &json!({
+            "query": "rating:general ptilopsis solo -sketch",
+            "capabilities": { "maxTags": 2, "supportsExclude": true, "freeMetatagPrefixes": ["rating:"] }
+        })).await.expect("plan");
+        assert_eq!(plan["data"]["appliedLocalFilter"], true);
+        assert_eq!(plan["data"]["truncatedTagCount"], 1);
+        let local_filtered = svc.dispatch_json("query.filter_local", &json!({
+            "expression": plan["data"]["localExpression"],
+            "items": [
+                { "id": 1, "tags": ["ptilopsis", "solo"] },
+                { "id": 2, "tags": ["ptilopsis", "sketch"] }
+            ]
+        })).await.expect("local_filtered");
+        assert_eq!(local_filtered["data"]["count"], 1);
+
+        let sw = svc.dispatch_json("workspace.switch", &json!({ "workspaceId": "booruflow" })).await.expect("sw");
+        assert_eq!(sw["data"]["activeWorkspaceId"], "booruflow");
+
+        let nav1 = svc.dispatch_json("workspace.nav.back", &json!({
+            "state": { "activeSpecialPanel": "quick_review", "detailOverlayId": "12345", "keepAlivePanels": [] }
+        })).await.expect("nav1");
+        assert_eq!(nav1["data"]["action"], "close_detail");
+        assert_eq!(nav1["data"]["preservedKeepAlive"], true);
+        assert_eq!(nav1["data"]["nextState"]["activeSpecialPanel"], "quick_review");
+        assert_eq!(nav1["data"]["nextState"]["detailOverlayId"], json!(null));
+
+        svc.dispatch_json("discovery.feedback", &json!({
+            "action": "BOOKMARK",
+            "artwork": { "id": "1", "authorName": "OwlMaster", "tags": ["ptilopsis", "starry_sky"] }
+        })).await.expect("fb");
+        let ranked = svc.dispatch_json("discovery.rank", &json!({
+            "candidates": [
+                { "id": "10", "authorName": "Other", "score": 10, "tags": ["landscape"] },
+                { "id": "11", "authorName": "OwlMaster", "score": 50, "tags": ["ptilopsis"] }
+            ]
+        })).await.expect("rank");
+        assert_eq!(ranked["data"]["items"][0]["artwork"]["id"], "11");
+
+        let mapped = svc.dispatch_json("tags.map_query", &json!({
+            "query": "白面鸮 星空",
+            "sourceId": "booru.danbooru",
+            "engineType": "DANBOORU_V2"
+        })).await.expect("map");
+        assert_eq!(mapped["data"]["effectiveQuery"], "ptilopsis_(arknights) starry_sky");
+
+        let hints = svc.dispatch_json("tags.analyze_hints", &json!({
+            "query": "fgo high_res"
+        })).await.expect("hints");
+        assert_eq!(hints["data"].as_array().unwrap().len(), 2);
+
+        svc.dispatch_json("subscription.upsert", &json!({
+            "id": "sub_owl", "name": "白面鸮订阅", "query": "ptilopsis", "cadenceMode": "ADAPTIVE"
+        })).await.expect("sub_up");
+        let chk = svc.dispatch_json("subscription.record_check", &json!({
+            "id": "sub_owl", "newCount": 12, "failed": false
+        })).await.expect("chk");
+        assert_eq!(chk["data"]["nextIntervalMinutes"], 60);
+
+        // 6. Booru Download Queue Persistence, Range Resume & Diagnostics (51d5aa4a1)
+        let dl_dest = std::env::temp_dir().join(format!("ptilo_dl_test_{}.png", std::process::id()));
+        let dl_part = booru_download_and_diag::part_file_for(&dl_dest.to_string_lossy());
+        let _ = std::fs::remove_file(&dl_dest);
+        let _ = std::fs::remove_file(&dl_part);
+        let enq = svc.dispatch_json("booru_download.enqueue", &json!({
+            "sourceId": "booru.danbooru",
+            "nativeId": "778899",
+            "title": "Owl Test",
+            "mediaUrl": "https://cdn.example.invalid/778899.png",
+            "destFilePath": dl_dest.to_string_lossy()
+        })).await.expect("enq");
+        assert_eq!(enq["data"]["added"], true);
+        // Duplicate enqueue while QUEUED is rejected
+        let enq2 = svc.dispatch_json("booru_download.enqueue", &json!({
+            "sourceId": "booru.danbooru",
+            "nativeId": "778899",
+            "mediaUrl": "https://cdn.example.invalid/778899.png",
+            "destFilePath": dl_dest.to_string_lossy()
+        })).await.expect("enq2");
+        assert_eq!(enq2["data"]["added"], false);
+        // Simulate partial download on disk -> pause -> resume computes exact HTTP Range header
+        std::fs::write(&dl_part, vec![1u8; 4096]).expect("write part");
+        let paused = svc.dispatch_json("booru_download.pause", &json!({ "canonicalKey": "booru.danbooru:778899" })).await.expect("pause");
+        assert_eq!(paused["data"]["paused"], true);
+        assert_eq!(paused["data"]["downloadedBytes"], 4096);
+        let resumed = svc.dispatch_json("booru_download.resume", &json!({ "canonicalKey": "booru.danbooru:778899" })).await.expect("resume");
+        assert_eq!(resumed["data"]["resumed"], true);
+        assert_eq!(resumed["data"]["rangePlan"]["rangeHeader"], "bytes=4096-");
+        // Cancel removes .part file
+        svc.dispatch_json("booru_download.cancel", &json!({ "canonicalKey": "booru.danbooru:778899" })).await.expect("cancel");
+        assert!(!dl_part.exists());
+        // Probe URL & HTTP status classification
+        let probe = svc.dispatch_json("booru.probe_url", &json!({
+            "engineType": "WALLHAVEN",
+            "baseUrl": "https://wallhaven.cc",
+            "apiKey": "secret_key"
+        })).await.expect("probe");
+        assert!(probe["data"]["probeUrl"].as_str().unwrap().contains("apikey=secret_key"));
+        let (ok403, waf403, _) = booru_download_and_diag::classify_diagnostic_status(403, 50);
+        assert!(!ok403 && waf403);
 
         let _ = std::fs::remove_file(&db_path);
     }

@@ -69,3 +69,5 @@ data class WidgetPlacement(
 data class WidgetBoardLayout(
     val items: List<WidgetPlacement> = emptyList()
 )
+
+fun defaultPtiloWidgetBoards(): Map<String, WidgetBoardLayout> = emptyMap()
