@@ -77,13 +77,24 @@ kotlin {
         }
     }
 
+    val gobleyBindings = rootProject.layout.projectDirectory.dir("rust/bindings/ptilo-uniffi/generated")
     sourceSets {
         commonMain.get().kotlin.srcDir(generateShaftCaptionText)
         val androidJvmMain by creating {
             dependsOn(commonMain.get())
+            kotlin.srcDir(gobleyBindings.dir("commonMain/kotlin"))
+            dependencies { implementation("org.jetbrains.kotlinx:atomicfu:0.26.1") }
         }
-        androidMain.get().dependsOn(androidJvmMain)
-        jvmMain.get().dependsOn(androidJvmMain)
+        androidMain {
+            dependsOn(androidJvmMain)
+            kotlin.srcDir(gobleyBindings.dir("androidMain/kotlin"))
+            dependencies { implementation("net.java.dev.jna:jna:5.18.1@aar") }
+        }
+        jvmMain {
+            dependsOn(androidJvmMain)
+            kotlin.srcDir(gobleyBindings.dir("jvmMain/kotlin"))
+            dependencies { implementation("net.java.dev.jna:jna:5.18.1") }
+        }
 
         commonMain.dependencies {
             api(project(":core:domain"))

@@ -18,9 +18,9 @@ import org.ptilo.infrastructure.storage.PtiloStorageProvider
  * 存储保持与 CLI/MCP 共享 `~/.ptilo/ptilo.db`（sqlite-jdbc WAL），网络保持双通道。
  */
 val ptiloCoreModule = module {
-    single<PtiloStorageProvider> { JvmPtiloStorageProvider() }
-    single<AuthGateway> { OkHttpPixivAuthGateway() }
-    single<PixivGateway> { PixivAppApiClient(get(), get()) }
+    single<PtiloStorageProvider> { RustFirstPtiloStorageProvider(JvmPtiloStorageProvider()) }
+    single<AuthGateway> { RustFirstAuthGateway(OkHttpPixivAuthGateway()) }
+    single<PixivGateway> { RustFirstPixivGateway(PixivAppApiClient(get(), get())) }
     single<org.ptilo.core.domain.PixivExtendedGateway> { org.ptilo.infrastructure.network.shaft.ShaftExtendedAdapter(get(), get()) }
     single<org.ptilo.core.domain.ShaftCommunityGateway> {
         org.ptilo.infrastructure.network.shaft.ShaftCommunityAdapter(
@@ -29,13 +29,13 @@ val ptiloCoreModule = module {
         )
     }
     single<org.ptilo.core.domain.FanboxGateway> { org.ptilo.infrastructure.network.shaft.ShaftFanboxAdapter() }
-    single<DownloadGateway> { PixivDownloadClient() }
+    single<DownloadGateway> { RustFirstDownloadGateway(PixivDownloadClient()) }
     single<org.ptilo.core.domain.NovelExportGateway> { org.ptilo.infrastructure.storage.DefaultNovelExportGateway(get()) }
     single<org.ptilo.core.domain.UgoiraClipEngine> { org.ptilo.infrastructure.storage.DefaultUgoiraClipEngine(get()) }
     single<org.ptilo.core.domain.SnapshotArchiveRepository> {
         org.ptilo.infrastructure.storage.FileSnapshotArchiveRepository(org.ptilo.core.domain.FreyaDesktopStorage.directory().resolve("snapshots"))
     }
-    single<NetworkDiagnosticsGateway> { PixivDiagnosticsClient() }
+    single<NetworkDiagnosticsGateway> { RustFirstNetworkDiagnosticsGateway(PixivDiagnosticsClient()) }
     single<org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource> {
         org.nsh07.pomodoro.ui.FileShaftRecommendationCacheSource(org.ptilo.core.domain.FreyaDesktopStorage.directory().resolve("shaft-feed-cache"))
     }

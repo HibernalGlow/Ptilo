@@ -59,7 +59,7 @@ val dbModule = module {
 
     // 复用 Tomato Room 3 KMP，独立 Ptilo 数据库边界
     single<PtiloRoomDatabase> { create(::createPtiloDatabase) }
-    single<PtiloStorageProvider> { RoomPtiloStorageProvider(get()) }
+    single<PtiloStorageProvider> { withAndroidRust(RoomPtiloStorageProvider(get()), ::RustFirstPtiloStorageProvider) }
 }
 
 val viewModels = module {
@@ -74,8 +74,11 @@ val androidModule = module {
     single<AppTopicRepository>() bind TopicRepository::class
 
     // Ptilo 双通道网络（API + 图片 CDN）直接复用 Shaft 上游实现
-    single<AuthGateway> { OkHttpPixivAuthGateway() }
-    single<PixivGateway> { PixivAppApiClient(get(), get()) }
+    single<AuthGateway> { withAndroidRust(OkHttpPixivAuthGateway(), ::RustFirstAuthGateway) }
+    single<PixivGateway> {
+        val client = PixivAppApiClient(get(), get())
+        if (AndroidPtiloRustRuntime.directory != null) RustFirstPixivGateway(client) else client
+    }
     single<org.ptilo.core.domain.PixivExtendedGateway> { org.ptilo.infrastructure.network.shaft.ShaftExtendedAdapter(get(), get()) }
     single<org.ptilo.core.domain.ShaftCommunityGateway> {
         org.ptilo.infrastructure.network.shaft.ShaftCommunityAdapter(
@@ -84,13 +87,13 @@ val androidModule = module {
         )
     }
     single<org.ptilo.core.domain.FanboxGateway> { org.ptilo.infrastructure.network.shaft.ShaftFanboxAdapter() }
-    single<DownloadGateway> { PixivDownloadClient() }
+    single<DownloadGateway> { withAndroidRust(PixivDownloadClient(), ::RustFirstDownloadGateway) }
     single<org.ptilo.core.domain.NovelExportGateway> { org.ptilo.infrastructure.storage.DefaultNovelExportGateway(get()) }
     single<org.ptilo.core.domain.UgoiraClipEngine> { org.ptilo.infrastructure.storage.DefaultUgoiraClipEngine(get()) }
     single<org.ptilo.core.domain.SnapshotArchiveRepository> {
         org.ptilo.infrastructure.storage.FileSnapshotArchiveRepository(java.io.File(get<Context>().filesDir, "snapshots"))
     }
-    single<NetworkDiagnosticsGateway> { PixivDiagnosticsClient() }
+    single<NetworkDiagnosticsGateway> { withAndroidRust(PixivDiagnosticsClient(), ::RustFirstNetworkDiagnosticsGateway) }
     single<org.ptilo.infrastructure.storage.ShaftRecommendationCacheSource> {
         org.nsh07.pomodoro.ui.FileShaftRecommendationCacheSource(java.io.File(get<Context>().noBackupFilesDir, "feed_cache"))
     }
@@ -115,3 +118,6 @@ private fun createDatabase(context: Context): AppDatabase {
         .addCallback(SeedDefaultTopicCallback)
         .build()
 }
+
+private inline fun <T> withAndroidRust(legacy: T, wrap: (T) -> T): T =
+    if (AndroidPtiloRustRuntime.directory != null) wrap(legacy) else legacy
