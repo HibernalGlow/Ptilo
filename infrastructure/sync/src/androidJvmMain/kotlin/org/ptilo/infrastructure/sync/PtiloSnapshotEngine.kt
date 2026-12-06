@@ -61,7 +61,12 @@ object PtiloSnapshotStore {
         .build()
 
     private val rootDir: File by lazy {
-        File(File(System.getProperty("user.home"), ".ptilo"), "snapshots").also { it.mkdirs() }
+        val dataRoot = if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
+            File(org.ptilo.core.domain.defaultPlatformFileSystem().defaultConfigDir())
+        } else {
+            File(System.getProperty("user.home"), ".ptilo")
+        }
+        dataRoot.resolve("snapshots").also { it.mkdirs() }
     }
 
     private val _snapshotIds = MutableStateFlow<Set<Long>>(emptySet())
