@@ -301,7 +301,7 @@ data class PtiloExtensionSettings(
     // 进入关注动态时是否重新请求推荐画师；默认关闭，沿用上次缓存
     val refreshRecommendedArtistsOnFollowingEnter: Boolean = false,
     // 快速回顾视图：复用全站瀑布流 / 社交信息流布局
-    val quickReviewFeedLayout: FeedLayoutMode = FeedLayoutMode.MASONRY,
+    val quickReviewFeedLayout: FeedLayoutMode = FeedLayoutMode.SOCIAL,
     // 快速回顾是否启用 StackReviewEngine 卡片栈空间浏览模式
     val quickReviewUseStackMode: Boolean = false,
     // StackReviewEngine 卡片栈回顾引擎物理与几何自定义参数
@@ -309,9 +309,9 @@ data class PtiloExtensionSettings(
     // 信息流多图帖：点击具体图片时直接进入详情页对应页码
     val openSocialImageAtPage: Boolean = true,
     // 图片查看器：分页浏览（聚焦 + 露边，原生默认）或自适应多图网格
-    val imageReaderMode: ImageReaderMode = ImageReaderMode.PAGED,
+    val imageReaderMode: ImageReaderMode = ImageReaderMode.ADAPTIVE,
     // 点开图片时默认使用的全屏阅读器：原生默认查看器 / Shaft 漫画阅读器 V3 / 多图或漫画自动进入 V3
-    val defaultImageViewerMode: FullscreenImageViewerMode = FullscreenImageViewerMode.NATIVE,
+    val defaultImageViewerMode: FullscreenImageViewerMode = FullscreenImageViewerMode.COMIC_V3,
     // 操作绑定预设：默认 / 右手 / 左手（点击网格左右翻页键位互换）
     val readerBindingPreset: ReaderBindingPreset = ReaderBindingPreset.DEFAULT,
     // 阅读方向：条漫/右开按 LTR 处理，左开(2)为 RTL
@@ -323,7 +323,7 @@ data class PtiloExtensionSettings(
     // 快速回顾：点「完成」把整批标为已读后自动进入下一批
     val completeBatchAdvances: Boolean = false,
     // 统一小组件面板布局（按 boardId 隔离，如 me / discover / stats / following_recommended_artists）
-    val widgetBoards: Map<String, WidgetBoardLayout> = emptyMap(),
+    val widgetBoards: Map<String, WidgetBoardLayout> = defaultPtiloWidgetBoards(),
     // 社区与外部扩展独立开关与主题色
     val artlistsEnabled: Boolean = true,
     val fanboxEnabled: Boolean = false,

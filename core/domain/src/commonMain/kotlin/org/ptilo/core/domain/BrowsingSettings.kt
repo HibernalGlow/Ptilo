@@ -61,8 +61,8 @@ data class MuteFilterSettings(
 
 data class BrowsingSettings(
     val mainViewR18: Boolean = false,
-    val deleteStarIllust: Boolean = false,
-    val filterRankBookmarked: Boolean = true,
+    val deleteStarIllust: Boolean = true,
+    val filterRankBookmarked: Boolean = false,
     val searchFilterBookmarked: Boolean = false,
     val filterRecmdBookmarked: Boolean = false,
     val deleteAIIllust: Boolean = false,
@@ -81,9 +81,9 @@ data class BrowsingSettings(
     val hideBookmarkedInFeeds: Boolean = false,
     val filterMutedInFeeds: Boolean = false,
     val muteFilter: MuteFilterSettings = MuteFilterSettings(),
-    val autoLoadMoreRecommendations: Boolean = false,
+    val autoLoadMoreRecommendations: Boolean = true,
     val rememberFeedProgress: Boolean = true,
-    val feedProgressResumeMode: FeedProgressResumeMode = FeedProgressResumeMode.BANNER,
+    val feedProgressResumeMode: FeedProgressResumeMode = FeedProgressResumeMode.AUTO,
 )
 
 data class BrowsingHistorySettings(
@@ -91,6 +91,6 @@ data class BrowsingHistorySettings(
     val cloudHistorySync: Boolean = true,
     val cloudHistoryConsentShown: Boolean = false,
     val cloudHistoryBackfillDoneUid: Long = 0L,
-    val recommendationHistoryMaxBatches: Int = 100,
-    val recommendationHistoryMaxAgeDays: Int = 30,
+    val recommendationHistoryMaxBatches: Int = 500,
+    val recommendationHistoryMaxAgeDays: Int = 0,
 )

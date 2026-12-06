@@ -88,7 +88,7 @@ fun defaultDanmakuChannels(): Map<DanmakuSourceType, DanmakuChannelConfig> = map
         weight = 3,
     ),
     DanmakuSourceType.TAGS to DanmakuChannelConfig(
-        enabled = true,
+        enabled = false,
         stylePreset = DanmakuStylePreset.TRANSLUCENT_PILL,
         laneZone = DanmakuLaneZone.TOP,
         fontScale = 0.92f,
@@ -121,15 +121,22 @@ fun defaultDanmakuChannels(): Map<DanmakuSourceType, DanmakuChannelConfig> = map
 
 @Serializable
 data class DanmakuSettings(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val showInDetail: Boolean = true,
-    val showInViewer: Boolean = true,
+    val showInViewer: Boolean = false,
     val allowInteraction: Boolean = true,
-    val loopPlayback: Boolean = false,
-    val displayArea: DanmakuDisplayArea = DanmakuDisplayArea.TOP_HALF,
+    val loopPlayback: Boolean = true,
+    val displayArea: DanmakuDisplayArea = DanmakuDisplayArea.EDGE_BANDS,
     val customAreaStart: Float = 0.08f,
     val customAreaEnd: Float = 0.64f,
-    val customRegions: List<DanmakuCustomRegion> = emptyList(),
+    val customRegions: List<DanmakuCustomRegion> = listOf(
+        DanmakuCustomRegion(
+            left = 0.09539204f,
+            top = 0.18182334f,
+            right = 0.8674395f,
+            bottom = 1.0f,
+        )
+    ),
     val filterSpamComments: Boolean = true,
     val filterEmptyComments: Boolean = true,
     val autoTranslateComments: Boolean = true,

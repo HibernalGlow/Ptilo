@@ -3,7 +3,7 @@ package org.ptilo.core.domain
 data class AppearanceSettings(
     val legacyShaftAppLanguage: String = "",
     val appTheme: String = "auto",
-    val seedColorArgb: Long = 0xFF6B5CE7L,
+    val seedColorArgb: Long = 0xFFFFFFFFL,
     val blackTheme: Boolean = false,
     val themePaletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
     val themeContrastLevel: Float = 0.0f,

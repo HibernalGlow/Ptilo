@@ -84,6 +84,124 @@ impl PtiloCoreFacade {
     ) -> Result<DownloadControlHandle, PtiloError> {
         self.downloader.enqueue(spec, chunk_delay)
     }
+
+    /// Unified JSON-RPC dispatcher shared across Venire Flutter (`ptilo-frb` / `dart:ffi`)
+    /// and Ptilo Compose Multiplatform (`ptilo-uniffi` / Gobley).
+    pub fn dispatch_json(
+        &self,
+        method: &str,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, PtiloError> {
+        use serde_json::json;
+        match method {
+            "system.ping" => Ok(json!({
+                "pong": "true",
+                "engine": "ptilo-core-rust",
+                "core": self.ping(),
+            })),
+            "gesture.templates" => {
+                let list: Vec<serde_json::Value> = ptilo_gesture::built_in_templates()
+                    .into_iter()
+                    .map(|t| {
+                        json!({
+                            "id": t.id,
+                            "displayName": t.display_name,
+                            "symbol": t.symbol,
+                            "isBuiltIn": t.is_built_in,
+                        })
+                    })
+                    .collect();
+                Ok(serde_json::Value::Array(list))
+            }
+            "gesture.recognize" => {
+                let stroke: GestureStroke = serde_json::from_value(json!({
+                    "points": params.get("points").cloned().unwrap_or_else(|| json!([]))
+                }))
+                .map_err(|e| PtiloError::InvalidArgument {
+                    message: e.to_string(),
+                })?;
+                let scopes: Vec<String> = params
+                    .get("activeScopes")
+                    .and_then(serde_json::Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(serde_json::Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_else(|| vec!["global".to_string()]);
+                let res = self.recognize_gesture(&stroke, &scopes)?;
+                serde_json::to_value(res).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })
+            }
+            "ranking.secondary_filter" => {
+                let works: Vec<CollectedWorkSummary> = serde_json::from_value(
+                    params.get("works").cloned().unwrap_or_else(|| json!([])),
+                )
+                .map_err(|e| PtiloError::InvalidArgument {
+                    message: e.to_string(),
+                })?;
+                let filter: LocalRankingSecondaryFilter = serde_json::from_value(
+                    params.get("filter").cloned().unwrap_or_else(|| json!({})),
+                )
+                .map_err(|e| PtiloError::InvalidArgument {
+                    message: e.to_string(),
+                })?;
+                let ai_assist = params
+                    .get("aiTagAssist")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(true);
+                let out = self.filter_secondary_ranking(&works, &filter, ai_assist);
+                serde_json::to_value(out).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })
+            }
+            "booru.plan_query" => {
+                let engine = params
+                    .get("engine")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("danbooru");
+                let kind = match engine.to_ascii_lowercase().as_str() {
+                    "danbooru" => BooruEngineKind::Danbooru,
+                    "moebooru" => BooruEngineKind::Moebooru,
+                    "gelbooru" => BooruEngineKind::Gelbooru,
+                    other => {
+                        return Err(PtiloError::InvalidArgument {
+                            message: format!("unsupported booru engine: {other}"),
+                        });
+                    }
+                };
+                let tags: Vec<String> = params
+                    .get("tags")
+                    .and_then(serde_json::Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(serde_json::Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let plan = self.plan_booru_search(kind, &tags)?;
+                serde_json::to_value(plan).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })
+            }
+            "storage.inspect" => {
+                let db_path = params
+                    .get("dbPath")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                let snap = self.inspect_sqlite_database(Path::new(db_path))?;
+                serde_json::to_value(snap).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })
+            }
+            other => Err(PtiloError::NotFound {
+                message: format!("method not handled by ptilo-core: {other}"),
+            }),
+        }
+    }
 }
 
 #[cfg(test)]

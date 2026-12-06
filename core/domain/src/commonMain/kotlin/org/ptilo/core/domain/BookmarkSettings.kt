@@ -9,7 +9,7 @@ data class BookmarkSettings(
     val showIllustCardBookmarkButton: Boolean = true,
     val hideStarButtonAtMyCollection: Boolean = false,
     val starWithTagSelectAll: Boolean = false,
-    val filterComment: Boolean = false,
+    val filterComment: Boolean = true,
     val showRelatedWhenStar: Boolean = true,
     val autoFollowAfterStar: Boolean = false,
     val autoDownloadAfterStar: Boolean = false,

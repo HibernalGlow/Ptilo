@@ -139,7 +139,7 @@ data class BooruSourcesSettings(
     val enabled: Boolean = true,
     val activeSourceId: String = SourceIds.PIXIV,
     val globalBlacklistTags: List<String> = emptyList(),
-    val defaultMaxRating: ContentRating = ContentRating.SENSITIVE,
+    val defaultMaxRating: ContentRating = ContentRating.EXPLICIT,
     val sites: List<BooruSiteConfig> = BooruPresetSites.defaults(),
     val customTagTranslations: Map<String, String> = emptyMap(),
     val defaultUserAgent: String = "",
