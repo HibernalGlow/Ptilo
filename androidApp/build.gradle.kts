@@ -48,6 +48,17 @@ val releaseSigningAvailable = keystorePropertiesFile.exists() &&
     keystoreProperties.getProperty("keyAlias") != null &&
     keystoreProperties.getProperty("storeFile") != null
 
+// This is a separate, opt-in FOSS debug APK with its own application data.
+val rustStrictQa = providers.gradleProperty("ptiloRustStrictQa").map { it.toBooleanStrict() }.orElse(false).get()
+val rustQaJniDir = providers.gradleProperty("ptiloRustQaJniDir").orNull?.let(::file)
+val rustQaTlsVerifier = providers.gradleProperty("ptiloRustQaTlsVerifier").orNull?.let(::file)
+if (rustStrictQa) {
+    require(rustQaTlsVerifier?.isFile == true) { "Missing Rust QA TLS verifier AAR; run script/android/build_rust_strict_apk.sh" }
+    require(rustQaJniDir != null) { "Use script/android/build_rust_strict_apk.sh to build the Rust QA APK" }
+    require(!providers.gradleProperty("ptiloLegacyDebugBridge").orNull.equals("true", ignoreCase = true))
+    require(providers.gradleProperty("ptiloAbis").orNull in listOf(null, "arm64-v8a"))
+}
+
 android {
     namespace = "org.nsh07.pomodoro"
     compileSdk {
@@ -68,6 +79,9 @@ android {
         targetSdk = libs.versions.app.targetSdk.get().toInt()
         versionCode = libs.versions.app.versionCode.get().toInt()
         versionName = libs.versions.app.versionName.get()
+
+        buildConfigField("boolean", "PTILO_RUST_STRICT_QA", "false")
+        manifestPlaceholders["ptiloAppLabel"] = "@string/app_name"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -125,6 +139,11 @@ android {
             } else if (releaseSigningAvailable) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            if (rustStrictQa) {
+                applicationIdSuffix = ".rustqa"
+                buildConfigField("boolean", "PTILO_RUST_STRICT_QA", "true")
+                manifestPlaceholders["ptiloAppLabel"] = "Ptilo Rust QA"
+            }
             buildConfigField("String", "REVENUECAT_API_KEY", "\"test_YwOIjOuWhXcnCqSuqlIzMlstGeW\"")
         }
     }
@@ -165,6 +184,7 @@ android {
         includeInBundle = false
     }
     sourceSets {
+        if (rustStrictQa) getByName("debug").jniLibs.srcDir(requireNotNull(rustQaJniDir))
         getByName("main") {
             res.directories.addAll(
                 listOf(
@@ -175,6 +195,15 @@ android {
         }
     }
 }
+
+androidComponents {
+    beforeVariants { variant ->
+        if (rustStrictQa && (variant.buildType != "debug" || ("version" to "foss") !in variant.productFlavors)) {
+            variant.enable = false
+        }
+    }
+}
+
 
 kotlin {
     compilerOptions {
@@ -190,6 +219,9 @@ koinCompiler {
 }
 
 dependencies {
+    if (rustStrictQa) "debugImplementation"(files(requireNotNull(rustQaTlsVerifier)))
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation("androidx.test:runner:1.3.0")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.androidx.lifecycle.viewmodel)

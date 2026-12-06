@@ -273,3 +273,21 @@ androidComponents {
         variant.sources.res?.addStaticSourceDirectory("src/commonMain/composeResources")
     }
 }
+
+val testRustEngine = providers.environmentVariable("PTILO_TEST_ENGINE_LIB")
+tasks.named<Test>("jvmTest") {
+    if (testRustEngine.isPresent) {
+        val enginePath = testRustEngine.get()
+        val testHome = temporaryDir.resolve("ptilo-jni-test")
+        inputs.file(enginePath)
+        jvmArgs("-Xcheck:jni")
+        // Never touch the interactive app's settings, log, or signed-in database.
+        systemProperty("user.home", testHome.absolutePath)
+        environment("PTILO_RUST_ENGINE_LIB", enginePath)
+        environment("PTILO_RUST_DB_PATH", testHome.resolve("rust-test.db").absolutePath)
+        environment("PTILO_DISABLE_RUST_ENGINE", "0")
+        environment("PTILO_RUST_STRICT", "1")
+        environment("PTILO_RUST_LOG", "0")
+        environment("PTILO_RUST_FILE_LOG", "0")
+    }
+}
