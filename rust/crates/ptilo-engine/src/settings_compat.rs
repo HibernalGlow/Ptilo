@@ -670,6 +670,8 @@ pub fn read_effective_settings(conn: &Connection) -> Value {
         "browsing": {
             "filterMutedInFeeds": read_bool_setting(conn, "browsing.filterMutedInFeeds", true),
             "aiBlockStrength": read_i64_setting(conn, "browsing.aiBlockStrength", 0, 0, 3),
+            "recommendedArtistsFeedLayout": read_string_setting(conn, "browsing.recommendedArtistsFeedLayout", "cards"),
+            "refreshRecommendedArtistsOnFollowingEnter": read_bool_setting(conn, "browsing.refreshRecommendedArtistsOnFollowingEnter", false),
         },
         "cloudSync": {
             "syncIncludeSettings": read_bool_setting(conn, "cloudSync.syncIncludeSettings", true),

@@ -11,6 +11,8 @@ pub mod local_store;
 pub mod mapper;
 pub mod network_diag;
 pub mod novel_merge_engine;
+pub mod p1_domains;
+pub mod p2_domains;
 pub mod parity_and_domain;
 pub mod pixiv_extras;
 mod pixiv_feed_reads;
@@ -19,6 +21,7 @@ mod pixiv_web_reads;
 #[cfg(test)]
 mod pixiv_regression_tests;
 pub mod reader_and_mute;
+pub mod search_presets_and_ranking;
 pub mod service;
 pub mod settings_compat;
 pub mod source_and_search;

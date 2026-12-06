@@ -51,7 +51,7 @@ private fun SearchWidgetsPhoneDarkPreview() =
     SearchWidgetsPreviewHost(dark = true, tier = PtiloWindowTier.PHONE)
 
 @Composable
-private fun SearchWidgetsPreviewHost(
+internal fun SearchWidgetsPreviewHost(
     dark: Boolean,
     tier: PtiloWindowTier,
     editing: Boolean = false

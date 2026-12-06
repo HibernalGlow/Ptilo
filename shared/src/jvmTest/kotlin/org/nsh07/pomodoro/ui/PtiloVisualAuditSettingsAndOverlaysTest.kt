@@ -96,7 +96,7 @@ class PtiloVisualAuditSettingsAndOverlaysTest {
                     BrowseSettingsDetailPane(env.settings, 24.dp, {}, null, {})
                 }
             }
-            runVisualAuditCapture(viewport, platform, "36_settings_quick_review") {
+            runVisualAuditCapture(viewport, platform, "36_settings_quick_review", settleRealIoMs = 500L) {
                 VisualAuditHost(env, viewport) {
                     QuickReviewSettingsDetailPane(env.settings, 24.dp, {}, null, {})
                 }
@@ -395,7 +395,7 @@ class PtiloVisualAuditSettingsAndOverlaysTest {
                 }
             }
 
-            runVisualAuditCapture(viewport, platform, "58_dialog_following_users") {
+            runVisualAuditCapture(viewport, platform, "58_dialog_following_users", settleRealIoMs = 500L) {
                 VisualAuditHost(env, viewport) {
                     PtiloFollowingUsersDialog(
                         settings = env.settings,

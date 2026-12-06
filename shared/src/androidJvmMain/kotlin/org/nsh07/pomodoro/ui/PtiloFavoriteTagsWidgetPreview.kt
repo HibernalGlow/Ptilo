@@ -33,7 +33,7 @@ private fun FavoriteTagsMultiSelectPreview() = FavoriteTagsPreview(dark = true, 
 private fun FavoriteTagsEditingPreview() = FavoriteTagsPreview(dark = false, editing = true)
 
 @Composable
-private fun FavoriteTagsPreview(
+internal fun FavoriteTagsPreview(
     dark: Boolean, editing: Boolean = false, selected: List<String> = emptyList(), tags: List<String> = sampleTags
 ) {
     TomatoTheme(darkTheme = dark, dynamicColor = false) {

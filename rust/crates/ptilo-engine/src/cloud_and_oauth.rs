@@ -519,8 +519,17 @@ pub fn merge_sync_snapshots(
         merged["widgetBoards"] = boards;
     }
 
-    // Merge extended sync domains (searchPresets, history, watchLater, mutes, collections)
-    for domain in ["searchPresets", "history", "watchLater", "mutes", "collections"] {
+    // Merge extended sync domains (searchPresets, searchHistory, favoriteTags, history, watchLater, mutes, collections, presetCollections)
+    for domain in [
+        "searchPresets",
+        "searchHistory",
+        "favoriteTags",
+        "history",
+        "watchLater",
+        "mutes",
+        "collections",
+        "presetCollections",
+    ] {
         let lv = local.get(domain);
         let rv = remote_val.get(domain);
         let bv = base.and_then(|b| b.get(domain));

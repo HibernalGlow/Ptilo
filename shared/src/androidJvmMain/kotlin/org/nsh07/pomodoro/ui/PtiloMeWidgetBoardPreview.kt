@@ -38,7 +38,7 @@ private fun MeWidgetsPhoneLightPreview() = MeWidgetsPreviewHost(
 )
 
 @Composable
-private fun MeWidgetsPreviewHost(
+internal fun MeWidgetsPreviewHost(
     dark: Boolean,
     windowTier: PtiloWindowTier
 ) {

@@ -46,7 +46,7 @@ private fun ArtistsWidgetsNarrowPhoneEditingPreview() =
     UnifiedWidgetsPreviewHost(dark = true, tier = PtiloWindowTier.PHONE, editing = true)
 
 @Composable
-private fun UnifiedWidgetsPreviewHost(dark: Boolean, tier: PtiloWindowTier, editing: Boolean = false) {
+internal fun UnifiedWidgetsPreviewHost(dark: Boolean, tier: PtiloWindowTier, editing: Boolean = false) {
     val settings = remember { PtiloSettings() }
     val sampleIllust = IllustSummaryDto(
         id = 1001L,

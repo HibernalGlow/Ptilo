@@ -48,7 +48,7 @@ impl SyncIncludeFlags {
     }
 }
 
-pub fn load_search_presets_value(conn: &Connection) -> Result<Value, PtiloError> {
+pub fn load_search_history_terms_value(conn: &Connection) -> Result<Value, PtiloError> {
     let mut stmt = match conn.prepare(
         "SELECT providerId, term, isPinned, updatedAt FROM ptilo_search_history_by_provider ORDER BY updatedAt DESC LIMIT 500;",
     ) {
@@ -70,6 +70,16 @@ pub fn load_search_presets_value(conn: &Connection) -> Result<Value, PtiloError>
         items.push(r.map_err(sql_err)?);
     }
     Ok(Value::Array(items))
+}
+
+pub fn load_search_presets_value(conn: &Connection) -> Result<Value, PtiloError> {
+    let presets = crate::search_presets_and_ranking::load_search_presets_full(conn)?;
+    Ok(Value::Array(presets))
+}
+
+pub fn load_favorite_tags_value(conn: &Connection) -> Result<Value, PtiloError> {
+    let tags = crate::search_presets_and_ranking::load_favorite_tags(conn)?;
+    Ok(json!(tags))
 }
 
 pub fn load_history_value(conn: &Connection) -> Result<Value, PtiloError> {
@@ -224,9 +234,11 @@ pub fn load_collections_value(conn: &Connection) -> Result<Value, PtiloError> {
             bookmarks.push(r.map_err(sql_err)?);
         }
     }
+    let preset_works = crate::search_presets_and_ranking::load_all_preset_collected_works_sync(conn)?;
     Ok(json!({
         "pools": pools,
         "sourceBookmarks": bookmarks,
+        "presetWorks": preset_works,
     }))
 }
 
@@ -286,6 +298,30 @@ pub fn load_downloads_backup_value(conn: &Connection) -> Result<Value, PtiloErro
     Ok(Value::Array(items))
 }
 
+pub fn restore_search_history_terms(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+    let Some(arr) = val.as_array() else {
+        return Ok(0);
+    };
+    let mut count = 0usize;
+    for item in arr {
+        let Some(obj) = item.as_object() else { continue };
+        let pid = obj.get("providerId").and_then(Value::as_str).unwrap_or("pixiv");
+        let term = obj.get("term").and_then(Value::as_str).unwrap_or("").trim();
+        if term.is_empty() {
+            continue;
+        }
+        let pinned = i64::from(obj.get("isPinned").and_then(Value::as_bool).unwrap_or(false));
+        let updated = obj.get("updatedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+        let _ = conn.execute(
+            "INSERT OR REPLACE INTO ptilo_search_history_by_provider (providerId, term, isPinned, updatedAt) \
+             VALUES (?1, ?2, ?3, ?4);",
+            params![pid, term, pinned, updated],
+        );
+        count += 1;
+    }
+    Ok(count)
+}
+
 pub fn restore_search_presets(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
     let Some(arr) = val.as_array() else {
         return Err(PtiloError::InvalidArgument {
@@ -295,6 +331,12 @@ pub fn restore_search_presets(conn: &Connection, val: &Value, now_ms: i64) -> Re
     let mut count = 0usize;
     for item in arr {
         let Some(obj) = item.as_object() else { continue };
+        if obj.get("query").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty()) {
+            if crate::search_presets_and_ranking::upsert_search_preset(conn, item, now_ms).is_ok() {
+                count += 1;
+            }
+            continue;
+        }
         let pid = obj.get("providerId").and_then(Value::as_str).unwrap_or("pixiv");
         let term = obj.get("term").and_then(Value::as_str).unwrap_or("").trim();
         if term.is_empty() {
@@ -476,6 +518,7 @@ pub fn restore_collections(conn: &Connection, val: &Value, now_ms: i64) -> Resul
             count += 1;
         }
     }
+    count += crate::search_presets_and_ranking::restore_preset_collected_works_sync(conn, val, now_ms)?;
     Ok(count)
 }
 

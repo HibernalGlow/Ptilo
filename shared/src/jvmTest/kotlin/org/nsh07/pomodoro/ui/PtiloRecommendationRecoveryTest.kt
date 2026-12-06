@@ -64,7 +64,7 @@ class PtiloRecommendationRecoveryTest {
                         }
                     }
                 }
-                waitUntil(5_000) { displayedNodesWithText("Fixture novel recommendation", useUnmergedTree = true).isNotEmpty() }
+                waitUntil(timeoutMillis = 5_000) { displayedNodesWithText("Fixture novel recommendation", useUnmergedTree = true).isNotEmpty() }
                 requireDisplayedBounds("插画推荐加载失败")
                 onNodeWithText("重试插画推荐").performClick()
                 requireDisplayedBounds("Fixture illustration recommendation", useUnmergedTree = true)

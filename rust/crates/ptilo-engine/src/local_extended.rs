@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
 use std::path::PathBuf;
 
 use base64::Engine;
@@ -10,8 +9,6 @@ use rand::RngCore;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use zip::write::SimpleFileOptions;
-use zip::{ZipArchive, ZipWriter};
 
 pub const EXTENDED_TABLES_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS ptilo_accounts (
@@ -272,7 +269,8 @@ pub fn try_dispatch_extended(
                     |r| r.get(0),
                 )
                 .optional()
-                .map_err(sql_err)?;
+                .map_err(sql_err)?
+                .or_else(|| default_setting_value(key).map(ToOwned::to_owned));
             envelope(json!({ "key": key, "value": val }))
         }
         "settings.set" => {
@@ -655,58 +653,7 @@ pub fn count_widget_boards(boards_raw: &str) -> usize {
     0
 }
 
-fn load_downloads_backup_json(conn: &Connection) -> Result<String, PtiloError> {
-    let mut stmt = match conn.prepare(
-        "SELECT taskId, workId, title, authorName, workType, state, destFilePath FROM ptilo_download_tasks ORDER BY createdAt DESC LIMIT 500;",
-    ) {
-        Ok(s) => s,
-        Err(_) => return Ok("[]".to_string()),
-    };
-    let rows = stmt
-        .query_map([], |r| {
-            Ok(json!({
-                "taskId": r.get::<_, String>(0)?,
-                "workId": r.get::<_, i64>(1)?,
-                "title": r.get::<_, String>(2)?,
-                "authorName": r.get::<_, String>(3)?,
-                "workType": r.get::<_, String>(4)?,
-                "state": r.get::<_, String>(5)?,
-                "destFilePath": r.get::<_, String>(6)?,
-            }))
-        })
-        .map_err(sql_err)?;
-    let mut items = Vec::new();
-    for row in rows {
-        items.push(row.map_err(sql_err)?);
-    }
-    serde_json::to_string_pretty(&items).map_err(|e| PtiloError::Internal { message: e.to_string() })
-}
 
-fn load_accounts_backup_json(conn: &Connection) -> Result<String, PtiloError> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT userId, userName, userAccount, avatarUrl, isActive, isPremium, source FROM ptilo_accounts ORDER BY isActive DESC, updatedAt DESC;",
-        )
-        .map_err(sql_err)?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok(json!({
-                "userId": r.get::<_, i64>(0)?,
-                "userName": r.get::<_, String>(1)?,
-                "userAccount": r.get::<_, String>(2)?,
-                "avatarUrl": r.get::<_, String>(3)?,
-                "isActive": r.get::<_, i64>(4)? != 0,
-                "isPremium": r.get::<_, i64>(5)? != 0,
-                "source": r.get::<_, String>(6)?,
-            }))
-        })
-        .map_err(sql_err)?;
-    let mut items = Vec::new();
-    for row in rows {
-        items.push(row.map_err(sql_err)?);
-    }
-    serde_json::to_string_pretty(&items).map_err(|e| PtiloError::Internal { message: e.to_string() })
-}
 
 pub fn build_cloud_sync_snapshot_json(conn: &Connection, now_ms: i64) -> Result<String, PtiloError> {
     let cfg = load_sync_config(conn)?;
@@ -727,6 +674,8 @@ pub fn build_cloud_sync_snapshot_json(conn: &Connection, now_ms: i64) -> Result<
     }
     if flags.search_presets {
         payload["searchPresets"] = crate::sync_backup_domains::load_search_presets_value(conn)?;
+        payload["searchHistory"] = crate::sync_backup_domains::load_search_history_terms_value(conn)?;
+        payload["favoriteTags"] = crate::sync_backup_domains::load_favorite_tags_value(conn)?;
     }
     if flags.history {
         payload["history"] = crate::sync_backup_domains::load_history_value(conn)?;
@@ -789,6 +738,12 @@ pub fn apply_merged_sync_snapshot(conn: &Connection, merged: &Value, now_ms: i64
     if let Some(v) = merged.get("searchPresets") {
         let _ = crate::sync_backup_domains::restore_search_presets(conn, v, now_ms);
     }
+    if let Some(v) = merged.get("searchHistory") {
+        let _ = crate::sync_backup_domains::restore_search_history_terms(conn, v, now_ms);
+    }
+    if let Some(v) = merged.get("favoriteTags") {
+        let _ = crate::search_presets_and_ranking::restore_favorite_tags(conn, v, now_ms);
+    }
     if let Some(v) = merged.get("history") {
         let _ = crate::sync_backup_domains::restore_history(conn, v, now_ms);
     }
@@ -800,6 +755,9 @@ pub fn apply_merged_sync_snapshot(conn: &Connection, merged: &Value, now_ms: i64
     }
     if let Some(v) = merged.get("collections") {
         let _ = crate::sync_backup_domains::restore_collections(conn, v, now_ms);
+    }
+    if let Some(v) = merged.get("presetCollections") {
+        let _ = crate::search_presets_and_ranking::restore_preset_collected_works_sync(conn, v, now_ms);
     }
     let base_encoded = serde_json::to_string(merged)
         .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
@@ -870,6 +828,16 @@ pub fn load_sync_config(conn: &Connection) -> Result<Value, PtiloError> {
     }))
 }
 
+fn default_setting_value(key: &str) -> Option<&'static str> {
+    match key {
+        "navigation.dockTabOrder" => {
+            Some(r#"["discover","recommend","following","ranking","search","library","me"]"#)
+        }
+        "navigation.dockHiddenTabs" => Some("[]"),
+        _ => None,
+    }
+}
+
 fn is_sensitive_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     lower.contains("token")
@@ -913,11 +881,7 @@ fn io_err(err: std::io::Error) -> PtiloError {
     }
 }
 
-fn zip_err(err: zip::result::ZipError) -> PtiloError {
-    PtiloError::Storage {
-        message: err.to_string(),
-    }
-}
+
 
 fn ensure_history_meta_columns(conn: &Connection) {
     let _ = conn.execute(
@@ -981,6 +945,9 @@ fn load_history_items_for_stats(
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+    use zip::{ZipArchive, ZipWriter};
     use super::*;
 
     fn mem_conn() -> Connection {
