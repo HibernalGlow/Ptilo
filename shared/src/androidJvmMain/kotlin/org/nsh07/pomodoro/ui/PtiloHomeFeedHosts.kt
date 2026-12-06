@@ -37,7 +37,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.ptilo.core.application.PixivUseCases
 import org.ptilo.core.contracts.IllustSummaryDto
-import org.ptilo.core.contracts.TrendingTagDto
 import org.nsh07.pomodoro.ui.novelfeed.ptiloMediaLensPreference
 import org.ptilo.core.domain.FeedMediaSurface
 import org.ptilo.core.domain.PtiloSettings
@@ -251,7 +250,7 @@ internal fun DiscoverTabHost(
 internal fun RecommendTabHost(
     rankingPreviewItems: List<IllustSummaryDto>,
     recommendedItems: List<IllustSummaryDto>,
-    trendingTags: List<TrendingTagDto>,
+    hotTags: PtiloHotTagsBinding,
     hasMore: Boolean,
     selectedId: Long?,
     settings: PtiloSettings,
@@ -295,7 +294,7 @@ internal fun RecommendTabHost(
     PtiloRecommendPage(
         rankingPreviewItems = rankingPreviewItems,
         recommendedItems = recommendedItems,
-        trendingTags = trendingTags,
+        trendingTags = hotTags.state.items,
         hasMore = hasMore,
         selectedId = selectedId,
         settings = settings,
@@ -320,6 +319,9 @@ internal fun RecommendTabHost(
         onToggleR18Tab = { r18Visible = !r18Visible },
         onSelectR18Mode = { mode -> r18Mode = mode },
         onRefreshR18 = { scope.launch { loadR18() } },
-        onLoadMoreR18 = {}
+        onLoadMoreR18 = {},
+        hotTagsLoading = hotTags.state.loading,
+        hotTagsError = hotTags.state.error,
+        onRefreshHotTags = hotTags.refresh
     )
 }

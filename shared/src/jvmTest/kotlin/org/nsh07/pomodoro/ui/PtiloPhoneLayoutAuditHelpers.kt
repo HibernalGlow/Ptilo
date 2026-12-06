@@ -115,7 +115,7 @@ internal object PhoneAuditViewports {
     val ALL = listOf(BASELINE_2670x1200, NARROW_360)
 }
 
-internal class PhoneAuditEnvironment : AutoCloseable {
+internal class PhoneAuditEnvironment(recommendedNovel: PixivNovel? = null) : AutoCloseable {
     private val tempDir = Files.createTempDirectory("ptilo-phone-audit").toFile()
     val storage: JvmPtiloStorageProvider = JvmPtiloStorageProvider(tempDir)
     val scope = CoroutineScope(SupervisorJob())
@@ -139,6 +139,8 @@ internal class PhoneAuditEnvironment : AutoCloseable {
         override suspend fun addIllustBookmark(settings: PtiloSettings, illustId: Long, restrict: String) = Unit
         override suspend fun deleteIllustBookmark(settings: PtiloSettings, illustId: Long) = Unit
         override suspend fun getUserBookmarkIllusts(settings: PtiloSettings, userId: Long, maxBookmarkId: Long?) = PagedItems<PixivIllust>(emptyList())
+        override suspend fun getRecommendedNovels(settings: PtiloSettings, cursor: String?) =
+            PagedItems(listOfNotNull(recommendedNovel))
         override suspend fun getNovelDetail(settings: PtiloSettings, novelId: Long) = PixivNovel(id = novelId, title = "Novel $novelId")
         override suspend fun getNovelContent(settings: PtiloSettings, novelId: Long) = NovelContent(novelId, "Novel $novelId", "Author", "Body")
         override suspend fun getTrendingIllustTags(settings: PtiloSettings) = emptyList<TrendingTagDto>()

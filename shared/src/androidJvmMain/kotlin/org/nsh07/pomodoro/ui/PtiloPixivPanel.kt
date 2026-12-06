@@ -30,7 +30,6 @@ import org.ptilo.core.application.SettingsUseCases
 import org.ptilo.core.contracts.DiagnosticReportDto
 import org.ptilo.core.contracts.IllustSummaryDto
 import org.ptilo.core.contracts.NovelSummaryDto
-import org.ptilo.core.contracts.TrendingTagDto
 import org.ptilo.core.contracts.UserSummaryDto
 import org.ptilo.core.domain.DetailPresentationStyle
 import org.ptilo.core.domain.DetailSpotlightContext
@@ -131,7 +130,7 @@ fun PtiloMainScreen(
     val collectionBinding = rememberPresetSearchBinding(settings, activeAccountId, commit = { updated ->
         settings = updated; settingsRepository.save(updated)
     })
-    var trendingTags by remember { mutableStateOf<List<TrendingTagDto>>(emptyList()) }
+    val hotTags = rememberPtiloHotTags(pixivUseCases, activeAccountId, settings)
     var recommendRankingPreview by remember { mutableStateOf<List<IllustSummaryDto>>(emptyList()) }
     var searchOptions by remember(activeAccountId) { mutableStateOf<org.ptilo.core.domain.ShaftSearchOptionsResponse?>(null) }
 
@@ -291,15 +290,11 @@ fun PtiloMainScreen(
             else -> DiscoverChannel.RECOMMENDED
         }
         loadDiscover(initialChannel, RankingPeriod.DAY)
-        val tags = pixivUseCases.getTrendingTags().data.orEmpty()
-        trendingTags = tags
-        PtiloTagRepresentativeStore.rememberTrending(tags)
-        PtiloDesktopImageCache.prefetch(tags.map { it.previewUrl }, settings, maxCount = 16)
     }
-
     // 推荐页顶部的今日排行榜预览条按需拉取，避免每次启动都多一次请求
-    LaunchedEffect(activeTab) {
-        if (activeTab == PtiloTab.RECOMMEND && recommendRankingPreview.isEmpty()) {
+    LaunchedEffect(activeTab, activeAccountId) {
+        if (activeAccountId == null) recommendRankingPreview = emptyList()
+        else if (activeTab == PtiloTab.RECOMMEND) {
             recommendRankingPreview = pixivUseCases.getRankingFeed(mode = "day", limit = 15).data?.items.orEmpty()
         }
     }
@@ -436,7 +431,7 @@ fun PtiloMainScreen(
             pixivSearchDelegate(
                 session = session,
                 presetCollection = collectionBinding,
-                trendingTags = trendingTags,
+                trendingTags = hotTags.state.items,
                 settings = settings,
                 windowTier = windowTier,
                 checkingPresets = presetChecks.running,
@@ -676,7 +671,7 @@ fun PtiloMainScreen(
                                     PtiloTab.RECOMMEND -> RecommendTabHost(
                                         rankingPreviewItems = recommendRankingPreview,
                                         recommendedItems = if (discoverChannel == DiscoverChannel.RECOMMENDED) discoverItems else emptyList(),
-                                        trendingTags = trendingTags,
+                                        hotTags = hotTags,
                                         hasMore = discoverChannel == DiscoverChannel.RECOMMENDED && discoverNextCursor != null,
                                         selectedId = selectedIllust?.id,
                                         settings = settings,

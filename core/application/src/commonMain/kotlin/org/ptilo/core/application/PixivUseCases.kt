@@ -137,6 +137,7 @@ class PixivUseCases(
         val start = currentTimeMillis()
         val settings = settingsRepository.load()
         val active = accountRepository.getActiveAccount()
+        if (active == null) return PtiloResponse.failure(ErrorCode.UNAUTHORIZED, "请先登录 Pixiv 账号查看排行榜")
         return runCatching {
             val paged = pixivGateway.getIllustRanking(settings, mode = mode, date = date, offset = offset, cursor = cursor)
             val filtered = if (filterMuted || settings.filterMutedInFeeds) {
@@ -154,6 +155,7 @@ class PixivUseCases(
                 )
             )
         }.getOrElse { err ->
+            if (err is kotlinx.coroutines.CancellationException) throw err
             PtiloResponse.failure(
                 code = ErrorCode.NETWORK_ERROR,
                 message = err.message ?: "获取排行榜失败",
@@ -657,11 +659,15 @@ class PixivUseCases(
     }
 
     suspend fun getTrendingTags(): PtiloResponse<List<TrendingTagDto>> {
+        if (accountRepository.getActiveAccount() == null) {
+            return PtiloResponse.failure(ErrorCode.UNAUTHORIZED, "请先登录 Pixiv 账号查看热门标签")
+        }
         val settings = settingsRepository.load()
         return runCatching {
             val tags = pixivGateway.getTrendingIllustTags(settings)
             PtiloResponse.success(data = tags, meta = PtiloMeta(command = "search.trending_tags"))
         }.getOrElse { err ->
+            if (err is kotlinx.coroutines.CancellationException) throw err
             PtiloResponse.failure(ErrorCode.NETWORK_ERROR, err.message ?: "获取热门标签失败", retryable = true)
         }
     }
