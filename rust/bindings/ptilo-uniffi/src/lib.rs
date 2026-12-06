@@ -84,6 +84,79 @@ pub unsafe extern "C" fn ptilo_uniffi_c_free_string(ptr: *mut c_char) {
     }
 }
 
+/// Zero-dependency JNI bridge shared by Ptilo Compose Multiplatform on Desktop JVM and Android.
+///
+/// Maps to `org.ptilo.core.application.rust.PtiloNativeBridge.nativeDispatchUtf8(ByteArray, ByteArray): ByteArray`.
+/// Uses raw UTF-8 `jbyteArray` rather than `jstring` to avoid Modified UTF-8 issues on 4-byte emoji.
+/// Standard JNI `JNINativeInterface_` table slots (stable since JDK 1.1 across JVM & Android ART):
+/// - 171: `GetArrayLength(JNIEnv*, jarray) -> jsize`
+/// - 176: `NewByteArray(JNIEnv*, jsize) -> jbyteArray`
+/// - 200: `GetByteArrayRegion(JNIEnv*, jbyteArray, jsize, jsize, jbyte*)`
+/// - 208: `SetByteArrayRegion(JNIEnv*, jbyteArray, jsize, jsize, const jbyte*)`
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_org_ptilo_core_application_rust_PtiloNativeBridge_nativeDispatchUtf8(
+    env: *mut *const *const std::ffi::c_void,
+    _clazz: *mut std::ffi::c_void,
+    method_bytes: *mut std::ffi::c_void,
+    params_bytes: *mut std::ffi::c_void,
+) -> *mut std::ffi::c_void {
+    type GetArrayLengthFn =
+        unsafe extern "system" fn(*mut *const *const std::ffi::c_void, *mut std::ffi::c_void) -> i32;
+    type NewByteArrayFn =
+        unsafe extern "system" fn(*mut *const *const std::ffi::c_void, i32) -> *mut std::ffi::c_void;
+    type GetByteArrayRegionFn = unsafe extern "system" fn(
+        *mut *const *const std::ffi::c_void,
+        *mut std::ffi::c_void,
+        i32,
+        i32,
+        *mut i8,
+    );
+    type SetByteArrayRegionFn = unsafe extern "system" fn(
+        *mut *const *const std::ffi::c_void,
+        *mut std::ffi::c_void,
+        i32,
+        i32,
+        *const i8,
+    );
+
+    if env.is_null() {
+        return std::ptr::null_mut();
+    }
+    let vtable = unsafe { *env };
+    if vtable.is_null() {
+        return std::ptr::null_mut();
+    }
+
+    let get_len: GetArrayLengthFn = unsafe { std::mem::transmute(*vtable.add(171)) };
+    let new_byte_array: NewByteArrayFn = unsafe { std::mem::transmute(*vtable.add(176)) };
+    let get_region: GetByteArrayRegionFn = unsafe { std::mem::transmute(*vtable.add(200)) };
+    let set_region: SetByteArrayRegionFn = unsafe { std::mem::transmute(*vtable.add(208)) };
+
+    let read_utf8 = |arr: *mut std::ffi::c_void, default: &str| -> String {
+        if arr.is_null() {
+            return default.to_string();
+        }
+        let len = unsafe { get_len(env, arr) };
+        if len <= 0 {
+            return default.to_string();
+        }
+        let mut buf = vec![0u8; len as usize];
+        unsafe { get_region(env, arr, 0, len, buf.as_mut_ptr() as *mut i8) };
+        String::from_utf8(buf).unwrap_or_else(|_| default.to_string())
+    };
+
+    let method = read_utf8(method_bytes, "");
+    let params = read_utf8(params_bytes, "{}");
+    let response = dispatch_json_string(&method, &params);
+    let out_bytes = response.as_bytes();
+    let out_len = i32::try_from(out_bytes.len()).unwrap_or(0);
+    let out_arr = unsafe { new_byte_array(env, out_len) };
+    if !out_arr.is_null() && out_len > 0 {
+        unsafe { set_region(env, out_arr, 0, out_len, out_bytes.as_ptr() as *const i8) };
+    }
+    out_arr
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -583,6 +583,34 @@ impl VendorPixivService {
                     "sizeBytes": gif_bytes.len(),
                 })))
             }
+            "booru.diagnose_site" => {
+                let data = crate::booru_download_and_diag::diagnose_booru_site(params).await?;
+                Ok(envelope(data))
+            }
+            "booru.verify_account" => {
+                let data = crate::booru_download_and_diag::verify_booru_account(params).await?;
+                Ok(envelope(data))
+            }
+            "booru_download.execute_one" => {
+                let media_url = required_str(params, "mediaUrl")?;
+                let dest = required_str(params, "destFilePath")?;
+                let referer = params.get("referer").and_then(Value::as_str);
+                let cookie = params.get("cookieHeader").and_then(Value::as_str);
+                let ua = params.get("userAgent").and_then(Value::as_str);
+                let proxy = params.get("proxyUrl").and_then(Value::as_str);
+                let (downloaded, total, resumed) =
+                    crate::booru_download_and_diag::execute_range_download(
+                        media_url, dest, referer, cookie, ua, proxy,
+                    )
+                    .await?;
+                Ok(envelope(json!({
+                    "destFilePath": dest,
+                    "downloadedBytes": downloaded,
+                    "totalBytes": total,
+                    "resumedFromPart": resumed,
+                    "state": "COMPLETED",
+                })))
+            }
             "system.resolve_pixiv_ip" => {
                 let ip = self.api.resolve_pixiv_ip().await.map_err(map_pixiv_error)?;
                 Ok(envelope(json!({ "ip": ip })))

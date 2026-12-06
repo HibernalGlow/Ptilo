@@ -144,6 +144,13 @@ impl LocalEngine {
     /// Handles self-owned Rust methods. Returns `Ok(None)` if the method belongs
     /// to remote Pixiv API or an unmigrated legacy domain.
     pub fn try_dispatch(&self, method: &str, params: &Value) -> Result<Option<Value>, PtiloError> {
+        if let Some(parity) = crate::parity_and_domain::try_dispatch_parity(
+            method,
+            params,
+            self.conn.lock().is_ok(),
+        )? {
+            return Ok(Some(parity));
+        }
         if let Some(merged) = crate::novel_merge_engine::try_dispatch_novel_merge(method, params)? {
             return Ok(Some(merged));
         }
@@ -158,6 +165,18 @@ impl LocalEngine {
             }
             if let Some(ss) = crate::source_and_search::try_dispatch_source_and_search(&conn, method, params, ts)? {
                 return Ok(Some(ss));
+            }
+            if let Some(bm) = crate::bookmark_mirror::try_dispatch_bookmark_mirror(&conn, method, params, ts)? {
+                return Ok(Some(bm));
+            }
+            if let Some(wq) = crate::workspace_and_query::try_dispatch_workspace_and_query(&conn, method, params, ts)? {
+                return Ok(Some(wq));
+            }
+            if let Some(dt) = crate::discovery_and_tags::try_dispatch_discovery_and_tags(&conn, method, params, ts)? {
+                return Ok(Some(dt));
+            }
+            if let Some(bd) = crate::booru_download_and_diag::try_dispatch_booru_download_local(&conn, method, params, ts)? {
+                return Ok(Some(bd));
             }
             if let Some(ext) = local_extended::try_dispatch_extended(&conn, method, params, ts)? {
                 return Ok(Some(ext));
@@ -200,7 +219,17 @@ impl LocalEngine {
                     "source.media.classify", "source.media.filter", "source.media.translate_query",
                     "source_bookmark.list", "source_bookmark.add", "source_bookmark.remove",
                     "source_bookmark.toggle", "source_bookmark.status",
-                    "source_bookmark.export", "source_bookmark.import"
+                    "source_bookmark.export", "source_bookmark.import",
+                    "mirror.upsert_batch", "mirror.query", "mirror.facets", "mirror.state", "mirror.clear",
+                    "booru.presets", "query.plan", "query.filter_local",
+                    "workspace.list", "workspace.switch", "workspace.upsert", "workspace.delete", "workspace.nav.back",
+                    "discovery.feedback", "discovery.rank",
+                    "tags.map_query", "tags.analyze_hints", "tags.cooccurrence",
+                    "subscription.list", "subscription.upsert", "subscription.record_check", "subscription.delete",
+                    "booru_download.list", "booru_download.restore_pending", "booru_download.enqueue",
+                    "booru_download.enqueue_batch", "booru_download.pause", "booru_download.resume",
+                    "booru_download.plan_range", "booru_download.cancel", "booru_download.clear_completed",
+                    "booru_download.execute_one", "booru.probe_url", "booru.diagnose_site", "booru.verify_account"
                 ],
                 "mcpToolCount": 31,
                 "gestureTemplateCount": built_in_templates().len(),
@@ -560,6 +589,12 @@ fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
     conn.execute_batch(EXTRA_LOCAL_TABLES_SQL).map_err(sql_err)?;
     conn.execute_batch(EXTENDED_TABLES_SQL).map_err(sql_err)?;
     conn.execute_batch(crate::source_and_search::SOURCE_AND_SEARCH_TABLES_SQL)
+        .map_err(sql_err)?;
+    conn.execute_batch(crate::bookmark_mirror::BOOKMARK_MIRROR_TABLES_SQL)
+        .map_err(sql_err)?;
+    conn.execute_batch(crate::discovery_and_tags::DISCOVERY_AND_SUBSCRIPTIONS_SQL)
+        .map_err(sql_err)?;
+    conn.execute_batch(crate::booru_download_and_diag::BOORU_DOWNLOAD_TABLES_SQL)
         .map_err(sql_err)?;
     Ok(())
 }
