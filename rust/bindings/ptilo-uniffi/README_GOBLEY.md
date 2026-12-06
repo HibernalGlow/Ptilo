@@ -1,7 +1,49 @@
-# `ptilo-uniffi` — Gobley + UniFFI 接入指南（CMP Android + CMP Desktop JVM）
+# Ptilo CMP：Gobley / UniFFI
 
-本 crate 是原版 Ptilo（Compose Multiplatform）接入 `ptilo-core` 的薄绑定壳，对应 **ADR-0018**：
+`libptilo_uniffi` 同时导出 UniFFI 和 FRB，调用同一个 Rust dispatcher。CMP Android 与 Desktop 从 `:core:application` 使用 Gobley 生成的 Kotlin API；业务调用不使用手写 JNI。Android 仅用 JNI 初始化系统证书验证器（需要 `Context`），SQLite 初始化仍使用 Gobley。
 
-1. **Android 端**：通过 Gobley Gradle 插件自动调用 `cargo build --target aarch64-linux-android`，产出 `libptilo_uniffi.so` 并生成 `androidMain` Kotlin 绑定（底层走 JNA/JNI，无需手写 JNI）。
-2. **CMP Desktop（macOS / Windows / Linux）**：通过 Gobley 自动编出 `.dylib` / `.dll` / `.so` 并经 JNA 暴露至 `jvmMain`，不另起独立后台服务进程。
-3. **接入方式**：在 `vendor/ptilo` 对应 KMP 模块 `build.gradle.kts` 应用 `dev.gobley.cargo` + `dev.gobley.uniffi` 插件，将 `packageDirectory` 指向 `rust/bindings/ptilo-uniffi`，并由各 UseCase 的 `BackendSelector` 在原 Kotlin 实现与 `ptilo-uniffi` 之间按能力域切流。
+## Android arm64 严格测试包
+
+```sh
+./script/android/build_rust_strict_apk.sh
+```
+
+需要带 `aarch64-linux-android` target 的 Rustup 工具链、Android SDK、NDK 29.0.14206865。脚本在设置了 `PTILO_ANDROID_QA_OUTPUT` 时将 APK 放入对应目录；否则放在 `$CARGO_TARGET_DIR/ptilo-android-qa`。BOX 盘可用时 Rust 缓存默认写入 `/Volumes/BOX/rossi-target`。Gradle 缓存仍位于本机 APFS。
+
+测试包名 `com.hibernalglow.ptilo.rustqa`，独立于正式版。启动必须成功加载 Rust 和打开独立的 app-private SQLite。已切入 Rust 的仓储与网关禁用 Kotlin 回退；尚未切入的能力不在此保证内。该包不会迁移普通版的 Room 数据。在「设置 → 网络」可查看 Rust 日志和运行自检。
+
+在 Android CLI 模拟器或真机上运行仪器测试：
+
+```sh
+./script/android/build_rust_strict_apk.sh :androidApp:assembleFossDebugAndroidTest
+adb install -r <output>/ptilo-foss-rust-strict.apk
+adb install -r androidApp/build/outputs/apk/androidTest/foss/debug/androidApp-foss-debug-androidTest.apk
+adb shell am instrument -w com.hibernalglow.ptilo.rustqa.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+## 验证真实 Pixiv 接口
+
+游客推荐走 Rust 的公开 `feed.walkthrough`。Pixiv App API 的榜单和热门标签需要已登录账号；没有登录时不要把游客推荐当成榜单数据。
+
+```sh
+runner=com.hibernalglow.ptilo.rustqa.test/androidx.test.runner.AndroidJUnitRunner
+case_name=org.nsh07.pomodoro.AndroidRustStrictTest
+adb shell am instrument -w -e class "$case_name#liveGuestFeedUsesRustWithoutAccount" -e ptiloLiveGuest true "$runner"
+# 在应用的「我的 → 立即登录」通过 Pixiv 官方页面授权后执行：
+adb shell am instrument -w -e class "$case_name#liveSignedInRecommendationRankingAndTrendingUseRust" -e ptiloLiveAccount true "$runner"
+```
+
+第二项从应用私有 SQLite 读取已保存的登录态，不需要把密码、验证码或令牌写到命令行。两项都检查返回了真实条目，且未增加 Kotlin 回退计数。
+
+## 刷新生成物
+
+Rust 导出使用 UniFFI 0.29.4。安装对应生成器 `cargo install --locked gobley-uniffi-bindgen --version 0.3.7`，编译 `ptilo-uniffi` 后，从仓库根目录运行：
+
+```sh
+binding=rust/bindings/ptilo-uniffi
+gobley-uniffi-bindgen --library --crate ptilo_uniffi \
+  --crate-configs "ptilo_uniffi=$binding/uniffi.toml" \
+  --out-dir "$binding/generated" <path-to-libptilo_uniffi>
+```
+
+桌面端可用 `PTILO_RUST_ENGINE_LIB` 指定 `libptilo_uniffi` 绝对路径；默认从共享 Rust 缓存或工作区探测。

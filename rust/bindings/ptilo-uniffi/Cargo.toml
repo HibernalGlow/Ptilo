@@ -12,5 +12,11 @@ crate-type = ["rlib", "cdylib", "staticlib"]
 ptilo-contracts.workspace = true
 ptilo-core.workspace = true
 ptilo-engine.workspace = true
+ptilo-frb = { path = "../ptilo-frb" }
 ptilo-gesture.workspace = true
 serde_json.workspace = true
+uniffi = "=0.29.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.4"
+rustls-platform-verifier = "0.7.1"
