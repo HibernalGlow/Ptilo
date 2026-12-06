@@ -57,6 +57,10 @@ const SUPPORTED_METHODS: &[&str] = &[
     "search.history.list", "search.history.record", "search.history.remove",
     "search.history.clear", "search.history.pin_toggle",
     "search.visibility.get", "search.visibility.set", "search.visibility.resolve",
+    "search.presets.list", "search.presets.save", "search.presets.delete",
+    "search.presets.reorder", "search.presets.mark_read",
+    "tags.favorites.list", "tags.favorites.toggle",
+    "local_ranking.list", "local_ranking.collect", "local_ranking.clear",
     "source.media.classify", "source.media.filter", "source.media.translate_query",
     "source_bookmark.list", "source_bookmark.add", "source_bookmark.remove",
     "source_bookmark.toggle", "source_bookmark.status",
@@ -243,6 +247,25 @@ impl LocalEngine {
         Ok(posts.len())
     }
 
+    pub fn load_search_preset_by_id(&self, id: &str) -> Result<Option<Value>, PtiloError> {
+        let conn = self.lock_conn()?;
+        crate::search_presets_and_ranking::load_search_preset_by_id(&conn, id)
+    }
+
+    pub fn upsert_collected_works_for_preset(
+        &self,
+        preset_id: &str,
+        items: &[Value],
+    ) -> Result<usize, PtiloError> {
+        let conn = self.lock_conn()?;
+        crate::search_presets_and_ranking::upsert_collected_works_for_preset(
+            &conn,
+            preset_id,
+            items,
+            now_ms(),
+        )
+    }
+
     /// Handles self-owned Rust methods. Returns `Ok(None)` if the method belongs
     /// to remote Pixiv API or an unmigrated legacy domain.
     pub fn try_dispatch(&self, method: &str, params: &Value) -> Result<Option<Value>, PtiloError> {
@@ -268,6 +291,9 @@ impl LocalEngine {
             if let Some(ss) = crate::source_and_search::try_dispatch_source_and_search(&conn, method, params, ts)? {
                 return Ok(Some(ss));
             }
+            if let Some(sp) = crate::search_presets_and_ranking::try_dispatch_search_presets_and_ranking(&conn, method, params, ts)? {
+                return Ok(Some(sp));
+            }
             if let Some(bm) = crate::bookmark_mirror::try_dispatch_bookmark_mirror(&conn, method, params, ts)? {
                 return Ok(Some(bm));
             }
@@ -286,6 +312,12 @@ impl LocalEngine {
             if let Some(dse) = crate::desktop_storage_ext::try_dispatch_desktop_storage_ext(&conn, method, params, ts)? {
                 return Ok(Some(dse));
             }
+            if let Some(p1) = crate::p1_domains::try_dispatch_p1_domains(&conn, method, params, ts)? {
+                return Ok(Some(p1));
+            }
+            if let Some(p2) = crate::p2_domains::try_dispatch_p2_domains(&conn, method, params, ts)? {
+                return Ok(Some(p2));
+            }
         }
         let out = match method {
             "system.ping" => json!({
@@ -293,53 +325,156 @@ impl LocalEngine {
                 "engine": "venire-single-rust",
                 "core": self.facade.ping(),
             }),
-            "system.capabilities" => json!({
-                "protocolVersion": "1.1",
-                "backendEngine": "venire-single-rust",
-                "supportedMethods": SUPPORTED_METHODS,
-                "mcpToolCount": 31,
-                "gestureTemplateCount": built_in_templates().len(),
-            }),
+            "system.capabilities" => {
+                let mut methods: Vec<&str> = SUPPORTED_METHODS.to_vec();
+                methods.extend_from_slice(crate::p1_domains::P1_SUPPORTED_METHODS);
+                methods.extend_from_slice(crate::p2_domains::P2_SUPPORTED_METHODS);
+                json!({
+                    "protocolVersion": "1.1",
+                    "backendEngine": "venire-single-rust",
+                    "supportedMethods": methods,
+                    "mcpToolCount": 31,
+                    "gestureTemplateCount": built_in_templates().len(),
+                })
+            }
             "keep.list" => {
                 let conn = self.lock_conn()?;
-                let items = SqliteKeepRepository::new(&conn).list()?;
-                envelope(json!({ "items": items }))
+                let has_scope = params.get("accountId").is_some() || params.get("sourceId").is_some();
+                if has_scope {
+                    let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
+                    let src_filter = params.get("sourceId").and_then(Value::as_str);
+                    let mut stmt = conn
+                        .prepare("SELECT sourceId, nativeId, createdAt FROM ptilo_account_keeps WHERE accountId = ?1 ORDER BY createdAt DESC;")
+                        .map_err(sql_err)?;
+                    let mut items = Vec::new();
+                    for row in stmt
+                        .query_map(params![aid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))
+                        .map_err(sql_err)?
+                    {
+                        let (sid, nid, ts) = row.map_err(sql_err)?;
+                        if let Some(sf) = src_filter && sf != sid { continue; }
+                        items.push(json!({ "accountId": aid, "sourceId": sid, "nativeId": nid, "canonicalKey": format!("{sid}:{nid}"), "createdAt": ts }));
+                    }
+                    envelope(json!({ "items": items }))
+                } else {
+                    let items = SqliteKeepRepository::new(&conn).list()?;
+                    envelope(json!({ "items": items }))
+                }
             }
             "keep.add" => {
-                let artwork_id = req_i64(params, "artworkId")?;
                 let conn = self.lock_conn()?;
-                SqliteKeepRepository::new(&conn).add(artwork_id, now_ms())?;
-                envelope(json!({ "artworkId": artwork_id, "kept": true }))
+                let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
+                let sid = params.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
+                let native_id = params
+                    .get("nativeId")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned)
+                    .or_else(|| params.get("artworkId").and_then(Value::as_i64).map(|v| v.to_string()))
+                    .ok_or_else(|| PtiloError::InvalidArgument { message: "missing artworkId or nativeId".into() })?;
+                let ts = now_ms();
+                conn.execute(
+                    "INSERT OR REPLACE INTO ptilo_account_keeps (accountId, sourceId, nativeId, createdAt) VALUES (?1,?2,?3,?4);",
+                    params![aid, sid, native_id, ts],
+                )
+                .map_err(sql_err)?;
+                if aid == 0 && sid == "pixiv" && let Ok(id_num) = native_id.parse::<i64>() {
+                    let _ = SqliteKeepRepository::new(&conn).add(id_num, ts);
+                }
+                envelope(json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": true }))
             }
             "keep.remove" => {
-                let artwork_id = req_i64(params, "artworkId")?;
                 let conn = self.lock_conn()?;
-                SqliteKeepRepository::new(&conn).remove(artwork_id)?;
-                envelope(json!({ "artworkId": artwork_id, "kept": false }))
+                let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
+                let sid = params.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
+                let native_id = params
+                    .get("nativeId")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned)
+                    .or_else(|| params.get("artworkId").and_then(Value::as_i64).map(|v| v.to_string()))
+                    .ok_or_else(|| PtiloError::InvalidArgument { message: "missing artworkId or nativeId".into() })?;
+                conn.execute(
+                    "DELETE FROM ptilo_account_keeps WHERE accountId = ?1 AND sourceId = ?2 AND nativeId = ?3;",
+                    params![aid, sid, native_id],
+                )
+                .map_err(sql_err)?;
+                if aid == 0 && sid == "pixiv" && let Ok(id_num) = native_id.parse::<i64>() {
+                    let _ = SqliteKeepRepository::new(&conn).remove(id_num);
+                }
+                envelope(json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": false }))
             }
             "keep.toggle" => {
-                let artwork_id = req_i64(params, "artworkId")?;
                 let conn = self.lock_conn()?;
-                let kept = SqliteKeepRepository::new(&conn).toggle(artwork_id, now_ms())?;
-                envelope(json!({ "artworkId": artwork_id, "kept": kept }))
+                let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
+                let sid = params.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
+                let native_id = params
+                    .get("nativeId")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned)
+                    .or_else(|| params.get("artworkId").and_then(Value::as_i64).map(|v| v.to_string()))
+                    .ok_or_else(|| PtiloError::InvalidArgument { message: "missing artworkId or nativeId".into() })?;
+                let exists: i64 = conn
+                    .query_row(
+                        "SELECT COUNT(*) FROM ptilo_account_keeps WHERE accountId = ?1 AND sourceId = ?2 AND nativeId = ?3;",
+                        params![aid, sid, native_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(sql_err)?;
+                let ts = now_ms();
+                let kept = if exists > 0 {
+                    conn.execute(
+                        "DELETE FROM ptilo_account_keeps WHERE accountId = ?1 AND sourceId = ?2 AND nativeId = ?3;",
+                        params![aid, sid, native_id],
+                    )
+                    .map_err(sql_err)?;
+                    if aid == 0 && sid == "pixiv" && let Ok(id_num) = native_id.parse::<i64>() {
+                        let _ = SqliteKeepRepository::new(&conn).remove(id_num);
+                    }
+                    false
+                } else {
+                    conn.execute(
+                        "INSERT OR REPLACE INTO ptilo_account_keeps (accountId, sourceId, nativeId, createdAt) VALUES (?1,?2,?3,?4);",
+                        params![aid, sid, native_id, ts],
+                    )
+                    .map_err(sql_err)?;
+                    if aid == 0 && sid == "pixiv" && let Ok(id_num) = native_id.parse::<i64>() {
+                        let _ = SqliteKeepRepository::new(&conn).add(id_num, ts);
+                    }
+                    true
+                };
+                envelope(json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": kept }))
             }
             "keep.status" => {
-                let artwork_id = req_i64(params, "artworkId")?;
                 let conn = self.lock_conn()?;
-                let kept = SqliteKeepRepository::new(&conn).is_kept(artwork_id)?;
-                envelope(json!({ "artworkId": artwork_id, "kept": kept }))
+                let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
+                let sid = params.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
+                let native_id = params
+                    .get("nativeId")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned)
+                    .or_else(|| params.get("artworkId").and_then(Value::as_i64).map(|v| v.to_string()))
+                    .ok_or_else(|| PtiloError::InvalidArgument { message: "missing artworkId or nativeId".into() })?;
+                let exists: i64 = conn
+                    .query_row(
+                        "SELECT COUNT(*) FROM ptilo_account_keeps WHERE accountId = ?1 AND sourceId = ?2 AND nativeId = ?3;",
+                        params![aid, sid, native_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(sql_err)?;
+                envelope(json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": exists > 0 }))
             }
             "watch_later.list" => {
                 let conn = self.lock_conn()?;
+                let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
                 let mut stmt = conn
                     .prepare(
                         "SELECT workId, workType, title, authorName, coverUrl, addedAt \
-                         FROM ptilo_watch_later ORDER BY addedAt DESC;",
+                         FROM ptilo_account_watch_later WHERE accountId = ?1 ORDER BY addedAt DESC;",
                     )
                     .map_err(sql_err)?;
                 let rows = stmt
-                    .query_map([], |r| {
+                    .query_map(params![aid], |r| {
                         Ok(json!({
+                            "accountId": aid,
                             "workId": r.get::<_, i64>(0)?,
                             "workType": r.get::<_, String>(1)?,
                             "title": r.get::<_, String>(2)?,
@@ -356,31 +491,46 @@ impl LocalEngine {
                 envelope(Value::Array(items))
             }
             "watch_later.add" => {
+                let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
                 let work_id = req_i64(params, "workId")?;
                 let work_type = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
                 let title = params.get("title").and_then(Value::as_str).unwrap_or("");
                 let author = params.get("authorName").and_then(Value::as_str).unwrap_or("");
                 let cover = params.get("coverUrl").and_then(Value::as_str).unwrap_or("");
                 let conn = self.lock_conn()?;
+                let ts = now_ms();
                 conn.execute(
-                    "INSERT OR REPLACE INTO ptilo_watch_later \
-                     (workId, workType, title, authorName, coverUrl, addedAt) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6);",
-                    params![work_id, work_type, title, author, cover, now_ms()],
+                    "INSERT OR REPLACE INTO ptilo_account_watch_later \
+                     (accountId, workId, workType, title, authorName, coverUrl, addedAt) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7);",
+                    params![aid, work_id, work_type, title, author, cover, ts],
                 )
                 .map_err(sql_err)?;
-                envelope(json!({ "status": "added", "workId": work_id }))
+                if aid == 0 {
+                    let _ = conn.execute(
+                        "INSERT OR REPLACE INTO ptilo_watch_later (workId, workType, title, authorName, coverUrl, addedAt) VALUES (?1,?2,?3,?4,?5,?6);",
+                        params![work_id, work_type, title, author, cover, ts],
+                    );
+                }
+                envelope(json!({ "status": "added", "accountId": aid, "workId": work_id }))
             }
             "watch_later.remove" => {
+                let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
                 let work_id = req_i64(params, "workId")?;
                 let work_type = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
                 let conn = self.lock_conn()?;
                 conn.execute(
-                    "DELETE FROM ptilo_watch_later WHERE workId = ?1 AND workType = ?2;",
-                    params![work_id, work_type],
+                    "DELETE FROM ptilo_account_watch_later WHERE accountId = ?1 AND workId = ?2 AND workType = ?3;",
+                    params![aid, work_id, work_type],
                 )
                 .map_err(sql_err)?;
-                envelope(json!({ "status": "removed", "workId": work_id }))
+                if aid == 0 {
+                    let _ = conn.execute(
+                        "DELETE FROM ptilo_watch_later WHERE workId = ?1 AND workType = ?2;",
+                        params![work_id, work_type],
+                    );
+                }
+                envelope(json!({ "status": "removed", "accountId": aid, "workId": work_id }))
             }
             "mute.list" => {
                 let conn = self.lock_conn()?;
@@ -656,6 +806,8 @@ fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
     conn.execute_batch(EXTENDED_TABLES_SQL).map_err(sql_err)?;
     conn.execute_batch(crate::source_and_search::SOURCE_AND_SEARCH_TABLES_SQL)
         .map_err(sql_err)?;
+    conn.execute_batch(crate::search_presets_and_ranking::SEARCH_PRESETS_AND_RANKING_SQL)
+        .map_err(sql_err)?;
     conn.execute_batch(crate::bookmark_mirror::BOOKMARK_MIRROR_TABLES_SQL)
         .map_err(sql_err)?;
     conn.execute_batch(crate::discovery_and_tags::DISCOVERY_AND_SUBSCRIPTIONS_SQL)
@@ -663,6 +815,10 @@ fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
     conn.execute_batch(crate::booru_download_and_diag::BOORU_DOWNLOAD_TABLES_SQL)
         .map_err(sql_err)?;
     conn.execute_batch(crate::desktop_storage_ext::DESKTOP_STORAGE_EXT_SQL)
+        .map_err(sql_err)?;
+    conn.execute_batch(crate::p1_domains::P1_DOMAINS_SQL)
+        .map_err(sql_err)?;
+    conn.execute_batch(crate::p2_domains::P2_DOMAINS_SQL)
         .map_err(sql_err)?;
     Ok(())
 }

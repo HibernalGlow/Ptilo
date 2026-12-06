@@ -329,6 +329,94 @@ impl VendorPixivService {
                 let list = crate::pixiv_extras::search_autocomplete(tok.as_deref(), word).await?;
                 Ok(envelope(list))
             }
+            "local_ranking.collect" => {
+                let preset_id = required_str(params, "presetId")?;
+                let max_pages = params
+                    .get("maxPages")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(3)
+                    .clamp(1, 10) as u32;
+                let preset = self.local.load_search_preset_by_id(preset_id)?;
+                let query = params
+                    .get("query")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned)
+                    .or_else(|| {
+                        preset
+                            .as_ref()
+                            .and_then(|p| p.get("query").and_then(Value::as_str))
+                            .map(ToOwned::to_owned)
+                    })
+                    .ok_or_else(|| PtiloError::InvalidArgument {
+                        message: format!("preset not found or empty query: {preset_id}"),
+                    })?;
+                let mut search_params = params.clone();
+                if let Some(obj) = search_params.as_object_mut() {
+                    obj.entry("sort".to_string()).or_insert_with(|| {
+                        preset
+                            .as_ref()
+                            .and_then(|p| p.get("sort").cloned())
+                            .unwrap_or_else(|| json!("popular_desc"))
+                    });
+                    if !obj.contains_key("aiMode")
+                        && preset
+                            .as_ref()
+                            .and_then(|p| p.get("hideAi").and_then(Value::as_bool))
+                            .unwrap_or(false)
+                    {
+                        obj.insert("aiMode".into(), json!("hide_ai"));
+                    }
+                    if !obj.contains_key("r18Mode")
+                        && preset
+                            .as_ref()
+                            .and_then(|p| p.get("hideR18").and_then(Value::as_bool))
+                            .unwrap_or(false)
+                    {
+                        obj.insert("r18Mode".into(), json!("safe"));
+                    }
+                }
+                let mut collected_all: Vec<Value> = Vec::new();
+                for page_idx in 0..max_pages {
+                    let mut page_params = search_params.clone();
+                    if let Some(obj) = page_params.as_object_mut() {
+                        obj.insert("offset".into(), json!(u64::from(page_idx) * 30));
+                    }
+                    let options = mapper::build_search_options(&page_params);
+                    let resp = self
+                        .call_with_refresh(async |api| {
+                            api.search_illust(&query, options.clone()).await
+                        })
+                        .await?;
+                    let data = unwrap_api_data(resp, method)?;
+                    let mapped: Vec<Value> = data
+                        .illusts
+                        .iter()
+                        .map(mapper::map_illust_summary)
+                        .collect();
+                    if mapped.is_empty() {
+                        break;
+                    }
+                    collected_all.extend(mapped);
+                    if data.next_url.as_deref().unwrap_or("").is_empty() {
+                        break;
+                    }
+                }
+                let saved = self
+                    .local
+                    .upsert_collected_works_for_preset(preset_id, &collected_all)?;
+                let listed = self
+                    .local
+                    .try_dispatch("local_ranking.list", &json!({ "presetId": preset_id, "limit": 60 }))?
+                    .unwrap_or_else(|| json!({ "data": { "totalCount": saved, "items": collected_all } }));
+                Ok(envelope(json!({
+                    "presetId": preset_id,
+                    "collectedThisRun": saved,
+                    "totalCount": listed["data"]["totalCount"],
+                    "items": listed["data"]["items"],
+                })))
+            }
             "spotlight.articles" => {
                 let category = params
                     .get("category")
@@ -791,7 +879,11 @@ impl VendorPixivService {
                 Ok(envelope(res))
             }
             "network.validate_proxy" => {
-                let raw = params.get("url").and_then(Value::as_str).unwrap_or("");
+                let raw = params
+                    .get("url")
+                    .or_else(|| params.get("proxyUrl"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
                 Ok(envelope(json!({
                     "valid": crate::network_diag::validate_proxy_url(raw),
                 })))

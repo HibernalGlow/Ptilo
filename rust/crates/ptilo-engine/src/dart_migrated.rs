@@ -204,7 +204,7 @@ pub fn try_dispatch_migrated(method: &str, params: &Value) -> Result<Option<Valu
     Ok(Some(out))
 }
 
-/// Parses Pixiv URLs, prefixed IDs (`uid:123`, `novel:123`, `illust:123`), or pure digits.
+/// Parses Pixiv URLs, Pixivision, novel series, Pixiv tags, prefixed IDs, pure digits, or external URLs.
 pub fn parse_smart_route(raw: &str) -> Option<(&'static str, String)> {
     let q = raw.trim();
     if q.is_empty() {
@@ -212,7 +212,19 @@ pub fn parse_smart_route(raw: &str) -> Option<(&'static str, String)> {
     }
 
     if let Ok(url) = Url::parse(q) {
+        let scheme = url.scheme().to_ascii_lowercase();
         let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+        let segs: Vec<&str> = url.path().split('/').filter(|s| !s.is_empty()).collect();
+
+        if host.contains("pixivision.net") {
+            for win in segs.windows(2) {
+                if win[0].eq_ignore_ascii_case("a") && is_digits(win[1]) {
+                    return Some(("pixivision", win[1].to_string()));
+                }
+            }
+            return Some(("external_url", q.to_string()));
+        }
+
         if host.contains("pixiv.net") {
             let path = url.path();
             if path.contains("/novel/show.php")
@@ -226,7 +238,14 @@ pub fn parse_smart_route(raw: &str) -> Option<(&'static str, String)> {
             {
                 return Some(("artwork", id.into_owned()));
             }
-            let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+            for win in segs.windows(3) {
+                if win[0].eq_ignore_ascii_case("novel")
+                    && win[1].eq_ignore_ascii_case("series")
+                    && is_digits(win[2])
+                {
+                    return Some(("novel_series", win[2].to_string()));
+                }
+            }
             for win in segs.windows(2) {
                 if win[0].eq_ignore_ascii_case("artworks") && is_digits(win[1]) {
                     return Some(("artwork", win[1].to_string()));
@@ -234,12 +253,22 @@ pub fn parse_smart_route(raw: &str) -> Option<(&'static str, String)> {
                 if win[0].eq_ignore_ascii_case("users") && is_digits(win[1]) {
                     return Some(("artist", win[1].to_string()));
                 }
+                if win[0].eq_ignore_ascii_case("tags") && !win[1].trim().is_empty() {
+                    let decoded = urlencoding_decode(win[1]);
+                    return Some(("tag", decoded));
+                }
             }
+        }
+
+        if (scheme == "http" || scheme == "https") && !host.is_empty() {
+            return Some(("external_url", q.to_string()));
         }
     }
 
     let lower = q.to_ascii_lowercase();
     for (prefixes, kind) in [
+        (&["series:", "series：", "novel_series:"][..], "novel_series"),
+        (&["pixivision:", "vision:"][..], "pixivision"),
         (&["novel:", "novel：", "n:"][..], "novel"),
         (&["uid:", "uid：", "user:", "artist:"][..], "artist"),
         (&["illust:", "artwork:", "id:"][..], "artwork"),
@@ -254,11 +283,38 @@ pub fn parse_smart_route(raw: &str) -> Option<(&'static str, String)> {
         }
     }
 
+    if let Some(tag_rest) = q.strip_prefix('#') {
+        let tag_clean = tag_rest.trim();
+        if !tag_clean.is_empty() && !is_digits(tag_clean) {
+            return Some(("tag", tag_clean.to_string()));
+        }
+    }
+
     let digits = q.trim_start_matches('#');
     if digits.len() >= 4 && digits.len() <= 12 && is_digits(digits) {
         return Some(("artwork", digits.to_string()));
     }
     None
+}
+
+fn urlencoding_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(hex_str) = std::str::from_utf8(&bytes[i + 1..i + 3])
+            && let Ok(val) = u8::from_str_radix(hex_str, 16)
+        {
+            out.push(val);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| input.to_string())
 }
 
 fn is_digits(s: &str) -> bool {
