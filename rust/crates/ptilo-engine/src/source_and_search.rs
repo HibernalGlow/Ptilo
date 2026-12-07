@@ -209,6 +209,11 @@ pub fn translate_media_filter(engine: Option<&str>, site_name: &str, filter: &st
             }),
             _ => json!({ "remoteTokens": [], "supportedBySite": true, "warning": Value::Null }),
         },
+        Some("pawchive" | "pawarchive" | "kemono" | "coomer" | "creator_archive") => json!({
+            "remoteTokens": [],
+            "supportedBySite": true,
+            "warning": format!("{site_name} 已按附件与扩展名在本地完成媒体类型筛选")
+        }),
         _ => match f.as_str() {
             "video" => json!({
                 "remoteTokens": [],

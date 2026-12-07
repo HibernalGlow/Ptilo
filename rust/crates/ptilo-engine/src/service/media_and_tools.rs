@@ -392,14 +392,18 @@ impl VendorPixivService {
             "booru.search" => {
                 let engine_raw = params
                     .get("engine")
+                    .or_else(|| params.get("sourceId"))
                     .and_then(Value::as_str)
                     .unwrap_or("danbooru");
-                let engine = crate::booru_client::parse_booru_engine(engine_raw)?;
-                let base_url = required_str(params, "baseUrl")?;
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
                 let source_id = params
                     .get("sourceId")
                     .and_then(Value::as_str)
                     .unwrap_or(engine_raw);
+                let base_url = params
+                    .get("baseUrl")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
                 let tags: Vec<String> = params
                     .get("tags")
                     .and_then(Value::as_array)
@@ -410,26 +414,226 @@ impl VendorPixivService {
                             .collect()
                     })
                     .unwrap_or_default();
+                let query = params
+                    .get("query")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
                 let page = params.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
                 let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(30) as u32;
-                let (posts, plan) = crate::booru_client::search_booru_posts(
-                    engine, source_id, base_url, &tags, page, limit,
+                let sort = params
+                    .get("sort")
+                    .and_then(Value::as_str)
+                    .unwrap_or("date_desc")
+                    .to_string();
+                let cursor = params
+                    .get("cursor")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned);
+                let creator_service = params
+                    .get("creatorService")
+                    .or_else(|| params.get("service"))
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned);
+                let ratings: Vec<String> = params
+                    .get("ratings")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let req = crate::external_sites::ExternalSearchRequest {
+                    engine,
+                    source_id: source_id.to_string(),
+                    base_url: base_url.to_string(),
+                    tags,
+                    query,
+                    page,
+                    limit,
+                    sort,
+                    cursor,
+                    creator_service,
+                    ratings,
+                    credentials: crate::external_sites::ExternalSiteCredentials::from_params(params),
+                };
+                let res = crate::external_sites::search_external_site(&req).await?;
+                let items: Vec<Value> = res
+                    .items
+                    .iter()
+                    .map(crate::external_sites::ExternalPostItem::to_summary_json)
+                    .collect();
+                Ok(envelope(json!({
+                    "items": items,
+                    "nextCursor": res.next_cursor,
+                    "hasNextPage": res.has_next_page,
+                    "plan": res.plan,
+                })))
+            }
+            "booru.post_detail" => {
+                let engine_raw = params
+                    .get("engine")
+                    .or_else(|| params.get("sourceId"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("danbooru");
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or(engine_raw);
+                let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
+                let post_id = required_str(params, "postId")?;
+                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let post = crate::external_sites::fetch_external_post_detail(
+                    engine, source_id, base_url, post_id, &creds,
                 )
                 .await?;
-                let items: Vec<Value> = posts
-                    .iter()
-                    .map(crate::booru_client::post_to_summary_json)
-                    .collect();
-                Ok(envelope(json!({ "items": items, "plan": plan })))
+                Ok(envelope(post.to_summary_json()))
+            }
+            "booru.post_comments" => {
+                let engine_raw = params
+                    .get("engine")
+                    .or_else(|| params.get("sourceId"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("pawchive");
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or(engine_raw);
+                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let base = creds.effective_base(
+                    engine,
+                    source_id,
+                    params.get("baseUrl").and_then(Value::as_str).unwrap_or(""),
+                );
+                let post_id = required_str(params, "postId")?;
+                let comments = crate::external_sites::pawchive::fetch_post_comments(
+                    engine, source_id, &base, post_id, &creds,
+                )
+                .await?;
+                Ok(envelope(json!({ "items": comments })))
+            }
+            "pawchive.creators" => {
+                let engine_raw = params
+                    .get("engine")
+                    .or_else(|| params.get("sourceId"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("pawchive");
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pawchive");
+                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let base = creds.effective_base(
+                    engine,
+                    source_id,
+                    params.get("baseUrl").and_then(Value::as_str).unwrap_or(""),
+                );
+                let service = params.get("service").and_then(Value::as_str);
+                let query = params.get("query").and_then(Value::as_str).unwrap_or("");
+                let page = params.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
+                let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(30) as u32;
+                let items = crate::external_sites::pawchive::list_creators(
+                    engine, source_id, &base, service, query, page, limit, &creds,
+                )
+                .await?;
+                Ok(envelope(json!({ "items": items })))
+            }
+            "pawchive.creator_posts" => {
+                let engine_raw = params
+                    .get("engine")
+                    .or_else(|| params.get("sourceId"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("pawchive");
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pawchive");
+                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let base = creds.effective_base(
+                    engine,
+                    source_id,
+                    params.get("baseUrl").and_then(Value::as_str).unwrap_or(""),
+                );
+                let service = required_str(params, "service")?;
+                let artist_id = required_str(params, "artistId")?;
+                let page = params.get("page").and_then(Value::as_u64).unwrap_or(0) as u32;
+                let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(50) as u32;
+                let tag = params.get("tag").and_then(Value::as_str);
+                let query = params.get("query").and_then(Value::as_str);
+                let items = crate::external_sites::pawchive::fetch_creator_posts(
+                    engine, source_id, &base, service, artist_id, page, limit, tag, query, &creds,
+                )
+                .await?;
+                Ok(envelope(json!({ "items": items })))
+            }
+            "pawchive.creator_tags"
+            | "pawchive.creator_links"
+            | "pawchive.creator_announcements" => {
+                let engine_raw = params
+                    .get("engine")
+                    .or_else(|| params.get("sourceId"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("pawchive");
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pawchive");
+                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let base = creds.effective_base(
+                    engine,
+                    source_id,
+                    params.get("baseUrl").and_then(Value::as_str).unwrap_or(""),
+                );
+                let service = required_str(params, "service")?;
+                let artist_id = required_str(params, "artistId")?;
+                let sub = match method {
+                    "pawchive.creator_tags" => "tags",
+                    "pawchive.creator_links" => "links",
+                    _ => "announcements",
+                };
+                let data = crate::external_sites::pawchive::fetch_creator_subresource(
+                    engine, &base, service, artist_id, sub, &creds,
+                )
+                .await?;
+                Ok(envelope(json!({ "items": data })))
+            }
+            "pawchive.health" => {
+                let engine_raw = params
+                    .get("engine")
+                    .or_else(|| params.get("sourceId"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("pawchive");
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pawchive");
+                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let base = creds.effective_base(
+                    engine,
+                    source_id,
+                    params.get("baseUrl").and_then(Value::as_str).unwrap_or(""),
+                );
+                let report =
+                    crate::external_sites::pawchive::check_health(engine, &base, &creds).await;
+                Ok(envelope(report))
             }
             "pool.collect" => {
                 let pool_id = required_str(params, "poolId")?;
                 let engine_raw = params
                     .get("engine")
+                    .or_else(|| params.get("sourceId"))
                     .and_then(Value::as_str)
                     .unwrap_or("danbooru");
-                let engine = crate::booru_client::parse_booru_engine(engine_raw)?;
-                let base_url = required_str(params, "baseUrl")?;
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
                 let source_id = params
                     .get("sourceId")
                     .and_then(Value::as_str)
@@ -453,16 +657,38 @@ impl VendorPixivService {
                     .get("limitPerPage")
                     .and_then(Value::as_u64)
                     .unwrap_or(40) as u32;
+                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
                 let mut total_collected = 0usize;
+                let mut cursor: Option<String> = None;
                 for page in 1..=max_pages {
-                    let (posts, _) = crate::booru_client::search_booru_posts(
-                        engine, source_id, base_url, &tags, page, limit,
-                    )
-                    .await?;
-                    if posts.is_empty() {
+                    let req = crate::external_sites::ExternalSearchRequest {
+                        engine,
+                        source_id: source_id.to_string(),
+                        base_url: base_url.to_string(),
+                        tags: tags.clone(),
+                        query: String::new(),
+                        page,
+                        limit,
+                        sort: "date_desc".into(),
+                        cursor: cursor.clone(),
+                        creator_service: None,
+                        ratings: Vec::new(),
+                        credentials: creds.clone(),
+                    };
+                    let res = crate::external_sites::search_external_site(&req).await?;
+                    if res.items.is_empty() {
                         break;
                     }
-                    total_collected += self.local.upsert_pool_posts(pool_id, &posts)?;
+                    let booru_posts: Vec<crate::booru_client::BooruPostItem> = res
+                        .items
+                        .iter()
+                        .map(crate::external_sites::ExternalPostItem::to_booru_post_item)
+                        .collect();
+                    total_collected += self.local.upsert_pool_posts(pool_id, &booru_posts)?;
+                    cursor = res.next_cursor;
+                    if !res.has_next_page {
+                        break;
+                    }
                 }
                 Ok(envelope(json!({
                     "poolId": pool_id,
