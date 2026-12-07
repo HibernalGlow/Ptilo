@@ -529,7 +529,7 @@ class PtiloVisualAuditMainScreensTest {
                 }
             }
 
-            runVisualAuditCapture(viewport, platform, "17_recommendation_history", settleRealIoMs = 350L) {
+            runVisualAuditCapture(viewport, platform, "17_recommendation_history") {
                 VisualAuditHost(env, viewport) {
                     RecommendationHistoryPage(
                         accountId = 1L,

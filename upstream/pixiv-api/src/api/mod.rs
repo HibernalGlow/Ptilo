@@ -48,8 +48,11 @@ use tokio::sync::Mutex;
 /// ```
 pub struct PixivApi {
     pub(crate) client: Client,
+    pub(crate) auth_client: Client,
     pub(crate) tokens: Mutex<(Option<String>, Option<String>, Option<u64>)>,
     pub(crate) config: Config,
+    pub(crate) api_host_override: Option<String>,
+    pub(crate) auth_host_override: Option<String>,
     pub(crate) custom_headers: Arc<Mutex<HeaderMap>>,
 }
 
@@ -73,12 +76,42 @@ impl PixivApi {
 
         let client = builder.build().expect("failed to build HTTP client");
 
+        Self::with_clients(config, client.clone(), client, None, None)
+    }
+
+    /// Create a new PixivApi client from preconfigured App API and OAuth HTTP clients.
+    pub fn with_clients(
+        config: Config,
+        api_client: Client,
+        auth_client: Client,
+        api_host_override: Option<String>,
+        auth_host_override: Option<String>,
+    ) -> Self {
         Self {
-            client,
+            client: api_client,
+            auth_client,
             tokens: Mutex::new((None, None, None)),
             config,
+            api_host_override: api_host_override
+                .map(|s| s.trim().trim_end_matches('/').to_string())
+                .filter(|s| !s.is_empty()),
+            auth_host_override: auth_host_override
+                .map(|s| s.trim().trim_end_matches('/').to_string())
+                .filter(|s| !s.is_empty()),
             custom_headers: Arc::new(Mutex::new(HeaderMap::new())),
         }
+    }
+
+    pub(crate) fn api_base(&self) -> &str {
+        self.api_host_override
+            .as_deref()
+            .unwrap_or(self.config.host)
+    }
+
+    pub(crate) fn auth_base(&self) -> &str {
+        self.auth_host_override
+            .as_deref()
+            .unwrap_or(self.config.auth_host)
     }
 
     /// Check if the client is authenticated.
@@ -108,7 +141,7 @@ impl PixivApi {
         let rt = rt.ok_or_else(|| PixivError::Auth("no refresh token available".into()))?;
 
         let (new_access, new_refresh, new_uid) =
-            Self::fetch_tokens(&self.client, &self.config, &rt).await?;
+            Self::fetch_tokens(&self.auth_client, &self.config, self.auth_base(), &rt).await?;
 
         let mut tokens = self.tokens.lock().await;
         *tokens = (new_access, new_refresh, new_uid);
@@ -116,9 +149,10 @@ impl PixivApi {
     }
 
     /// Internal: exchange a refresh token for new tokens (stateless, no locking).
-    async fn fetch_tokens(
+    pub(crate) async fn fetch_tokens(
         client: &Client,
         config: &Config,
+        auth_base: &str,
         refresh_token: &str,
     ) -> crate::Result<(Option<String>, Option<String>, Option<u64>)> {
         use chrono::Utc;
@@ -154,7 +188,7 @@ impl PixivApi {
             ("refresh_token", refresh_token),
         ];
 
-        let url = format!("{}/auth/token", config.auth_host);
+        let url = format!("{}/auth/token", auth_base.trim_end_matches('/'));
         let resp = client
             .post(&url)
             .headers(headers)
@@ -223,7 +257,7 @@ impl PixivApi {
         method: Method,
         path: &str,
     ) -> crate::Result<crate::models::ApiResponse<T>> {
-        let url = format!("{}{path}", self.config.host);
+        let url = format!("{}{path}", self.api_base());
 
         let resp = self
             .client
@@ -246,7 +280,7 @@ impl PixivApi {
         path: &str,
         params: Vec<(K, V)>,
     ) -> crate::Result<crate::models::ApiResponse<T>> {
-        let url = format!("{}{path}", self.config.host);
+        let url = format!("{}{path}", self.api_base());
         let string_params: Vec<(String, String)> = params
             .into_iter()
             .map(|(k, v)| (k.into(), v.into()))

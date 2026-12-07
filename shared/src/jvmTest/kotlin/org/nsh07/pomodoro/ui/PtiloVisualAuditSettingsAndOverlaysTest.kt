@@ -395,7 +395,7 @@ class PtiloVisualAuditSettingsAndOverlaysTest {
                 }
             }
 
-            runVisualAuditCapture(viewport, platform, "58_dialog_following_users", settleRealIoMs = 500L) {
+            runVisualAuditCapture(viewport, platform, "58_dialog_following_users") {
                 VisualAuditHost(env, viewport) {
                     PtiloFollowingUsersDialog(
                         settings = env.settings,
