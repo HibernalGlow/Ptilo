@@ -13,7 +13,12 @@ object PtiloAndroidTls {
 
     /** Opens the app's writable database through Gobley after platform initialization. */
     fun initializeStorage(databaseFile: File) {
-        val error = openAndroidDatabase(databaseFile.absolutePath)
+        initializeStorageSpec(databaseFile.absolutePath)
+    }
+
+    /** Opens either a concrete path or a `freya-init:{...}` ADR-0023 bootstrap spec. */
+    fun initializeStorageSpec(specOrPath: String) {
+        val error = openAndroidDatabase(specOrPath)
         check(error == null) { "Cannot open Rust SQLite: $error" }
     }
 

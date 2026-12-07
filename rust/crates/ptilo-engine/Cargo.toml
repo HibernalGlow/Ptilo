@@ -10,6 +10,7 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 pixiv-client = { path = "../../../upstream/pixiv-api", features = ["gfw-bypass"] }
+freya_core.workspace = true
 ptilo-contracts.workspace = true
 ptilo-core.workspace = true
 ptilo-domain.workspace = true
@@ -25,7 +26,8 @@ hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 md-5 = "0.11"
 rand = "0.9"
-reqwest = { version = "0.13", default-features = false, features = ["json", "form", "rustls", "socks", "stream"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "form", "http2", "rustls", "socks", "stream"] }
+ring = "0.17"
 rusqlite.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-pki-types = "1"
