@@ -1,7 +1,7 @@
 rust_input: crate::api
 rust_root: .
 rust_output: src/frb_generated.rs
-dart_output: ../../../../../bridges/ptilo_jvm/lib/src/rust
+dart_output: ../../../../../bridges/ptilo_bridge/lib/src/rust
 dart_entrypoint_class_name: PtiloRustLib
 full_dep: false
 stop_on_error: true
