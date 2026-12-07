@@ -44,8 +44,13 @@ const SUPPORTED_METHODS: &[&str] = &[
     "bookmark.list", "bookmark.add", "bookmark.remove",
     "user.detail", "user.illustrations", "user.manga", "user.novels",
     "user.bookmarks", "user.follow", "user.unfollow",
-    "novel.recommended", "novel.following", "novel.read",
-    "media.fetch_image", "download.illust",
+    "user.workspace_bundle", "user.related", "user.following", "user.filter_works",
+    "novel.recommended", "novel.following", "novel.read", "novel.export_txt", "novel.import_txt",
+    "media.fetch_image", "media.prefetch_images", "media.cache_stats", "media.cache_clear", "media.cache_prune",
+    "download.illust",
+    "network.race_image_hosts", "network.image_host_stats", "network.layered_probe",
+    "cache.stats", "cache.clear",
+    "offline_queue.enqueue", "offline_queue.list", "offline_queue.remove", "offline_queue.clear", "offline_queue.flush",
     "keep.list", "keep.add", "keep.remove", "keep.toggle", "keep.status",
     "watch_later.list", "watch_later.add", "watch_later.remove",
     "mute.list", "mute.tag.add", "mute.tag.remove",
@@ -113,7 +118,11 @@ impl Default for LocalEngine {
 impl LocalEngine {
     pub fn new() -> Self {
         let db_path = resolve_default_db_path();
-        Self::open(&db_path).unwrap_or_else(|_| {
+        Self::open(&db_path).unwrap_or_else(|err| {
+            eprintln!(
+                "[ptilo-engine] LocalEngine::open({}) failed, falling back to in-memory store: {err:?}",
+                db_path.display()
+            );
             let conn = Connection::open_in_memory().expect("open in-memory sqlite");
             let _ = init_schema(&conn);
             Self {
@@ -129,6 +138,9 @@ impl LocalEngine {
             let _ = std::fs::create_dir_all(parent);
         }
         let conn = Connection::open(db_path).map_err(sql_err)?;
+        if db_path != Path::new(":memory:") {
+            let _ = freya_core::apply_sqlite_journal_pragmas(&conn);
+        }
         init_schema(&conn)?;
         let ts = now_ms();
         let _ = crate::ptilo_compat_sync::backfill_from_settings_kv_extensions(&conn, ts);
@@ -313,6 +325,9 @@ impl LocalEngine {
         {
             let conn = self.lock_conn()?;
             let ts = now_ms();
+            if let Some(operation) = method.strip_prefix("recommendation_history.") {
+                return crate::recommendation_history::dispatch(&conn, operation, params, ts).map(Some);
+            }
             if let Some(rm) = crate::reader_and_mute::try_dispatch_reader_and_mute(&conn, method, params, ts)? {
                 return Ok(Some(rm));
             }
@@ -324,6 +339,9 @@ impl LocalEngine {
             }
             if let Some(bm) = crate::bookmark_mirror::try_dispatch_bookmark_mirror(&conn, method, params, ts)? {
                 return Ok(Some(bm));
+            }
+            if let Some(wr) = crate::workspace_registry::try_dispatch_workspace_registry(&conn, method, params, ts)? {
+                return Ok(Some(wr));
             }
             if let Some(wq) = crate::workspace_and_query::try_dispatch_workspace_and_query(&conn, method, params, ts)? {
                 return Ok(Some(wq));
@@ -374,6 +392,7 @@ impl LocalEngine {
                 methods.extend_from_slice(crate::quick_review_store::QUICK_REVIEW_STORE_METHODS);
                 methods.extend_from_slice(crate::quick_review_sources::QUICK_REVIEW_SOURCE_METHODS);
                 methods.extend_from_slice(crate::workspace_bubbles_state::BUBBLE_STATE_METHODS);
+                methods.extend_from_slice(crate::workspace_registry::WORKSPACE_REGISTRY_METHODS);
                 methods.extend_from_slice(crate::p2_domains::P2_SUPPORTED_METHODS);
                 json!({
                     "protocolVersion": "1.1",
@@ -854,9 +873,41 @@ impl LocalEngine {
                     crate::ptilo_compat_sync::import_from_room_db(&conn, &room_path, now_ms())?;
                 envelope(report.to_json())
             }
+            "user.filter_works" => envelope(crate::artist_tools::filter_artist_works(params)),
+            "offline_queue.enqueue" => {
+                let m = params
+                    .get("method")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| PtiloError::InvalidArgument {
+                        message: "missing method".into(),
+                    })?;
+                let p = params.get("params").cloned().unwrap_or_else(|| json!({}));
+                let conn = self.lock_conn()?;
+                envelope(crate::offline_queue::enqueue_action(&conn, m, &p, now_ms())?)
+            }
+            "offline_queue.list" => {
+                let conn = self.lock_conn()?;
+                envelope(crate::offline_queue::list_actions_json(&conn)?)
+            }
+            "offline_queue.remove" => {
+                let id = req_i64(params, "id")?;
+                let conn = self.lock_conn()?;
+                let removed = crate::offline_queue::remove_action(&conn, id)?;
+                envelope(json!({ "id": id, "removed": removed }))
+            }
+            "offline_queue.clear" => {
+                let conn = self.lock_conn()?;
+                let cleared = crate::offline_queue::clear_actions(&conn)?;
+                envelope(json!({ "cleared": cleared }))
+            }
             _ => return Ok(None),
         };
         Ok(Some(out))
+    }
+
+    pub(crate) fn with_conn<T>(&self, f: impl FnOnce(&Connection) -> Result<T, PtiloError>) -> Result<T, PtiloError> {
+        let conn = self.lock_conn()?;
+        f(&conn)
     }
 
     fn lock_conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>, PtiloError> {
@@ -867,6 +918,7 @@ impl LocalEngine {
 }
 
 fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
+    ptilo_storage::recommendation_history_repo::migrate(conn)?;
     conn.execute_batch(ROOM_V14_BASELINE_SQL).map_err(sql_err)?;
     conn.execute_batch(EXTRA_LOCAL_TABLES_SQL).map_err(sql_err)?;
     conn.execute_batch(EXTENDED_TABLES_SQL).map_err(sql_err)?;
@@ -886,6 +938,13 @@ fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
         .map_err(sql_err)?;
     conn.execute_batch(crate::p2_domains::P2_DOMAINS_SQL)
         .map_err(sql_err)?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS freya_storage_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );",
+    )
+    .map_err(sql_err)?;
     Ok(())
 }
 
@@ -894,6 +953,9 @@ fn resolve_default_db_path() -> PathBuf {
         && !env_path.trim().is_empty()
     {
         return PathBuf::from(env_path);
+    }
+    if let Ok(Some(freya_db)) = crate::ffi::freya_desktop_storage::active_rust_path() {
+        return freya_db;
     }
     if let Ok(home) = std::env::var("HOME") {
         return PathBuf::from(home).join(".ptilo").join("ptilo_rust.db");

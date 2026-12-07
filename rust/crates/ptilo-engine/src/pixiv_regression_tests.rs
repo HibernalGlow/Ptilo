@@ -408,3 +408,39 @@ async fn trending_recovers_from_pixiv_oauth_400_but_not_an_unrelated_400() {
     assert!(engine.dispatch_json("search.trending_tags", &json!({})).await.is_err());
     fixture.verify().await;
 }
+
+#[tokio::test]
+async fn recommendation_history_drains_saved_pages_before_remote_and_reopens_same_batch() {
+    let mut fixture = Fixture::launch(vec![ok(
+        "/v1/illust/recommended?offset=30&content_type=illust",
+        Some("Bearer saved"),
+        r#"{"illusts":[{"id":13,"title":"Remote continuation"}]}"#,
+    )]).await;
+    let service = fixture.service();
+    save(&service, 42, "saved").await;
+    let batch = data(&service, "recommendation_history.save_page", json!({
+        "accountId":42,"recommendationType":"illust","items":[{"id":10},{"id":11}],
+        "nextCursor":"https://app-api.pixiv.net/v1/illust/recommended?offset=30&content_type=illust",
+    })).await;
+    let batch_id = &batch["id"];
+    let start = data(&service,"recommendation_history.feed",json!({"accountId":42,
+        "recommendationType":"illust","limit":1})).await;
+    assert_eq!(start["batchId"],*batch_id);
+    assert_eq!(start["items"][0]["id"],10);
+    assert_eq!(start["nextOffset"],1);
+    let local = data(&service,"recommendation_history.feed",json!({"accountId":42,
+        "recommendationType":"illust","limit":1,"batchId":batch_id,"offset":1})).await;
+    assert_eq!(local["items"][0]["id"],11);
+    assert_eq!(local["nextOffset"],2);
+    let remote = data(&service,"recommendation_history.feed",json!({"accountId":42,
+        "recommendationType":"illust","limit":1,"batchId":batch_id,"offset":2})).await;
+    assert_eq!(remote["items"][0]["id"],13);
+    assert_eq!(remote["nextOffset"],Value::Null);
+    fixture.verify().await;
+    drop(service);
+    let reopened = fixture.service();
+    let restored = data(&reopened,"recommendation_history.feed",json!({"accountId":42,
+        "recommendationType":"illust"})).await;
+    assert_eq!(restored["batchId"],*batch_id);
+    assert_eq!(restored["items"].as_array().unwrap().len(),3);
+}

@@ -148,7 +148,27 @@ impl VendorPixivService {
                 return Ok(json!({ "ok": true, "data": d }));
             }
         };
-        let candidates: Vec<Value> = works.iter().filter_map(work_id).map(Value::String).collect();
+        let candidates: Vec<Value> = works
+            .iter()
+            .filter_map(|w| {
+                let id = work_id(w)?;
+                let page_count = w
+                    .get("pageCount")
+                    .or_else(|| w.get("page_count"))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(1);
+                let is_bookmarked = w
+                    .get("isBookmarked")
+                    .or_else(|| w.get("is_bookmarked"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                Some(json!({
+                    "id": id,
+                    "pageCount": page_count,
+                    "isBookmarked": is_bookmarked,
+                }))
+            })
+            .collect();
         let mut d = self.qr_local(
             "quick_review.start_batch",
             json!({ "accountId": aid, "candidates": candidates }),

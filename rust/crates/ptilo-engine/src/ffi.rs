@@ -8,7 +8,7 @@ use tokio::runtime::Runtime;
 use crate::VendorPixivService;
 
 #[path = "freya_desktop_storage.rs"]
-mod freya_desktop_storage;
+pub(crate) mod freya_desktop_storage;
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static SERVICE: OnceLock<Result<VendorPixivService, String>> = OnceLock::new();
@@ -33,13 +33,11 @@ fn service() -> Result<&'static VendorPixivService, &'static str> {
 /// Installs the CMP host's writable SQLite path before the first JNI dispatch.
 /// Do not let Android tests pass against the default backend's in-memory fallback.
 pub fn initialize_service_at(db_path: &std::path::Path) -> Result<(), String> {
-    if !db_path.is_absolute() {
-        return Err("Rust SQLite path must be absolute".into());
-    }
+    let resolved = freya_desktop_storage::resolve_android_init_path(db_path)?;
     if SERVICE.get().is_some() {
         return Err("Rust engine is already initialized".into());
     }
-    let service = VendorPixivService::with_db_path(db_path).map_err(|err| err.to_string())?;
+    let service = VendorPixivService::with_db_path(&resolved).map_err(|err| err.to_string())?;
     SERVICE.set(Ok(service)).map_err(|_| "Rust engine is already initialized".into())
 }
 

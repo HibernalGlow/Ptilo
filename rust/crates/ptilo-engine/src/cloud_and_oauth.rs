@@ -604,7 +604,7 @@ pub fn merge_sync_snapshots(
         merged["settingsJson"] = Value::String(s.to_string());
     }
 
-    // Merge extended sync domains (searchPresets, searchHistory, favoriteTags, history, watchLater, mutes, collections, presetCollections)
+    // Merge extended sync domains (searchPresets, searchHistory, favoriteTags, history, watchLater, mutes, collections, presetCollections, quickReviewStates)
     for domain in [
         "searchPresets",
         "searchHistory",
@@ -614,6 +614,7 @@ pub fn merge_sync_snapshots(
         "mutes",
         "collections",
         "presetCollections",
+        "quickReviewStates",
     ] {
         let lv = local.get(domain);
         let rv = remote_val.get(domain);

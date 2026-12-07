@@ -1,0 +1,582 @@
+use super::*;
+
+impl VendorPixivService {
+    pub(super) async fn dispatch_media_and_tools(&self, method: &str, params: &Value) -> Result<Value, PtiloError> {
+        match method {
+            "novel.recommended" => {
+                let resp = self
+                    .call_with_refresh(async |api| api.novel_recommended().await)
+                    .await?;
+                let data = unwrap_api_data(resp, method)?;
+                let items: Vec<Value> = data.novels.iter().map(mapper::map_novel_summary).collect();
+                Ok(envelope(json!({
+                    "items": items,
+                    "nextCursor": data.next_url,
+                })))
+            }
+            "novel.following" => {
+                let restrict = params.get("restrict").and_then(Value::as_str);
+                let resp = self
+                    .call_with_refresh(async |api| api.novel_follow(restrict).await)
+                    .await?;
+                let data = unwrap_api_data(resp, method)?;
+                let items: Vec<Value> = data.novels.iter().map(mapper::map_novel_summary).collect();
+                Ok(envelope(json!({
+                    "items": items,
+                    "nextCursor": data.next_url,
+                })))
+            }
+            "novel.read" => {
+                let novel_id = required_u64(params, "novelId")?;
+                let text = self
+                    .call_with_refresh(async |api| {
+                        self.web
+                            .novel(&self.local, api.access_token().await.as_deref(), novel_id)
+                            .await
+                    })
+                    .await?;
+                let detail = self
+                    .call_with_refresh(async |api| api.novel_detail(novel_id).await)
+                    .await
+                    .ok()
+                    .and_then(|r| r.data);
+                Ok(envelope(pixiv_web_reads::map_novel_read(
+                    &text,
+                    detail.as_ref(),
+                    novel_id,
+                )))
+            }
+            "novel.export_txt" => {
+                let dest = required_str(params, "destPath")?;
+                let title = params.get("title").and_then(Value::as_str).unwrap_or("Novel");
+                let author = params.get("authorName").and_then(Value::as_str).unwrap_or("");
+                let novel_id = params.get("novelId").and_then(Value::as_u64).unwrap_or(0);
+                let text = required_str(params, "text")?;
+                let tags: Vec<String> = params
+                    .get("tags")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let out = crate::artist_tools::export_novel_to_txt(
+                    Path::new(dest),
+                    title,
+                    author,
+                    novel_id,
+                    &tags,
+                    text,
+                )
+                .await?;
+                Ok(envelope(out))
+            }
+            "novel.import_txt" => {
+                let src = required_str(params, "sourcePath")?;
+                let out = crate::artist_tools::import_novel_from_txt(Path::new(src)).await?;
+                Ok(envelope(out))
+            }
+            "media.fetch_image" => {
+                let url = required_str(params, "url")?;
+                let cache_dir = params
+                    .get("cacheDir")
+                    .and_then(Value::as_str)
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(MediaPipeline::default_cache_dir);
+                let cfg = self.local.load_effective_network_config();
+                let (target_path, size_bytes, cached) = self
+                    .media
+                    .fetch_to_cache(&self.transport, url, &cache_dir, &cfg, false)
+                    .await?;
+                Ok(json!({
+                    "url": url,
+                    "path": target_path.to_string_lossy(),
+                    "sizeBytes": size_bytes,
+                    "cached": cached,
+                }))
+            }
+            "media.prefetch_images" => {
+                let urls: Vec<String> = params
+                    .get("urls")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let cache_dir = params
+                    .get("cacheDir")
+                    .and_then(Value::as_str)
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(MediaPipeline::default_cache_dir);
+                let max_count = params
+                    .get("maxCount")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(12) as usize;
+                let cfg = self.local.load_effective_network_config();
+                let scheduled = self.media.spawn_prefetch(
+                    Arc::clone(&self.transport),
+                    urls,
+                    cache_dir,
+                    cfg,
+                    max_count,
+                );
+                Ok(envelope(json!({ "scheduled": scheduled })))
+            }
+            "media.cache_stats" => {
+                let cache_dir = params
+                    .get("cacheDir")
+                    .and_then(Value::as_str)
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(MediaPipeline::default_cache_dir);
+                Ok(envelope(media_pipeline::compute_cache_stats(&cache_dir).await?))
+            }
+            "media.cache_clear" => {
+                let cache_dir = params
+                    .get("cacheDir")
+                    .and_then(Value::as_str)
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(MediaPipeline::default_cache_dir);
+                Ok(envelope(media_pipeline::clear_disk_cache(&cache_dir).await?))
+            }
+            "media.cache_prune" => {
+                let cache_dir = params
+                    .get("cacheDir")
+                    .and_then(Value::as_str)
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(MediaPipeline::default_cache_dir);
+                let max_bytes = params
+                    .get("maxBytes")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(512 * 1024 * 1024);
+                Ok(envelope(
+                    media_pipeline::prune_disk_cache_lru(&cache_dir, max_bytes).await?,
+                ))
+            }
+            "download.illust" => {
+                let illust_id = required_u64(params, "illustId")?;
+                let output_dir = params
+                    .get("outputDir")
+                    .and_then(Value::as_str)
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| std::env::temp_dir().join("ptilo_downloads"));
+                let size = params
+                    .get("size")
+                    .and_then(Value::as_str)
+                    .unwrap_or("original");
+                let resp = self
+                    .call_with_refresh(async |api| api.illust_detail(illust_id).await)
+                    .await?;
+                let detail = unwrap_api_data(resp, method)?;
+                let tasks =
+                    pixiv_client::downloader::resolve_download_tasks(&detail.illust, size, None);
+                let cfg = self.local.load_effective_network_config();
+                let transport = Arc::clone(&self.transport);
+                let results: Vec<Result<String, PtiloError>> = stream::iter(tasks.into_iter().map(|task| {
+                    let t = Arc::clone(&transport);
+                    let cfg_clone = cfg.clone();
+                    let dest = output_dir.join(&task.filename);
+                    async move {
+                        t.download_image_to_path(&task.url, &dest, &cfg_clone).await?;
+                        Ok(dest.to_string_lossy().into_owned())
+                    }
+                }))
+                .buffered(4)
+                .collect()
+                .await;
+                let mut saved_paths = Vec::with_capacity(results.len());
+                for r in results {
+                    saved_paths.push(r?);
+                }
+                Ok(envelope(json!({
+                    "illustId": illust_id,
+                    "files": saved_paths,
+                })))
+            }
+            "illustration.ugoira_to_gif" => {
+                let zip_path = required_str(params, "zipPath")?;
+                let output_gif_path = required_str(params, "outputGifPath")?;
+                let frame_delays: Vec<(String, u32)> = params
+                    .get("frames")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| {
+                                let file = item.get("file")?.as_str()?.to_string();
+                                let delay = item.get("delay")?.as_u64()? as u32;
+                                Some((file, delay))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let zip_bytes =
+                    tokio::fs::read(zip_path)
+                        .await
+                        .map_err(|e| PtiloError::Storage {
+                            message: format!("failed to read ugoira zip {zip_path}: {e}"),
+                        })?;
+                let gif_bytes = crate::ugoira::ugoira_zip_to_gif(&zip_bytes, &frame_delays)
+                    .map_err(|e| PtiloError::Internal {
+                        message: format!("ugoira gif encode failed: {e}"),
+                    })?;
+                tokio::fs::write(output_gif_path, &gif_bytes)
+                    .await
+                    .map_err(|e| PtiloError::Storage {
+                        message: format!("failed to write gif {output_gif_path}: {e}"),
+                    })?;
+                Ok(envelope(json!({
+                    "outputGifPath": output_gif_path,
+                    "sizeBytes": gif_bytes.len(),
+                })))
+            }
+            "illustration.ugoira_resolve_gif" => {
+                let illust_id = required_u64(params, "illustId")?;
+                let cache_dir = params
+                    .get("cacheDir")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| std::env::temp_dir().join("ptilo_ugoira_gif_cache"));
+                tokio::fs::create_dir_all(&cache_dir)
+                    .await
+                    .map_err(|e| PtiloError::Storage {
+                        message: format!("failed to create ugoira cache dir: {e}"),
+                    })?;
+                let gif_path = cache_dir.join(format!("ugoira_{illust_id}.gif"));
+                if let Ok(existing_bytes) = tokio::fs::read(&gif_path).await
+                    && existing_bytes.starts_with(b"GIF8")
+                {
+                    let gif_str = gif_path.to_string_lossy().into_owned();
+                    let _ = self.local.try_dispatch(
+                        "ugoira.cache_put",
+                        &json!({
+                            "illustId": illust_id,
+                            "filePath": gif_str,
+                            "byteSize": existing_bytes.len(),
+                            "corrupt": false,
+                        }),
+                    );
+                    return Ok(envelope(json!({
+                        "illustId": illust_id,
+                        "gifPath": gif_str,
+                        "sizeBytes": existing_bytes.len(),
+                        "cached": true,
+                    })));
+                }
+                let meta_resp = self
+                    .call_with_refresh(async |api| api.ugoira_metadata(illust_id).await)
+                    .await?;
+                let meta_data = unwrap_api_data(meta_resp, method)?;
+                let mapped_meta = mapper::map_ugoira_metadata(&meta_data);
+                let zip_url = mapped_meta
+                    .get("zipUrl")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or_else(|| PtiloError::NotFound {
+                        message: format!("missing ugoira zipUrl for illust {illust_id}"),
+                    })?;
+                let frame_delays: Vec<(String, u32)> = mapped_meta
+                    .get("frames")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| {
+                                let file = item.get("file")?.as_str()?.to_string();
+                                let delay = item.get("delay")?.as_u64()? as u32;
+                                Some((file, delay))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let total_duration_ms: u64 = frame_delays.iter().map(|(_, d)| u64::from(*d)).sum();
+                let zip_filename = format!("ugoira_{illust_id}.zip");
+                let zip_path = cache_dir.join(&zip_filename);
+                let zip_bytes = if let Ok(bytes) = tokio::fs::read(&zip_path).await
+                    && !bytes.is_empty()
+                {
+                    bytes
+                } else {
+                    let cfg = self.local.load_effective_network_config();
+                    self.transport
+                        .download_image_to_path(zip_url, &zip_path, &cfg)
+                        .await?;
+                    tokio::fs::read(&zip_path)
+                        .await
+                        .map_err(|e| PtiloError::Storage {
+                            message: format!("failed to read downloaded ugoira zip: {e}"),
+                        })?
+                };
+                let gif_bytes = crate::ugoira::ugoira_zip_to_gif(&zip_bytes, &frame_delays)
+                    .map_err(|e| PtiloError::Internal {
+                        message: format!("ugoira gif encode failed for {illust_id}: {e}"),
+                    })?;
+                let tmp_path = cache_dir.join(format!("ugoira_{illust_id}.gif.tmp"));
+                tokio::fs::write(&tmp_path, &gif_bytes)
+                    .await
+                    .map_err(|e| PtiloError::Storage {
+                        message: format!("failed to write temp gif: {e}"),
+                    })?;
+                tokio::fs::rename(&tmp_path, &gif_path)
+                    .await
+                    .map_err(|e| PtiloError::Storage {
+                        message: format!("failed to commit ugoira gif: {e}"),
+                    })?;
+                let gif_str = gif_path.to_string_lossy().into_owned();
+                let _ = self.local.try_dispatch(
+                    "ugoira.cache_put",
+                    &json!({
+                        "illustId": illust_id,
+                        "filePath": gif_str,
+                        "byteSize": gif_bytes.len(),
+                        "corrupt": false,
+                    }),
+                );
+                Ok(envelope(json!({
+                    "illustId": illust_id,
+                    "gifPath": gif_str,
+                    "frameCount": frame_delays.len(),
+                    "totalDurationMs": total_duration_ms,
+                    "frames": mapped_meta["frames"],
+                    "sizeBytes": gif_bytes.len(),
+                    "cached": false,
+                })))
+            }
+            "booru.diagnose_site" => {
+                let data = crate::booru_download_and_diag::diagnose_booru_site(params).await?;
+                Ok(envelope(data))
+            }
+            "booru.verify_account" => {
+                let data = crate::booru_download_and_diag::verify_booru_account(params).await?;
+                Ok(envelope(data))
+            }
+            "booru_download.execute_one" => {
+                let media_url = required_str(params, "mediaUrl")?;
+                let dest = required_str(params, "destFilePath")?;
+                let referer = params.get("referer").and_then(Value::as_str);
+                let cookie = params.get("cookieHeader").and_then(Value::as_str);
+                let ua = params.get("userAgent").and_then(Value::as_str);
+                let proxy = params.get("proxyUrl").and_then(Value::as_str);
+                let (downloaded, total, resumed) =
+                    crate::booru_download_and_diag::execute_range_download(
+                        media_url, dest, referer, cookie, ua, proxy,
+                    )
+                    .await?;
+                Ok(envelope(json!({
+                    "destFilePath": dest,
+                    "downloadedBytes": downloaded,
+                    "totalBytes": total,
+                    "resumedFromPart": resumed,
+                    "state": "COMPLETED",
+                })))
+            }
+            "system.resolve_pixiv_ip" => {
+                let cfg = self.local.load_effective_network_config();
+                let ips = self
+                    .transport
+                    .dns()
+                    .resolve_host_ips("app-api.pixiv.net", &cfg)
+                    .await;
+                let ip = ips
+                    .into_iter()
+                    .next()
+                    .map(|ip| ip.to_string())
+                    .ok_or_else(|| PtiloError::Internal {
+                        message: "failed to resolve app-api.pixiv.net IP".into(),
+                    })?;
+                Ok(envelope(json!({ "ip": ip })))
+            }
+            "booru.search" => {
+                let engine_raw = params
+                    .get("engine")
+                    .and_then(Value::as_str)
+                    .unwrap_or("danbooru");
+                let engine = crate::booru_client::parse_booru_engine(engine_raw)?;
+                let base_url = required_str(params, "baseUrl")?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or(engine_raw);
+                let tags: Vec<String> = params
+                    .get("tags")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let page = params.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
+                let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(30) as u32;
+                let (posts, plan) = crate::booru_client::search_booru_posts(
+                    engine, source_id, base_url, &tags, page, limit,
+                )
+                .await?;
+                let items: Vec<Value> = posts
+                    .iter()
+                    .map(crate::booru_client::post_to_summary_json)
+                    .collect();
+                Ok(envelope(json!({ "items": items, "plan": plan })))
+            }
+            "pool.collect" => {
+                let pool_id = required_str(params, "poolId")?;
+                let engine_raw = params
+                    .get("engine")
+                    .and_then(Value::as_str)
+                    .unwrap_or("danbooru");
+                let engine = crate::booru_client::parse_booru_engine(engine_raw)?;
+                let base_url = required_str(params, "baseUrl")?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or(engine_raw);
+                let tags: Vec<String> = params
+                    .get("tags")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let max_pages = params
+                    .get("maxPages")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(3)
+                    .clamp(1, 20) as u32;
+                let limit = params
+                    .get("limitPerPage")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(40) as u32;
+                let mut total_collected = 0usize;
+                for page in 1..=max_pages {
+                    let (posts, _) = crate::booru_client::search_booru_posts(
+                        engine, source_id, base_url, &tags, page, limit,
+                    )
+                    .await?;
+                    if posts.is_empty() {
+                        break;
+                    }
+                    total_collected += self.local.upsert_pool_posts(pool_id, &posts)?;
+                }
+                Ok(envelope(json!({
+                    "poolId": pool_id,
+                    "collectedCount": total_collected,
+                })))
+            }
+            "network.doh_resolve" => {
+                let host = required_str(params, "host")?;
+                let endpoint = params.get("endpoint").and_then(Value::as_str);
+                let cfg = self.local.load_effective_network_config();
+                let res = crate::network_diag::doh_resolve(
+                    self.transport.dns(),
+                    host,
+                    endpoint.or(cfg.doh_endpoint.as_deref()),
+                    cfg.direct_connect,
+                    cfg.bind_interface.as_deref(),
+                )
+                .await?;
+                Ok(envelope(res))
+            }
+            "network.validate_proxy" => {
+                let raw = params
+                    .get("url")
+                    .or_else(|| params.get("proxyUrl"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                Ok(envelope(json!({
+                    "valid": crate::network_diag::validate_proxy_url(raw),
+                })))
+            }
+            "network.diagnose" => {
+                let cfg = self.local.load_effective_network_config();
+                let res = crate::network_diag::run_pixiv_diagnostics(
+                    &self.transport,
+                    &cfg,
+                    params,
+                )
+                .await?;
+                Ok(envelope(res))
+            }
+            "network.race_image_hosts" => {
+                let cfg = self.local.load_effective_network_config();
+                let sample_url = params
+                    .get("sampleUrl")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("https://i.pximg.net/img-master/img/2023/01/01/00/00/00/104122245_p0_master1200.jpg");
+                let report = self
+                    .transport
+                    .image_router()
+                    .race_candidates(&self.transport, &cfg, sample_url)
+                    .await;
+                Ok(envelope(report))
+            }
+            "network.image_host_stats" => {
+                Ok(envelope(self.transport.image_router().stats_json()))
+            }
+            "network.layered_probe" => {
+                let bypass_proxy = params.get("bypassProxy").and_then(Value::as_bool) == Some(true);
+                let base_cfg = self.local.load_effective_network_config();
+                let cfg = if bypass_proxy {
+                    base_cfg.bypass_proxy_for_diagnostics()
+                } else {
+                    base_cfg
+                };
+                let include_race = params
+                    .get("includeImageRace")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let report = crate::layered_probe::run_layered_connectivity_probe(
+                    &self.transport,
+                    self.transport.image_router(),
+                    &cfg,
+                    include_race,
+                )
+                .await;
+                Ok(envelope(report))
+            }
+            "cache.stats" => Ok(envelope(self.cache.stats_json().await)),
+            "cache.clear" => {
+                self.cache.clear().await;
+                Ok(envelope(json!({ "cleared": true })))
+            }
+            "offline_queue.flush" => {
+                let pending = self.local.with_conn(crate::offline_queue::list_actions)?;
+                let mut succeeded = 0usize;
+                let mut failed = 0usize;
+                for item in pending {
+                    let payload: Value =
+                        serde_json::from_str(&item.params_json).unwrap_or_else(|_| json!({}));
+                    match Box::pin(self.dispatch_json(&item.method, &payload)).await {
+                        Ok(_) => {
+                            let _ = self.local.with_conn(|c| {
+                                crate::offline_queue::remove_action(c, item.id)
+                            });
+                            succeeded += 1;
+                        }
+                        Err(err) => {
+                            let msg = err.to_string();
+                            let _ = self.local.with_conn(|c| {
+                                crate::offline_queue::record_retry_failure(c, item.id, &msg)
+                            });
+                            failed += 1;
+                        }
+                    }
+                }
+                Ok(envelope(json!({
+                    "succeeded": succeeded,
+                    "failed": failed,
+                })))
+            }
+            other => Err(PtiloError::NotFound {
+                message: format!("method not handled by ptilo-vendor-pixiv: {other}"),
+            }),
+        }
+    }
+}

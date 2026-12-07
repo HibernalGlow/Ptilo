@@ -1,6 +1,8 @@
+mod media_and_tools;
+
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures_util::stream::{self, StreamExt};
 use pixiv_client::{ApiResponse, ClientConfig, Config, PixivApi, PixivError};
@@ -11,12 +13,18 @@ use crate::direct_config::PixivNetworkTarget;
 use crate::direct_tls::PixivDirectTransport;
 use crate::local_store::LocalEngine;
 use crate::mapper;
+use crate::media_pipeline::{self, MediaPipeline};
 use crate::pixiv_session::PixivSession;
 use crate::pixiv_web_reads::{self, PixivWebReads};
+use crate::response_cache::ResponseCache;
+
+const ARTIST_DETAIL_TTL: Duration = Duration::from_secs(180);
+const ARTIST_LIST_TTL: Duration = Duration::from_secs(120);
 
 /// Unified Single-Rust Ptilo backend service combining:
 /// - Self-owned `LocalEngine` (`ptilo-core`, `ptilo-storage`, `ptilo-gesture`, `ptilo-domain`, `ptilo-network`)
-/// - Pure-Rust direct transport (`rustls 0.23` ECH + Verified No-SNI TLS + AliDNS DoH + Fake-IP filter)
+/// - Pure-Rust direct transport (`rustls 0.23` HTTP/2 + ECH + Verified No-SNI TLS + AliDNS DoH + Auto Image Host Router)
+/// - Rust TTL + Singleflight response cache & prioritized media prefetch pipeline
 /// - `vendor/pixiv-api` (`pixiv-client v2.0.0`) for all Pixiv App API & downloads
 /// - `vendor/freepiv` pure-Rust Ugoira ZIP/GIF pipeline
 pub struct VendorPixivService {
@@ -24,6 +32,8 @@ pub struct VendorPixivService {
     pub(crate) session: PixivSession,
     pub(crate) web: PixivWebReads,
     pub(crate) local: LocalEngine,
+    pub(crate) cache: Arc<ResponseCache>,
+    pub(crate) media: Arc<MediaPipeline>,
 }
 
 impl Default for VendorPixivService {
@@ -68,7 +78,33 @@ impl VendorPixivService {
             session: PixivSession::new(config, client_config, Arc::clone(&transport)),
             transport,
             local,
+            cache: Arc::new(ResponseCache::new()),
+            media: Arc::new(MediaPipeline::new()),
         }
+    }
+
+    fn spawn_item_thumbnail_prefetch(&self, data: &Value, extra_urls: Vec<String>) {
+        if std::env::var_os("PTILO_DISABLE_AUTO_PREFETCH").is_some() {
+            return;
+        }
+        let mut urls = extra_urls;
+        if let Some(items) = data.get("items").and_then(Value::as_array) {
+            urls.extend(media_pipeline::extract_prefetch_urls_from_items(
+                items,
+                media_pipeline::default_prefetch_limit(),
+            ));
+        }
+        if urls.is_empty() {
+            return;
+        }
+        let cfg = self.local.load_effective_network_config();
+        self.media.spawn_prefetch(
+            Arc::clone(&self.transport),
+            urls,
+            MediaPipeline::default_cache_dir(),
+            cfg,
+            media_pipeline::default_prefetch_limit(),
+        );
     }
 
     pub(crate) fn account_revision(&self) -> u64 {
@@ -102,6 +138,16 @@ impl VendorPixivService {
         }
         if crate::quick_review_sources::QUICK_REVIEW_SOURCE_METHODS.contains(&method) {
             return self.quick_review_fetch(method, params).await;
+        }
+        if let Some(operation) = method.strip_prefix("recommendation_history.") {
+            match operation {
+                "feed" => return self.recommendation_feed(params).await,
+                "bookmark_related" => return self.recommendation_related(params).await,
+                "bookmark_from_feed" => return self.recommendation_bookmark(params).await,
+                "hydrate_visible" => return self.recommendation_hydrate(params).await,
+                "sync_webdav" => return self.recommendation_sync(params).await,
+                _ => {}
+            }
         }
         let pre_net_ver = self.local.network_settings_version();
         if let Some(local_resp) = self.local.try_dispatch(method, params)? {
@@ -277,16 +323,47 @@ impl VendorPixivService {
                 self.search_illustrations_smart(params).await
             }
             "search.novels" => {
-                let query = required_str(params, "query")?;
+                let query = required_str(params, "query")?.trim().trim_start_matches('#').trim();
                 let offset = params
                     .get("offset")
                     .and_then(Value::as_u64)
                     .map(|v| v as u32);
-                let resp = self
+                let sort_raw = params.get("sort").and_then(Value::as_str).unwrap_or("date_desc");
+                let sort = match sort_raw {
+                    "date_asc" => Some(pixiv_client::models::search::SearchSort::DateAsc),
+                    "popular_desc" => Some(pixiv_client::models::search::SearchSort::PopularDesc),
+                    _ => Some(pixiv_client::models::search::SearchSort::DateDesc),
+                };
+                let target = match params.get("searchTarget").and_then(Value::as_str) {
+                    Some("exact" | "exact_match_for_tags") => {
+                        Some(pixiv_client::models::search::SearchTarget::ExactMatchForTags)
+                    }
+                    Some("title" | "title_and_caption") => {
+                        Some(pixiv_client::models::search::SearchTarget::TitleAndCaption)
+                    }
+                    _ => Some(pixiv_client::models::search::SearchTarget::PartialMatchForTags),
+                };
+                let resp = match self
                     .call_with_refresh(async |api| {
-                        api.search_novel(query, None, None, offset).await
+                        api.search_novel(query, sort, target, offset).await
                     })
-                    .await?;
+                    .await
+                {
+                    Ok(r) => r,
+                    Err(_) if sort_raw == "popular_desc" => {
+                        self.call_with_refresh(async |api| {
+                            api.search_novel(
+                                query,
+                                Some(pixiv_client::models::search::SearchSort::DateDesc),
+                                target,
+                                offset,
+                            )
+                            .await
+                        })
+                        .await?
+                    }
+                    Err(e) => return Err(e),
+                };
                 let data = unwrap_api_data(resp, method)?;
                 let items: Vec<Value> = data.novels.iter().map(mapper::map_novel_summary).collect();
                 Ok(envelope(json!({
@@ -295,7 +372,7 @@ impl VendorPixivService {
                 })))
             }
             "search.users" => {
-                let query = required_str(params, "query")?;
+                let query = required_str(params, "query")?.trim().trim_start_matches('#').trim();
                 let offset = params
                     .get("offset")
                     .and_then(Value::as_u64)
@@ -309,10 +386,21 @@ impl VendorPixivService {
                     .iter()
                     .map(|u| {
                         let inner = u.user.as_ref();
+                        let avatar = u
+                            .profile_image_urls
+                            .as_ref()
+                            .and_then(|p| p.medium.as_deref())
+                            .or_else(|| {
+                                inner
+                                    .and_then(|i| i.profile_image_urls.as_ref())
+                                    .and_then(|p| p.medium.as_deref())
+                            })
+                            .unwrap_or_default();
                         json!({
                             "id": u.id.or_else(|| inner.map(|i| i.id)).unwrap_or(0),
                             "name": u.name.as_deref().or_else(|| inner.and_then(|i| i.name.as_deref())).unwrap_or_default(),
                             "account": u.account.as_deref().or_else(|| inner.and_then(|i| i.account.as_deref())).unwrap_or_default(),
+                            "avatarUrl": avatar,
                             "isFollowed": u.is_followed.or_else(|| inner.and_then(|i| i.is_followed)).unwrap_or(false),
                         })
                     })
@@ -553,6 +641,7 @@ impl VendorPixivService {
                     api.illust_bookmark_add(illust_id, restrict, None).await
                 })
                 .await?;
+                self.cache.invalidate_prefix(&format!("illust:{illust_id}:")).await;
                 Ok(envelope(
                     json!({ "illustId": illust_id, "bookmarked": true }),
                 ))
@@ -561,507 +650,246 @@ impl VendorPixivService {
                 let illust_id = required_u64(params, "illustId")?;
                 self.call_with_refresh(async |api| api.illust_bookmark_delete(illust_id).await)
                     .await?;
+                self.cache.invalidate_prefix(&format!("illust:{illust_id}:")).await;
                 Ok(envelope(
                     json!({ "illustId": illust_id, "bookmarked": false }),
                 ))
             }
+            "user.workspace_bundle" => {
+                let user_id = required_u64(params, "userId")?;
+                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
+                let start = Instant::now();
+                let detail_key = format!("user:{user_id}:detail");
+                let illusts_key = format!("user:{user_id}:illust:0");
+                let (profile_res, illusts_res) = tokio::join!(
+                    self.cache.get_or_fetch(&detail_key, ARTIST_DETAIL_TTL, force, || async {
+                        let resp = self
+                            .call_with_refresh(async |api| api.user_detail(user_id).await)
+                            .await?;
+                        let data = unwrap_api_data(resp, "user.detail")?;
+                        Ok(mapper::map_user_detail(&data))
+                    }),
+                    self.cache.get_or_fetch(&illusts_key, ARTIST_LIST_TTL, force, || async {
+                        let resp = self
+                            .call_with_refresh(async |api| {
+                                api.user_illusts(user_id, Some("illust"), None).await
+                            })
+                            .await?;
+                        let data = unwrap_api_data(resp, "user.illustrations")?;
+                        Ok(mapper::map_paged_illusts(
+                            &data.illusts,
+                            data.next_url.as_deref(),
+                        ))
+                    })
+                );
+                let (profile, profile_cached) = profile_res?;
+                let (illusts, illusts_cached) = illusts_res?;
+                let mut extra_urls = Vec::new();
+                if let Some(av) = profile.get("avatarUrl").and_then(Value::as_str) {
+                    extra_urls.push(av.to_string());
+                }
+                if let Some(bg) = profile.get("backgroundImageUrl").and_then(Value::as_str) {
+                    extra_urls.push(bg.to_string());
+                }
+                self.spawn_item_thumbnail_prefetch(&illusts, extra_urls);
+                let artist_tags = illusts
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .map(|arr| crate::artist_tools::extract_artist_tag_summary(arr, 30))
+                    .unwrap_or_default();
+                Ok(envelope(json!({
+                    "userId": user_id,
+                    "profile": profile,
+                    "illusts": illusts,
+                    "artistTags": artist_tags,
+                    "cached": profile_cached && illusts_cached,
+                    "elapsedMs": start.elapsed().as_millis() as u64,
+                })))
+            }
             "user.detail" => {
                 let user_id = required_u64(params, "userId")?;
-                let resp = self
-                    .call_with_refresh(async |api| api.user_detail(user_id).await)
+                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
+                let key = format!("user:{user_id}:detail");
+                let (mapped, _) = self
+                    .cache
+                    .get_or_fetch(&key, ARTIST_DETAIL_TTL, force, || async {
+                        let resp = self
+                            .call_with_refresh(async |api| api.user_detail(user_id).await)
+                            .await?;
+                        let data = unwrap_api_data(resp, method)?;
+                        Ok(mapper::map_user_detail(&data))
+                    })
                     .await?;
-                let data = unwrap_api_data(resp, method)?;
-                Ok(envelope(mapper::map_user_detail(&data)))
+                Ok(envelope(mapped))
             }
             "user.illustrations" | "user.manga" => {
                 let user_id = required_u64(params, "userId")?;
-                let work_type = if method == "user.manga" {
-                    Some("manga")
-                } else {
-                    Some("illust")
-                };
+                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
+                let kind = if method == "user.manga" { "manga" } else { "illust" };
                 let offset = params
                     .get("offset")
                     .and_then(Value::as_u64)
                     .map(|v| v as u32);
-                let resp = self
-                    .call_with_refresh(async |api| {
-                        api.user_illusts(user_id, work_type, offset).await
+                let key = format!("user:{user_id}:{kind}:{}", offset.unwrap_or(0));
+                let (mapped, _) = self
+                    .cache
+                    .get_or_fetch(&key, ARTIST_LIST_TTL, force, || async {
+                        let resp = self
+                            .call_with_refresh(async |api| {
+                                api.user_illusts(user_id, Some(kind), offset).await
+                            })
+                            .await?;
+                        let data = unwrap_api_data(resp, method)?;
+                        Ok(mapper::map_paged_illusts(
+                            &data.illusts,
+                            data.next_url.as_deref(),
+                        ))
                     })
                     .await?;
-                let data = unwrap_api_data(resp, method)?;
-                Ok(envelope(mapper::map_paged_illusts(
-                    &data.illusts,
-                    data.next_url.as_deref(),
-                )))
+                self.spawn_item_thumbnail_prefetch(&mapped, Vec::new());
+                Ok(envelope(mapped))
             }
             "user.novels" => {
                 let user_id = required_u64(params, "userId")?;
+                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
                 let offset = params
                     .get("offset")
                     .and_then(Value::as_u64)
                     .map(|v| v as u32);
-                let resp = self
-                    .call_with_refresh(async |api| api.user_novels(user_id, offset).await)
+                let key = format!("user:{user_id}:novels:{}", offset.unwrap_or(0));
+                let (mapped, _) = self
+                    .cache
+                    .get_or_fetch(&key, ARTIST_LIST_TTL, force, || async {
+                        let resp = self
+                            .call_with_refresh(async |api| api.user_novels(user_id, offset).await)
+                            .await?;
+                        let data = unwrap_api_data(resp, method)?;
+                        let items: Vec<Value> =
+                            data.novels.iter().map(mapper::map_novel_summary).collect();
+                        Ok(json!({
+                            "items": items,
+                            "nextCursor": data.next_url,
+                        }))
+                    })
                     .await?;
-                let data = unwrap_api_data(resp, method)?;
-                let items: Vec<Value> = data.novels.iter().map(mapper::map_novel_summary).collect();
-                Ok(envelope(json!({
-                    "items": items,
-                    "nextCursor": data.next_url,
-                })))
+                Ok(envelope(mapped))
             }
             "user.bookmarks" => {
                 let user_id = required_u64(params, "userId")?;
+                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
                 let max_id = params.get("maxBookmarkId").and_then(Value::as_u64);
-                let resp = self
-                    .call_with_refresh(async |api| {
-                        api.user_bookmarks_illust(user_id, Some("public"), max_id, None)
-                            .await
+                let key = format!("user:{user_id}:bookmarks:{}", max_id.unwrap_or(0));
+                let (mapped, _) = self
+                    .cache
+                    .get_or_fetch(&key, ARTIST_LIST_TTL, force, || async {
+                        let resp = self
+                            .call_with_refresh(async |api| {
+                                api.user_bookmarks_illust(user_id, Some("public"), max_id, None)
+                                    .await
+                            })
+                            .await?;
+                        let data = unwrap_api_data(resp, method)?;
+                        Ok(mapper::map_paged_illusts(
+                            &data.illusts,
+                            data.next_url.as_deref(),
+                        ))
                     })
                     .await?;
-                let data = unwrap_api_data(resp, method)?;
-                Ok(envelope(mapper::map_paged_illusts(
-                    &data.illusts,
-                    data.next_url.as_deref(),
-                )))
+                self.spawn_item_thumbnail_prefetch(&mapped, Vec::new());
+                Ok(envelope(mapped))
+            }
+            "user.related" | "user.following" => {
+                let user_id = required_u64(params, "userId")?;
+                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
+                let offset = params.get("offset").and_then(Value::as_u64).unwrap_or(0);
+                let restrict = params.get("restrict").and_then(Value::as_str).unwrap_or("public");
+                let path = if method == "user.related" {
+                    "/v1/user/related"
+                } else {
+                    "/v1/user/following"
+                };
+                let key = format!("user:{user_id}:{method}:{restrict}:{offset}");
+                let (mapped, _) = self
+                    .cache
+                    .get_or_fetch(&key, ARTIST_LIST_TTL, force, || async {
+                        let uid_str = user_id.to_string();
+                        let off_str = offset.to_string();
+                        let mut query = vec![("filter", "for_ios")];
+                        if method == "user.related" {
+                            query.push(("seed_user_id", uid_str.as_str()));
+                        } else {
+                            query.push(("user_id", uid_str.as_str()));
+                            query.push(("restrict", restrict));
+                        }
+                        if offset > 0 {
+                            query.push(("offset", off_str.as_str()));
+                        }
+                        let raw: Value = self
+                            .session
+                            .call_authenticated(&self.local, async |api| {
+                                self.web
+                                    .read_json(
+                                        &self.local,
+                                        api.access_token().await.as_deref(),
+                                        path,
+                                        &query,
+                                    )
+                                    .await
+                            })
+                            .await?;
+                        let previews = raw["user_previews"]
+                            .as_array()
+                            .cloned()
+                            .unwrap_or_default();
+                        let items: Vec<Value> = previews
+                            .iter()
+                            .map(|p| {
+                                let u = &p["user"];
+                                json!({
+                                    "id": u["id"].as_u64().unwrap_or(0),
+                                    "name": u["name"].as_str().unwrap_or_default(),
+                                    "account": u["account"].as_str().unwrap_or_default(),
+                                    "avatarUrl": u["profile_image_urls"]["medium"].as_str().unwrap_or_default(),
+                                    "isFollowed": u["is_followed"].as_bool().unwrap_or(false),
+                                })
+                            })
+                            .collect();
+                        Ok(json!({
+                            "items": items,
+                            "nextCursor": raw["next_url"].as_str(),
+                        }))
+                    })
+                    .await?;
+                let avatar_urls: Vec<String> = mapped
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|u| u.get("avatarUrl").and_then(Value::as_str))
+                            .filter(|s| !s.trim().is_empty())
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.spawn_item_thumbnail_prefetch(&json!({}), avatar_urls);
+                Ok(envelope(mapped))
             }
             "user.follow" => {
                 let user_id = required_u64(params, "userId")?;
                 let restrict = params.get("restrict").and_then(Value::as_str);
                 self.call_with_refresh(async |api| api.user_follow_add(user_id, restrict).await)
                     .await?;
+                self.cache.invalidate_prefix(&format!("user:{user_id}:")).await;
                 Ok(envelope(json!({ "userId": user_id, "followed": true })))
             }
             "user.unfollow" => {
                 let user_id = required_u64(params, "userId")?;
                 self.call_with_refresh(async |api| api.user_follow_delete(user_id).await)
                     .await?;
+                self.cache.invalidate_prefix(&format!("user:{user_id}:")).await;
                 Ok(envelope(json!({ "userId": user_id, "followed": false })))
             }
-            "novel.recommended" => {
-                let resp = self
-                    .call_with_refresh(async |api| api.novel_recommended().await)
-                    .await?;
-                let data = unwrap_api_data(resp, method)?;
-                let items: Vec<Value> = data.novels.iter().map(mapper::map_novel_summary).collect();
-                Ok(envelope(json!({
-                    "items": items,
-                    "nextCursor": data.next_url,
-                })))
-            }
-            "novel.following" => {
-                let restrict = params.get("restrict").and_then(Value::as_str);
-                let resp = self
-                    .call_with_refresh(async |api| api.novel_follow(restrict).await)
-                    .await?;
-                let data = unwrap_api_data(resp, method)?;
-                let items: Vec<Value> = data.novels.iter().map(mapper::map_novel_summary).collect();
-                Ok(envelope(json!({
-                    "items": items,
-                    "nextCursor": data.next_url,
-                })))
-            }
-            "novel.read" => {
-                let novel_id = required_u64(params, "novelId")?;
-                let text = self
-                    .call_with_refresh(async |api| {
-                        self.web
-                            .novel(&self.local, api.access_token().await.as_deref(), novel_id)
-                            .await
-                    })
-                    .await?;
-                let detail = self
-                    .call_with_refresh(async |api| api.novel_detail(novel_id).await)
-                    .await
-                    .ok()
-                    .and_then(|r| r.data);
-                Ok(envelope(pixiv_web_reads::map_novel_read(
-                    &text,
-                    detail.as_ref(),
-                    novel_id,
-                )))
-            }
-            "media.fetch_image" => {
-                let url = required_str(params, "url")?;
-                let cache_dir = params
-                    .get("cacheDir")
-                    .and_then(Value::as_str)
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|| std::env::temp_dir().join("ptilo_vendor_image_cache"));
-                let filename = stable_cache_filename(url);
-                let target_path = cache_dir.join(&filename);
-                if let Ok(meta) = tokio::fs::metadata(&target_path).await
-                    && meta.len() > 0
-                {
-                    return Ok(json!({
-                        "url": url,
-                        "path": target_path.to_string_lossy(),
-                        "sizeBytes": meta.len(),
-                        "cached": true,
-                    }));
-                }
-                let cfg = self.local.load_effective_network_config();
-                let (size_bytes, _transport_label) = self
-                    .transport
-                    .download_image_to_path(url, &target_path, &cfg)
-                    .await?;
-                Ok(json!({
-                    "url": url,
-                    "path": target_path.to_string_lossy(),
-                    "sizeBytes": size_bytes,
-                    "cached": false,
-                }))
-            }
-            "download.illust" => {
-                let illust_id = required_u64(params, "illustId")?;
-                let output_dir = params
-                    .get("outputDir")
-                    .and_then(Value::as_str)
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|| std::env::temp_dir().join("ptilo_downloads"));
-                let size = params
-                    .get("size")
-                    .and_then(Value::as_str)
-                    .unwrap_or("original");
-                let resp = self
-                    .call_with_refresh(async |api| api.illust_detail(illust_id).await)
-                    .await?;
-                let detail = unwrap_api_data(resp, method)?;
-                let tasks =
-                    pixiv_client::downloader::resolve_download_tasks(&detail.illust, size, None);
-                let cfg = self.local.load_effective_network_config();
-                let transport = Arc::clone(&self.transport);
-                let results: Vec<Result<String, PtiloError>> = stream::iter(tasks.into_iter().map(|task| {
-                    let t = Arc::clone(&transport);
-                    let cfg_clone = cfg.clone();
-                    let dest = output_dir.join(&task.filename);
-                    async move {
-                        t.download_image_to_path(&task.url, &dest, &cfg_clone).await?;
-                        Ok(dest.to_string_lossy().into_owned())
-                    }
-                }))
-                .buffered(4)
-                .collect()
-                .await;
-                let mut saved_paths = Vec::with_capacity(results.len());
-                for r in results {
-                    saved_paths.push(r?);
-                }
-                Ok(envelope(json!({
-                    "illustId": illust_id,
-                    "files": saved_paths,
-                })))
-            }
-            "illustration.ugoira_to_gif" => {
-                let zip_path = required_str(params, "zipPath")?;
-                let output_gif_path = required_str(params, "outputGifPath")?;
-                let frame_delays: Vec<(String, u32)> = params
-                    .get("frames")
-                    .and_then(Value::as_array)
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|item| {
-                                let file = item.get("file")?.as_str()?.to_string();
-                                let delay = item.get("delay")?.as_u64()? as u32;
-                                Some((file, delay))
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let zip_bytes =
-                    tokio::fs::read(zip_path)
-                        .await
-                        .map_err(|e| PtiloError::Storage {
-                            message: format!("failed to read ugoira zip {zip_path}: {e}"),
-                        })?;
-                let gif_bytes = crate::ugoira::ugoira_zip_to_gif(&zip_bytes, &frame_delays)
-                    .map_err(|e| PtiloError::Internal {
-                        message: format!("ugoira gif encode failed: {e}"),
-                    })?;
-                tokio::fs::write(output_gif_path, &gif_bytes)
-                    .await
-                    .map_err(|e| PtiloError::Storage {
-                        message: format!("failed to write gif {output_gif_path}: {e}"),
-                    })?;
-                Ok(envelope(json!({
-                    "outputGifPath": output_gif_path,
-                    "sizeBytes": gif_bytes.len(),
-                })))
-            }
-            "illustration.ugoira_resolve_gif" => {
-                let illust_id = required_u64(params, "illustId")?;
-                let cache_dir = params
-                    .get("cacheDir")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.trim().is_empty())
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|| std::env::temp_dir().join("ptilo_ugoira_gif_cache"));
-                tokio::fs::create_dir_all(&cache_dir)
-                    .await
-                    .map_err(|e| PtiloError::Storage {
-                        message: format!("failed to create ugoira cache dir: {e}"),
-                    })?;
-                let gif_path = cache_dir.join(format!("ugoira_{illust_id}.gif"));
-                if let Ok(existing_bytes) = tokio::fs::read(&gif_path).await
-                    && existing_bytes.starts_with(b"GIF8")
-                {
-                    let gif_str = gif_path.to_string_lossy().into_owned();
-                    let _ = self.local.try_dispatch(
-                        "ugoira.cache_put",
-                        &json!({
-                            "illustId": illust_id,
-                            "filePath": gif_str,
-                            "byteSize": existing_bytes.len(),
-                            "corrupt": false,
-                        }),
-                    );
-                    return Ok(envelope(json!({
-                        "illustId": illust_id,
-                        "gifPath": gif_str,
-                        "sizeBytes": existing_bytes.len(),
-                        "cached": true,
-                    })));
-                }
-                let meta_resp = self
-                    .call_with_refresh(async |api| api.ugoira_metadata(illust_id).await)
-                    .await?;
-                let meta_data = unwrap_api_data(meta_resp, method)?;
-                let mapped_meta = mapper::map_ugoira_metadata(&meta_data);
-                let zip_url = mapped_meta
-                    .get("zipUrl")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.trim().is_empty())
-                    .ok_or_else(|| PtiloError::NotFound {
-                        message: format!("missing ugoira zipUrl for illust {illust_id}"),
-                    })?;
-                let frame_delays: Vec<(String, u32)> = mapped_meta
-                    .get("frames")
-                    .and_then(Value::as_array)
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|item| {
-                                let file = item.get("file")?.as_str()?.to_string();
-                                let delay = item.get("delay")?.as_u64()? as u32;
-                                Some((file, delay))
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let total_duration_ms: u64 = frame_delays.iter().map(|(_, d)| u64::from(*d)).sum();
-                let zip_filename = format!("ugoira_{illust_id}.zip");
-                let zip_path = cache_dir.join(&zip_filename);
-                let zip_bytes = if let Ok(bytes) = tokio::fs::read(&zip_path).await
-                    && !bytes.is_empty()
-                {
-                    bytes
-                } else {
-                    let cfg = self.local.load_effective_network_config();
-                    self.transport
-                        .download_image_to_path(zip_url, &zip_path, &cfg)
-                        .await?;
-                    tokio::fs::read(&zip_path)
-                        .await
-                        .map_err(|e| PtiloError::Storage {
-                            message: format!("failed to read downloaded ugoira zip: {e}"),
-                        })?
-                };
-                let gif_bytes = crate::ugoira::ugoira_zip_to_gif(&zip_bytes, &frame_delays)
-                    .map_err(|e| PtiloError::Internal {
-                        message: format!("ugoira gif encode failed for {illust_id}: {e}"),
-                    })?;
-                let tmp_path = cache_dir.join(format!("ugoira_{illust_id}.gif.tmp"));
-                tokio::fs::write(&tmp_path, &gif_bytes)
-                    .await
-                    .map_err(|e| PtiloError::Storage {
-                        message: format!("failed to write temp gif: {e}"),
-                    })?;
-                tokio::fs::rename(&tmp_path, &gif_path)
-                    .await
-                    .map_err(|e| PtiloError::Storage {
-                        message: format!("failed to commit ugoira gif: {e}"),
-                    })?;
-                let gif_str = gif_path.to_string_lossy().into_owned();
-                let _ = self.local.try_dispatch(
-                    "ugoira.cache_put",
-                    &json!({
-                        "illustId": illust_id,
-                        "filePath": gif_str,
-                        "byteSize": gif_bytes.len(),
-                        "corrupt": false,
-                    }),
-                );
-                Ok(envelope(json!({
-                    "illustId": illust_id,
-                    "gifPath": gif_str,
-                    "frameCount": frame_delays.len(),
-                    "totalDurationMs": total_duration_ms,
-                    "frames": mapped_meta["frames"],
-                    "sizeBytes": gif_bytes.len(),
-                    "cached": false,
-                })))
-            }
-            "booru.diagnose_site" => {
-                let data = crate::booru_download_and_diag::diagnose_booru_site(params).await?;
-                Ok(envelope(data))
-            }
-            "booru.verify_account" => {
-                let data = crate::booru_download_and_diag::verify_booru_account(params).await?;
-                Ok(envelope(data))
-            }
-            "booru_download.execute_one" => {
-                let media_url = required_str(params, "mediaUrl")?;
-                let dest = required_str(params, "destFilePath")?;
-                let referer = params.get("referer").and_then(Value::as_str);
-                let cookie = params.get("cookieHeader").and_then(Value::as_str);
-                let ua = params.get("userAgent").and_then(Value::as_str);
-                let proxy = params.get("proxyUrl").and_then(Value::as_str);
-                let (downloaded, total, resumed) =
-                    crate::booru_download_and_diag::execute_range_download(
-                        media_url, dest, referer, cookie, ua, proxy,
-                    )
-                    .await?;
-                Ok(envelope(json!({
-                    "destFilePath": dest,
-                    "downloadedBytes": downloaded,
-                    "totalBytes": total,
-                    "resumedFromPart": resumed,
-                    "state": "COMPLETED",
-                })))
-            }
-            "system.resolve_pixiv_ip" => {
-                let cfg = self.local.load_effective_network_config();
-                let ips = self
-                    .transport
-                    .dns()
-                    .resolve_host_ips("app-api.pixiv.net", &cfg)
-                    .await;
-                let ip = ips
-                    .into_iter()
-                    .next()
-                    .map(|ip| ip.to_string())
-                    .ok_or_else(|| PtiloError::Internal {
-                        message: "failed to resolve app-api.pixiv.net IP".into(),
-                    })?;
-                Ok(envelope(json!({ "ip": ip })))
-            }
-            "booru.search" => {
-                let engine_raw = params
-                    .get("engine")
-                    .and_then(Value::as_str)
-                    .unwrap_or("danbooru");
-                let engine = crate::booru_client::parse_booru_engine(engine_raw)?;
-                let base_url = required_str(params, "baseUrl")?;
-                let source_id = params
-                    .get("sourceId")
-                    .and_then(Value::as_str)
-                    .unwrap_or(engine_raw);
-                let tags: Vec<String> = params
-                    .get("tags")
-                    .and_then(Value::as_array)
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(Value::as_str)
-                            .map(ToOwned::to_owned)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let page = params.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
-                let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(30) as u32;
-                let (posts, plan) = crate::booru_client::search_booru_posts(
-                    engine, source_id, base_url, &tags, page, limit,
-                )
-                .await?;
-                let items: Vec<Value> = posts
-                    .iter()
-                    .map(crate::booru_client::post_to_summary_json)
-                    .collect();
-                Ok(envelope(json!({ "items": items, "plan": plan })))
-            }
-            "pool.collect" => {
-                let pool_id = required_str(params, "poolId")?;
-                let engine_raw = params
-                    .get("engine")
-                    .and_then(Value::as_str)
-                    .unwrap_or("danbooru");
-                let engine = crate::booru_client::parse_booru_engine(engine_raw)?;
-                let base_url = required_str(params, "baseUrl")?;
-                let source_id = params
-                    .get("sourceId")
-                    .and_then(Value::as_str)
-                    .unwrap_or(engine_raw);
-                let tags: Vec<String> = params
-                    .get("tags")
-                    .and_then(Value::as_array)
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(Value::as_str)
-                            .map(ToOwned::to_owned)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let max_pages = params
-                    .get("maxPages")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(3)
-                    .clamp(1, 20) as u32;
-                let limit = params
-                    .get("limitPerPage")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(40) as u32;
-                let mut total_collected = 0usize;
-                for page in 1..=max_pages {
-                    let (posts, _) = crate::booru_client::search_booru_posts(
-                        engine, source_id, base_url, &tags, page, limit,
-                    )
-                    .await?;
-                    if posts.is_empty() {
-                        break;
-                    }
-                    total_collected += self.local.upsert_pool_posts(pool_id, &posts)?;
-                }
-                Ok(envelope(json!({
-                    "poolId": pool_id,
-                    "collectedCount": total_collected,
-                })))
-            }
-            "network.doh_resolve" => {
-                let host = required_str(params, "host")?;
-                let endpoint = params.get("endpoint").and_then(Value::as_str);
-                let cfg = self.local.load_effective_network_config();
-                let res = crate::network_diag::doh_resolve(
-                    self.transport.dns(),
-                    host,
-                    endpoint.or(cfg.doh_endpoint.as_deref()),
-                    cfg.direct_connect,
-                    cfg.bind_interface.as_deref(),
-                )
-                .await?;
-                Ok(envelope(res))
-            }
-            "network.validate_proxy" => {
-                let raw = params
-                    .get("url")
-                    .or_else(|| params.get("proxyUrl"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                Ok(envelope(json!({
-                    "valid": crate::network_diag::validate_proxy_url(raw),
-                })))
-            }
-            "network.diagnose" => {
-                let cfg = self.local.load_effective_network_config();
-                let res = crate::network_diag::run_pixiv_diagnostics(
-                    &self.transport,
-                    &cfg,
-                    params,
-                )
-                .await?;
-                Ok(envelope(res))
-            }
-            other => Err(PtiloError::NotFound {
-                message: format!("method not handled by ptilo-vendor-pixiv: {other}"),
-            }),
+            _ => self.dispatch_media_and_tools(method, params).await,
         }
     }
 }
@@ -1071,16 +899,6 @@ pub(crate) fn current_unix_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
-}
-
-fn stable_cache_filename(url: &str) -> String {
-    let ext = pixiv_client::downloader::extract_ext(url);
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in url.as_bytes() {
-        hash ^= u64::from(*b);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("{hash:016x}.{ext}")
 }
 
 fn unwrap_api_data<T>(resp: ApiResponse<T>, ctx: &str) -> Result<T, PtiloError> {

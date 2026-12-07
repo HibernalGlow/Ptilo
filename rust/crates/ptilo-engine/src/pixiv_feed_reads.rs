@@ -148,6 +148,10 @@ impl VendorPixivService {
             .and_then(Value::as_str)
             .unwrap_or("all")
             .to_ascii_lowercase();
+        let min_bookmarks = params
+            .get("minBookmarks")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
 
         let filter_illusts = |mut illusts: Vec<Illust>| -> Vec<Illust> {
             illusts.retain(|item| {
@@ -163,6 +167,9 @@ impl VendorPixivService {
                     return false;
                 }
                 if ai_mode == "only_ai" && !is_ai {
+                    return false;
+                }
+                if min_bookmarks > 0 && item.total_bookmarks.unwrap_or(0) < min_bookmarks {
                     return false;
                 }
                 true
@@ -309,7 +316,7 @@ impl VendorPixivService {
 }
 
 // The cursor only supplies query parameters. Never use it as the request URL or bearer destination.
-fn continuation(cursor: &str, path: &str) -> Result<Vec<(String, String)>, PtiloError> {
+pub(crate) fn continuation(cursor: &str, path: &str) -> Result<Vec<(String, String)>, PtiloError> {
     let valid = Url::parse(cursor).ok().filter(|url| {
         url.scheme() == "https"
             && url.host_str() == Some("app-api.pixiv.net")
