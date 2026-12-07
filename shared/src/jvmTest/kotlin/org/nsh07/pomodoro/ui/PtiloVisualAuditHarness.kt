@@ -359,7 +359,7 @@ internal class VisualAuditEnvironment : AutoCloseable {
                     pageCount = 1,
                     source = "ptilo"
                 ),
-                items = VisualAuditFixtures.illusts
+                items = emptyList()
             )
         }
         PtiloRecommendedArtistsStore.reset()

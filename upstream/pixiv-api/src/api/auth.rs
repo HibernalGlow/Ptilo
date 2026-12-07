@@ -6,8 +6,13 @@ impl PixivApi {
     /// This is the primary authentication method. Password-based auth
     /// is deprecated by Pixiv.
     pub async fn auth(&self, refresh_token: &str) -> crate::Result<()> {
-        let (access, refresh, uid) =
-            Self::fetch_tokens(&self.client, &self.config, refresh_token).await?;
+        let (access, refresh, uid) = Self::fetch_tokens(
+            &self.auth_client,
+            &self.config,
+            self.auth_base(),
+            refresh_token,
+        )
+        .await?;
 
         let mut tokens = self.tokens.lock().await;
         *tokens = (access, refresh, uid);
