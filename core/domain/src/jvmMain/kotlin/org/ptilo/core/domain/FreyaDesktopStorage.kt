@@ -6,8 +6,7 @@ import java.io.File
 object FreyaDesktopStorage {
     fun directory(userHome: String = System.getProperty("user.home")): File {
         val legacy = File(userHome, ".ptilo")
-        if (!System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) return legacy
-        val freya = File(userHome, "Library/Application Support/Freya")
+        val freya = hostRoot(System.getProperty("os.name"), System.getenv(), userHome) ?: return legacy
         check(!freya.resolve("metadata/maintenance").exists()) { "Freya storage is under maintenance" }
         val activation = freya.resolve("metadata/ptilo.active")
         val data = freya.resolve("data/ptilo")
@@ -25,6 +24,17 @@ object FreyaDesktopStorage {
         }
         check(required.all { data.resolve(it).isFile }) { "Activated Freya Ptilo database is missing" }
         return data
+    }
+
+    /** ADR-0019 desktop roots; without an activation marker callers keep ~/.ptilo. */
+    fun hostRoot(osName: String, env: Map<String, String>, userHome: String): File? = when {
+        osName.startsWith("Mac", ignoreCase = true) -> File(userHome, "Library/Application Support/Freya")
+        osName.startsWith("Windows", ignoreCase = true) ->
+            env["LOCALAPPDATA"]?.let(::File)?.takeIf { it.isAbsolute }?.resolve("Freya")
+        osName.startsWith("Linux", ignoreCase = true) ->
+            (env["XDG_DATA_HOME"]?.let(::File)?.takeIf { it.isAbsolute } ?: File(userHome, ".local/share"))
+                .resolve("freya")
+        else -> null
     }
 
     fun roomDirectory(): File = directory().also { dir ->
