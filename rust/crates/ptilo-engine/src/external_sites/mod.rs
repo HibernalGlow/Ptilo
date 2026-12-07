@@ -1,4 +1,9 @@
+pub mod blacklist_and_dtext;
 pub mod booruflow_adapters;
+pub mod boorusama_adapters;
+pub mod capabilities_and_discovery;
+pub mod commentary_and_wiki;
+pub mod fanout;
 pub mod pawchive;
 
 use std::collections::BTreeMap;
@@ -14,8 +19,8 @@ pub(crate) fn https_host(parts: &[&str]) -> String {
     format!("https://{}", parts.join("."))
 }
 
-/// Unified external site engine covering `vendor/BooruFlow` and `vendor/Prisma`
-/// adapters inside Ptilo's single-Rust engine.
+/// Unified external site engine covering `vendor/BooruFlow`, `vendor/Prisma`,
+/// and `vendor/Boorusama` adapters inside Ptilo's single-Rust engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExternalSiteEngine {
@@ -27,6 +32,11 @@ pub enum ExternalSiteEngine {
     AnimePictures,
     Pawchive,
     CreatorArchive,
+    Zerochan,
+    Sankaku,
+    Philomena,
+    Szurubooru,
+    Hydrus,
 }
 
 impl ExternalSiteEngine {
@@ -38,14 +48,21 @@ impl ExternalSiteEngine {
             "moebooru" | "yandere" | "konachan" | "konachan_com" | "booru.yandere"
             | "booru.konachan" | "booru.konachan_com" => Ok(Self::Moebooru),
             "gelbooru" | "gelbooru_dapi" | "gelbooru_v02" | "safebooru" | "rule34"
-            | "realbooru" | "booru.gelbooru" | "booru.safebooru" | "booru.rule34"
-            | "booru.realbooru" => Ok(Self::Gelbooru),
+            | "realbooru" | "tbib" | "booru.gelbooru" | "booru.safebooru" | "booru.rule34"
+            | "booru.realbooru" | "booru.tbib" => Ok(Self::Gelbooru),
             "e621" | "e926" | "e621_json" | "booru.e621" => Ok(Self::E621),
             "wallhaven" | "booru.wallhaven" => Ok(Self::Wallhaven),
             "anime_pictures" | "anime-pictures" | "booru.anime_pictures" => Ok(Self::AnimePictures),
             "pawchive" | "pawarchive" | "prisma.pawchive" => Ok(Self::Pawchive),
             "kemono" | "coomer" | "creator_archive" | "creator_archive_rest"
             | "prisma.kemono" | "prisma.coomer" => Ok(Self::CreatorArchive),
+            "zerochan" | "booru.zerochan" => Ok(Self::Zerochan),
+            "sankaku" | "booru.sankaku" => Ok(Self::Sankaku),
+            "philomena" | "derpibooru" | "furbooru" | "booru.philomena" | "booru.derpibooru" => {
+                Ok(Self::Philomena)
+            }
+            "szurubooru" | "booru.szurubooru" => Ok(Self::Szurubooru),
+            "hydrus" | "booru.hydrus" => Ok(Self::Hydrus),
             other => Err(PtiloError::InvalidArgument {
                 message: format!("unsupported external site engine: {other}"),
             }),
@@ -59,6 +76,7 @@ impl ExternalSiteEngine {
             "kemono" | "prisma.kemono" => https_host(&["kemono", "cr"]),
             "coomer" | "prisma.coomer" => https_host(&["coomer", "st"]),
             "safebooru" | "booru.safebooru" => https_host(&["safebooru", "org"]),
+            "tbib" | "booru.tbib" => https_host(&["tbib", "org"]),
             "rule34" | "booru.rule34" => https_host(&["api", "rule34", "xxx"]),
             "realbooru" | "booru.realbooru" => https_host(&["realbooru", "com"]),
             "e621" | "booru.e621" => https_host(&["e926", "net"]),
@@ -70,6 +88,13 @@ impl ExternalSiteEngine {
             "anime_pictures" | "booru.anime_pictures" => {
                 https_host(&["api", "anime-pictures", "net"])
             }
+            "zerochan" | "booru.zerochan" => https_host(&["www", "zerochan", "net"]),
+            "sankaku" | "booru.sankaku" => https_host(&["capi-v2", "sankakucomplex", "com"]),
+            "philomena" | "derpibooru" | "booru.philomena" | "booru.derpibooru" => {
+                https_host(&["derpibooru", "org"])
+            }
+            "furbooru" => https_host(&["furbooru", "org"]),
+            "hydrus" | "booru.hydrus" => "http://localhost:45869".to_string(),
             _ => match self {
                 Self::Danbooru => https_host(&["danbooru", "donmai", "us"]),
                 Self::Moebooru => https_host(&["yande", "re"]),
@@ -79,6 +104,11 @@ impl ExternalSiteEngine {
                 Self::AnimePictures => https_host(&["api", "anime-pictures", "net"]),
                 Self::Pawchive => https_host(&["pawchive", "pw"]),
                 Self::CreatorArchive => https_host(&["kemono", "cr"]),
+                Self::Zerochan => https_host(&["www", "zerochan", "net"]),
+                Self::Sankaku => https_host(&["capi-v2", "sankakucomplex", "com"]),
+                Self::Philomena => https_host(&["derpibooru", "org"]),
+                Self::Szurubooru => "http://localhost:8080".to_string(),
+                Self::Hydrus => "http://localhost:45869".to_string(),
             },
         }
     }
@@ -292,7 +322,7 @@ pub(crate) fn build_http_client(proxy_url: &str, timeout_secs: u64) -> Result<Cl
     })
 }
 
-/// Unified async search across all 8 Prisma + BooruFlow engines.
+/// Unified async search across all 13 Prisma + BooruFlow + Boorusama engines.
 pub async fn search_external_site(
     req: &ExternalSearchRequest,
 ) -> Result<ExternalSearchResponse, PtiloError> {
@@ -303,13 +333,18 @@ pub async fn search_external_site(
         ExternalSiteEngine::Wallhaven => booruflow_adapters::search_wallhaven(req).await,
         ExternalSiteEngine::AnimePictures => booruflow_adapters::search_anime_pictures(req).await,
         ExternalSiteEngine::E621 => booruflow_adapters::search_e621(req).await,
+        ExternalSiteEngine::Zerochan => boorusama_adapters::search_zerochan(req).await,
+        ExternalSiteEngine::Sankaku => boorusama_adapters::search_sankaku(req).await,
+        ExternalSiteEngine::Philomena => boorusama_adapters::search_philomena(req).await,
+        ExternalSiteEngine::Szurubooru => boorusama_adapters::search_szurubooru(req).await,
+        ExternalSiteEngine::Hydrus => boorusama_adapters::search_hydrus(req).await,
         ExternalSiteEngine::Danbooru
         | ExternalSiteEngine::Moebooru
         | ExternalSiteEngine::Gelbooru => booruflow_adapters::search_classic_booru(req).await,
     }
 }
 
-/// Unified async single-post detail across all 8 Prisma + BooruFlow engines.
+/// Unified async single-post detail across all 13 Prisma + BooruFlow + Boorusama engines.
 pub async fn fetch_external_post_detail(
     engine: ExternalSiteEngine,
     source_id: &str,
@@ -331,6 +366,21 @@ pub async fn fetch_external_post_detail(
         }
         ExternalSiteEngine::E621 => {
             booruflow_adapters::fetch_e621_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Zerochan => {
+            boorusama_adapters::fetch_zerochan_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Sankaku => {
+            boorusama_adapters::fetch_sankaku_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Philomena => {
+            boorusama_adapters::fetch_philomena_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Szurubooru => {
+            boorusama_adapters::fetch_szurubooru_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Hydrus => {
+            boorusama_adapters::fetch_hydrus_post(source_id, &base, post_id, credentials).await
         }
         ExternalSiteEngine::Danbooru
         | ExternalSiteEngine::Moebooru
