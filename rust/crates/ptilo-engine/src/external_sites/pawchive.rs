@@ -468,7 +468,7 @@ pub fn map_post_json(
         native_id: format!("{service}:{artist_id}:{post_id}"),
         title,
         author_id: format!("{service}:{artist_id}"),
-        author_name,
+        author_name: artist_name,
         author_avatar_url: format!(
             "{}/icons/{service}/{artist_id}",
             base_url.trim_end_matches('/')
