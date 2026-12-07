@@ -331,7 +331,7 @@ fn https_host(labels: &[&str]) -> String {
     format!("https://{}", labels.join("."))
 }
 
-/// Built-in 8 BooruFlow preset sites (aligned with Ptilo `6605ab5cb`).
+/// Built-in 15 unified BooruFlow + Prisma preset sites.
 pub fn booru_preset_sites() -> Value {
     json!([
         { "id": "booru.yandere", "displayName": "Yande.re", "engineType": "MOEBOORU", "baseUrl": https_host(&["yande", "re"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 300, "maxRating": "SENSITIVE" },
@@ -341,7 +341,14 @@ pub fn booru_preset_sites() -> Value {
         { "id": "booru.aibooru", "displayName": "AIBooru", "engineType": "DANBOORU_V2", "baseUrl": https_host(&["aibooru", "online"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 250, "maxRating": "SENSITIVE" },
         { "id": "booru.gelbooru", "displayName": "Gelbooru", "engineType": "GELBOORU_DAPI", "baseUrl": https_host(&["gelbooru", "com"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 300, "maxRating": "SENSITIVE" },
         { "id": "booru.wallhaven", "displayName": "Wallhaven", "engineType": "WALLHAVEN", "baseUrl": https_host(&["wallhaven", "cc"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 1400, "maxRating": "GENERAL" },
-        { "id": "booru.anime_pictures", "displayName": "Anime-Pictures", "engineType": "ANIME_PICTURES", "baseUrl": https_host(&["anime-pictures", "net"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 400, "maxRating": "GENERAL" }
+        { "id": "booru.anime_pictures", "displayName": "Anime-Pictures", "engineType": "ANIME_PICTURES", "baseUrl": https_host(&["anime-pictures", "net"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 400, "maxRating": "GENERAL" },
+        { "id": "pawchive", "displayName": "Pawchive", "engineType": "PAWCHIVE", "baseUrl": https_host(&["pawchive", "pw"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 300, "maxRating": "SENSITIVE" },
+        { "id": "kemono", "displayName": "Kemono", "engineType": "CREATOR_ARCHIVE", "baseUrl": https_host(&["kemono", "cr"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 350, "maxRating": "SENSITIVE" },
+        { "id": "coomer", "displayName": "Coomer", "engineType": "CREATOR_ARCHIVE", "baseUrl": https_host(&["coomer", "st"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 350, "maxRating": "SENSITIVE" },
+        { "id": "booru.e621", "displayName": "e621 / e926", "engineType": "E621", "baseUrl": https_host(&["e926", "net"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 500, "maxRating": "GENERAL" },
+        { "id": "booru.safebooru", "displayName": "Safebooru", "engineType": "GELBOORU_DAPI", "baseUrl": https_host(&["safebooru", "org"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 300, "maxRating": "GENERAL" },
+        { "id": "booru.rule34", "displayName": "Rule34", "engineType": "GELBOORU_DAPI", "baseUrl": https_host(&["api", "rule34", "xxx"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 350, "maxRating": "SENSITIVE" },
+        { "id": "booru.realbooru", "displayName": "Realbooru", "engineType": "GELBOORU_DAPI", "baseUrl": https_host(&["realbooru", "com"]), "enabled": true, "builtIn": true, "minRequestIntervalMs": 350, "maxRating": "SENSITIVE" }
     ])
 }
 

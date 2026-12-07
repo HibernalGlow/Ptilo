@@ -11,6 +11,7 @@ pub mod direct_dns;
 mod direct_tests;
 pub mod direct_tls;
 pub mod discovery_and_tags;
+pub mod external_sites;
 pub mod ffi;
 pub mod image_router;
 pub mod layered_probe;
@@ -514,7 +515,7 @@ mod tests {
         assert_eq!(facets["data"]["tags"][0]["hitCount"], 2);
 
         let presets = svc.dispatch_json("booru.presets", &json!({})).await.expect("presets");
-        assert_eq!(presets["data"].as_array().unwrap().len(), 8);
+        assert_eq!(presets["data"].as_array().unwrap().len(), 15);
         let plan = svc.dispatch_json("query.plan", &json!({
             "query": "rating:general ptilopsis solo -sketch",
             "capabilities": { "maxTags": 2, "supportsExclude": true, "freeMetatagPrefixes": ["rating:"] }
