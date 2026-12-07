@@ -1,5 +1,6 @@
 pub mod keep_repo;
 pub mod local_pool_repo;
+pub mod recommendation_history_repo;
 pub mod takeover;
 
 use std::fs;

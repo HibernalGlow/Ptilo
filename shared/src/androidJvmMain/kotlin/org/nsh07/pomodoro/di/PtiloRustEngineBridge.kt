@@ -41,9 +41,10 @@ object PtiloRustEngineBridge {
 
     private val androidDirectory = ptiloAndroidRustDirectory
     private val strictLockedByBuild = androidDirectory != null
-    private val ptiloDir: File = (androidDirectory ?: File(System.getProperty("user.home"), ".ptilo")).apply { mkdirs() }
+    private val ptiloDir: File = resolvePtiloBridgeConfigDir(androidDirectory).apply { mkdirs() }
     private val configFile: File = File(ptiloDir, "rust_bridge_config.properties")
-    val logFile: File = File(ptiloDir, "rust_bridge.log")
+    private val logDir: File = resolvePtiloBridgeLogsDir(androidDirectory).apply { mkdirs() }
+    val logFile: File = File(logDir, "rust_bridge.log")
 
     private val logLock = Any()
     private val ringBuffer = ArrayDeque<String>(MAX_RING_LOGS + 8)
