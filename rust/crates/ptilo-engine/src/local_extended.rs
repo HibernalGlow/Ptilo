@@ -692,6 +692,12 @@ pub fn build_cloud_sync_snapshot_json(conn: &Connection, now_ms: i64) -> Result<
     if flags.collections {
         payload["collections"] = crate::sync_backup_domains::load_collections_value(conn)?;
     }
+    if flags.history || flags.settings {
+        let qr_map = crate::ptilo_compat_sync::export_quick_review_states_map(conn)?;
+        if !qr_map.is_empty() {
+            payload["quickReviewStates"] = Value::Object(qr_map);
+        }
+    }
     serde_json::to_string_pretty(&payload)
         .map_err(|e| PtiloError::Internal { message: e.to_string() })
 }
@@ -811,6 +817,11 @@ pub fn apply_merged_sync_snapshot(conn: &Connection, merged: &Value, now_ms: i64
         .or_else(|| merged.get("domains").and_then(|d| d.get("presetCollections")))
     {
         let _ = crate::search_presets_and_ranking::restore_preset_collected_works_sync(conn, v, now_ms);
+    }
+    if let Some(v) = merged.get("quickReviewStates")
+        && v.is_object()
+    {
+        let _ = crate::ptilo_compat_sync::import_quick_review_states_value(conn, v, now_ms, true);
     }
     let base_encoded = serde_json::to_string(merged)
         .map_err(|e| PtiloError::Internal { message: e.to_string() })?;

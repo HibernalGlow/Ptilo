@@ -19,10 +19,11 @@ use tokio::sync::RwLock;
 use url::Url;
 
 use crate::direct_config::{
-    EffectiveNetworkConfig, PixivNetworkMode, PixivNetworkTarget, TransportStrategy,
+    EffectiveNetworkConfig, ImageHostMode, PixivNetworkMode, PixivNetworkTarget, TransportStrategy,
     is_official_image_host, is_official_pixiv_host, rewrite_image_url,
 };
 use crate::direct_dns::{DirectDnsService, PixivDirectResolver};
+use crate::image_router::ImageHostRouter;
 
 pub const DEFAULT_PIXIV_UA: &str = "PixivAndroidApp/5.0.234 (Android 11; Pixel 5)";
 pub const PIXIV_REFERER: &str = "https://app-api.pixiv.net/";
@@ -52,7 +53,7 @@ pub fn build_standard_tls_config() -> ClientConfig {
         .expect("default TLS protocol versions")
         .with_root_certificates(webpki_root_store())
         .with_no_client_auth();
-    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
+    tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     tls
 }
 
@@ -74,7 +75,7 @@ pub fn build_ech_tls_config(ech_config_list: &[u8]) -> Result<ClientConfig, Ptil
         .with_no_client_auth();
 
     tls.enable_sni = true;
-    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
+    tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Ok(tls)
 }
 
@@ -93,7 +94,7 @@ pub fn build_no_sni_tls_config(verify_certs: bool) -> ClientConfig {
             .with_no_client_auth()
     };
     tls.enable_sni = false;
-    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
+    tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     tls
 }
 
@@ -146,6 +147,7 @@ type ClientCacheKey = (PixivNetworkTarget, String, bool, u64, u64);
 
 pub struct PixivDirectTransport {
     dns: Arc<DirectDnsService>,
+    image_router: Arc<ImageHostRouter>,
     clients: RwLock<HashMap<ClientCacheKey, (reqwest::Client, String)>>,
     settings_version: AtomicU64,
 }
@@ -160,6 +162,7 @@ impl PixivDirectTransport {
     pub fn new() -> Self {
         Self {
             dns: Arc::new(DirectDnsService::new()),
+            image_router: Arc::new(ImageHostRouter::new()),
             clients: RwLock::new(HashMap::new()),
             settings_version: AtomicU64::new(1),
         }
@@ -167,6 +170,10 @@ impl PixivDirectTransport {
 
     pub fn dns(&self) -> &Arc<DirectDnsService> {
         &self.dns
+    }
+
+    pub fn image_router(&self) -> &Arc<ImageHostRouter> {
+        &self.image_router
     }
 
     pub fn ech_generation(&self) -> u64 {
@@ -261,6 +268,11 @@ impl PixivDirectTransport {
         let mut builder = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(timeout_secs))
+            .tcp_nodelay(true)
+            .pool_max_idle_per_host(16)
+            .pool_idle_timeout(Duration::from_secs(90))
+            .http2_adaptive_window(true)
+            .http2_keep_alive_interval(Some(Duration::from_secs(30)))
             .user_agent(DEFAULT_PIXIV_UA);
 
         let (label, tls_config, use_direct_dns, bypass_proxy) = match strategy {
@@ -329,9 +341,54 @@ impl PixivDirectTransport {
         Ok((client, label))
     }
 
-    /// Executes an image/ugoira GET fetch respecting `imageHostMode`, Verified No-SNI TLS,
+    /// Executes an image/ugoira GET fetch respecting `imageHostMode` (including Parfait-style
+    /// `Auto` fastest-route selection & automatic failover), Verified No-SNI TLS,
     /// `imageLoadRetryOnStall`, and opt-in `allowInsecureNoSniImageTls`.
     pub async fn fetch_image_bytes(
+        &self,
+        raw_url: &str,
+        cfg: &EffectiveNetworkConfig,
+    ) -> Result<(Vec<u8>, String), PtiloError> {
+        if cfg.image_host_mode == ImageHostMode::Auto {
+            let candidates = self.image_router.ordered_candidates();
+            let mut last_err: Option<PtiloError> = None;
+            for mode in candidates {
+                let mut attempt_cfg = cfg.clone();
+                attempt_cfg.image_host_mode = mode;
+                let start = std::time::Instant::now();
+                match self.fetch_image_bytes_single_host(raw_url, &attempt_cfg).await {
+                    Ok((bytes, label)) => {
+                        let ms = (start.elapsed().as_millis() as u64).max(1);
+                        self.image_router.record_success(mode, ms, bytes.len());
+                        return Ok((bytes, format!("{label} [AUTO:{}]", mode.as_code())));
+                    }
+                    Err(err) => {
+                        let is_stall = err.to_string().to_ascii_lowercase().contains("timed out");
+                        self.image_router.record_failure(mode, is_stall);
+                        last_err = Some(err);
+                    }
+                }
+            }
+            return Err(last_err.unwrap_or_else(|| PtiloError::Internal {
+                message: "all auto image hosts failed".into(),
+            }));
+        }
+        let start = std::time::Instant::now();
+        let res = self.fetch_image_bytes_single_host(raw_url, cfg).await;
+        match &res {
+            Ok((bytes, _)) => {
+                let ms = (start.elapsed().as_millis() as u64).max(1);
+                self.image_router.record_success(cfg.image_host_mode, ms, bytes.len());
+            }
+            Err(err) => {
+                let is_stall = err.to_string().to_ascii_lowercase().contains("timed out");
+                self.image_router.record_failure(cfg.image_host_mode, is_stall);
+            }
+        }
+        res
+    }
+
+    pub async fn fetch_image_bytes_single_host(
         &self,
         raw_url: &str,
         cfg: &EffectiveNetworkConfig,

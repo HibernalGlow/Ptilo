@@ -65,7 +65,7 @@ impl PixivNetworkMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ImageHostMode {
     #[default]
@@ -74,6 +74,7 @@ pub enum ImageHostMode {
     PixivRe,
     PixivNl,
     Custom,
+    Auto,
 }
 
 impl ImageHostMode {
@@ -83,6 +84,7 @@ impl ImageHostMode {
             "2" | "PIXIV_RE" => Self::PixivRe,
             "3" | "PIXIV_NL" => Self::PixivNl,
             "4" | "CUSTOM" => Self::Custom,
+            "5" | "AUTO" => Self::Auto,
             _ => Self::Pixiv,
         }
     }
@@ -94,6 +96,7 @@ impl ImageHostMode {
             Self::PixivRe => "PIXIV_RE",
             Self::PixivNl => "PIXIV_NL",
             Self::Custom => "CUSTOM",
+            Self::Auto => "AUTO",
         }
     }
 }
@@ -496,7 +499,7 @@ pub fn rewrite_image_url(raw_url: &str, mode: ImageHostMode, custom_host: &str) 
     let suffix = extract_path_and_query_suffix(trimmed);
 
     match mode {
-        ImageHostMode::Pixiv => raw_url.to_string(),
+        ImageHostMode::Pixiv | ImageHostMode::Auto => raw_url.to_string(),
         ImageHostMode::PixivCat => {
             if host == IMAGE_HOST {
                 format!("https://i.pixiv.cat{suffix}")

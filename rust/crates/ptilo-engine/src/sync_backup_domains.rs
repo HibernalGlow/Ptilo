@@ -588,6 +588,15 @@ pub fn export_backup_zip(
         included_domains.push("history");
     }
 
+    if flags.history || flags.settings {
+        let qr_map = crate::ptilo_compat_sync::export_quick_review_states_map(conn)?;
+        if !qr_map.is_empty() {
+            writer.start_file("quick_review_states.json", opts).map_err(zip_err)?;
+            writer.write_all(&serde_json::to_vec_pretty(&Value::Object(qr_map)).map_err(serde_err)?).map_err(io_err)?;
+            included_domains.push("quickReviewStates");
+        }
+    }
+
     if flags.watch_later {
         let val = load_watch_later_value(conn)?;
         writer.start_file("watch_later.json", opts).map_err(zip_err)?;
@@ -648,6 +657,8 @@ struct ParsedZipBackup {
     mutes: Option<Value>,
     collections: Option<Value>,
     accounts: Option<Value>,
+    quick_review_states: Option<Value>,
+    quick_review_legacy: Option<Value>,
 }
 
 fn read_zip_bytes_entry(archive: &mut ZipArchive<std::fs::File>, name: &str) -> Result<Option<Vec<u8>>, PtiloError> {
@@ -703,6 +714,8 @@ pub fn import_backup_zip_transactional(
         mutes: None,
         collections: None,
         accounts: None,
+        quick_review_states: None,
+        quick_review_legacy: None,
     };
     let mut recognized = 0usize;
 
@@ -807,6 +820,24 @@ pub fn import_backup_zip_transactional(
         parsed.accounts = Some(val);
         recognized += 1;
     }
+    if let Some((_, val)) = read_zip_json_entry(&mut archive, "quick_review_states.json")? {
+        if !val.is_object() {
+            return Err(PtiloError::InvalidArgument {
+                message: "quick_review_states.json must be a JSON object".into(),
+            });
+        }
+        parsed.quick_review_states = Some(val);
+        recognized += 1;
+    }
+    if let Some((_, val)) = read_zip_json_entry(&mut archive, "quick-review-v1/state.json")? {
+        if !val.is_object() {
+            return Err(PtiloError::InvalidArgument {
+                message: "quick-review-v1/state.json must be a JSON object".into(),
+            });
+        }
+        parsed.quick_review_legacy = Some(val);
+        recognized += 1;
+    }
 
     if recognized == 0 {
         return Err(PtiloError::InvalidArgument {
@@ -827,6 +858,7 @@ pub fn import_backup_zip_transactional(
         let mut restored_watch_later = 0usize;
         let mut restored_mutes = 0usize;
         let mut restored_collections = 0usize;
+        let mut restored_read_marks = 0usize;
 
         if let Some(cmp_env) = &parsed.cmp_envelope {
             let normalized = crate::ptilo_compat_sync::normalize_remote_snapshot(cmp_env, now_ms);
@@ -846,6 +878,7 @@ pub fn import_backup_zip_transactional(
             restored_watch_later += cmp_stats.restored_watch_later;
             restored_mutes += cmp_stats.restored_mutes;
             restored_collections += cmp_stats.restored_collections;
+            restored_read_marks += cmp_stats.restored_read_marks;
         }
 
         if let Some(raw) = &parsed.settings_raw {
@@ -886,6 +919,22 @@ pub fn import_backup_zip_transactional(
         if let Some(val) = &parsed.collections {
             restored_collections += restore_collections(conn, val, now_ms)?;
         }
+        if let Some(val) = &parsed.quick_review_states {
+            restored_read_marks += crate::ptilo_compat_sync::import_quick_review_states_value(
+                conn,
+                val,
+                now_ms,
+                true,
+            )?;
+        }
+        if let Some(val) = &parsed.quick_review_legacy {
+            let rep = crate::ptilo_compat_sync::import_from_quick_review_legacy_value(
+                conn,
+                val,
+                now_ms,
+            )?;
+            restored_read_marks += rep.illust_marks + rep.novel_marks;
+        }
 
         if include_account
             && let Some(accts) = parsed.accounts.as_ref().and_then(Value::as_array)
@@ -925,6 +974,7 @@ pub fn import_backup_zip_transactional(
         summary.insert("restoredWatchLater".into(), json!(restored_watch_later));
         summary.insert("restoredMutes".into(), json!(restored_mutes));
         summary.insert("restoredCollections".into(), json!(restored_collections));
+        summary.insert("restoredReadMarks".into(), json!(restored_read_marks));
         summary.insert("restoredAccounts".into(), json!(restored_accounts));
         summary.insert("failedCount".into(), json!(0));
         Ok(summary)
@@ -1064,6 +1114,63 @@ mod tests {
         assert_eq!(ranking["data"]["totalCount"], 1);
         assert_eq!(ranking["data"]["items"][0]["id"], 424242);
         assert_eq!(ranking["data"]["items"][0]["totalBookmarks"], 8800);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zip_export_import_preserves_quick_review_states_and_legacy_entry() {
+        let dir = std::env::temp_dir().join(format!("ptilo_zip_qr_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let zip_venire = dir.join("venire_backup.zip");
+        let zip_legacy = dir.join("legacy_qr.zip");
+
+        let e1 = LocalEngine::open(Path::new(":memory:")).unwrap();
+        e1.try_dispatch("quick_review.save", &json!({
+            "accountId": 42,
+            "state": {
+                "accountId": 42,
+                "statuses": { "7001": "read", "7002": "viewed" },
+                "seenPages": { "7002": [0, 1] },
+                "novelStatuses": { "8001": "viewed" },
+                "novelSeenPages": { "8001": [0] },
+                "preferences": { "layout": "grid" }
+            }
+        })).unwrap();
+        e1.try_dispatch("sync.export_zip", &json!({ "destPath": zip_venire.to_string_lossy() })).unwrap();
+
+        let e2 = LocalEngine::open(Path::new(":memory:")).unwrap();
+        let imp = e2.try_dispatch("sync.import_zip", &json!({ "sourcePath": zip_venire.to_string_lossy() })).unwrap().unwrap();
+        assert_eq!(imp["data"]["restoredReadMarks"], 3);
+        let qr2 = e2.try_dispatch("quick_review.load", &json!({ "accountId": 42 })).unwrap().unwrap();
+        assert_eq!(qr2["data"]["state"]["statuses"]["7001"], "read");
+        assert_eq!(qr2["data"]["state"]["seenPages"]["7002"], json!([0, 1]));
+        assert_eq!(qr2["data"]["state"]["novelStatuses"]["8001"], "viewed");
+
+        // Also test quick-review-v1/state.json entry inside ZIP
+        let legacy_json = json!({
+            "version": 1,
+            "accounts": {
+                "42": {
+                    "works": [{ "workId": 7003, "status": "SKIPPED", "seenPages": [] }],
+                    "novels": []
+                }
+            }
+        });
+        {
+            let f = std::fs::File::create(&zip_legacy).unwrap();
+            let mut w = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            w.start_file("quick-review-v1/state.json", opts).unwrap();
+            w.write_all(legacy_json.to_string().as_bytes()).unwrap();
+            w.finish().unwrap();
+        }
+        let imp2 = e2.try_dispatch("sync.import_zip", &json!({ "sourcePath": zip_legacy.to_string_lossy() })).unwrap().unwrap();
+        assert_eq!(imp2["data"]["restoredReadMarks"], 1);
+        let qr3 = e2.try_dispatch("quick_review.load", &json!({ "accountId": 42 })).unwrap().unwrap();
+        assert_eq!(qr3["data"]["state"]["statuses"]["7001"], "read");
+        assert_eq!(qr3["data"]["state"]["statuses"]["7003"], "skipped");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

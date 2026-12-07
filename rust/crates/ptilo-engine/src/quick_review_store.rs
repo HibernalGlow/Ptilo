@@ -73,6 +73,11 @@ fn load_state(conn: &Connection, aid: i64) -> Result<Map<String, Value>, PtiloEr
         ("preferences", json!({})),
         ("batchHistory", json!([])),
         ("statuses", json!({})),
+        ("seenPages", json!({})),
+        ("novelStatuses", json!({})),
+        ("novelSeenPages", json!({})),
+        ("ignoreBookmarkRead", json!({})),
+        ("novelIgnoreBookmarkRead", json!({})),
         ("undoStack", json!([])),
         ("resetTombstones", json!({})),
     ] {
@@ -153,6 +158,64 @@ fn batch_ids(batch: &Value) -> Vec<String> {
     batch.get("workIds").and_then(Value::as_array).map(|a| a.iter().filter_map(id_of).collect()).unwrap_or_default()
 }
 
+fn candidate_meta(v: &Value) -> (usize, bool) {
+    let Some(obj) = v.as_object() else {
+        return (1, false);
+    };
+    let page_count = obj
+        .get("pageCount")
+        .or_else(|| obj.get("page_count"))
+        .and_then(Value::as_u64)
+        .unwrap_or(1)
+        .max(1) as usize;
+    let is_bookmarked = obj
+        .get("isBookmarked")
+        .or_else(|| obj.get("is_bookmarked"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    (page_count, is_bookmarked)
+}
+
+fn is_filtered_read(
+    m: &Map<String, Value>,
+    id: &str,
+    page_count: usize,
+    is_bookmarked: bool,
+    include_partial: bool,
+) -> bool {
+    let st = status_of(m, id);
+    if st == "skipped" || st == "read" {
+        return true;
+    }
+    let ignore_bm = m
+        .get("ignoreBookmarkRead")
+        .and_then(|v| v.get(id))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mut effective_seen: std::collections::HashSet<usize> = m
+        .get("seenPages")
+        .and_then(|v| v.get(id))
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_u64)
+                .map(|p| p as usize)
+                .collect()
+        })
+        .unwrap_or_default();
+    if st == "viewed" && effective_seen.is_empty() {
+        effective_seen.insert(0);
+    }
+    if is_bookmarked && !ignore_bm {
+        effective_seen.insert(0);
+    }
+    if !include_partial && effective_seen.contains(&0) {
+        return true;
+    }
+    let total = page_count.max(1);
+    (0..total).all(|p| effective_seen.contains(&p))
+}
+
 fn start_batch(m: &mut Map<String, Value>, candidates: &[Value]) -> bool {
     let filter_read = pref_bool(m, "filterRead", true);
     let include_partial = pref_bool(m, "includePartialImages", true);
@@ -164,11 +227,9 @@ fn start_batch(m: &mut Map<String, Value>, candidates: &[Value]) -> bool {
         if !seen.insert(id.clone()) {
             continue;
         }
-        if filter_read {
-            let st = status_of(m, &id);
-            if st == "read" || st == "skipped" || (st == "viewed" && !include_partial) {
-                continue;
-            }
+        let (page_count, is_bookmarked) = candidate_meta(c);
+        if filter_read && is_filtered_read(m, &id, page_count, is_bookmarked, include_partial) {
+            continue;
         }
         ids.push(id);
         if ids.len() >= lim {
@@ -480,6 +541,47 @@ mod tests {
         assert!(d["state"].as_object().unwrap().contains_key("lastPage"));
         assert_eq!(parse_obj(get_blob(&c, NS_BACKUP, "5").unwrap()).unwrap()["statuses"], json!({"1":"viewed"}));
         let other = call(&c, "quick_review.page_state", json!({"accountId":6}));
-        assert!(other["currentBatch"].is_null());
+        assert_eq!(other["currentBatch"].is_null(), true);
+    }
+
+    #[test]
+    fn page_aware_filter_filters_completed_single_page_viewed_but_keeps_partial_multi_page() {
+        let c = mem_conn();
+        let seed = json!({
+            "accountId": 9,
+            "preferences": { "batchSize": 10, "filterRead": true, "includePartialImages": true },
+            "statuses": { "101": "viewed", "102": "viewed" },
+            "seenPages": { "101": [0], "102": [0] },
+            "ignoreBookmarkRead": { "103": true }
+        });
+        upsert_blob(&c, NS_PRIMARY, "9", &seed.to_string(), 1).unwrap();
+
+        let d = call(&c, "quick_review.start_batch", json!({
+            "accountId": 9,
+            "candidates": [
+                { "id": "101", "pageCount": 1, "isBookmarked": false },
+                { "id": "102", "pageCount": 4, "isBookmarked": false },
+                { "id": "103", "pageCount": 1, "isBookmarked": true }
+            ]
+        }));
+        // 101 (1P, seen page 0) -> completely read -> filtered out even when includePartialImages=true!
+        // 102 (4P, seen page 0) -> partial -> kept when includePartialImages=true!
+        // 103 (1P, bookmarked with ignoreBookmarkRead=true) -> kept!
+        assert_eq!(d["currentBatch"]["workIds"], json!(["102", "103"]));
+
+        // When includePartialImages=false, 102 is also filtered out!
+        call(&c, "quick_review.save_preferences", json!({
+            "accountId": 9,
+            "preferences": { "includePartialImages": false }
+        }));
+        let d2 = call(&c, "quick_review.start_batch", json!({
+            "accountId": 9,
+            "candidates": [
+                { "id": "101", "pageCount": 1, "isBookmarked": false },
+                { "id": "102", "pageCount": 4, "isBookmarked": false },
+                { "id": "103", "pageCount": 1, "isBookmarked": true }
+            ]
+        }));
+        assert_eq!(d2["currentBatch"]["workIds"], json!(["103"]));
     }
 }
