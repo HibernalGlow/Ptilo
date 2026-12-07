@@ -1,16 +1,23 @@
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use pixiv_client::{ClientConfig, Config, PixivApi, PixivError};
 use ptilo_contracts::PtiloError;
 use serde_json::json;
-use tokio::sync::{RwLock, RwLockReadGuard};
+use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+use crate::direct_config::{
+    APP_API_HOST, DesktopProxyType, OAUTH_HOST, PixivNetworkTarget, rewrite_app_api_base,
+};
+use crate::direct_tls::{PixivDirectTransport, extract_ech_rejection};
 use crate::local_store::LocalEngine;
 use crate::service::{current_unix_ms, map_pixiv_error};
 
 pub(crate) struct PixivSession {
     config: Config,
     client_config: ClientConfig,
+    transport: Arc<PixivDirectTransport>,
+    is_local_test_host: bool,
     state: RwLock<SessionState>,
     revision: AtomicU64,
 }
@@ -20,18 +27,30 @@ struct SessionState {
     loaded: bool,
     // Only explicit account changes invalidate a retry; a concurrent refresh does not.
     account_epoch: u64,
+    applied_network_version: u64,
+    applied_ech_generation: u64,
 }
 
 impl PixivSession {
-    pub fn new(config: Config, client_config: ClientConfig) -> Self {
+    pub fn new(
+        config: Config,
+        client_config: ClientConfig,
+        transport: Arc<PixivDirectTransport>,
+    ) -> Self {
+        let is_local_test_host = config.host.starts_with("http://127.0.0.1")
+            || config.host.starts_with("http://localhost");
         let api = PixivApi::with_config(config.clone(), client_config.clone());
         Self {
             config,
             client_config,
+            transport,
+            is_local_test_host,
             state: RwLock::new(SessionState {
                 api,
                 loaded: false,
                 account_epoch: 0,
+                applied_network_version: 0,
+                applied_ech_generation: 0,
             }),
             revision: AtomicU64::new(0),
         }
@@ -41,35 +60,89 @@ impl PixivSession {
         self.revision.load(Ordering::Acquire)
     }
 
+    async fn build_api_for(&self, local: &LocalEngine) -> Result<(PixivApi, u64, u64), PtiloError> {
+        if self.is_local_test_host {
+            return Ok((
+                PixivApi::with_config(self.config.clone(), self.client_config.clone()),
+                0,
+                0,
+            ));
+        }
+        let mut cfg = local.load_effective_network_config();
+        if let Some(proxy) = &self.client_config.proxy
+            && cfg.explicit_proxy_url().is_none()
+        {
+            let lower = proxy.to_ascii_lowercase();
+            cfg.desktop_proxy_type = if lower.starts_with("socks") {
+                DesktopProxyType::Socks5
+            } else {
+                DesktopProxyType::Http
+            };
+            cfg.desktop_proxy_host = proxy.clone();
+            cfg.desktop_proxy_port = 1;
+        }
+
+        let net_ver = local.network_settings_version();
+        let (api_client, _, api_gen) = self
+            .transport
+            .client_for(PixivNetworkTarget::AppApi, &cfg, false)
+            .await?;
+        let (auth_client, _, auth_gen) = self
+            .transport
+            .client_for(PixivNetworkTarget::OAuth, &cfg, false)
+            .await?;
+        let api_override = rewrite_app_api_base(APP_API_HOST, &cfg.app_api_proxy);
+        let auth_override = rewrite_app_api_base(OAUTH_HOST, &cfg.app_api_proxy);
+        let api = PixivApi::with_clients(
+            self.config.clone(),
+            api_client,
+            auth_client,
+            api_override,
+            auth_override,
+        );
+        Ok((api, net_ver, api_gen.max(auth_gen)))
+    }
+
+    async fn sync_active_account(api: &PixivApi, local: &LocalEngine) -> Result<(), PtiloError> {
+        if let Some(account) = local.load_active_account()?
+            && !account.access_token.trim().is_empty()
+        {
+            api.set_auth(
+                &account.access_token,
+                &account.refresh_token,
+                account.user_id,
+            )
+            .await;
+        }
+        Ok(())
+    }
+
     async fn prepared(
         &self,
         local: &LocalEngine,
     ) -> Result<RwLockReadGuard<'_, SessionState>, PtiloError> {
         loop {
             let state = self.state.read().await;
-            if state.loaded {
+            let stale_transport = !self.is_local_test_host
+                && (state.applied_network_version != local.network_settings_version()
+                    || state.applied_ech_generation != self.transport.ech_generation());
+            if state.loaded && !stale_transport {
                 return Ok(state);
             }
             drop(state);
+
             let mut state = self.state.write().await;
-            if !state.loaded {
-                if let Some(account) = local.load_active_account()?
-                    && !account.access_token.trim().is_empty()
-                {
-                    state
-                        .api
-                        .set_auth(
-                            &account.access_token,
-                            &account.refresh_token,
-                            account.user_id,
-                        )
-                        .await;
-                } else if state.api.is_authenticated().await {
-                    // Upstream has no clear_auth; replace the client so a removed account
-                    // can never authorize another request.
-                    state.api =
-                        PixivApi::with_config(self.config.clone(), self.client_config.clone());
+            let stale_transport = !self.is_local_test_host
+                && (state.applied_network_version != local.network_settings_version()
+                    || state.applied_ech_generation != self.transport.ech_generation());
+            if !state.loaded || stale_transport {
+                if stale_transport || state.applied_network_version == 0 || state.api.is_authenticated().await {
+                    let (api, net_ver, ech_gen) = self.build_api_for(local).await?;
+                    state.api = api;
+                    state.applied_network_version = net_ver;
+                    state.applied_ech_generation = ech_gen;
                 }
+                Self::sync_active_account(&state.api, local).await?;
                 state.loaded = true;
             }
         }
@@ -86,15 +159,67 @@ impl PixivSession {
 
     pub async fn mutate<T>(
         &self,
+        local: &LocalEngine,
         op: impl AsyncFnOnce(&PixivApi) -> Result<T, PtiloError>,
     ) -> Result<T, PtiloError> {
         let mut state = self.state.write().await;
+        let stale_transport = !self.is_local_test_host
+            && (state.applied_network_version != local.network_settings_version()
+                || state.applied_ech_generation != self.transport.ech_generation());
+        if stale_transport || state.applied_network_version == 0 {
+            let (api, net_ver, ech_gen) = self.build_api_for(local).await?;
+            state.api = api;
+            state.applied_network_version = net_ver;
+            state.applied_ech_generation = ech_gen;
+            Self::sync_active_account(&state.api, local).await?;
+        }
         let result = op(&state.api).await;
         // Even a partially failed write must not leave the previous session in memory.
         state.loaded = false;
         state.account_epoch += 1;
         self.revision.fetch_add(1, Ordering::Release);
         result
+    }
+
+    pub async fn auth_with_refresh(
+        &self,
+        local: &LocalEngine,
+        refresh_token: &str,
+    ) -> Result<(u64, String, String), PtiloError> {
+        let mut state = self.state.write().await;
+        let (api, net_ver, ech_gen) = self.build_api_for(local).await?;
+        state.api = api;
+        state.applied_network_version = net_ver;
+        state.applied_ech_generation = ech_gen;
+
+        let first = state.api.auth(refresh_token).await;
+        if let Err(PixivError::Request(ref req_err)) = first
+            && !self.is_local_test_host
+            && let Some(retry_configs) = extract_ech_rejection(req_err)
+        {
+            self.transport.handle_ech_rejection(retry_configs).await;
+            let (api2, net_ver2, ech_gen2) = self.build_api_for(local).await?;
+            state.api = api2;
+            state.applied_network_version = net_ver2;
+            state.applied_ech_generation = ech_gen2;
+            state.api.auth(refresh_token).await.map_err(map_pixiv_error)?;
+        } else {
+            first.map_err(map_pixiv_error)?;
+        }
+
+        let uid = state.api.user_id().await.ok_or_else(|| PtiloError::Internal {
+            message: "missing Pixiv account ID in OAuth response".into(),
+        })?;
+        let access = state.api.access_token().await.unwrap_or_default();
+        let refresh = state
+            .api
+            .current_refresh_token()
+            .await
+            .unwrap_or_else(|| refresh_token.to_string());
+        state.loaded = false;
+        state.account_epoch += 1;
+        self.revision.fetch_add(1, Ordering::Release);
+        Ok((uid, access, refresh))
     }
 
     pub fn config(&self) -> &Config {
@@ -120,9 +245,26 @@ impl PixivSession {
         local: &LocalEngine,
         op: impl AsyncFn(&PixivApi) -> pixiv_client::Result<T>,
     ) -> Result<T, PtiloError> {
-        let state = self.prepared(local).await?;
+        let mut state = self.prepared(local).await?;
         let attempted = match op(&state.api).await {
             Ok(value) => return Ok(value),
+            Err(PixivError::Request(req_err))
+                if !self.is_local_test_host && extract_ech_rejection(&req_err).is_some() =>
+            {
+                let retry_configs = extract_ech_rejection(&req_err).flatten();
+                drop(state);
+                self.transport.handle_ech_rejection(retry_configs).await;
+                {
+                    let mut w = self.state.write().await;
+                    w.loaded = false;
+                }
+                state = self.prepared(local).await?;
+                match op(&state.api).await {
+                    Ok(value) => return Ok(value),
+                    Err(error) if error.is_auth_error() => error,
+                    Err(error) => return Err(map_pixiv_error(error)),
+                }
+            }
             Err(error) if error.is_auth_error() => error,
             Err(error) => return Err(map_pixiv_error(error)),
         };
@@ -148,7 +290,29 @@ impl PixivSession {
             }
             let user_id = state.api.user_id().await;
             let refreshed = async {
-                state.api.refresh_token().await.map_err(map_pixiv_error)?;
+                let first_refresh = state.api.refresh_token().await;
+                if let Err(PixivError::Request(ref req_err)) = first_refresh
+                    && !self.is_local_test_host
+                    && let Some(retry_configs) = extract_ech_rejection(req_err)
+                {
+                    self.transport.handle_ech_rejection(retry_configs).await;
+                    let (api2, net_ver2, ech_gen2) = self.build_api_for(local).await?;
+                    let prev_access = state.api.access_token().await.unwrap_or_default();
+                    let prev_refresh = state
+                        .api
+                        .current_refresh_token()
+                        .await
+                        .unwrap_or_default();
+                    if let Some(uid) = user_id {
+                        api2.set_auth(&prev_access, &prev_refresh, uid).await;
+                    }
+                    state.api = api2;
+                    state.applied_network_version = net_ver2;
+                    state.applied_ech_generation = ech_gen2;
+                    state.api.refresh_token().await.map_err(map_pixiv_error)?;
+                } else {
+                    first_refresh.map_err(map_pixiv_error)?;
+                }
                 let (Some(id), Some(access), Some(refresh)) = (
                     state.api.user_id().await.filter(|id| Some(*id) == user_id),
                     state
@@ -188,5 +352,3 @@ impl PixivSession {
         op(&state.api).await.map_err(map_pixiv_error)
     }
 }
-
-use tokio::sync::RwLockWriteGuard;

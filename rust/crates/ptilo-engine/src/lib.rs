@@ -4,6 +4,11 @@ pub mod booru_download_and_diag;
 pub mod cloud_and_oauth;
 pub mod dart_migrated;
 pub mod desktop_storage_ext;
+pub mod direct_config;
+pub mod direct_dns;
+#[cfg(test)]
+mod direct_tests;
+pub mod direct_tls;
 pub mod discovery_and_tags;
 pub mod ffi;
 pub mod local_extended;
@@ -13,6 +18,9 @@ pub mod network_diag;
 pub mod novel_merge_engine;
 pub mod p1_domains;
 pub mod p2_domains;
+pub mod quick_review_store;
+pub mod quick_review_sources;
+pub mod workspace_bubbles_state;
 pub mod parity_and_domain;
 pub mod pixiv_extras;
 mod pixiv_feed_reads;
@@ -20,6 +28,7 @@ mod pixiv_session;
 mod pixiv_web_reads;
 #[cfg(test)]
 mod pixiv_regression_tests;
+pub mod ptilo_compat_sync;
 pub mod reader_and_mute;
 pub mod search_presets_and_ranking;
 pub mod service;
@@ -856,5 +865,37 @@ mod tests {
         assert_eq!(list["data"][0]["expiresAt"], 9_876_543_210i64);
 
         let _ = std::fs::remove_file(&db_path);
+    }
+
+    #[tokio::test]
+    async fn ugoira_resolve_gif_returns_cached_gif_and_updates_cache_index() {
+        let svc = VendorPixivService::with_db_path(std::path::Path::new(":memory:"))
+            .expect("open mem db");
+        let cache_dir =
+            std::env::temp_dir().join(format!("ptilo_ugoira_resolve_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&cache_dir);
+        let gif_path = cache_dir.join("ugoira_777888.gif");
+        std::fs::write(&gif_path, b"GIF89a\x01\x00\x01\x00\x00\x00\x00;").expect("write gif");
+
+        let res = svc
+            .dispatch_json(
+                "illustration.ugoira_resolve_gif",
+                &json!({
+                    "illustId": 777888,
+                    "cacheDir": cache_dir.to_string_lossy(),
+                }),
+            )
+            .await
+            .expect("resolve gif");
+        assert_eq!(res["data"]["cached"], true);
+        assert_eq!(res["data"]["gifPath"], gif_path.to_string_lossy().as_ref());
+
+        let idx = svc
+            .dispatch_json("ugoira.cache_get", &json!({ "illustId": 777888 }))
+            .await
+            .expect("cache_get");
+        assert_eq!(idx["data"]["hit"], true);
+
+        let _ = std::fs::remove_dir_all(&cache_dir);
     }
 }

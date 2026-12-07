@@ -47,30 +47,23 @@ pub fn extract_pkce_code(code_or_callback_url: &str) -> Result<String, PtiloErro
     Ok(trimmed.to_string())
 }
 
-/// Exchanges a Pixiv PKCE authorization code + verifier for real OAuth tokens via `reqwest (rustls)`.
-pub(crate) async fn exchange_pkce_code(
+/// Sends the raw PKCE token exchange HTTP POST request so callers can inspect TLS/ECH errors.
+pub(crate) async fn send_pkce_token_post(
     client: &Client,
     cfg: &Config,
-    code_or_callback_url: &str,
-    code_verifier: &str,
-) -> Result<PkceTokenExchangeResult, PtiloError> {
-    let code = extract_pkce_code(code_or_callback_url)?;
-    let verifier = code_verifier.trim();
-    if verifier.is_empty() {
-        return Err(PtiloError::InvalidArgument {
-            message: "codeVerifier is empty".into(),
-        });
-    }
-
+    auth_base: &str,
+    code: &str,
+    verifier: &str,
+) -> Result<reqwest::Response, reqwest::Error> {
     let now = Utc::now().format("%Y-%m-%dT%H:%M:%S%z").to_string();
     let hash = {
         let mut h = Md5::new();
         h.update(format!("{}{}", now, cfg.hash_secret));
         hex::encode(h.finalize())
     };
-
-    let resp = client
-        .post(format!("{}/auth/token", cfg.auth_host))
+    let base = auth_base.trim_end_matches('/');
+    client
+        .post(format!("{base}/auth/token"))
         .header("x-client-time", &now)
         .header("x-client-hash", &hash)
         .header("Referer", "https://app-api.pixiv.net/")
@@ -79,16 +72,19 @@ pub(crate) async fn exchange_pkce_code(
             ("client_id", cfg.client_id),
             ("client_secret", cfg.client_secret),
             ("grant_type", "authorization_code"),
-            ("code", code.as_str()),
+            ("code", code),
             ("code_verifier", verifier),
             ("redirect_uri", "https://app-api.pixiv.net/web/v1/users/auth/pixiv/callback"),
             ("include_policy", "true"),
         ])
         .send()
         .await
-        .map_err(|e| PtiloError::Internal {
-            message: format!("PKCE token exchange request failed: {e}"),
-        })?;
+}
+
+/// Parses a Pixiv PKCE authorization code HTTP response into `PkceTokenExchangeResult`.
+pub(crate) async fn parse_pkce_token_response(
+    resp: reqwest::Response,
+) -> Result<PkceTokenExchangeResult, PtiloError> {
 
     if !resp.status().is_success() {
         return Err(PtiloError::Internal {
@@ -202,11 +198,71 @@ pub async fn test_cloud_sync(cfg: &Value, secrets: &SyncSecrets) -> Result<(bool
     }
 }
 
+async fn ensure_webdav_parent_dirs(
+    client: &Client,
+    base: &str,
+    remote: &str,
+    user: &str,
+    pass: &str,
+) {
+    let mut segments: Vec<&str> = remote
+        .trim_matches('/')
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .collect();
+    if segments.len() <= 1 {
+        return;
+    }
+    segments.pop();
+    let mut cur = base.trim_end_matches('/').to_string();
+    let mkcol = reqwest::Method::from_bytes(b"MKCOL").unwrap_or(reqwest::Method::PUT);
+    for seg in segments {
+        cur.push('/');
+        cur.push_str(seg);
+        let _ = client
+            .request(mkcol.clone(), format!("{cur}/"))
+            .basic_auth(user, Some(pass))
+            .send()
+            .await;
+    }
+}
+
+async fn webdav_entry_exists(
+    client: &Client,
+    target: &str,
+    user: &str,
+    pass: &str,
+) -> bool {
+    let Ok(propfind) = reqwest::Method::from_bytes(b"PROPFIND") else {
+        return true;
+    };
+    match client
+        .request(propfind, target)
+        .basic_auth(user, Some(pass))
+        .header("Depth", "0")
+        .send()
+        .await
+    {
+        Ok(r) => r.status().as_u16() == 207,
+        Err(_) => false,
+    }
+}
+
 /// Pushes current settings & widget boards snapshot to WebDAV or GitHub natively in Rust.
 pub async fn push_cloud_sync(
     cfg: &Value,
     secrets: &SyncSecrets,
     payload_json: &str,
+) -> Result<(bool, String, String), PtiloError> {
+    push_cloud_sync_bytes(cfg, secrets, payload_json.as_bytes(), false).await
+}
+
+/// Pushes raw (plain JSON or GZIP) sync payload bytes to WebDAV or GitHub natively in Rust.
+pub async fn push_cloud_sync_bytes(
+    cfg: &Value,
+    secrets: &SyncSecrets,
+    payload_bytes: &[u8],
+    is_gzip: bool,
 ) -> Result<(bool, String, String), PtiloError> {
     let provider = cfg.get("provider").and_then(Value::as_str).unwrap_or("NONE");
     let client = Client::new();
@@ -227,11 +283,17 @@ pub async fn push_cloud_sync(
             }
             let target = format!("{base}/{remote}");
             let user = cfg.get("webDavUsername").and_then(Value::as_str).unwrap_or("");
+            ensure_webdav_parent_dirs(&client, base, remote, user, &secrets.webdav_password).await;
+            let ctype = if is_gzip {
+                "application/gzip"
+            } else {
+                "application/json; charset=utf-8"
+            };
             let resp = client
                 .put(&target)
                 .basic_auth(user, Some(&secrets.webdav_password))
-                .header("Content-Type", "application/json; charset=utf-8")
-                .body(payload_json.to_string())
+                .header("Content-Type", ctype)
+                .body(payload_bytes.to_vec())
                 .send()
                 .await
                 .map_err(|e| PtiloError::Internal {
@@ -272,7 +334,7 @@ pub async fn push_cloud_sync(
 
             let mut body = json!({
                 "message": "chore(ptilo): sync settings via Venire Single-Rust",
-                "content": BASE64_STD.encode(payload_json.as_bytes()),
+                "content": BASE64_STD.encode(payload_bytes),
                 "branch": branch,
             });
             if let Some(sha) = existing_sha {
@@ -417,8 +479,16 @@ pub fn merge_sync_snapshots(
         all_keys.extend(m.keys().cloned());
     }
 
-    let local_ts = local.get("timestamp").and_then(Value::as_i64).unwrap_or(0);
-    let remote_ts = remote_val.get("timestamp").and_then(Value::as_i64).unwrap_or(0);
+    let local_ts = local
+        .get("timestamp")
+        .or_else(|| local.get("exportedAt"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let remote_ts = remote_val
+        .get("timestamp")
+        .or_else(|| remote_val.get("exportedAt"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
 
     let mut merged_settings = serde_json::Map::new();
     let mut local_changed = 0usize;
@@ -475,7 +545,10 @@ pub fn merge_sync_snapshots(
     let local_boards = local.get("widgetBoards");
     let remote_boards = remote_val.get("widgetBoards");
     let base_boards = base.and_then(|b| b.get("widgetBoards"));
-    let merged_boards = if local_boards == remote_boards {
+    let local_wb_empty = crate::ptilo_compat_sync::is_empty_widget_boards(local_boards);
+    let remote_wb_empty = crate::ptilo_compat_sync::is_empty_widget_boards(remote_boards);
+    let base_wb_empty = crate::ptilo_compat_sync::is_empty_widget_boards(base_boards);
+    let merged_boards = if local_boards == remote_boards || (local_wb_empty && remote_wb_empty) {
         local_boards.cloned()
     } else {
         match policy {
@@ -490,10 +563,10 @@ pub fn merge_sync_snapshots(
                 remote_boards.cloned()
             }
             SyncConflictPolicy::MergeThreeWay => {
-                if local_boards == base_boards {
+                if local_boards == base_boards || (local_wb_empty && base_wb_empty && !remote_wb_empty) {
                     remote_changed += 1;
                     remote_boards.cloned()
-                } else if remote_boards == base_boards {
+                } else if remote_boards == base_boards || (remote_wb_empty && base_wb_empty && !local_wb_empty) {
                     local_changed += 1;
                     local_boards.cloned()
                 } else {
@@ -518,6 +591,18 @@ pub fn merge_sync_snapshots(
     if let Some(boards) = merged_boards {
         merged["widgetBoards"] = boards;
     }
+    let chosen_settings_json = match policy {
+        SyncConflictPolicy::PreferLocal => local.get("settingsJson"),
+        SyncConflictPolicy::PreferRemote => remote_val.get("settingsJson"),
+        SyncConflictPolicy::MergeThreeWay => remote_val
+            .get("settingsJson")
+            .or_else(|| local.get("settingsJson")),
+    };
+    if let Some(s) = chosen_settings_json.and_then(Value::as_str)
+        && !s.trim().is_empty()
+    {
+        merged["settingsJson"] = Value::String(s.to_string());
+    }
 
     // Merge extended sync domains (searchPresets, searchHistory, favoriteTags, history, watchLater, mutes, collections, presetCollections)
     for domain in [
@@ -536,42 +621,42 @@ pub fn merge_sync_snapshots(
         if lv.is_none() && rv.is_none() {
             continue;
         }
-        let chosen = if lv == rv {
-            lv.cloned()
-        } else {
-            match policy {
-                SyncConflictPolicy::PreferLocal => {
-                    local_changed += 1;
-                    conflicts_resolved += 1;
-                    lv.cloned()
-                }
-                SyncConflictPolicy::PreferRemote => {
-                    remote_changed += 1;
-                    conflicts_resolved += 1;
-                    rv.cloned()
-                }
-                SyncConflictPolicy::MergeThreeWay => {
-                    if lv == bv {
-                        remote_changed += 1;
-                        rv.cloned()
-                    } else if rv == bv {
-                        local_changed += 1;
-                        lv.cloned()
-                    } else {
-                        conflicts_resolved += 1;
-                        if remote_ts > local_ts {
-                            remote_changed += 1;
-                            rv.cloned()
-                        } else {
-                            local_changed += 1;
-                            lv.cloned()
-                        }
-                    }
+        if lv == rv {
+            if let Some(val) = lv {
+                merged[domain] = val.clone();
+            }
+            continue;
+        }
+        match policy {
+            SyncConflictPolicy::PreferLocal => {
+                local_changed += 1;
+                conflicts_resolved += 1;
+                if let Some(val) = lv {
+                    merged[domain] = val.clone();
                 }
             }
-        };
-        if let Some(val) = chosen {
-            merged[domain] = val;
+            SyncConflictPolicy::PreferRemote => {
+                remote_changed += 1;
+                conflicts_resolved += 1;
+                if let Some(val) = rv {
+                    merged[domain] = val.clone();
+                }
+            }
+            SyncConflictPolicy::MergeThreeWay => {
+                let (chosen, lc, rc, conf) = crate::ptilo_compat_sync::merge_domain_three_way(
+                    domain,
+                    bv,
+                    lv,
+                    rv,
+                    remote_ts > local_ts,
+                );
+                local_changed += lc;
+                remote_changed += rc;
+                conflicts_resolved += conf;
+                if let Some(val) = chosen {
+                    merged[domain] = val;
+                }
+            }
         }
     }
 
@@ -601,13 +686,16 @@ pub fn merge_sync_snapshots(
     }
 }
 
-/// Fetches the existing remote snapshot JSON from WebDAV or GitHub (returns `Ok(None)` on 404).
+/// Fetches the existing remote snapshot JSON (plain or GZIP) from WebDAV or GitHub
+/// and normalizes CMP `PtiloSyncEnvelope` v4 into Venire's canonical snapshot format.
+/// Returns `Ok(None)` only when the remote file genuinely does not exist (404 / empty).
 pub async fn fetch_remote_sync_snapshot(
     cfg: &Value,
     secrets: &SyncSecrets,
 ) -> Result<Option<Value>, PtiloError> {
     let provider = cfg.get("provider").and_then(Value::as_str).unwrap_or("NONE");
     let client = Client::new();
+    let now_ms = Utc::now().timestamp_millis();
     match provider {
         "WEBDAV" => {
             let base = cfg
@@ -633,18 +721,34 @@ pub async fn fetch_remote_sync_snapshot(
                 .map_err(|e| PtiloError::Internal {
                     message: format!("WebDAV 拉取失败: {e}"),
                 })?;
-            if resp.status().as_u16() == 404 {
+            let status = resp.status().as_u16();
+            if status == 404 {
+                return Ok(None);
+            }
+            if status == 409 {
+                if webdav_entry_exists(&client, &target, user, &secrets.webdav_password).await {
+                    return Err(PtiloError::Internal {
+                        message: "WebDAV 拉取返回 HTTP 409".into(),
+                    });
+                }
                 return Ok(None);
             }
             if !resp.status().is_success() {
                 return Err(PtiloError::Internal {
-                    message: format!("WebDAV 拉取返回 HTTP {}", resp.status().as_u16()),
+                    message: format!("WebDAV 拉取返回 HTTP {status}"),
                 });
             }
-            let text = resp.text().await.map_err(|e| PtiloError::Internal {
+            let bytes = resp.bytes().await.map_err(|e| PtiloError::Internal {
                 message: format!("WebDAV 响应读取失败: {e}"),
             })?;
-            Ok(serde_json::from_str::<Value>(&text).ok())
+            if bytes.is_empty() {
+                return Ok(None);
+            }
+            let raw_val = crate::ptilo_compat_sync::decode_maybe_gzip_json(&bytes)?;
+            Ok(Some(crate::ptilo_compat_sync::normalize_remote_snapshot(
+                &raw_val,
+                now_ms,
+            )))
         }
         "GITHUB" => {
             let repo = cfg.get("githubRepo").and_then(Value::as_str).unwrap_or("").trim();
@@ -689,7 +793,14 @@ pub async fn fetch_remote_sync_snapshot(
             let decoded = BASE64_STD.decode(encoded).map_err(|e| PtiloError::Internal {
                 message: format!("GitHub 快照 Base64 解码失败: {e}"),
             })?;
-            Ok(serde_json::from_slice::<Value>(&decoded).ok())
+            if decoded.is_empty() {
+                return Ok(None);
+            }
+            let raw_val = crate::ptilo_compat_sync::decode_maybe_gzip_json(&decoded)?;
+            Ok(Some(crate::ptilo_compat_sync::normalize_remote_snapshot(
+                &raw_val,
+                now_ms,
+            )))
         }
         _ => Ok(None),
     }
@@ -729,12 +840,13 @@ pub async fn sync_cloud_three_way(
     let outcome = merge_sync_snapshots(base_val.as_ref(), &local_val, remote_val.as_ref(), policy, now_ms);
 
     if matches!(outcome.direction.as_str(), "PUSH" | "MERGE") {
-        let merged_json = serde_json::to_string_pretty(&outcome.merged_snapshot).map_err(|e| {
-            PtiloError::Internal {
-                message: e.to_string(),
-            }
-        })?;
-        let (ok, _dir, err_msg) = push_cloud_sync(cfg, secrets, &merged_json).await?;
+        let cmp_env = crate::ptilo_compat_sync::build_cmp_sync_envelope_value(
+            &outcome.merged_snapshot,
+            None,
+            now_ms,
+        );
+        let gz_bytes = crate::ptilo_compat_sync::encode_gzip_json(&cmp_env)?;
+        let (ok, _dir, err_msg) = push_cloud_sync_bytes(cfg, secrets, &gz_bytes, true).await?;
         if !ok {
             return Ok((
                 false,
@@ -827,5 +939,110 @@ mod tests {
         assert_eq!(out.direction, "NO_OP");
         assert_eq!(out.local_changed, 0);
         assert_eq!(out.remote_changed, 0);
+    }
+
+    #[test]
+    fn first_sync_with_cmp_envelope_does_not_clobber_remote_presets_history_or_collections() {
+        let cmp_raw = json!({
+            "schemaVersion": 4,
+            "app": "Ptilo",
+            "exportedAt": 1000,
+            "settingsJson": serde_json::to_string(&json!({
+                "autoFuckChina": true,
+                "ptiloExtensions": {
+                    "searchHistory": ["白面鸮", "风景"],
+                    "pinnedSearches": ["白面鸮"],
+                    "searchHistoryByProvider": { "pixiv": ["白面鸮", "风景"] },
+                    "lastLocalRankingPresetId": "p_cmp",
+                    "searchPresets": [{
+                        "id": "p_cmp",
+                        "name": "CMP Preset",
+                        "query": "白面鸮 1000users入り",
+                        "sort": "POPULAR_DESC",
+                        "r18Filter": "ALL"
+                    }]
+                }
+            })).unwrap(),
+            "widgetBoards": {
+                "me": { "items": [{ "id": "me_library", "cols": 2, "rows": 2, "visible": true }] }
+            },
+            "searchPresets": [{
+                "id": "p_cmp",
+                "name": "CMP Preset",
+                "query": "白面鸮 1000users入り",
+                "sort": "POPULAR_DESC",
+                "r18Filter": "ALL"
+            }],
+            "browseHistory": [{
+                "workId": 555,
+                "title": "History Work",
+                "authorId": 7,
+                "authorName": "Artist",
+                "coverUrl": "https://img/555.jpg",
+                "workType": "illust",
+                "visitedAt": 900
+            }],
+            "mutedTags": [{ "tagName": "R-18G", "createdAt": 800 }],
+            "favoriteTags": [{ "key": "厚塗り", "name": "厚塗り", "updatedAt": 950, "deleted": false }],
+            "presetCollections": {
+                "v": [{ "i": "rev1", "p": "p_cmp", "f": "fp1", "c": 950, "l": [{ "s": "pixiv", "w": 8888, "la": 950 }] }],
+                "w": [{
+                    "s": "pixiv",
+                    "w": 8888,
+                    "t": "CMP Collected Work",
+                    "au": 11,
+                    "an": "Kuro",
+                    "th": "https://img/8888.jpg",
+                    "tg": ["白面鸮"],
+                    "r": 0,
+                    "ai": 1,
+                    "pd": "2026-10-01",
+                    "b": 7000,
+                    "v": 25000,
+                    "wd": 1200,
+                    "ht": 1600,
+                    "pc": 1,
+                    "o": 950
+                }]
+            }
+        });
+        let remote_norm = crate::ptilo_compat_sync::normalize_remote_snapshot(&cmp_raw, 2000);
+
+        let local_empty = json!({
+            "version": 2,
+            "timestamp": 999999999,
+            "settings": {},
+            "widgetBoards": { "widgetBoards": {} },
+            "searchPresets": [],
+            "searchHistory": [],
+            "favoriteTags": [],
+            "history": [],
+            "watchLater": [],
+            "mutes": { "tags": [], "users": [], "works": [] },
+            "presetCollections": { "presetWorks": [] }
+        });
+
+        let outcome = merge_sync_snapshots(
+            None,
+            &local_empty,
+            Some(&remote_norm),
+            SyncConflictPolicy::MergeThreeWay,
+            1000000000,
+        );
+        assert!(outcome.remote_changed > 0);
+        assert_eq!(outcome.merged_snapshot["searchPresets"].as_array().unwrap().len(), 1);
+        assert_eq!(outcome.merged_snapshot["searchHistory"].as_array().unwrap().len(), 3);
+        assert_eq!(outcome.merged_snapshot["history"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            outcome.merged_snapshot["presetCollections"]["presetWorks"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            outcome.merged_snapshot["widgetBoards"]["widgetBoards"]["me"]["items"][0]["id"],
+            "me_library"
+        );
     }
 }

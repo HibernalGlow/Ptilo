@@ -329,10 +329,20 @@ pub fn restore_search_presets(conn: &Connection, val: &Value, now_ms: i64) -> Re
         });
     };
     let mut count = 0usize;
-    for item in arr {
+    for (idx, item) in arr.iter().enumerate() {
         let Some(obj) = item.as_object() else { continue };
         if obj.get("query").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty()) {
-            if crate::search_presets_and_ranking::upsert_search_preset(conn, item, now_ms).is_ok() {
+            let mut with_order = obj.clone();
+            with_order
+                .entry("sortOrder".to_string())
+                .or_insert_with(|| json!(idx as i64));
+            if crate::search_presets_and_ranking::upsert_search_preset(
+                conn,
+                &Value::Object(with_order),
+                now_ms,
+            )
+            .is_ok()
+            {
                 count += 1;
             }
             continue;
@@ -559,6 +569,16 @@ pub fn export_backup_zip(
         writer.start_file("search_presets.json", opts).map_err(zip_err)?;
         writer.write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?).map_err(io_err)?;
         included_domains.push("searchPresets");
+
+        let hist_val = load_search_history_terms_value(conn)?;
+        writer.start_file("search_history.json", opts).map_err(zip_err)?;
+        writer.write_all(&serde_json::to_vec_pretty(&hist_val).map_err(serde_err)?).map_err(io_err)?;
+        included_domains.push("searchHistory");
+
+        let fav_val = load_favorite_tags_value(conn)?;
+        writer.start_file("favorite_tags.json", opts).map_err(zip_err)?;
+        writer.write_all(&serde_json::to_vec_pretty(&fav_val).map_err(serde_err)?).map_err(io_err)?;
+        included_domains.push("favoriteTags");
     }
 
     if flags.history {
@@ -617,14 +637,28 @@ pub fn export_backup_zip(
 }
 
 struct ParsedZipBackup {
+    cmp_envelope: Option<Value>,
     settings_raw: Option<String>,
     widget_boards: Option<Value>,
     search_presets: Option<Value>,
+    search_history: Option<Value>,
+    favorite_tags: Option<Value>,
     history: Option<Value>,
     watch_later: Option<Value>,
     mutes: Option<Value>,
     collections: Option<Value>,
     accounts: Option<Value>,
+}
+
+fn read_zip_bytes_entry(archive: &mut ZipArchive<std::fs::File>, name: &str) -> Result<Option<Vec<u8>>, PtiloError> {
+    let mut entry = match archive.by_name(name) {
+        Ok(e) => e,
+        Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+        Err(e) => return Err(zip_err(e)),
+    };
+    let mut buf = Vec::new();
+    entry.read_to_end(&mut buf).map_err(io_err)?;
+    Ok(Some(buf))
 }
 
 fn read_zip_json_entry(archive: &mut ZipArchive<std::fs::File>, name: &str) -> Result<Option<(String, Value)>, PtiloError> {
@@ -658,9 +692,12 @@ pub fn import_backup_zip_transactional(
 
     // Phase 1: Validate all present entries in memory
     let mut parsed = ParsedZipBackup {
+        cmp_envelope: None,
         settings_raw: None,
         widget_boards: None,
         search_presets: None,
+        search_history: None,
+        favorite_tags: None,
         history: None,
         watch_later: None,
         mutes: None,
@@ -668,6 +705,17 @@ pub fn import_backup_zip_transactional(
         accounts: None,
     };
     let mut recognized = 0usize;
+
+    if let Some(raw_bytes) = read_zip_bytes_entry(&mut archive, "ptilo-sync.json")? {
+        let val = crate::ptilo_compat_sync::decode_maybe_gzip_json(&raw_bytes)?;
+        if !val.is_object() {
+            return Err(PtiloError::InvalidArgument {
+                message: "ptilo-sync.json root must be a JSON object".into(),
+            });
+        }
+        parsed.cmp_envelope = Some(val);
+        recognized += 1;
+    }
 
     if let Some((raw, val)) = read_zip_json_entry(&mut archive, "settings.json")? {
         if !val.is_object() {
@@ -694,6 +742,24 @@ pub fn import_backup_zip_transactional(
             });
         }
         parsed.search_presets = Some(val);
+        recognized += 1;
+    }
+    if let Some((_, val)) = read_zip_json_entry(&mut archive, "search_history.json")? {
+        if !val.is_array() {
+            return Err(PtiloError::InvalidArgument {
+                message: "search_history.json must be a JSON array".into(),
+            });
+        }
+        parsed.search_history = Some(val);
+        recognized += 1;
+    }
+    if let Some((_, val)) = read_zip_json_entry(&mut archive, "favorite_tags.json")? {
+        if !val.is_array() && !val.is_object() {
+            return Err(PtiloError::InvalidArgument {
+                message: "favorite_tags.json must be a JSON array or object".into(),
+            });
+        }
+        parsed.favorite_tags = Some(val);
         recognized += 1;
     }
     if let Some((_, val)) = read_zip_json_entry(&mut archive, "history.json")? {
@@ -756,15 +822,36 @@ pub fn import_backup_zip_transactional(
         let mut restored_accounts = 0usize;
         let mut imported_boards = 0usize;
         let mut restored_search_presets = 0usize;
+        let mut restored_search_history = 0usize;
         let mut restored_history = 0usize;
         let mut restored_watch_later = 0usize;
         let mut restored_mutes = 0usize;
         let mut restored_collections = 0usize;
 
+        if let Some(cmp_env) = &parsed.cmp_envelope {
+            let normalized = crate::ptilo_compat_sync::normalize_remote_snapshot(cmp_env, now_ms);
+            let cmp_stats = crate::ptilo_compat_sync::apply_cmp_envelope_domains(
+                conn,
+                &normalized,
+                include_account,
+                now_ms,
+            )?;
+            restored_settings += cmp_stats.restored_settings;
+            stripped_sensitive += cmp_stats.stripped_sensitive;
+            restored_accounts += cmp_stats.restored_accounts;
+            imported_boards += cmp_stats.imported_boards;
+            restored_search_presets += cmp_stats.restored_search_presets;
+            restored_search_history += cmp_stats.restored_search_history;
+            restored_history += cmp_stats.restored_history;
+            restored_watch_later += cmp_stats.restored_watch_later;
+            restored_mutes += cmp_stats.restored_mutes;
+            restored_collections += cmp_stats.restored_collections;
+        }
+
         if let Some(raw) = &parsed.settings_raw {
             let rep = import_settings_shaft_json(conn, raw, include_account, now_ms)?;
-            restored_settings = rep.imported_count;
-            stripped_sensitive = rep.stripped_sensitive_count;
+            restored_settings += rep.imported_count;
+            stripped_sensitive += rep.stripped_sensitive_count;
             restored_accounts += rep.restored_accounts;
         }
 
@@ -779,19 +866,25 @@ pub fn import_backup_zip_transactional(
         }
 
         if let Some(val) = &parsed.search_presets {
-            restored_search_presets = restore_search_presets(conn, val, now_ms)?;
+            restored_search_presets += restore_search_presets(conn, val, now_ms)?;
+        }
+        if let Some(val) = &parsed.search_history {
+            restored_search_history += restore_search_history_terms(conn, val, now_ms)?;
+        }
+        if let Some(val) = &parsed.favorite_tags {
+            let _ = crate::search_presets_and_ranking::restore_favorite_tags(conn, val, now_ms)?;
         }
         if let Some(val) = &parsed.history {
-            restored_history = restore_history(conn, val, now_ms)?;
+            restored_history += restore_history(conn, val, now_ms)?;
         }
         if let Some(val) = &parsed.watch_later {
-            restored_watch_later = restore_watch_later(conn, val, now_ms)?;
+            restored_watch_later += restore_watch_later(conn, val, now_ms)?;
         }
         if let Some(val) = &parsed.mutes {
-            restored_mutes = restore_mutes(conn, val, now_ms)?;
+            restored_mutes += restore_mutes(conn, val, now_ms)?;
         }
         if let Some(val) = &parsed.collections {
-            restored_collections = restore_collections(conn, val, now_ms)?;
+            restored_collections += restore_collections(conn, val, now_ms)?;
         }
 
         if include_account
@@ -827,6 +920,7 @@ pub fn import_backup_zip_transactional(
         summary.insert("strippedSensitiveCount".into(), json!(stripped_sensitive));
         summary.insert("widgetBoardCount".into(), json!(imported_boards));
         summary.insert("restoredSearchPresets".into(), json!(restored_search_presets));
+        summary.insert("restoredSearchHistory".into(), json!(restored_search_history));
         summary.insert("restoredHistory".into(), json!(restored_history));
         summary.insert("restoredWatchLater".into(), json!(restored_watch_later));
         summary.insert("restoredMutes".into(), json!(restored_mutes));
@@ -862,4 +956,115 @@ fn zip_err(err: zip::result::ZipError) -> PtiloError {
 
 fn serde_err(err: serde_json::Error) -> PtiloError {
     PtiloError::Internal { message: err.to_string() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::local_store::LocalEngine;
+    use serde_json::json;
+    use std::path::Path;
+
+    #[test]
+    fn imports_original_cmp_ptilo_sync_zip_including_history_presets_and_ranking_works() {
+        let dir = std::env::temp_dir().join(format!("ptilo_cmp_zip_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let zip_path = dir.join("cmp_backup.zip");
+        let cmp_env = json!({
+            "schemaVersion": 4,
+            "app": "Ptilo",
+            "exportedAt": 1700000000000_i64,
+            "settingsJson": serde_json::to_string(&json!({
+                "autoFuckChina": true,
+                "ptiloExtensions": {
+                    "searchHistory": ["白面鸮", "风景"],
+                    "pinnedSearches": ["白面鸮"],
+                    "searchHistoryByProvider": { "pixiv": ["白面鸮", "风景"], "danbooru": ["ptilopsis"] },
+                    "lastLocalRankingPresetId": "p_cmp_zip",
+                    "searchPresets": [{
+                        "id": "p_cmp_zip",
+                        "name": "CMP ZIP Preset",
+                        "query": "白面鸮",
+                        "sort": "POPULAR_DESC",
+                        "r18Filter": "ALL"
+                    }]
+                }
+            })).unwrap(),
+            "searchPresets": [{
+                "id": "p_cmp_zip",
+                "name": "CMP ZIP Preset",
+                "query": "白面鸮",
+                "sort": "POPULAR_DESC",
+                "r18Filter": "ALL"
+            }],
+            "favoriteTags": [
+                { "key": "厚塗り", "name": "厚塗り", "updatedAt": 100, "deleted": false },
+                { "key": "deleted_tag", "name": "deleted_tag", "updatedAt": 200, "deleted": true }
+            ],
+            "presetCollections": {
+                "v": [{ "i": "r1", "p": "p_cmp_zip", "f": "fp", "c": 100, "l": [{ "s": "pixiv", "w": 424242, "la": 500 }] }],
+                "w": [{
+                    "s": "pixiv",
+                    "w": 424242,
+                    "t": "Zip Collected",
+                    "au": 12,
+                    "an": "Artist",
+                    "th": "https://img/424242.jpg",
+                    "tg": ["白面鸮"],
+                    "b": 8800,
+                    "v": 30000,
+                    "wd": 1000,
+                    "ht": 1400,
+                    "pc": 1,
+                    "o": 500
+                }]
+            }
+        });
+        {
+            let f = std::fs::File::create(&zip_path).unwrap();
+            let mut w = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            w.start_file("ptilo-sync.json", opts).unwrap();
+            w.write_all(serde_json::to_string(&cmp_env).unwrap().as_bytes())
+                .unwrap();
+            w.finish().unwrap();
+        }
+
+        let engine = LocalEngine::open(Path::new(":memory:")).unwrap();
+        let res = engine
+            .try_dispatch(
+                "sync.import_zip",
+                &json!({ "sourcePath": zip_path.to_string_lossy() }),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(res["data"]["restoredSearchPresets"], 1);
+        assert!(res["data"]["restoredSearchHistory"].as_u64().unwrap() >= 3);
+        assert_eq!(res["data"]["restoredCollections"], 1);
+
+        let presets = engine.try_dispatch("search.presets.list", &json!({})).unwrap().unwrap();
+        assert_eq!(presets["data"]["items"][0]["id"], "p_cmp_zip");
+        assert_eq!(presets["data"]["items"][0]["sort"], "popular_desc");
+        assert_eq!(presets["data"]["lastLocalRankingPresetId"], "p_cmp_zip");
+
+        let hist = engine
+            .try_dispatch("search.history.list", &json!({ "providerId": "pixiv" }))
+            .unwrap()
+            .unwrap();
+        assert_eq!(hist["data"]["history"], json!(["白面鸮", "风景"]));
+        assert_eq!(hist["data"]["pinned"], json!(["白面鸮"]));
+
+        let favs = engine.try_dispatch("tags.favorites.list", &json!({})).unwrap().unwrap();
+        assert_eq!(favs["data"]["tags"], json!(["厚塗り"]));
+
+        let ranking = engine
+            .try_dispatch("local_ranking.list", &json!({ "presetId": "p_cmp_zip" }))
+            .unwrap()
+            .unwrap();
+        assert_eq!(ranking["data"]["totalCount"], 1);
+        assert_eq!(ranking["data"]["items"][0]["id"], 424242);
+        assert_eq!(ranking["data"]["items"][0]["totalBookmarks"], 8800);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
