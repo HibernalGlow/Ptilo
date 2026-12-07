@@ -1568,6 +1568,8 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "flate2",
+ "futures-util",
  "gif",
  "hex",
  "image",
@@ -1582,12 +1584,15 @@ dependencies = [
  "rand 0.9.5",
  "reqwest",
  "rusqlite",
+ "rustls",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "sha2",
  "thiserror",
  "tokio",
  "url",
+ "webpki-root-certs",
  "zip",
 ]
 

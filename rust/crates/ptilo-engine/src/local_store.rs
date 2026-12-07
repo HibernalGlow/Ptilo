@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ptilo_contracts::PtiloError;
@@ -39,7 +40,7 @@ const SUPPORTED_METHODS: &[&str] = &[
     "ranking.feed", "ranking.secondary_filter",
     "search.trending_tags", "search.illustrations",
     "illustration.detail", "illustration.related", "illustration.comments",
-    "illustration.ugoira_metadata", "illustration.ugoira_to_gif",
+    "illustration.ugoira_metadata", "illustration.ugoira_to_gif", "illustration.ugoira_resolve_gif",
     "bookmark.list", "bookmark.add", "bookmark.remove",
     "user.detail", "user.illustrations", "user.manga", "user.novels",
     "user.bookmarks", "user.follow", "user.unfollow",
@@ -51,7 +52,7 @@ const SUPPORTED_METHODS: &[&str] = &[
     "mute.context.get", "mute.context.set", "mute.filter_works",
     "pool.list", "pool.create", "pool.delete", "pool.query", "pool.stats",
     "gesture.templates", "gesture.recognize",
-    "booru.plan_query", "storage.inspect",
+    "booru.plan_query", "storage.inspect", "storage.import_room_legacy",
     "reader.wheel.step",
     "novel.merge.sort", "novel.merge",
     "search.history.list", "search.history.record", "search.history.remove",
@@ -100,6 +101,7 @@ const SUPPORTED_METHODS: &[&str] = &[
 pub struct LocalEngine {
     facade: PtiloCoreFacade,
     conn: Mutex<Connection>,
+    network_settings_version: AtomicU64,
 }
 
 impl Default for LocalEngine {
@@ -117,6 +119,7 @@ impl LocalEngine {
             Self {
                 facade: PtiloCoreFacade::new(),
                 conn: Mutex::new(conn),
+                network_settings_version: AtomicU64::new(1),
             }
         })
     }
@@ -127,10 +130,35 @@ impl LocalEngine {
         }
         let conn = Connection::open(db_path).map_err(sql_err)?;
         init_schema(&conn)?;
+        let ts = now_ms();
+        let _ = crate::ptilo_compat_sync::backfill_from_settings_kv_extensions(&conn, ts);
+        if db_path != Path::new(":memory:")
+            && let Some(parent) = db_path.parent()
+        {
+            let sibling_room = parent.join("ptilo_room.db");
+            if sibling_room != db_path && sibling_room.is_file() {
+                let _ = crate::ptilo_compat_sync::inherit_from_sibling_room_db_once(
+                    &conn,
+                    &sibling_room,
+                    ts,
+                );
+            }
+        }
         Ok(Self {
             facade: PtiloCoreFacade::new(),
             conn: Mutex::new(conn),
+            network_settings_version: AtomicU64::new(1),
         })
+    }
+
+    pub fn network_settings_version(&self) -> u64 {
+        self.network_settings_version.load(Ordering::Acquire)
+    }
+
+    pub fn load_effective_network_config(&self) -> crate::direct_config::EffectiveNetworkConfig {
+        self.lock_conn()
+            .map(|conn| crate::direct_config::EffectiveNetworkConfig::from_sqlite(&conn))
+            .unwrap_or_default()
     }
 
     pub fn save_account_session(
@@ -307,10 +335,25 @@ impl LocalEngine {
                 return Ok(Some(bd));
             }
             if let Some(ext) = local_extended::try_dispatch_extended(&conn, method, params, ts)? {
+                let is_network_write = method == "settings.import"
+                    || (method == "settings.set"
+                        && params
+                            .get("key")
+                            .and_then(Value::as_str)
+                            .is_some_and(|k| k.starts_with("network.")));
+                if is_network_write {
+                    self.network_settings_version.fetch_add(1, Ordering::AcqRel);
+                }
                 return Ok(Some(ext));
             }
             if let Some(dse) = crate::desktop_storage_ext::try_dispatch_desktop_storage_ext(&conn, method, params, ts)? {
                 return Ok(Some(dse));
+            }
+            if let Some(qr) = crate::quick_review_store::try_dispatch_quick_review_store(&conn, method, params, ts)? {
+                return Ok(Some(qr));
+            }
+            if let Some(bs) = crate::workspace_bubbles_state::try_dispatch_bubble_state(&conn, method, params, ts)? {
+                return Ok(Some(bs));
             }
             if let Some(p1) = crate::p1_domains::try_dispatch_p1_domains(&conn, method, params, ts)? {
                 return Ok(Some(p1));
@@ -328,6 +371,9 @@ impl LocalEngine {
             "system.capabilities" => {
                 let mut methods: Vec<&str> = SUPPORTED_METHODS.to_vec();
                 methods.extend_from_slice(crate::p1_domains::P1_SUPPORTED_METHODS);
+                methods.extend_from_slice(crate::quick_review_store::QUICK_REVIEW_STORE_METHODS);
+                methods.extend_from_slice(crate::quick_review_sources::QUICK_REVIEW_SOURCE_METHODS);
+                methods.extend_from_slice(crate::workspace_bubbles_state::BUBBLE_STATE_METHODS);
                 methods.extend_from_slice(crate::p2_domains::P2_SUPPORTED_METHODS);
                 json!({
                     "protocolVersion": "1.1",
@@ -787,6 +833,26 @@ impl LocalEngine {
                 let path = params.get("dbPath").and_then(Value::as_str).unwrap_or("");
                 let snap = self.facade.inspect_sqlite_database(Path::new(path))?;
                 serde_json::to_value(snap).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+            }
+            "storage.import_room_legacy" => {
+                let room_path = params
+                    .get("roomDbPath")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(PathBuf::from)
+                    .or_else(|| {
+                        resolve_default_db_path()
+                            .parent()
+                            .map(|p| p.join("ptilo_room.db"))
+                    })
+                    .ok_or_else(|| PtiloError::NotFound {
+                        message: "could not resolve ptilo_room.db path".into(),
+                    })?;
+                let conn = self.lock_conn()?;
+                let report =
+                    crate::ptilo_compat_sync::import_from_room_db(&conn, &room_path, now_ms())?;
+                envelope(report.to_json())
             }
             _ => return Ok(None),
         };

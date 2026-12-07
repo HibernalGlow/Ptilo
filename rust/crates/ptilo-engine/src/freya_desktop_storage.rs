@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
-// Only macOS has passed the layout design gate. An activated Room database
-// remains Kotlin-owned: never replace it with an empty Rust or in-memory store.
+// Only macOS has passed the layout design gate. A room-v1 activation remains
+// Kotlin-owned: never replace it with an empty Rust or in-memory store.
+// dual-v1 keeps both engines' databases side by side; Rust owns ptilo_rust.db.
 pub(crate) fn active_rust_path() -> Result<Option<PathBuf>, String> {
     #[cfg(target_os = "macos")]
     if let Some(home) = std::env::var_os("HOME") {
@@ -15,6 +16,14 @@ pub(crate) fn active_rust_path() -> Result<Option<PathBuf>, String> {
         }
         let marker = root.join("metadata/ptilo.active");
         match std::fs::read_to_string(marker) {
+            Ok(mode) if mode.trim() == "dual-v1" => {
+                let data = root.join("data/ptilo");
+                let db = data.join("ptilo_rust.db");
+                if !db.is_file() || !data.join("ptilo_room.db").is_file() {
+                    return Err("Activated Freya Ptilo database is missing".into());
+                }
+                return Ok(Some(db));
+            }
             Ok(mode) if mode.trim() == "rust-v1" => {
                 let db = root.join("data/ptilo/ptilo_rust.db");
                 if !db.is_file() {

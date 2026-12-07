@@ -1,18 +1,38 @@
+use std::sync::Arc;
+
 use pixiv_client::models::novel::NovelDetail;
 use pixiv_client::{ClientConfig, Config, PixivError};
+use ptilo_contracts::PtiloError;
 use reqwest::{Client, Response, StatusCode};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use url::Url;
 
+use crate::cloud_and_oauth::{
+    PkceTokenExchangeResult, extract_pkce_code, parse_pkce_token_response, send_pkce_token_post,
+};
+use crate::direct_config::{
+    APP_API_HOST, DesktopProxyType, OAUTH_HOST, PixivNetworkTarget, rewrite_app_api_base,
+};
+use crate::direct_tls::{PixivDirectTransport, extract_ech_rejection};
+use crate::local_store::LocalEngine;
+
 /// Ptilo-owned App API extensions for paths not implemented by the upstream library.
 pub(crate) struct PixivWebReads {
     host: &'static str,
-    client: Client,
+    auth_host: &'static str,
+    is_local_test_host: bool,
+    proxy_override: Option<String>,
+    fallback_client: Client,
+    transport: Arc<PixivDirectTransport>,
 }
 
 impl PixivWebReads {
-    pub fn new(config: &Config, client_config: &ClientConfig) -> Self {
+    pub fn new(
+        config: &Config,
+        client_config: &ClientConfig,
+        transport: Arc<PixivDirectTransport>,
+    ) -> Self {
         let mut builder = Client::builder()
             .timeout(client_config.timeout)
             .user_agent(&client_config.user_agent);
@@ -21,41 +41,143 @@ impl PixivWebReads {
         {
             builder = builder.proxy(proxy);
         }
+        let is_local_test_host = config.host.starts_with("http://127.0.0.1")
+            || config.host.starts_with("http://localhost");
         Self {
             host: config.host,
-            client: builder.build().expect("failed to build Pixiv HTTP client"),
+            auth_host: config.auth_host,
+            is_local_test_host,
+            proxy_override: client_config.proxy.clone(),
+            fallback_client: builder.build().expect("failed to build Pixiv HTTP client"),
+            transport,
         }
+    }
+
+    pub async fn client_and_base(
+        &self,
+        local: &LocalEngine,
+        target: PixivNetworkTarget,
+    ) -> Result<(Client, String), PtiloError> {
+        if self.is_local_test_host {
+            let base = if target == PixivNetworkTarget::OAuth {
+                self.auth_host.to_string()
+            } else {
+                self.host.to_string()
+            };
+            return Ok((self.fallback_client.clone(), base));
+        }
+        let mut cfg = local.load_effective_network_config();
+        if let Some(proxy) = &self.proxy_override
+            && cfg.explicit_proxy_url().is_none()
+        {
+            let lower = proxy.to_ascii_lowercase();
+            cfg.desktop_proxy_type = if lower.starts_with("socks") {
+                DesktopProxyType::Socks5
+            } else {
+                DesktopProxyType::Http
+            };
+            cfg.desktop_proxy_host = proxy.clone();
+            cfg.desktop_proxy_port = 1;
+        }
+        let (client, _, _) = self.transport.client_for(target, &cfg, false).await?;
+        let base = match target {
+            PixivNetworkTarget::OAuth => rewrite_app_api_base(OAUTH_HOST, &cfg.app_api_proxy)
+                .unwrap_or_else(|| self.auth_host.to_string()),
+            PixivNetworkTarget::AppApi => rewrite_app_api_base(APP_API_HOST, &cfg.app_api_proxy)
+                .unwrap_or_else(|| self.host.to_string()),
+            PixivNetworkTarget::Web => "https://www.pixiv.net".to_string(),
+            PixivNetworkTarget::Image => "https://i.pximg.net".to_string(),
+        };
+        Ok((client, base))
     }
 
     pub async fn exchange_pkce(
         &self,
+        local: &LocalEngine,
         config: &Config,
-        code: &str,
-        verifier: &str,
-    ) -> Result<crate::cloud_and_oauth::PkceTokenExchangeResult, ptilo_contracts::PtiloError> {
-        crate::cloud_and_oauth::exchange_pkce_code(&self.client, config, code, verifier).await
+        code_or_callback_url: &str,
+        code_verifier: &str,
+    ) -> Result<PkceTokenExchangeResult, PtiloError> {
+        let code = extract_pkce_code(code_or_callback_url)?;
+        let verifier = code_verifier.trim();
+        if verifier.is_empty() {
+            return Err(PtiloError::InvalidArgument {
+                message: "codeVerifier is empty".into(),
+            });
+        }
+
+        let (client, base) = self.client_and_base(local, PixivNetworkTarget::OAuth).await?;
+        let resp = match send_pkce_token_post(&client, config, &base, &code, verifier).await {
+            Ok(r) => r,
+            Err(err)
+                if !self.is_local_test_host && extract_ech_rejection(&err).is_some() =>
+            {
+                self.transport
+                    .handle_ech_rejection(extract_ech_rejection(&err).flatten())
+                    .await;
+                let (client2, base2) =
+                    self.client_and_base(local, PixivNetworkTarget::OAuth).await?;
+                send_pkce_token_post(&client2, config, &base2, &code, verifier)
+                    .await
+                    .map_err(|e| PtiloError::Internal {
+                        message: format!("PKCE token exchange request failed: {e}"),
+                    })?
+            }
+            Err(err) => {
+                return Err(PtiloError::Internal {
+                    message: format!("PKCE token exchange request failed: {err}"),
+                });
+            }
+        };
+        parse_pkce_token_response(resp).await
     }
 
     pub async fn get(
         &self,
+        local: &LocalEngine,
         token: Option<&str>,
         path: &str,
         params: &[(&str, &str)],
     ) -> pixiv_client::Result<Response> {
-        let mut url = Url::parse(&format!("{}{path}", self.host))
-            .map_err(|_| PixivError::Other("invalid Pixiv API URL".into()))?;
-        if !params.is_empty() {
-            url.query_pairs_mut().extend_pairs(params.iter().copied());
-        }
-        let mut request = self
-            .client
-            .get(url)
-            .header("Referer", "https://app-api.pixiv.net/")
-            .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
-        if let Some(token) = token {
-            request = request.bearer_auth(token);
-        }
-        let response = request.send().await?;
+        let (client, base) = self
+            .client_and_base(local, PixivNetworkTarget::AppApi)
+            .await
+            .map_err(|e| PixivError::Other(e.to_string()))?;
+        let build_url = |b: &str| -> pixiv_client::Result<Url> {
+            let mut url = Url::parse(&format!("{}{path}", b.trim_end_matches('/')))
+                .map_err(|_| PixivError::Other("invalid Pixiv API URL".into()))?;
+            if !params.is_empty() {
+                url.query_pairs_mut().extend_pairs(params.iter().copied());
+            }
+            Ok(url)
+        };
+        let send_req = |c: Client, u: Url| async move {
+            let mut request = c
+                .get(u)
+                .header("Referer", "https://app-api.pixiv.net/")
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+            if let Some(token) = token {
+                request = request.bearer_auth(token);
+            }
+            request.send().await
+        };
+
+        let response = match send_req(client, build_url(&base)?).await {
+            Ok(r) => r,
+            Err(err)
+                if !self.is_local_test_host && extract_ech_rejection(&err).is_some() =>
+            {
+                self.transport
+                    .handle_ech_rejection(extract_ech_rejection(&err).flatten())
+                    .await;
+                let (client2, base2) = self
+                    .client_and_base(local, PixivNetworkTarget::AppApi)
+                    .await
+                    .map_err(|e| PixivError::Other(e.to_string()))?;
+                send_req(client2, build_url(&base2)?).await?
+            }
+            Err(err) => return Err(err.into()),
+        };
         let status = response.status();
         if !status.is_success() {
             // Pixiv sometimes reports an invalid access token as HTTP 400 rather than 401.
@@ -75,20 +197,27 @@ impl PixivWebReads {
 
     pub async fn read_json<T: DeserializeOwned>(
         &self,
+        local: &LocalEngine,
         token: Option<&str>,
         path: &str,
         params: &[(&str, &str)],
     ) -> pixiv_client::Result<T> {
-        let raw: Value = self.get(token, path, params).await?.json().await?;
+        let raw: Value = self.get(local, token, path, params).await?.json().await?;
         if raw.get("error").is_some_and(|value| !value.is_null()) {
             return Err(PixivError::Other("Pixiv returned an error response".into()));
         }
         Ok(serde_json::from_value(raw)?)
     }
 
-    pub async fn novel(&self, token: Option<&str>, id: u64) -> pixiv_client::Result<Value> {
+    pub async fn novel(
+        &self,
+        local: &LocalEngine,
+        token: Option<&str>,
+        id: u64,
+    ) -> pixiv_client::Result<Value> {
         let response = self
             .get(
+                local,
                 token,
                 "/webview/v2/novel",
                 &[("id", &id.to_string()), ("viewer_version", "20221031")],
@@ -99,6 +228,7 @@ impl PixivWebReads {
 
     pub async fn comments(
         &self,
+        local: &LocalEngine,
         token: Option<&str>,
         id: u64,
         offset: Option<u64>,
@@ -109,7 +239,7 @@ impl PixivWebReads {
         if let Some(offset) = &offset {
             query.push(("offset", offset));
         }
-        let response = self.get(token, "/v3/illust/comments", &query).await?;
+        let response = self.get(local, token, "/v3/illust/comments", &query).await?;
         map_comments(&response.json().await?)
     }
 }

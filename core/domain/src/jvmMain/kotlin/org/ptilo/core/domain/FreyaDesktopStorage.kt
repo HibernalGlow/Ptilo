@@ -17,12 +17,13 @@ object FreyaDesktopStorage {
             }
             return legacy
         }
-        val db = when (activation.readText().trim()) {
-            "room-v1" -> "ptilo_room.db"
-            "rust-v1" -> "ptilo_rust.db"
+        val required = when (activation.readText().trim()) {
+            "room-v1" -> listOf("ptilo_room.db")
+            "rust-v1" -> listOf("ptilo_rust.db")
+            "dual-v1" -> listOf("ptilo_room.db", "ptilo_rust.db")
             else -> error("Invalid Freya Ptilo activation")
         }
-        check(data.resolve(db).isFile) { "Activated Freya Ptilo database is missing" }
+        check(required.all { data.resolve(it).isFile }) { "Activated Freya Ptilo database is missing" }
         return data
     }
 

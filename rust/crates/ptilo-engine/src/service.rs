@@ -1,10 +1,14 @@
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use futures_util::stream::{self, StreamExt};
 use pixiv_client::{ApiResponse, ClientConfig, Config, PixivApi, PixivError};
 use ptilo_contracts::PtiloError;
 use serde_json::{Value, json};
 
+use crate::direct_config::PixivNetworkTarget;
+use crate::direct_tls::PixivDirectTransport;
 use crate::local_store::LocalEngine;
 use crate::mapper;
 use crate::pixiv_session::PixivSession;
@@ -12,9 +16,11 @@ use crate::pixiv_web_reads::{self, PixivWebReads};
 
 /// Unified Single-Rust Ptilo backend service combining:
 /// - Self-owned `LocalEngine` (`ptilo-core`, `ptilo-storage`, `ptilo-gesture`, `ptilo-domain`, `ptilo-network`)
+/// - Pure-Rust direct transport (`rustls 0.23` ECH + Verified No-SNI TLS + AliDNS DoH + Fake-IP filter)
 /// - `vendor/pixiv-api` (`pixiv-client v2.0.0`) for all Pixiv App API & downloads
 /// - `vendor/freepiv` pure-Rust Ugoira ZIP/GIF pipeline
 pub struct VendorPixivService {
+    pub(crate) transport: Arc<PixivDirectTransport>,
     pub(crate) session: PixivSession,
     pub(crate) web: PixivWebReads,
     pub(crate) local: LocalEngine,
@@ -56,9 +62,11 @@ impl VendorPixivService {
         config: Config,
         client_config: ClientConfig,
     ) -> Self {
+        let transport = Arc::new(PixivDirectTransport::new());
         Self {
-            web: PixivWebReads::new(&config, &client_config),
-            session: PixivSession::new(config, client_config),
+            web: PixivWebReads::new(&config, &client_config, Arc::clone(&transport)),
+            session: PixivSession::new(config, client_config, Arc::clone(&transport)),
+            transport,
             local,
         }
     }
@@ -83,7 +91,7 @@ impl VendorPixivService {
         ) {
             return self
                 .session
-                .mutate(async |_| {
+                .mutate(&self.local, async |_| {
                     self.local
                         .try_dispatch(method, params)?
                         .ok_or_else(|| PtiloError::Internal {
@@ -92,7 +100,14 @@ impl VendorPixivService {
                 })
                 .await;
         }
+        if crate::quick_review_sources::QUICK_REVIEW_SOURCE_METHODS.contains(&method) {
+            return self.quick_review_fetch(method, params).await;
+        }
+        let pre_net_ver = self.local.network_settings_version();
         if let Some(local_resp) = self.local.try_dispatch(method, params)? {
+            if self.local.network_settings_version() != pre_net_ver {
+                self.transport.bump_settings_version();
+            }
             return Ok(local_resp);
         }
         match method {
@@ -119,47 +134,36 @@ impl VendorPixivService {
             }
             "auth.login_refresh_token" => {
                 let rt = required_str(params, "refreshToken")?;
-                self.session
-                    .mutate(async |api| {
-                        api.auth(rt).await.map_err(map_pixiv_error)?;
-                        let uid = api.user_id().await.ok_or_else(|| PtiloError::Internal {
-                            message: "missing Pixiv account ID in OAuth response".into(),
-                        })?;
-                        let access = api.access_token().await.unwrap_or_default();
-                        let refresh = api
-                            .current_refresh_token()
-                            .await
-                            .unwrap_or_else(|| rt.to_string());
-                        let prof = self.local.load_account_profile(uid)?.unwrap_or_default();
-                        let expires_at = current_unix_ms() + 3_600_000;
-                        self.local.save_account_session_full(
-                            uid,
-                            &prof.user_name,
-                            &prof.user_account,
-                            &prof.avatar_url,
-                            &access,
-                            &refresh,
-                            prof.is_premium,
-                            expires_at,
-                        )?;
-                        Ok(envelope(json!({
-                            "userId": uid,
-                            "userName": prof.user_name,
-                            "userAccount": prof.user_account,
-                            "avatarUrl": prof.avatar_url,
-                            "accessToken": access,
-                            "refreshToken": refresh,
-                            "expiresAt": expires_at,
-                            "isPremium": prof.is_premium,
-                            "isActive": true,
-                        })))
-                    })
-                    .await
+                let (uid, access, refresh) =
+                    self.session.auth_with_refresh(&self.local, rt).await?;
+                let prof = self.local.load_account_profile(uid)?.unwrap_or_default();
+                let expires_at = current_unix_ms() + 3_600_000;
+                self.local.save_account_session_full(
+                    uid,
+                    &prof.user_name,
+                    &prof.user_account,
+                    &prof.avatar_url,
+                    &access,
+                    &refresh,
+                    prof.is_premium,
+                    expires_at,
+                )?;
+                Ok(envelope(json!({
+                    "userId": uid,
+                    "userName": prof.user_name,
+                    "userAccount": prof.user_account,
+                    "avatarUrl": prof.avatar_url,
+                    "accessToken": access,
+                    "refreshToken": refresh,
+                    "expiresAt": expires_at,
+                    "isPremium": prof.is_premium,
+                    "isActive": true,
+                })))
             }
             "auth.switch" => {
                 let uid = required_u64(params, "userId")?;
                 self.session
-                    .mutate(async |_| {
+                    .mutate(&self.local, async |_| {
                         self.local.switch_account(uid)?;
                         Ok(envelope(json!({ "userId": uid, "switched": true })))
                     })
@@ -168,9 +172,12 @@ impl VendorPixivService {
             "auth.login_complete" => {
                 let code = required_str(params, "codeOrCallbackUrl")?;
                 let verifier = required_str(params, "codeVerifier")?;
-                let res = self.web.exchange_pkce(self.session.config(), code, verifier).await?;
+                let res = self
+                    .web
+                    .exchange_pkce(&self.local, self.session.config(), code, verifier)
+                    .await?;
                 self.session
-                    .mutate(async |_| {
+                    .mutate(&self.local, async |_| {
                         let expires_at = current_unix_ms() + res.expires_in * 1000;
                         self.local.save_account_session_full(
                             res.user_id,
@@ -253,7 +260,11 @@ impl VendorPixivService {
                 })))
             }
             "feed.walkthrough" => {
-                let response = self.web.get(None, "/v1/walkthrough/illusts", &[]).await.map_err(map_pixiv_error)?;
+                let response = self
+                    .web
+                    .get(&self.local, None, "/v1/walkthrough/illusts", &[])
+                    .await
+                    .map_err(map_pixiv_error)?;
                 let page: pixiv_client::models::illust::IllustRankingResult = response.json().await
                     .map_err(|err| map_pixiv_error(PixivError::Request(err)))?;
                 Ok(envelope(mapper::map_paged_illusts(&page.illusts, page.next_url.as_deref())))
@@ -263,16 +274,7 @@ impl VendorPixivService {
             }
             "search.trending_tags" => self.read_trending_tags().await,
             "search.illustrations" => {
-                let query = required_str(params, "query")?;
-                let options = mapper::build_search_options(params);
-                let resp = self
-                    .call_with_refresh(async |api| api.search_illust(query, options.clone()).await)
-                    .await?;
-                let data = unwrap_api_data(resp, method)?;
-                Ok(envelope(mapper::map_paged_illusts(
-                    &data.illusts,
-                    data.next_url.as_deref(),
-                )))
+                self.search_illustrations_smart(params).await
             }
             "search.novels" => {
                 let query = required_str(params, "query")?;
@@ -326,7 +328,17 @@ impl VendorPixivService {
                     .session
                     .inspect(&self.local, async |api| api.access_token().await)
                     .await?;
-                let list = crate::pixiv_extras::search_autocomplete(tok.as_deref(), word).await?;
+                let (client, base) = self
+                    .web
+                    .client_and_base(&self.local, PixivNetworkTarget::AppApi)
+                    .await?;
+                let list = crate::pixiv_extras::search_autocomplete(
+                    &client,
+                    &base,
+                    tok.as_deref(),
+                    word,
+                )
+                .await?;
                 Ok(envelope(list))
             }
             "local_ranking.collect" => {
@@ -437,6 +449,7 @@ impl VendorPixivService {
                     .call_with_refresh(async |api| {
                         self.web
                             .get(
+                                &self.local,
                                 api.access_token().await.as_deref(),
                                 "/v1/spotlight/articles",
                                 &query,
@@ -457,9 +470,18 @@ impl VendorPixivService {
                     .session
                     .inspect(&self.local, async |api| api.access_token().await)
                     .await?;
-                let data =
-                    crate::pixiv_extras::post_illust_comment(tok.as_deref(), illust_id, comment)
-                        .await?;
+                let (client, base) = self
+                    .web
+                    .client_and_base(&self.local, PixivNetworkTarget::AppApi)
+                    .await?;
+                let data = crate::pixiv_extras::post_illust_comment(
+                    &client,
+                    &base,
+                    tok.as_deref(),
+                    illust_id,
+                    comment,
+                )
+                .await?;
                 Ok(envelope(data))
             }
             "illustration.detail" => {
@@ -487,7 +509,12 @@ impl VendorPixivService {
                 let comments = self
                     .call_with_refresh(async |api| {
                         self.web
-                            .comments(api.access_token().await.as_deref(), illust_id, offset)
+                            .comments(
+                                &self.local,
+                                api.access_token().await.as_deref(),
+                                illust_id,
+                                offset,
+                            )
                             .await
                     })
                     .await?;
@@ -640,7 +667,7 @@ impl VendorPixivService {
                 let text = self
                     .call_with_refresh(async |api| {
                         self.web
-                            .novel(api.access_token().await.as_deref(), novel_id)
+                            .novel(&self.local, api.access_token().await.as_deref(), novel_id)
                             .await
                     })
                     .await?;
@@ -664,7 +691,9 @@ impl VendorPixivService {
                     .unwrap_or_else(|| std::env::temp_dir().join("ptilo_vendor_image_cache"));
                 let filename = stable_cache_filename(url);
                 let target_path = cache_dir.join(&filename);
-                if let Ok(meta) = tokio::fs::metadata(&target_path).await {
+                if let Ok(meta) = tokio::fs::metadata(&target_path).await
+                    && meta.len() > 0
+                {
                     return Ok(json!({
                         "url": url,
                         "path": target_path.to_string_lossy(),
@@ -672,18 +701,14 @@ impl VendorPixivService {
                         "cached": true,
                     }));
                 }
-                let dm = pixiv_client::downloader::DownloadManager::new(
-                    reqwest::Client::new(),
-                    cache_dir,
-                );
-                let saved = dm.download(url, &filename).await.map_err(map_pixiv_error)?;
-                let size_bytes = tokio::fs::metadata(&saved)
-                    .await
-                    .map(|m| m.len())
-                    .unwrap_or(0);
+                let cfg = self.local.load_effective_network_config();
+                let (size_bytes, _transport_label) = self
+                    .transport
+                    .download_image_to_path(url, &target_path, &cfg)
+                    .await?;
                 Ok(json!({
                     "url": url,
-                    "path": saved.to_string_lossy(),
+                    "path": target_path.to_string_lossy(),
                     "sizeBytes": size_bytes,
                     "cached": false,
                 }))
@@ -705,15 +730,23 @@ impl VendorPixivService {
                 let detail = unwrap_api_data(resp, method)?;
                 let tasks =
                     pixiv_client::downloader::resolve_download_tasks(&detail.illust, size, None);
-                let dm = pixiv_client::downloader::DownloadManager::new(
-                    reqwest::Client::new(),
-                    output_dir,
-                );
-                let results = dm.download_all(&tasks, 4, |_| {}).await;
+                let cfg = self.local.load_effective_network_config();
+                let transport = Arc::clone(&self.transport);
+                let results: Vec<Result<String, PtiloError>> = stream::iter(tasks.into_iter().map(|task| {
+                    let t = Arc::clone(&transport);
+                    let cfg_clone = cfg.clone();
+                    let dest = output_dir.join(&task.filename);
+                    async move {
+                        t.download_image_to_path(&task.url, &dest, &cfg_clone).await?;
+                        Ok(dest.to_string_lossy().into_owned())
+                    }
+                }))
+                .buffered(4)
+                .collect()
+                .await;
                 let mut saved_paths = Vec::with_capacity(results.len());
                 for r in results {
-                    let path = r.map_err(map_pixiv_error)?;
-                    saved_paths.push(path.to_string_lossy().into_owned());
+                    saved_paths.push(r?);
                 }
                 Ok(envelope(json!({
                     "illustId": illust_id,
@@ -756,6 +789,118 @@ impl VendorPixivService {
                     "sizeBytes": gif_bytes.len(),
                 })))
             }
+            "illustration.ugoira_resolve_gif" => {
+                let illust_id = required_u64(params, "illustId")?;
+                let cache_dir = params
+                    .get("cacheDir")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| std::env::temp_dir().join("ptilo_ugoira_gif_cache"));
+                tokio::fs::create_dir_all(&cache_dir)
+                    .await
+                    .map_err(|e| PtiloError::Storage {
+                        message: format!("failed to create ugoira cache dir: {e}"),
+                    })?;
+                let gif_path = cache_dir.join(format!("ugoira_{illust_id}.gif"));
+                if let Ok(existing_bytes) = tokio::fs::read(&gif_path).await
+                    && existing_bytes.starts_with(b"GIF8")
+                {
+                    let gif_str = gif_path.to_string_lossy().into_owned();
+                    let _ = self.local.try_dispatch(
+                        "ugoira.cache_put",
+                        &json!({
+                            "illustId": illust_id,
+                            "filePath": gif_str,
+                            "byteSize": existing_bytes.len(),
+                            "corrupt": false,
+                        }),
+                    );
+                    return Ok(envelope(json!({
+                        "illustId": illust_id,
+                        "gifPath": gif_str,
+                        "sizeBytes": existing_bytes.len(),
+                        "cached": true,
+                    })));
+                }
+                let meta_resp = self
+                    .call_with_refresh(async |api| api.ugoira_metadata(illust_id).await)
+                    .await?;
+                let meta_data = unwrap_api_data(meta_resp, method)?;
+                let mapped_meta = mapper::map_ugoira_metadata(&meta_data);
+                let zip_url = mapped_meta
+                    .get("zipUrl")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or_else(|| PtiloError::NotFound {
+                        message: format!("missing ugoira zipUrl for illust {illust_id}"),
+                    })?;
+                let frame_delays: Vec<(String, u32)> = mapped_meta
+                    .get("frames")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| {
+                                let file = item.get("file")?.as_str()?.to_string();
+                                let delay = item.get("delay")?.as_u64()? as u32;
+                                Some((file, delay))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let total_duration_ms: u64 = frame_delays.iter().map(|(_, d)| u64::from(*d)).sum();
+                let zip_filename = format!("ugoira_{illust_id}.zip");
+                let zip_path = cache_dir.join(&zip_filename);
+                let zip_bytes = if let Ok(bytes) = tokio::fs::read(&zip_path).await
+                    && !bytes.is_empty()
+                {
+                    bytes
+                } else {
+                    let cfg = self.local.load_effective_network_config();
+                    self.transport
+                        .download_image_to_path(zip_url, &zip_path, &cfg)
+                        .await?;
+                    tokio::fs::read(&zip_path)
+                        .await
+                        .map_err(|e| PtiloError::Storage {
+                            message: format!("failed to read downloaded ugoira zip: {e}"),
+                        })?
+                };
+                let gif_bytes = crate::ugoira::ugoira_zip_to_gif(&zip_bytes, &frame_delays)
+                    .map_err(|e| PtiloError::Internal {
+                        message: format!("ugoira gif encode failed for {illust_id}: {e}"),
+                    })?;
+                let tmp_path = cache_dir.join(format!("ugoira_{illust_id}.gif.tmp"));
+                tokio::fs::write(&tmp_path, &gif_bytes)
+                    .await
+                    .map_err(|e| PtiloError::Storage {
+                        message: format!("failed to write temp gif: {e}"),
+                    })?;
+                tokio::fs::rename(&tmp_path, &gif_path)
+                    .await
+                    .map_err(|e| PtiloError::Storage {
+                        message: format!("failed to commit ugoira gif: {e}"),
+                    })?;
+                let gif_str = gif_path.to_string_lossy().into_owned();
+                let _ = self.local.try_dispatch(
+                    "ugoira.cache_put",
+                    &json!({
+                        "illustId": illust_id,
+                        "filePath": gif_str,
+                        "byteSize": gif_bytes.len(),
+                        "corrupt": false,
+                    }),
+                );
+                Ok(envelope(json!({
+                    "illustId": illust_id,
+                    "gifPath": gif_str,
+                    "frameCount": frame_delays.len(),
+                    "totalDurationMs": total_duration_ms,
+                    "frames": mapped_meta["frames"],
+                    "sizeBytes": gif_bytes.len(),
+                    "cached": false,
+                })))
+            }
             "booru.diagnose_site" => {
                 let data = crate::booru_download_and_diag::diagnose_booru_site(params).await?;
                 Ok(envelope(data))
@@ -785,11 +930,19 @@ impl VendorPixivService {
                 })))
             }
             "system.resolve_pixiv_ip" => {
-                let ip = self
-                    .session
-                    .inspect(&self.local, async |api| api.resolve_pixiv_ip().await)
-                    .await?
-                    .map_err(map_pixiv_error)?;
+                let cfg = self.local.load_effective_network_config();
+                let ips = self
+                    .transport
+                    .dns()
+                    .resolve_host_ips("app-api.pixiv.net", &cfg)
+                    .await;
+                let ip = ips
+                    .into_iter()
+                    .next()
+                    .map(|ip| ip.to_string())
+                    .ok_or_else(|| PtiloError::Internal {
+                        message: "failed to resolve app-api.pixiv.net IP".into(),
+                    })?;
                 Ok(envelope(json!({ "ip": ip })))
             }
             "booru.search" => {
@@ -875,7 +1028,15 @@ impl VendorPixivService {
             "network.doh_resolve" => {
                 let host = required_str(params, "host")?;
                 let endpoint = params.get("endpoint").and_then(Value::as_str);
-                let res = crate::network_diag::doh_resolve(host, endpoint).await?;
+                let cfg = self.local.load_effective_network_config();
+                let res = crate::network_diag::doh_resolve(
+                    self.transport.dns(),
+                    host,
+                    endpoint.or(cfg.doh_endpoint.as_deref()),
+                    cfg.direct_connect,
+                    cfg.bind_interface.as_deref(),
+                )
+                .await?;
                 Ok(envelope(res))
             }
             "network.validate_proxy" => {
@@ -889,7 +1050,13 @@ impl VendorPixivService {
                 })))
             }
             "network.diagnose" => {
-                let res = crate::network_diag::run_pixiv_diagnostics(params).await?;
+                let cfg = self.local.load_effective_network_config();
+                let res = crate::network_diag::run_pixiv_diagnostics(
+                    &self.transport,
+                    &cfg,
+                    params,
+                )
+                .await?;
                 Ok(envelope(res))
             }
             other => Err(PtiloError::NotFound {

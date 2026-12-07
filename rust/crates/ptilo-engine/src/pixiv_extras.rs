@@ -6,8 +6,10 @@ use serde_json::{Value, json};
 const PIXIV_API_HOST: &str = "https://app-api.pixiv.net";
 const PIXIV_REFERER: &str = "https://app-api.pixiv.net/";
 
-/// Calls `/v2/search/autocomplete` natively in Rust via `reqwest (rustls)`.
+/// Calls `/v2/search/autocomplete` natively in Rust via the supplied `reqwest::Client`.
 pub async fn search_autocomplete(
+    client: &Client,
+    api_base: &str,
     access_token: Option<&str>,
     word: &str,
 ) -> Result<Value, PtiloError> {
@@ -15,11 +17,13 @@ pub async fn search_autocomplete(
     if trimmed.is_empty() {
         return Ok(Value::Array(Vec::new()));
     }
+    let base = api_base.trim().trim_end_matches('/');
+    let host = if base.is_empty() { PIXIV_API_HOST } else { base };
     let encoded = url::form_urlencoded::byte_serialize(trimmed.as_bytes()).collect::<String>();
     let url = format!(
-        "{PIXIV_API_HOST}/v2/search/autocomplete?word={encoded}&merge_plain_keyword_results=true"
+        "{host}/v2/search/autocomplete?word={encoded}&merge_plain_keyword_results=true"
     );
-    let mut req = Client::new()
+    let mut req = client
         .get(&url)
         .header("Referer", PIXIV_REFERER)
         .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
@@ -57,17 +61,21 @@ pub async fn search_autocomplete(
 
 /// Calls `/v1/spotlight/articles` natively in Rust and maps to `PtiloSpotlightArticle`.
 pub async fn spotlight_articles(
+    client: &Client,
+    api_base: &str,
     access_token: Option<&str>,
     category: &str,
     offset: Option<u32>,
 ) -> Result<Value, PtiloError> {
-    let mut url = format!("{PIXIV_API_HOST}/v1/spotlight/articles?category={category}&filter=for_ios");
+    let base = api_base.trim().trim_end_matches('/');
+    let host = if base.is_empty() { PIXIV_API_HOST } else { base };
+    let mut url = format!("{host}/v1/spotlight/articles?category={category}&filter=for_ios");
     if let Some(o) = offset
         && o > 0
     {
         url.push_str(&format!("&offset={o}"));
     }
-    let mut req = Client::new()
+    let mut req = client
         .get(&url)
         .header("Referer", PIXIV_REFERER)
         .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
@@ -116,6 +124,8 @@ pub(crate) fn map_spotlight_articles(raw: &Value, category: &str) -> Value {
 
 /// Posts an illustration comment via `/v1/illust/comment/add` with `ptilo-network` spam guard.
 pub async fn post_illust_comment(
+    client: &Client,
+    api_base: &str,
     access_token: Option<&str>,
     illust_id: u64,
     comment: &str,
@@ -128,8 +138,10 @@ pub async fn post_illust_comment(
     let tok = access_token.ok_or_else(|| PtiloError::Internal {
         message: "AUTH_REQUIRED: not authenticated".into(),
     })?;
-    let resp = Client::new()
-        .post(format!("{PIXIV_API_HOST}/v1/illust/comment/add"))
+    let base = api_base.trim().trim_end_matches('/');
+    let host = if base.is_empty() { PIXIV_API_HOST } else { base };
+    let resp = client
+        .post(format!("{host}/v1/illust/comment/add"))
         .bearer_auth(tok)
         .header("Referer", PIXIV_REFERER)
         .form(&[

@@ -676,6 +676,9 @@ pub fn build_cloud_sync_snapshot_json(conn: &Connection, now_ms: i64) -> Result<
         payload["searchPresets"] = crate::sync_backup_domains::load_search_presets_value(conn)?;
         payload["searchHistory"] = crate::sync_backup_domains::load_search_history_terms_value(conn)?;
         payload["favoriteTags"] = crate::sync_backup_domains::load_favorite_tags_value(conn)?;
+        payload["presetCollections"] = json!({
+            "presetWorks": crate::search_presets_and_ranking::load_all_preset_collected_works_sync(conn)?
+        });
     }
     if flags.history {
         payload["history"] = crate::sync_backup_domains::load_history_value(conn)?;
@@ -713,10 +716,33 @@ pub fn save_sync_base_snapshot(conn: &Connection, snapshot_json: &str, now_ms: i
 }
 
 pub fn apply_merged_sync_snapshot(conn: &Connection, merged: &Value, now_ms: i64) -> Result<(), PtiloError> {
+    if let Some(raw_settings_json) = merged.get("settingsJson").and_then(Value::as_str)
+        && !raw_settings_json.trim().is_empty()
+    {
+        let _ = crate::settings_compat::import_settings_shaft_json(
+            conn,
+            raw_settings_json,
+            false,
+            now_ms,
+        );
+    }
+    let mut deferred_ext: Option<serde_json::Map<String, Value>> = None;
     if let Some(settings) = merged.get("settings").and_then(Value::as_object) {
         for (k, v) in settings {
             if k.starts_with("__") || is_sensitive_key(k) {
                 continue;
+            }
+            if k == "ptiloExtensions" {
+                let parsed = match v {
+                    Value::Object(m) => Some(m.clone()),
+                    Value::String(s) => serde_json::from_str::<Value>(s)
+                        .ok()
+                        .and_then(|val| val.as_object().cloned()),
+                    _ => None,
+                };
+                if let Some(ext) = parsed {
+                    deferred_ext = Some(ext);
+                }
             }
             let val_str = v.as_str().map(ToOwned::to_owned).unwrap_or_else(|| v.to_string());
             conn.execute(
@@ -726,8 +752,22 @@ pub fn apply_merged_sync_snapshot(conn: &Connection, merged: &Value, now_ms: i64
             .map_err(sql_err)?;
         }
     }
+    if let Some(ext) = deferred_ext {
+        let _ = crate::ptilo_compat_sync::extract_and_restore_from_ptilo_extensions(
+            conn,
+            &ext,
+            now_ms,
+            false,
+        );
+    }
     if let Some(boards) = merged.get("widgetBoards") {
-        let encoded = serde_json::to_string(boards)
+        let sanitized = crate::settings_compat::sanitize_widget_boards_value(boards);
+        let has_sanitized = sanitized
+            .get("widgetBoards")
+            .and_then(Value::as_object)
+            .is_some_and(|m| !m.is_empty());
+        let to_store = if has_sanitized { &sanitized } else { boards };
+        let encoded = serde_json::to_string(to_store)
             .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
         conn.execute(
             "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__widget_boards__', ?1, ?2);",
@@ -744,7 +784,7 @@ pub fn apply_merged_sync_snapshot(conn: &Connection, merged: &Value, now_ms: i64
     if let Some(v) = merged.get("favoriteTags") {
         let _ = crate::search_presets_and_ranking::restore_favorite_tags(conn, v, now_ms);
     }
-    if let Some(v) = merged.get("history") {
+    if let Some(v) = merged.get("history").or_else(|| merged.get("browseHistory")) {
         let _ = crate::sync_backup_domains::restore_history(conn, v, now_ms);
     }
     if let Some(v) = merged.get("watchLater") {
@@ -752,11 +792,24 @@ pub fn apply_merged_sync_snapshot(conn: &Connection, merged: &Value, now_ms: i64
     }
     if let Some(v) = merged.get("mutes") {
         let _ = crate::sync_backup_domains::restore_mutes(conn, v, now_ms);
+    } else if merged.get("mutedTags").is_some()
+        || merged.get("mutedUsers").is_some()
+        || merged.get("mutedWorks").is_some()
+    {
+        let mutes_obj = json!({
+            "tags": merged.get("mutedTags").cloned().unwrap_or_else(|| json!([])),
+            "users": merged.get("mutedUsers").cloned().unwrap_or_else(|| json!([])),
+            "works": merged.get("mutedWorks").cloned().unwrap_or_else(|| json!([])),
+        });
+        let _ = crate::sync_backup_domains::restore_mutes(conn, &mutes_obj, now_ms);
     }
     if let Some(v) = merged.get("collections") {
         let _ = crate::sync_backup_domains::restore_collections(conn, v, now_ms);
     }
-    if let Some(v) = merged.get("presetCollections") {
+    if let Some(v) = merged
+        .get("presetCollections")
+        .or_else(|| merged.get("domains").and_then(|d| d.get("presetCollections")))
+    {
         let _ = crate::search_presets_and_ranking::restore_preset_collected_works_sync(conn, v, now_ms);
     }
     let base_encoded = serde_json::to_string(merged)
@@ -834,6 +887,9 @@ fn default_setting_value(key: &str) -> Option<&'static str> {
             Some(r#"["discover","recommend","following","ranking","search","library","me"]"#)
         }
         "navigation.dockHiddenTabs" => Some("[]"),
+        "network.directConnect" => Some("true"),
+        "network.useSecureDns" => Some("true"),
+        "network.imageHostMode" => Some("PIXIV"),
         _ => None,
     }
 }

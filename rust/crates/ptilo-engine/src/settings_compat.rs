@@ -207,27 +207,26 @@ fn load_unknown_fields(conn: &Connection) -> Result<Map<String, Value>, PtiloErr
     Ok(Map::new())
 }
 
-/// Exports settings as a Shaft-compatible grouped nested JSON object:
-/// - Preserves grouped sections (`appearance`, `network`, `cards`, `download`, `browsing`, `navigation`, `cloudSync`, `ptiloExtensions`, ...)
-/// - Emits legacy Shaft root fields (`autoFuckChina`, `useSecureDns`, `imageHostMode`, `imageReadTimeoutSeconds`, `appApiProxy`, `maxConcurrentDownloads`, `aiBlockStrength`, `aiBlockExemptAuthorIds`, `appLanguage`)
-/// - Strips sensitive keys; includes `ptiloAccount` ONLY when `include_account == true` (opt-in)
-/// - Re-emits preserved unknown fields from previous imports
-pub fn export_settings_shaft_json(
-    conn: &Connection,
-    include_account: bool,
-) -> Result<(Value, usize), PtiloError> {
-    let kv = load_kv_map(conn)?;
+/// Pure builder that converts KV settings, unknown root fields, widget boards,
+/// search extensions, and optional account object into a Shaft-compatible JSON document.
+pub fn build_shaft_settings_json_value(
+    kv: &BTreeMap<String, String>,
+    unknown_fields: Map<String, Value>,
+    boards_val: Option<&Value>,
+    live_search_ext: Map<String, Value>,
+    account_obj: Option<Value>,
+) -> Value {
     let mut root = Map::new();
 
     // 1. Re-emit preserved unknown root fields first so known keys take precedence.
-    for (k, v) in load_unknown_fields(conn)? {
+    for (k, v) in unknown_fields {
         if !is_sensitive_key(&k) {
             root.insert(k, v);
         }
     }
 
     // 2. Build nested grouped objects from dotted KV keys.
-    for (k, v) in &kv {
+    for (k, v) in kv {
         let typed = decode_kv_to_json(v);
         if k.contains('.') {
             insert_nested(&mut root, k, typed);
@@ -268,7 +267,44 @@ pub fn export_settings_shaft_json(
         root.insert("appLanguage".into(), Value::String(v.clone()));
     }
 
-    // 4. Ensure ptiloExtensions object exists (holds widgetBoards if present).
+    // 4. Ensure ptiloExtensions object exists (holds widgetBoards & live search extensions).
+    let ext_entry = root
+        .entry("ptiloExtensions".to_string())
+        .or_insert_with(|| Value::Object(Map::new()));
+    if !ext_entry.is_object() {
+        *ext_entry = Value::Object(Map::new());
+    }
+    if let Some(ext_obj) = ext_entry.as_object_mut() {
+        if let Some(parsed) = boards_val {
+            let inner = parsed.get("widgetBoards").unwrap_or(parsed);
+            if inner.is_object() {
+                ext_obj.insert("widgetBoards".into(), inner.clone());
+            }
+        }
+        for (k, v) in live_search_ext {
+            ext_obj.insert(k, v);
+        }
+    }
+
+    // 5. Account export is strictly opt-in.
+    if let Some(acct) = account_obj {
+        root.insert("ptiloAccount".into(), acct);
+    }
+
+    Value::Object(root)
+}
+
+/// Exports settings as a Shaft-compatible grouped nested JSON object:
+/// - Preserves grouped sections (`appearance`, `network`, `cards`, `download`, `browsing`, `navigation`, `cloudSync`, `ptiloExtensions`, ...)
+/// - Emits legacy Shaft root fields (`autoFuckChina`, `useSecureDns`, `imageHostMode`, `imageReadTimeoutSeconds`, `appApiProxy`, `maxConcurrentDownloads`, `aiBlockStrength`, `aiBlockExemptAuthorIds`, `appLanguage`)
+/// - Strips sensitive keys; includes `ptiloAccount` ONLY when `include_account == true` (opt-in)
+/// - Re-emits preserved unknown fields from previous imports
+pub fn export_settings_shaft_json(
+    conn: &Connection,
+    include_account: bool,
+) -> Result<(Value, usize), PtiloError> {
+    let kv = load_kv_map(conn)?;
+    let unknown_fields = load_unknown_fields(conn)?;
     let boards_raw: Option<String> = conn
         .query_row(
             "SELECT value FROM ptilo_settings_kv WHERE key = '__widget_boards__';",
@@ -277,21 +313,12 @@ pub fn export_settings_shaft_json(
         )
         .optional()
         .map_err(sql_err)?;
-    let ext_entry = root
-        .entry("ptiloExtensions".to_string())
-        .or_insert_with(|| Value::Object(Map::new()));
-    if let Some(ext_obj) = ext_entry.as_object_mut()
-        && let Some(raw) = boards_raw
-        && let Ok(parsed) = serde_json::from_str::<Value>(&raw)
-    {
-        let boards_val = parsed.get("widgetBoards").cloned().unwrap_or(parsed);
-        if boards_val.is_object() {
-            ext_obj.insert("widgetBoards".into(), boards_val);
-        }
-    }
+    let boards_val = boards_raw
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+    let live_search_ext = crate::ptilo_compat_sync::capture_live_search_extensions(conn)?;
 
-    // 5. Account export is strictly opt-in.
-    if include_account
+    let account_obj = if include_account
         && let Some(active) = load_active_account(conn)?
     {
         let prof = load_account_profile(conn, active.user_id)?.unwrap_or_default();
@@ -305,22 +332,28 @@ pub fn export_settings_shaft_json(
             .map_err(sql_err)?
             .and_then(|s| s.parse::<i64>().ok())
             .unwrap_or(0);
-        root.insert(
-            "ptiloAccount".into(),
-            json!({
-                "userId": active.user_id,
-                "userName": prof.user_name,
-                "userAccount": prof.user_account,
-                "avatarUrl": prof.avatar_url,
-                "accessToken": active.access_token,
-                "refreshToken": active.refresh_token,
-                "expiresAt": exp,
-                "isPremium": prof.is_premium,
-            }),
-        );
-    }
+        Some(json!({
+            "userId": active.user_id,
+            "userName": prof.user_name,
+            "userAccount": prof.user_account,
+            "avatarUrl": prof.avatar_url,
+            "accessToken": active.access_token,
+            "refreshToken": active.refresh_token,
+            "expiresAt": exp,
+            "isPremium": prof.is_premium,
+        }))
+    } else {
+        None
+    };
 
-    Ok((Value::Object(root), kv.len()))
+    let doc = build_shaft_settings_json_value(
+        &kv,
+        unknown_fields,
+        boards_val.as_ref(),
+        live_search_ext,
+        account_obj,
+    );
+    Ok((doc, kv.len()))
 }
 
 /// Sanitizes widget board placements (span clamp cols 1..=4, rows 1..=2, id dedup).
@@ -377,8 +410,19 @@ fn flatten_group_object(
             *stripped += 1;
             continue;
         }
-        if prefix == "ptiloExtensions" && k == "widgetBoards" {
-            // Handled separately as first-class widget boards.
+        if prefix == "ptiloExtensions"
+            && matches!(
+                k.as_str(),
+                "widgetBoards"
+                    | "searchPresets"
+                    | "searchHistory"
+                    | "pinnedSearches"
+                    | "searchHistoryByProvider"
+                    | "pinnedSearchesByProvider"
+                    | "lastLocalRankingPresetId"
+            )
+        {
+            // Handled separately as dedicated tables / first-class widget boards.
             continue;
         }
         if let Value::Object(child) = v {
@@ -424,6 +468,7 @@ pub fn import_settings_shaft_json(
     let mut kv_to_write: BTreeMap<String, String> = BTreeMap::new();
     let mut unknown_fields = load_unknown_fields(conn)?;
     let mut pending_widget_boards: Option<Value> = None;
+    let mut pending_extensions: Option<Map<String, Value>> = None;
 
     for (k, v) in root_obj {
         // Opt-in account block
@@ -525,13 +570,22 @@ pub fn import_settings_shaft_json(
         }
 
         // Known grouped nested object (e.g. "appearance": { ... }, "ptiloExtensions": { ... })
-        if let Value::Object(group_obj) = v
+        let parsed_ext_str = if k == "ptiloExtensions" && v.is_string() {
+            v.as_str().and_then(|s| serde_json::from_str::<Value>(s).ok())
+        } else {
+            None
+        };
+        let group_obj_opt = v
+            .as_object()
+            .or_else(|| parsed_ext_str.as_ref().and_then(Value::as_object));
+        if let Some(group_obj) = group_obj_opt
             && KNOWN_GROUPS.contains(&k.as_str())
         {
-            if k == "ptiloExtensions"
-                && let Some(wb) = group_obj.get("widgetBoards")
-            {
-                pending_widget_boards = Some(sanitize_widget_boards_value(wb));
+            if k == "ptiloExtensions" {
+                if let Some(wb) = group_obj.get("widgetBoards") {
+                    pending_widget_boards = Some(sanitize_widget_boards_value(wb));
+                }
+                pending_extensions = Some(group_obj.clone());
             }
             flatten_group_object(k, group_obj, &mut kv_to_write, &mut report.stripped_sensitive_count);
             // Mirror ptiloExtensions.detailSidebarWidthDp into cards.detailSidebarWidthDp for UI reads
@@ -575,6 +629,15 @@ pub fn import_settings_shaft_json(
             params![encoded, now_ms],
         )
         .map_err(sql_err)?;
+    }
+
+    if let Some(ext_obj) = pending_extensions {
+        crate::ptilo_compat_sync::extract_and_restore_from_ptilo_extensions(
+            conn,
+            &ext_obj,
+            now_ms,
+            true,
+        )?;
     }
 
     Ok(report)
@@ -643,20 +706,32 @@ pub fn read_effective_settings(conn: &Connection) -> Value {
             .clamp(1, 16)
     };
 
+    let net_cfg = crate::direct_config::EffectiveNetworkConfig::from_sqlite(conn);
     json!({
         "download": {
             "maxConcurrentDownloads": max_concurrent,
             "downloadDir": read_string_setting(conn, "download.dir", ""),
         },
         "network": {
-            "directConnect": read_bool_setting(conn, "network.directConnect", true),
-            "useSecureDns": read_bool_setting(conn, "network.useSecureDns", true),
-            "imageHostMode": read_string_setting(conn, "network.imageHostMode", "PIXIV"),
-            "imageReadTimeoutSeconds": read_i64_setting(conn, "network.imageReadTimeoutSeconds", 30, 5, 120),
-            "imageLoadRetryOnStall": read_bool_setting(conn, "network.imageLoadRetryOnStall", true),
-            "allowInsecureNoSniImageTls": read_bool_setting(conn, "network.allowInsecureNoSniImageTls", false),
-            "appApiProxy": read_string_setting(conn, "network.appApiProxy", ""),
+            "directConnect": net_cfg.direct_connect,
+            "useSecureDns": net_cfg.use_secure_dns,
+            "imageHostMode": net_cfg.image_host_mode.as_code(),
+            "customImageHost": net_cfg.custom_image_host,
+            "imageReadTimeoutSeconds": net_cfg.image_read_timeout_secs,
+            "imageLoadRetryOnStall": net_cfg.image_load_retry_on_stall,
+            "allowInsecureNoSniImageTls": net_cfg.allow_insecure_no_sni_image_tls,
+            "appApiProxy": net_cfg.app_api_proxy,
             "githubProxy": read_string_setting(conn, "network.githubProxy", ""),
+            "desktopProxyType": net_cfg.desktop_proxy_type.as_code(),
+            "desktopProxyHost": net_cfg.desktop_proxy_host,
+            "desktopProxyPort": net_cfg.desktop_proxy_port,
+            "appApiMode": net_cfg.app_api_mode.as_code(),
+            "oauthMode": net_cfg.oauth_mode.as_code(),
+            "webMode": net_cfg.web_mode.as_code(),
+            "imageMode": net_cfg.image_mode.as_code(),
+            "dohEndpoint": net_cfg.doh_endpoint,
+            "echLookupUrl": net_cfg.ech_lookup_url,
+            "bypassSniHosts": net_cfg.bypass_sni_hosts,
         },
         "navigation": {
             "quickReviewInBubble": read_bool_setting(conn, "navigation.quickReviewInBubble", true),
@@ -793,5 +868,69 @@ mod tests {
         let active = load_active_account(&conn2).unwrap().unwrap();
         assert_eq!(active.user_id, 42);
         assert_eq!(active.refresh_token, "refresh_tok");
+    }
+
+    #[test]
+    fn shaft_import_extracts_search_history_pinned_and_presets_into_tables() {
+        let conn = mem_conn();
+        conn.execute_batch(crate::source_and_search::SOURCE_AND_SEARCH_TABLES_SQL)
+            .unwrap();
+        conn.execute_batch(crate::search_presets_and_ranking::SEARCH_PRESETS_AND_RANKING_SQL)
+            .unwrap();
+        let raw = r#"{
+            "ptiloExtensions": {
+                "searchHistory": ["白面鸮", "风景"],
+                "pinnedSearches": ["白面鸮"],
+                "searchHistoryByProvider": {
+                    "pixiv": ["白面鸮", "风景"],
+                    "danbooru": ["ptilopsis"]
+                },
+                "lastLocalRankingPresetId": "p_1",
+                "searchPresets": [
+                    {
+                        "id": "p_1",
+                        "name": "白面鸮 5000+",
+                        "query": "白面鸮 5000users入り",
+                        "sort": "POPULAR_DESC",
+                        "aiFilter": "HIDE_AI",
+                        "r18Filter": "ALL"
+                    }
+                ]
+            }
+        }"#;
+        import_settings_shaft_json(&conn, raw, false, 5000).unwrap();
+
+        let presets = crate::search_presets_and_ranking::load_search_presets_full(&conn).unwrap();
+        assert_eq!(presets.len(), 1);
+        assert_eq!(presets[0]["id"], "p_1");
+        assert_eq!(presets[0]["sort"], "popular_desc");
+        assert_eq!(presets[0]["hideAi"], json!(true));
+        assert_eq!(presets[0]["hideR18"], json!(false));
+
+        let pixiv_hist = crate::source_and_search::try_dispatch_source_and_search(
+            &conn,
+            "search.history.list",
+            &json!({ "providerId": "pixiv" }),
+            5001,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(pixiv_hist["data"]["history"], json!(["白面鸮", "风景"]));
+        assert_eq!(pixiv_hist["data"]["pinned"], json!(["白面鸮"]));
+
+        let dan_hist = crate::source_and_search::try_dispatch_source_and_search(
+            &conn,
+            "search.history.list",
+            &json!({ "providerId": "danbooru" }),
+            5001,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(dan_hist["data"]["history"], json!(["ptilopsis"]));
+
+        let (exported, _) = export_settings_shaft_json(&conn, false).unwrap();
+        assert_eq!(exported["ptiloExtensions"]["lastLocalRankingPresetId"], "p_1");
+        assert_eq!(exported["ptiloExtensions"]["searchPresets"][0]["sort"], "POPULAR_DESC");
+        assert_eq!(exported["ptiloExtensions"]["searchHistory"], json!(["白面鸮", "风景"]));
     }
 }
