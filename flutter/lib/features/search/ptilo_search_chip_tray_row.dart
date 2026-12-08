@@ -1,0 +1,135 @@
+import 'package:flutter/material.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+
+/// 宽屏搜索结果态的整行上下文条：左侧为激活筛选 / 存为预设 / 标签胶囊（从最左侧起排，
+/// 不再缩进到搜索框下方），右侧为结果计数标题与尾部操作（如移交 Rossi），
+/// 合并原先分散的三行，减少首屏空白。
+class PtiloSearchChipTrayRow extends StatelessWidget {
+  const PtiloSearchChipTrayRow({
+    super.key,
+    required this.chips,
+    required this.onRemoveChip,
+    required this.resultTitle,
+    this.leadingChips = const <Widget>[],
+    this.onSavePreset,
+    this.onHandoff,
+    this.handoffLabel = '',
+  });
+
+  final List<String> chips;
+  final ValueChanged<String> onRemoveChip;
+  final String resultTitle;
+  final List<Widget> leadingChips;
+  final VoidCallback? onSavePreset;
+
+  /// 非空时在结果标题右侧显示「移交给 Rossi」紧凑按钮。
+  final VoidCallback? onHandoff;
+  final String handoffLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ...leadingChips,
+              if (onSavePreset != null)
+                VenireSelectablePill(
+                  key: const ValueKey('ptilo_search_save_preset_chip'),
+                  selected: true,
+                  icon: Icons.bookmark_add_outlined,
+                  label: '存为预设',
+                  selectedColor: scheme.primaryContainer,
+                  selectedForegroundColor: scheme.onPrimaryContainer,
+                  onTap: onSavePreset!,
+                ),
+              for (final chip in chips)
+                VenireSelectablePill(
+                  selected: false,
+                  label: chip,
+                  unselectedColor: scheme.secondaryContainer,
+                  unselectedForegroundColor: scheme.onSecondaryContainer,
+                  trailing: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                  onTap: () => onRemoveChip(chip),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          resultTitle,
+          key: const ValueKey('ptilo_search_results_title'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        if (onHandoff != null) ...[
+          const SizedBox(width: 4),
+          TextButton.icon(
+            key: const ValueKey('ptilo_search_handoff_rossi'),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: onHandoff,
+            icon: const Icon(Icons.collections_bookmark_outlined, size: 18),
+            label: Text(handoffLabel),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 紧凑布局下单独一行的结果标题，右侧可选「移交给 Rossi」紧凑按钮。
+class PtiloSearchResultsTitleRow extends StatelessWidget {
+  const PtiloSearchResultsTitleRow({
+    super.key,
+    required this.title,
+    this.onHandoff,
+    this.handoffLabel = '',
+  });
+
+  final String title;
+  final VoidCallback? onHandoff;
+  final String handoffLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (onHandoff != null)
+          TextButton.icon(
+            key: const ValueKey('ptilo_search_handoff_rossi'),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: onHandoff,
+            icon: const Icon(Icons.collections_bookmark_outlined, size: 18),
+            label: Text(handoffLabel),
+          ),
+      ],
+    );
+  }
+}
