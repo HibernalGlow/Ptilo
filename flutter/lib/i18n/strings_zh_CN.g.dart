@@ -1876,6 +1876,9 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '打开画师工作区'
 	String get open_artist_workspace => '打开画师工作区';
 
+	/// zh-CN: '在气泡中打开'
+	String get open_in_bubble => '在气泡中打开';
+
 	/// zh-CN: '打开收藏库'
 	String get open_bookmark_library => '打开收藏库';
 
@@ -3411,6 +3414,36 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '保存'
 	String get ws_save => '保存';
+
+	/// zh-CN: '最新'
+	String get artist_mix_sort_date_desc => '最新';
+
+	/// zh-CN: '最早'
+	String get artist_mix_sort_date_asc => '最早';
+
+	/// zh-CN: '热门'
+	String get artist_mix_sort_popular => '热门';
+
+	/// zh-CN: '评分'
+	String get artist_mix_sort_score => '评分';
+
+	/// zh-CN: '标题'
+	String get artist_mix_sort_title => '标题';
+
+	/// zh-CN: '在作品中搜索'
+	String get artist_mix_search_hint => '在作品中搜索';
+
+	/// zh-CN: '仅收藏'
+	String get artist_mix_favorites_only => '仅收藏';
+
+	/// zh-CN: '加载更多作品'
+	String get artist_mix_load_more => '加载更多作品';
+
+	/// zh-CN: '第 ${page} / ${total} 页'
+	String artist_mix_page({required Object page, required Object total}) => '第 ${page} / ${total} 页';
+
+	/// zh-CN: '也见于 ${sites}'
+	String artist_mix_also_on({required Object sites}) => '也见于 ${sites}';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -3931,10 +3964,10 @@ extension on Translations {
 			'ptilo.kotlin_backend_link_diagnostics_system_diagnostics' => 'Kotlin 后端链路诊断 (system.diagnostics)',
 			'ptilo.kotlin_daemon' => 'Kotlin 守护进程',
 			'ptilo.kotlin_realtime_engine' => 'Kotlin 实时内核',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.landscape' => '风景',
 			'ptilo.landscape_2' => '#風景',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.last_card_release_to_rebound' => '已是最后一张 · 松手回弹',
 			'ptilo.last_sync_formattimestamp_lasttimestamp_lastsummary' => ({required Object ph1, required Object ph2}) => '上次同步：${ph1} · ${ph2}',
 			'ptilo.later_watchlater_length' => ({required Object ph1}) => '稍后 ${ph1}',
@@ -4031,6 +4064,7 @@ extension on Translations {
 			'ptilo.one_click_save_as_a_pure_kotlin_local_tag_pool' => '一键转存为纯血 Kotlin 本地标签池',
 			'ptilo.only_check_dns_api_and_handshake_connectivity' => '仅检查 DNS、API 与握手连通性',
 			'ptilo.open_artist_workspace' => '打开画师工作区',
+			'ptilo.open_in_bubble' => '在气泡中打开',
 			'ptilo.open_bookmark_library' => '打开收藏库',
 			'ptilo.open_context_menu' => '打开上下文菜单',
 			'ptilo.open_homepage' => '打开主页',
@@ -4445,9 +4479,9 @@ extension on Translations {
 			'ptilo.browse_stage_followed' => '已关注画师',
 			'ptilo.browse_stage_related_inserted' => '已插入相关推荐',
 			'ptilo.browse_stage_unbookmark_blocked' => '当前设置禁止取消收藏',
+			'ptilo.browse_stage_filtered_out' => ({required Object ph1}) => '已按设置隐藏 ${ph1} 张已收藏作品',
 			_ => null,
 		} ?? switch (path) {
-			'ptilo.browse_stage_filtered_out' => ({required Object ph1}) => '已按设置隐藏 ${ph1} 张已收藏作品',
 			'ptilo.browse_stage_empty' => '当前场景下没有可展示的作品',
 			'ptilo.browse_stage_bookmark_action' => '收藏',
 			'ptilo.browse_stage_unbookmark_action' => '取消收藏',
@@ -4545,6 +4579,16 @@ extension on Translations {
 			'ptilo.ws_edit' => '编辑',
 			'ptilo.ws_delete' => '删除',
 			'ptilo.ws_save' => '保存',
+			'ptilo.artist_mix_sort_date_desc' => '最新',
+			'ptilo.artist_mix_sort_date_asc' => '最早',
+			'ptilo.artist_mix_sort_popular' => '热门',
+			'ptilo.artist_mix_sort_score' => '评分',
+			'ptilo.artist_mix_sort_title' => '标题',
+			'ptilo.artist_mix_search_hint' => '在作品中搜索',
+			'ptilo.artist_mix_favorites_only' => '仅收藏',
+			'ptilo.artist_mix_load_more' => '加载更多作品',
+			'ptilo.artist_mix_page' => ({required Object page, required Object total}) => '第 ${page} / ${total} 页',
+			'ptilo.artist_mix_also_on' => ({required Object sites}) => '也见于 ${sites}',
 			_ => null,
 		};
 	}
