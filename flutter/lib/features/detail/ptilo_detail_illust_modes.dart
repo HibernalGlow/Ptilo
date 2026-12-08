@@ -505,7 +505,8 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
                   client: c.client,
                   headers: art.mediaHeaders,
                   fallbackIcon: Icons.broken_image_outlined,
-                  fit: BoxFit.contain,
+                  // Expressive 轮播：铺满轮播项并裁切，项宽变化只改变露出区域。
+                  fit: totalPages > 1 ? BoxFit.cover : BoxFit.contain,
                   decodeLogicalWidth: decodeWidth,
                   fallbackTopColor: scheme.surfaceContainerHigh,
                   fallbackBottomColor: scheme.surfaceContainer,
