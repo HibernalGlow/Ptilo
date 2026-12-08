@@ -1,0 +1,130 @@
+use super::*;
+
+pub fn load_history_value(conn: &Connection) -> Result<Value, PtiloError> {
+    let mut stmt = match conn.prepare(
+        "SELECT workId, workType, title, authorId, authorName, coverUrl, pageCount, visitedAt \
+         FROM ptilo_browse_history ORDER BY visitedAt DESC, workId DESC, workType DESC;",
+    ) {
+        Ok(s) => s,
+        Err(_) => return Ok(json!([])),
+    };
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(json!({
+                "workId": r.get::<_, i64>(0)?,
+                "workType": r.get::<_, String>(1)?,
+                "title": r.get::<_, String>(2)?,
+                "authorId": r.get::<_, i64>(3)?,
+                "authorName": r.get::<_, String>(4)?,
+                "coverUrl": r.get::<_, String>(5)?,
+                "pageCount": r.get::<_, i64>(6)?,
+                "visitedAt": r.get::<_, i64>(7)?,
+            }))
+        })
+        .map_err(sql_err)?;
+    let mut items = Vec::new();
+    for r in rows {
+        items.push(r.map_err(sql_err)?);
+    }
+    Ok(Value::Array(items))
+}
+
+pub fn restore_history(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+    let Some(arr) = val.as_array() else {
+        return Err(PtiloError::InvalidArgument {
+            message: "history.json must be a JSON array".into(),
+        });
+    };
+    let mut count = 0usize;
+    for item in arr {
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let Some(work_id) = obj.get("workId").and_then(Value::as_i64) else {
+            continue;
+        };
+        let work_type = obj
+            .get("workType")
+            .and_then(Value::as_str)
+            .unwrap_or("illust");
+        let title = obj.get("title").and_then(Value::as_str).unwrap_or("");
+        let author_id = obj.get("authorId").and_then(Value::as_i64).unwrap_or(0);
+        let author_name = obj.get("authorName").and_then(Value::as_str).unwrap_or("");
+        let cover_url = obj.get("coverUrl").and_then(Value::as_str).unwrap_or("");
+        let page_count = obj.get("pageCount").and_then(Value::as_i64).unwrap_or(1);
+        let visited_at = obj
+            .get("visitedAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
+        conn.execute(
+            "INSERT INTO ptilo_browse_history \
+             (workId, workType, title, authorId, authorName, coverUrl, pageCount, visitedAt) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
+             ON CONFLICT(workId, workType) DO UPDATE SET title = excluded.title, \
+             authorId = excluded.authorId, authorName = excluded.authorName, \
+             coverUrl = excluded.coverUrl, pageCount = excluded.pageCount, visitedAt = excluded.visitedAt;",
+            params![
+                work_id,
+                work_type,
+                title,
+                author_id,
+                author_name,
+                cover_url,
+                page_count,
+                visited_at
+            ],
+        )
+        .map_err(sql_err)?;
+        count += 1;
+    }
+    Ok(count)
+}
+
+/// Apply the remote diff only where the row is unchanged since local capture.
+/// Absence in the merged domain is a deletion, not an upsert of an empty list.
+pub(crate) fn apply_sync_history(
+    conn: &Connection,
+    before: &Value,
+    after: &Value,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
+    let current = load_history_value(conn)?;
+    let before = history_by_key(before);
+    let after = history_by_key(after);
+    let current = history_by_key(&current);
+    let mut updates = Vec::new();
+    for (key, target) in &after {
+        let prior = before.get(key);
+        if prior != Some(target) && current.get(key) == prior {
+            updates.push((*target).clone());
+        }
+    }
+    for key in before.keys().filter(|key| !after.contains_key(*key)) {
+        if current.get(key) == before.get(key) {
+            conn.execute(
+                "DELETE FROM ptilo_browse_history WHERE workId = ?1 AND workType = ?2;",
+                params![key.0, key.1],
+            )
+            .map_err(sql_err)?;
+        }
+    }
+    restore_history(conn, &Value::Array(updates), now_ms)?;
+    Ok(())
+}
+
+fn history_by_key(value: &Value) -> std::collections::BTreeMap<(i64, &str), &Value> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            Some((
+                (
+                    row["workId"].as_i64()?,
+                    row["workType"].as_str().unwrap_or("illust"),
+                ),
+                row,
+            ))
+        })
+        .collect()
+}

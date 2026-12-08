@@ -80,6 +80,11 @@ void main() {
         find.byKey(const ValueKey('sync_webdav_url')),
         'https://dav.jianguoyun.com/dav/',
       );
+      const deltaPath = '/Ptilo/ptilo-sync.json.delta';
+      await tester.enterText(
+        find.byKey(const ValueKey('sync_webdav_path')),
+        deltaPath,
+      );
       await tester.enterText(
         find.byKey(const ValueKey('sync_webdav_user')),
         'demo@example.com',
@@ -99,6 +104,8 @@ void main() {
       await tester.tap(testBtn);
       await tester.pumpAndSettle();
       expect(find.textContaining('连接测试通过（WEBDAV）'), findsOneWidget);
+
+      expect((await client.getSyncStatus())['webDavRemotePath'], deltaPath);
 
       // 触发立即同步
       await tester.tap(find.byKey(const ValueKey('sync_now_btn')));
