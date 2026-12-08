@@ -8,6 +8,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_creator_index.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -376,18 +377,12 @@ void applyHydratedSettingsToController({
   required PtiloWorkspaceController controller,
 }) {
   // Pawchive creators imported via the account card join followed artists.
-  final rawPawchive = settingsStore.stringValue(
-    'pawchive.favoriteCreators',
-    '',
-  );
-  if (rawPawchive.isNotEmpty) {
-    try {
-      final list = jsonDecode(rawPawchive);
-      if (list is List) {
-        controller.followedArtistIds.addAll([for (final h in list) '$h']);
-      }
-    } catch (_) {}
-  }
+  controller.followedArtistIds.addAll([
+    for (final c in ptiloParsePawchiveCreators(
+      settingsStore.stringValue('pawchive.favoriteCreators', ''),
+    ))
+      c.handle,
+  ]);
   if (settingsStore.hasKey('cards.cardAspectMode')) {
     final rawAspect = settingsStore
         .stringValue('cards.cardAspectMode', '')
