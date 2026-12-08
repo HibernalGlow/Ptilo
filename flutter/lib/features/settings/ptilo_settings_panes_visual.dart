@@ -17,6 +17,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_browse_stage.dart
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bookmark_novel_download_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_danmaku_shape_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_pulse_qr_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_reader_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_catalog.dart';
@@ -26,6 +27,9 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_spotlight_nav_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/core/ptilo_theme_sync.dart';
+import 'package:ptilo_flutter/core/ptilo_window_chrome.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_window_chrome.dart';
+import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_topic_dialogs.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -62,11 +66,33 @@ class PtiloVisualSettingsDetailPane extends StatefulWidget {
 
 class _PtiloVisualSettingsDetailPaneState
     extends State<PtiloVisualSettingsDetailPane> {
-  int _activeJumpIdx = 0;
   int _navTabIndex = 0;
   String _navTargetPlatform = 'desktop';
   bool _cardsSocialTab = false;
   final List<GlobalKey> _jumpKeys = List.generate(5, (_) => GlobalKey());
+
+  /// 桌面标题栏档位：从设置表读初值，切换时写回并立即应用到窗口。
+  late VenireTitleBarStyle _titleBarStyle =
+      resolveVenireTitleBarStyle(
+        transparent: settingsStore.boolValue(
+          ptiloTransparentTitleBarKey,
+          false,
+        ),
+        fused: settingsStore.boolValue(
+          ptiloTransparentTitleBarFusedKey,
+          false,
+        ),
+      );
+
+  Future<void> _setTitleBarStyle(VenireTitleBarStyle style) async {
+    if (style == _titleBarStyle) return;
+    setState(() => _titleBarStyle = style);
+    await VenireWindowChrome.apply(style);
+    await persistPtiloTitleBarStyle(
+      style,
+      setValue: (key, value) => settingsStore.setValue(key, value),
+    );
+  }
 
   PtiloWorkspaceController get controller => widget.controller;
   PtiloSettingsStore get settingsStore => widget.settingsStore;
@@ -74,175 +100,21 @@ class _PtiloVisualSettingsDetailPaneState
   VoidCallback get onToggleSidebarExpanded => widget.onToggleSidebarExpanded;
 
   @override
-  void didUpdateWidget(covariant PtiloVisualSettingsDetailPane oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.section != widget.section) {
-      _activeJumpIdx = 0;
-    }
-  }
-
-  void _jumpTo(int idx, List<PtiloSettingJumpSection> sections) {
-    setState(() => _activeJumpIdx = idx);
-    final ctx = sections[idx].key.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(
-        ctx,
-        duration: VenireMotion.defaultEffects,
-        curve: VenireMotion.standardSpatialCurve,
-      );
-    }
-  }
-
-  List<PtiloSettingJumpSection> _jumpSectionsFor(BuildContext context) {
-    return switch (widget.section) {
-      PtiloSettingSection.cards => [
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '裁剪比例与密度', 'Aspect & Density'),
-          icon: Icons.grid_view_rounded,
-          key: _jumpKeys[0],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '信息叠层与轮播', 'Overlay & Carousel'),
-          icon: Icons.layers_rounded,
-          key: _jumpKeys[1],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '推荐画师展示', 'Recommended Artists'),
-          icon: Icons.people_rounded,
-          key: _jumpKeys[2],
-        ),
-      ],
-      PtiloSettingSection.theme => [
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '实时主题预览', 'Live Theme Preview'),
-          icon: Icons.palette_rounded,
-          key: _jumpKeys[0],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '主题预设管理', 'Theme Presets'),
-          icon: Icons.auto_awesome_rounded,
-          key: _jumpKeys[1],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '明暗与基础色彩', 'Light/Dark & Contrast'),
-          icon: Icons.contrast_rounded,
-          key: _jumpKeys[2],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '动态配色引擎', 'Palette Engine'),
-          icon: Icons.tune_rounded,
-          key: _jumpKeys[3],
-        ),
-      ],
-      PtiloSettingSection.appearance => [
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '界面语言', 'Language'),
-          icon: Icons.language_rounded,
-          key: _jumpKeys[0],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '作品详情展开方式', 'Detail Presentation'),
-          icon: Icons.view_sidebar_rounded,
-          key: _jumpKeys[1],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '缩略图底栏外观', 'Thumbnail Bar'),
-          icon: Icons.view_carousel_rounded,
-          key: _jumpKeys[2],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '弹幕数据源', 'Danmaku Sources'),
-          icon: Icons.subtitles_rounded,
-          key: _jumpKeys[3],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, 'Expressive 形状', 'Expressive Shapes'),
-          icon: Icons.interests_rounded,
-          key: _jumpKeys[4],
-        ),
-      ],
-      PtiloSettingSection.pulseHub => [
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '应用内通知', 'In-App Notifications'),
-          icon: Icons.bolt_rounded,
-          key: _jumpKeys[0],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '脉搏信息中枢', 'Pulse Hub'),
-          icon: Icons.monitor_heart_rounded,
-          key: _jumpKeys[1],
-        ),
-      ],
-      PtiloSettingSection.reader => [
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '多图阅读与翻页', 'Image & Comic Reader'),
-          icon: Icons.menu_book_rounded,
-          key: _jumpKeys[0],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '小说阅读器', 'Novel Reader'),
-          icon: Icons.article_rounded,
-          key: _jumpKeys[1],
-        ),
-      ],
-      PtiloSettingSection.browse => [
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '足迹、收藏与关注', 'History & Bookmarks'),
-          icon: Icons.favorite_rounded,
-          key: _jumpKeys[0],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '已收藏作品过滤', 'Bookmarked Filter'),
-          icon: Icons.filter_alt_rounded,
-          key: _jumpKeys[1],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '瀑布流断点记忆', 'Feed Checkpoint'),
-          icon: Icons.bookmark_added_rounded,
-          key: _jumpKeys[2],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '小说与评论过滤', 'Novel & Comments'),
-          icon: Icons.forum_rounded,
-          key: _jumpKeys[3],
-        ),
-      ],
-      PtiloSettingSection.quickReview => [
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '浏览与交互', 'Layout & Interaction'),
-          icon: Icons.grid_view_rounded,
-          key: _jumpKeys[0],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '作品来源与已读过滤', 'Source & Read Filter'),
-          icon: Icons.bolt_rounded,
-          key: _jumpKeys[1],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '批次数量', 'Batch Size'),
-          icon: Icons.refresh_rounded,
-          key: _jumpKeys[2],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '修复已读记录', 'Reset Read Records'),
-          icon: Icons.restore_rounded,
-          key: _jumpKeys[3],
-        ),
-      ],
-      _ => const <PtiloSettingJumpSection>[],
-    };
-  }
-
-  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final jumpSections = _jumpSectionsFor(context);
+    final declaredSections = ptiloSettingSubsectionsFor(context, widget.section);
 
     final children = switch (widget.section) {
       PtiloSettingSection.cards => _buildCardsPane(context),
       PtiloSettingSection.theme => _buildThemePane(context),
       PtiloSettingSection.appearance => [
         ..._buildAppearancePane(context),
+        ...buildPtiloWindowChromeSettings(
+          context: context,
+          settingsStore: settingsStore,
+          current: _titleBarStyle,
+          onChanged: _setTitleBarStyle,
+        ),
         PtiloPerformanceSettings(store: settingsStore),
       ],
       PtiloSettingSection.navigation => _buildNavigationPane(
@@ -261,35 +133,25 @@ class _PtiloVisualSettingsDetailPaneState
     };
 
     return VenireExpressiveThemeBridge(
-      child: Material(
-        color: ptiloSettingsPaneBackground(scheme),
-        child: ListView(
-          key: ValueKey('settings_pane_${widget.section.name}'),
-          restorationId: 'section_${widget.section.name}_scroll',
-          padding: const EdgeInsets.fromLTRB(22, 20, 22, 110),
-          children: [
-            PtiloSettingsPaneHeader(
-              section: widget.section,
-              onBack: widget.onBack,
-            ),
-            if (jumpSections.isNotEmpty) ...[
-              PtiloSettingSectionJumpPill(
-                sections: jumpSections,
-                activeIndex: _activeJumpIdx.clamp(0, jumpSections.length - 1),
-                onSelect: (idx) => _jumpTo(idx, jumpSections),
-              ),
-              const SizedBox(height: 14),
-            ],
-            for (final w in children) ...[w, const SizedBox(height: 14)],
-            PtiloSchemaSettingsSection(
-              title: t.ptilo.section_title_full_advanced_fields(
-                ph1: widget.section.titleT,
-              ),
-              fields: ptiloSettingFieldsForSection(widget.section.name),
-              settingsStore: settingsStore,
-            ),
-          ],
+      child: PtiloSettingsDetailScrollScaffold(
+        section: widget.section,
+        scrollViewKey: ValueKey('settings_pane_${widget.section.name}'),
+        restorationId: 'section_${widget.section.name}_scroll',
+        backgroundColor: ptiloSettingsPaneBackground(scheme),
+        anchorKeys: _jumpKeys,
+        declaredSections: declaredSections,
+        header: PtiloSettingsPaneHeader(
+          section: widget.section,
+          onBack: widget.onBack,
         ),
+        schemaSection: PtiloSchemaSettingsSection(
+          title: t.ptilo.section_title_full_advanced_fields(
+            ph1: widget.section.titleT,
+          ),
+          fields: ptiloSettingFieldsForSection(widget.section.name),
+          settingsStore: settingsStore,
+        ),
+        children: children,
       ),
     );
   }
