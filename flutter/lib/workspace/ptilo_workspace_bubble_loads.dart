@@ -70,6 +70,27 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     String workId,
   ) => _bubbleDetails[(workspaceId, workId)];
 
+  /// Pawchive-family engines whose artist handle is `service:creatorId`.
+  static const _pawchiveEngines = {
+    'pawchive',
+    'pawarchive',
+    'kemono',
+    'coomer',
+  };
+
+  ({String service, String creatorId})? _pawchiveCreatorHandle(
+    String engine,
+    List<String> parts,
+  ) {
+    if (!_pawchiveEngines.contains(engine.toLowerCase()) || parts.length < 4) {
+      return null;
+    }
+    final service = parts[2].trim();
+    final creatorId = parts.sublist(3).join(':').trim();
+    if (service.isEmpty || creatorId.isEmpty) return null;
+    return (service: service, creatorId: creatorId);
+  }
+
   bool isArtistLoading(String artistId, [PtiloArtistContent? content]) =>
       _bubbleRequests.containsKey((artistId, content));
 
@@ -88,16 +109,28 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
           ? parts.sublist(2).join(':')
           : artistId.replaceFirst('booru:', '');
       if (artistTag.trim().isEmpty) return;
+      // Pawchive-family creators (`booru:<engine>:<service>:<creatorId>`) go
+      // straight to the Rust creator feed instead of a tag-search fallback.
+      final creator = _pawchiveCreatorHandle(engine, parts);
       final request = _beginBubbleLoad(artistId);
       try {
         final resp = await _safeCall(
-          () => client.transport.invoke('booru.search', {
-            'engine': engine,
-            'sourceId': engine,
-            'tags': [artistTag.trim()],
-            'page': 1,
-            'limit': 30,
-          }),
+          () => creator != null
+              ? client.transport.invoke('pawchive.creator_posts', {
+                  'engine': engine,
+                  'sourceId': engine,
+                  'service': creator.service,
+                  'artistId': creator.creatorId,
+                  'page': 0,
+                  'limit': 50,
+                })
+              : client.transport.invoke('booru.search', {
+                  'engine': engine,
+                  'sourceId': engine,
+                  'tags': [artistTag.trim()],
+                  'page': 1,
+                  'limit': 30,
+                }),
         );
         final rawData = resp?.result is Map
             ? ((resp!.result as Map)['data'] ?? resp.result)

@@ -35,6 +35,7 @@ part 'ptilo_workspace_bubble_loads.dart';
 part 'ptilo_workspace_collection_filter.dart';
 part 'ptilo_workspace_rust_review_bubbles.dart';
 part 'ptilo_workspace_recommend_actions.dart';
+part 'ptilo_workspace_external_artist_loads.dart';
 
 final class PtiloWorkspaceController extends ChangeNotifier
     with PtiloExternalSourcesMixin, PtiloCardPresentationSettings {
@@ -211,6 +212,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   final Map<String, List<PtiloArtworkItem>> artistMangaCache = {};
   final Map<String, List<PtiloArtworkItem>> artistBookmarksCache = {};
   final Map<String, List<PtiloArtworkItem>> artistNovelsCache = {};
+  final externalArtistCaches = PtiloExternalArtistCaches();
   final Map<String, List<({String name, String? translatedName, int count})>>
   artistTagsCache = {};
   final Map<String, List<PtiloUserSearchSummary>> artistRelatedCache = {};
