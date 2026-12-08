@@ -10,7 +10,8 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-export 'package:ptilo_flutter/features/me/ptilo_me_profile_dialogs.dart' show showPtiloPersonalProfileDialog;
+export 'package:ptilo_flutter/features/me/ptilo_me_profile_dialogs.dart'
+    show showPtiloPersonalProfileDialog;
 
 /// 1:1 对齐原版 `AuthManageDialog`（`56_dialog_auth_manage.png`）。
 Future<void> showPtiloAuthManageDialog(
@@ -268,8 +269,9 @@ class _PtiloAuthManageDialogState extends State<_PtiloAuthManageDialog> {
                                           ),
                                         );
                                         setState(
-                                          () => _statusMessage =
-                                              t.ptilo.config_json_copied_to_clipboard,
+                                          () => _statusMessage = t
+                                              .ptilo
+                                              .config_json_copied_to_clipboard,
                                         );
                                       },
                                       style: FilledButton.styleFrom(
@@ -556,6 +558,18 @@ class _PtiloFollowingUsersDialogState
     if (_oldestFirst && filtered.length > 1) {
       filtered = filtered.reversed.toList(growable: false);
     }
+    // Imported Pawchive creators (`booru:pawchive:<service>:<id>`) may have no
+    // loaded works yet; list them with their Pawchive avatar.
+    final listed = {for (final e in filtered) e.id};
+    final q = _query.trim().toLowerCase();
+    final imported = [
+      for (final h in followedSet)
+        if (h.startsWith('booru:pawchive:') &&
+            !listed.contains(h) &&
+            (q.isEmpty || h.toLowerCase().contains(q)))
+          ptiloPawchiveFollowEntry(h),
+    ].whereType<({String id, String name, int worksCount, String cover})>();
+    if (imported.isNotEmpty) filtered = [...filtered, ...imported];
 
     return Dialog(
       key: const ValueKey('ptilo_following_users_dialog'),
@@ -589,7 +603,9 @@ class _PtiloFollowingUsersDialogState
                         Text(
                           _mirrorMode
                               ? '本地镜像 · 支持按昵称、账号和作品标签全量筛选'
-                              : t.ptilo.public_private_followed_artist_management,
+                              : t
+                                    .ptilo
+                                    .public_private_followed_artist_management,
                           style: textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -642,9 +658,10 @@ class _PtiloFollowingUsersDialogState
                             child: Text(
                               _mirrorMode
                                   ? '正在后台补齐 · 已同步 ${filtered.length} 位'
-                                  : t.ptilo.following_feed_loaded_controller_activefollowinglist_length(
-                                      ph1: filtered.length,
-                                    ),
+                                  : t.ptilo
+                                        .following_feed_loaded_controller_activefollowinglist_length(
+                                          ph1: filtered.length,
+                                        ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: textTheme.labelMedium?.copyWith(
@@ -845,10 +862,11 @@ class _PtiloFollowingUsersDialogState
                               ),
                             ),
                             subtitle: Text(
-                              t.ptilo.uid_entry_key_loaded_entry_value_2_artworks(
-                                ph1: entry.id,
-                                ph2: entry.worksCount,
-                              ),
+                              t.ptilo
+                                  .uid_entry_key_loaded_entry_value_2_artworks(
+                                    ph1: entry.id,
+                                    ph2: entry.worksCount,
+                                  ),
                             ),
                             trailing: FilledButton.tonal(
                               onPressed: () {
@@ -870,4 +888,19 @@ class _PtiloFollowingUsersDialogState
       ),
     );
   }
+}
+
+/// Dialog row for an imported Pawchive creator handle, or null if malformed.
+({String id, String name, int worksCount, String cover})?
+ptiloPawchiveFollowEntry(String handle) {
+  final p = handle.split(':');
+  if (p.length < 4 || p[2].isEmpty) return null;
+  final id = p.sublist(3).join(':');
+  if (id.isEmpty) return null;
+  return (
+    id: handle,
+    name: id,
+    worksCount: 0,
+    cover: 'https://pawchive.pw/icons/${p[2]}/$id',
+  );
 }
