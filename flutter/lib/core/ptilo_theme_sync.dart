@@ -17,6 +17,7 @@ typedef PtiloSavedAppearance = ({
   String themePackId,
   ThemeMode themeMode,
   bool amoledBlack,
+  bool useDynamicColor,
   VenireMotionTier motionTier,
 });
 
@@ -25,6 +26,7 @@ const PtiloSavedAppearance defaultPtiloAppearance = (
   themePackId: ExpressiveThemePack.packId,
   themeMode: ThemeMode.dark,
   amoledBlack: false,
+  useDynamicColor: true,
   motionTier: VenireMotionTier.rich,
 );
 
@@ -96,12 +98,14 @@ const _kLocalAppearanceThemePackKey = 'venire.appearance.themePackId';
 const _kLocalAppearanceThemeModeKey = 'venire.appearance.themeMode';
 const _kLocalAppearanceBlackThemeKey = 'venire.appearance.blackTheme';
 const _kLocalAppearanceMotionTierKey = 'venire.appearance.motionTier';
+const _kLocalAppearanceDynamicColorKey = 'venire.appearance.useDynamicColor';
 
 Future<void> _mirrorAppearanceToLocalPrefs({
   String? presetId,
   String? themePackId,
   String? themeMode,
   bool? amoledBlack,
+  bool? useDynamicColor,
   String? motionTier,
 }) async {
   try {
@@ -118,6 +122,9 @@ Future<void> _mirrorAppearanceToLocalPrefs({
     if (amoledBlack != null) {
       await prefs.setBool(_kLocalAppearanceBlackThemeKey, amoledBlack);
     }
+    if (useDynamicColor != null) {
+      await prefs.setBool(_kLocalAppearanceDynamicColorKey, useDynamicColor);
+    }
     if (motionTier != null && motionTier.isNotEmpty) {
       await prefs.setString(_kLocalAppearanceMotionTierKey, motionTier);
     }
@@ -132,6 +139,7 @@ Future<
     String? themePackId,
     String? themeMode,
     bool? amoledBlack,
+    bool? useDynamicColor,
     String? motionTier,
   })
 >
@@ -143,6 +151,7 @@ _readLocalAppearancePrefs() async {
       themePackId: prefs.getString(_kLocalAppearanceThemePackKey),
       themeMode: prefs.getString(_kLocalAppearanceThemeModeKey),
       amoledBlack: prefs.getBool(_kLocalAppearanceBlackThemeKey),
+      useDynamicColor: prefs.getBool(_kLocalAppearanceDynamicColorKey),
       motionTier: prefs.getString(_kLocalAppearanceMotionTierKey),
     );
   } catch (_) {
@@ -151,6 +160,7 @@ _readLocalAppearancePrefs() async {
       themePackId: null,
       themeMode: null,
       amoledBlack: null,
+      useDynamicColor: null,
       motionTier: null,
     );
   }
@@ -180,6 +190,7 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
     final packRaw = await read('appearance.themePackId');
     final modeRaw = await read('ui.theme') ?? await read('appearance.appTheme');
     final blackRaw = await read('appearance.blackTheme');
+    final dynamicRaw = await read('appearance.useDynamicColor');
     final tierRaw = await read('appearance.motionTier');
     final reducedRaw = await read('appearance.reducedMotion');
     // Rust has direct KV access. A Room-only host exports these fields under
@@ -218,6 +229,8 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
     final resolvedPackRaw =
         packRaw ?? fromSnapshot('themePackId') ?? local.themePackId;
     final resolvedBlackRaw = blackRaw ?? fromSnapshot('blackTheme');
+    final resolvedDynamicRaw =
+        dynamicRaw ?? fromSnapshot('useDynamicColor');
     return (
       preset: resolvedPreset,
       themePackId: resolveVenireThemePackId(
@@ -231,6 +244,9 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
       amoledBlack: resolvedBlackRaw != null
           ? resolvedBlackRaw.trim().toLowerCase() == 'true'
           : (local.amoledBlack ?? false),
+      useDynamicColor: resolvedDynamicRaw != null
+          ? resolvedDynamicRaw.trim().toLowerCase() != 'false'
+          : (local.useDynamicColor ?? true),
       motionTier: VenireMotionTier.resolveFromSettings(
         rawTier: tierRaw ?? fromSnapshot('motionTier') ?? local.motionTier,
         legacyReducedMotion: legacyReduced,
@@ -253,6 +269,7 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
         fallback: fallbackThemeMode,
       ),
       amoledBlack: local.amoledBlack ?? false,
+      useDynamicColor: local.useDynamicColor ?? true,
       motionTier: VenireMotionTier.resolveFromSettings(
         rawTier: local.motionTier,
         legacyReducedMotion: false,
@@ -272,6 +289,7 @@ extension PtiloAppearanceSettings on PtiloSettingsStore {
     String? themePackId,
     ThemeMode? mode,
     bool? amoledBlack,
+    bool? useDynamicColor,
     VenireMotionTier? motionTier,
   }) {
     final serialized = mode == null ? null : serializeVenireThemeMode(mode);
@@ -282,6 +300,7 @@ extension PtiloAppearanceSettings on PtiloSettingsStore {
         themePackId: themePackId,
         themeMode: serialized,
         amoledBlack: amoledBlack,
+        useDynamicColor: useDynamicColor,
         motionTier: motionTier?.name,
       ),
     );
@@ -294,6 +313,8 @@ extension PtiloAppearanceSettings on PtiloSettingsStore {
         'appearance.appTheme': serialized,
       },
       if (amoledBlack != null) 'appearance.blackTheme': amoledBlack,
+      if (useDynamicColor != null)
+        'appearance.useDynamicColor': useDynamicColor,
       if (motionTier != null) ...{
         'appearance.motionTier': motionTier.name,
         'appearance.reducedMotion': motionTier.isReducedOrOff,
@@ -303,6 +324,7 @@ extension PtiloAppearanceSettings on PtiloSettingsStore {
     if (themePackId != null) shell?.setThemePackId(themePackId);
     if (mode != null) shell?.setThemeMode(mode);
     if (amoledBlack != null) shell?.setAmoledBlack(amoledBlack);
+    if (useDynamicColor != null) shell?.setUseDynamicColor(useDynamicColor);
     if (motionTier != null) shell?.setMotionTier(motionTier);
     return write;
   }
@@ -330,6 +352,12 @@ extension PtiloAppearanceSettings on PtiloSettingsStore {
   void persistShellAmoledBlack(bool enabled) {
     if (stringValue('appearance.blackTheme', '') != enabled.toString()) {
       updateAppearance(amoledBlack: enabled);
+    }
+  }
+
+  void persistShellUseDynamicColor(bool enabled) {
+    if (stringValue('appearance.useDynamicColor', '') != enabled.toString()) {
+      updateAppearance(useDynamicColor: enabled);
     }
   }
 

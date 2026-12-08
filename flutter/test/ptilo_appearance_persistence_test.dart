@@ -85,6 +85,8 @@ void main() {
         preset: VenirePalettePreset.sakuraClay,
         themeMode: ThemeMode.system,
         amoledBlack: true,
+        themePackId: ExpressiveThemePack.packId,
+        useDynamicColor: true,
         motionTier: VenireMotionTier.rich,
       ));
     },
@@ -164,6 +166,8 @@ void main() {
         preset: VenirePalettePreset.indigoNight,
         themeMode: ThemeMode.dark,
         amoledBlack: true,
+        themePackId: ExpressiveThemePack.packId,
+        useDynamicColor: true,
         motionTier: VenireMotionTier.rich,
       ));
 
