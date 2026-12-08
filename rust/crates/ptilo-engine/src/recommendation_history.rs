@@ -15,6 +15,9 @@ use serde_json::{Value, json};
 
 use crate::local_extended::load_active_account;
 
+const DEFAULT_MAX_BATCHES: i64 = 500;
+const DEFAULT_MAX_AGE_DAYS: i64 = 0;
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SavePage {
@@ -95,17 +98,25 @@ pub(crate) fn dispatch(
             json!({"deleted":deleted})
         }
         "retention" => json!({
-            "maxBatches":setting_i64(&tx,"browsing.recommendationHistoryMaxBatches",100)?.clamp(1,5000),
-            "maxAgeDays":setting_i64(&tx,"browsing.recommendationHistoryMaxAgeDays",30)?.clamp(0,3650),
+            "maxBatches":setting_i64(&tx,"browsing.recommendationHistoryMaxBatches",DEFAULT_MAX_BATCHES)?.clamp(1,5000),
+            "maxAgeDays":setting_i64(&tx,"browsing.recommendationHistoryMaxAgeDays",DEFAULT_MAX_AGE_DAYS)?.clamp(0,3650),
         }),
         "prune" => json!({"deleted":repo.prune(retention(&tx)?, now)?}),
-        "import_shaft" => shaft::import(
-            &repo,
-            account,
-            required_str(params, "fileName")?,
-            required_str(params, "text")?,
-            now,
-        )?,
+        "open" => {
+            repo.prune(retention(&tx)?, now)?;
+            list(&read, params, offset)?
+        }
+        "import_shaft" => {
+            let result = shaft::import(
+                &repo,
+                account,
+                required_str(params, "fileName")?,
+                required_str(params, "text")?,
+                now,
+            )?;
+            repo.prune(retention(&tx)?, now)?;
+            result
+        }
         "export_archive" => json!(read.archive(now)?),
         "merge_archive" => {
             let archive: RecommendationArchive =
@@ -135,12 +146,18 @@ fn checked_account(conn: &Connection, expected: Option<i64>) -> Result<i64, Ptil
 }
 
 fn list(read: &History<'_>, params: &Value, offset: i64) -> Result<Value, PtiloError> {
-    let kinds: Vec<RecommendationType> = optional(params, "types")?.unwrap_or_default();
     let lookup = params
         .get("query")
         .and_then(Value::as_str)
         .map(lookup::parse)
         .transpose()?;
+    // CMP's locator searches all local media for the active account, even
+    // when opened from the pictures, novels or artist lens.
+    let kinds: Vec<RecommendationType> = if lookup.is_some() {
+        vec![]
+    } else {
+        optional(params, "types")?.unwrap_or_default()
+    };
     let limit = page_limit(params, 30);
     let mut batches = read.list(&kinds, lookup.as_ref(), offset, limit + 1)?;
     let next = (batches.len() as i64 > limit).then(|| offset.saturating_add(limit));
@@ -161,7 +178,10 @@ fn detail(read: &History<'_>, id: &str, offset: i64, limit: i64) -> Result<Value
     })?;
     let items = read.items(id, offset, limit)?;
     let end = offset.saturating_add(items.len() as i64);
-    Ok(json!({"batch":batch,"items":items,"nextOffset":(end < batch.item_count).then_some(end)}))
+    Ok(
+        json!({"batch":batch,"items":items,"nextOffset":(end < batch.item_count).then_some(end),
+        "canContinue": batch.next_cursor.is_some() && batch.recommendation_type != RecommendationType::Manga}),
+    )
 }
 
 fn save_page(
@@ -249,8 +269,16 @@ fn batch_id() -> String {
 
 fn retention(conn: &Connection) -> Result<Retention, PtiloError> {
     Ok(Retention::new(
-        setting_i64(conn, "browsing.recommendationHistoryMaxBatches", 100)?,
-        setting_i64(conn, "browsing.recommendationHistoryMaxAgeDays", 30)?,
+        setting_i64(
+            conn,
+            "browsing.recommendationHistoryMaxBatches",
+            DEFAULT_MAX_BATCHES,
+        )?,
+        setting_i64(
+            conn,
+            "browsing.recommendationHistoryMaxAgeDays",
+            DEFAULT_MAX_AGE_DAYS,
+        )?,
     ))
 }
 

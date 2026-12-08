@@ -432,8 +432,11 @@ async fn recommendation_history_drains_saved_pages_before_remote_and_reopens_sam
         "recommendationType":"illust","limit":1,"batchId":batch_id,"offset":1})).await;
     assert_eq!(local["items"][0]["id"],11);
     assert_eq!(local["nextOffset"],2);
+    let stale = service.dispatch_json("recommendation_history.feed", &json!({"accountId":42,
+        "recommendationType":"illust","batchId":batch_id,"offset":1,"continueHistory":true})).await;
+    assert!(stale.is_err(), "continuation must not use a stale offset");
     let remote = data(&service,"recommendation_history.feed",json!({"accountId":42,
-        "recommendationType":"illust","limit":1,"batchId":batch_id,"offset":2})).await;
+        "recommendationType":"illust","limit":1,"batchId":batch_id,"offset":2,"continueHistory":true})).await;
     assert_eq!(remote["items"][0]["id"],13);
     assert_eq!(remote["nextOffset"],Value::Null);
     fixture.verify().await;
