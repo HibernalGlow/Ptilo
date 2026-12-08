@@ -110,6 +110,7 @@ class PtiloRankingView extends StatelessWidget {
 
     return CustomScrollView(
       key: const ValueKey('ptilo_ranking_page'),
+      restorationId: 'ranking_scroll',
       slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -380,6 +381,7 @@ class PtiloRankingView extends StatelessWidget {
                     isKept: controller.keptIds.contains(art.numericId),
                     infoStyle: controller.cardInfoStyle,
                     enableMultiCarousel: controller.masonryMultiImageCarousel,
+                    enableDragFollow: controller.cardDragFollow,
                     aspectRatio: computePtiloAspectRatio(
                       width: art.width,
                       height: art.height,

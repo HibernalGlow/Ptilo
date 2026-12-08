@@ -596,6 +596,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace> {
                             _activeTab == PtiloTab.quickReview &&
                             _controller.bubbles.activeWorkspace == null,
                         settingsStore: liveReview ? _settingsStore : null,
+                        enableDragFollow: _controller.cardDragFollow,
                         onRetryRestore: liveReview
                             ? _controller.syncQuickReviewForActiveAccount
                             : null,

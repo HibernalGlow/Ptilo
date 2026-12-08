@@ -38,6 +38,7 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
     this.isKept = false,
     this.infoStyle = PtiloCardInfoStyle.overlay,
     this.enableMultiCarousel = false,
+    this.enableDragFollow = true,
     this.aspectRatio,
     this.rankBadge,
     this.metaBadge,
@@ -63,6 +64,9 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
   final bool isKept;
   final PtiloCardInfoStyle infoStyle;
   final bool enableMultiCarousel;
+
+  /// 按压时的弹性放大与拖动跟随动效；关闭后卡片不再跟随指针位移。
+  final bool enableDragFollow;
   final double? aspectRatio;
   final int? rankBadge;
   final String? metaBadge;
@@ -458,7 +462,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
       onToggleKeep: widget.onToggleKeep,
       onOpenArtist: widget.onOpenArtist,
       onQuickDownload: widget.onQuickDownload,
-      child: VenireElasticPress(child: card),
+      child: VenireElasticPress(enabled: widget.enableDragFollow, child: card),
     );
   }
 

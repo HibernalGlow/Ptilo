@@ -53,6 +53,7 @@ class PtiloQuickReviewPage extends StatefulWidget {
     this.onRestoreBatch,
     this.onRetryRestore,
     this.settingsStore,
+    this.enableDragFollow,
     this.ready = true,
     this.active = true,
   });
@@ -93,6 +94,9 @@ class PtiloQuickReviewPage extends StatefulWidget {
   final Future<void> Function()? onRestoreBatch;
   final Future<void> Function()? onRetryRestore;
   final PtiloSettingsStore? settingsStore;
+
+  /// 卡片按压拖动跟随动效；为空时读 `cards.cardDragFollow`。
+  final bool? enableDragFollow;
   final bool ready;
   final bool active;
 
@@ -145,6 +149,11 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
       }
     });
   }
+
+  bool get _cardDragFollow =>
+      widget.enableDragFollow ??
+      widget.settingsStore?.boolValue('cards.cardDragFollow', true) ??
+      true;
 
   bool get _autoAdvance =>
       widget.settingsStore?.boolValue(
@@ -484,6 +493,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                                             isKept: widget.keptIds.contains(
                                               art.numericId,
                                             ),
+                                            enableDragFollow: _cardDragFollow,
                                             aspectRatio:
                                                 computePtiloAspectRatio(
                                                   width: art.width,

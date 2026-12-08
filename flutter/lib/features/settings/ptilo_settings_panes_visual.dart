@@ -266,6 +266,7 @@ class _PtiloVisualSettingsDetailPaneState
         color: ptiloSettingsPaneBackground(scheme),
         child: ListView(
           key: ValueKey('settings_pane_${widget.section.name}'),
+          restorationId: 'section_${widget.section.name}_scroll',
           padding: const EdgeInsets.fromLTRB(22, 20, 22, 110),
           children: [
             PtiloSettingsPaneHeader(
@@ -508,7 +509,7 @@ class _PtiloVisualSettingsDetailPaneState
         children: [
           PtiloSegmentedSwitchTile(
             index: 0,
-            count: 4,
+            count: 5,
             icon: Icons.view_carousel_rounded,
             title: t.ptilo.waterfall_multi_image_carousel_espresso_carousel,
             value: controller.masonryMultiImageCarousel,
@@ -519,23 +520,43 @@ class _PtiloVisualSettingsDetailPaneState
           ),
           PtiloSegmentedSwitchTile(
             index: 1,
-            count: 4,
+            count: 5,
+            icon: Icons.touch_app_rounded,
+            title: ptiloL10n(
+              context,
+              '卡片拖动跟随动效',
+              'Card Drag Follow Motion',
+            ),
+            subtitle: ptiloL10n(
+              context,
+              '关闭后卡片不再随指针拖动缩放位移，点击进详情不受影响',
+              'Off: cards stop swelling and following the pointer; tap still opens detail',
+            ),
+            value: controller.cardDragFollow,
+            onChanged: (v) {
+              controller.setCardDragFollow(v);
+              settingsStore.setValue('cards.cardDragFollow', v);
+            },
+          ),
+          PtiloSegmentedSwitchTile(
+            index: 2,
+            count: 5,
             icon: Icons.title_rounded,
             title: t.ptilo.show_artwork_title,
             value: showTitle,
             onChanged: (v) => settingsStore.setValue('cards.cardShowTitle', v),
           ),
           PtiloSegmentedSwitchTile(
-            index: 2,
-            count: 4,
+            index: 3,
+            count: 5,
             icon: Icons.person_outline_rounded,
             title: t.ptilo.show_artist_name,
             value: showAuthor,
             onChanged: (v) => settingsStore.setValue('cards.cardShowAuthor', v),
           ),
           PtiloSegmentedSwitchTile(
-            index: 3,
-            count: 4,
+            index: 4,
+            count: 5,
             icon: Icons.download_rounded,
             title: t.ptilo.quick_download_button_at_the_card_s_top_right,
             value: showQuickDl,

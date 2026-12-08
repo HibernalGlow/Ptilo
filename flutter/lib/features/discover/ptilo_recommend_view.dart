@@ -104,6 +104,7 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
             : c.loadRecommendFeed(refresh: true),
         child: CustomScrollView(
           key: const ValueKey('ptilo_recommend_page'),
+          restorationId: 'desktop_scroll',
           slivers: [
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
@@ -261,6 +262,7 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                               isKept: c.keptIds.contains(art.numericId),
                               infoStyle: c.cardInfoStyle,
                               enableMultiCarousel: c.masonryMultiImageCarousel,
+                              enableDragFollow: c.cardDragFollow,
                               aspectRatio: computePtiloAspectRatio(
                                 width: art.width,
                                 height: art.height,

@@ -434,6 +434,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
       },
       child: CustomScrollView(
         key: const ValueKey('ptilo_search_page'),
+        restorationId: 'search_scroll',
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
@@ -871,6 +872,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                         isKept: c.keptIds.contains(art.numericId),
                         infoStyle: c.cardInfoStyle,
                         enableMultiCarousel: c.masonryMultiImageCarousel,
+                        enableDragFollow: c.cardDragFollow,
                         aspectRatio: computePtiloAspectRatio(
                           width: art.width,
                           height: art.height,

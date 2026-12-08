@@ -639,6 +639,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
             ? PtiloCardInfoStyle.overlay
             : c.cardInfoStyle,
         enableMultiCarousel: !_selecting && c.masonryMultiImageCarousel,
+        enableDragFollow: c.cardDragFollow,
         aspectRatio: switch (layout) {
           PtiloFeedLayoutMode.masonry => computePtiloAspectRatio(
             width: art.width,

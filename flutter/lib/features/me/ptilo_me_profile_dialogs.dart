@@ -396,6 +396,7 @@ class _PtiloPersonalProfileDialogState
                                       ),
                                       isKept: c.keptIds.contains(art.numericId),
                                       infoStyle: c.cardInfoStyle,
+                                      enableDragFollow: c.cardDragFollow,
                                       aspectRatio: computePtiloAspectRatio(
                                         width: art.width,
                                         height: art.height,

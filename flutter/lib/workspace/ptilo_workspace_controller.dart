@@ -14,6 +14,7 @@ import 'package:venire_source_contracts/venire_source_contracts.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/workspace/ptilo_external_sources_mixin.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_presentation_settings.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommend_history_controller.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart' show buildPtiloMediaRequest;
@@ -31,7 +32,7 @@ part 'ptilo_workspace_rust_review_bubbles.dart';
 part 'ptilo_workspace_recommend_actions.dart';
 
 final class PtiloWorkspaceController extends ChangeNotifier
-    with PtiloExternalSourcesMixin {
+    with PtiloExternalSourcesMixin, PtiloCardPresentationSettings {
   PtiloWorkspaceController({
     PtiloCoreClient? client,
     ContentSourceRegistry? sourceRegistry,
@@ -209,13 +210,10 @@ final class PtiloWorkspaceController extends ChangeNotifier
   final Set<String> loadingArtistRelatedIds = {};
   final Map<String, PtiloNovelRead> novelReadCache = {};
 
-  // ── 卡片排版与密度设置（对齐原版 PtiloFeedPresentationSettings）──
-  PtiloFeedLayoutMode layoutMode = PtiloFeedLayoutMode.masonry;
-  final Map<String, PtiloFeedLayoutMode> layoutModesByDestination = {};
-  PtiloCardAspectMode cardAspectMode = PtiloCardAspectMode.masonry;
-  PtiloCardInfoStyle cardInfoStyle = PtiloCardInfoStyle.overlay;
-  int densityOffset = 0;
-  bool masonryMultiImageCarousel = true;
+  @override
+  void persistFeedLayoutMode(String destination, String mode) {
+    _safeCall(() => client.setFeedLayoutModeRust(destination, mode));
+  }
 
   // ── 收藏 / Keep / 稍后再看 / 屏蔽 / 本地标签池 / 账号 / 手势 ──
   final Set<String> bookmarkedIds = {};
@@ -850,42 +848,6 @@ final class PtiloWorkspaceController extends ChangeNotifier
       }
     }
     return map.values.toList(growable: false);
-  }
-
-  // ── 排版与密度控制 ──
-
-  void cycleLayoutMode() {
-    layoutMode = layoutMode.next;
-    layoutModesByDestination['discover'] = layoutMode;
-    notifyListeners();
-    _safeCall(() => client.setFeedLayoutModeRust('discover', layoutMode.name));
-  }
-
-  void setLayoutMode(PtiloFeedLayoutMode mode) {
-    layoutMode = mode;
-    layoutModesByDestination['discover'] = mode;
-    notifyListeners();
-    _safeCall(() => client.setFeedLayoutModeRust('discover', mode.name));
-  }
-
-  void setCardAspectMode(PtiloCardAspectMode mode) {
-    cardAspectMode = mode;
-    notifyListeners();
-  }
-
-  void setCardInfoStyle(PtiloCardInfoStyle style) {
-    cardInfoStyle = style;
-    notifyListeners();
-  }
-
-  void setDensityOffset(int offset) {
-    densityOffset = offset.clamp(-1, 2);
-    notifyListeners();
-  }
-
-  void setMasonryMultiImageCarousel(bool enabled) {
-    masonryMultiImageCarousel = enabled;
-    notifyListeners();
   }
 
   // ── 业务操作（直连 Rust / Kotlin 后端）──
