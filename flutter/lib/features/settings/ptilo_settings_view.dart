@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_settings_kit/venire_settings_kit.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bento_home.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_panes_system.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_panes_visual.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -16,9 +18,9 @@ import 'package:ptilo_flutter/workspace/ptilo_special_panel_bubble_actions.dart'
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 复刻原版 `PtiloSettingsScreen.kt`：
-/// - 桌面/平板采用 List-Detail 双栏骨架（左侧 316/372dp 全局搜索框 + Bento 视觉首页，右侧 `AnimatedSwitcher` 渲染 17 个分区详情页）；
+/// - 桌面/平板采用 List-Detail 双栏骨架（左侧 316/372dp 全局搜索框 + Bento 视觉首页，右侧 `AnimatedSwitcher` 渲染各分区详情页）；
 /// - 手机端自动切为单栏进出导航，带二级返回按钮；
-/// - 所有设置项通过 `PtiloSettingsStore` 真实读写 Kotlin 后端（`settings.get/set/export/import`）。
+/// - 全局搜索与顶部吸顶目录胶囊统一走公共包 `venire_settings_kit`（支持多词检索分类/二级分组/全量 Schema 字段并直达滚动高亮）。
 class PtiloSettingsView extends StatefulWidget {
   const PtiloSettingsView({
     super.key,
@@ -55,10 +57,31 @@ class PtiloSettingsView extends StatefulWidget {
   State<PtiloSettingsView> createState() => _PtiloSettingsViewState();
 }
 
-class _PtiloSettingsViewState extends State<PtiloSettingsView> {
+class _PtiloSettingsViewState extends State<PtiloSettingsView>
+    with RestorationMixin {
   late final PtiloSettingsStore _ownedStore;
-  late PtiloSettingSection _selectedSection;
-  bool _showDetailOnCompact = false;
+  late final _sectionName = RestorableString(widget.initialSection.name);
+  final _compactDetail = RestorableBool(false);
+  PtiloSettingSection get _selectedSection =>
+      PtiloSettingSection.values.asNameMap()[_sectionName.value] ??
+      widget.initialSection;
+  set _selectedSection(PtiloSettingSection section) =>
+      _sectionName.value = section.name;
+  bool get _showDetailOnCompact => _compactDetail.value;
+  set _showDetailOnCompact(bool value) => _compactDetail.value = value;
+
+  @override
+  String get restorationId => 'settings_navigation';
+
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    registerForRestoration(_sectionName, 'section');
+    registerForRestoration(_compactDetail, 'compact_detail');
+  }
+
+  final _categoryKey = GlobalKey();
+  final _detailKey = GlobalKey();
+  final _visitedSections = <PtiloSettingSection>{};
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -80,7 +103,6 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView> {
   void initState() {
     super.initState();
     _ownedStore = PtiloSettingsStore(client: widget.controller.client);
-    _selectedSection = widget.initialSection;
     if (!_store.hydrated) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_store.hydrated) {
@@ -93,6 +115,8 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView> {
   @override
   void dispose() {
     _searchController.dispose();
+    _sectionName.dispose();
+    _compactDetail.dispose();
     if (widget.settingsStore == null) {
       _ownedStore.dispose();
     }
@@ -108,6 +132,24 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView> {
     });
   }
 
+  void _selectSearchHit(
+    VenireSettingSearchHit<PtiloSettingSection> hit, {
+    required bool isCompact,
+  }) {
+    _selectSection(hit.categoryId, isCompact: isCompact);
+    final targetSectionId =
+        hit.sectionId ??
+        (hit.isFieldHit ? '${hit.categoryId.name}.schema' : '');
+    if (targetSectionId.isNotEmpty ||
+        (hit.entryId != null && hit.entryId!.isNotEmpty)) {
+      requestVenireSettingSectionJump(
+        pageId: hit.categoryId.name,
+        sectionId: targetSectionId,
+        entryId: hit.entryId,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final width = VenireViewportScope.widthOf(context);
@@ -119,15 +161,18 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView> {
       child: ListenableBuilder(
         listenable: Listenable.merge([widget.controller, _store]),
         builder: (context, _) {
-          final categoryPane = _buildCategoryPane(
-            context,
-            isCompact: isCompact,
+          final categoryPane = KeyedSubtree(
+            key: _categoryKey,
+            child: _buildCategoryPane(context, isCompact: isCompact),
           );
-          final detailPane = _buildDetailPane(
-            context,
-            onCompactBack: isCompact
-                ? () => setState(() => _showDetailOnCompact = false)
-                : null,
+          final detailPane = KeyedSubtree(
+            key: _detailKey,
+            child: _buildDetailPane(
+              context,
+              onCompactBack: isCompact
+                  ? () => setState(() => _showDetailOnCompact = false)
+                  : null,
+            ),
           );
 
           if (isCompact) {
@@ -152,18 +197,23 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView> {
                 color: _showDetailOnCompact
                     ? ptiloSettingsPaneBackground(scheme)
                     : scheme.surfaceContainerLow,
-                child: VenireStateSwitcher(
-                  expand: true,
-                  reverse: !_showDetailOnCompact,
-                  duration: reduceMotion ? Duration.zero : null,
-                  child: KeyedSubtree(
-                    key: ValueKey(
-                      _showDetailOnCompact
-                          ? 'settings_compact_detail_${_selectedSection.name}'
-                          : 'settings_compact_home',
+                child: VenireRetainedTabSwitcher(
+                  index: _showDetailOnCompact ? 1 : 0,
+                  reduceMotion: reduceMotion,
+                  children: [
+                    ExcludeFocus(
+                      key: const ValueKey('settings_compact_home'),
+                      excluding: _showDetailOnCompact,
+                      child: categoryPane,
                     ),
-                    child: _showDetailOnCompact ? detailPane : categoryPane,
-                  ),
+                    ExcludeFocus(
+                      key: ValueKey(
+                        'settings_compact_detail_${_selectedSection.name}',
+                      ),
+                      excluding: !_showDetailOnCompact,
+                      child: detailPane,
+                    ),
+                  ],
                 ),
               ),
             );
@@ -204,12 +254,9 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView> {
   }
 
   Widget _buildCategoryPane(BuildContext context, {required bool isCompact}) {
-    final scheme = Theme.of(context).colorScheme;
     final matches = _searchQuery.trim().isEmpty
-        ? const <PtiloSettingSearchEntry>[]
-        : kPtiloSettingSearchIndex
-              .where((e) => e.matches(_searchQuery))
-              .toList(growable: false);
+        ? const <VenireSettingSearchHit<PtiloSettingSection>>[]
+        : ptiloSearchSettings(context, _searchQuery);
 
     return Column(
       children: [
@@ -252,74 +299,36 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView> {
             ],
           ),
         ),
-        // Expressive 胶囊全局设置搜索框
+        // 统一设置 kit 胶囊全局搜索框（支持多词检索分类、二级分组与全量 Schema 字段）
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-          child: SearchBar(
-            key: const ValueKey('ptilo_settings_search_input'),
+          child: VenireSettingSearchBar(
+            searchKey: const ValueKey('ptilo_settings_search_input'),
             controller: _searchController,
-            onChanged: (v) => setState(() => _searchQuery = v),
+            query: _searchQuery,
             hintText: t.ptilo.search_settings_theme_frame_webdav_gestures,
-            constraints: const BoxConstraints(minHeight: 42, maxHeight: 42),
-            elevation: const WidgetStatePropertyAll(0),
-            backgroundColor: WidgetStatePropertyAll(
-              scheme.surfaceContainerHigh,
-            ),
-            textStyle: WidgetStatePropertyAll(
-              Theme.of(context).textTheme.bodyMedium,
-            ),
-            leading: Icon(
-              Icons.search_rounded,
-              size: 18,
-              color: scheme.onSurfaceVariant,
-            ),
-            trailing: [
-              if (_searchQuery.isNotEmpty)
-                IconButton(
-                  tooltip: t.ptilo.clear_settings_search,
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                  icon: const Icon(Icons.close_rounded, size: 16),
-                ),
-            ],
+            clearTooltip: t.ptilo.clear_settings_search,
+            onChanged: (v) => setState(() => _searchQuery = v),
+            onSubmitted: (_) {
+              if (matches.isNotEmpty) {
+                _selectSearchHit(matches.first, isCompact: isCompact);
+              }
+            },
           ),
         ),
         Expanded(
           child: _searchQuery.trim().isNotEmpty
-              ? M3EList.scrollable(
-                  key: const ValueKey('ptilo_settings_search_results'),
-                  listPadding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                  itemCount: matches.length,
-                  emptyBuilder: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 20,
-                      horizontal: 24,
-                    ),
-                    child: Text(
-                      t.ptilo.no_settings_item_matching_searchquery_found(
-                        ph1: _searchQuery,
-                      ),
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
+              ? VenireSettingSearchResultsList<PtiloSettingSection>(
+                  listKey: const ValueKey('ptilo_settings_search_results'),
+                  hits: matches,
+                  emptyText: t.ptilo.no_settings_item_matching_searchquery_found(
+                    ph1: _searchQuery,
                   ),
-                  onTap: (idx) => _selectSection(
-                    matches[idx].section,
-                    isCompact: isCompact,
+                  itemKeyBuilder: (hit, idx) => ValueKey(
+                    'settings_search_hit_${hit.categoryId.name}_$idx',
                   ),
-                  itemBuilder: (context, idx) {
-                    final entry = matches[idx];
-                    return M3EListItem(
-                      key: ValueKey(
-                        'settings_search_hit_${entry.section.name}_$idx',
-                      ),
-                      leading: Icon(entry.section.icon),
-                      headline: entry.title,
-                      supportingText: entry.description,
-                      trailingText: entry.section.title,
-                    );
-                  },
+                  onSelectHit: (hit) =>
+                      _selectSearchHit(hit, isCompact: isCompact),
                 )
               : PtiloSettingsBentoHome(
                   controller: widget.controller,
@@ -338,31 +347,35 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView> {
     BuildContext context, {
     required VoidCallback? onCompactBack,
   }) {
-    final child = _visualSections.contains(_selectedSection)
-        ? PtiloVisualSettingsDetailPane(
-            key: ValueKey('visual_${_selectedSection.name}'),
-            section: _selectedSection,
-            controller: widget.controller,
-            settingsStore: _store,
-            sidebarExpanded: widget.sidebarExpanded,
-            onToggleSidebarExpanded: widget.onToggleSidebarExpanded,
-            onBack: onCompactBack,
-          )
-        : PtiloSystemSettingsDetailPane(
-            key: ValueKey('system_${_selectedSection.name}'),
-            section: _selectedSection,
-            controller: widget.controller,
-            settingsStore: _store,
-            onBack: onCompactBack,
-            onSelectSection: (sec) =>
-                _selectSection(sec, isCompact: onCompactBack != null),
-          );
-
-    final reduceMotion = _store.boolValue('appearance.reducedMotion', false);
-    return VenireStateSwitcher(
-      expand: true,
-      duration: reduceMotion ? Duration.zero : null,
-      child: child,
+    _visitedSections.add(_selectedSection);
+    return VenireRetainedTabSwitcher(
+      index: _visitedSections.toList().indexOf(_selectedSection),
+      reduceMotion: _store.boolValue('appearance.reducedMotion', false),
+      children: [
+        for (final section in _visitedSections)
+          ExcludeFocus(
+            excluding: section != _selectedSection,
+            child: _visualSections.contains(section)
+                ? PtiloVisualSettingsDetailPane(
+                    key: ValueKey('visual_${section.name}'),
+                    section: section,
+                    controller: widget.controller,
+                    settingsStore: _store,
+                    sidebarExpanded: widget.sidebarExpanded,
+                    onToggleSidebarExpanded: widget.onToggleSidebarExpanded,
+                    onBack: onCompactBack,
+                  )
+                : PtiloSystemSettingsDetailPane(
+                    key: ValueKey('system_${section.name}'),
+                    section: section,
+                    controller: widget.controller,
+                    settingsStore: _store,
+                    onBack: onCompactBack,
+                    onSelectSection: (sec) =>
+                        _selectSection(sec, isCompact: onCompactBack != null),
+                  ),
+          ),
+      ],
     );
   }
 }

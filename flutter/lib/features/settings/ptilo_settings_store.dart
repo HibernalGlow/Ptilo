@@ -54,31 +54,31 @@ abstract final class PtiloDiscoverWidgetIds {
 
 const List<PtiloMeWidgetPlacement> kDefaultDiscoverWidgetPlacements = [
   PtiloMeWidgetPlacement(
-    id: PtiloDiscoverWidgetIds.hotTags,
-    span: WidgetSpan.full4x1,
-  ),
-  PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.hottest,
-    span: WidgetSpan.expanded4x2,
+    span: WidgetSpan.medium2x2,
   ),
   PtiloMeWidgetPlacement(
-    id: PtiloDiscoverWidgetIds.monthly,
-    span: WidgetSpan.expanded4x2,
+    id: PtiloDiscoverWidgetIds.hotTags,
+    span: WidgetSpan.wide2x1,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.latest,
-    span: WidgetSpan.expanded4x2,
+    span: WidgetSpan.wide2x1,
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloDiscoverWidgetIds.monthly,
+    span: WidgetSpan.medium2x2,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.pixivision,
-    span: WidgetSpan.expanded4x2,
+    span: WidgetSpan.medium2x2,
   ),
 ];
 
 /// 兼容旧名：直接复用 Venire 全项目共用的 [VenireWidgetPlacement]。
 typedef PtiloMeWidgetPlacement = VenireWidgetPlacement;
 
-/// 1:1 对齐原版 `DEFAULT_ME_WIDGET_PLACEMENTS`（桌面 4 列 0 空隙紧密拼合）。
+/// 桌面 4 列非对称 Bento 拼合（Row 0-1: 2×2 + 2×1 + 1×1 + 1×1；Row 2-3: 2×2 + 2×1 + 2×1；Row 4: 2×1 + 2×1，0 空隙）。
 const List<PtiloMeWidgetPlacement> kDefaultMeWidgetPlacements = [
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.library,
@@ -89,12 +89,20 @@ const List<PtiloMeWidgetPlacement> kDefaultMeWidgetPlacements = [
     span: WidgetSpan.wide2x1,
   ),
   PtiloMeWidgetPlacement(
-    id: PtiloMeWidgetIds.cardStyle,
-    span: WidgetSpan.wide2x1,
+    id: PtiloMeWidgetIds.statistics,
+    span: WidgetSpan.compact1x1,
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloMeWidgetIds.followingArtists,
+    span: WidgetSpan.compact1x1,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.appearance,
     span: WidgetSpan.medium2x2,
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloMeWidgetIds.cardStyle,
+    span: WidgetSpan.wide2x1,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.dockNav,
@@ -107,14 +115,6 @@ const List<PtiloMeWidgetPlacement> kDefaultMeWidgetPlacements = [
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.quickReview,
     span: WidgetSpan.wide2x1,
-  ),
-  PtiloMeWidgetPlacement(
-    id: PtiloMeWidgetIds.statistics,
-    span: WidgetSpan.compact1x1,
-  ),
-  PtiloMeWidgetPlacement(
-    id: PtiloMeWidgetIds.followingArtists,
-    span: WidgetSpan.compact1x1,
   ),
 ];
 

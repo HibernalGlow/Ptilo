@@ -9,6 +9,7 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bento_visual_tiles.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/core/ptilo_glyph_icons.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -106,6 +107,7 @@ class PtiloSettingsBentoHome extends StatelessWidget {
 
     return ListView(
       key: const ValueKey('ptilo_settings_bento_home'),
+      restorationId: 'settings_home_scroll',
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
       children: [
         // Row 1-2: 非对称 MD3E Hero 拼图（254dp）
@@ -332,7 +334,6 @@ class PtiloSettingsBentoHome extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             _BadgeIcon(
                               icon: Icons.public_rounded,
@@ -340,15 +341,26 @@ class PtiloSettingsBentoHome extends StatelessWidget {
                               bg: scheme.primaryContainer,
                               fg: scheme.onPrimaryContainer,
                               size: 36,
+                              selected: _isSelected(PtiloSettingSection.network),
                             ),
-                            _MiniPill(
-                              '${directConnect ? '直连开' : t.ptilo.direct_off}${secureDns ? ' · DoH' : ''}',
-                              directConnect
-                                  ? scheme.primary
-                                  : scheme.surfaceContainerHighest,
-                              directConnect
-                                  ? scheme.onPrimary
-                                  : scheme.onSurfaceVariant,
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: _MiniPill(
+                                    '${directConnect ? '直连开' : t.ptilo.direct_off}${secureDns ? ' · DoH' : ''}',
+                                    directConnect
+                                        ? scheme.primary
+                                        : scheme.surfaceContainerHighest,
+                                    directConnect
+                                        ? scheme.onPrimary
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -388,7 +400,6 @@ class PtiloSettingsBentoHome extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             _BadgeIcon(
                               icon: Icons.folder_rounded,
@@ -396,14 +407,25 @@ class PtiloSettingsBentoHome extends StatelessWidget {
                               bg: scheme.secondaryContainer,
                               fg: scheme.onSecondaryContainer,
                               size: 36,
+                              selected: _isSelected(PtiloSettingSection.download),
                             ),
-                            _MiniPill(
-                              t.ptilo.concurrent_threads_ugoirafmt(
-                                ph1: concurrent,
-                                ph2: ugoiraFmt,
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: _MiniPill(
+                                    t.ptilo.concurrent_threads_ugoirafmt(
+                                      ph1: concurrent,
+                                      ph2: ugoiraFmt,
+                                    ),
+                                    scheme.secondaryContainer,
+                                    scheme.onSecondaryContainer,
+                                  ),
+                                ),
                               ),
-                              scheme.secondaryContainer,
-                              scheme.onSecondaryContainer,
                             ),
                           ],
                         ),
@@ -514,6 +536,7 @@ class PtiloSettingsBentoHome extends StatelessWidget {
                           shape: M3EShapeKind.flower,
                           bg: scheme.tertiaryContainer,
                           fg: scheme.onTertiaryContainer,
+                          selected: _isSelected(PtiloSettingSection.backup),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -639,6 +662,7 @@ class _BannerBentoTile extends StatelessWidget {
                 bg: iconBg,
                 fg: iconFg,
                 size: 40,
+                selected: selected,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -716,7 +740,14 @@ class _CompactTrioTile extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _BadgeIcon(icon: icon, shape: shape, bg: bg, fg: fg, size: 42),
+            _BadgeIcon(
+              icon: icon,
+              shape: shape,
+              bg: bg,
+              fg: fg,
+              size: 42,
+              selected: selected,
+            ),
             const SizedBox(height: 7),
             Text(
               title,
@@ -748,6 +779,7 @@ class _BadgeIcon extends StatelessWidget {
     required this.bg,
     required this.fg,
     this.size = 38,
+    this.selected = false,
   });
 
   final IconData icon;
@@ -755,6 +787,7 @@ class _BadgeIcon extends StatelessWidget {
   final Color bg;
   final Color fg;
   final double size;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -764,7 +797,13 @@ class _BadgeIcon extends StatelessWidget {
       height: size,
       color: bg,
       child: Center(
-        child: Icon(icon, size: size * 0.48, color: fg),
+        child: PtiloGlyphIcon.fromIconData(
+          icon,
+          filled: selected,
+          animated: true,
+          size: size * 0.48,
+          color: fg,
+        ),
       ),
     );
   }
@@ -787,6 +826,9 @@ class _MiniPill extends StatelessWidget {
       ),
       child: Text(
         text,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.labelSmall
             ?.copyWith(color: fg, fontWeight: FontWeight.w700, fontSize: 10),
       ),
