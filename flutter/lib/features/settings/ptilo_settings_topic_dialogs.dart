@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'ptilo_license_text.g.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
@@ -96,48 +97,68 @@ Future<void> showPtiloLicenseBottomSheet(BuildContext context) {
     builder: (ctx, scrollController) {
       final scheme = Theme.of(ctx).colorScheme;
       final tt = Theme.of(ctx).textTheme;
+      TextSpan span(PtiloLicenseSpan s) => switch (s.kind) {
+            PtiloLicenseSpanKind.heading => TextSpan(
+                text: s.text,
+                style: TextStyle(fontSize: tt.titleLarge?.fontSize),
+              ),
+            PtiloLicenseSpanKind.section => TextSpan(
+                text: s.text,
+                style: TextStyle(fontSize: tt.titleMedium?.fontSize),
+              ),
+            PtiloLicenseSpanKind.link => TextSpan(
+                text: s.text,
+                style: TextStyle(
+                  color: scheme.primary,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            PtiloLicenseSpanKind.text => TextSpan(text: s.text),
+          };
       return VenireExpressiveThemeBridge(
-        child: ListView(
+        child: ListView.builder(
           key: const ValueKey('ptilo_license_bottom_sheet'),
           controller: scrollController,
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
-          children: [
-            Text(
-              'GNU GENERAL PUBLIC LICENSE · Version 3',
-              style: tt.titleLarge?.copyWith(
-                color: scheme.primary,
-                fontWeight: FontWeight.w800,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: ptiloLicenseParagraphs.length + 1,
+          itemBuilder: (ctx, i) {
+            if (i == 0) {
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16, bottom: 4),
+                    child: Text(
+                      'GNU GENERAL PUBLIC LICENSE',
+                      style: tt.headlineSmall,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Text(
+                      'Version 3, 29 June 2007',
+                      style: tt.titleSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Padding(
+              key: ValueKey('ptilo_license_paragraph_${i - 1}'),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    for (final s in ptiloLicenseParagraphs[i - 1]) span(s),
+                  ],
+                ),
+                style: tt.bodyMedium,
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Copyright © 2007 Free Software Foundation, Inc. <https://fsf.org/>\n'
-              'Everyone is permitted to copy and distribute verbatim copies of this license document, but changing it is not allowed.',
-              style: tt.bodyMedium,
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Preamble',
-              style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'The GNU General Public License is a free, copyleft license for software and other kinds of works. '
-              'You have the freedom to copy, distribute, and modify covered works while preserving the same freedoms for downstream recipients.',
-              style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'TERMS AND CONDITIONS · 0. Definitions',
-              style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '“This License” refers to version 3 of the GNU General Public License. '
-              '“The Program” refers to any copyrightable work licensed under this License.',
-              style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
+            );
+          },
         ),
       );
     },
