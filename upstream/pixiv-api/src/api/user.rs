@@ -158,10 +158,14 @@ impl PixivApi {
         user_id: u64,
         restrict: Option<&str>,
     ) -> crate::Result<ApiResponse<serde_json::Value>> {
-        let mut params = vec![("user_id".to_string(), user_id.to_string())];
-        if let Some(r) = restrict {
-            params.push(("restrict".to_string(), r.to_string()));
-        }
+        let effective_restrict = restrict
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("public");
+        let params = vec![
+            ("user_id".to_string(), user_id.to_string()),
+            ("restrict".to_string(), effective_restrict.to_string()),
+        ];
         self.post_form("/v1/user/follow/add", params).await
     }
 

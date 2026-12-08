@@ -44,11 +44,12 @@ impl PixivApi {
         &self,
         restrict: Option<&str>,
     ) -> crate::Result<ApiResponse<NovelFollowResult>> {
-        let mut path = "/v1/novel/follow?".to_string();
-        if let Some(r) = restrict {
-            path.push_str(&format!("restrict={r}"));
-        }
-        self.request(Method::GET, &path).await
+        let r = restrict
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("all");
+        self.request(Method::GET, &format!("/v1/novel/follow?restrict={r}"))
+            .await
     }
 
     /// Get novel series info.

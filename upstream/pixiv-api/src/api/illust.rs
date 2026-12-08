@@ -71,11 +71,9 @@ impl PixivApi {
         &self,
         restrict: Option<&str>,
     ) -> crate::Result<ApiResponse<IllustFollowResult>> {
-        let mut path = "/v2/illust/follow?".to_string();
-        if let Some(r) = restrict {
-            path.push_str(&format!("restrict={r}"));
-        }
-        self.request(Method::GET, &path).await
+        let r = restrict.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("all");
+        self.request(Method::GET, &format!("/v2/illust/follow?restrict={r}"))
+            .await
     }
 
     /// Get newest illustrations.
@@ -102,10 +100,14 @@ impl PixivApi {
         restrict: Option<&str>,
         tags: Option<&[&str]>,
     ) -> crate::Result<ApiResponse<serde_json::Value>> {
-        let mut params = vec![("illust_id".to_string(), illust_id.to_string())];
-        if let Some(r) = restrict {
-            params.push(("restrict".to_string(), r.to_string()));
-        }
+        let effective_restrict = restrict
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("public");
+        let mut params = vec![
+            ("illust_id".to_string(), illust_id.to_string()),
+            ("restrict".to_string(), effective_restrict.to_string()),
+        ];
         if let Some(t) = tags {
             params.push(("tags".to_string(), t.join(" ")));
         }

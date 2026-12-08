@@ -251,6 +251,27 @@ impl PixivApi {
         Ok(headers)
     }
 
+    /// Translates Pixiv's HTTP 400 OAuth Access Token expiry into 401 Unauthorized
+    /// so `PixivSession::call` automatically refreshes the token and retries.
+    async fn check_status(resp: reqwest::Response) -> crate::Result<reqwest::Response> {
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(resp);
+        }
+        if status == reqwest::StatusCode::BAD_REQUEST
+            && let Ok(body) = resp.json::<serde_json::Value>().await
+            && body
+                .pointer("/error/message")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|msg| msg.contains("OAuth process") && msg.contains("Access Token"))
+        {
+            return Err(crate::PixivError::Status(
+                reqwest::StatusCode::UNAUTHORIZED,
+            ));
+        }
+        Err(crate::PixivError::Status(status))
+    }
+
     /// Make an authenticated API request.
     pub(crate) async fn request<T: DeserializeOwned>(
         &self,
@@ -266,9 +287,7 @@ impl PixivApi {
             .send()
             .await?;
 
-        if !resp.status().is_success() {
-            return Err(crate::PixivError::Status(resp.status()));
-        }
+        let resp = Self::check_status(resp).await?;
 
         let raw: serde_json::Value = resp.json().await?;
         Ok(crate::models::ApiResponse::from_json(raw))
@@ -294,9 +313,7 @@ impl PixivApi {
             .send()
             .await?;
 
-        if !resp.status().is_success() {
-            return Err(crate::PixivError::Status(resp.status()));
-        }
+        let resp = Self::check_status(resp).await?;
 
         let raw: serde_json::Value = resp.json().await?;
         Ok(crate::models::ApiResponse::from_json(raw))
