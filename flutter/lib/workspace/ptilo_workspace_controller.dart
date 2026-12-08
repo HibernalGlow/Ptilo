@@ -36,6 +36,7 @@ part 'ptilo_workspace_collection_filter.dart';
 part 'ptilo_workspace_rust_review_bubbles.dart';
 part 'ptilo_workspace_recommend_actions.dart';
 part 'ptilo_workspace_external_artist_loads.dart';
+part 'ptilo_workspace_artist_mix_loads.dart';
 
 final class PtiloWorkspaceController extends ChangeNotifier
     with PtiloExternalSourcesMixin, PtiloCardPresentationSettings {
@@ -318,7 +319,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
   DirectTransportConfig directNetworkConfig = const DirectTransportConfig();
   bool silentAutoRestoreProgress = true;
   String? lastSyncStatus;
-  Map<String, String> get gestureBindings => gestureStore.bindingSummaryBySymbol;
+  Map<String, String> get gestureBindings =>
+      gestureStore.bindingSummaryBySymbol;
 
   bool _cloudSyncing = false;
 
