@@ -903,14 +903,26 @@ class PtiloExpressiveDialogShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final energy = Theme.of(context).extension<VenireEnergyTheme>();
+    final isEnergy = energy != null;
+    final isDark = scheme.brightness == Brightness.dark;
+    final energyFamily = VenireEnergyScope.of(context);
     final viewport = MediaQuery.sizeOf(context);
     final effectiveMinHeight =
         minHeight > 0 ? minHeight.clamp(0.0, viewport.height - 96) : 0.0;
     return VenireExpressiveThemeBridge(
       child: Dialog(
-        backgroundColor: scheme.surfaceContainerLow,
+        backgroundColor: isEnergy
+            ? (isDark ? const Color(0xFF101216) : Colors.white)
+            : scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+          side: isEnergy
+              ? BorderSide(color: scheme.outlineVariant)
+              : BorderSide.none,
+        ),
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -918,14 +930,43 @@ class PtiloExpressiveDialogShell extends StatelessWidget {
             minHeight: effectiveMinHeight,
             maxHeight: (viewport.height - 48).clamp(480.0, 780.0),
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
-            child: Column(
-              mainAxisSize: effectiveMinHeight > 0
-                  ? MainAxisSize.max
-                  : MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+          child: Column(
+            mainAxisSize: effectiveMinHeight > 0
+                ? MainAxisSize.max
+                : MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (isEnergy)
+                Container(
+                  height: 2.5,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.transparent,
+                        energyFamily.topColor,
+                        energyFamily.midColor,
+                        energyFamily.highlightColor,
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.18, 0.5, 0.82, 1.0],
+                    ),
+                  ),
+                ),
+              Flexible(
+                fit: effectiveMinHeight > 0 ? FlexFit.tight : FlexFit.loose,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    22,
+                    isEnergy ? 18 : 20,
+                    22,
+                    18,
+                  ),
+                  child: Column(
+                    mainAxisSize: effectiveMinHeight > 0
+                        ? MainAxisSize.max
+                        : MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -1015,6 +1056,9 @@ class PtiloExpressiveDialogShell extends StatelessWidget {
                 ],
               ],
             ),
+          ),
+              ),
+            ],
           ),
         ),
       ),

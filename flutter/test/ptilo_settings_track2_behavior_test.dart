@@ -307,6 +307,8 @@ void main() {
         preset: VenirePalettePreset.sakuraClay,
         themeMode: ThemeMode.system,
         amoledBlack: true,
+        themePackId: ExpressiveThemePack.packId,
+        useDynamicColor: true,
         motionTier: VenireMotionTier.rich,
       ));
       final backup = await store.exportFullJson();

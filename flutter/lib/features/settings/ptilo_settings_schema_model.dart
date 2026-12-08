@@ -4,6 +4,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
@@ -74,11 +75,35 @@ class _PtiloSchemaSettingsSectionState
   late bool _expanded;
   String _filter = '';
   bool _onlyModified = false;
+  late final TextEditingController _filterCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _expanded = widget.initiallyExpanded;
+    ptiloSchemaFieldFocusRequest.addListener(_maybeClaimFieldFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeClaimFieldFocus());
+  }
+
+  @override
+  void dispose() {
+    ptiloSchemaFieldFocusRequest.removeListener(_maybeClaimFieldFocus);
+    _filterCtrl.dispose();
+    super.dispose();
+  }
+
+  void _maybeClaimFieldFocus() {
+    final targetKey = ptiloSchemaFieldFocusRequest.value;
+    if (targetKey == null || !mounted) return;
+    final matched = widget.fields.any((f) => f.key == targetKey);
+    if (!matched) return;
+    ptiloSchemaFieldFocusRequest.value = null;
+    setState(() {
+      _expanded = true;
+      _onlyModified = false;
+      _filter = targetKey;
+      _filterCtrl.text = targetKey;
+    });
   }
 
   bool _isModified(PtiloSettingFieldSpec spec) {
@@ -182,10 +207,20 @@ class _PtiloSchemaSettingsSectionState
           if (_expanded) ...[
             const SizedBox(height: 10),
             TextField(
+              controller: _filterCtrl,
               onChanged: (v) => setState(() => _filter = v),
               decoration: InputDecoration(
                 isDense: true,
                 prefixIcon: const Icon(Icons.search_rounded, size: 16),
+                suffixIcon: _filter.isEmpty
+                    ? null
+                    : IconButton(
+                        onPressed: () {
+                          _filterCtrl.clear();
+                          setState(() => _filter = '');
+                        },
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                      ),
                 hintText: t.ptilo.filter_field_name_or_type,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
